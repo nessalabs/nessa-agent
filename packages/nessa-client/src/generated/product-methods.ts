@@ -979,10 +979,30 @@ export interface ProductMethods {
   "conversation.recordsHead": {
     params: ConversationRecordsHeadParams
     result: ConversationRecordsHeadResult
+    errors:
+      | "wrong_owner"
+      | "wrong_receiver"
+      | "stale_epoch"
+      | "unverifiable"
+      | "identity_changed"
+      | "read_timeout"
+      | "history_pruned"
+      | "record_too_large"
+      | "source_preparing"
   }
   "conversation.recordsPage": {
     params: ConversationRecordsPageParams
     result: ConversationRecordsPageResult
+    errors:
+      | "wrong_owner"
+      | "wrong_receiver"
+      | "stale_epoch"
+      | "unverifiable"
+      | "identity_changed"
+      | "read_timeout"
+      | "history_pruned"
+      | "record_too_large"
+      | "source_preparing"
   }
   "conversation.list": {
     params: ConversationListParams
@@ -1935,14 +1955,41 @@ export interface ProductMethods {
   "conversation.catalogueHead": {
     params: ConversationCatalogueHeadParams
     result: ConversationCatalogueHeadResult
+    errors:
+      | "wrong_owner"
+      | "wrong_receiver"
+      | "stale_epoch"
+      | "unverifiable"
+      | "identity_changed"
+      | "read_timeout"
+      | "source_unavailable"
+      | "oversized_entry"
   }
   "conversation.catalogueManifest": {
     params: ConversationCatalogueManifestParams
     result: ConversationCatalogueManifestResult
+    errors:
+      | "wrong_owner"
+      | "wrong_receiver"
+      | "stale_epoch"
+      | "unverifiable"
+      | "identity_changed"
+      | "read_timeout"
+      | "source_unavailable"
+      | "oversized_entry"
   }
   "conversation.catalogueResolve": {
     params: ConversationCatalogueResolveParams
     result: ConversationCatalogueResolveResult
+    errors:
+      | "wrong_owner"
+      | "wrong_receiver"
+      | "stale_epoch"
+      | "unverifiable"
+      | "identity_changed"
+      | "read_timeout"
+      | "source_unavailable"
+      | "oversized_entry"
   }
   "mcp.callTool": {
     params: Omit<McpCallToolParams, "requestId">

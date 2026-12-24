@@ -2550,8 +2550,8 @@ pub enum CatalogueReadErrorCode {
     ReadTimeout,
     #[serde(rename = "response_too_large")]
     ResponseTooLarge,
-    #[serde(rename = "server_busy")]
-    ServerBusy,
+    #[serde(rename = "temporarily_unavailable")]
+    TemporarilyUnavailable,
 }
 impl CatalogueReadErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -2568,7 +2568,7 @@ impl CatalogueReadErrorCode {
             Self::OversizedEntry => "oversized_entry",
             Self::ReadTimeout => "read_timeout",
             Self::ResponseTooLarge => "response_too_large",
-            Self::ServerBusy => "server_busy",
+            Self::TemporarilyUnavailable => "temporarily_unavailable",
         }
     }
 }

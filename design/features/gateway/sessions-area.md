@@ -298,8 +298,10 @@ use a temporary folder where the real store needs one.
   follow a chat. So are the five that read saved records and the catalogue
   (`conversation.recordsHead` and `recordsPage`, `conversation.catalogueHead`,
   `catalogueManifest` and `catalogueResolve`). Those five hold their place in the
-  source until the answer has left the socket, which a handler that gives back an
-  answer can't do.
+  source until the answer has left the socket, and write a size-capped answer
+  straight to text. A handler that gives back an answer can do neither, and no
+  other method needs it. Their errors are listed like every other method's, so a
+  caller sees no difference.
 
 ## What changes for a person
 

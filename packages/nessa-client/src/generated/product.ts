@@ -5919,7 +5919,7 @@ export const CatalogueReadErrorCode = {
   OversizedEntry: "oversized_entry",
   ReadTimeout: "read_timeout",
   ResponseTooLarge: "response_too_large",
-  ServerBusy: "server_busy",
+  TemporarilyUnavailable: "temporarily_unavailable",
 } as const
 export type CatalogueReadErrorCode =
   (typeof CatalogueReadErrorCode)[keyof typeof CatalogueReadErrorCode]

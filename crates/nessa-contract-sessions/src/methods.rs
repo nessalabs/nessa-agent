@@ -459,6 +459,62 @@ impl ReadBack for ConversationReadError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationRecordsHeadError {
+    WrongOwner,
+    WrongReceiver,
+    StaleEpoch,
+    Unverifiable,
+    IdentityChanged,
+    ReadTimeout,
+    HistoryPruned,
+    RecordTooLarge,
+    SourcePreparing,
+}
+impl ErrorCode for ConversationRecordsHeadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WrongOwner => "wrong_owner",
+            Self::WrongReceiver => "wrong_receiver",
+            Self::StaleEpoch => "stale_epoch",
+            Self::Unverifiable => "unverifiable",
+            Self::IdentityChanged => "identity_changed",
+            Self::ReadTimeout => "read_timeout",
+            Self::HistoryPruned => "history_pruned",
+            Self::RecordTooLarge => "record_too_large",
+            Self::SourcePreparing => "source_preparing",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationRecordsPageError {
+    WrongOwner,
+    WrongReceiver,
+    StaleEpoch,
+    Unverifiable,
+    IdentityChanged,
+    ReadTimeout,
+    HistoryPruned,
+    RecordTooLarge,
+    SourcePreparing,
+}
+impl ErrorCode for ConversationRecordsPageError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WrongOwner => "wrong_owner",
+            Self::WrongReceiver => "wrong_receiver",
+            Self::StaleEpoch => "stale_epoch",
+            Self::Unverifiable => "unverifiable",
+            Self::IdentityChanged => "identity_changed",
+            Self::ReadTimeout => "read_timeout",
+            Self::HistoryPruned => "history_pruned",
+            Self::RecordTooLarge => "record_too_large",
+            Self::SourcePreparing => "source_preparing",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversationListError {
     ConversationsNotConfigured,
     ConversationNotFound,
@@ -2343,6 +2399,84 @@ impl ReadBack for ConversationSetApprovalModeError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationCatalogueHeadError {
+    WrongOwner,
+    WrongReceiver,
+    StaleEpoch,
+    Unverifiable,
+    IdentityChanged,
+    ReadTimeout,
+    SourceUnavailable,
+    OversizedEntry,
+}
+impl ErrorCode for ConversationCatalogueHeadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WrongOwner => "wrong_owner",
+            Self::WrongReceiver => "wrong_receiver",
+            Self::StaleEpoch => "stale_epoch",
+            Self::Unverifiable => "unverifiable",
+            Self::IdentityChanged => "identity_changed",
+            Self::ReadTimeout => "read_timeout",
+            Self::SourceUnavailable => "source_unavailable",
+            Self::OversizedEntry => "oversized_entry",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationCatalogueManifestError {
+    WrongOwner,
+    WrongReceiver,
+    StaleEpoch,
+    Unverifiable,
+    IdentityChanged,
+    ReadTimeout,
+    SourceUnavailable,
+    OversizedEntry,
+}
+impl ErrorCode for ConversationCatalogueManifestError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WrongOwner => "wrong_owner",
+            Self::WrongReceiver => "wrong_receiver",
+            Self::StaleEpoch => "stale_epoch",
+            Self::Unverifiable => "unverifiable",
+            Self::IdentityChanged => "identity_changed",
+            Self::ReadTimeout => "read_timeout",
+            Self::SourceUnavailable => "source_unavailable",
+            Self::OversizedEntry => "oversized_entry",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationCatalogueResolveError {
+    WrongOwner,
+    WrongReceiver,
+    StaleEpoch,
+    Unverifiable,
+    IdentityChanged,
+    ReadTimeout,
+    SourceUnavailable,
+    OversizedEntry,
+}
+impl ErrorCode for ConversationCatalogueResolveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WrongOwner => "wrong_owner",
+            Self::WrongReceiver => "wrong_receiver",
+            Self::StaleEpoch => "stale_epoch",
+            Self::Unverifiable => "unverifiable",
+            Self::IdentityChanged => "identity_changed",
+            Self::ReadTimeout => "read_timeout",
+            Self::SourceUnavailable => "source_unavailable",
+            Self::OversizedEntry => "oversized_entry",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversationFollowListError {
     FollowLimitReached,
 }
@@ -4063,7 +4197,7 @@ impl Method for ConversationRecordsHead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationRecordsHeadParams;
     type Answer = shapes::ConversationRecordsHeadResult;
-    type Error = shapes::RecordReadErrorCode;
+    type Error = ConversationRecordsHeadError;
 }
 pub struct ConversationRecordsPage;
 impl Method for ConversationRecordsPage {
@@ -4074,7 +4208,7 @@ impl Method for ConversationRecordsPage {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationRecordsPageParams;
     type Answer = shapes::ConversationRecordsPageResult;
-    type Error = shapes::RecordReadErrorCode;
+    type Error = ConversationRecordsPageError;
 }
 pub struct ConversationList;
 impl Method for ConversationList {
@@ -4474,7 +4608,7 @@ impl Method for ConversationCatalogueHead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationCatalogueHeadParams;
     type Answer = shapes::ConversationCatalogueHeadResult;
-    type Error = shapes::CatalogueReadErrorCode;
+    type Error = ConversationCatalogueHeadError;
 }
 pub struct ConversationCatalogueManifest;
 impl Method for ConversationCatalogueManifest {
@@ -4485,7 +4619,7 @@ impl Method for ConversationCatalogueManifest {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationCatalogueManifestParams;
     type Answer = shapes::ConversationCatalogueManifestResult;
-    type Error = shapes::CatalogueReadErrorCode;
+    type Error = ConversationCatalogueManifestError;
 }
 pub struct ConversationCatalogueResolve;
 impl Method for ConversationCatalogueResolve {
@@ -4496,7 +4630,7 @@ impl Method for ConversationCatalogueResolve {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::ConversationCatalogueResolveParams;
     type Answer = shapes::ConversationCatalogueResolveResult;
-    type Error = shapes::CatalogueReadErrorCode;
+    type Error = ConversationCatalogueResolveError;
 }
 pub struct ConversationSubscribe;
 impl Method for ConversationSubscribe {

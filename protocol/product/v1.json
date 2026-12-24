@@ -16270,7 +16270,7 @@
         "oversized_entry",
         "read_timeout",
         "response_too_large",
-        "server_busy"
+        "temporarily_unavailable"
       ],
       "description": "Typed catalogue admission, source, capacity, and transport refusals."
     },
