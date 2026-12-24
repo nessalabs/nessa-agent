@@ -13,7 +13,7 @@ sources:
   - crates/nessa-away/src/application/heard.rs
   - crates/nessa-away/src/application/keeper.rs
   - crates/nessa-away/src/application/steps.rs
-sourceRevision: "710371a7caf9ce2a5a44bd9e5db95b524c7414b1"
+sourceRevision: "d132eb7f3efd9c0884711faaae6c51e978fd88c6"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AwayThread.tla
