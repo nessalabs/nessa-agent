@@ -190,7 +190,7 @@ export default story(
         await closeSettings(recipientPage, abort)
         const using = await openSharedChat(recipientPage, teamChat, "use", abort)
         await agents.codex.queueTurn(SMOKE_TURN)
-        await using.locator("textarea").fill(sharedPrompt)
+        await using.locator("[data-composer-field]").fill(sharedPrompt)
         await using.getByRole("button", { name: "Send", exact: true }).click({
           timeout: 15_000,
         })

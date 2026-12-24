@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { placeTooltip, tooltipSpacing } from "../model/tooltip-placement"
 import type { QuotedPassage } from "../workspace/model/quoted-selections"
+import { composerFieldSelector } from "../model/composer-field"
 import { DesktopIcon } from "./icons"
 import { tooltip } from "./tooltip"
 import "./quote-card.css"
@@ -138,9 +139,7 @@ export default function QuoteCard({
                 onRemove()
                 anchor
                   ?.closest("form")
-                  ?.querySelector<HTMLTextAreaElement>(
-                    "textarea:not([data-quote-card] textarea)",
-                  )
+                  ?.querySelector<HTMLElement>(composerFieldSelector)
                   ?.focus()
               }}
             >

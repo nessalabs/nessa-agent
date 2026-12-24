@@ -38,7 +38,9 @@ export default story(
     await page.waitForFunction(
       () =>
         Boolean(
-          document.activeElement?.matches(".project-chat .desktop-composer textarea"),
+          document.activeElement?.matches(
+            ".project-chat .desktop-composer [data-composer-field]",
+          ),
         ),
       undefined,
       { timeout: 5_000 },

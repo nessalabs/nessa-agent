@@ -22,9 +22,11 @@ import "./lazy-surface.css"
 export type SurfaceModule<P> = Promise<{ readonly default: ComponentType<P> }>
 
 export interface LazySurface<P> {
+  readonly name: string
   readonly Surface: ComponentType<P>
   readonly preload: () => Promise<void>
   readonly load: () => SurfaceLoad
+  readonly subscribe: (changed: () => void) => () => void
 }
 
 export function lazySurface<P extends object>(
@@ -32,6 +34,7 @@ export function lazySurface<P extends object>(
   importModule: () => SurfaceModule<P>,
 ): LazySurface<P> {
   let state = idleSurface
+  const watching = new Set<() => void>()
   let loaded: ComponentType<P> | undefined
   let pending: Promise<ComponentType<P>> = Promise.reject(
     new Error(`${name} was never asked for`),
@@ -39,15 +42,17 @@ export function lazySurface<P extends object>(
   pending.catch(() => {})
   const apply = (event: SurfaceLoadEvent) => {
     const step = surfaceLoadStep(state, event)
+    if (step.state === state) return step.start
     state = step.state
+    for (const changed of [...watching]) changed()
     return step.start
   }
   const request = () => {
     if (!apply({ type: "request" })) return pending
     pending = importModule().then(
       (module) => {
-        apply({ type: "resolved" })
         loaded = module.default
+        apply({ type: "resolved" })
         return module.default
       },
       (cause: unknown) => {
@@ -67,6 +72,7 @@ export function lazySurface<P extends object>(
   }
   Surface.displayName = `LazySurface(${name})`
   const surface: LazySurface<P> = {
+    name,
     Surface,
     preload: () =>
       request().then(
@@ -74,6 +80,10 @@ export function lazySurface<P extends object>(
         () => {},
       ),
     load: () => state,
+    subscribe: (changed) => {
+      watching.add(changed)
+      return () => watching.delete(changed)
+    },
   }
   registerSurface(surface)
   return surface

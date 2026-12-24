@@ -17,7 +17,9 @@ import {
 import type { DraftImage } from "../workspace/model/draft-images"
 import { ComposerQuoteChips, type ComposerQuotes } from "./composer-quotes"
 import { defaultThinkingLevel } from "../model/composer-options"
-import { nextPageMode } from "../model/page-mode"
+import { pageModeFor } from "../model/page-mode"
+import { composerFieldSelector } from "../model/composer-field"
+import { ComposerField } from "./composer-field"
 import { ComposerModelPicker, ModelMark } from "./catalogue-model-picker"
 import { ComposerSpoken } from "./composer-spoken"
 import { ComposerProfilePicker, type ComposerProfile } from "./composer-profile-picker"
@@ -39,13 +41,12 @@ import {
 
 const noImages: readonly DraftImage[] = []
 
-/** How many lines the draft fills, from the text area's height less its padding. */
-function draftLines(textarea: HTMLTextAreaElement): number {
-  const style = getComputedStyle(textarea)
+function draftLines(field: HTMLElement): number {
+  const style = getComputedStyle(field)
   const lineHeight = Number.parseFloat(style.lineHeight)
   const padding =
     Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
-  return lineHeight > 0 ? Math.round((textarea.scrollHeight - padding) / lineHeight) : 1
+  return lineHeight > 0 ? Math.round((field.scrollHeight - padding) / lineHeight) : 1
 }
 
 /**
@@ -131,7 +132,7 @@ export function Composer({
 }: {
   /** Whether the composer shows as a full writing page rather than a card. */
   page: boolean
-  onPageChange: (page: boolean) => void
+  onPageChange?: (page: boolean) => void
   /**
    * The model the next turn is sent with, as `provider` and `modelId`, held
    * by whoever sends it — the workspace's `modelForNextTurn` for a session —
@@ -187,18 +188,15 @@ export function Composer({
   profile?: ComposerProfile
 }) {
   const draft = text
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  const field = () => formRef.current?.querySelector<HTMLElement>(composerFieldSelector)
 
   // Measured after each edit, before paint, so the layout changes with the
   // keystroke that crossed a threshold rather than a frame after it.
   useLayoutEffect(() => {
-    const textarea = textareaRef.current
-    if (!textarea) return
-    // An empty draft has one line regardless of a wrapping placeholder or
-    // the field's minimum height. Asking layout on mount flushes a whole pane
-    // for an answer the draft already owns.
-    const next = nextPageMode(page, draft === "" ? 1 : draftLines(textarea))
+    const typedIn = field()
+    if (!typedIn || !onPageChange) return
+    const next = pageModeFor(page, draft, () => draftLines(typedIn))
     if (next !== page) onPageChange(next)
   }, [draft, page, onPageChange])
   const images = attached?.images ?? noImages
@@ -271,7 +269,7 @@ export function Composer({
           onMouseDown={(event) => {
             if (event.target !== event.currentTarget) return
             event.preventDefault()
-            textareaRef.current?.focus()
+            field()?.focus()
           }}
         >
           {images.length || quotes?.quotes.length ? (
@@ -304,13 +302,10 @@ export function Composer({
               ))}
             </ul>
           ) : null}
-          <textarea
-            ref={textareaRef}
-            aria-label="Message"
+          <ComposerField
             placeholder={placeholder}
-            rows={2}
             value={draft}
-            onChange={(event) => onTextChange(event.target.value)}
+            onChange={onTextChange}
             onPaste={(event) => {
               if (!attached) return
               const files = pastedFiles(event.clipboardData)

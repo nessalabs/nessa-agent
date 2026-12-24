@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { openAppsSettings, settledApps } from "../pages/apps.ts"
+import { messageText } from "../pages/composer.ts"
 
 const APP = "semester-notes"
 const FOCUSED = "data-pane-focused"
@@ -139,7 +140,7 @@ export default story(
     await page.keyboard.type("kept while panes move")
 
     const chat = page.locator("article[data-pane-key]:not([data-app-pane])")
-    await chat.locator("textarea").first().click()
+    await chat.locator("[data-composer-field]").first().click()
     await waitFor(
       () => pane("aside").getAttribute(FOCUSED),
       (mark) => mark === null,
@@ -221,12 +222,12 @@ export default story(
       "APPPANE-003 typing-stays-in-the-chat: a page pressed before cannot take it from another page",
     )
 
-    const composer = chat.locator("textarea").first()
+    const composer = chat.locator("[data-composer-field]").first()
     await press("home", "#grab")
     await composer.click()
     await page.keyboard.type("a private thought, typed slowly", { delay: 40 })
     assert.match(
-      await composer.inputValue(),
+      await messageText(composer),
       /thought, typed slowly$/,
       "APPPANE-003 typing-stays-in-the-chat: a page that takes the keyboard gives it back",
     )

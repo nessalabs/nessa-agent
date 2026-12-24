@@ -28,6 +28,7 @@ import {
   sandboxRunnerExecutable,
 } from "../src/sandbox.ts"
 import { startModelProvider, type ModelProviderHandle } from "./fake-model-probe.ts"
+import { messageText } from "../desktop/pages/composer.ts"
 
 const NOBODY = 65534
 const ENDED_STATES = new Set([
@@ -506,7 +507,7 @@ export async function prepareSandboxGateway(options: {
       ),
     )
     await currentWindow.page.keyboard.press("ControlOrMeta+KeyN")
-    const field = focusedPane().locator("textarea").first()
+    const field = focusedPane().locator("[data-composer-field]").first()
     await waitFor(
       async () => (await field.count()) > 0 && (await field.isVisible()),
       (ready) => ready,
@@ -579,7 +580,7 @@ export async function prepareSandboxGateway(options: {
       )
       await row.first().click({ timeout: UI_TIMEOUT_MS })
     }
-    const field = focusedPane().locator("textarea").first()
+    const field = focusedPane().locator("[data-composer-field]").first()
     await waitFor(
       async () => (await field.count()) > 0 && (await field.isVisible()),
       (ready) => ready,
@@ -596,7 +597,7 @@ export async function prepareSandboxGateway(options: {
     )
     await sendButton.click({ timeout: UI_TIMEOUT_MS })
     await waitFor(
-      async () => (await field.count()) > 0 && (await field.inputValue()) === "",
+      async () => (await field.count()) > 0 && (await messageText(field)) === "",
       (cleared) => cleared,
       AbortSignal.any([signal, AbortSignal.timeout(UI_TIMEOUT_MS)]),
       "composer textarea to clear after Send",

@@ -41,7 +41,7 @@ export default story(
           { do: "end" },
         ],
       })
-      await window.type(`${DOCK} textarea`, "built app hello")
+      await window.type(`${DOCK} [data-composer-field]`, "built app hello")
       await window.read(
         `const [selector, png] = arguments;
          const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
@@ -49,7 +49,7 @@ export default story(
          data.items.add(new File([bytes], "built-app.png", { type: "image/png" }));
          document.querySelector(selector).dispatchEvent(
            new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));`,
-        `${DOCK} textarea`,
+        `${DOCK} [data-composer-field]`,
         PNG,
       )
       await window.until<number>(

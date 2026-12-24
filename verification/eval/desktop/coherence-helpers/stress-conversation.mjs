@@ -104,7 +104,7 @@ export async function openStressConversation(page, conversationId, title) {
     {
       conversationId,
       selected: css.stressSelectedSessionRow,
-      composer: `${css.conversationDock} textarea`,
+      composer: `${css.conversationDock} [data-composer-field]`,
     },
     { timeout: 15_000 },
   )

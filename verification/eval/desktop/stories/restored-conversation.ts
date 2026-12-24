@@ -2,9 +2,10 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { chatRow } from "../pages/rows.ts"
+import { messageText } from "../pages/composer.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
-const COMPOSER_FIELD = `${FOCUSED_PANE} textarea`
+const COMPOSER_FIELD = `${FOCUSED_PANE} [data-composer-field]`
 const SEND_BUTTON = "Send"
 
 const LOADED_ID = "22222222-3333-4444-8555-666666666661"
@@ -251,7 +252,7 @@ export default story(
       await waitFor(
         async () => {
           const inField =
-            (await field.count()) > 0 && (await field.inputValue()) === draft
+            (await field.count()) > 0 && (await messageText(field)) === draft
           const onScreen = (
             (await page.locator(FOCUSED_PANE).textContent()) ?? ""
           ).includes(draft)

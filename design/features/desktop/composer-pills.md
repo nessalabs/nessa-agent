@@ -1,9 +1,9 @@
-# Words drawn as pills in the panel's composer
+# Words drawn as pills in the composer
 
 ## User intent
 
 A person pastes or types a GitHub link, a skill or a file into the menu-bar
-panel's composer and sees it as a pill. The pill is only how the word is drawn:
+panel's composer, or a chat's in the desktop window, and sees it as a pill. The pill is only how the word is drawn:
 it edits like text, and the agent receives the word itself.
 
 Sources, each quoted where a rule below rests on it:
@@ -16,16 +16,28 @@ Sources, each quoted where a rule below rests on it:
 ## Observations and assumptions
 
 - How a pill edits (caret, selection, deleting, copy, undo) belongs to Nessa
-  UI's `ChatComposerMarkdownEditor` and is tested there. Nessa owns which words
+  UI's composer editors and is tested there. Nessa owns which words
   become pills, in `src/conversation/ui/composer-chips.ts`, and what is sent.
 - A pasted text of 500 characters or more stays a pill of its own that opens,
   and is a separate part of the message. Every other pill is sent as its text.
-- The desktop window's composer is a plain text box and draws no pills.
+- The desktop window's draft is plain text: `ChatComposerEditor`, which formats
+  nothing. The panel's is Markdown: `ChatComposerMarkdownEditor`.
+- The editor is too large to load before the window shows. Until it is loaded,
+  and if it cannot be, the window's composer is a text box over the same draft
+  (`src/desktop/ui/composer-field.tsx`). It changes over only when that cannot be
+  noticed: before anyone has focused or scrolled the box, or once its message is
+  sent and it has the focus, and never during a word of an input method. A draft
+  begun in the first moments therefore keeps its box, and with it its caret,
+  scroll and undo; the next message shows pills. Leaving the box is no sign that
+  it is done with: a press on Send leaves it, and the quick switcher comes back.
+- The Agents overview's one-line reply stays a text box.
 
 ## Requirements
 
 - **COMPPILL-001**: In the panel's composer a pasted GitHub link, a `/skill` that opens the message and an `@file` with an extension each become a pill, one press of an arrow key steps over a pill, letters typed while the chat is still loading are kept, and Send delivers the message with every word as it was typed.
   Required scenarios: pills-sent-as-their-words
+- **COMPPILL-002**: In the desktop window's composer the text box shown while the editor loads gives way to it only before the box is used or once its message is sent, with the same draft and height and without taking focus from another pane, the same words become pills, and Send delivers the message exactly as it was typed, with no character read as formatting.
+  Required scenarios: window-draft-becomes-pills
 
 ## Plan
 
@@ -33,8 +45,11 @@ Sources, each quoted where a rule below rests on it:
   the text around it, and only a pasted text is a part of its own.
 - [x] `eval` Story `verification/eval/desktop/stories/composer-pills.ts` on a
   local world with the Chromium desktop-host window and mock Codex.
+- [x] `eval` Story `verification/eval/desktop/stories/composer-window-pills.ts` on
+  a local world with the Chromium window and mock Codex.
 
 ## Verification
 
 - `src/conversation/ui/composer-content.test.ts`
 - `verification/eval/desktop/stories/composer-pills.ts`
+- `verification/eval/desktop/stories/composer-window-pills.ts`

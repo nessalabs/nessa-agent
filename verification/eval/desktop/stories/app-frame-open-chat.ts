@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
 import { AGENT, appWorld } from "../apps.ts"
+import { messageText } from "../pages/composer.ts"
 
 const APP = "chat-starter"
 
@@ -122,7 +123,9 @@ export default story(
     )
     await page.keyboard.type("and the second")
     assert.equal(
-      await page.locator("[data-pane-focused] .desktop-composer textarea").inputValue(),
+      await messageText(
+        page.locator("[data-pane-focused] .desktop-composer [data-composer-field]"),
+      ),
       "and the second",
       "APPREF-002: what is typed next reaches the chat",
     )

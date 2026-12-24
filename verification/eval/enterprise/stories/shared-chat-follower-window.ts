@@ -228,7 +228,7 @@ export default story(
 
         const note = `follower note ${seed}`
         const dock = page.locator("[data-pane-key][data-pane-focused] .workspace-dock")
-        await dock.locator("textarea").fill(note)
+        await dock.locator("[data-composer-field]").fill(note)
         await dock.getByRole("button", { name: "Send", exact: true }).click()
 
         const refusal = await waitFor(

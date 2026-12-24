@@ -7,6 +7,7 @@ import {
   type MutableRefObject,
   type RefObject,
 } from "react"
+import { composerFieldAttribute } from "../../../model/composer-field"
 import { DesktopIcon } from "../../../ui/icons"
 import { tooltip } from "../../../ui/tooltip"
 import { sendMessage, setComposerText } from "../../adapters/store/commands"
@@ -111,6 +112,7 @@ export function ReplyPill({
       >
         <textarea
           ref={field}
+          {...{ [composerFieldAttribute]: "" }}
           rows={1}
           aria-label={`Reply to ${agent}`}
           placeholder={`Reply to ${agent}…`}

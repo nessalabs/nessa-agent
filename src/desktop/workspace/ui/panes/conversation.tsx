@@ -43,8 +43,7 @@ import { ChatTray } from "../tray/chat-tray"
 import { PlanSightingProvider } from "../transcript/plan-in-chat"
 import "./conversation.css"
 
-/** The docked composer is always a card; only a home opens into a page. */
-const stayCard = () => {}
+const nothing = () => {}
 
 /** A session's unsent text, held in the workspace so it outlives a change of layout. */
 function useComposerText(sessionId: string) {
@@ -170,7 +169,7 @@ export const Conversation = memo(function Conversation({
   sessionId,
   onHeadingVisible,
   arrival = null,
-  onArrivalDone = stayCard,
+  onArrivalDone = nothing,
 }: {
   sessionId: string
   onHeadingVisible: (visible: boolean) => void
@@ -284,7 +283,6 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         text={draft?.text ?? ""}
         onTextChange={onTextChange}
         page={false}
-        onPageChange={stayCard}
         model={model}
         models={models}
         onModelChange={changeModel}
@@ -356,7 +354,6 @@ function GuestFoot({
         text={text}
         onTextChange={onTextChange}
         page={false}
-        onPageChange={stayCard}
         model={undefined}
         models={noModels}
         settings={false}

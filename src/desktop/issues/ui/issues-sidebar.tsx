@@ -1,3 +1,4 @@
+import { composerFieldSelector } from "../../model/composer-field"
 import { AppFace, projectFace } from "../../ui/app-face/app-face"
 import {
   useContext,
@@ -65,8 +66,8 @@ function isPlace(current: Place | null, place: Place): boolean {
 }
 
 function focusComposer(frames = 12) {
-  const field = document.querySelector<HTMLTextAreaElement>(
-    ".project-chat [data-pane-focused] .desktop-composer textarea",
+  const field = document.querySelector<HTMLElement>(
+    `.project-chat [data-pane-focused] .desktop-composer ${composerFieldSelector}`,
   )
   if (field) {
     field.focus()
