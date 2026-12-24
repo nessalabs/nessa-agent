@@ -388,7 +388,11 @@ pub(super) async fn product_state(
             Arc<dyn BoxReleases>,
         ) = match box_host {
             Some(host) => (
-                Arc::new(LocalBoxSettings),
+                if std::env::var_os("NESSA_BOAT_APP").is_some() {
+                    boat_settings.clone()
+                } else {
+                    Arc::new(LocalBoxSettings)
+                },
                 Arc::new(LocalBoxCloud::new(host.clone(), retired)),
                 Arc::new(host),
             ),

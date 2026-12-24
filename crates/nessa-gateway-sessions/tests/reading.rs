@@ -129,6 +129,7 @@ fn view() -> Value {
         "questions": [],
         "approvalMode": "auto",
         "approvalModes": [],
+        "agent": "claude",
         "model": "model",
     })
 }

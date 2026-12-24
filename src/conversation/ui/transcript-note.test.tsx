@@ -76,6 +76,8 @@ function conversation(notes: Note[], turns: Turn[]): Conversation {
     remote: {
       artifacts: [],
       notes,
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Provider asks", description: "Asks." }],
       questions: [],

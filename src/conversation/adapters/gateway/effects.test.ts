@@ -72,6 +72,7 @@ function gatewayView(): SessionView {
     revision: "capabilities",
     serverNowMs: SERVER_NOW_MS,
     approvalMode: "ask",
+    agent: "claude",
     model: "claude-sonnet-5",
     approvalModes: [
       {

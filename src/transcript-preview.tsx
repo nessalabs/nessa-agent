@@ -122,6 +122,8 @@ function chat(
     remote: {
       artifacts: [],
       notes: [],
+      agent: "preview",
+      model: "preview",
       approvalMode: "ask",
       approvalModes: [],
       running: false,

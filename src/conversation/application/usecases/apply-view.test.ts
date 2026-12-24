@@ -12,6 +12,8 @@ const view: ConversationView = {
   notes: [],
   unreadable: [],
   unreadableTruncated: false,
+  agent: "claude",
+  model: "claude-sonnet-5",
   approvalMode: "ask",
   approvalModes: [
     { id: "ask", name: "Provider asks", description: "Provider asks where required." },
@@ -795,4 +797,14 @@ it("[TURN-019|test|panel-knows-what-to-send-again] keeps its words to send again
     { mcpApp: { server: "weather" } },
   ])
     expect(drawn({ ...left, ...more })?.notSent).toEqual({})
+})
+
+it("[MODEL-034|test|panel-reads-view-agent] keeps the chat's own agent and model without a runtime", () => {
+  const projected = applyView(conversation("tab"), {
+    ...view,
+    agent: "codex",
+    model: "no-longer-offered",
+    runtime: undefined,
+  })
+  expect(projected.remote).toMatchObject({ agent: "codex", model: "no-longer-offered" })
 })

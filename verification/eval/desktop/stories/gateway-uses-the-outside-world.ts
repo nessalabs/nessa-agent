@@ -1,11 +1,7 @@
 import assert from "node:assert/strict"
-import { writeFileSync } from "node:fs"
-import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
-import { join } from "node:path"
-import { startOutside, SERVICES, type Service } from "../../outside/world.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openVault } from "../compute.ts"
+import { connectBoat, outsideFor } from "../outside.ts"
 import { seedConversation } from "../../turns/turns.ts"
 
 const SHAPES = { boat: "small", modal: "cpu", lambda: "gpu_1x_a100" } as const
@@ -13,17 +9,6 @@ const KEYS = [
   { cloud: "modal", keyId: "ak-local", key: "as-local" },
   { cloud: "lambda", key: "local-lambda-key" },
 ] as const
-
-async function freePorts(count: number): Promise<readonly number[]> {
-  const servers = Array.from({ length: count }, () => createServer())
-  const listening = servers.map(
-    (server) => new Promise<void>((done) => server.listen(0, "127.0.0.1", done)),
-  )
-  await Promise.all(listening)
-  const ports = servers.map((server) => (server.address() as AddressInfo).port)
-  await Promise.all(servers.map((server) => new Promise((done) => server.close(done))))
-  return ports
-}
 
 const codeOf = (error: unknown) => (error as { readonly code?: string }).code
 
@@ -35,33 +20,8 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
-    const { directory } = world.server
-    const [control, ...ports] = await freePorts(SERVICES.length + 1)
-    const each = <T>(value: (port: number) => T) =>
-      Object.fromEntries(SERVICES.map((id, at) => [id, value(ports[at])])) as Record<
-        Service,
-        T
-      >
-    const settings = join(directory, "outside-settings.json")
-    const allow = (most: number | null) =>
-      writeFileSync(
-        settings,
-        JSON.stringify({ machines: { most, startSeconds: 0, stopSeconds: 0 } }),
-      )
-    allow(3)
-    const outside = await startOutside(
-      {
-        folder: join(directory, "outside"),
-        settings,
-        gatewayData: join(directory, "outside"),
-        realAgents: true,
-        website: "http://127.0.0.1:1",
-        control,
-        ports: each((port) => port),
-        addresses: each((port) => `http://127.0.0.1:${port}`),
-      },
-      () => world.clock.wallNow(),
-    )
+    const outside = await outsideFor(world.server.directory, () => world.clock.wallNow())
+    await outside.settings({ machines: { most: 3, startSeconds: 0, stopSeconds: 0 } })
     try {
       await world.server.restart({ env: { ...outside.environment.gateway } })
       const owner = await people.owner.client()
@@ -76,20 +36,7 @@ export default story(
         )
         await machines.connectComputeAccount(account)
       }
-      await machines.signInBoat()
-      const signIn = await waitFor(
-        async () => (await machines.getBoatStatus()).signIn?.url,
-        (url) => typeof url === "string",
-        abort,
-        "the page of the Boat sign-in",
-      )
-      await fetch(signIn ?? "")
-      await waitFor(
-        () => machines.getBoatStatus(),
-        ({ state }) => state === "connected",
-        abort,
-        "Boat to be connected",
-      )
+      await connectBoat(owner, abort)
 
       for (const [cloud, shape] of Object.entries(SHAPES) as [
         keyof typeof SHAPES,
@@ -144,7 +91,7 @@ export default story(
         "GitHub to ask for approval",
       )
       assert.equal(approving.state, "connecting")
-      const github = `http://127.0.0.1:${ports[SERVICES.indexOf("github")]}`
+      const github = outside.addressOf("github")
       await fetch(`${github}/login/device`, { method: "POST" })
       await waitFor(
         () => issues.getGithubStatus(),

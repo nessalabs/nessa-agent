@@ -37,7 +37,7 @@ export async function withOtherMachines(
   try {
     await run(await chatOn(cloud, context))
   } finally {
-    cloud.close()
+    await cloud.close()
   }
 }
 

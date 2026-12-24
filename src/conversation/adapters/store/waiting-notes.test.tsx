@@ -100,6 +100,8 @@ it("draws an input waiting that the view lists apart from its turns after every 
     queueComplete: true,
     transcriptState: "complete",
     truncated: true,
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [],
     capabilities: {

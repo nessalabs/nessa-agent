@@ -40,6 +40,8 @@ const view = (conversationId: string): ConversationView => ({
   sessionId: conversationId,
   artifacts: [],
   notes: [],
+  agent: "claude",
+  model: "claude-sonnet-5",
   approvalMode: "ask",
   approvalModes: [
     { id: "ask", name: "Provider asks", description: "Provider asks where required." },

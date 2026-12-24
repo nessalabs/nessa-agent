@@ -157,6 +157,8 @@ it("known-unsent follow-up does not settle the earlier running invocation before
           notes: [],
           unreadable: [],
           unreadableTruncated: false,
+          agent: "claude",
+          model: "claude-sonnet-5",
           approvalMode: "ask",
           approvalModes: [
             {

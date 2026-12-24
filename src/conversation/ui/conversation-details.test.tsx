@@ -29,6 +29,8 @@ function attached(
   item.remote = {
     artifacts: [],
     notes: [],
+    agent: "claude",
+    model: "claude-sonnet-5",
     approvalMode: "ask",
     approvalModes: [
       { id: "ask", name: "Provider asks", description: "The provider asks." },
@@ -112,6 +114,8 @@ it("names the model and its agent once the gateway reports them", () => {
         contextWindowTokens: 1_000_000,
         reasoning: true,
       },
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "auto",
       approvalModes: [
         { id: "ask", name: "Provider asks", description: "The provider asks." },
@@ -157,6 +161,7 @@ it("writes a context window that is not a round million as a plain count", () =>
 it("names no agent for an id setup does not list", () => {
   show(
     attached({
+      agent: "constructor",
       runtime: {
         model: "m",
         modelName: "Model M",

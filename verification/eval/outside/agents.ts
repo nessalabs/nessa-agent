@@ -4,12 +4,58 @@ import { agentHandle, agentLaunches } from "../src/agents.ts"
 import type { AgentHandle } from "../src/api.ts"
 import { mock } from "../src/fixtures.ts"
 import { writeAgentConfig } from "../src/gateway-env.ts"
+import { systemProcesses } from "../src/process.ts"
 
 export type AgentSettings = {
   readonly folder: string
   readonly gatewayData: string
   readonly real: boolean
 }
+
+export function makeRepository(folder: string): void {
+  if (existsSync(join(folder, ".git"))) return
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["commit", "-q", "--allow-empty", "-m", "First"],
+  ]) {
+    const ran = systemProcesses().run(
+      "git",
+      [
+        "-C",
+        folder,
+        "-c",
+        "user.name=Nessa",
+        "-c",
+        "user.email=local@localhost",
+        ...args,
+      ],
+      { PATH: process.env.PATH ?? "" },
+      `outside-workspace-${process.pid}`,
+    )
+    if (ran.status !== 0) throw new Error(`could not make a git project: ${ran.stderr}`)
+  }
+}
+
+export const WORKS_ON_A_NEW_MACHINE = [
+  {
+    do: "tool",
+    title: "create_thread",
+    call: {
+      server: "nessa-agents",
+      tool: "create_thread",
+      arguments: {
+        access: "auto",
+        agent: "claude",
+        message: "Say where you are",
+        where: "new",
+      },
+    },
+    save: "thread",
+    keepErrors: true,
+  },
+  { do: "text", chunks: ["Nessa answered: ${thread}"] },
+  { do: "end" },
+]
 
 export async function chosenAgents({
   folder,
@@ -32,6 +78,7 @@ export async function chosenAgents({
   )
   const workspace = join(gatewayData, "workspace")
   mkdirSync(workspace, { recursive: true, mode: 0o700 })
+  makeRepository(workspace)
   writeAgentConfig(config, workspace, launches, kept.agents?.mcpServers)
   return new Map(
     await Promise.all(

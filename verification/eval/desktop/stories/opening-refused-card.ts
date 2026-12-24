@@ -112,6 +112,7 @@ export default story(
       title: "Build log",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+      agent: "codex",
       model: "gpt-5-codex",
     })
     const scripted = await openScriptedGatewayPage(baseWindow.page, {

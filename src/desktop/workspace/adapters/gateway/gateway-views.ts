@@ -449,13 +449,11 @@ export function runningModel(
   view: SessionView | undefined,
   catalog: AgentsListResult | undefined,
 ): ModelRef | undefined {
-  const running = view?.model
-  if (running === undefined) return undefined
-  const agent = view?.runtime?.agent
+  if (view === undefined) return undefined
+  const { agent, model: running } = view
   const runs = catalog?.items.find(
     (option) =>
-      (agent === undefined || option.agent === agent) &&
-      option.models.some((model) => model.modelId === running),
+      option.agent === agent && option.models.some((model) => model.modelId === running),
   )
   return runs && catalogueModel(catalog, runs.agent, running)
 }
@@ -466,11 +464,7 @@ function describedModel(agent: string, modelId: string): ModelRef | undefined {
 }
 
 export function heldModel(view: SessionView | undefined): ModelRef | undefined {
-  const modelId = view?.model
-  const agent = view?.runtime?.agent
-  return modelId === undefined || agent === undefined
-    ? undefined
-    : describedModel(agent, modelId)
+  return view && describedModel(view.agent, view.model)
 }
 
 export function modelFor(
@@ -1014,7 +1008,7 @@ export function transcriptFrom(
   const step = setting?.steps.at(-1)
   if (setting && step)
     activity = {
-      label: setupStepLabel(step.step, view.runtime?.agent),
+      label: setupStepLabel(step.step, view.agent),
       since: setting.steps[0]?.startedAtMs ?? step.startedAtMs,
       setup: true,
     }
@@ -1111,7 +1105,7 @@ export function transcriptFrom(
     activity,
     approvals,
     revision,
-    agent: view.runtime?.agent,
+    agent: view.agent,
     model: heldModel(view),
     ...(view.runtime
       ? {

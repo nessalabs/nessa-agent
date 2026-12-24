@@ -42,6 +42,18 @@ async fn spec_away_007_a_folder_without_git_is_refused() {
 }
 
 #[tokio::test]
+async fn spec_away_007_a_project_around_the_folder_is_not_looked_for_past_the_ceiling() {
+    let world = World::new();
+    let ceiling = world.project.canonicalize().unwrap();
+    let inside = ceiling.join("inside");
+    std::fs::create_dir(&inside).unwrap();
+    std::env::set_var("GIT_CEILING_DIRECTORIES", &ceiling);
+    let mut ask = world.ask(THREAD, Place::New);
+    ask.folder = Some(inside);
+    assert_eq!(world.aways.admit(ask).await, Err(AwayError::NotGit));
+}
+
+#[tokio::test]
 async fn spec_away_007_no_cloud_is_refused() {
     let world = World::new();
     let no = AwayError::NoCloud("connect one".into());

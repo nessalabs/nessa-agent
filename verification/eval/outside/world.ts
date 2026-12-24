@@ -1,9 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { delimiter, join } from "node:path"
 import { startFakeBoat } from "../enterprise/fake-boat.ts"
 import { repoRoot } from "../src/capabilities.ts"
-import { chosenAgents } from "./agents.ts"
+import { chosenAgents, WORKS_ON_A_NEW_MACHINE } from "./agents.ts"
 import { boatMachines } from "./boat.ts"
+import { boxesIn, endBox, endBoxes, prepareBoxCloud, setBoxes } from "./boxes.ts"
 import { GITHUB_EVENTS, pretendGithub, type GithubEvent } from "./github.ts"
 import { json, listens, objectOf, type Answer } from "./http.ts"
 import { LAMBDA_KEY, lambdaCloud } from "./lambda.ts"
@@ -11,7 +12,7 @@ import { PretendMachines } from "./machines.ts"
 import { MODAL_KEY, modalCloud } from "./modal.ts"
 import { pricesWith, wouldHaveCost, type PriceList } from "./prices.ts"
 import { modalProgram, sshProgram, withIp } from "./programs.ts"
-import { settingsIn } from "./settings.ts"
+import { settingsIn, type OutsideSettings } from "./settings.ts"
 import { pretendVoice, VOICE_KEY, type ToolCall } from "./voice.ts"
 
 export const SERVICES = ["github", "boat", "modal", "lambda", "prices", "voice"] as const
@@ -40,6 +41,7 @@ function toolIn(wanted: unknown): ToolCall | undefined {
 }
 
 const SIGN_IN_SECONDS = 3600
+const LOOK_EVERY_MS = 300
 const PRICES = join(repoRoot, "crates/nessa-compute/prices.json")
 
 export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
@@ -87,15 +89,34 @@ export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
       transport: "scripted",
     }),
   )
+  const boxes = join(folder, "boxes")
+  const standIns = {
+    NESSA_GITHUB_APP: github.app(join(folder, "github.json")),
+    NESSA_BOAT_APP: boat.app(join(folder, "boat.json")),
+    NESSA_VOICE_REALTIME: voiceFile,
+    NESSA_COMPUTE_LAMBDA_API: `${addresses.lambda}/api/v1`,
+    NESSA_COMPUTE_MODAL_NODE: modalProgram(folder, addresses.modal),
+    NESSA_COMPUTE_PRICES_URL: `${addresses.prices}/prices.json`,
+    NESSA_SSH_PROGRAM: sshProgram(folder, addresses.lambda),
+    GIT_CEILING_DIRECTORIES: [folder, plan.gatewayData].join(delimiter),
+  }
+  prepareBoxCloud({
+    root: boxes,
+    agentsOf: plan.realAgents ? undefined : join(plan.gatewayData, "dev"),
+    environment: standIns,
+  })
+  let boxesSet: OutsideSettings | undefined
+  const setTheBoxes = () => {
+    if (settings() === boxesSet) return
+    boxesSet = settings()
+    setBoxes(boxes, boxesSet)
+  }
+  setTheBoxes()
+  const looking = setInterval(setTheBoxes, LOOK_EVERY_MS)
   const environment: OutsideEnvironment = {
     gateway: {
-      NESSA_GITHUB_APP: github.app(join(folder, "github.json")),
-      NESSA_BOAT_APP: boat.app(join(folder, "boat.json")),
-      NESSA_VOICE_REALTIME: voiceFile,
-      NESSA_COMPUTE_LAMBDA_API: `${addresses.lambda}/api/v1`,
-      NESSA_COMPUTE_MODAL_NODE: modalProgram(folder, addresses.modal),
-      NESSA_COMPUTE_PRICES_URL: `${addresses.prices}/prices.json`,
-      NESSA_SSH_PROGRAM: sshProgram(folder, addresses.lambda),
+      ...standIns,
+      NESSA_CLOUD_BOX_HOST: boxes,
     },
     website: github.website,
   }
@@ -111,14 +132,24 @@ export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
       lambda: LAMBDA_KEY,
       voice: VOICE_KEY,
     },
-    machines: machines.running().map((machine) => ({
-      id: machine.id,
-      cloud: machine.cloud,
-      shape: machine.shape,
-      name: machine.name,
-      state: machines.state(machine),
-      madeAtMs: machine.madeAtMs,
-    })),
+    machines: [
+      ...machines.running().map((machine) => ({
+        id: machine.id,
+        cloud: machine.cloud,
+        shape: machine.shape,
+        name: machine.name,
+        state: machines.state(machine),
+        madeAtMs: machine.madeAtMs,
+      })),
+      ...boxesIn(boxes).map(({ id, state, madeAtMs }) => ({
+        id,
+        cloud: "boat",
+        shape: "box",
+        name: "A machine for agents",
+        state,
+        madeAtMs,
+      })),
+    ],
     made: machines.all().length,
     wouldHaveCost: wouldHaveCost(machines.all(), prices(), nowMs()),
     calls: voice.calls(),
@@ -138,6 +169,10 @@ export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
       case "say":
         return json(200, { calls: voice.says(String(wanted.words), toolIn(wanted.tool)) })
       case "stop-machine": {
+        if (boxesIn(boxes).some(({ id }) => id === wanted.id)) {
+          await endBox(boxes, String(wanted.id))
+          return json(200, {})
+        }
         const machine = machines.running().find(({ id }) => id === wanted.id)
         if (machine === undefined) break
         machines.stop(machine.cloud, machine.id)
@@ -149,6 +184,12 @@ export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
         await agent.queueTurn({ steps: wanted.steps as readonly object[] })
         return json(200, {})
       }
+      case "next-turn-on-a-new-machine": {
+        const agent = agents.get(String(wanted.agent))
+        if (agent === undefined) break
+        await agent.queueTurn({ steps: WORKS_ON_A_NEW_MACHINE })
+        return json(200, {})
+      }
     }
     return json(400, { error: "The stand-ins cannot do that" })
   }
@@ -158,6 +199,7 @@ export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
       case "GET /health":
         return json(200, { ok: true })
       case "GET /state":
+        setTheBoxes()
         return json(200, state())
       case "POST /do":
         return act(body)
@@ -170,13 +212,14 @@ export async function startOutside(plan: OutsidePlan, nowMs: () => number) {
     environment,
     says: voice.says,
     async close() {
+      clearInterval(looking)
       machines.endAll()
       voice.close()
       for (const server of [control, modal, lambda, priceList]) {
         server.closeAllConnections()
         server.close()
       }
-      await Promise.all([github.close(), boat.close()])
+      await Promise.all([github.close(), boat.close(), endBoxes(boxes)])
     },
   }
 }

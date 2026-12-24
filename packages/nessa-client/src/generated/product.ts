@@ -2363,6 +2363,8 @@ export interface SessionView {
   usageLimitAutoContinue?: boolean
   /** Native effect boundary of the last confirmed model change. */
   modelChangeEffect?: ModelChangeEffect
+  /** The session's agent, present whether or not one is open and whether or not `model` is still offered. */
+  agent: string
   /** The session's selected catalog model, present whether or not an agent is open. */
   model: string
   /** The session this one is a side chat of (sessions.fork with `side`). Its agent was given that session's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other session. */
