@@ -1637,6 +1637,15 @@ pub(super) async fn product_state(
             product = product.with_mcp_authorization(authorization);
         }
     }
+    if let Some(namespace) = directory.parent() {
+        product = product.with_local_timings(Arc::new(
+            crate::product::turn_timing::FileFirstTokenStore::new(
+                namespace
+                    .join("logs")
+                    .join(crate::core::local_timings::MESSAGE_TO_FIRST_TOKEN_FILE),
+            ),
+        ));
+    }
     let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
     if let Some(people) = super::areas::people(
         &product,
@@ -1682,17 +1691,6 @@ pub(super) async fn product_state(
             .and("work", work.transfers)
             .and("documents", documents),
     );
-    // The auth directory's parent is the stage namespace. Timings sit in its
-    // logs folder, the same place `nessa doctor` reads, and stay on this machine.
-    if let Some(namespace) = directory.parent() {
-        product = product.with_local_timings(Arc::new(
-            crate::product::turn_timing::FileFirstTokenStore::new(
-                namespace
-                    .join("logs")
-                    .join(crate::core::local_timings::MESSAGE_TO_FIRST_TOKEN_FILE),
-            ),
-        ));
-    }
     Ok(LocalProduct {
         vault: kept_vault,
         routes: product,
