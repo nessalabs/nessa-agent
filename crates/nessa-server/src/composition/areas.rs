@@ -34,15 +34,19 @@ use nessa_gateway_people::{
 };
 use nessa_types::agents::AgentId;
 
+pub(super) struct GroupWork {
+    pub owned: OwnerWorkStores,
+    pub documents: Option<DocHub>,
+}
+
 pub(super) fn people(
     product: &ProductRouteState,
-    owned_work: OwnerWorkStores,
+    group_work: GroupWork,
     roster: Option<Roster>,
     registry: Arc<dyn OrganizationRegistry>,
     attest: Option<OrgAttest>,
     prover: Option<Arc<dyn GatewayProver>>,
     offers: Arc<EnterpriseOffers>,
-    documents: Option<DocHub>,
 ) -> Option<Routes> {
     let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
@@ -51,10 +55,10 @@ pub(super) fn people(
     };
     let groups = GroupsArea {
         groups,
-        owned_work,
+        owned_work: group_work.owned,
         people: people.clone(),
         clock: product.clock.clone(),
-        reaches: Arc::new(LiveDocuments(documents)),
+        reaches: Arc::new(LiveDocuments(group_work.documents)),
     };
     let people = PeopleArea {
         names: people,

@@ -142,11 +142,7 @@ nessa-gateway-follows = { path = "../nessa-gateway-follows", features = ["contra
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
-nessa-cloud-client = { path = "../nessa-cloud-client", features = ["stand-in"] }
-nessa-publish-core = { path = "../nessa-publish-core" }
-nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
-nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
@@ -159,8 +155,6 @@ tower = { version = "0.5", features = ["util"] }
 # Online process tests drive the example's command entry point.
 nessa-client-core = { path = "../nessa-client-core", features = ["cli"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
-nessa-publish = { path = "../nessa-publish", features = ["stand-in"] }
-nessa-shared-docs = { path = "../nessa-shared-docs", features = ["stand-in"] }
 # Actual native-session tests share the existing paired gateway process fixture.
 nessa-device-client = { path = "../nessa-device-client" }
 # Lets the gateway's tests watch a peer's read cycles and slow its audit writer.

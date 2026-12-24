@@ -217,7 +217,7 @@ Reading a piece costs at most two parts, and the last one is kept.
 - `reading.rs`: COPY-006, COPY-011 and COPY-012. `locking.rs`: COPY-013 and COPY-023.
 - `http.rs` runs the story over HTTP. `store.rs` holds SQLite and Postgres to
   the same rules, with the engine's own check of what it needs from a store.
-- `crates/nessa-gateway/tests/product/socket/copies.rs`: COPY-010, COPY-011, COPY-014 and
+- `crates/nessa-gateway-cloud/tests/methods/computer/copies/`: COPY-010, COPY-011, COPY-014 and
   COPY-016 to COPY-021, COPY-023 to COPY-025 with the real methods, account key and artifact store, and a cloud in memory.
   `tests/nessa_cloud/enrollment.rs`: the order of a sign-out.
 - `crates/nessa-artifacts/tests/artifacts/store.rs`: COPY-022.

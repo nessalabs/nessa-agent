@@ -39,6 +39,8 @@ how this moves and its TLA+ model. How one request is allowed and answered is
   Required scenarios: all-areas, one-breaks-at-the-start, one-breaks-at-the-end, the-id-it-heard-of
 - **CONNWORK-010**: An area is told of every signed-in connection, a guest's too. What a guest may ask is decided for each request, so an area gives a guest nothing by keeping something for them.
   Required scenarios: a-guest-connects
+- **CONNWORK-011**: What areas tell a connection never takes the room of its answers. At most two events wait to be written, however many areas tell it something and however fast.
+  Required scenarios: events-leave-room-for-answers
 
 ## Plan
 
@@ -57,6 +59,8 @@ how this moves and its TLA+ model. How one request is allowed and answered is
   other order puts the news in its answer.
 - The socket and the stand-in connection run the same tests
   (`testing::tell_contract`).
+- All areas share the two places for events, so a connection's answers keep the rest
+  of its queue. One area that tells much makes the others wait, and no answer.
 - An area keeps one thing for each connection. Keeping a second replaces the
   first, and the first one's end leaves the second alone.
 - Terminals moved first. Live documents and windows can follow.

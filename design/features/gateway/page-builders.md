@@ -159,7 +159,7 @@ Nessa pages' revision and the artifact's newest version, not by this gateway.
 - [x] `core` `nessa-builders-core` with its proofs.
 - [x] `steps` `nessa-builders`: ports, stand-ins, the record of releases, people, taking in, copying, drafts and saves.
 - [x] `adapter` The same port tests on the stand-in and through the requests and answers of the contract. The HTTP client itself is the publishing part's.
-- [x] `gateway` The handlers in `product/page_people.rs` and `product/page_builds.rs`, and `page.standing`.
+- [x] `gateway` The handlers in `crates/nessa-gateway-cloud/src/methods/`, and `page.standing`.
 - [x] `join` The server builds `PageBuilders` over the artifact store, publishing and the signed-in account.
 - [x] `keys` Private pages: `BuilderKeys` of shared documents answers `PageKeys`. When shared documents could not start, `PageKeysNotReady` refuses what needs a key.
 

@@ -1576,13 +1576,15 @@ pub(super) async fn product_state(
     let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
     if let Some(people) = super::areas::people(
         &product,
-        group_resources,
+        super::areas::GroupWork {
+            owned: group_resources,
+            documents: cloud.documents.clone(),
+        },
         roster,
         org_registry.clone(),
         attest,
         prover,
         offers,
-        cloud.documents.clone(),
     ) {
         product = product.with_areas(people);
     }
