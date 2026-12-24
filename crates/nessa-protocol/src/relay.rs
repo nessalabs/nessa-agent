@@ -341,15 +341,10 @@ impl RelayAddress {
         &self.0
     }
 
-    /// The address as Nessa Cloud's device list writes it, `tcp://host:port`.
     pub fn url(&self) -> String {
         format!("{RELAY_URL_SCHEME}{}", self.0)
     }
 
-    /// The address in a text written by [`Self::url`].
-    ///
-    /// # Errors
-    /// Any other text.
     pub fn from_url(url: &str) -> Result<Self, String> {
         url.strip_prefix(RELAY_URL_SCHEME)
             .ok_or_else(|| "relay must be tcp://host:port".to_owned())
