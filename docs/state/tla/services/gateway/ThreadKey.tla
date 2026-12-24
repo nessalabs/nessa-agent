@@ -55,12 +55,14 @@ End ==
   /\ turn # "none"
   /\ turn' = "none"
   /\ busy' = "no"
-  /\ UNCHANGED <<saved, began, read, machine, there, session, agent, both, madeFor>>
+  /\ began' = "none" /\ read' = "none"
+  /\ UNCHANGED <<saved, machine, there, session, agent, both, madeFor>>
 NessaHereStops ==
   /\ turn # "none"
   /\ turn' = "none"
   /\ busy' = IF busy = "no" THEN "no" ELSE "with an earlier message"
-  /\ UNCHANGED <<saved, began, read, machine, there, session, agent, both, madeFor>>
+  /\ began' = "none" /\ read' = "none"
+  /\ UNCHANGED <<saved, machine, there, session, agent, both, madeFor>>
 Settle ==
   /\ busy = "with an earlier message"
   /\ busy' = "no"

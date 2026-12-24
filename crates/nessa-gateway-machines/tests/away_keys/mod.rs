@@ -388,7 +388,7 @@ async fn spec_threadkey_005_a_policy_without_an_answer_lends_nothing_and_is_on_r
     let events = desk.record.events.lock().unwrap().clone();
     assert!(events.iter().all(|event| event.policies.is_none()));
     let refused = KeyAction::NotLent("policy_unavailable");
-    assert_eq!(desk.record.actions(), [refused.clone(), refused]);
+    assert_eq!(desk.record.actions(), [refused, refused]);
 }
 
 #[tokio::test]

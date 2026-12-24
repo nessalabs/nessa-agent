@@ -1,6 +1,5 @@
 use std::{path::Path, sync::Arc};
 
-use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_frame::Routes;
 use nessa_gateway_machines::{
     agents::application::AgentReadinessCache,
@@ -65,10 +64,10 @@ impl AgentsHere for Here {
 pub(super) fn routes(
     desk: AwayKeyDesk,
     lent: Arc<LentAgentCredentials>,
-    product: &ProductRouteState,
+    agents: Arc<AgentReadinessCache>,
     for_a_thread: bool,
 ) -> Routes {
-    let here = Arc::new(Here(product.agent_readiness.clone()));
+    let here = Arc::new(Here(agents));
     let borrowing = for_a_thread.then(|| Arc::new(Borrowing::new(lent, here, desk.audit)));
     AwayKeysArea {
         keys: desk.keys,
