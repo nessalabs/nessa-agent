@@ -67,9 +67,11 @@ pub(super) fn not_written(error: PieceError) -> (Code, Applied) {
         PieceError::TicketInvalid => (Code::UploadTicketInvalid, Applied::No),
         PieceError::OutOfOrder => (Code::UploadFailed, Applied::Unknown),
         PieceError::Busy | PieceError::Upload(UploadError::Busy) => {
-            (Code::TemporarilyUnavailable, Applied::No)
+            (Code::TemporarilyUnavailable, Applied::Unknown)
         }
-        PieceError::Upload(UploadError::TicketInvalid) => (Code::UploadTicketInvalid, Applied::No),
+        PieceError::Upload(UploadError::TicketInvalid) => {
+            (Code::UploadTicketInvalid, Applied::Unknown)
+        }
         PieceError::Upload(UploadError::TicketExpired { evidence }) => {
             (Code::UploadTicketInvalid, recorded(evidence))
         }
@@ -81,8 +83,8 @@ pub(super) fn not_written(error: PieceError) -> (Code, Applied) {
             UploadRejection::SizeMismatch
             | UploadRejection::DigestMismatch
             | UploadRejection::UploadInterrupted
-            | UploadRejection::UploadTimeout
-            | UploadRejection::Unresolved => (Code::UploadFailed, recorded(evidence)),
+            | UploadRejection::UploadTimeout => (Code::UploadFailed, recorded(evidence)),
+            UploadRejection::Unresolved => (Code::UploadFailed, Applied::Unknown),
             UploadRejection::ImageInputUnsupported => {
                 (Code::ImageInputUnsupported, recorded(evidence))
             }

@@ -4053,8 +4053,8 @@ mod admission {
         let gateway = with_an_app_that(AppRight::Everything).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
-        let waiting = crate::product::chat_access::tests::with_sessions_area(&board.state)
-            .methods_not_set_up();
+        let served = crate::product::chat_access::tests::with_sessions_area(&board.state);
+        let waiting = served.methods_not_set_up();
         let open: Vec<_> = ProductMethod::ALL
             .iter()
             .filter(|method| method.right().is_some())

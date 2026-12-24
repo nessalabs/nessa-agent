@@ -127,14 +127,22 @@ impl KeptProjects for ServiceProjects {
 
 #[async_trait]
 impl MadeProjects for ServiceProjects {
-    fn id(&self, owner: &Owner, request_id: &str) -> ChannelId {
-        ConversationService::channel_id(owner, request_id)
+    fn id(&self, by: &ConversationCaller, owner: &Owner, request_id: &str) -> ChannelId {
+        ConversationService::channel_id(by, owner, request_id)
     }
 
-    async fn made_before(&self, owner: &Owner, request_id: &str) -> Result<bool, NotDone> {
-        let made = self.0.channel_by_request(owner, request_id).await;
-        made.map(|made| made.is_some())
-            .map_err(not_done(names::CHANNEL_CREATE))
+    fn offers(&self, agent: AgentId) -> bool {
+        self.0.offers_agent(agent)
+    }
+
+    async fn made_before(
+        &self,
+        by: &ConversationCaller,
+        owner: &Owner,
+        request_id: &str,
+    ) -> Result<bool, NotDone> {
+        let made = self.0.made_channel(by, owner, request_id).await;
+        made.map_err(not_done(names::CHANNEL_CREATE))
     }
 
     async fn make(
@@ -239,5 +247,25 @@ impl IssueOrigins for SourcesOfIssues {
     async fn view(&self, owner: &Owner, project: &ChannelId) -> Option<SourceView> {
         let project = issues_of(project).ok()?;
         self.0.view(owner.clone(), project).await.ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nessa_product_values::Applied;
+
+    use super::*;
+
+    #[test]
+    fn spec_sessarea_065_a_folder_too_large_once_unpacked_may_have_left_something() {
+        for (refusal, applied) in [
+            (CopyRefusal::TooLarge, Applied::Unknown),
+            (CopyRefusal::Mismatch, Applied::Unknown),
+            (CopyRefusal::Unavailable, Applied::Unknown),
+            (CopyRefusal::Invalid, Applied::No),
+        ] {
+            let error = ChannelError::Copy(refusal);
+            assert_eq!(not_seeded(error).applied, applied, "{refusal:?}");
+        }
     }
 }

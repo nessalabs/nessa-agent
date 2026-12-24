@@ -71,7 +71,11 @@ impl Handle<ChannelCreate> for ProjectsArea {
         let made = self.make(wanted).await.map_err(refused)?;
         Ok(ChannelCreateResult {
             channel: answers::made(&made.project, &made.place),
-            issues: made.issues.as_ref().and_then(answers::issues),
+            issues: made
+                .issues
+                .as_ref()
+                .filter(|_| !is_app)
+                .and_then(answers::issues),
         })
     }
 }

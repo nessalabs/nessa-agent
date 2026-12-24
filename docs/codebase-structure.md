@@ -2348,7 +2348,8 @@ for a conversation deleted while its bytes were still arriving is taken back;
 the SDK's `UserImageSource` on top of this context. `entrypoint/http.rs` is
 `PUT /attachments` and its preflight: it authenticates nobody, acts only on a
 ticket the authenticated socket issued, streams the body, and answers with the
-stored reference. `product/attachment.rs` maps `attachment.begin`.
+stored reference. `crates/nessa-gateway-sessions/src/attachments` answers
+`attachment.begin` and `attachment.write`.
 Composition builds the store once in `composition/attachments.rs` and hands out
 the service (shared by the socket and the route through a narrow `FromRef`), the
 conversation port, and the image source; it is composed only when an agent is.

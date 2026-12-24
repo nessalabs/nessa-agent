@@ -151,9 +151,9 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-060**: A person's projects are listed with the default one first, each once, over as many answers as they need. Each row carries its place, its root and its owner; the files a project was given are paths on this gateway and are not told. A cursor that names no project of theirs is invalid.
   Required scenarios: default-first, paged-each-once, goes-on-after, place-and-root
 - **SESSAREA-061**: A project is made once for one request: the same request is answered with the kept project, and the same request asking for something else is refused. Its GitHub repository is set aside before the project is made, armed after it, and let go when no project was made. Two calls for one project never cross.
-  Required scenarios: made-and-told, from-its-repository, not-without-its-repository, let-go-when-not-made, same-as-the-service
-- **SESSAREA-062**: Each reason a project's method is refused has its own code and says whether anything happened. What fails before the work changed nothing; a store that gave no answer, or a place that could not be read after the project was made, may have. What is no project, agent, owner or repository is refused before the service. An installed app cannot choose where issues come from. A group's project is made only while the registry holds its members still.
-  Required scenarios: codes, lost-answer, before-the-service, app-names-issues, group-not-held, members-held-until-made, a-group-that-cannot-be-held
+  Required scenarios: made-and-told, from-its-repository, not-without-its-repository, let-go-when-not-made, one-at-a-time, origins-same-as-the-service, same-as-the-service
+- **SESSAREA-062**: Each reason a project's method is refused has its own code and says whether anything happened. What fails before the work changed nothing; a store that gave no answer, or a place that could not be read after the project was made, may have. What is no project, agent, owner or repository is refused before the service. An agent this gateway doesn't offer is refused before GitHub is asked, unless the same person or app already made the project under that request. An installed app cannot choose where issues come from and is not told. A group's project is made only while the registry holds its members still.
+  Required scenarios: codes, lost-answer, before-the-service, app-names-issues, group-not-held, members-held-until-made, agent-not-offered, made-before-its-agent-left, an-apps-own-request, a-group-that-cannot-be-held
 - **SESSAREA-063**: The coordinator, the agent and model, and the home are changed for the project that was named, the default one included, and told as they now are. A home is moved only from the version that was read and only to a box this gateway holds.
   Required scenarios: settings, home-from-version, unknown-box
 - **SESSAREA-064**: A project's icon is a small PNG, JPEG or SVG, or there is none. A picture is made to fit; an SVG goes as it is.
@@ -166,8 +166,8 @@ use a temporary folder where the real store needs one.
   Required scenarios: kept-and-told, lost-answer
 - **SESSAREA-068**: An upload is begun only in a chat the door lets this caller act in. A file the chat holds needs none. Each refusal has its code; only a missing record leaves open whether a ticket was given.
   Required scenarios: stored-or-ticket, door-shut, codes
-- **SESSAREA-069**: A file arrives in pieces, in order, under its ticket, whichever connection a piece comes on. A piece out of order ends the upload. A refused piece kept nothing, unless its record is missing, the store gave no answer or the chat went meanwhile.
-  Required scenarios: arrives, out-of-order, too-few-bytes, unknown-ticket, not-a-piece
+- **SESSAREA-069**: A file arrives in pieces, in order, under its ticket, whichever connection a piece comes on. A piece out of order ends the upload. A repeat of the last piece, whose file was kept, comes out of order, under a ticket that is spent, or while too many uploads run, so each of those is unknown. Any other refused piece kept nothing, unless its record is missing, the store gave no answer, the chat went meanwhile or the upload broke off without an end.
+  Required scenarios: arrives, out-of-order, whole-file-again, too-few-bytes, unknown-ticket, not-a-piece
 - **SESSAREA-070**: Through a running gateway, a person's app makes a project once, changes its agent, its coordinator and its home, reads its icon, copies its folder into a twin, reads its change and keeps a guide for it, and attaches a picture whose pieces come on two connections. The agent sees that picture.
   Required scenarios: a-project-its-change-and-a-picture
 
@@ -372,9 +372,9 @@ use a temporary folder where the real store needs one.
 | SESSAREA-032, 033, 035 | `tests/running.rs` |
 | SESSAREA-034 | `verification/eval/turns/stories/sessarea-a-chat-is-run-from-the-app.ts` |
 | SESSAREA-060 | `src/projects/answers_tests.rs`, `src/projects/fit_tests.rs`, `tests/projects.rs` |
-| SESSAREA-061 | `tests/projects_and_changes_contract.rs`, `tests/projects.rs`, `src/projects/request_tests.rs` |
+| SESSAREA-061 | `tests/projects_and_changes_contract.rs`, `tests/issue_origins_contract.rs`, `tests/projects.rs`, `src/projects/request_tests.rs` |
 | SESSAREA-062 | `tests/projects.rs`, `src/projects/request_tests.rs`, `crates/nessa-conversation/tests/conversation/refused_channel.rs` |
-| SESSAREA-063, 065 | `tests/projects.rs`, `tests/projects_and_changes_contract.rs`, `src/projects/request_tests.rs` |
+| SESSAREA-063, 065 | `src/conversation_service/projects.rs`, `tests/projects.rs`, `tests/projects_and_changes_contract.rs`, `src/projects/request_tests.rs` |
 | SESSAREA-064 | `src/projects/icon.rs`, `tests/projects.rs`, `tests/projects_and_changes_contract.rs` |
 | SESSAREA-066, 067 | `tests/changes.rs`, `tests/projects_and_changes_contract.rs` |
 | SESSAREA-068, 069 | `tests/uploads.rs`, `tests/uploads_contract.rs`, `src/attachments/answers_tests.rs`; the door behind them in `crates/nessa-gateway/tests/attachments/gateway.rs` |

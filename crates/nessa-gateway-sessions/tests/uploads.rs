@@ -129,7 +129,7 @@ async fn spec_sessarea_069_a_piece_that_is_no_piece_is_refused() {
     assert_eq!(gap, Err(("upload_failed", Applied::Unknown)));
     setup.kept.refuse_the_piece(PieceError::Busy);
     let busy = write(&setup, &ticket, 0, "YWI=", false).await;
-    assert_eq!(busy, Err(("temporarily_unavailable", Applied::No)));
+    assert_eq!(busy, Err(("temporarily_unavailable", Applied::Unknown)));
 }
 
 #[tokio::test]

@@ -372,11 +372,20 @@ impl KeptProjects for NoConversations {
 
 #[async_trait]
 impl MadeProjects for NoConversations {
-    fn id(&self, owner: &Owner, request_id: &str) -> ChannelId {
-        ConversationService::channel_id(owner, request_id)
+    fn id(&self, by: &ConversationCaller, owner: &Owner, request_id: &str) -> ChannelId {
+        ConversationService::channel_id(by, owner, request_id)
     }
 
-    async fn made_before(&self, _: &Owner, _: &str) -> Result<bool, NotDone> {
+    fn offers(&self, _: AgentId) -> bool {
+        false
+    }
+
+    async fn made_before(
+        &self,
+        _: &ConversationCaller,
+        _: &Owner,
+        _: &str,
+    ) -> Result<bool, NotDone> {
         Err(NOT_DONE)
     }
 

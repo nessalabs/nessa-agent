@@ -15,7 +15,7 @@ use nessa_conversation::domain::{ChannelId, ProfileId};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::SubmissionReceipt;
 
-use super::not_run;
+use super::{not_answered, not_run};
 use crate::door::{Commanded, Opened};
 use crate::refusals::NotRun;
 use crate::sending::{Fork, LeftNote, NewChats, Notes, Progress, SentTurn, Turns};
@@ -150,7 +150,7 @@ impl NewChats for ServiceSending {
         chat: Opened,
         wanted: RequestedConversation,
     ) -> Result<Option<CreationStage>, NotRun> {
-        let refused = not_run(names::CONVERSATION_RECEIPT);
+        let refused = not_answered(names::CONVERSATION_RECEIPT);
         let commands = match self.commands() {
             Ok(commands) => commands,
             Err(error) => return Err(refused(error)),
@@ -211,7 +211,7 @@ impl Turns for ServiceSending {
     ) -> Result<Option<Progress>, NotRun> {
         self.look_up(by, turn, Some((message, mode)))
             .await
-            .map_err(not_run(names::CONVERSATION_RECEIPT))
+            .map_err(not_answered(names::CONVERSATION_RECEIPT))
     }
 
     async fn stop(&self, by: Commanded, turn: String) -> Result<Progress, NotRun> {
@@ -231,7 +231,7 @@ impl Turns for ServiceSending {
     async fn stopped(&self, by: Commanded, turn: String) -> Result<Option<Progress>, NotRun> {
         self.look_up(by, turn, None)
             .await
-            .map_err(not_run(names::CONVERSATION_RECEIPT))
+            .map_err(not_answered(names::CONVERSATION_RECEIPT))
     }
 }
 
@@ -260,6 +260,6 @@ impl Notes for ServiceSending {
             .note_status_of(by.chat.chat, by.chat.acting, &by.by.principal_id)
             .await
             .map(|left| left.map(note))
-            .map_err(not_run(names::CONVERSATION_MESSAGE_STATUS))
+            .map_err(not_answered(names::CONVERSATION_MESSAGE_STATUS))
     }
 }

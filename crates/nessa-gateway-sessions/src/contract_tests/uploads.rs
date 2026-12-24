@@ -60,6 +60,7 @@ impl Sending<'_> {
 
 pub async fn uploads_contract(harness: &dyn UploadsHarness) {
     a_file_arrives_in_pieces(harness).await;
+    a_whole_file_sent_again_has_no_ticket(harness).await;
     a_piece_out_of_order_ends_it(harness).await;
     too_few_bytes_are_refused(harness).await;
     a_ticket_nobody_gave_is_refused(harness).await;
@@ -82,6 +83,19 @@ async fn a_file_arrives_in_pieces(harness: &dyn UploadsHarness) {
         panic!("the kept file was expected: {again:?}");
     };
     assert_eq!(held, stored);
+}
+
+async fn a_whole_file_sent_again_has_no_ticket(harness: &dyn UploadsHarness) {
+    let bytes = b"in one piece".as_slice();
+    let sending = Sending { harness, bytes };
+    let ticket = sending.ticket("whole").await;
+    let sent = sending.write(&ticket, 0, bytes, true).await;
+    assert!(matches!(sent, Ok(PieceOutcome::Stored(_))), "{sent:?}");
+    let again = sending.write(&ticket, 0, bytes, true).await;
+    let spent = matches!(again, Err(PieceError::Upload(UploadError::TicketInvalid)));
+    assert!(spent, "{again:?}");
+    let held = sending.begin("whole-again").await;
+    assert!(matches!(held, Ok(BeginOutcome::Stored(_))), "{held:?}");
 }
 
 async fn a_piece_out_of_order_ends_it(harness: &dyn UploadsHarness) {

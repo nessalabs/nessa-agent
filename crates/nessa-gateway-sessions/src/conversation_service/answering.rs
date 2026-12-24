@@ -3,7 +3,7 @@ use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_contract_sessions::methods::names;
 use nessa_conversation::application::{ConversationService, QuestionChoiceInput};
 
-use super::not_run;
+use super::{not_answered, not_run};
 use crate::answering::{Asked, Questions, Range, Reviews, Shown};
 use crate::door::{Commanded, Opened};
 use crate::refusals::NotRun;
@@ -69,7 +69,7 @@ impl Reviews for ServiceAnswers {
             .permission_review(chat.chat, chat.acting, key, range.offset, range.most)
             .await
             .map(shown)
-            .map_err(not_run(names::CONVERSATION_PERMISSION_REVIEW))
+            .map_err(not_answered(names::CONVERSATION_PERMISSION_REVIEW))
     }
 }
 
@@ -105,6 +105,6 @@ impl Questions for ServiceAnswers {
             .question_review(chat.chat, chat.acting, key, range.offset, range.most)
             .await
             .map(shown)
-            .map_err(not_run(names::CONVERSATION_QUESTION_REVIEW))
+            .map_err(not_answered(names::CONVERSATION_QUESTION_REVIEW))
     }
 }

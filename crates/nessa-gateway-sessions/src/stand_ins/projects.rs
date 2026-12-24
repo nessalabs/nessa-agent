@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use nessa_auth::domain::{Owner, OwnerRef};
+use nessa_auth::application::app_credential::APP_PRINCIPAL_PREFIX;
+use nessa_auth::domain::{Owner, OwnerRef, PrincipalId};
 use nessa_contract_sessions::shapes::ChannelIcon;
 use nessa_conversation::application::{
     ChannelError, ChannelListing, ConversationCaller, ConversationService, CopyRefusal,
@@ -53,10 +54,19 @@ struct Kept {
     fault: Option<BookFault>,
     place_is_lost: bool,
     changed_by: Vec<ConversationCaller>,
+    offers_no_agent: bool,
 }
 
 #[derive(Debug, Default)]
 pub struct StandInProjects(Mutex<Kept>);
+
+fn is_a_digest(text: &str) -> bool {
+    let hex = text.strip_prefix("sha256:").unwrap_or_default();
+    hex.len() == 64
+        && hex
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
 
 fn digest(bytes: &[u8]) -> String {
     let mut hasher = DefaultHasher::new();
@@ -65,10 +75,21 @@ fn digest(bytes: &[u8]) -> String {
 }
 
 fn whose(by: &ConversationCaller) -> Owner {
-    Owner::person(by.organization_id.clone(), by.answerer().clone())
+    let caller = by.answerer();
+    let app = caller.as_str().strip_prefix(APP_PRINCIPAL_PREFIX);
+    let person = app.and_then(|app| app.split(':').next());
+    let person = person.and_then(|person| PrincipalId::new(person).ok());
+    Owner::person(
+        by.organization_id.clone(),
+        person.unwrap_or_else(|| caller.clone()),
+    )
 }
 
 impl Kept {
+    fn offers(&self, agent: AgentId) -> bool {
+        !self.offers_no_agent && agent == offered_agent()
+    }
+
     fn fails(&mut self) -> Result<(), ChannelError> {
         if let Some(why) = self.refuses.take() {
             return Err(why);
@@ -124,8 +145,9 @@ impl Kept {
     }
 
     fn receive(&mut self, id: &ChannelId, part: SeedChunk) -> Result<SeedState, ChannelError> {
-        if part.size == 0 || part.data.len() > COPY_CHUNK_BYTES {
-            return Err(ChannelError::InvalidInput);
+        let fits = part.size > 0 && part.data.len() <= COPY_CHUNK_BYTES;
+        if !fits || !is_a_digest(&part.digest) {
+            return Err(ChannelError::Copy(CopyRefusal::Invalid));
         }
         if self.seeded.contains(id) {
             return Ok(SeedState::Seeded);
@@ -173,6 +195,10 @@ impl StandInProjects {
 
     pub fn next(&self, fault: BookFault) {
         self.kept().fault = Some(fault);
+    }
+
+    pub fn stop_offering_agents(&self) {
+        self.kept().offers_no_agent = true;
     }
 
     pub fn lose_the_place(&self) {
@@ -257,7 +283,7 @@ impl KeptProjects for StandInProjects {
         let mut kept = self.kept();
         kept.fails()?;
         let at = kept.mine(by, project)?;
-        if agent != offered_agent() {
+        if !kept.offers(agent) {
             return Err(ChannelError::InvalidInput.into());
         }
         let project = kept.projects[at].clone();
@@ -322,12 +348,21 @@ impl KeptProjects for StandInProjects {
 
 #[async_trait]
 impl MadeProjects for StandInProjects {
-    fn id(&self, owner: &Owner, request_id: &str) -> ChannelId {
-        ConversationService::channel_id(owner, request_id)
+    fn id(&self, by: &ConversationCaller, owner: &Owner, request_id: &str) -> ChannelId {
+        ConversationService::channel_id(by, owner, request_id)
     }
 
-    async fn made_before(&self, owner: &Owner, request_id: &str) -> Result<bool, NotDone> {
-        let id = ConversationService::channel_id(owner, request_id);
+    fn offers(&self, agent: AgentId) -> bool {
+        self.kept().offers(agent)
+    }
+
+    async fn made_before(
+        &self,
+        by: &ConversationCaller,
+        owner: &Owner,
+        request_id: &str,
+    ) -> Result<bool, NotDone> {
+        let id = ConversationService::channel_id(by, owner, request_id);
         let kept = self.kept();
         Ok(kept.projects.iter().any(|project| project.id() == &id))
     }
@@ -344,14 +379,14 @@ impl MadeProjects for StandInProjects {
         if matches!(owner.subject(), OwnerRef::Person(_)) && owner != whose(&by) {
             return Err(ChannelError::Forbidden.into());
         }
-        let id = ConversationService::channel_id(&owner, &request_id);
+        let id = ConversationService::channel_id(&by, &owner, &request_id);
         if let Some(made) = kept.projects.iter().find(|project| project.id() == &id) {
             return match made.made_of(&asked) {
                 true => Ok(made.clone()),
                 false => Err(ChannelError::RequestConflict.into()),
             };
         }
-        if asked.defaults.agent != offered_agent() {
+        if !kept.offers(asked.defaults.agent) {
             return Err(ChannelError::InvalidInput.into());
         }
         let folder = match asked.folder {
@@ -421,6 +456,9 @@ impl FolderCopies for StandInProjects {
         let mut kept = self.kept();
         kept.fails()?;
         kept.copied(by, project)?;
+        if !is_a_digest(&digest) {
+            return Err(ChannelError::Copy(CopyRefusal::Invalid).into());
+        }
         let pack = kept.packs.get(project);
         let pack = pack.filter(|(packed, _)| packed == &digest);
         let (_, bytes) = pack.ok_or(ChannelError::Copy(CopyRefusal::Gone))?;
@@ -508,6 +546,9 @@ impl IssueOrigins for KeptIssueOrigins {
             repo_id: REPOSITORY_ID,
             name: repository.clone(),
         });
+        if let Some((armed, SourceState::Armed)) = origins.kept.get(project) {
+            return Ok(armed.clone());
+        }
         let pending = (kind.clone(), SourceState::Pending);
         origins.kept.insert(project.clone(), pending);
         Ok(kind)
@@ -518,7 +559,14 @@ impl IssueOrigins for KeptIssueOrigins {
         if origins.holds_on {
             return Err(SourceRefused::Unavailable);
         }
-        origins.kept.remove(project);
+        let pending = |state| state == SourceState::Pending;
+        if origins
+            .kept
+            .get(project)
+            .is_some_and(|kept| pending(kept.1))
+        {
+            origins.kept.remove(project);
+        }
         Ok(())
     }
 
@@ -528,14 +576,21 @@ impl IssueOrigins for KeptIssueOrigins {
         project: &ChannelId,
         kind: SourceKind,
     ) -> Option<SourceView> {
-        let armed = (kind, SourceState::Armed);
-        self.origins().kept.insert(project.clone(), armed);
+        {
+            let mut origins = self.origins();
+            let kept = origins.kept.get(project).map(|kept| kept.1);
+            if kept != Some(SourceState::Armed) {
+                let armed = (kind, SourceState::Armed);
+                origins.kept.insert(project.clone(), armed);
+            }
+        }
         self.view(owner, project).await
     }
 
     async fn view(&self, _: &Owner, project: &ChannelId) -> Option<SourceView> {
         let origins = self.origins();
-        let (kind, state) = origins.kept.get(project)?.clone();
+        let none = (SourceKind::Nessa, SourceState::Armed);
+        let (kind, state) = origins.kept.get(project).cloned().unwrap_or(none);
         Some(SourceView {
             kind,
             state,

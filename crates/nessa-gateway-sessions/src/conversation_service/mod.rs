@@ -102,6 +102,14 @@ fn not_run(method: &'static str) -> impl FnOnce(ConversationError) -> NotRun {
     }
 }
 
+fn not_answered(method: &'static str) -> impl FnOnce(ConversationError) -> NotRun {
+    move |error| NotRun {
+        code: told(method, &error),
+        applied: Applied::No,
+        beside: beside(&error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use nessa_agent_ports::agent_execution::agents::AgentError;
