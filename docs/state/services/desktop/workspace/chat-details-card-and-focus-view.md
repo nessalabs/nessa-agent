@@ -17,17 +17,19 @@ model:
   spec: tla/services/desktop/workspace/ChatDetailsCard.tla
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
 modelCheck:
+  sourceRevision: "06e7a97549eea6c0dec70b3eab20dee291a0effc"
   checker: tlc-1.7.4
-  date: 2026-12-13T01:22:08.206Z
+  date: 2026-12-24T01:37:37.766Z
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
-  modelDigest: 8a6997cfbe3be4bd3f4f8c9a425d36241d8f1e4ab2f10c2716e42100d79a92cc
-  states: 101
+  modelDigest: a19226f0536e1d9e0286010c6c1756eb3ba79c14cad5c0528284dd96baba5960
+  states: 339
   held:
     - OneCard
     - OneView
     - NoShortcutInView
     - CardClosedInView
     - ViewHasSession
+    - ViewWaitsForChat
     - FirstDiffHidden
     - ChoiceKept
   broke: []
@@ -118,6 +120,11 @@ decision in the chat beside it) replaces the open view; it never stacks a
 second one. When the view's session leaves the window (its pane is closed, or
 the conversation is deleted from another device), the view closes.
 
+The Library can list an artifact whose chat has not reached the window's own
+chat list yet. Its view opens and waits for the chat: only a chat that was in
+the window and left closes a view (`keepChatDetails` compares the state before
+and after each action).
+
 The nested states are the changes view's modes. Only Diff has the sidebar and
 its toggle. The first time Diff shows in a view, the sidebar is hidden, so the
 view does not jump. After the person toggles it, Diff keeps that choice for as
@@ -169,8 +176,9 @@ models one window with two panes (symmetric), the view kinds that differ
 (Outputs behaves as Decisions here; an artifact view opens from its chip,
 with its chat beside it, an image view from its image with the chat hidden,
 and both close like the others), the workspace key handler with its `own`,
-`paused` and `before` inputs, a shared shortcut that closes the focused pane, and a
-session deleted from elsewhere.
+`paused` and `before` inputs, a shared shortcut that closes the focused pane, a
+session deleted from elsewhere, and an artifact opened from the Library before
+its chat reaches the window (`LateChat`).
 
 | Rule | Meaning |
 |---|---|
@@ -178,7 +186,8 @@ session deleted from elsewhere.
 | `OneView` | At most one focus view in the window. |
 | `NoShortcutInView` | No workspace shortcut runs while a view is open. |
 | `CardClosedInView` | Every card is closed while a view is open. |
-| `ViewHasSession` | A view always belongs to a session still in the window. |
+| `ViewHasSession` | A view always belongs to a session still in the window, or to one that has yet to reach it. |
+| `ViewWaitsForChat` | No view closes because its chat has yet to reach the window. |
 | `FirstDiffHidden` | The first Diff of a view shows the sidebar hidden. |
 | `ChoiceKept` | After the person toggles the sidebar, Diff keeps that choice while the view stays open. |
 
@@ -193,6 +202,8 @@ Each weakens one guard and names the rule it must break:
 | Leave the card open when a view opens | `CardClosedInView` |
 | Open a view from the side chat beside the open one | `OneView` |
 | Keep the view when its session leaves | `ViewHasSession` |
+| Close a view whose chat has yet to reach the window | `ViewWaitsForChat` |
+| Keep the view when a chat opened from the Library leaves | `ViewHasSession` |
 | Open a card without closing the other | `OneCard` |
 | Open Diff with the sidebar as it was | `FirstDiffHidden` |
 | Hide the sidebar on every switch to Diff | `ChoiceKept` |

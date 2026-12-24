@@ -15,6 +15,8 @@ const PANE_NAMES = new Map([
   [2, "p2"],
 ])
 
+const LATE_CHAT = "LateChat"
+
 function paneNumber(name) {
   const num = PANE_NUMBERS.get(name)
   if (num === undefined) throw new Error(`Unknown pane ${name}`)
@@ -55,6 +57,7 @@ function isExpectedNoop(prev, next) {
     prev.hidden === next.hidden &&
     prev.chosen === next.chosen &&
     prev.ranInView === next.ranInView &&
+    prev.lost === next.lost &&
     isSettleTransition(prev.card, next.card)
   )
 }
@@ -76,11 +79,16 @@ function viewRequest(view) {
 
 function stepWith(reducer) {
   return (prev, next, impl) => {
+    const panes = next.alive.map(paneNumber)
     if (next.alive.length < prev.alive.length) {
-      const panes = next.alive.map(paneNumber)
+      const left = prev.alive.filter((session) => !next.alive.includes(session))
+      return { action: "keep", state: reducer(impl, { kind: "keep", panes, left }) }
+    }
+    if (prev.late !== next.late) {
+      const left = next.late === "gone" ? [LATE_CHAT] : []
       return {
-        action: "keep",
-        state: reducer(impl, { kind: "keep", panes, sessions: next.alive }),
+        action: `lateChat:${next.late}`,
+        state: reducer(impl, { kind: "keep", panes, left }),
       }
     }
     if (prev.views.length === 0 && next.views.length > 0) {

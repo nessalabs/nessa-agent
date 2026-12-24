@@ -16,14 +16,18 @@
 \* nothing: closing is one of the owner's commit triggers.
 \* An "image" view opens the same way from an image in a chat, with its chat
 \* hidden; whose bytes it shows is ChatImageView.tla.
+\* An artifact also opens from the Library, whose list can name a chat the
+\* window's own chat list has not brought yet (LateChat). The view waits for
+\* its chat: it closes when the chat leaves, not because it has yet to come.
 EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS Panes, NoPane
+CONSTANTS Panes, NoPane, LateChat
 Kinds == {"decisions", "changes"}
 Shown == {"opening", "open"}
 
-VARIABLES alive, focus, card, views, sideChat, mode, hidden, chosen, ranInView
-vars == <<alive, focus, card, views, sideChat, mode, hidden, chosen, ranInView>>
+VARIABLES alive, focus, card, views, sideChat, mode, hidden, chosen, ranInView, late, lost
+vars == <<alive, focus, card, views, sideChat, mode, hidden, chosen, ranInView, late, lost>>
+lateFlags == <<late, lost>>
 viewFlags == <<sideChat, mode, hidden, chosen>>
 
 Sym == Permutations(Panes)
@@ -34,6 +38,7 @@ Init ==
   /\ views = {} /\ sideChat = FALSE
   /\ mode = "overview" /\ hidden = FALSE /\ chosen = "unset"
   /\ ranInView = FALSE
+  /\ late = "coming" /\ lost = FALSE
 
 Paused == views # {}
 Own == IF views = {} THEN {"toggleChatDetails"} ELSE {}
@@ -164,7 +169,31 @@ ToggleSidebar ==
 SessionGone(p) ==
   /\ Leave(p) /\ UNCHANGED ranInView
 
-Next ==
+\* An artifact opened from the Library, of a chat the window may not list yet.
+OpenFromLibrary ==
+  /\ views = {} /\ late # "gone"
+  /\ views' = {[kind |-> "artifact", session |-> LateChat]}
+  /\ card' = [q \in Panes |-> "closed"]
+  /\ OpenedView("artifact")
+  /\ UNCHANGED <<alive, focus, ranInView, lateFlags>>
+
+\* After every step the store lets go of a view whose chat left the list. A
+\* chat that has yet to come has not left.
+Keep(before, after) ==
+  /\ late' = after
+  /\ views' = IF before = "listed" /\ after = "gone"
+              THEN {v \in views : v.session # LateChat}
+              ELSE views
+  /\ lost' = (lost \/ (before = "coming" /\ views' # views))
+  /\ IF views' = {} THEN ResetView ELSE UNCHANGED viewFlags
+  /\ UNCHANGED <<alive, focus, card, ranInView>>
+
+\* Any other step of the store while the chat has yet to come.
+LateWaits == late = "coming" /\ Keep("coming", "coming")
+LateComes == late = "coming" /\ Keep("coming", "listed")
+LateGoes == late = "listed" /\ Keep("listed", "gone")
+
+WindowStep ==
   \/ \E p \in Panes:
        \/ Click(p) \/ Settle(p) \/ Dismiss(p) \/ FocusPane(p) \/ SessionGone(p)
        \/ \E k \in Kinds: OpenView(p, k)
@@ -174,6 +203,10 @@ Next ==
   \/ \E k \in {"decisions", "artifact", "image"}: OpenFromSideChat(k)
   \/ CloseView \/ ToggleSideChat \/ ToggleSidebar
 
+Next ==
+  \/ WindowStep /\ UNCHANGED lateFlags
+  \/ OpenFromLibrary \/ LateWaits \/ LateComes \/ LateGoes
+
 \* At most one card is open or opening in the window.
 OneCard == Cardinality({p \in Panes : card[p] \in Shown}) <= 1
 \* At most one focus view in the window.
@@ -182,8 +215,12 @@ OneView == Cardinality(views) <= 1
 NoShortcutInView == ~ranInView
 \* Every card is closed while a view is open.
 CardClosedInView == views # {} => \A p \in Panes : card[p] = "closed"
-\* A view always belongs to a session still in the window.
-ViewHasSession == \A v \in views : v.session \in alive
+\* A view always belongs to a session still in the window, or to one that has
+\* yet to reach it.
+ViewHasSession ==
+  \A v \in views : v.session \in alive \/ (v.session = LateChat /\ late # "gone")
+\* No view closes because its chat has yet to reach the window.
+ViewWaitsForChat == ~lost
 \* The first Diff of a view shows the sidebar hidden.
 FirstDiffHidden == (views # {} /\ mode = "diff" /\ chosen = "unset") => hidden
 \* After the person chooses, Diff keeps that choice while the view is open.

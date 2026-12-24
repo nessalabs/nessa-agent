@@ -7,7 +7,7 @@ import {
   type FileTabs,
 } from "../../model/chat-details"
 import { panesOf } from "../../../split-panes/model/pane-layout"
-import type { WorkspaceState } from "../workspace-state"
+import { sessionOf, type WorkspaceState } from "../workspace-state"
 import { namedImageUrls } from "./draft-images"
 
 function step(state: WorkspaceState, event: ChatDetailsEvent): WorkspaceState {
@@ -74,12 +74,21 @@ export function setChangesMode(
   return step(state, { kind: "setChangesMode", mode })
 }
 
-export function keepChatDetails(state: WorkspaceState): WorkspaceState {
+export function keepChatDetails(
+  before: WorkspaceState | undefined,
+  state: WorkspaceState,
+): WorkspaceState {
   const { card, view } = state.chatDetails
   if (!card && !view) return state
   return step(state, {
     kind: "keep",
     panes: state.panes ? panesOf(state.panes).map((pane) => pane.key) : [],
-    sessions: state.status === "ready" ? Object.keys(state.sessions) : null,
+    left:
+      view &&
+      before &&
+      sessionOf(before, view.sessionId) &&
+      !sessionOf(state, view.sessionId)
+        ? [view.sessionId]
+        : [],
   })
 }

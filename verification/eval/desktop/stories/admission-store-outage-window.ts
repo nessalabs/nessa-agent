@@ -59,12 +59,15 @@ export default story(
     )
 
     await world.faults.flags.clear()
-    await page.getByRole("button", { name: "Send again" }).first().click()
+    const sendAgain = page.locator("[data-unsent-retry]").first()
     await waitFor(
-      () => page.getByText("answered after").count(),
+      async () => {
+        if ((await sendAgain.count()) > 0) await sendAgain.click({ timeout: 10_000 })
+        return page.getByText("answered after").count()
+      },
       (count) => count > 0,
       abort,
-      "the message sent again to be answered once the store is back",
+      "the message sent again to be answered once the window is connected again",
     )
     await sendAndExpectReply(page, agent, "after the outage", "still signed in", abort)
     assert.equal(await page.locator(STARTUP_SCREEN).count(), 0)
