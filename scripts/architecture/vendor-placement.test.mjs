@@ -200,6 +200,25 @@ test("an allowlist file may only lose entries", () => {
   assert.match(addedAllowlistEntries([entry], [entry, other])[0], /only shrinks/)
 })
 
+test("an entry that moved with its file replaces the one that is gone, one for one", () => {
+  const at = (path, rule = "vendor", count = 1) => ({ path, rule, count })
+  const old = at("crates/nessa-x/src/record.rs")
+  const moved = at("crates/nessa-y/src/record.rs")
+  const second = at("crates/nessa-z/src/record.rs")
+  assert.deepEqual(addedAllowlistEntries([old], [moved]), [])
+  assert.deepEqual(addedAllowlistEntries([old], [moved, second]).length, 1)
+  assert.deepEqual(addedAllowlistEntries([old], [old, moved]).length, 1)
+  assert.deepEqual(
+    addedAllowlistEntries([old], [at(moved.path, "event-stream-tables")]).length,
+    1,
+  )
+  assert.deepEqual(addedAllowlistEntries([old], [at(moved.path, "vendor", 2)]).length, 1)
+  assert.deepEqual(
+    addedAllowlistEntries([old, second], [at(second.path, "vendor", 2)]).length,
+    1,
+  )
+})
+
 test("a crate that says it is an adapter crate may not have a domain or application layer", () => {
   const manifests = new Map([
     ["crates/nessa-x/Cargo.toml", fixture("adapter-crate.toml")],

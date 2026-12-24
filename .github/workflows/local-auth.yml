@@ -329,66 +329,13 @@ jobs:
         if: ${{ !cancelled() }}
         shell: python
         run: |
-          import json, pathlib, shutil
+          import json, pathlib, subprocess
           root = pathlib.Path('.ci-gateway')
           root.mkdir()
-          shutil.copytree('packages/nessa-client', root / 'packages/nessa-client')
-          shutil.copytree('protocol', root / 'protocol')
-          shutil.copytree('scripts', root / 'scripts')
-          shutil.copytree('crates/nessa-protocol/src/protocol', root / 'crates/nessa-protocol/src/protocol')
-          # Generation/parity fixtures consume these canonical source inputs directly.
-          for name in [
-              'Cargo.lock',
-              'crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json',
-              'crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs',
-              'crates/nessa-session-records/src/stream_fact.rs',
-              'crates/nessa-session-records/src/physical_record.rs',
-              'crates/nessa-agent-ports/src/agent_execution/mcp_servers/server.rs',
-              'crates/nessa-agent-ports/src/agent_execution/mcp_servers/launch.rs',
-              'crates/nessa-conversation/src/domain/value_objects/channel.rs',
-              'crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs',
-              'crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs',
-              'crates/nessa-agent-domain/src/agent_execution/permissions/value_objects/review_limits.rs',
-              'crates/nessa-agent-ports/src/agent_execution/executions/events.rs',
-              'crates/nessa-agent-ports/src/agent_execution/sessions/artifacts.rs',
-              'crates/nessa-artifacts/src/domain/comments.rs',
-              'crates/nessa-gateway/src/product/app_tabs.rs',
-              'crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs',
-              'crates/nessa-agent-domain/src/agent_execution/questions/value_objects/question.rs',
-              'crates/nessa-product-values/src/generated.rs',
-              'crates/nessa-product-values/src/events.rs',
-              'crates/nessa-product-values/src/limits.rs',
-              'crates/nessa-product-values/src/shapes.rs',
-              'crates/nessa-gateway/src/product/method_list.rs',
-              'crates/nessa-protocol/src/relay.rs',
-              'crates/nessa-types/src/app_rights.rs',
-              'crates/nessa-types/src/permissions.rs',
-              'src-tauri/src/vault/application/contract.rs',
-          ]:
-              destination = root / name
-              destination.parent.mkdir(parents=True, exist_ok=True)
-              shutil.copy2(name, destination)
-          for contract in pathlib.Path('crates').glob('nessa-contract-*'):
-              shutil.copytree(contract / 'src', root / contract / 'src')
-          # Every run loads the config and its setup files, this harness's included,
-          # so copy each one and the local modules it imports.
-          import re
-          config = pathlib.Path('vitest.config.ts').read_text()
-          pending = ['vitest.config.ts', *re.findall(r'"([^"]+)"', re.search(r'setupFiles:\s*\[([^\]]*)\]', config).group(1))]
-          copied = set()
-          while pending:
-              source = pathlib.Path(pending.pop()).resolve().relative_to(pathlib.Path.cwd())
-              if source in copied:
-                  continue
-              copied.add(source)
-              (root / source).parent.mkdir(parents=True, exist_ok=True)
-              shutil.copy2(source, root / source)
-              for spec in re.findall(r'from\s+"(\.[^"]+)"', source.read_text()):
-                  # A bare module name is a .ts file; a JSON or .mjs import names its file.
-                  target = source.parent / spec
-                  pending.append(str(target if target.suffix in ('.json', '.mjs') else source.parent / (spec + '.ts')))
-          shutil.copy2('prettier.config.js', root / 'prettier.config.js')
-          shutil.copy2('.prettierignore', root / '.prettierignore')
+          tree = root / 'tree.tar'
+          subprocess.run(['git', 'archive', '--output', str(tree), 'HEAD'], check=True)
+          subprocess.run(['tar', '-xf', str(tree), '-C', str(root)], check=True)
+          tree.unlink()
           package = json.loads(pathlib.Path('package.json').read_text())
           dependencies = {
               name: {**package['dependencies'], **package['devDependencies']}[name].lstrip('^~')
@@ -1133,6 +1080,9 @@ jobs:
         # and hit 45 twice on one PR the same night; 60 still ends a deadlock
         # long before the job does (#366).
         timeout-minutes: 60
+      - name: Install what the provider conformance kit reads
+        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}
+        uses: ./.github/actions/pnpm-install
       - if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}
         env:
           NESSA_REQUIRE_CONFORMANCE: "1"

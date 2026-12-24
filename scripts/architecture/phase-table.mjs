@@ -130,7 +130,11 @@ export function untitledViolations(table, changed) {
   const named = new Set()
   for (const path of changed)
     for (const row of Object.values(table.phases))
-      if (row.repository === HOME && row.creates.some((entry) => covers(entry, path)))
+      if (
+        row.repository === HOME &&
+        row.done !== true &&
+        row.creates.some((entry) => covers(entry, path))
+      )
         named.add(ownerOf(table, path))
   return [...named].map(
     (phase) =>
