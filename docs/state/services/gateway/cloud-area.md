@@ -1,0 +1,119 @@
+---
+id: gateway-cloud-area
+title: Answer a call about Nessa Cloud
+kind: statechart
+status: implemented
+sourceRevision: "94d795893ad4242d0c0acc6a73890b1978ca447c"
+parent: gateway
+summary: The gateway's cloud area lets a person use only their own Nessa Cloud
+  account, stops at the end of the sign-in it began with, and says "not done"
+  only when the work never began.
+sources:
+  - crates/nessa-gateway-cloud/src/methods/mod.rs
+  - crates/nessa-gateway-cloud/src/methods/its_person.rs
+  - crates/nessa-gateway-cloud/src/methods/refusal.rs
+  - crates/nessa-server/src/composition/cloud_area.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/CloudArea.tla
+  config: tla/services/gateway/CloudArea.cfg
+modelCheck:
+  sourceRevision: "94d795893ad4242d0c0acc6a73890b1978ca447c"
+  checker: tlc-1.7.4
+  date: 2026-12-24T02:45:39.706Z
+  config: tla/services/gateway/CloudArea.cfg
+  modelDigest: 75dca3812e56abd5b24bb6b5173ae91036964cfef33b2babf18000c96fbe388f
+  states: 744
+  held:
+    - TypeOK
+    - OnlyTheirOwn
+    - NothingAfterItsEnd
+    - NoIsTrue
+    - DoneIsTrue
+    - ReadyOnceOpen
+  broke: []
+  unchecked: []
+---
+# Answer a call about Nessa Cloud
+
+An app asks the gateway for 67 things about Nessa Cloud, from who is signed in to
+publishing a page. One area answers them all. This page follows one of those
+calls, and what the area holds of the vault while calls come and go.
+
+## The call
+
+```mermaid
+stateDiagram-v2
+    [*] --> Asked
+    Asked --> Held: the account signed in is theirs / keep its sign-in
+    Asked --> Over: vault locked, nobody signed in, or somebody else's
+    Held --> Held: ask Nessa Cloud [the sign-in still counts]
+    Held --> Over: an answer, shown only while the sign-in counts
+    Held --> Over: the sign-in ended or the vault locked
+    Over --> [*]
+```
+
+Cedar decides whether the account is theirs, with the grant that the method is
+listed with. The call then holds that sign-in. A later sign-in on the same
+computer never takes the call over.
+
+## The vault's codes
+
+```mermaid
+stateDiagram-v2
+    [*] --> Locked
+    Locked --> Opened: set up, unlocked or recovered
+    Opened --> Ready: the area is lent the codes / look soon
+    Opened --> Locked: lock
+    Ready --> Locked: lock / the lent codes stop working
+```
+
+Three requests can open the vault, and each tells the same listener. Without
+that, the account key would wait for its next timed look.
+
+## What the caller is told
+
+| End | Answer |
+|---|---|
+| Refused before the work began | The reason. Nothing changed |
+| Refused by Nessa Cloud, or by a step on this computer | The reason. It may have happened |
+| No answer, or one that can't be read | It may have happened |
+| The sign-in ended after it was asked | It may have happened |
+
+## Who owns what
+
+| Fact | Owner |
+|---|---|
+| Who is signed in, and when that ends | [The sign-in](cloud-sign-in.md) and [its door](sign-in-door.md) |
+| Whether the account is this person's | Cedar |
+| Trying again, and whether a lost try can still arrive | [One call to Nessa Cloud](cloud-call.md) |
+| What an open document tells one window | [The connection](connection-work.md) |
+| When the account key is looked at | [Its upkeep](account-key-upkeep.md) |
+| What each end means to the person who asked | The area |
+
+## Rules the model checks
+
+Two accounts, two vault openings, one call, and a change that can happen after
+its call was answered.
+
+| Rule | Meaning |
+|---|---|
+| `OnlyTheirOwn` | A call works for the account of the person who asked |
+| `NothingAfterItsEnd` | Nothing is asked, shown or read for a sign-in or a vault opening that ended |
+| `NoIsTrue` | "Not done" is said only when nothing was asked of Nessa Cloud |
+| `DoneIsTrue` | "Done" is said only when it is made |
+| `ReadyOnceOpen` | While the vault is open, the area has its codes or is about to get them |
+
+Each control in
+[cloud-area.mjs](../../../../scripts/state-docs/probes/cloud-area.mjs) takes one
+guard away and breaks a rule.
+
+## Left out
+
+- The moment between the last look at the sign-in and the answer reaching the
+  app. A sign-out in that moment comes after the answer.
+
+## Further reading
+
+- [Answer the Nessa Cloud methods](../../../../design/features/gateway/cloud-area.md),
+  the rules and their tests

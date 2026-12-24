@@ -108,7 +108,8 @@ use nessa_conversation_stores::infrastructure::{
     LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
     NessaRecordReadSource,
 };
-use nessa_gateway::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
+use nessa_gateway_cloud::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
+use nessa_gateway_cloud::ConnectedCloud;
 use nessa_local_database::OpenError;
 #[cfg(unix)]
 use nessa_product_values::shapes::{
@@ -1073,20 +1074,20 @@ pub(super) async fn product_state(
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
     let mut shared_account = None;
+    let mut cloud = super::cloud_area::Cloud::default();
     let copied_artifacts = nessa_cloud
         .as_ref()
         .map(|cloud| (cloud.copied_artifacts.clone(), cloud.copies.clone()));
     if let Some(nessa_cloud) = nessa_cloud {
-        product = product
-            .with_nessa_cloud(nessa_cloud.connections)
-            .with_nessa_cloud_hooks(nessa_cloud.webhooks)
-            .with_nessa_cloud_directory(nessa_cloud.directory)
-            .with_nessa_cloud_usage(nessa_cloud.usage)
-            .with_account_key(nessa_cloud.account_key.routes.clone());
+        cloud.connected = Some(ConnectedCloud {
+            connections: nessa_cloud.connections,
+            directory: nessa_cloud.directory,
+            usage: nessa_cloud.usage,
+        });
+        cloud.webhooks = Some(nessa_cloud.webhooks);
+        cloud.account_key = Some(nessa_cloud.account_key.parts.clone());
+        cloud.copies = nessa_cloud.copies;
         shared_account = Some(nessa_cloud.account_key);
-        if let Some(copies) = nessa_cloud.copies {
-            product = product.with_copies(copies);
-        }
     }
     product = product.with_remote_gateways(remote_gateways);
     if let Some(apps) = apps {
@@ -1442,11 +1443,13 @@ pub(super) async fn product_state(
             copied.bind(
                 store,
                 organization.clone(),
-                Arc::new(nessa_gateway::product::copied_chats::CopiedChats {
-                    conversations: shared_service.as_ref().clone(),
-                    people: product.accounts.people.clone(),
-                    organization: organization.clone(),
-                }),
+                Arc::new(
+                    nessa_gateway_cloud::nessa_cloud::copies::infrastructure::CopiedChats {
+                        conversations: shared_service.as_ref().clone(),
+                        people: product.accounts.people.clone(),
+                        organization: organization.clone(),
+                    },
+                ),
             );
             if let Some(copies) = copies {
                 tokio::spawn(copies.follows_artifacts(changes));
@@ -1463,7 +1466,7 @@ pub(super) async fn product_state(
             (shared_service.artifact_store(), shared_service.live_docs())
         {
             let people = product.accounts.people.clone();
-            let mut hub = nessa_gateway::live_docs::DocHub::new(docs.clone(), people);
+            let mut hub = nessa_gateway_cloud::live_docs::DocHub::new(docs.clone(), people);
             if let Some(secrets) = &deployment_secrets {
                 hub = hub.with_person_keys(secrets.doc_person_keys().await?);
             }
@@ -1473,7 +1476,7 @@ pub(super) async fn product_state(
                 names: Arc::new(hub.clone()),
                 artifacts: artifacts.clone(),
             });
-            product = product.with_live_docs(hub);
+            cloud.documents = Some(hub);
         }
         #[cfg(not(unix))]
         drop(shared_account);
@@ -1482,7 +1485,7 @@ pub(super) async fn product_state(
                 super::pages::Inputs {
                     directory,
                     accounts,
-                    account_key: product.accounts.account_key.as_deref(),
+                    account_key: cloud.account_key.as_ref().map(|key| key.keeper.clone()),
                     pages_url,
                     conversations: shared_service.clone(),
                     builders_store: leader
@@ -1503,7 +1506,7 @@ pub(super) async fn product_state(
                     {
                         return super::pages::Shared {
                             keys: Arc::new(
-                                nessa_gateway::nessa_cloud::shared_docs::BuilderKeys::new(
+                                nessa_gateway_cloud::nessa_cloud::shared_docs::BuilderKeys::new(
                                     shared.documents.keeper.clone(),
                                 ),
                             ),
@@ -1518,10 +1521,8 @@ pub(super) async fn product_state(
                     }
                 },
             ) {
-                product = product.with_pages(composed.pages);
-                if let Some(builders) = composed.builders {
-                    product = product.with_page_builders(builders);
-                }
+                cloud.pages = Some(composed.pages);
+                cloud.builders = composed.builders;
             }
         }
         product = product
@@ -1575,7 +1576,10 @@ pub(super) async fn product_state(
     let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
     if let Some(people) = super::areas::people(
         &product,
-        group_resources,
+        super::areas::GroupWork {
+            owned: group_resources,
+            documents: cloud.documents.clone(),
+        },
         roster,
         org_registry.clone(),
         attest,
@@ -1601,12 +1605,18 @@ pub(super) async fn product_state(
     product = product.with_areas(programs);
     let work = super::work_area::work(&product, github_answered);
     product = product.with_areas(work.routes);
+    if let Some(opened) = cloud.vault_opened() {
+        product = product.with_vault_opened(opened);
+    }
+    let (cloud, documents) = cloud.set_up(&product);
     let desk = super::desk_area::desk(&product, terminals, terminal_host);
-    product = product.with_areas(desk.routes).with_connection_work(
+    product = product.with_areas(cloud).with_areas(desk.routes);
+    product = product.with_connection_work(
         OnConnections::default()
             .and("terminals", desk.terminals)
             .and("windows", desk.windows)
-            .and("work", work.transfers),
+            .and("work", work.transfers)
+            .and("documents", documents),
     );
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.

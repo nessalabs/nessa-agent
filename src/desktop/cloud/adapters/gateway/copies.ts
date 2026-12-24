@@ -255,8 +255,6 @@ const isMoving: Readonly<Record<CopyingState, boolean>> = {
 const copiesRefusal = refusalAmong(CopiesErrorCode)
 
 const refusals: Readonly<Record<CopiesErrorCode, CloudRefusalKind>> = {
-  [CopiesErrorCode.NotAvailableYet]: "not_available",
-  [CopiesErrorCode.InvalidRequest]: "malformed",
   [CopiesErrorCode.VaultLocked]: "locked",
   [CopiesErrorCode.NessaCloudNotConfigured]: "not_available",
   [CopiesErrorCode.NessaCloudNotConnected]: "signed_out",
@@ -269,17 +267,22 @@ const refusals: Readonly<Record<CopiesErrorCode, CloudRefusalKind>> = {
   [CopiesErrorCode.RequestConflict]: "changed_since",
   [CopiesErrorCode.CopyUnreadable]: "not_available",
   [CopiesErrorCode.CopiesStorageUnavailable]: "unavailable",
-  [CopiesErrorCode.CopiesAuditUnavailable]: "unavailable",
 }
+
+const beforeTheCopies: ReadonlyMap<string | undefined, CloudRefusal> = new Map([
+  ["forbidden", { kind: "not_your_account" }],
+  ["invalid_request", { kind: "malformed" }],
+  ["temporarily_unavailable", { kind: "unavailable" }],
+])
 
 function isSomebodyElses(cause: unknown): boolean {
   return refusalCode(cause) === "forbidden"
 }
 
 function kindOf(cause: unknown): CloudRefusal {
-  if (isSomebodyElses(cause)) return { kind: "not_your_account" }
   const code = copiesRefusal(cause)
-  if (code === undefined) return notAnswered(cause)
+  if (code === undefined)
+    return beforeTheCopies.get(refusalCode(cause)) ?? notAnswered(cause)
   return { kind: refusals[code] } as CloudRefusal
 }
 

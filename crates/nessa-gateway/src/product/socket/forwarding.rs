@@ -261,30 +261,6 @@ pub(super) async fn forward_rule_changes(
     }
 }
 
-pub(super) async fn forward_doc_signals(
-    mut signals: crate::live_docs::DocSignals,
-    send: mpsc::Sender<QueuedResponse>,
-) {
-    let slots = Arc::new(Semaphore::new(crate::live_docs::DOC_EVENT_SLOTS));
-    while let Some(crate::live_docs::DocSignal { name, payload }) = signals.recv().await {
-        let Ok(permit) = slots.clone().acquire_owned().await else {
-            break;
-        };
-        let queued = QueuedResponse {
-            message: WireResponse::Pushed {
-                name,
-                payload: Box::new(payload),
-            },
-            _slot: Arc::new(permit),
-            _record_work: None,
-            _mount: None,
-        };
-        if send.send(queued).await.is_err() {
-            break;
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ReviewNoticePublicationFailure {
     Audit(ReviewNoticeAuditFailure),

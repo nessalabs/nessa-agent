@@ -502,6 +502,7 @@ describe("what only a gateway can answer", () => {
       )?.kind
     }
     expect(await kindOf("forbidden")).toBe("not_allowed")
+    expect(await kindOf("invalid_request")).toBe("not_allowed")
     expect(await kindOf("unknown_method")).toBe("not_available")
     expect(await kindOf("temporarily_unavailable")).toBe("unavailable")
     expect(await kindOf("internal")).toBe("unanswered")

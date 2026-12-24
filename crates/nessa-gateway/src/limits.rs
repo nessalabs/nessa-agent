@@ -16,8 +16,8 @@ use crate::conversation::application::{
     MAX_PENDING_DIRECTORY_RECORDS,
 };
 use crate::conversation::domain::{ToolRules, MAX_DIRECTORY_PATH_BYTES};
-use crate::live_docs::{DOC_EVENT_SLOTS, MAX_JOINED, MAX_UNREAD_BYTES};
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
+use crate::product::operational_limits::EVENT_SLOTS;
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{
     OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, RECORD_LANE, RECORD_SLOT,
@@ -32,8 +32,8 @@ use nessa_attachments::domain::Attachment;
 use nessa_contract_people::limits::MAX_SHARE_PAGE;
 use nessa_contract_work::limits::{LIBRARY_PAGE_BYTES, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS};
 use nessa_docs_core::admission::{
-    CHANGE_PER_DOCUMENT, COPY_AFTER_BYTES, COPY_AFTER_CHANGES, MAX_CONNECTIONS, MAX_PRESENCE_BYTES,
-    MAX_WAITING_EVENTS, STATE_PER_DOCUMENT,
+    CHANGE_PER_DOCUMENT, COPY_AFTER_BYTES, COPY_AFTER_CHANGES, MAX_CONNECTIONS, MAX_JOINED,
+    MAX_PRESENCE_BYTES, MAX_UNREAD_BYTES, MAX_WAITING_EVENTS, STATE_PER_DOCUMENT,
 };
 use nessa_docs_core::edits::MAX_EDITS;
 use nessa_docs_core::version_timer::VERSION_AFTER_MS;
@@ -188,7 +188,7 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "socket.ordinary_lane",
             tier: "derived",
-            owner: "ordinary slots plus app calls per socket plus live_doc.event_slots",
+            owner: "ordinary slots plus app calls per socket plus socket.event_slots",
             meaning: "a response that does not fit the ordinary lane closes the socket",
         },
         Limit {
@@ -615,20 +615,20 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "live_doc.joined",
             tier: "fixed",
-            owner: "MAX_JOINED in crates/nessa-gateway/src/live_docs/desk.rs",
+            owner: "MAX_JOINED in crates/nessa-docs-core/src/admission.rs",
             meaning: "a `doc.join` past this many documents open on one connection is refused live_full; `doc.leave` makes room",
         },
         Limit {
             id: "live_doc.unread_bytes",
             tier: "fixed",
-            owner: "MAX_UNREAD_BYTES in crates/nessa-gateway/src/live_docs/desk.rs",
+            owner: "MAX_UNREAD_BYTES in crates/nessa-docs-core/src/admission.rs",
             meaning: "a `doc.join` that would leave more than this many bytes of documents unread on one connection is refused live_full; reading a document's parts makes room",
         },
         Limit {
-            id: "live_doc.event_slots",
+            id: "socket.event_slots",
             tier: "fixed",
-            owner: "DOC_EVENT_SLOTS in crates/nessa-gateway/src/live_docs/desk.rs",
-            meaning: "this many of a connection's document events wait to be sent at once; the others wait their turn and take no room from its other requests",
+            owner: "EVENT_SLOTS in crates/nessa-gateway/src/product/operational_limits.rs",
+            meaning: "this many of the events that areas tell a connection wait to be sent at once; the others wait their turn and take no room from its other requests",
         },
         Limit {
             id: "live_doc.connections",
@@ -901,7 +901,7 @@ pub fn effective_json(
     put("issue_slots.page_bytes", count(MAX_PAGE_BYTES));
     put("live_doc.joined", count(MAX_JOINED));
     put("live_doc.unread_bytes", count(MAX_UNREAD_BYTES));
-    put("live_doc.event_slots", count(DOC_EVENT_SLOTS));
+    put("socket.event_slots", count(EVENT_SLOTS));
     put("live_doc.connections", count(MAX_CONNECTIONS));
     put("live_doc.waiting_events", count(MAX_WAITING_EVENTS));
     put("live_doc.presence_bytes", count(MAX_PRESENCE_BYTES));

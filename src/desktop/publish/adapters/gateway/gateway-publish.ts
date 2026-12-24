@@ -1,4 +1,9 @@
-import { PageErrorCode, type NessaCloudUsage, type Page } from "@nessa/client/internal"
+import {
+  PageErrorCode,
+  refusalCode,
+  type NessaCloudUsage,
+  type Page,
+} from "@nessa/client/internal"
 import { artifactRefKey, type ArtifactRef } from "../../../cloud/model/artifact-ref"
 import {
   CloudRefused,
@@ -254,7 +259,7 @@ function broughtBy(asked: BringFrom): string {
 
 function sharper(change: PageChange, cause: unknown): unknown {
   const isAddress = change.kind === "publish" || change.kind === "make_public"
-  return isAddress && isRefusedAs(cause, PageErrorCode.InvalidRequest)
+  return isAddress && refusalCode(cause) === "invalid_request"
     ? new CloudRefused({ kind: "address_not_allowed" })
     : cause
 }

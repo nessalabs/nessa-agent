@@ -49,8 +49,7 @@ mod writer;
 
 use self::app_mounts::{reserve_app_mount, MountCap};
 use self::forwarding::{
-    forward_browser_agent, forward_doc_signals, forward_pairing_waiting, forward_review_notices,
-    forward_rule_changes,
+    forward_browser_agent, forward_pairing_waiting, forward_review_notices, forward_rule_changes,
 };
 use self::passive_reads::dispatch_passive_read;
 use self::sign_in::record_authenticated_surface;
@@ -149,7 +148,6 @@ const HELD_INPUT_WHILE_APP_REFUSAL: usize = 16;
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
     connection: Option<ConnectionId>,
-    docs: Option<&'a crate::live_docs::DocDesk>,
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
     /// claimed, never proof, and kept with each send it makes.
     client: Option<&'a str>,
@@ -320,14 +318,6 @@ async fn serve_authenticated<S>(
         .provider_connections
         .keep(connection_id, ProviderConnection::default());
     let browser = state.browsers.keep(connection_id, state.browser.clone());
-    let docs = state.live_docs.as_ref().filter(|_| !is_guest(&session));
-    let docs = docs.map(|hub| {
-        let (desk, signals) = hub.connect(super::docs::owner(&session));
-        let forward = forward_doc_signals(signals, ordinary_send.clone());
-        (desk, tokio::spawn(forward))
-    });
-    let (docs, docs_task) = docs.unzip();
-    let docs = docs.map(Arc::new);
     let record_slots = Arc::new(Semaphore::new(RECORD_SLOT));
     let app_slots = Arc::new(Semaphore::new(limits.app_calls_per_socket()));
     let app_mounts = Arc::new(Mutex::new(HashMap::new()));
@@ -718,7 +708,6 @@ async fn serve_authenticated<S>(
         };
         let request_state = state.clone();
         let request_session = session.clone();
-        let request_docs = docs.clone();
         let request_client = client.clone();
         let request_journal = journal.clone();
         let task = tokio::spawn(async move {
@@ -756,7 +745,6 @@ async fn serve_authenticated<S>(
                     admitted,
                     Places {
                         connection: Some(connection_id),
-                        docs: request_docs.as_deref(),
                         client: Some(&request_client),
                         journal: Some(&request_journal),
                     },
@@ -830,11 +818,6 @@ async fn serve_authenticated<S>(
         let _ = task.await;
     }
     drop(area_work);
-    if let Some(task) = docs_task {
-        task.abort();
-        let _ = task.await;
-    }
-    drop(docs);
     drop(ordinary_send);
     drop(record_send);
     if !writer_finished {
@@ -1015,91 +998,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::VaultUnlockWithRecoveryCode
         | ProductMethod::VaultLock => {
             Box::pin(async move { super::vault::dispatch(state, frame).await })
-        }
-        ProductMethod::NessaCloudStatus
-        | ProductMethod::NessaCloudSignIn
-        | ProductMethod::NessaCloudCancelSignIn
-        | ProductMethod::NessaCloudDisconnect => {
-            Box::pin(async move { super::nessa_cloud::dispatch(state, session, frame).await })
-        }
-        ProductMethod::NessaCloudHooksList
-        | ProductMethod::NessaCloudHooksCreate
-        | ProductMethod::NessaCloudHooksSetSigningSecret
-        | ProductMethod::NessaCloudHooksRevoke
-        | ProductMethod::NessaCloudHooksDeadLetters
-        | ProductMethod::NessaCloudHooksDismissDeadLetter => {
-            Box::pin(async move { super::nessa_cloud_hooks::dispatch(state, session, frame).await })
-        }
-        ProductMethod::DocJoin
-        | ProductMethod::DocPart
-        | ProductMethod::DocChange
-        | ProductMethod::DocPresence
-        | ProductMethod::DocDone
-        | ProductMethod::DocLeave
-        | ProductMethod::DocKeep
-        | ProductMethod::DocPersonKey => {
-            Box::pin(async move { super::docs::dispatch(state, session, frame, places.docs).await })
-        }
-        ProductMethod::PageList
-        | ProductMethod::PageFind
-        | ProductMethod::PageRead
-        | ProductMethod::PageReleases
-        | ProductMethod::PageVisits
-        | ProductMethod::PagePublish
-        | ProductMethod::PageRestore
-        | ProductMethod::PageSetLive
-        | ProductMethod::PageSetServerUnlock
-        | ProductMethod::PageSetAccess
-        | ProductMethod::PageReplaceLink
-        | ProductMethod::PageSetOptions
-        | ProductMethod::PageTakeDown
-        | ProductMethod::PageDelete => {
-            Box::pin(async move { super::publish::dispatch(state, session, frame).await })
-        }
-        ProductMethod::PageSaves
-        | ProductMethod::PageRestoreSave
-        | ProductMethod::PagePublishDraft
-        | ProductMethod::PageCloseDraft
-        | ProductMethod::PageCopy
-        | ProductMethod::PageCheckOut
-        | ProductMethod::PageStanding => {
-            Box::pin(super::page_builds::dispatch(state, session, frame))
-        }
-        ProductMethod::PageInvite
-        | ProductMethod::PageSetRole
-        | ProductMethod::PageRemovePerson
-        | ProductMethod::PagePeople => {
-            Box::pin(super::page_people::dispatch(state, session, frame))
-        }
-        ProductMethod::CopiesStatus
-        | ProductMethod::CopiesSet
-        | ProductMethod::CopiesSetArtifact
-        | ProductMethod::CopiesComputers
-        | ProductMethod::CopiesList
-        | ProductMethod::CopiesFind
-        | ProductMethod::CopiesRead => {
-            Box::pin(async move { super::copies::dispatch(state, session, frame).await })
-        }
-        ProductMethod::AccountKeyStatus
-        | ProductMethod::AccountKeyCreate
-        | ProductMethod::AccountKeyRequestApproval
-        | ProductMethod::AccountKeyConfirmRequest
-        | ProductMethod::AccountKeyCancelRequest
-        | ProductMethod::AccountKeyApprovals
-        | ProductMethod::AccountKeyApprove
-        | ProductMethod::AccountKeyDeny
-        | ProductMethod::AccountKeyRecover
-        | ProductMethod::AccountKeyDevices
-        | ProductMethod::AccountKeyRemoveDevice
-        | ProductMethod::AccountKeySignOutDevice
-        | ProductMethod::AccountKeyReplaceCode
-        | ProductMethod::AccountKeyAcceptReplaced
-        | ProductMethod::AccountKeySetServerAccess
-        | ProductMethod::AccountKeyUnlocks => {
-            Box::pin(async move { super::account_key::dispatch(state, session, frame).await })
-        }
-        ProductMethod::NessaCloudUsage => {
-            Box::pin(async move { super::cloud_usage::dispatch(state, frame).await })
         }
         ProductMethod::PairingSetLinking => {
             Box::pin(async move { super::pairing::set_linking(state, session, frame).await })
@@ -1482,38 +1380,11 @@ mod tests {
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
     }
-    mod publish_tests {
-        include!("../../tests/product/socket/publish.rs");
-
-        mod artifact_shelf_tests {
-            include!("../../tests/product/socket/artifact_shelf.rs");
-        }
-    }
-    mod cloud_computer {
-        include!("../../tests/product/socket/cloud_computer.rs");
-
-        mod account_key_tests {
-            include!("../../tests/product/socket/account_key.rs");
-        }
-        mod copies_tests {
-            include!("../../tests/product/socket/copies.rs");
-
-            mod signed_out_midway_tests {
-                include!("../../tests/product/socket/signed_out_midway.rs");
-            }
-        }
-    }
-    mod live_docs_tests {
-        include!("../../tests/product/socket/live_docs.rs");
+    mod hook_chats_tests {
+        include!("../../tests/product/socket/hook_chats.rs");
     }
     mod not_available_tests {
         include!("../../tests/product/socket/not_available.rs");
-    }
-    mod page_builders_tests {
-        include!("../../tests/product/socket/page_builders.rs");
-    }
-    mod cloud_usage_tests {
-        include!("../../tests/product/socket/cloud_usage.rs");
     }
     mod sessions_area {
         include!("../../tests/product/socket/sessions_area.rs");
@@ -3556,10 +3427,6 @@ mod tests {
                 "already_authenticated",
                 "not_available_yet",
             ];
-            let perhaps_not_built = code == "invalid_request"
-                && ["page.", "doc."]
-                    .iter()
-                    .any(|kind| method.as_str().starts_with(kind));
             let refused_by_its_area = code == "invalid_request"
                 && matches!(method, crate::product::areas::answered_by_an_area!());
             let only_for_apps = matches!(
@@ -3581,13 +3448,13 @@ mod tests {
             {
                 reads += 1;
                 assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
-            } else if code != "forbidden" && !perhaps_not_built {
+            } else if code != "forbidden" {
                 changes += 1;
                 assert_eq!(applied, Applied::Unknown, "{} {code}", method.as_str());
             }
         }
         assert!(
-            reads > 100 && changes > 50,
+            reads > 100 && changes > 25,
             "{reads} reads, {changes} changes"
         );
 

@@ -139,7 +139,7 @@ opens each kept name once for each gateway that is away.
 - [x] `test` `src/desktop/library/model/library-kept.test.ts` and
   `src/desktop/workspace/ui/artifacts/live-artifact.test.tsx`: the rows, and the name.
 - [x] `test` `crates/nessa-docs/tests/live/access.rs` and
-  `crates/nessa-gateway/tests/product/socket/live_docs.rs`: the unused numbers.
+  `crates/nessa-gateway-cloud/tests/methods/docs.rs`: the unused numbers.
 - [x] `test` `src-tauri/tests/doc_keys/requests.rs`: the keychain's port.
 - [x] `eval` `live-doc-offline`: a real gateway that is stopped, in Chromium.
 - [ ] `eval` `live-doc-offline-webkit`: the same in WebKit, in the last CI round.

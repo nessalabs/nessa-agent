@@ -4210,33 +4210,113 @@ export interface ProductMethods {
     errors:
       "connector_store_unavailable" | "connector_forbidden" | "github_app_unavailable"
   }
-  "nessaCloud.status": { params: Record<string, never>; result: NessaCloudStatus }
-  "nessaCloud.signIn": { params: Record<string, never>; result: NessaCloudStatus }
-  "nessaCloud.cancelSignIn": { params: Record<string, never>; result: NessaCloudStatus }
-  "nessaCloud.disconnect": { params: Record<string, never>; result: NessaCloudStatus }
+  "nessaCloud.status": {
+    params: Record<string, never>
+    result: NessaCloudStatus
+    errors:
+      "vault_locked" | "nessa_cloud_not_configured" | "nessa_cloud_storage_unavailable"
+  }
+  "nessaCloud.signIn": {
+    params: Record<string, never>
+    result: NessaCloudStatus
+    errors:
+      | "vault_locked"
+      | "nessa_cloud_not_configured"
+      | "nessa_cloud_storage_unavailable"
+      | "nessa_cloud_audit_unavailable"
+      | "nessa_cloud_callback_unavailable"
+  }
+  "nessaCloud.cancelSignIn": {
+    params: Record<string, never>
+    result: NessaCloudStatus
+    errors:
+      | "vault_locked"
+      | "nessa_cloud_not_configured"
+      | "nessa_cloud_storage_unavailable"
+      | "nessa_cloud_audit_unavailable"
+  }
+  "nessaCloud.disconnect": {
+    params: Record<string, never>
+    result: NessaCloudStatus
+    errors:
+      | "vault_locked"
+      | "nessa_cloud_not_configured"
+      | "nessa_cloud_storage_unavailable"
+      | "nessa_cloud_audit_unavailable"
+  }
   "nessaCloudHooks.list": {
     params: Record<string, never>
     result: NessaCloudHooksListResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "nessa_cloud_storage_unavailable"
   }
   "nessaCloudHooks.create": {
     params: NessaCloudHookCreateParams
     result: NessaCloudHookCreateResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "nessa_cloud_storage_unavailable"
+      | "nessa_cloud_audit_unavailable"
+      | "hook_limit_reached"
+      | "conversation_not_found"
+      | "conversation_forbidden"
+      | "webhooks_paused"
   }
   "nessaCloudHooks.setSigningSecret": {
     params: NessaCloudHookSetSigningSecretParams
     result: NessaCloudHooksListResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "nessa_cloud_storage_unavailable"
+      | "nessa_cloud_audit_unavailable"
+      | "hook_limit_reached"
+      | "hook_not_found"
   }
   "nessaCloudHooks.revoke": {
     params: NessaCloudHookRevokeParams
     result: NessaCloudHooksListResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "nessa_cloud_storage_unavailable"
+      | "nessa_cloud_audit_unavailable"
+      | "hook_limit_reached"
+      | "hook_not_found"
+      | "webhooks_paused"
   }
   "nessaCloudHooks.deadLetters": {
     params: Record<string, never>
     result: NessaCloudDeadLettersResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "nessa_cloud_storage_unavailable"
   }
   "nessaCloudHooks.dismissDeadLetter": {
     params: NessaCloudDismissDeadLetterParams
     result: NessaCloudDeadLettersResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "nessa_cloud_storage_unavailable"
+      | "nessa_cloud_audit_unavailable"
+      | "dead_letter_not_found"
   }
   "artifact.create": {
     params: Omit<ArtifactCreateParams, "requestId">
@@ -4358,196 +4438,934 @@ export interface ProductMethods {
     requestId: true
     errors: "folder_not_found" | "request_conflict" | "library_storage_unavailable"
   }
-  "doc.join": { params: DocJoinParams; result: DocJoinResult }
-  "doc.keep": { params: DocKeepParams; result: DocKeepResult }
-  "doc.personKey": { params: Record<string, never>; result: DocPersonKeyResult }
-  "doc.part": { params: DocPartParams; result: DocPartResult }
-  "doc.change": { params: DocChangeParams; result: DocChangeResult }
-  "doc.presence": { params: DocPresenceParams; result: EmptyResult }
-  "doc.done": { params: DocDoneParams; result: DocDoneResult }
-  "doc.leave": { params: DocLeaveParams; result: EmptyResult }
-  "page.list": { params: PageListParams; result: PageListResult }
-  "page.find": { params: PageFindParams; result: PageFindResult }
-  "page.read": { params: PageReadParams; result: PageResult }
-  "page.releases": { params: PageReleasesParams; result: PageReleasesResult }
-  "page.saves": { params: PageSavesParams; result: PageSavesResult }
-  "page.visits": { params: PageVisitsParams; result: PageVisitsResult }
+  "doc.join": {
+    params: DocJoinParams
+    result: DocJoinResult
+    errors:
+      | "not_available_yet"
+      | "artifact_not_found"
+      | "not_a_document"
+      | "missing_changes"
+      | "invalid_change"
+      | "too_large"
+      | "live_full"
+      | "live_ended"
+      | "version_cap"
+  }
+  "doc.keep": {
+    params: DocKeepParams
+    result: DocKeepResult
+    errors:
+      | "not_available_yet"
+      | "artifact_not_found"
+      | "not_a_document"
+      | "too_large"
+      | "live_full"
+      | "live_ended"
+      | "version_cap"
+  }
+  "doc.personKey": {
+    params: Record<string, never>
+    result: DocPersonKeyResult
+    errors: "not_available_yet"
+  }
+  "doc.part": {
+    params: DocPartParams
+    result: DocPartResult
+    errors: "not_available_yet" | "live_ended"
+  }
+  "doc.change": {
+    params: DocChangeParams
+    result: DocChangeResult
+    errors:
+      | "not_available_yet"
+      | "artifact_not_found"
+      | "read_only"
+      | "missing_changes"
+      | "invalid_change"
+      | "too_large"
+      | "live_full"
+      | "live_ended"
+      | "version_cap"
+  }
+  "doc.presence": {
+    params: DocPresenceParams
+    result: EmptyResult
+    errors:
+      | "not_available_yet"
+      | "artifact_not_found"
+      | "read_only"
+      | "too_large"
+      | "live_full"
+      | "live_ended"
+  }
+  "doc.done": {
+    params: DocDoneParams
+    result: DocDoneResult
+    errors:
+      | "not_available_yet"
+      | "artifact_not_found"
+      | "read_only"
+      | "too_large"
+      | "live_ended"
+      | "version_cap"
+  }
+  "doc.leave": {
+    params: DocLeaveParams
+    result: EmptyResult
+    errors: "not_available_yet"
+  }
+  "page.list": {
+    params: PageListParams
+    result: PageListResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "page_storage_unavailable"
+  }
+  "page.find": {
+    params: PageFindParams
+    result: PageFindResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "page_storage_unavailable"
+      | "artifact_not_found"
+  }
+  "page.read": {
+    params: PageReadParams
+    result: PageResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "page_storage_unavailable"
+  }
+  "page.releases": {
+    params: PageReleasesParams
+    result: PageReleasesResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "page_storage_unavailable"
+  }
+  "page.saves": {
+    params: PageSavesParams
+    result: PageSavesResult
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "page_storage_unavailable"
+      | "save_not_found"
+  }
+  "page.visits": {
+    params: PageVisitsParams
+    result: PageVisitsResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "page_storage_unavailable"
+  }
   "page.publish": {
     params: Omit<PagePublishParams, "requestId">
     result: PageChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "account_key_missing"
+      | "artifact_not_found"
+      | "not_publishable"
+      | "page_too_large"
+      | "release_not_found"
+      | "username_needed"
+      | "address_taken"
+      | "shared_content_stays"
+      | "already_published"
   }
   "page.restore": {
     params: Omit<PageRestoreParams, "requestId">
     result: PageChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "account_key_missing"
+      | "artifact_not_found"
+      | "not_publishable"
+      | "page_too_large"
+      | "release_not_found"
+      | "shared_content_stays"
+      | "not_live"
   }
   "page.restoreSave": {
     params: Omit<PageRestoreSaveParams, "requestId">
     result: PageRestoreSaveResult
     requestId: true
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "account_key_missing"
+      | "artifact_not_found"
+      | "save_not_found"
   }
   "page.setAccess": {
     params: Omit<PageSetAccessParams, "requestId">
     result: PageChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "account_key_missing"
+      | "artifact_not_found"
+      | "not_publishable"
+      | "page_too_large"
+      | "release_not_found"
+      | "username_needed"
+      | "address_taken"
+      | "shared_content_stays"
+      | "not_live"
   }
   "page.replaceLink": {
     params: Omit<PageReplaceLinkParams, "requestId">
     result: PageChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "not_live"
   }
   "page.setOptions": {
     params: Omit<PageSetOptionsParams, "requestId">
     result: PageChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "shared_content_stays"
   }
   "page.setLive": {
     params: Omit<PageSetLiveParams, "requestId">
     result: PageChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "artifact_not_found"
   }
   "page.setServerUnlock": {
     params: Omit<PageSetServerUnlockParams, "requestId">
     result: PageChangeResult
     requestId: true
+    errors: "not_available_yet"
   }
   "page.takeDown": {
     params: Omit<PageTakeDownParams, "requestId">
     result: PageChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "not_live"
   }
   "page.delete": {
     params: Omit<PageDeleteParams, "requestId">
     result: PageDeleteResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
   }
   "page.invite": {
     params: Omit<PageInviteParams, "requestId">
     result: PagePersonResult
     requestId: true
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "account_key_missing"
+      | "artifact_not_found"
+      | "person_not_found"
+      | "already_invited"
   }
   "page.setRole": {
     params: Omit<PageSetRoleParams, "requestId">
     result: PagePersonResult
     requestId: true
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "account_key_missing"
+      | "artifact_not_found"
+      | "person_not_found"
   }
   "page.removePerson": {
     params: Omit<PageRemovePersonParams, "requestId">
     result: PageRemovePersonResult
     requestId: true
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "account_key_missing"
+      | "person_not_found"
   }
   "page.publishDraft": {
     params: Omit<PagePublishDraftParams, "requestId">
     result: PageChangeResult
     requestId: true
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "account_key_missing"
+      | "artifact_not_found"
+      | "not_publishable"
+      | "page_too_large"
+      | "draft_not_found"
+      | "release_not_found"
+      | "person_not_found"
   }
   "page.closeDraft": {
     params: Omit<PageCloseDraftParams, "requestId">
     result: PageChangeResult
     requestId: true
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "draft_not_found"
+      | "release_not_found"
   }
-  "page.people": { params: PagePeopleParams; result: PagePeopleResult }
+  "page.people": {
+    params: PagePeopleParams
+    result: PagePeopleResult
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "page_storage_unavailable"
+  }
   "page.copy": {
     params: Omit<PageCopyParams, "requestId">
     result: PageArtifactResult
     requestId: true
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "account_key_missing"
+      | "artifact_not_found"
+      | "not_publishable"
+      | "page_too_large"
+      | "folder_not_found"
+      | "project_not_found"
+      | "library_limit_reached"
+      | "version_cap"
+      | "release_not_found"
+      | "copies_off"
   }
   "page.checkOut": {
     params: Omit<PageCheckOutParams, "requestId">
     result: PageArtifactResult
     requestId: true
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "stale_change"
+      | "access_changed"
+      | "page_limit_reached"
+      | "publishing_paused"
+      | "page_stopped"
+      | "request_conflict"
+      | "publish_unconfirmed"
+      | "page_storage_unavailable"
+      | "page_audit_unavailable"
+      | "account_key_missing"
+      | "artifact_not_found"
+      | "not_publishable"
+      | "page_too_large"
+      | "folder_not_found"
+      | "project_not_found"
+      | "library_limit_reached"
+      | "version_cap"
+      | "unpublished_versions"
+      | "release_not_found"
+      | "copies_off"
   }
-  "page.standing": { params: PageStandingParams; result: PageStandingResult }
-  "copies.status": { params: Record<string, never>; result: CopiesStatus }
+  "page.standing": {
+    params: PageStandingParams
+    result: PageStandingResult
+    errors:
+      | "not_available_yet"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "page_not_found"
+      | "not_allowed"
+      | "page_storage_unavailable"
+      | "artifact_not_found"
+      | "release_not_found"
+      | "stale_change"
+  }
+  "copies.status": {
+    params: Record<string, never>
+    result: CopiesStatus
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "copies_storage_unavailable"
+  }
   "copies.set": {
     params: Omit<CopiesSetParams, "requestId">
     result: CopiesChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "request_conflict"
+      | "copies_storage_unavailable"
   }
   "copies.setArtifact": {
     params: Omit<CopiesSetArtifactParams, "requestId">
     result: CopiesChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "artifact_not_found"
+      | "not_copyable"
+      | "request_conflict"
+      | "copies_storage_unavailable"
   }
-  "copies.computers": { params: CopiesComputersParams; result: CopiesComputersResult }
-  "copies.list": { params: CopiesListParams; result: CopiesListResult }
-  "copies.find": { params: CopiesFindParams; result: CopiesFindResult }
-  "copies.read": { params: CopiesReadParams; result: CopiesReadResult }
-  "accountKey.status": { params: Record<string, never>; result: AccountKeyStatus }
+  "copies.computers": {
+    params: CopiesComputersParams
+    result: CopiesComputersResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "copies_storage_unavailable"
+  }
+  "copies.list": {
+    params: CopiesListParams
+    result: CopiesListResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "computer_not_found"
+      | "copies_storage_unavailable"
+  }
+  "copies.find": {
+    params: CopiesFindParams
+    result: CopiesFindResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "copies_storage_unavailable"
+  }
+  "copies.read": {
+    params: CopiesReadParams
+    result: CopiesReadResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "computer_not_found"
+      | "copy_not_found"
+      | "copy_unreadable"
+      | "copies_storage_unavailable"
+  }
+  "accountKey.status": {
+    params: Record<string, never>
+    result: AccountKeyStatus
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+  }
   "accountKey.create": {
     params: Omit<AccountKeyRequestParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "account_key_exists"
+      | "recovery_code_missing"
   }
   "accountKey.requestApproval": {
     params: Omit<AccountKeyRequestParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "account_key_exists"
+      | "approval_not_found"
   }
   "accountKey.confirmRequest": {
     params: Omit<AccountKeyConfirmParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "approval_not_found"
+      | "approval_number_wrong"
   }
   "accountKey.cancelRequest": {
     params: Omit<AccountKeyRequestParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "approval_not_found"
   }
   "accountKey.approvals": {
     params: AccountKeyApprovalsParams
     result: AccountKeyApprovalsResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
   }
   "accountKey.approve": {
     params: Omit<AccountKeyApproveParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "approval_not_found"
+      | "approval_number_wrong"
+      | "recovery_code_needed"
   }
   "accountKey.deny": {
     params: Omit<AccountKeyDenyParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "approval_not_found"
+      | "recovery_code_needed"
   }
   "accountKey.recover": {
     params: Omit<AccountKeyRecoverParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "account_key_exists"
+      | "recovery_code_missing"
+      | "recovery_code_wrong"
   }
   "accountKey.devices": {
     params: AccountKeyDevicesParams
     result: AccountKeyDevicesResult
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
   }
   "accountKey.removeDevice": {
     params: Omit<AccountKeyRemoveDeviceParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "device_not_found"
+      | "last_device"
+      | "recovery_code_missing"
+      | "recovery_code_needed"
+      | "recovery_code_wrong"
   }
   "accountKey.signOutDevice": {
     params: Omit<AccountKeySignOutDeviceParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
   }
   "accountKey.replaceCode": {
     params: Omit<AccountKeyReplaceCodeParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "recovery_code_missing"
+      | "recovery_code_needed"
+      | "recovery_code_wrong"
   }
   "accountKey.acceptReplaced": {
     params: Omit<AccountKeyAcceptReplacedParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "account_key_exists"
   }
   "accountKey.setServerAccess": {
     params: Omit<AccountKeySetServerAccessParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "request_conflict"
+      | "account_key_storage_unavailable"
+      | "account_key_audit_unavailable"
+      | "not_confirmed"
+      | "recovery_code_missing"
   }
   "accountKey.unlocks": {
     params: AccountKeyUnlocksParams
     result: AccountKeyUnlocksResult
+    errors: "not_available_yet"
   }
-  "nessaCloud.usage": { params: Record<string, never>; result: CloudUsage }
+  "nessaCloud.usage": {
+    params: Record<string, never>
+    result: CloudUsage
+    errors:
+      | "nessa_cloud_not_configured"
+      | "vault_locked"
+      | "nessa_cloud_not_connected"
+      | "nessa_cloud_upstream_unavailable"
+  }
   "compute.accounts": {
     params: Record<string, never>
     result: ComputeAccounts

@@ -62,7 +62,7 @@ use nessa_device_pairing::infrastructure::{
 #[cfg(unix)]
 use nessa_device_pairing::tunnel::infrastructure::ingress::TunnelIngress;
 use nessa_device_pairing::tunnel::infrastructure::ingress::{Tunneled, TunneledAccept};
-use nessa_gateway::nessa_cloud::directory::domain::Reached;
+use nessa_gateway_cloud::nessa_cloud::directory::domain::Reached;
 use nessa_peer_gateways::infrastructure::{
     DurablePeerAudit, EnrollmentEntropy, PeerCommands, PeerPoller, PeerRecords, PollInputs,
     PollPolicy, TcpPeerConnector, AUDIT_DEADLINE, PREEMPT,

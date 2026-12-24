@@ -105,7 +105,6 @@ pub struct ProductRouteState {
     pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
     pub(crate) connection_work: Arc<super::socket::connection_work::ConnectionWork>,
-    pub live_docs: Option<crate::live_docs::DocHub>,
     pub(crate) provider_probe: Option<Arc<Probe>>,
     pub(crate) github_provider: Option<Arc<crate::providers::github_host::BuiltInGithub>>,
     #[cfg(test)]
@@ -272,16 +271,6 @@ pub struct AccountRoutes {
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
     pub webhooks: Option<Arc<WebhookRuntime>>,
     pub github: Option<Arc<nessa_github_access::GithubConnections>>,
-    pub nessa_cloud: Option<Arc<crate::nessa_cloud::application::NessaCloudConnections>>,
-    pub nessa_cloud_directory:
-        Option<Arc<crate::nessa_cloud::directory::application::NessaCloudDirectory>>,
-    pub pages: Option<Arc<nessa_publish::application::Pages>>,
-    pub nessa_cloud_hooks:
-        Option<Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>>,
-    pub page_builders: Option<Arc<dyn super::PageBuilding>>,
-    pub account_key: Option<Arc<super::AccountKeyRoutes>>,
-    pub copies: Option<Arc<crate::nessa_cloud::copies::application::CopyKeeper>>,
-    pub nessa_cloud_usage: Option<Arc<crate::nessa_cloud::usage::CloudUsageReader>>,
     /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
     /// `None` answers `apps_not_configured`.
     pub apps: Option<Arc<nessa_installed_apps::application::InstalledApps>>,
@@ -293,6 +282,7 @@ pub struct AccountRoutes {
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
+    pub vault_opened: Option<Arc<dyn super::OnVaultOpened>>,
     pub enterprise: Option<Arc<nessa_enterprise::link::application::LinkedOrganization>>,
     pub guests: Option<Arc<GuestRoutes>>,
     pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
@@ -433,7 +423,6 @@ impl ProductRouteState {
             machines: MachineRoutes::default(),
             accounts: AccountRoutes::default(),
             connection_work: Arc::default(),
-            live_docs: None,
             issues: None,
             provider_probe: None,
             github_provider: None,
@@ -508,11 +497,6 @@ impl ProductRouteState {
 
     pub fn methods_not_set_up(&self) -> Vec<&'static str> {
         self.areas.routes().waiting()
-    }
-
-    pub fn with_live_docs(mut self, hub: crate::live_docs::DocHub) -> Self {
-        self.live_docs = Some(hub);
-        self
     }
 
     pub fn with_browser_sessions(
@@ -878,58 +862,8 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_nessa_cloud(
-        mut self,
-        nessa_cloud: Arc<crate::nessa_cloud::application::NessaCloudConnections>,
-    ) -> Self {
-        self.accounts.nessa_cloud = Some(nessa_cloud);
-        self
-    }
-
-    pub fn with_nessa_cloud_directory(
-        mut self,
-        directory: Arc<crate::nessa_cloud::directory::application::NessaCloudDirectory>,
-    ) -> Self {
-        self.accounts.nessa_cloud_directory = Some(directory);
-        self
-    }
-
-    pub fn with_pages(mut self, pages: Arc<nessa_publish::application::Pages>) -> Self {
-        self.accounts.pages = Some(pages);
-        self
-    }
-
-    pub fn with_page_builders(mut self, builders: Arc<dyn super::PageBuilding>) -> Self {
-        self.accounts.page_builders = Some(builders);
-        self
-    }
-
-    pub fn with_nessa_cloud_hooks(
-        mut self,
-        hooks: Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>,
-    ) -> Self {
-        self.accounts.nessa_cloud_hooks = Some(hooks);
-        self
-    }
-
-    pub fn with_copies(
-        mut self,
-        copies: Arc<crate::nessa_cloud::copies::application::CopyKeeper>,
-    ) -> Self {
-        self.accounts.copies = Some(copies);
-        self
-    }
-
-    pub fn with_account_key(mut self, account_key: Arc<super::AccountKeyRoutes>) -> Self {
-        self.accounts.account_key = Some(account_key);
-        self
-    }
-
-    pub fn with_nessa_cloud_usage(
-        mut self,
-        usage: Arc<crate::nessa_cloud::usage::CloudUsageReader>,
-    ) -> Self {
-        self.accounts.nessa_cloud_usage = Some(usage);
+    pub fn with_vault_opened(mut self, opened: Arc<dyn super::OnVaultOpened>) -> Self {
+        self.accounts.vault_opened = Some(opened);
         self
     }
 

@@ -41,6 +41,7 @@ import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as artifactThreadWorking } from "./probes/artifact-thread-working.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
+import { probes as cloudArea } from "./probes/cloud-area.mjs"
 import { probes as cloudCall } from "./probes/cloud-call.mjs"
 import { probes as cloudSignIn } from "./probes/cloud-sign-in.mjs"
 import { probes as phoneCloudAccount } from "./probes/phone-cloud-account.mjs"
@@ -248,6 +249,7 @@ const probes = [
   ...artifactThreadWorking,
   ...namedFileNudge,
   ...artifactRecents,
+  ...cloudArea,
   ...cloudCall,
   ...cloudSignIn,
   ...phoneCloudAccount,

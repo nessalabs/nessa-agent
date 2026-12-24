@@ -4,6 +4,7 @@ import {
   NessaCloudHookProvider,
   NessaCloudHooksErrorCode,
   NessaCloudHooksStreamState,
+  Refusal,
 } from "@nessa/client/internal"
 import {
   deadLetterDetail,
@@ -11,6 +12,7 @@ import {
   deadLetterTitle,
   githubAppConnectUrl,
   nessaCloudHooksErrorText,
+  nessaCloudHooksProblem,
   nessaCloudWebhooksGateway,
   sampleCurlCommand,
   webhookProviderLabel,
@@ -45,6 +47,18 @@ describe("nessaCloudWebhooksGateway", () => {
     expect(githubAppConnectUrl(address)).toMatch(
       /\/integrations\/github#hookUrl=https%3A%2F%2Fnessalabs\.ai%2F_api/,
     )
+  })
+
+  it("tells what the gateway could not read from what it could not do", () => {
+    const refused = new Refusal("nessaCloud.hooks.create", "invalid_request", "no", {
+      message: "invalid_request",
+      listed: false,
+    })
+    expect(nessaCloudHooksProblem(refused, "fallback").text).toContain(
+      "Check what you typed",
+    )
+    const lost = new Error("offline")
+    expect(nessaCloudHooksProblem(lost, "fallback").text).toBe("fallback")
   })
 
   it("names what was set aside by its webhook, or says how many were missed", () => {

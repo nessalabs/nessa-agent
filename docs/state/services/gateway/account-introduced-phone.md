@@ -13,8 +13,8 @@ sources:
   - crates/nessa-auth/src/adapters/local/registry/pairing/introductions.rs
   - crates/nessa-device-pairing/src/application/introduction.rs
   - crates/nessa-device-pairing/src/infrastructure/connection.rs
-  - crates/nessa-gateway/src/nessa_cloud/infrastructure/phone_introduction.rs
-  - crates/nessa-gateway/src/nessa_cloud/directory/application/directory.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/infrastructure/phone_introduction.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/directory/application/directory.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-gateway/src/product/socket/standing.rs
   - crates/nessa-server/tests/device_pairing/account_introduction.rs

@@ -33,7 +33,7 @@ mod areas;
 mod artifact_access;
 pub mod catalogue_read;
 mod event_sequence;
-mod operational_limits;
+pub(crate) mod operational_limits;
 mod owner_phone;
 pub mod passive_read;
 mod phone;
@@ -77,14 +77,12 @@ mod budgets;
 mod call_access;
 mod chat_access;
 mod chat_views;
-mod cloud_account;
 mod cloud_boxes;
 mod conversation;
 mod credential_shapes;
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
 mod groups;
-mod id_page;
 mod issue_access;
 mod issue_slots;
 mod model_accounts;
@@ -104,8 +102,6 @@ pub(crate) mod method_list;
 #[path = "../../tests/product/method_list.rs"]
 mod method_list_tests;
 mod native;
-mod nessa_cloud;
-mod nessa_cloud_hooks;
 mod org_link;
 mod pairing;
 mod pairing_waiting;
@@ -125,31 +121,16 @@ pub use socket::HostProductFixture;
 
 mod usage;
 pub use usage::UsageRoutes;
-mod account_key;
-pub use account_key::AccountKeyRoutes;
 mod artifacts;
-mod cloud_params;
-mod cloud_usage;
-pub mod copied_chats;
-mod copies;
-mod docs;
 mod file_access;
 pub use file_access::FileAccess;
 mod library_door;
 pub use library_door::WhoseLibrary;
 mod following;
-mod not_available;
-mod page_builds;
-pub use page_builds::PageViews;
-mod page_building;
-pub use page_building::{PageBuilderRoutes, PageBuilding, SignedInBuilding};
-mod page_people;
-mod page_refusal;
-pub use page_refusal::PageRefusal;
-mod publish;
-pub use publish::PublishedViews;
+mod hook_chats;
+pub use hook_chats::{ChatClosed, ChatsForHooks};
 mod vault;
-pub use vault::VaultRoutes;
+pub use vault::{OnVaultOpened, VaultRoutes};
 
 #[cfg(test)]
 mod owner_surface_tests;
