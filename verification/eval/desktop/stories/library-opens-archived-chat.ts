@@ -44,7 +44,22 @@ export default story(
         0,
         `no chat beside it ${when}`,
       )
+      await view.locator('[data-artifact-action="comments"]').click()
+      await view.getByRole("textbox", { name: "Comment" }).waitFor()
+      assert.equal(
+        await view.getByRole("button", { name: "Ask agent" }).count(),
+        0,
+        `nothing offers to ask an agent that cannot be reached ${when}`,
+      )
+      await view.getByRole("button", { name: "More" }).click()
+      await page.getByRole("menuitemradio", { name: "Wide" }).waitFor()
+      assert.equal(
+        await page.getByRole("menuitem", { name: "Show in Outputs" }).count(),
+        0,
+        `nor to show outputs the window does not hold ${when}`,
+      )
       await page.keyboard.press("Escape")
+      await view.getByRole("button", { name: "Close", exact: true }).last().click()
       await view.waitFor({ state: "detached" })
     }
 

@@ -86,6 +86,8 @@ export default story(
       "the chat to arrive beside the artifact",
     )
     await reply.waitFor()
+    await page.locator('[data-artifact-action="comments"]').click()
+    await page.getByRole("button", { name: "Ask agent" }).first().waitFor()
     assert.ok(await plan.isVisible(), "the artifact stays open when its chat arrives")
     assert.deepEqual(opened.errors(), [])
   },

@@ -50,6 +50,7 @@ export function CommentsRail({
   onResolve,
   quotable,
   offered,
+  askable,
   pending,
   resolveRefusal,
 }: {
@@ -69,6 +70,7 @@ export function CommentsRail({
   onResolve: (commentId: string, resolved: boolean) => void
   quotable: boolean
   offered: boolean
+  askable: boolean
 }) {
   const [text, setText] = useState("")
   const [context, setContext] = useState<CommentDraft | undefined>(draft)
@@ -326,7 +328,12 @@ export function CommentsRail({
               value={text}
               onChange={(event) => {
                 const typed = event.target.value
-                if (!ask && namesAgent(typed, agent) && !namesAgent(text, agent))
+                if (
+                  askable &&
+                  !ask &&
+                  namesAgent(typed, agent) &&
+                  !namesAgent(text, agent)
+                )
                   setAsk(true)
                 setText(typed)
               }}
@@ -338,15 +345,17 @@ export function CommentsRail({
               }}
             />
             <div className="artifact-composer-row">
-              <button
-                type="button"
-                className="artifact-ask-chip"
-                aria-pressed={ask}
-                onClick={() => setAsk(!ask)}
-              >
-                <Sparkle />
-                Ask agent
-              </button>
+              {askable ? (
+                <button
+                  type="button"
+                  className="artifact-ask-chip"
+                  aria-pressed={ask}
+                  onClick={() => setAsk(!ask)}
+                >
+                  <Sparkle />
+                  Ask agent
+                </button>
+              ) : null}
               <button
                 type="submit"
                 className="artifact-send"
@@ -452,9 +461,11 @@ const SELECTION_ACTIONS_PILL = { roomAbove: 48, halfWidth: 110 }
 
 export function SelectionActions({
   surface,
+  askable,
   onComment,
 }: {
   surface: RefObject<HTMLElement | null>
+  askable: boolean
   onComment: (draft: CommentDraft) => void
 }) {
   const [place, setPlace] = useState<{
@@ -520,17 +531,21 @@ export function SelectionActions({
         <MessageSquare />
         Comment
       </button>
-      <span aria-hidden="true" />
-      <button
-        type="button"
-        onClick={() => {
-          onComment({ quote: place.quote, ask: true })
-          setPlace(undefined)
-        }}
-      >
-        <Sparkle />
-        Ask agent
-      </button>
+      {askable ? (
+        <>
+          <span aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => {
+              onComment({ quote: place.quote, ask: true })
+              setPlace(undefined)
+            }}
+          >
+            <Sparkle />
+            Ask agent
+          </button>
+        </>
+      ) : null}
     </div>
   )
 }
