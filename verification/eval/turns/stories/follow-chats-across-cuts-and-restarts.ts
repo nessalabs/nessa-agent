@@ -19,13 +19,19 @@ const assertEachTurnTold = (
   events: readonly ConversationEvent[],
   messages: readonly ConversationMessage[],
 ) => {
-  const turns = (kind: ConversationEvent["kind"]) =>
-    events.flatMap((event) => (event.kind === kind ? [event.executionId] : []))
+  const told = (ends: (event: ConversationEvent) => boolean) =>
+    events.flatMap((event) => (ends(event) ? [event.executionId] : []))
   const said = messages.map(({ executionId }) => executionId)
   assert.ok(said.length > 0, "the chat has turns")
-  assert.deepEqual(turns("turn.accepted"), said)
-  assert.deepEqual(new Set(turns("turn.ended")), new Set(said))
-  assert.equal(turns("turn.ended").length, said.length)
+  assert.deepEqual(
+    told(({ kind }) => kind === "turn.accepted"),
+    said,
+  )
+  const cutOff = ({ kind, status }: ConversationEvent) =>
+    kind === "state.changed" && status === "cancelled"
+  const ended = told((event) => event.kind === "turn.ended" || cutOff(event))
+  assert.deepEqual(new Set(ended), new Set(said))
+  assert.equal(ended.length, said.length)
 }
 
 export default story(

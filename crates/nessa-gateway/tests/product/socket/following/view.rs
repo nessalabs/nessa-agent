@@ -752,23 +752,26 @@ async fn a_grant_that_changed_during_a_read_is_asked_for_again() {
     fixture.turn("turn-1").await;
     let fixture = fixture.with_devices(this_device(true));
     fixture.grant_to(share(Capabilities::read())).await;
-    grants(
-        &fixture.authority,
-        &["sessions.history", "machines.read", "agents.read"],
-    );
-    let viewer = || async {
-        let session = fixture.session.clone();
-        let granted = admit_conversation(&fixture.state, &session, &fixture.id);
-        let granted = granted.await.unwrap();
-        assert!(granted.is_some());
-        Viewer { session, granted }
+    let owner = fixture.session.clone();
+    let mut fixture = fixture
+        .signed_in_as_peer(&nessa_types::permissions::person_and(&[]))
+        .await;
+    let peer = fixture.session.clone();
+    let granted = admit_conversation(&fixture.state, &peer, &fixture.id).await;
+    let before = Viewer {
+        session: peer.clone(),
+        granted: granted.unwrap(),
     };
+    assert!(before.granted.is_some());
     let mut view = ChatView::new(&fixture.state, fixture.id.clone(), None);
-    let before = viewer().await;
+    fixture.session = owner;
     fixture.grant_to(share(Capabilities::comment())).await;
-    assert!(matches!(
-        view.read(&before, None).await,
-        Err(NotRead::Again(_))
-    ));
-    assert!(view.read(&viewer().await, None).await.is_ok());
+    let read = view.read(&before, None).await;
+    assert!(matches!(read, Err(NotRead::Again(_))));
+    let granted = admit_conversation(&fixture.state, &peer, &fixture.id).await;
+    let now = Viewer {
+        session: peer,
+        granted: granted.unwrap(),
+    };
+    assert!(view.read(&now, None).await.is_ok());
 }

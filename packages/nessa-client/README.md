@@ -131,7 +131,9 @@ first and again only when the gateway no longer has that place. Each step has th
 `place` after it: keep it once the step is handled, and give it as `after` to go on in
 another process. A `break`, or an aborted
 `signal`, stops the follow. What cannot be followed is thrown as a `Refusal` with a
-`code`, such as `conversation_not_found` or `events_unsupported`. `onState` tells
+`code`, such as `conversation_not_found` or `events_unsupported`. A turn that was cut
+off by the gateway going down gets no `turn.ended`: it is told as `state.changed` with the
+status `cancelled`, and what goes on after it is a turn with an id of its own. `onState` tells
 `opening`, `live`, `catching up` or `waiting`.
 
 The rules, and the tests that hold each ordering, are in
