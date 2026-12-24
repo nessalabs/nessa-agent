@@ -4053,8 +4053,9 @@ mod admission {
         use crate::product::method_list::ProductMethod;
         let gateway = with_an_app_that(AppRight::Everything).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
-        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
-        let waiting = board.state.methods_not_set_up();
+        let state = crate::product::chat_access::tests::with_sessions_area(&board.state);
+        let (mut peer, ready) = gateway.sign_in_to(state.clone()).await;
+        let waiting = state.methods_not_set_up();
         let open: Vec<_> = ProductMethod::ALL
             .iter()
             .filter(|method| method.right().is_some())
