@@ -8,6 +8,7 @@ import {
   restedFor,
   stepSwipe,
   swipeFeel,
+  type DrawnPull,
   type PageSwipe,
   type PageSwipeEvent,
   type SwipeGo,
@@ -22,6 +23,7 @@ const pages: readonly TrailPage[] = ["c", "b", "a"].map((name) => ({
 }))
 const both = { back: true, forward: true }
 const rest = 2_000
+const noDrop: DrawnPull = { pull: still(0), behind: false, direction: "back" }
 
 function play(events: readonly PageSwipeEvent[], from: PageSwipe = noSwipe) {
   let swipe = from
@@ -87,7 +89,7 @@ describe("the arrow", () => {
     until: number,
     { start = 0, calm = false } = {},
   ) => {
-    let drawn = { pull: still(start), behind: false }
+    let drawn: DrawnPull = { pull: still(start), behind: false, direction: "back" }
     let swipe: PageSwipe = noSwipe
     const left = [...events]
     const depths: number[] = []
@@ -128,8 +130,18 @@ describe("the arrow", () => {
   it("[PAGESWIPE-003|test] a slow pull is drawn where the fingers are from the start", () => {
     const slow = play([began(0), moved(100, 10)]).swipe
     if (slow.kind !== "pull") throw new Error("no arrow")
-    const drawn = drawPull({ pull: still(0), behind: false }, slow, 100, 0.016, false)
-    expect(drawn).toEqual({ pull: still(pullDepth(slow)), behind: false })
+    const drawn = drawPull(noDrop, slow, 100, 0.016, false)
+    expect(drawn).toEqual({ ...noDrop, pull: still(pullDepth(slow)) })
+  })
+
+  it("[PAGESWIPE-003|test] turned the other way, the drop starts from nothing on that side", () => {
+    const out = play([began(0), moved(16, 60)]).swipe
+    const over = play([moved(300, -61)], out).swipe
+    if (over.kind !== "pull") throw new Error("no arrow")
+    const was: DrawnPull = { pull: still(0.8), behind: true, direction: "back" }
+    const drawn = drawPull(was, over, 300, 0.016, false)
+    expect(drawn.direction).toBe("forward")
+    expect(drawn.pull.at).toBeLessThan(0.05)
   })
 
   it("[PAGESWIPE-003|test] a drop caught on its way out never shrinks while pulled out", () => {

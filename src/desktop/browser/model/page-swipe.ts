@@ -291,6 +291,7 @@ export const isQuick = (swipe: Pull, now: number): boolean =>
 export interface DrawnPull {
   readonly pull: Spring
   readonly behind: boolean
+  readonly direction: SwipeDirection
 }
 
 export function drawPull(
@@ -300,14 +301,18 @@ export function drawPull(
   seconds: number,
   calm: boolean,
 ): DrawnPull {
+  const { direction } = swipe
   const depth = pullDepth(swipe)
+  const from = was.direction === direction ? was.pull : still(0)
   const capped = isQuick(swipe, now) && depth > swipe.hint
-  const there = Math.abs(was.pull.at - depth) < 0.01 && Math.abs(was.pull.speed) < 0.2
-  if (!capped && (!was.behind || there)) return { pull: still(depth), behind: false }
+  const there = Math.abs(from.at - depth) < 0.01 && Math.abs(from.speed) < 0.2
+  if (!capped && (!was.behind || there))
+    return { pull: still(depth), behind: false, direction }
   const to = capped ? swipe.hint : depth
   return {
-    pull: stepSpring(was.pull, to, seconds, 0.24, calm ? 1 : 0.72),
+    pull: stepSpring(from, to, seconds, 0.24, calm ? 1 : 0.72),
     behind: true,
+    direction,
   }
 }
 
