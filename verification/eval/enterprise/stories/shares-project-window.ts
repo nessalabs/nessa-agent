@@ -27,7 +27,7 @@ async function openSharedProject(
   abort: AbortSignal,
 ): Promise<Locator> {
   const entry = page.locator(".shared-with-you-entry")
-  const row = page.locator(`[data-shared-row="channel:${channelId}"]`)
+  const row = page.locator(`[data-shared-row="project:${channelId}"]`)
   const project = page.locator(`[data-shared-project="${channelId}"]`)
   await waitFor(
     async () => {

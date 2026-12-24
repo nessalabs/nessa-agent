@@ -3098,7 +3098,7 @@
     "ArtifactSourceKind": {
       "type": "string",
       "enum": ["lease", "person", "plugin"],
-      "description": "lease: published by the session's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifacts.addVersion). app: written by an installed app for the person who set it up (artifacts.create or artifacts.addVersion on the app's own connection); the actor is that person and the app is named beside them."
+      "description": "lease: published by the session's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifacts.addVersion). plugin: written by an installed app for the person who set it up (artifacts.create or artifacts.addVersion on the app's own connection); the actor is that person and the app is named beside them."
     },
     "ArtifactSource": {
       "type": "object",
@@ -3121,7 +3121,7 @@
           "minLength": 1,
           "maxLength": 64,
           "x-utf8MaxBytes": 64,
-          "description": "The installed app that saved it, by app id, present exactly when kind is app."
+          "description": "The installed app that saved it, by app id, present exactly when kind is plugin."
         }
       },
       "required": ["kind"]
@@ -11617,7 +11617,7 @@
     "ReferenceKind": {
       "type": "string",
       "enum": ["session"],
-      "description": "What an app's reference may name. chat: a session, by sessionId."
+      "description": "What an app's reference may name. session: a session, by sessionId."
     },
     "WindowShowParams": {
       "type": "object",
@@ -19161,7 +19161,7 @@
         },
         "plugin": {
           "$ref": "#/$defs/WorkspacePluginView",
-          "description": "The app's view, when kind is app."
+          "description": "The app's view, when kind is plugin."
         }
       },
       "required": ["kind"]
@@ -22571,7 +22571,7 @@
         "kind": {
           "type": "string",
           "enum": ["person", "plugin", "session", "tracker"],
-          "description": "person: someone in the issue's owner, or someone it is shared with to comment. app: an installed app acting for the person named in person. thread: a session working on it. tracker: the outside tracker the project takes its issues from, named by its source (github)."
+          "description": "person: someone in the issue's owner, or someone it is shared with to comment. plugin: an installed app acting for the person named in person. session: a session working on it. tracker: the outside tracker the project takes its issues from, named by its source (github)."
         },
         "id": {
           "type": "string",
@@ -31730,7 +31730,7 @@
     "TabKind": {
       "type": "string",
       "enum": ["page", "session"],
-      "description": "A kind of tab an installed app may ask for. page: a web page. chat: a chat in the app's own project."
+      "description": "A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project."
     },
     "WindowOpenTabParams": {
       "type": "object",

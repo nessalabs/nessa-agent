@@ -48,13 +48,13 @@ export default story(
         .click({ timeout: STEP_MS })
 
       const control = dialog.locator('[data-reply-style="nessa"]')
-      const threads = control.locator('[data-reply-style-role="thread"]')
+      const threads = control.locator('[data-reply-style-role="session"]')
       const trigger = threads.locator("[data-choice-trigger]:enabled")
       await trigger.waitFor({ state: "visible", timeout: STEP_MS })
-      assert.equal(await control.locator('[data-reply-style-view="thread"]').count(), 0)
+      assert.equal(await control.locator('[data-reply-style-view="session"]').count(), 0)
 
-      const writer = window.page.locator('[data-reply-style-writer="thread"]')
-      const field = writer.locator('[data-reply-style-text="thread"]')
+      const writer = window.page.locator('[data-reply-style-writer="session"]')
+      const field = writer.locator('[data-reply-style-text="session"]')
       const pickCustom = async () => {
         const option = window.page
           .locator('[role="menuitemradio"][data-value="custom"]')
@@ -118,7 +118,7 @@ export default story(
         "custom",
       )
 
-      await writer.locator('[data-reply-style-save="thread"]').click({ timeout: STEP_MS })
+      await writer.locator('[data-reply-style-save="session"]').click({ timeout: STEP_MS })
       await writer.waitFor({ state: "detached", timeout: STEP_MS })
       await waitFor(
         () => client.projects.getReplyStyle(),
@@ -136,7 +136,7 @@ export default story(
         "Threads trigger to reflect custom choice",
       )
 
-      const viewButton = control.locator('[data-reply-style-view="thread"]')
+      const viewButton = control.locator('[data-reply-style-view="session"]')
       await viewButton.focus({ timeout: STEP_MS })
       await window.page.keyboard.press("Enter")
       await writer.waitFor({ state: "visible", timeout: STEP_MS })

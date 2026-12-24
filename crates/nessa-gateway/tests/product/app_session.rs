@@ -545,7 +545,7 @@ fn spec_appright_016_a_share_refused_for_its_work_or_its_person_is_journaled() {
     let share = |method: &str| {
         serde_json::from_value::<RequestFrame>(serde_json::json!({
             "type": "req", "id": "1", "method": method,
-            "params": { "resource": { "kind": "conversation", "id": "chat-1" } },
+            "params": { "resource": { "kind": "session", "id": "chat-1" } },
         }))
         .unwrap()
     };

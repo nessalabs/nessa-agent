@@ -51,12 +51,12 @@ pub fn wire_actor(actor: &Actor) -> nessa_contract_work::shapes::IssueActor {
             person: None,
         },
         Actor::App { app, person } => nessa_contract_work::shapes::IssueActor {
-            kind: "app".to_owned(),
+            kind: "plugin".to_owned(),
             id: app.as_str().to_owned(),
             person: Some(person.as_str().to_owned()),
         },
         Actor::Thread(thread) => nessa_contract_work::shapes::IssueActor {
-            kind: "thread".to_owned(),
+            kind: "session".to_owned(),
             id: thread.as_str().to_owned(),
             person: None,
         },

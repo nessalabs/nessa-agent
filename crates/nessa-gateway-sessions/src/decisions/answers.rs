@@ -13,6 +13,16 @@ use nessa_session_view::view;
 
 use crate::project_rules::answers::proposal;
 
+const fn settler(actor: view::DecisionActor) -> &'static str {
+    match actor {
+        view::DecisionActor::Chat => "session",
+        view::DecisionActor::Pill => "pill",
+        view::DecisionActor::Voice => "voice",
+        view::DecisionActor::AutoPick => "auto_pick",
+        view::DecisionActor::Helper => "helper",
+    }
+}
+
 fn outcome(outcome: view::OwnerDecisionOutcome) -> OwnerDecisionOutcome {
     use view::OwnerDecisionOutcome as Outcome;
     match outcome {
@@ -27,7 +37,7 @@ fn outcome(outcome: view::OwnerDecisionOutcome) -> OwnerDecisionOutcome {
             reason: None,
             choice: choice.map(u64::from),
             by: None,
-            settled_by: Some(settled_by.as_str().to_owned()),
+            settled_by: Some(settler(settled_by).to_owned()),
             at_ms,
         },
         Outcome::Returned {
@@ -40,7 +50,7 @@ fn outcome(outcome: view::OwnerDecisionOutcome) -> OwnerDecisionOutcome {
             reason: Some(reason),
             choice: None,
             by: None,
-            settled_by: Some(settled_by.as_str().to_owned()),
+            settled_by: Some(settler(settled_by).to_owned()),
             at_ms,
         },
         Outcome::Replaced { by, at_ms } => OwnerDecisionOutcome {
@@ -233,4 +243,17 @@ pub(super) fn answered(row: StoredDecisionLogRow) -> Option<DecisionHelperAnswer
         ask_id: row.ask.ask_id,
         question: row.ask.question,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_settler_is_named_in_the_contracts_words() {
+        assert_eq!(
+            view::DecisionActor::ALL.map(settler),
+            ["session", "pill", "voice", "auto_pick", "helper"]
+        );
+    }
 }

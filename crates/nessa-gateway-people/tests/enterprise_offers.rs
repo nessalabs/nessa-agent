@@ -349,7 +349,7 @@ impl Running {
 fn naming(request: &str, number: u128) -> Value {
     json!({
         "requestId": request,
-        "resource": {"kind": "conversation", "id": chat(number)},
+        "resource": {"kind": "session", "id": chat(number)},
         "subject": {"kind": "person", "id": person(KAI).as_str(), "organizationId": "o2"},
     })
 }

@@ -1247,7 +1247,7 @@ export interface ArtifactsReadParams {
 export type ArtifactId = string
 /** One version of an artifact: 1 for the record that minted its id, then one more for each later record, at most 200 (version_limit_reached refuses another). */
 export type ArtifactVersion = number
-/** lease: published by the session's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifacts.addVersion). app: written by an installed app for the person who set it up (artifacts.create or artifacts.addVersion on the app's own connection); the actor is that person and the app is named beside them. */
+/** lease: published by the session's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifacts.addVersion). plugin: written by an installed app for the person who set it up (artifacts.create or artifacts.addVersion on the app's own connection); the actor is that person and the app is named beside them. */
 export const ArtifactSourceKind = {
   Lease: "lease",
   Person: "person",
@@ -1261,7 +1261,7 @@ export interface ArtifactSource {
   kind: ArtifactSourceKind
   /** The lease it was published under, present exactly when kind is lease. Which identities are valid is the SDK domain's rule (LeaseId); only its byte bound is repeated here. */
   lease?: string
-  /** The installed app that saved it, by app id, present exactly when kind is app. */
+  /** The installed app that saved it, by app id, present exactly when kind is plugin. */
   plugin?: string
 }
 /** person: someone acting from a surface of theirs. agent: the session's agent, acting under a turn's lease for the person that turn ran for. */
@@ -4330,7 +4330,7 @@ export interface RecordsDeleteResult {
 export const ReferenceErrorCode = { NotFound: "not_found" } as const
 export type ReferenceErrorCode =
   (typeof ReferenceErrorCode)[keyof typeof ReferenceErrorCode]
-/** What an app's reference may name. chat: a session, by sessionId. */
+/** What an app's reference may name. session: a session, by sessionId. */
 export const ReferenceKind = { Session: "session" } as const
 export type ReferenceKind = (typeof ReferenceKind)[keyof typeof ReferenceKind]
 /** A thing the app asks the person's window to show. From an installed app's own connection only, admitted by the app_call.right policy while the person leaves window.change on; a person's connection is refused not_allowed. A chat the app may not read and one that does not exist are both path_not_found. */
@@ -7338,7 +7338,7 @@ export interface WorkspacePaneItem {
   sessionId?: string
   /** The widget, when kind is widget. */
   widget?: WorkspaceWidget
-  /** The app's view, when kind is app. */
+  /** The app's view, when kind is plugin. */
   plugin?: WorkspacePluginView
 }
 /** One pane of a column, top to bottom. */
@@ -8874,7 +8874,7 @@ export const IssueIntent = {
 export type IssueIntent = (typeof IssueIntent)[keyof typeof IssueIntent]
 /** Who did something to an issue. */
 export interface IssueActor {
-  /** person: someone in the issue's owner, or someone it is shared with to comment. app: an installed app acting for the person named in person. thread: a session working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
+  /** person: someone in the issue's owner, or someone it is shared with to comment. plugin: an installed app acting for the person named in person. session: a session working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
   kind: "person" | "plugin" | "session" | "tracker"
   /** The principal id, the app id, the session id, or the tracker's source. */
   id: string
@@ -12606,7 +12606,7 @@ export interface CloudUsage {
   /** When Nessa Cloud was asked, in milliseconds since the Unix epoch. */
   readAtMs: number
 }
-/** A kind of tab an installed app may ask for. page: a web page. chat: a chat in the app's own project. */
+/** A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project. */
 export const TabKind = { Page: "page", Session: "session" } as const
 export type TabKind = (typeof TabKind)[keyof typeof TabKind]
 /** Ask to open one tab beside the app, from an installed app's own connection only. The gateway decides and opens nothing itself; the window opens the tab on a yes. Admitted when the person left window.change on, and what it names by app_call.shape. Exactly the field its kind needs is given, or the ask is invalid_request. A person's connection is refused not_allowed. */

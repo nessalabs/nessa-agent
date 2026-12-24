@@ -10,10 +10,27 @@ use nessa_product_values::shapes::WorkOwner;
 
 use super::invalid;
 
+const fn kind_name(kind: SharedKind) -> &'static str {
+    match kind {
+        SharedKind::Channel => "project",
+        SharedKind::Conversation => "session",
+        SharedKind::Issue => "issue",
+    }
+}
+
+fn named_kind(name: &str) -> Option<SharedKind> {
+    match name {
+        "project" => Some(SharedKind::Channel),
+        "session" => Some(SharedKind::Conversation),
+        "issue" => Some(SharedKind::Issue),
+        _ => None,
+    }
+}
+
 pub(super) fn resource<E>(
     reference: SharedResourceRef,
 ) -> Result<(SharedKind, String), Refused<E>> {
-    let kind = SharedKind::parse(&reference.kind).ok_or(invalid())?;
+    let kind = named_kind(&reference.kind).ok_or(invalid())?;
     if reference.id.is_empty() {
         return Err(invalid());
     }
@@ -50,7 +67,7 @@ fn access(role: ShareRole) -> ShareAccessLevel {
 
 pub(super) fn resource_ref(kind: SharedKind, id: &str) -> SharedResourceRef {
     SharedResourceRef {
-        kind: kind.as_str().to_owned(),
+        kind: kind_name(kind).to_owned(),
         id: id.to_owned(),
     }
 }

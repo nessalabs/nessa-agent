@@ -143,7 +143,7 @@ fn a_timeline_tells_comments_and_events_apart() {
     assert_eq!(wire["intent"], "question");
     assert_eq!(
         wire["author"],
-        json!({"kind": "thread", "id": thread.as_str()})
+        json!({"kind": "session", "id": thread.as_str()})
     );
     assert_eq!(
         wire["decision"],
@@ -217,7 +217,7 @@ fn spec_plugin_010_an_apps_issue_reads_as_the_app_for_the_person() {
     });
     assert_eq!(
         serde_json::to_value(app).unwrap(),
-        json!({"kind": "app", "id": "student-workspace", "person": "person-1"})
+        json!({"kind": "plugin", "id": "student-workspace", "person": "person-1"})
     );
     let person = wire_actor(&Actor::Person(PrincipalId::new("person-1").unwrap()));
     assert_eq!(

@@ -96,7 +96,7 @@ export default story(
       const planned = readBack.entries.find((each) => each.entryId === plan?.entryId)
       assert.equal(planned?.intent, "plan")
       assert.equal(planned?.body, ISSUE_PLAN)
-      assert.equal(planned?.author.kind, "thread")
+      assert.equal(planned?.author.kind, "session")
       assert.equal(planned?.author.id, leadId)
 
       const listed = await everyIssue(client, "default")

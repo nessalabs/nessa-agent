@@ -19,7 +19,7 @@ export default story(
     })
     assert.deepEqual(
       read.artifact.source,
-      { kind: "app", app: "student-workspace" },
+      { kind: "plugin", plugin: "student-workspace" },
       "PLUGIN-010: the artifact names the app",
     )
     assert.equal(read.artifact.actor.kind, "person")

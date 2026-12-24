@@ -55,7 +55,7 @@ export default story(
         .click({ timeout: STEP_MS })
 
       const control = dialog.locator('[data-reply-style="nessa"]')
-      const threads = control.locator('[data-reply-style-role="thread"]')
+      const threads = control.locator('[data-reply-style-role="session"]')
       const trigger = threads.locator("[data-choice-trigger]:enabled")
       await waitFor(
         async () =>
@@ -72,8 +72,8 @@ export default story(
         .first()
         .click({ timeout: STEP_MS })
 
-      const writer = window.page.locator('[data-reply-style-writer="thread"]')
-      const field = writer.locator('[data-reply-style-text="thread"]')
+      const writer = window.page.locator('[data-reply-style-writer="session"]')
+      const field = writer.locator('[data-reply-style-text="session"]')
       await waitFor(
         async () =>
           (await field.count()) > 0 ? await field.isVisible().catch(() => false) : false,
@@ -122,7 +122,7 @@ export default story(
       assert.ok(sizes.scroll > sizes.client)
 
       const saveBottom = await writer
-        .locator('[data-reply-style-save="thread"]')
+        .locator('[data-reply-style-save="session"]')
         .evaluate((el) => el.getBoundingClientRect().bottom)
       assert.ok(saveBottom <= 720)
       assert.deepEqual(window.errors(), [])

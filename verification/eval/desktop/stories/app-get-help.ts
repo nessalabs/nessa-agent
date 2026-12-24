@@ -43,14 +43,14 @@ export default story(
       assert.deepEqual(
         help.createdBy,
         {
-          kind: "app",
+          kind: "plugin",
           id: "student-workspace",
           person: owner.productSession.principalId,
         },
         "PLUGIN-010: the issue names the app and the person",
       )
       const read = await owner.issues.get({ issueId: help.issueId })
-      assert.equal(read.issue.createdBy.kind, "app")
+      assert.equal(read.issue.createdBy.kind, "plugin")
       const narrowProject = project("flashcards")
       assert.ok(narrowProject)
       assert.notEqual(

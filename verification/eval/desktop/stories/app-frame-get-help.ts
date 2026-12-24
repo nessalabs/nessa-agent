@@ -68,7 +68,7 @@ export default story(
     const [help] = listed.items
     assert.deepEqual(
       help?.createdBy,
-      { kind: "app", id: "student-workspace", person: owner.productSession.principalId },
+      { kind: "plugin", id: "student-workspace", person: owner.productSession.principalId },
       "PLUGIN-010: the issue names the app and the person",
     )
     assert.ok(help?.lead?.sessionId, "the issue starts its agent lead")

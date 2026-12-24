@@ -318,13 +318,13 @@ fn grant(kind: &str, id: &str) -> Value {
 fn revoke(kind: &str, id: &str) -> Value {
     json!({
         "requestId": "r1",
-        "resource": {"kind": "conversation", "id": "c1"},
+        "resource": {"kind": "session", "id": "c1"},
         "subject": {"kind": kind, "id": id},
     })
 }
 
 fn listing() -> Value {
-    json!({"resource": {"kind": "conversation", "id": "c1"}})
+    json!({"resource": {"kind": "session", "id": "c1"}})
 }
 
 fn share(id: &str, ends_at_ms: Option<u64>) -> ResourceShare {
@@ -427,7 +427,7 @@ async fn only_the_linked_organization_is_shared_with_without_an_enterprise() {
 async fn what_no_work_or_subject_can_be_is_refused_before_anything_is_asked() {
     let wrong = [
         ("resource", json!({"kind": "galaxy", "id": "c1"})),
-        ("resource", json!({"kind": "conversation", "id": ""})),
+        ("resource", json!({"kind": "session", "id": ""})),
         ("subject", json!({"kind": "galaxy", "id": "grace"})),
         ("subject", json!({"kind": "person", "id": ""})),
         ("subject", json!({"kind": "person", "id": "org:beta/kai"})),
@@ -555,7 +555,7 @@ async fn a_list_shows_each_share_with_the_work_it_opens() {
     let area = World::of(held).area();
     let listed = ask::<SharesList>(&area, &ada(), listing()).await.unwrap();
     let shown = json!({
-        "resource": {"kind": "conversation", "id": "c1"},
+        "resource": {"kind": "session", "id": "c1"},
         "owner": {"kind": "person", "id": "ada"},
         "title": "Plan",
         "subject": {"kind": "person", "id": "grace"},
@@ -598,7 +598,7 @@ async fn a_full_page_of_received_shares_names_where_to_go_on() {
         .unwrap();
     let next = received["next"].clone();
     let last = format!("c{}", MAX_RECEIVED_PAGE - 1);
-    let resource = json!({"kind": "conversation", "id": last});
+    let resource = json!({"kind": "session", "id": last});
     let subject = json!({"kind": "person", "id": "grace"});
     assert_eq!(next, json!({"resource": resource, "subject": subject}));
     let more = ask::<SharesListReceived>(&area, &ada(), json!({ "after": next })).await;

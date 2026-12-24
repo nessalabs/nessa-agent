@@ -216,7 +216,7 @@ export default story(
         const entry = page.locator(".shared-with-you-entry")
         const list = page.locator("[data-shared-with-you]")
         const row = page.locator(
-          `[data-shared-gateway][data-shared-row="conversation:${chatId}"]`,
+          `[data-shared-gateway][data-shared-row="session:${chatId}"]`,
         )
         let lastLookAt = 0
         const showList = async () => {
@@ -365,7 +365,7 @@ export default story(
         )
 
         const projectRow = page.locator(
-          `[data-shared-gateway][data-shared-row="channel:${channelId}"]`,
+          `[data-shared-gateway][data-shared-row="project:${channelId}"]`,
         )
         const issueRow = page.locator(
           `[data-shared-gateway][data-shared-row="issue:${issueId}"]`,

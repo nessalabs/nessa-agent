@@ -119,7 +119,7 @@ export default story(
       artifactId,
     })
     const person = owner.productSession.principalId
-    assert.deepEqual(artifact.source, { kind: "app", app: "editor" })
+    assert.deepEqual(artifact.source, { kind: "plugin", plugin: "editor" })
     assert.deepEqual([artifact.actor.kind, artifact.actor.person], ["person", person])
     assert.equal(artifact.size, Buffer.byteLength(REWRITTEN))
     const { items: comments } = await owner.artifacts.listComments({
