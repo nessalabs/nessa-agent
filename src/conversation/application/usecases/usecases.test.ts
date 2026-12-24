@@ -35,8 +35,10 @@ describe("local submission evidence", () => {
       content: textContent("Ship"),
     })
     expect(answered.conversations[0]!.draft).toEqual(textContent("half a thought"))
+    expect(answered.conversations[0]!.draftReset).toBeUndefined()
     const sent = beginSend(writing, { ...identity, content: textContent("Ship") })
     expect(sent.conversations[0]!.draft).toEqual([])
+    expect(sent.conversations[0]!.draftReset).toBe(1)
   })
   it("preserves exact content and permits a second queued draft", () => {
     const content = textContent("  code\n ")

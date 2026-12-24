@@ -43,6 +43,7 @@ const file = {
 const editor: ChatComposerEditorHandle = {
   focus: () => {},
   clear: () => {},
+  select: () => {},
   insertChip: () => {},
   insertText: () => {},
   getContent: () => ({ text: "hello", parts: [{ type: "text", text: "hello" }] }),

@@ -106,6 +106,7 @@ export {
 } from "./model"
 export { useConversation } from "./ui/use-conversation"
 
+export { composerChips } from "./ui/composer-chips"
 export { fromEditor, toEditor, pastedTextLabel } from "./ui/composer-content"
 
 export {
