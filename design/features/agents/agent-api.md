@@ -122,14 +122,23 @@ Each becomes a requirement above in the pull request that makes it true.
 
 | Rule | Arrives with | Checked by |
 | --- | --- | --- |
-| EMBED-008: Dropping the last `Agent` returns at once, lets taken work finish, declines the reviews nobody can answer any more, and then closes the agent. | the second part of the handles | engine tests, and one in the stress suite |
-| EMBED-011: Every public name of nessa-sdk is on a checked list, documented, and usable without another Nessa crate. | public surface | a test that reads the list, `deny(missing_docs)`, and an example built outside the workspace |
+| EMBED-008: Dropping the last `Agent` returns at once, lets taken work finish, declines the reviews nobody can answer any more, and then closes the agent. A view made with `reviews()`, `queue()` or `acting_as()` counts as an `Agent`; a `Turn` does not. | part 2 | engine tests, and one in the stress suite |
+| EMBED-011: Every public name of nessa-sdk is on a checked list, documented, and usable without another Nessa crate. | part 5 | a test that reads the list, `deny(missing_docs)`, and an example built outside the workspace |
 | EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | `owed` | a Kani proof of one step from any valid state in nessa-agent-core, the exhaustive comparison of whole saved records with single steps, and an authority review: a second decider that agrees today would pass any test |
 | EMBED-015: The agent sees a repeated message only behind the notice that says so. | `owed` | tests over every resume, already in `resumption` |
-| EMBED-012: nessa-server uses only names from nessa-sdk's root and the listed ports. | callers | the architecture check |
-| EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every saved turn that can be built. | errors | the decision on the whole record (`resumption.rs`), old against new over whole histories, before `AgentError` goes; and a save and load of every `TurnError` |
-| EMBED-025: A handle of a turn that went on under another id after a restart stops, and gives the events of, the turn that goes on. Until then its stop says `Ended`. | recovery | engine tests over a resumed turn |
-| EMBED-020: Everything our own crates use from the crates behind nessa-sdk is offered by a topic at its root, and nessa-server alone builds on nessa-sdk. | public surface | the architecture check (`scripts/architecture/sdk-root.test.mjs`) and `scripts/sdk-crates.test.mjs` |
+| EMBED-012: nessa-server uses only names from nessa-sdk's root and the listed ports. | part 5 | the architecture check |
+| EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every saved turn that can be built. | part 5 | the decision on the whole record (`resumption.rs`), old against new over whole histories, before `AgentError` goes; and a save and load of every `TurnError` |
+| EMBED-025: Every id of a message that a handle gives out is the id it was sent under, also in a review, the queue and `state()`. `agent.turn(id)` gives a `Turn` for any message the session knows, by that id or by the id of one of its runs. It follows the newest run and says `Skipped` first when it joined late. Its `stop()` acts on the message: it stops the newest run, waits while an ending is being saved, declines the message when that is owed, and says `Ended` only when the message is over for good. Ok means that the stop is saved and that the message never runs again, also after a crash. | part 1 | [the model](../../../docs/state/services/sdk/turn-goes-on.md): sdk-turn-goes-on#OkMeansNeverAgain, #EndedMeansOver, #NoMeansUntouched, #LateIsTold, #StopCanAnswer; engine tests over each row of that page's two tables, with the process ending after every save |
+| EMBED-026: `reviews().list()` never fails because a turn begins or ends while it reads. It fails only when the records cannot be read. | part 2 | an engine test that changes the turn at every point between the reads |
+| EMBED-027: A steered message joins the running turn, or waits first in the queue when nothing runs, the turn is somebody else's or is ending, or the agent cannot take it in. The answer says which. A joined one answers with the `Turn` it joined, and its own id finds that turn later. An error says whether the agent may have the message. | part 1 | engine tests, one for each answer; `applied()` is held by EMBED-006, and what becomes of a waiting one by EMBED-017 |
+| EMBED-028: A change of model, access or effort says from when it holds, the next turn or already the answers that follow in the running one, and is recorded with who asked. It is refused with `Busy` while a message waits. When it fails before the agent took it, the old setting still holds and is what `settings()` reads. | part 2 | engine tests for each setting: while a turn runs, while one waits, refused, not recorded, after a close |
+| EMBED-029: `recovery().list()` names each message that is owed and not held back, once, in the order it was sent. Of two calls that resume the same one, one does it and the other says `NotOwed`. A resume is finished when its caller goes away, and leaves one next run and one record of it. Calls that decline the same one at once share one answer. | part 1 | the send and turn-goes-on models; engine tests over two callers, and over a caller that leaves at every await |
+| EMBED-033: Where a message is has one answer, for every order in which its saves can have landed: it waits, runs, settles, is owed, or is over. A message with a result and no ending that no process holds is judged by its result and its saved stop. Being held back by a later message never makes it over. | part 1 | a Kani proof in nessa-agent-core that every valid state has an answer, its comparison with whole records extended to that state, and an authority review |
+| EMBED-034: An answer reaches only the review it was given for. After a restart, one that names a review of the earlier run says `NotWaiting`, also when the agent program gave the new review the same number. | part 1 | an engine test, and the outside example's `m4` |
+| EMBED-030: `state()` is one reading: it never puts together the phase of one moment and the work of another. It names every message that was taken and has not ended, also one between the queue and the agent, and it says that the program may still run until a close has released it. | part 2 | an engine test that reads during every step of a start, a turn and a close |
+| EMBED-032: A result is `Ok` only when its message is over for good. A turn that a close for a restart cut ends as `TurnError::Closed` with `owed()` true. | part 1 | the model: sdk-turn-goes-on#OverIsFinal, #OwedIsTrue; an engine test for each way a run can end |
+| EMBED-031: A caller that drops `open()` halfway can open the session again as soon as the first try has let go of it, and until then is told that it is open somewhere else. | part 2 | an engine test that drops it at every await |
+| EMBED-020: Everything our own crates use from the crates behind nessa-sdk is offered by a topic at its root, and nessa-server alone builds on nessa-sdk. | part 5 | the architecture check (`scripts/architecture/sdk-root.test.mjs`) and `scripts/sdk-crates.test.mjs` |
 
 ## Errors
 
@@ -150,8 +159,8 @@ variant.
 | `StopError` | `turn.stop` | `Ended`, `Closed`, `Unsupported`, `Undelivered`, `Unrecorded` | `No` for the first three |
 | `QueueError` | `queue().reorder`, `remove` | `Closed`, `NotWaiting`, `Changed`, `SteeredFirst`, `Invalid`, `Unrecorded` | `Unknown` for the first and the last |
 | `ReviewError` | `reviews().list`, `allow_once`, `deny`, `choose`, `answer`, `decline` | `NotWaiting`, `Invalid`, `Undelivered`, `Unrecorded`, `Unreadable` | `No` for `NotWaiting`, `Invalid` and `Unreadable`, and for `Undelivered` while the review still waits |
-| `SettingsError` | `settings().model`, `access`, `effort` | `Closed`, `NotReady`, `Busy`, `Unsupported`, `Refused`, `Provider`, `Unrecorded` | `No` for the first five |
-| `RecoveryError` | `recovery().resume`, `decline`, `retry` | `Closed`, `NotReady`, `NotOwed`, `Busy`, `Full`, `NotSaved`, `Unrecorded` | `No` for the first five |
+| `SettingsError` | `settings().set_model`, `set_approval_mode`, `set_effort` | `Closed`, `NotReady`, `Busy`, `Unsupported`, `Refused`, `Provider`, `Unrecorded` | `No` for the first five |
+| `RecoveryError` | `recovery().resume`, `decline`, `settle` | `Closed`, `NotReady`, `NotOwed`, `HeldBack`, `AccessChanged`, `Full`, `Exhausted`, `NotSaved`, `Unrecorded` | `No` for the first six. `Exhausted` ended the message, and `Unrecorded` carries the `Turn` that goes on |
 | `CloseError` | `close` | `Kept`, `Unrecorded`, `Interrupted` | always `Unknown` |
 
 `SendError::CutOff` is a steer that a close interrupted after it was saved.
@@ -159,8 +168,9 @@ variant.
 passes by itself, and `NeedsClose`: both are an agent that stopped after a failure,
 and not one that a caller closed. `IdTaken` is `Unknown` because
 the words saved under that id may have reached the agent. `NotHandedOver` says why:
-the agent cannot be steered, is busy with another steer, or could not be reached.
-What happens to such a steer does not change here: it ends and is not queued.
+the agent is busy with another steer, or could not be reached.
+Such a steer ends and is not queued. One the agent simply does not take waits in the
+queue instead (EMBED-027), and that is not an error.
 
 `StartError::Left` carries the `Agent`, so a caller can close it again. Today's
 warm-up and conversation code both keep the agent for exactly this.
@@ -181,8 +191,9 @@ says why, and the handle reads that. [One call](../../../docs/state/services/sdk
 looks at the lifecycle, tries the queue and looks again.
 
 `SendError::Unrecorded` carries the `Turn`, because the message was taken. A turn
-that a close for a restart cuts while it runs ends as `Ok(Cancelled)`, as it does
-today, though the session still owes it; the state of an agent will say what is owed.
+that a close for a restart cuts while it runs still ends as `Ok(Cancelled)` today. That
+reads like a person's stop although the session owes it, so it becomes
+`TurnError::Closed` with `owed()` true (EMBED-032).
 Opening or starting an agent on the session does not resume it: a host does that,
 with `recovery()`.
 
@@ -347,13 +358,13 @@ beside the ports. The other operation types live in the engine.
 | `ExecutionObservation` | `TurnError::AfterEnd` when the outcome is known; `TurnError::Interrupted` when not |
 | `MultipleOperationFailures` | the first failure's own variant, with the rest in `Aftermath` in order |
 | `OperationAndCleanupFailure` | the same, with `Leftover` in `Aftermath` |
-| `Scheduling` | `Full` in `SendError`, `RecoveryError`; `Duplicate` becomes `SendError::IdTaken`; `InvalidCapacity` is `StartFault::Settings` |
+| `Scheduling` | `Full` in `SendError`, `RecoveryError`; `Duplicate` becomes `SendError::IdTaken`; an id that looks like one of a next run is `InputRefusal::Invalid`, so a resume never finds its id taken; `InvalidCapacity` is `StartFault::Settings` |
 | `StorageDuringClose` | `CloseError::Unrecorded` |
 | `Storage` | `StartFault::Store`, `SendError::NotSaved`, `TurnError::Unsaved`, `RecoveryError::NotSaved`; `EvidenceFault::Store` elsewhere |
 | `StorageInitialization` | `StartFault::Store`, in `StartError::Left` when the release failed too |
 | `StorageAfterExecution` | `TurnError::AfterEnd`; `SendError::Unrecorded` for a steer |
-| `Unsupported` | `Unsupported` in `StartFault`, `StopError`, `SettingsError`; `SendError::NotHandedOver` for a steer |
-| `InvalidInput` | `InputRefusal::Invalid`; `StartFault::Input` for a prompt; `ReviewError::Invalid`; `SettingsError::Refused`; `QueueError::NotQueued` or `OrderChanged` |
+| `Unsupported` | `Unsupported` in `StartFault`, `StopError`, `SettingsError`; gone for a steer, which waits in the queue |
+| `InvalidInput` | `InputRefusal::Invalid`; `StartFault::Input` for a prompt; `ReviewError::Invalid`; `SettingsError::Refused`; `QueueError::NotWaiting` or `Changed` |
 | `RefusedAfterSave` | `SendError::HostRefused` |
 | `AfterSaveUnavailable` | `SendError::HostUnavailable` |
 | `UnknownApp` | `InputRefusal::UnknownApp` |
@@ -361,8 +372,8 @@ beside the ports. The other operation types live in the engine.
 | `UserFile` | `InputRefusal::File` |
 | `ImageInputRefused` | `InputRefusal::Image` |
 | `MessageTooLarge` | `InputRefusal::TooLarge` |
-| `Busy` | `Busy` in `SettingsError`, `RecoveryError`; `SendError::NotHandedOver` for a second steer at once; gone from sending, which queues |
-| `ApprovalModeChanged` | `InputRefusal::AccessChanged` |
+| `Busy` | `Busy` in `SettingsError`; `SendError::NotHandedOver` for a second steer at once; gone from sending, which queues |
+| `ApprovalModeChanged` | `InputRefusal::AccessChanged`; `RecoveryError::AccessChanged` |
 | `Closed` | `Closed` in every type that has it, and `Recovering` or `NeedsClose` in `SendError` when no caller closed the agent; `TurnError::Stopped` when the agent stopped by itself; `SendError::CutOff` for a saved steer; `SendError::Unresolved` when the steer's own task was lost |
 | `SteeringUnconfirmed` | `SendError::Unanswered` |
 | `StalePermission` | `ReviewError::NotWaiting` |
@@ -393,14 +404,71 @@ turn whose required record is missing is never reported as a success.
 | --- | --- | --- |
 | `AgentBuilder::new(agent, workspace)` | `prepare`, `authorize_attachment`, `start_attachment`, `add_hook`, `add_invocation_hook`, `install_owned_lifetime` | builder nouns, `open()`, `start()`; `agent.start()` |
 | `Agent` | `enqueue`, `enqueue_with_notes`, `enqueue_steering`, `steer`, `invoke`, `subscribe` | `send`, `steer` |
-| `Agent` | `close`, `suspend`, `close_report`, `end_owned_lifetime`, `awaits_close`, `attachment_cleanup_pending`, `may_hold_provider_resources` | `close(Close)`, `state()` |
-| `Agent` | `capabilities`, `operation_capabilities`, `provider_identity`, `launch_offered`, `attachment_status`, `preview_group`, `read_traces` | `about()` |
+| `Agent` | `close`, `suspend`, `close_report`, `end_owned_lifetime`, `awaits_close`, `attachment_cleanup_pending`, `may_hold_provider_resources`, `unsettled_execution_ids`, `active_execution_id`, `is_idle` | `close(Close)`, `state()` |
+| `Agent` | `capabilities`, `operation_capabilities`, `provider_identity`, `launch_offered`, `attachment_status`, `preview_group` | `about()`, `state()`; `read_traces` has no caller and goes |
 | `Turn` | `QueuedInvocation::wait`, `cancel_turn`, `supports_turn_cancel`, event `next` | `next`, `result`, `stop`, `id` |
-| `queue()` | `queued_ids`, `unsettled_execution_ids`, `active_execution_id`, `is_idle`, `reorder_queued`, `remove_queued` | `list`, `reorder`, `remove` |
-| `reviews()` | `pending_permission`, `pending_reviews`, `pending_questions`, `answer_permission`, `answer_question`, `cancel_permission` | `list`, `allow_once`, `deny`, `choose`, `answer`, `decline`; `withdraw` later |
-| `settings()` | `approval_mode`, `set_approval_mode`, `idle_for_approval_change`, `effort_level`, `effort_levels`, `set_effort_level`, model changes | `model`, `access`, `effort`, and `set_…` for each |
-| `recovery()` | `owed_turns`, `resume_turn`, `resume_turn_at`, `decline_turn`, `retry_declined_turns`, `retry_cancelled_receipts` | `list`, `resume`, `decline`, `retry` |
+| `queue()` | `queued_ids`, `reorder_queued`, `remove_queued` | `list`, `reorder`, `remove` |
+| `reviews()` | `pending_permission`, `pending_reviews`, `pending_questions`, `answer_permission`, `answer_question`, `cancel_permission` | `list`, `allow_once`, `deny`, `choose`, `answer`, `decline`, `withdraw` |
+| `settings()` | `approval_mode`, `set_approval_mode`, `idle_for_approval_change`, `effort_level`, `effort_levels`, `set_effort_level`, model changes | `model`, `approval_mode`, `effort`, and `set_…` for each |
+| `recovery()` | `owed_turns`, `resume_turn`, `resume_turn_at`, `decline_turn`, `retry_declined_turns`, `retry_cancelled_receipts`, `settle_finished_turns` | `list`, `resume`, `decline`, `settle` |
 | `session()` | `session_manager` | reading history, notes and leases: only what callers use today |
+
+### The final list of calls
+
+These are all of them. What isn't here goes when the last caller has moved.
+
+| Handle | Calls | Answer |
+| --- | --- | --- |
+| `AgentBuilder` | `new`, `model`, `approval_mode` (today `access`), `instructions`, `sessions`, `session`, `audit`, `acting_as` | the builder |
+| | `open`, `start` | `Agent`, or `StartError` |
+| `AgentParts`, for a host with its own provider | `provider`, `storage`, `session`, `commit_clock`, `audit`, `principal`, `surface`, and new: `host_context`, `hooks`, `models`, `lifetime` | `Agent::open(parts)` |
+| `Agent` | `start`, `send`, `steer`, `turn`, `close`, `session_id`, `state`, `about`, `acting_as`, and the views `queue`, `reviews`, `settings`, `recovery`, `session` | |
+| `NewTurn` | `new`, `id`, and new: `file`, `note`, `approval_mode`, and `host` for a host only | the message |
+| `Steered` | `Joined(Turn)`, `Waits(Turn)` | what `steer` answers |
+| `Turn` | `id`, `next`, `stop`, `result` | `TurnEvent`, `StopError`, `TurnError` |
+| `Queue` | `list`, `reorder`, `remove` | `QueueError` |
+| `Reviews` | `list`, `allow_once`, `deny`, `choose`, `answer`, `decline`, `withdraw` | `ReviewError` |
+| `Settings` | `model`, `set_model`, `approval_mode`, `set_approval_mode`, `effort`, `efforts`, `set_effort` | from when it holds, or `SettingsError` |
+| | `use_provider`, for a host only | the same, for a provider the host made |
+| `Recovery` | `list`, `resume`, `decline`, `settle` | `RecoveryError`; `resume` gives a `Turn`. A listed message says its id, who sent it, what started it, and whether the agent may have had it |
+| `State` | `phase` (not started, starting, ready, recovering, needs a close, closing, closed), `unfinished` (each message taken and not ended, and whether it waits, starts, runs or ends), `may_hold_program`, and `program_group` for a host's web preview | plain values |
+| `About` | `agent`, `model_limits`, `operations`, `offered` | plain values |
+| `Session` | only the calls that callers make today | may shrink, never grow |
+
+- **`turn(id)` is the one call that was missing.** Our server stops a message by its
+  id in three places, each asking first whether it is owed, waiting or running, and
+  one of them asks again every little while for two seconds. An outside server that
+  restarted has only the id too. With `turn(id)`, all of them are
+  `agent.turn(id)` and then `stop()`. It answers `None` for an id the session does not know.
+- **`stop()` says what it did.** `Ok(Stopped::Withdrawn)` when the message was
+  waiting or owed, `Ok(Stopped::Cut)` when a run was cut. The chat shows the two
+  differently and saves which it was.
+- **`set_model(id)` is `use_provider` with a lookup in front.** `models` in
+  `AgentParts` turns an id into a provider. The builder fills it from the agent
+  program. Our server chooses a provider itself and calls `use_provider`.
+- **`state()` replaces seven questions** (`attachment_status`, `awaits_close`,
+  `is_idle`, `attachment_cleanup_pending`, `may_hold_provider_resources`,
+  `active_execution_id`, `close_report`) that callers combine by hand today.
+- **`unfinished` is the one list of work.** Idle is when it is empty, and the message
+  that runs is in it. So neither has a call of its own. `queue()` is the part of it that can be put in another order.
+- **`stop()`, `decline()` and `remove()` differ on purpose.** A stop ends the message
+  wherever it is. `recovery().decline` never cuts a run, and works on an agent that
+  never started or is closed, for a host that cleans up. `queue().remove` never cuts a
+  run either, for a person who only wants to change what waits.
+- **`settle()`** writes down the endings that are known and not saved yet: of turns the
+  agent had finished, and of earlier stops and declines whose save failed. It needs no
+  started agent, and a host calls it before it looks at permissions (EMBED-018).
+- **`resume`** takes an id, or an id with the access mode it must run at, the way
+  `send` takes a string or a `NewTurn`.
+- **`withdraw`** ends a permission without a yes or no, with a reason. Our server has it on the wire.
+- **Who sends** is always the actor of the `Agent`, and `acting_as` changes it. A
+  message has no sender of its own to disagree with that. `acting_as` takes one
+  `Actor` everywhere, also on the builder and in `AgentParts`, which today take a
+  principal and a surface.
+- **`host`** on a message is one value with what only a host like ours has: what started
+  the turn, its saved facts, its notice that the message was taken, and its last check
+  after the save and before the agent gets the message. `HostRefused` and `HostUnavailable` are
+  answers of that check. An embedder never needs it.
 
 The builder is in nessa-sdk and not on `Agent`, because its defaults come from the
 adapters and the engine may not know those. It takes a model by its id alone and
@@ -452,13 +520,63 @@ letting entries go are linear in the messages kept.
 - [x] `model` Model the handles, start and drop, one message, and a turn's events, with a control for each rule.
 - [x] `core` Add nessa-agent-core with its proofs and the exhaustive comparison. A crate of its own, so it does not wait for the split.
 - [x] `owed` Move `resumption.rs` and the owed answers of `AgentError` onto nessa-agent-core.
-- [ ] `errors` The operation types and shared causes are there. Move every producer over, and delete `AgentError`. Waits for step 1 of the crate split; step 2 of the split waits for it.
 - [x] `draining` Let a close wait for the work already taken.
-- [x] `handles` Add the builder, `send`, `Turn`, `reviews()` and `close` over the one state machine, with their error types. The outside example holds a conversation.
-- [ ] `handles-2` `stop` and `queue()` are there. Add `steer`, `settings()`, `recovery()`, `about()`, `state()` and `session()`, and let the last dropped `Agent` close itself.
-- [ ] `callers` Move nessa-conversation, nessa-gateway and nessa-server, one handle at a time, in an order agreed with the owner of nessa-conversation's layout. Then delete the old methods.
-- [ ] `surface` List every public name, and deny missing docs.
-- [ ] `stress` Add a waiting close, a dropped turn and a slow reader to the conversation stress suite.
+- [x] `handles` Add the builder, `send`, `Turn`, `reviews()`, `stop`, `queue()` and `close` over the one state machine, with their error types. The outside example holds a conversation.
+
+What is left starts from the renamed `build/sdk`. Each part is one pull request.
+
+```mermaid
+flowchart LR
+    R[the rename is in build/sdk] --> P1[1 messages]
+    R --> P2[2 the agent itself]
+    R --> P6[6 plugin guide]
+    R --> P7[7 cloud logging]
+    P1 --> P3[3 our server: messages]
+    P1 --> P4
+    P2 --> P3
+    P2 --> P4[4 our server: sessions]
+    P1 --> P8[8 outside example resumes]
+    P2 --> P8
+    P3 --> P5[5 delete the old agent and AgentError]
+    P4 --> P5
+    P5 --> P9[9 embedding guide, reference, state pages]
+    P6 --> P9
+    P8 --> P9
+```
+
+| Part | What | Files it alone changes |
+| --- | --- | --- |
+| 1 `messages` | `turn`, `stop` on the message, one id for a message in every handle, `steer`, `recovery()`, the new parts of `NewTurn`; the row of the stop page that says a turn just ending has ended | the engine's `handles/{turn,queue,steer,recovery,message}.rs`, `agents/{resumption,stopping,submissions}.rs`, nessa-agent-core's `fate.rs`; EMBED-025, 027, 029, 032 to 034 |
+| 2 `agent` | `settings()`, `state()`, `about()`, `session()`, `acting_as` and `Actor`, the new parts of `AgentParts`, `withdraw`, the last drop, a dropped `open()`, the list of reviews | `handles/{settings,state,about,session,closing}.rs`, nessa-sdk's `builder.rs`; EMBED-008, 026, 028, 030, 031 |
+| 3 `server-messages` | sending, stopping, the queue, reviews and recovery in nessa-conversation, one of these at a time | `sending`, `sharing` and the reviews in `reviewing`, under nessa-conversation's `application/service` |
+| 4 `server-sessions` | opening, starting, closing, settings and reading the session in nessa-conversation, and the warm-up in nessa-gateway-machines | `creating`, `ending`, `moving`, `reading` and the access mode in `reviewing`, there, and `agent_warm_up` |
+| 5 `surface` | delete the old methods and `AgentError`, port by port; list every public name; deny missing docs; the architecture check for nessa-server | every producer of `AgentError`: nessa-acp, nessa-agent-ports, the engine; EMBED-011, 012, 013, 020 |
+| 6 `plugin-guide` | from an empty folder to something live in ten minutes, its code run by a story | nessa-extensions, `docs/guides` |
+| 7 `cloud-logging` | DEVRUN-010 for a Cloud Box and for renting from AWS | nessa-aws-setup and `cloud_boxes` in nessa-gateway-machines |
+| 8 `outside-resume` | OUTSIDE-008 | the outside example and its script. It lists reviews, so it needs part 2 as well |
+| 9 `docs` | embedding guide, reference from the contract and Rustdoc, state pages | documents only |
+
+- **Two builders at a time in the engine, no more.** Parts 1 and 2 both change
+  `handles/{mod,agent,reviews}.rs`, `handles/errors/operations.rs` and
+  `agents/{agent,lifecycle,scheduling}.rs`. Part 1 joins first. It begins with the one
+  function that says where a message is, and everything else in it reads that. It gives one function from a run's id to its message's id, and part 2 calls
+  that in `state.rs` when it brings part 1 in.
+  Part 3 calls it too: our server saves how a run ended, and which run a stop meant, under
+  the run's id, and compares those with what `recovery().list()` names.
+- **Parts 3 and 4** share `service.rs`. The two stops in `ending` go with part 4, which
+  waits for `turn.stop()` from part 1. Between them both ways to call the agent
+  work, over the same state machine, so each of the two leaves a server that runs.
+- **Part 5 is one builder.** It touches about 250 places and nothing can run beside it.
+- **Part 7** needs little. The events are there already. A Cloud Box names what it did
+  with a piece of text, and one the list doesn't know is silent. It becomes a type,
+  so a new action doesn't compile until somebody says what is told, and tests hold
+  each one, as nessa-aws-setup has them. No machine is rented to test it.
+- **Part 9, the state pages.** 338 of the 477 pages that name their sources name one
+  that `build/sdk` changed. A script first sorts out those where only names moved;
+  the rest are read, and only a page that was read gets a new `sourceRevision`.
+- **Each part** adds its story to the evaluation or stress suite before it joins: a
+  steer and a stop of an owed message in part 3; a change of model, a waiting close, a
+  dropped agent and a slow reader in part 4.
 
 ## Adversarial review
 
@@ -503,8 +621,27 @@ saved, is in the send model. A fifth check of those edits found that a message h
 back by a live one is only held for now, so it must stay `Unknown` and keep its
 entry.
 
+A sixth review, of the calls that are left, came before any of them was built. It found
+that reviews and the queue would have named a resumed message by an id its caller never
+saw, that a stop during a save could say "ended" of a message that then ran again, and
+that a turn cut for a restart looked like one a person had stopped. The model had left
+the save out; it has it now, and a rule that checked nothing was replaced. The plan had
+also dropped the steer that waits in the queue, which production uses. Seven questions a
+host asks about work became one list, and what only our server needs is in one value.
+
+A seventh review looked for what the model still assumed, and tried it on the code. A
+process that dies between saving a result and its ending leaves a message that nothing goes
+on with. A resume whose caller leaves halfway can leave a run that never starts. A message
+held back by a later one could be told to be over. And with one id for a message, a late
+answer to an old review could have approved a new one. The first three had one cause: each
+call worked out by itself where a message is, and acted later. So the calls were made
+simpler instead of patched. One function answers it, and a call looks and acts in one step.
+The state between the two halves of a resume, and the second look it needed, are gone. The
+model now has a process that dies, saves that fail and two stops.
+
 ## Verification
 
-- `node scripts/state-docs/check.mjs --models` for the four pages, and the
+- `node scripts/state-docs/check.mjs --models` for the pages, and the
   controls in `scripts/state-docs/probes/agent-handles.mjs`,
-  `agent-start-and-drop.mjs`, `agent-send.mjs` and `turn-events.mjs`.
+  `agent-start-and-drop.mjs`, `agent-send.mjs`, `turn-events.mjs`, `turn-stop.mjs`
+  and `turn-goes-on.mjs`.
