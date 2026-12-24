@@ -1,3 +1,5 @@
+import { stepSpring, still, type Spring } from "./spring"
+
 export type SwipeDirection = "back" | "forward"
 
 export interface TrailPage {
@@ -13,6 +15,7 @@ export type PageSwipe =
   | {
       readonly kind: "pull"
       readonly since: number
+      readonly hint: number
       readonly x: number
       readonly direction: SwipeDirection
       readonly can: Ways
@@ -110,10 +113,16 @@ const within = (value: number, least: number, most: number) =>
 export function stepSwipe(now: PageSwipe, event: PageSwipeEvent): PageSwipeStep {
   if (event.kind === "began" && now.kind !== "list") {
     const x = event.from * event.dx < 0 ? 0 : event.from
+    const caught = {
+      x,
+      direction: event.from < 0 ? "forward" : "back",
+      can: event.can,
+    } as const
     return pulled(
       {
         kind: "pull",
         since: event.now,
+        hint: Math.max(swipeFeel.hint, x === 0 ? 0 : pullDepth(caught)),
         x,
         direction: x + event.dx < 0 ? "forward" : "back",
         can: event.can,
@@ -270,7 +279,7 @@ export function restedFor(swipe: PageSwipe, now: number, rest: number | null): n
     : 0
 }
 
-export function pullDepth(swipe: Pull): number {
+export function pullDepth(swipe: Pick<Pull, "x" | "direction" | "can">): number {
   const far = Math.abs(swipe.x) / swipeFeel.pull
   if (!swipe.can[swipe.direction]) return 0.8 * (1 - Math.exp(-far * 1.1))
   return far <= 1 ? 1 - (1 - far) ** 2.2 : 1 + (far - 1) * 0.3
@@ -279,9 +288,27 @@ export function pullDepth(swipe: Pull): number {
 export const isQuick = (swipe: Pull, now: number): boolean =>
   now - swipe.since < swipeFeel.quickMs
 
-export function shownDepth(swipe: Pull, now: number): number {
+export interface DrawnPull {
+  readonly pull: Spring
+  readonly behind: boolean
+}
+
+export function drawPull(
+  was: DrawnPull,
+  swipe: Pull,
+  now: number,
+  seconds: number,
+  calm: boolean,
+): DrawnPull {
   const depth = pullDepth(swipe)
-  return isQuick(swipe, now) ? Math.min(depth, swipeFeel.hint) : depth
+  const capped = isQuick(swipe, now) && depth > swipe.hint
+  const there = Math.abs(was.pull.at - depth) < 0.01 && Math.abs(was.pull.speed) < 0.2
+  if (!capped && (!was.behind || there)) return { pull: still(depth), behind: false }
+  const to = capped ? swipe.hint : depth
+  return {
+    pull: stepSpring(was.pull, to, seconds, 0.24, calm ? 1 : 0.72),
+    behind: true,
+  }
 }
 
 export function pullOf(depth: number, direction: SwipeDirection): number {

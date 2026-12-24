@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { checkReachable } from "../../model/check-reachable"
 import {
+  drawPull,
   noSwipe,
   pullDepth,
   pullOf,
   restedFor,
-  shownDepth,
   stepSwipe,
   swipeFeel,
   type PageSwipe,
@@ -14,6 +14,7 @@ import {
   type SwipeTap,
   type TrailPage,
 } from "./page-swipe"
+import { still } from "./spring"
 
 const pages: readonly TrailPage[] = ["c", "b", "a"].map((name) => ({
   url: `https://${name}.test/`,
@@ -81,19 +82,64 @@ describe("the arrow", () => {
     })
   })
 
-  it("[PAGESWIPE-003|test] a quick swipe shows only a hint, and the whole of it once it lasts", () => {
-    const { swipe, taps } = play([began(0), moved(40, 90)])
-    if (swipe.kind !== "pull") throw new Error("no arrow")
-    expect(shownDepth(swipe, 100)).toBe(swipeFeel.hint)
-    expect(shownDepth(swipe, swipeFeel.quickMs)).toBe(pullDepth(swipe))
-    expect(taps).toEqual(["full"])
-    expect(play([lifted(100)], swipe).gone).toEqual([
-      { direction: "back", steps: 1, page: null },
-    ])
+  const drawnFrames = (
+    events: readonly PageSwipeEvent[],
+    until: number,
+    { start = 0, calm = false } = {},
+  ) => {
+    let drawn = { pull: still(start), behind: false }
+    let swipe: PageSwipe = noSwipe
+    const left = [...events]
+    const depths: number[] = []
+    for (let now = 0; now <= until; now += 16) {
+      while (left[0] && "now" in left[0] && left[0].now <= now)
+        swipe = play([left.shift() as PageSwipeEvent], swipe).swipe
+      if (swipe.kind !== "pull") throw new Error("no arrow")
+      drawn = drawPull(drawn, swipe, now, 0.016, calm)
+      depths.push(drawn.pull.at)
+    }
+    return depths
+  }
+  const outward = Array.from({ length: 30 }, (_, at) => moved(16 * (at + 1), 6))
+  const largestStep = (depths: readonly number[]) =>
+    Math.max(...depths.slice(1).map((depth, at) => Math.abs(depth - (depths[at] ?? 0))))
+
+  it("[PAGESWIPE-003|test] a quick swipe draws only a hint, and still goes one page", () => {
+    const quick = drawnFrames([began(0), ...outward], swipeFeel.quickMs - 12)
+    expect(Math.max(...quick)).toBeLessThan(swipeFeel.hint + 0.03)
+    expect(Math.max(...quick)).toBeGreaterThan(swipeFeel.hint - 0.05)
+    expect(play([began(0), moved(40, 90), lifted(100)])).toMatchObject({
+      taps: ["full"],
+      gone: [{ direction: "back", steps: 1, page: null }],
+    })
+  })
+
+  it("[PAGESWIPE-003|test] held longer, the drop springs out to the fingers without a jump", () => {
+    for (const calm of [false, true]) {
+      const depths = drawnFrames([began(0), ...outward], 800, { calm })
+      expect(depths.at(-1)).toBeGreaterThan(1)
+      expect(largestStep(depths)).toBeLessThan(0.2)
+    }
+    const pop = drawnFrames([began(0), moved(16, 70)], 800)
+    expect(Math.max(...pop)).toBeGreaterThan(1.01)
+    expect(pop.at(-1)).toBe(1)
+  })
+
+  it("[PAGESWIPE-003|test] a slow pull is drawn where the fingers are from the start", () => {
     const slow = play([began(0), moved(100, 10)]).swipe
-    expect(slow.kind === "pull" && shownDepth(slow, 100)).toBe(
-      slow.kind === "pull" && pullDepth(slow),
-    )
+    if (slow.kind !== "pull") throw new Error("no arrow")
+    const drawn = drawPull({ pull: still(0), behind: false }, slow, 100, 0.016, false)
+    expect(drawn).toEqual({ pull: still(pullDepth(slow)), behind: false })
+  })
+
+  it("[PAGESWIPE-003|test] a drop caught on its way out never shrinks while pulled out", () => {
+    const start = 0.85
+    const caught = { ...began(0), from: pullOf(start, "back") } as PageSwipeEvent
+    const pulls = Array.from({ length: 30 }, (_, at) => moved(16 * (at + 1), 1))
+    const depths = drawnFrames([caught, ...pulls], 480, { start })
+    expect(Math.min(...depths)).toBeGreaterThan(start - 0.01)
+    expect(depths.at(-1)).toBeGreaterThan(0.95)
+    expect(largestStep(depths)).toBeLessThan(0.1)
   })
 
   it("[PAGESWIPE-003|test] goes one page on letting go with it full, however long it was held", () => {
