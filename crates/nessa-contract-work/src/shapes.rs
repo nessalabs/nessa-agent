@@ -725,6 +725,10 @@ pub enum PluginRight {
     ComputeReadEverywhere,
     #[serde(rename = "compute.change.everywhere")]
     ComputeChangeEverywhere,
+    #[serde(rename = "workflows.read.everywhere")]
+    WorkflowsReadEverywhere,
+    #[serde(rename = "workflows.change.everywhere")]
+    WorkflowsChangeEverywhere,
     #[serde(rename = "everything")]
     Everything,
 }
@@ -768,6 +772,8 @@ impl PluginRight {
             Self::ProjectsChangeEverywhere => "projects.change.everywhere",
             Self::ComputeReadEverywhere => "compute.read.everywhere",
             Self::ComputeChangeEverywhere => "compute.change.everywhere",
+            Self::WorkflowsReadEverywhere => "workflows.read.everywhere",
+            Self::WorkflowsChangeEverywhere => "workflows.change.everywhere",
             Self::Everything => "everything",
         }
     }
@@ -3281,6 +3287,462 @@ impl nessa_product_values::ErrorCode for ProviderProbeErrorCode {
         self.as_str()
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkflowStepKind {
+    #[serde(rename = "start")]
+    Start,
+    #[serde(rename = "script")]
+    Script,
+    #[serde(rename = "agent")]
+    Agent,
+    #[serde(rename = "if")]
+    If,
+    #[serde(rename = "ask")]
+    Ask,
+    #[serde(rename = "stop")]
+    Stop,
+}
+impl WorkflowStepKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Script => "script",
+            Self::Agent => "agent",
+            Self::If => "if",
+            Self::Ask => "ask",
+            Self::Stop => "stop",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkflowWay {
+    #[serde(rename = "yes")]
+    Yes,
+    #[serde(rename = "no")]
+    No,
+}
+impl WorkflowWay {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Yes => "yes",
+            Self::No => "no",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowStep {
+    pub step_id: String,
+    pub name: String,
+    pub kind: WorkflowStepKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<WorkflowPlace>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowPlace {
+    pub x: i64,
+    pub y: i64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowLink {
+    pub from: String,
+    pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<WorkflowWay>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowForm {
+    pub name: String,
+    pub steps: Vec<WorkflowStep>,
+    pub links: Vec<WorkflowLink>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkflowMissing {
+    #[serde(rename = "nothing_after_start")]
+    NothingAfterStart,
+    #[serde(rename = "nothing_leads_here")]
+    NothingLeadsHere,
+    #[serde(rename = "no_script")]
+    NoScript,
+    #[serde(rename = "no_words")]
+    NoWords,
+    #[serde(rename = "yes_leads_nowhere")]
+    YesLeadsNowhere,
+    #[serde(rename = "no_leads_nowhere")]
+    NoLeadsNowhere,
+}
+impl WorkflowMissing {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NothingAfterStart => "nothing_after_start",
+            Self::NothingLeadsHere => "nothing_leads_here",
+            Self::NoScript => "no_script",
+            Self::NoWords => "no_words",
+            Self::YesLeadsNowhere => "yes_leads_nowhere",
+            Self::NoLeadsNowhere => "no_leads_nowhere",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowGap {
+    pub step_id: String,
+    pub missing: WorkflowMissing,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowSummary {
+    pub workflow_id: String,
+    pub name: String,
+    pub revision: u64,
+    pub changed_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowsListResult {
+    pub items: Vec<WorkflowSummary>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowsGetParams {
+    pub workflow_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowsGetResult {
+    pub workflow_id: String,
+    pub revision: u64,
+    pub form: WorkflowForm,
+    pub gaps: Vec<WorkflowGap>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowsSaveParams {
+    pub request_id: String,
+    pub workflow_id: String,
+    pub form: WorkflowForm,
+    pub if_revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowsSaveResult {
+    pub revision: u64,
+    pub gaps: Vec<WorkflowGap>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowsDeleteParams {
+    pub request_id: String,
+    pub workflow_id: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkflowRunStanding {
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "stopping")]
+    Stopping,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "stopped")]
+    Stopped,
+}
+impl WorkflowRunStanding {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Stopping => "stopping",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Stopped => "stopped",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunSummary {
+    pub run_id: String,
+    pub standing: WorkflowRunStanding,
+    pub tries: u64,
+    pub started_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunsListParams {
+    pub workflow_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunsListResult {
+    pub items: Vec<WorkflowRunSummary>,
+    pub complete: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkflowStepStanding {
+    #[serde(rename = "next")]
+    Next,
+    #[serde(rename = "now")]
+    Now,
+    #[serde(rename = "asking")]
+    Asking,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "passed_by")]
+    PassedBy,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "cut_off")]
+    CutOff,
+}
+impl WorkflowStepStanding {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Next => "next",
+            Self::Now => "now",
+            Self::Asking => "asking",
+            Self::Done => "done",
+            Self::PassedBy => "passed_by",
+            Self::Failed => "failed",
+            Self::CutOff => "cut_off",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkflowStepFailure {
+    #[serde(rename = "script_threw")]
+    ScriptThrew,
+    #[serde(rename = "script_too_slow")]
+    ScriptTooSlow,
+    #[serde(rename = "script_too_big")]
+    ScriptTooBig,
+    #[serde(rename = "not_json")]
+    NotJson,
+    #[serde(rename = "not_yes_or_no")]
+    NotYesOrNo,
+    #[serde(rename = "gave_too_much")]
+    GaveTooMuch,
+    #[serde(rename = "scripts_unavailable")]
+    ScriptsUnavailable,
+    #[serde(rename = "agent_unavailable")]
+    AgentUnavailable,
+    #[serde(rename = "agent_failed")]
+    AgentFailed,
+    #[serde(rename = "broken")]
+    Broken,
+}
+impl WorkflowStepFailure {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ScriptThrew => "script_threw",
+            Self::ScriptTooSlow => "script_too_slow",
+            Self::ScriptTooBig => "script_too_big",
+            Self::NotJson => "not_json",
+            Self::NotYesOrNo => "not_yes_or_no",
+            Self::GaveTooMuch => "gave_too_much",
+            Self::ScriptsUnavailable => "scripts_unavailable",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentFailed => "agent_failed",
+            Self::Broken => "broken",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunStep {
+    pub step_id: String,
+    pub standing: WorkflowStepStanding,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub way: Option<WorkflowWay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gave: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<WorkflowStepFailure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunParams {
+    pub run_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunChangeParams {
+    pub request_id: String,
+    pub run_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRun {
+    pub run_id: String,
+    pub workflow_id: String,
+    pub revision: u64,
+    pub standing: WorkflowRunStanding,
+    pub tries: u64,
+    pub started_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
+    pub steps: Vec<WorkflowRunStep>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunsGetStepParams {
+    pub run_id: String,
+    pub step_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunsGetStepResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub json: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunsStartParams {
+    pub request_id: String,
+    pub run_id: String,
+    pub workflow_id: String,
+    pub if_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_json: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowRunsAnswerParams {
+    pub request_id: String,
+    pub run_id: String,
+    pub step_id: String,
+    pub yes: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkflowProblem {
+    #[serde(rename = "too_large")]
+    TooLarge,
+    #[serde(rename = "name_length")]
+    NameLength,
+    #[serde(rename = "too_many_steps")]
+    TooManySteps,
+    #[serde(rename = "too_many_links")]
+    TooManyLinks,
+    #[serde(rename = "step_id")]
+    StepId,
+    #[serde(rename = "step_parts")]
+    StepParts,
+    #[serde(rename = "step_name_length")]
+    StepNameLength,
+    #[serde(rename = "words_too_long")]
+    WordsTooLong,
+    #[serde(rename = "script_too_long")]
+    ScriptTooLong,
+    #[serde(rename = "repeated_step")]
+    RepeatedStep,
+    #[serde(rename = "not_one_start")]
+    NotOneStart,
+    #[serde(rename = "link_to_nowhere")]
+    LinkToNowhere,
+    #[serde(rename = "repeated_link")]
+    RepeatedLink,
+    #[serde(rename = "wrong_way")]
+    WrongWay,
+    #[serde(rename = "leads_to_start")]
+    LeadsToStart,
+    #[serde(rename = "goes_on_after_stop")]
+    GoesOnAfterStop,
+    #[serde(rename = "circle")]
+    Circle,
+}
+impl WorkflowProblem {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TooLarge => "too_large",
+            Self::NameLength => "name_length",
+            Self::TooManySteps => "too_many_steps",
+            Self::TooManyLinks => "too_many_links",
+            Self::StepId => "step_id",
+            Self::StepParts => "step_parts",
+            Self::StepNameLength => "step_name_length",
+            Self::WordsTooLong => "words_too_long",
+            Self::ScriptTooLong => "script_too_long",
+            Self::RepeatedStep => "repeated_step",
+            Self::NotOneStart => "not_one_start",
+            Self::LinkToNowhere => "link_to_nowhere",
+            Self::RepeatedLink => "repeated_link",
+            Self::WrongWay => "wrong_way",
+            Self::LeadsToStart => "leads_to_start",
+            Self::GoesOnAfterStop => "goes_on_after_stop",
+            Self::Circle => "circle",
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowInvalidDetails {
+    pub problem: WorkflowProblem,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_id: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkflowErrorCode {
+    #[serde(rename = "workflow_not_found")]
+    WorkflowNotFound,
+    #[serde(rename = "workflow_run_not_found")]
+    WorkflowRunNotFound,
+    #[serde(rename = "workflow_invalid")]
+    WorkflowInvalid,
+    #[serde(rename = "workflow_unfinished")]
+    WorkflowUnfinished,
+    #[serde(rename = "workflow_running")]
+    WorkflowRunning,
+    #[serde(rename = "workflow_limit_reached")]
+    WorkflowLimitReached,
+    #[serde(rename = "workflow_run_limit_reached")]
+    WorkflowRunLimitReached,
+    #[serde(rename = "workflow_run_ended")]
+    WorkflowRunEnded,
+    #[serde(rename = "workflow_run_not_failed")]
+    WorkflowRunNotFailed,
+    #[serde(rename = "workflow_not_asked")]
+    WorkflowNotAsked,
+    #[serde(rename = "workflow_answered")]
+    WorkflowAnswered,
+}
+impl WorkflowErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::WorkflowNotFound => "workflow_not_found",
+            Self::WorkflowRunNotFound => "workflow_run_not_found",
+            Self::WorkflowInvalid => "workflow_invalid",
+            Self::WorkflowUnfinished => "workflow_unfinished",
+            Self::WorkflowRunning => "workflow_running",
+            Self::WorkflowLimitReached => "workflow_limit_reached",
+            Self::WorkflowRunLimitReached => "workflow_run_limit_reached",
+            Self::WorkflowRunEnded => "workflow_run_ended",
+            Self::WorkflowRunNotFailed => "workflow_run_not_failed",
+            Self::WorkflowNotAsked => "workflow_not_asked",
+            Self::WorkflowAnswered => "workflow_answered",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for WorkflowErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 impl From<nessa_types::app_rights::PluginRight> for PluginRight {
     fn from(right: nessa_types::app_rights::PluginRight) -> Self {
         match right {
@@ -3363,6 +3825,12 @@ impl From<nessa_types::app_rights::PluginRight> for PluginRight {
             nessa_types::app_rights::PluginRight::ComputeChangeEverywhere => {
                 Self::ComputeChangeEverywhere
             }
+            nessa_types::app_rights::PluginRight::WorkflowsReadEverywhere => {
+                Self::WorkflowsReadEverywhere
+            }
+            nessa_types::app_rights::PluginRight::WorkflowsChangeEverywhere => {
+                Self::WorkflowsChangeEverywhere
+            }
             nessa_types::app_rights::PluginRight::Everything => Self::Everything,
         }
     }
@@ -3407,6 +3875,8 @@ impl From<PluginRight> for nessa_types::app_rights::PluginRight {
             PluginRight::ProjectsChangeEverywhere => Self::ProjectsChangeEverywhere,
             PluginRight::ComputeReadEverywhere => Self::ComputeReadEverywhere,
             PluginRight::ComputeChangeEverywhere => Self::ComputeChangeEverywhere,
+            PluginRight::WorkflowsReadEverywhere => Self::WorkflowsReadEverywhere,
+            PluginRight::WorkflowsChangeEverywhere => Self::WorkflowsChangeEverywhere,
             PluginRight::Everything => Self::Everything,
         }
     }

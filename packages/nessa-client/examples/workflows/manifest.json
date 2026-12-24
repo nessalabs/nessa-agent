@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "appId": "workflows",
+  "packageVersion": "0.1.0",
+  "entrypoint": "index.html",
+  "icon": null,
+  "requestedCapabilities": ["workflows.change.everywhere", "window.change"],
+  "views": [{ "id": "home", "title": "Workflows", "places": ["sidebar", "pane"] }],
+  "assets": [
+    {
+      "path": "index.html",
+      "sizeBytes": 57489,
+      "sha256": "b0da0e9faea6faf868a3698bfbf0155b75d71b74cd417492f95cd2084db68b7f"
+    }
+  ]
+}

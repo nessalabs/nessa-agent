@@ -301,6 +301,7 @@
         "DeploymentSigner",
         "PermissionRules",
         "AppsStore",
+        "WorkflowStore",
         "BrowserSessionStore",
         "BackupCut",
         "AuditSink"

@@ -1,11 +1,14 @@
 use std::{
     collections::HashMap,
+    future::Future,
+    pin::Pin,
     sync::{Arc, Mutex, PoisonError},
 };
 
 use serde_json::Value;
 use tokio::sync::Notify;
 
+use super::view::{EngineView, StepStanding};
 use super::{
     engine::{EngineProblem, WorkflowEngine},
     step_work::{Agents, MAX_GAVE_BYTES},
@@ -18,7 +21,7 @@ use crate::domain::{
     life::LifeRefusal,
     route::Way,
     workflow::{Does, StepId, Workflow},
-    EngineView, Owner, RunId, StepStanding, WorkName, WorkflowId,
+    By, Owner, RunId, WorkName, WorkflowId,
 };
 
 const MOST_LISTED_RUNS: usize = 50;
@@ -28,6 +31,7 @@ pub enum ChangeProblem {
     NotFound,
     RevisionMoved { now: Option<u64> },
     RunsGoing,
+    TooManyWorkflows,
     Unavailable(String),
 }
 
@@ -57,6 +61,7 @@ impl From<StoreProblem> for ChangeProblem {
             StoreProblem::NotFound => Self::NotFound,
             StoreProblem::RevisionMoved { now } => Self::RevisionMoved { now },
             StoreProblem::RunsGoing => Self::RunsGoing,
+            StoreProblem::TooManyWorkflows => Self::TooManyWorkflows,
             other => Self::Unavailable(format!("{other:?}")),
         }
     }
@@ -95,7 +100,7 @@ impl From<StoreProblem> for AnswerProblem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asker {
     pub owner: Owner,
-    pub by: String,
+    pub by: By,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,16 +116,26 @@ pub struct RunLook {
     pub steps: Vec<StepLook>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunsLook {
+    pub newest: Vec<RunHead>,
+    pub complete: bool,
+}
+
+pub type InBackground = fn(Pin<Box<dyn Future<Output = ()> + Send>>);
+
 pub struct WorkflowParts {
     pub store: Arc<dyn WorkflowStore>,
     pub engine: Arc<dyn WorkflowEngine>,
     pub agents: Arc<dyn Agents>,
+    pub in_background: InBackground,
 }
 
 pub struct Workflows {
     pub(super) store: Arc<dyn WorkflowStore>,
     pub(super) engine: Arc<dyn WorkflowEngine>,
     pub(super) agents: Arc<dyn Agents>,
+    pub(super) in_background: InBackground,
     pub(super) tended: Mutex<HashMap<RunId, Arc<Notify>>>,
 }
 
@@ -130,6 +145,7 @@ impl Workflows {
             store: parts.store,
             engine: parts.engine,
             agents: parts.agents,
+            in_background: parts.in_background,
             tended: Mutex::default(),
         })
     }
@@ -190,8 +206,11 @@ impl Workflows {
         Ok(run)
     }
 
-    pub async fn runs(&self, owner: &Owner, of: &WorkflowId) -> Result<Vec<RunHead>, RunProblem> {
-        Ok(self.store.runs(owner, of, MOST_LISTED_RUNS).await?)
+    pub async fn runs(&self, owner: &Owner, of: &WorkflowId) -> Result<RunsLook, RunProblem> {
+        let mut newest = self.store.runs(owner, of, MOST_LISTED_RUNS + 1).await?;
+        let complete = newest.len() <= MOST_LISTED_RUNS;
+        newest.truncate(MOST_LISTED_RUNS);
+        Ok(RunsLook { newest, complete })
     }
 
     async fn own(&self, owner: &Owner, run: &RunId) -> Result<KeptRun, StoreProblem> {
@@ -281,7 +300,7 @@ fn is_asking(seen: Option<&EngineView>, step: &StepId) -> bool {
     seen.and_then(|view| view.step(step)) == Some(&StepStanding::Asking)
 }
 
-pub(crate) fn answered_way(yes: bool) -> (Way, Value) {
+pub fn answered_way(yes: bool) -> (Way, Value) {
     let way = if yes { Way::Yes } else { Way::No };
     (way, Value::Bool(yes))
 }

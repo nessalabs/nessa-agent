@@ -603,5 +603,19 @@
     ],
     "text": "review-notices, voice, apps: `AuditSink`, P2-3. native-linking, remote-gateways, process-audit: disabled hosted. `logs/`: per replica (stdout in P2-H)",
     "note": "Moved from P2-2 (2026-12-04): P2-2 ships the RegistryStore port and the credential registry on it."
+  },
+  {
+    "id": "S41",
+    "item": "`workflows.sqlite3` **[new]**",
+    "sites": ["crates/nessa-workflows-keel/src/infrastructure/sql/database.rs"],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["WorkflowStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port workflow store (deployment scope), P2-3",
+    "note": "Workflows, their runs, what the engine remembers of each run, and who changed what, in one file so that a change and its record are one write."
   }
 ]

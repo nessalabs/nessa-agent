@@ -1,0 +1,304 @@
+import { beforeEach, describe, expect, it } from "vitest"
+import type {
+  WorkflowForm,
+  WorkflowRun,
+  WorkflowsGetResult,
+  WorkflowsSaveParams,
+} from "@nessa/client"
+
+import { asJson, openDesk, type DeskParts } from "./desk"
+import { emptyForm, newStep, withStep, withStepAfter } from "./model/form"
+
+class Refused extends Error {
+  constructor(readonly code: string) {
+    super(code)
+  }
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+function stage() {
+  const kept = new Map<string, WorkflowsGetResult>()
+  const waits = new Set<{ readonly ms: number; readonly run: () => void }>()
+  const saves: WorkflowsSaveParams["form"][] = []
+  const calls: string[] = []
+  let run: WorkflowRun | undefined
+  let refuses: string | undefined
+  let holds: Promise<void> | undefined
+  const told = async (call: string) => {
+    calls.push(call)
+    const code = refuses
+    refuses = undefined
+    if (code !== undefined) throw new Refused(code)
+  }
+  const workflow = (id: string) => {
+    const found = kept.get(id)
+    if (!found) throw new Refused("workflow_not_found")
+    return found
+  }
+  const workflows = {
+    list: async () => {
+      await told("list")
+      const items = [...kept.values()].map(({ workflowId, form, revision }) => ({
+        workflowId,
+        name: form.name,
+        revision,
+        changedAtMs: 1,
+      }))
+      return { items, complete: true }
+    },
+    get: async ({ workflowId }: { readonly workflowId: string }) => workflow(workflowId),
+    save: async ({
+      workflowId,
+      form,
+      ifRevision,
+    }: Omit<WorkflowsSaveParams, "requestId">) => {
+      await holds
+      await told("save")
+      if ((kept.get(workflowId)?.revision ?? 0) !== ifRevision)
+        throw new Refused("revision_moved")
+      saves.push(form)
+      const revision = ifRevision + 1
+      const gaps =
+        form.links.length === 0
+          ? [{ stepId: "start", missing: "nothing_after_start" as const }]
+          : []
+      kept.set(workflowId, { workflowId, form, revision, gaps })
+      return { revision, gaps }
+    },
+    delete: async ({ workflowId }: { readonly workflowId: string }) => {
+      await told("delete")
+      kept.delete(workflowId)
+      return {}
+    },
+    listRuns: async () => ({ items: run ? [run] : [], complete: true }),
+    getRun: async () => {
+      if (!run) throw new Refused("workflow_run_not_found")
+      return run
+    },
+    getRunStep: async () => ({ json: "1" }),
+    startRun: async ({
+      runId,
+      workflowId,
+      ifRevision,
+      inputJson,
+    }: {
+      readonly runId: string
+      readonly workflowId: string
+      readonly ifRevision: number
+      readonly inputJson?: string
+    }) => {
+      await told(`start ${ifRevision} ${inputJson ?? "-"}`)
+      run = {
+        runId,
+        workflowId,
+        revision: ifRevision,
+        standing: "running",
+        tries: 1,
+        startedAtMs: 1,
+        steps: [{ stepId: "start", standing: "done" }],
+      }
+      return run
+    },
+    answerRun: ({ stepId, yes }: { readonly stepId: string; readonly yes: boolean }) =>
+      told(`answer ${stepId} ${yes}`).then(() => ({})),
+    stopRun: () => told("stop").then(() => ({})),
+    retryRun: () => told("retry").then(() => ({})),
+  }
+  let ids = 0
+  const parts = {
+    nessa: {
+      client: { workflows },
+      refusal: (cause: unknown) => (cause instanceof Refused ? cause.code : undefined),
+    },
+    clock: {
+      after: (ms: number, act: () => void) => {
+        const wait = { ms, run: act }
+        waits.add(wait)
+        return () => {
+          waits.delete(wait)
+        }
+      },
+    },
+    newId: () => `id${(ids += 1)}`,
+  } as unknown as DeskParts
+  return {
+    desk: openDesk(parts),
+    kept,
+    saves,
+    calls,
+    waits,
+    pass: async (ms: number) => {
+      const due = [...waits].filter((wait) => wait.ms <= ms)
+      for (const wait of due) {
+        waits.delete(wait)
+        wait.run()
+      }
+      await settle()
+    },
+    refuseNext: (code: string) => {
+      refuses = code
+    },
+    hold: () => {
+      let release = () => {}
+      holds = new Promise((resolve) => {
+        release = resolve
+      })
+      return release
+    },
+    setRun: (next: WorkflowRun | undefined) => {
+      run = next
+    },
+    run: () => run,
+  }
+}
+
+const withAgent = (form: WorkflowForm) =>
+  withStepAfter(form, { from: "start" }, newStep(form, "agent"))
+
+let lab: ReturnType<typeof stage>
+const form = () => {
+  const { opened } = lab.desk.state()
+  if (!opened) throw new Error("nothing is open")
+  return opened.form
+}
+
+beforeEach(async () => {
+  lab = stage()
+  await lab.desk.create("Mine")
+})
+
+describe("the desk", () => {
+  it("[WORKFLOW-019|test|saves-itself] saves each change after the last, over the one before", async () => {
+    expect(lab.desk.state().opened?.gaps).toHaveLength(1)
+    lab.desk.edit(withAgent(form()))
+    lab.desk.edit(withStep(form(), "agent1", { text: "a" }), "text")
+    lab.desk.edit(withStep(form(), "agent1", { text: "ab" }), "text")
+    expect(lab.saves).toHaveLength(1)
+    await lab.pass(400)
+    expect(lab.saves).toHaveLength(2)
+    expect(lab.kept.get("id1")?.form).toBe(form())
+    expect(lab.desk.state().opened).toMatchObject({ revision: 2, saved: true, gaps: [] })
+  })
+
+  it("[WORKFLOW-019|test|changed-while-saving] saves again what changed while it was saving", async () => {
+    lab.desk.edit(withAgent(form()))
+    const release = lab.hold()
+    const saved = lab.desk.save()
+    await settle()
+    lab.desk.edit(withStep(form(), "agent1", { text: "later" }))
+    release()
+    expect(await saved).toBe(true)
+    expect(lab.kept.get("id1")).toMatchObject({ revision: 3, form: form() })
+  })
+
+  it("[WORKFLOW-019|test|changed-elsewhere] shows the newest and says so when another writer was first", async () => {
+    const theirs = { ...form(), name: "Theirs" }
+    lab.kept.set("id1", { workflowId: "id1", form: theirs, revision: 5, gaps: [] })
+    lab.desk.edit(withAgent(form()))
+    expect(await lab.desk.save()).toBe(false)
+    expect(lab.desk.state()).toMatchObject({
+      refused: { code: "revision_moved" },
+      opened: { revision: 5, form: theirs, saved: true },
+    })
+  })
+
+  it("[WORKFLOW-019|test|changed-elsewhere] follows a change by another writer when nothing here is unsaved", async () => {
+    await lab.desk.load()
+    const theirs = { ...form(), name: "Theirs" }
+    lab.kept.set("id1", { workflowId: "id1", form: theirs, revision: 2, gaps: [] })
+    await lab.pass(5_000)
+    expect(form()).toBe(theirs)
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] keeps the change and saves it with the next try", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.refuseNext("unavailable")
+    expect(await lab.desk.save()).toBe(false)
+    expect(lab.desk.state()).toMatchObject({
+      refused: { code: "unavailable" },
+      opened: { saved: false },
+    })
+    expect(await lab.desk.save()).toBe(true)
+  })
+
+  it("[WORKFLOW-020|test|undo] goes back one change at a time, a typed text as one", async () => {
+    const before = form()
+    lab.desk.edit(withAgent(form()))
+    const added = form()
+    lab.desk.edit(withStep(form(), "agent1", { text: "a" }), "text")
+    lab.desk.edit(withStep(form(), "agent1", { text: "ab" }), "text")
+    lab.desk.undo()
+    expect(form()).toBe(added)
+    lab.desk.undo()
+    expect(form()).toBe(before)
+    lab.desk.undo()
+    expect(form()).toBe(before)
+  })
+
+  it("[WORKFLOW-019|test|run-saves-first] saves before it runs, and doesn't run what misses something", async () => {
+    expect(await lab.desk.start("")).toBe(false)
+    lab.desk.edit(withAgent(form()))
+    expect(await lab.desk.start(" 84 dollars ")).toBe(true)
+    expect(lab.calls.slice(-2)).toEqual(["save", 'start 2 "84 dollars"'])
+    expect(lab.desk.state()).toMatchObject({
+      mode: "watch",
+      watched: { run: { standing: "running" } },
+    })
+  })
+
+  it("[WORKFLOW-021|test|follows-a-run] looks again until the run has ended", async () => {
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.start("")
+    await lab.pass(1_000)
+    const run = lab.run()
+    if (!run) throw new Error("no run")
+    lab.setRun({ ...run, standing: "done" })
+    await lab.pass(1_000)
+    expect(lab.desk.state().watched?.run.standing).toBe("done")
+    expect(lab.desk.state().runs[0]?.standing).toBe("done")
+    expect(lab.waits.size).toBe(0)
+  })
+
+  it("[WORKFLOW-021|test|answers] sends the answer and shows a refusal of it", async () => {
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.start("")
+    await lab.desk.answer("ask1", true)
+    expect(lab.calls.at(-1)).toBe("answer ask1 true")
+    lab.refuseNext("workflow_answered")
+    await lab.desk.answer("ask1", false)
+    expect(lab.desk.state().refused).toEqual({ code: "workflow_answered" })
+  })
+
+  it("[WORKFLOW-019|test|delete] deletes one and opens the next", async () => {
+    await lab.desk.create("Other")
+    await lab.desk.remove()
+    expect([...lab.kept.keys()]).toEqual(["id1"])
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+    lab.refuseNext("workflow_running")
+    await lab.desk.remove()
+    expect(lab.desk.state()).toMatchObject({
+      refused: { code: "workflow_running" },
+      opened: { workflowId: "id1" },
+    })
+  })
+
+  it("[WORKFLOW-019|test|not-allowed] says why nothing is shown, and tries again", async () => {
+    const other = stage()
+    other.refuseNext("not_allowed")
+    await other.desk.load()
+    expect(other.desk.state()).toMatchObject({
+      ready: true,
+      refused: { code: "not_allowed" },
+    })
+    other.kept.set("w", { workflowId: "w", form: emptyForm("W"), revision: 1, gaps: [] })
+    await other.desk.load()
+    expect(other.desk.state().refused).toBeUndefined()
+    expect(other.desk.state().opened?.workflowId).toBe("w")
+  })
+
+  it("passes on JSON as it is and anything else as text", () => {
+    expect(asJson(' {"a": 1}')).toBe('{"a":1}')
+    expect(asJson("Maya, 84")).toBe('"Maya, 84"')
+  })
+})

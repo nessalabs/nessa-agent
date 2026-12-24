@@ -3,7 +3,7 @@
     "people": ["organization", "sharing"],
     "machines": ["machines", "agents", "account"],
     "sessions": ["sessions", "projects", "voice"],
-    "work": ["artifacts", "issues", "plugins", "records"],
+    "work": ["artifacts", "issues", "plugins", "records", "workflows"],
     "cloud": ["cloud"],
     "desk": ["window", "connection"]
   },
@@ -433,6 +433,19 @@
       "area": "desk",
       "client": "connection",
       "permission": "machines"
+    },
+    "workflows": {
+      "one": "workflow",
+      "many": "workflows",
+      "area": "work",
+      "client": "workflows"
+    },
+    "workflowRuns": {
+      "one": "run",
+      "many": "runs",
+      "area": "work",
+      "client": "workflows",
+      "permission": "workflows"
     }
   },
   "verbs": {
@@ -3347,6 +3360,72 @@
       "client": "machines.stopComputeJob",
       "permission": "compute.manage",
       "right": "compute.change.everywhere"
+    },
+    "workflows.list": {
+      "area": "work",
+      "client": "workflows.list",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere"
+    },
+    "workflows.get": {
+      "area": "work",
+      "client": "workflows.get",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere"
+    },
+    "workflows.save": {
+      "area": "work",
+      "client": "workflows.save",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere"
+    },
+    "workflows.delete": {
+      "area": "work",
+      "client": "workflows.delete",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere"
+    },
+    "workflowRuns.list": {
+      "area": "work",
+      "client": "workflows.listRuns",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere"
+    },
+    "workflowRuns.get": {
+      "area": "work",
+      "client": "workflows.getRun",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere"
+    },
+    "workflowRuns.getStep": {
+      "area": "work",
+      "client": "workflows.getRunStep",
+      "permission": "workflows.read",
+      "right": "workflows.read.everywhere"
+    },
+    "workflowRuns.start": {
+      "area": "work",
+      "client": "workflows.startRun",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere"
+    },
+    "workflowRuns.answer": {
+      "area": "work",
+      "client": "workflows.answerRun",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere"
+    },
+    "workflowRuns.stop": {
+      "area": "work",
+      "client": "workflows.stopRun",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere"
+    },
+    "workflowRuns.retry": {
+      "area": "work",
+      "client": "workflows.retryRun",
+      "permission": "workflows.change",
+      "right": "workflows.change.everywhere"
     }
   },
   "ownRequestIds": {
@@ -3592,6 +3671,14 @@
     },
     "window.read": {
       "means": "Read the desktop window.",
+      "holder": "work"
+    },
+    "workflows.change": {
+      "means": "Change workflows, and start and stop their runs.",
+      "holder": "work"
+    },
+    "workflows.read": {
+      "means": "Read workflows and their runs.",
       "holder": "work"
     }
   },

@@ -41,11 +41,18 @@ impl Does {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Place {
+    pub x: i16,
+    pub y: i16,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
     pub id: StepId,
     pub name: String,
     pub does: Does,
+    pub place: Option<Place>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

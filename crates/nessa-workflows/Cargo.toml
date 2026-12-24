@@ -2,32 +2,18 @@
 name = "nessa-workflows"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.95"
+rust-version = "1.89"
 publish = false
-description = "Workflows: saved steps and links, and runs of them that go on after a restart; keel-rt puts the steps in order"
+description = "Workflows: saved steps and links, and runs of them that go on after a restart, behind the ports of an engine, a store, scripts and agents"
 
 [dependencies]
-nessa-local-database = { path = "../nessa-local-database" }
-nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-workflows-core = { path = "../nessa-workflows-core" }
 async-trait = "0.1"
-bytes = "1"
-futures-util = "0.3"
-keel-rt = { git = "https://github.com/nessalabs/keel-rt", rev = "2ff2a21be0268cb7c0b40b317ab9aebcb7900192" }
-rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
+serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync"] }
 tracing = "0.1"
-
-[dev-dependencies]
-tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
-
-[[bin]]
-name = "nessa-workflow-script"
-path = "src/bin/run_script.rs"
 
 [lints]
 workspace = true

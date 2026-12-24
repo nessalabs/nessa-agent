@@ -940,6 +940,21 @@ host compose the shared ports without depending on one another, and the Node
 client is held to the same canonical record by the cross-runtime fixture in
 `protocol/fixtures/gateway-endpoint.json`.
 
+Workflows ([rules](../design/features/gateway/workflows.md)) are three crates.
+`crates/nessa-workflows-core` has the values, what is missing from a workflow, which
+way a run goes and the life of a run, with no I/O. `crates/nessa-workflows` has the use
+cases: `application/workflows.rs` is what a caller may do, `tending.rs` keeps each open
+run going, `step_work.rs` does one step, and `engine.rs`, `store.rs` and the `Scripts`
+and `Agents` ports in `step_work.rs` are what it needs from outside.
+`crates/nessa-workflows-keel/src/infrastructure` fills them: `keel/` drives
+[keel-rt](https://github.com/nessalabs/keel-rt), `sql/` keeps workflows, runs and the
+engine's state in one database, and `scripts/` runs a script in a process of its own
+(`src/bin/run_script.rs`). `crates/nessa-gateway-work/src/workflows` answers the
+`workflows.*` and `workflowRuns.*` calls and asks agents through the conversation
+service, and `crates/nessa-server/src/composition/workflows.rs` wires it. The page is
+the plugin in `packages/nessa-client/examples/workflows`: `app/desk.ts` holds its state,
+`app/model` is pure and `app/screen` draws.
+
 `crates/nessa-compute` rents machines from Boat, Modal and Lambda
 ([rules](../design/features/gateway/compute.md), #2595). `domain/` holds the
 values and the plan of a group; `application/compute.rs` starts, stops and

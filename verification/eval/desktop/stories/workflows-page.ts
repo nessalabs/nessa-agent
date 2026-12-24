@@ -1,0 +1,113 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { story, waitFor } from "../../src/index.ts"
+import { closeSettings, openSettings } from "../../src/window-settings.ts"
+import { activity, AGENT, appWorld } from "../apps.ts"
+import { answerSetup, pressAdd } from "../pages/apps.ts"
+import { says } from "../workflow-parts.ts"
+
+const WORKFLOWS = "workflows"
+
+export default story(
+  {
+    rule: "WORKFLOW-019",
+    scenario: "built-and-run-in-the-window",
+    needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
+    world: appWorld(),
+  },
+  async ({ world, people, abort }) => {
+    const owner = await people.owner.app()
+    const shipped = (await owner.plugins.listCatalog()).items.find(
+      (app) => app.pluginId === WORKFLOWS,
+    )
+    assert.ok(shipped, "WORKFLOW-017 ships-with-nessa")
+    const opened = await people.owner.window("chromium", { host: "desktop" })
+    const { page } = opened
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await openSettings(page, abort, "Plugins")
+    await pressAdd(page, WORKFLOWS, shipped.digest)
+    await page
+      .locator('[data-setup-critical="workflows.change.everywhere"]')
+      .getByRole("switch")
+      .click()
+    await answerSetup(page, abort, WORKFLOWS, true)
+    await waitFor(
+      () => activity(owner, WORKFLOWS),
+      (app) => app?.setup?.step === "live",
+      abort,
+      "Workflows to be set up",
+    )
+    await owner.plugins.setPinned(
+      { pluginId: WORKFLOWS, sidebar: true },
+      { requestId: randomUUID() },
+    )
+    await closeSettings(page, abort)
+    await page.locator(".sidebar-mounted-app").filter({ hasText: "Workflows" }).click()
+    const app = page
+      .frameLocator(`iframe[data-mounted-app-frame="${WORKFLOWS}"]`)
+      .frameLocator("iframe")
+
+    await app.getByRole("button", { name: "Start from nothing" }).click()
+    await app.locator('[data-step="start"] .port').click()
+    await app.getByRole("button", { name: "Ask an agent" }).click()
+    const card = app.getByRole("dialog", { name: "Step" })
+    await card.getByRole("textbox", { name: "Name" }).fill("Write a reply")
+    await card.locator("textarea").fill("Say hello.")
+    const { items } = await waitFor(
+      () => owner.workflows.list({}),
+      (list) => list.items.length === 1,
+      abort,
+      "WORKFLOW-019 saves-itself: the workflow to be saved",
+    )
+    const workflowId = items[0]?.workflowId ?? ""
+    await waitFor(
+      () => owner.workflows.get({ workflowId }),
+      ({ form }) => form.steps.some(({ text }) => text === "Say hello."),
+      abort,
+      "WORKFLOW-019 saves-itself: what was typed to be saved",
+    )
+    await card.getByRole("button", { name: "Close" }).click()
+
+    await app.locator('[data-step="agent1"] .port').click()
+    await app.getByRole("button", { name: "Ask me" }).click()
+    await card.locator("textarea").fill("Send it?")
+    await card.getByRole("button", { name: "Close" }).click()
+    await app.getByRole("button", { name: "2 missing" }).waitFor()
+    await app.getByRole("button", { name: "Run", exact: true }).click()
+    await app.getByRole("dialog", { name: "What is missing" }).waitFor()
+    assert.deepEqual(
+      (await owner.workflows.listRuns({ workflowId })).items,
+      [],
+      "WORKFLOW-019 gaps-block-run",
+    )
+    await page.keyboard.press("Escape")
+    for (const way of ["yes", "no"]) {
+      await app.locator(`[data-step="ask1"] [data-exit="${way}"]`).click()
+      await app.getByRole("button", { name: "Stop here" }).click()
+      await card.getByRole("button", { name: "Close" }).click()
+    }
+    await app.getByRole("button", { name: /missing/ }).waitFor({ state: "hidden" })
+
+    await world.agent(AGENT).queueTurn(says("Hello, Maya."))
+    await app.getByRole("button", { name: "Run", exact: true }).click()
+    await app.getByText("It's your turn").waitFor()
+    if (!(await card.getByRole("button", { name: "Yes" }).isVisible()))
+      await app.getByRole("button", { name: "Answer" }).click()
+    await card.getByText("Hello, Maya.").waitFor()
+    await card.getByRole("button", { name: "Yes" }).click()
+    await app.getByRole("button", { name: "Run again" }).waitFor()
+    const [run] = (await owner.workflows.listRuns({ workflowId })).items
+    assert.equal(run?.standing, "done", "WORKFLOW-021 answered-in-the-page")
+
+    await app.locator('[data-step="agent1"]').click()
+    await card.getByText("Hello, Maya.").waitFor()
+    await card.getByRole("button", { name: /chat/i }).click()
+    await waitFor(
+      () => page.getByText("Hello, Maya.").count(),
+      (count) => count > 0,
+      abort,
+      "WORKFLOW-021 opens-the-agents-chat",
+    )
+    assert.deepEqual(opened.errors(), [])
+  },
+)

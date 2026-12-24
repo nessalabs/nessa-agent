@@ -5570,11 +5570,14 @@ dependencies = [
  "nessa-product-codecs",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-session-store",
  "nessa-session-view",
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
  "nessa-vault",
+ "nessa-workflows",
+ "nessa-workflows-keel",
  "ring",
  "rusqlite",
  "serde",
@@ -6359,6 +6362,8 @@ dependencies = [
  "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
+ "nessa-workflows",
+ "nessa-workflows-keel",
  "nessa-workspace-windows",
  "reqwest 0.13.4",
  "rustls",
@@ -6614,17 +6619,10 @@ name = "nessa-workflows"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "bytes",
- "futures-util",
- "keel-rt",
- "nessa-local-database",
- "nessa-telemetry",
  "nessa-timer",
  "nessa-workflows-core",
- "rquickjs",
  "serde",
  "serde_json",
- "tempfile",
  "tokio",
  "tracing",
 ]
@@ -6632,6 +6630,26 @@ dependencies = [
 [[package]]
 name = "nessa-workflows-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-workflows-keel"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "futures-util",
+ "keel-rt",
+ "nessa-local-database",
+ "nessa-telemetry",
+ "nessa-timer",
+ "nessa-workflows",
+ "rquickjs",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "nessa-workspace-windows"

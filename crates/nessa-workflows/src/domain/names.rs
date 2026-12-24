@@ -13,6 +13,12 @@ pub struct Owner {
     pub person: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct By {
+    pub who: String,
+    pub request: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct WorkflowId(String);
 

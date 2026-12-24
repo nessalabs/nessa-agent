@@ -3,11 +3,12 @@ use std::{pin::pin, sync::Arc, time::Duration};
 use nessa_timer::clock;
 use tokio::sync::Notify;
 
+use super::view::StepStanding;
 use super::{engine::EngineProblem, store::StoreProblem, workflows::Workflows};
 use crate::domain::{
     life::{End, Standing},
     workflow::{Does, StepId},
-    Owner, RunId, StepStanding, WorkName,
+    Owner, RunId, WorkName,
 };
 
 const OWED_AGAIN: Duration = Duration::from_millis(100);
@@ -51,7 +52,7 @@ impl Workflows {
         tended.insert(run.clone(), wake.clone());
         drop(tended);
         let work = self.clone().tend_to_the_end(run, wake);
-        tokio::spawn(nessa_telemetry::background("workflows", work));
+        (self.in_background)(Box::pin(work));
     }
 
     async fn tend_to_the_end(self: Arc<Self>, run: RunId, wake: Arc<Notify>) {

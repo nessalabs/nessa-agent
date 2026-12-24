@@ -19,8 +19,10 @@ a plugin".
 | Workflow | Steps and links under a name, with a revision | `nessa-workflows` |
 | Gap | What a workflow still misses before it can run | `nessa-workflows-core` |
 | Run | One go through a workflow as it was when the run began | `nessa-workflows` |
-| Engine | What puts the steps of a run in order and remembers where it is, behind the port `WorkflowEngine` | keel-rt, in `infrastructure/keel` |
-| Step work | What a script or an agent does, behind the ports `Scripts` and `Agents` | the host |
+| Engine | What puts the steps of a run in order and remembers where it is, behind the port `WorkflowEngine` | keel-rt, in `nessa-workflows-keel` |
+| Step work | What a script or an agent does, behind the ports `Scripts` and `Agents` | scripts in `nessa-workflows-keel`, agents in `nessa-gateway-work` |
+| Place | Where a person put a step on the map. Without one the map finds a place | `nessa-workflows-core` |
+| Page | Watching, answering and building, as the plugin Workflows | `packages/nessa-client/examples/workflows` |
 
 A screen, an agent's tool and a plugin are made of these. Nothing here knows what
 a workflow is for.
@@ -59,9 +61,28 @@ check for gaps, and the saved workflow.
   the run it belongs to, so deleting one deletes both.
 - **What happened is written with the change itself**, in the same transaction, so
   no change is without its record.
+- **Runs are Nessa's, the page is a plugin.** Nothing in a plugin runs while its page
+  is closed, so the engine, the saved workflows and the runs live in the gateway,
+  behind eleven `workflows.*` calls. The page only shows and changes them, and any
+  other plugin can do the same with the same right.
+- **One right, everywhere only.** A workflow is started by whoever may start it, asks
+  agents on the person's plan, and outlives the plugin. So there is no smaller reach
+  that would be true: `workflows.read.everywhere` sees them, and
+  `workflows.change.everywhere` also saves and runs them.
+- **An agent's step is an ordinary chat** in the person's default project, under the
+  approvals setting Auto, archived when the step ends. What the agent may do is
+  decided where it always is. Its id is made from run, step and try, which is how it
+  is found again after a crash.
+- **A page asks again, it isn't told.** Plugins get no messages from Nessa, so the page
+  reads a run every 0.7 seconds while it goes, and the list every 5 seconds.
+- **A look at a run shows the first 240 characters of what a step gave.** The whole of
+  it is a call of its own, so a run of 64 steps fits one message.
+- **Gaps are the server's answer to a save.** The page saves by itself and shows what
+  came back. It doesn't work gaps out again.
 
 Not in this version: starting at a time or when a message comes in, loops, waiting
-for a while, and one workflow inside another.
+for a while, one workflow inside another, and tools with which an agent writes a
+workflow or the script of an If.
 
 ## The life of a run
 
@@ -146,12 +167,28 @@ sequenceDiagram
   Required scenarios: a-run-is-going, nothing-left
 - **WORKFLOW-014**: A workflow and its runs belong to the person who made it. For anybody else they are not there, and two people may use the same id.
   Required scenarios: another-person
+- **WORKFLOW-015**: A person keeps at most 200 workflows. One more is refused, and the others can still be changed.
+  Required scenarios: one-more-than-fits
+- **WORKFLOW-016**: Through the calls, a run asks an agent, waits for a person, computes a script, and ends. What an agent answered last is what the next step gets. Stopping the run stops the agent, and an agent that failed fails the step with its reason.
+  Required scenarios: a-plugin-runs-one-to-its-end, agent-then-question, stop-reaches-the-agent
+- **WORKFLOW-017**: A plugin with a workflows right acts for its person: it sees and changes that person's workflows, and the record names the plugin. A guest, a paired device and a plugin without the right are refused.
+  Required scenarios: the-persons-own, nobody-else
+- **WORKFLOW-018**: Every refusal has a code of its own that says what to do next, and what is not a workflow is refused before anything is saved.
+  Required scenarios: each-code, a-form-that-is-none
+- **WORKFLOW-019**: In the page a change saves itself, over the revision it was made on. While something is missing, Run shows what, and starts nothing. When somebody else saved first, theirs is shown and the page says so. A save that failed is kept and tried again with the next change or Run.
+  Required scenarios: saves-itself, changed-while-saving, changed-elsewhere, a-save-fails, run-saves-first, delete, not-allowed, built-and-run-in-the-window
+- **WORKFLOW-020**: Building adds, moves, joins and removes exactly what the person did. No step or line is added for them, and what would make a circle is refused with the reason. Each change can be undone, a typed text as one.
+  Required scenarios: only-what-was-asked, on-a-line, no-circle, taken-out, moved, undo
+- **WORKFLOW-021**: The map shows the run as it is: a line fills with colour once the run took it, and no other does. The page follows a run until it ends, and shows a question with what led to it.
+  Required scenarios: every-step-has-a-place, part-of-a-line, only-taken-lines, your-turn, follows-a-run, answers
+- **WORKFLOW-022**: Steps, results and refusals read as plain words. A script is shown only in the Script panel, and an If is its words on the map.
+  Required scenarios: reads-as-sentences, an-if-is-its-words, what-a-step-gave, refusals
 
 ## Limits
 
 64 steps and 192 links in a workflow, 48 KiB as it is sent; 80 characters in a name;
 16 KiB in what one step gives and in a start's input; 10 seconds and 64 MiB for a
-script; 20 runs of one person that haven't ended.
+script; 20 runs of one person that haven't ended; 200 workflows of one person.
 
 Checking a workflow is O(steps + links). Deciding one step is O(its links). A look at
 a run is O(steps).
@@ -160,5 +197,12 @@ a run is O(steps).
 
 - WORKFLOW-001, 002: `proof_workflow_*` in `crates/nessa-workflows-core/src/*_proofs.rs`.
 - WORKFLOW-003 to 005: `crates/nessa-workflows-core/tests/`.
-- WORKFLOW-005 to 014: `crates/nessa-workflows/tests/`, over the real database, the
+- WORKFLOW-005 to 014: `crates/nessa-workflows-keel/tests/`, over the real database, the
   real engine and, for WORKFLOW-011, the real script process.
+- WORKFLOW-015 to 018: `crates/nessa-gateway-work/tests/workflows.rs`, over the real
+  database, engine, script process and conversation service, with a stand-in agent.
+- WORKFLOW-005, 007, 008, 016 and 017 over a running gateway that is restarted in the
+  middle of a run: eval story `verification/eval/desktop/stories/workflow-runs.ts`.
+- WORKFLOW-019 to 022: `packages/nessa-client/examples/workflows/app/desk.test.ts` and
+  `app/model/model.test.ts`; and the shipped page in the desktop window:
+  `verification/eval/desktop/stories/workflows-page.ts`.

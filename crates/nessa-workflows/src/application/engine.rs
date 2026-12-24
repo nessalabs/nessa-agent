@@ -1,11 +1,18 @@
 use async_trait::async_trait;
 
-use crate::domain::{life::End, workflow::StepId, EngineView, RunId};
+use super::{store::StoreProblem, view::EngineView};
+use crate::domain::{life::End, workflow::StepId, RunId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EngineProblem {
     NotReady,
     Unavailable(String),
+}
+
+impl From<StoreProblem> for EngineProblem {
+    fn from(problem: StoreProblem) -> Self {
+        Self::Unavailable(format!("{problem:?}"))
+    }
 }
 
 #[async_trait]

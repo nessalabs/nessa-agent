@@ -2939,6 +2939,83 @@
       "grant": "compute.manage",
       "readOnly": false,
       "destructive": true
+    },
+    {
+      "name": "workflows.list",
+      "params": null,
+      "grant": "workflows.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflows.get",
+      "params": "WorkflowsGetParams",
+      "grant": "workflows.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflows.save",
+      "params": "WorkflowsSaveParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "workflows.delete",
+      "params": "WorkflowsDeleteParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "workflowRuns.list",
+      "params": "WorkflowRunsListParams",
+      "grant": "workflows.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.get",
+      "params": "WorkflowRunParams",
+      "grant": "workflows.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.getStep",
+      "params": "WorkflowRunsGetStepParams",
+      "grant": "workflows.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.start",
+      "params": "WorkflowRunsStartParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.answer",
+      "params": "WorkflowRunsAnswerParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.stop",
+      "params": "WorkflowRunChangeParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.retry",
+      "params": "WorkflowRunChangeParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": false
     }
   ]
 }

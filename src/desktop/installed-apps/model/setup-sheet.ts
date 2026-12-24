@@ -38,6 +38,8 @@ export type GatewayAsk =
   | "projects.change.everywhere"
   | "compute.read.everywhere"
   | "compute.change.everywhere"
+  | "workflows.read.everywhere"
+  | "workflows.change.everywhere"
   | "everything"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
@@ -213,6 +215,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     "Rent machines with your money",
     "It can rent machines on your Boat, Modal and Lambda accounts, which costs you money until they stop, run any program on every one of them, and stop them",
   ),
+  "workflows.read.everywhere": everywhere(
+    "See your workflows",
+    "It can see every workflow you have, each run of it, and what every step gave",
+  ),
+  "workflows.change.everywhere": everywhere(
+    "Change and run your workflows",
+    "It can make, change and delete any workflow, start and stop runs, answer their questions as you, and so have your agents do any work a step asks for",
+  ),
 }
 
 const COMPUTER_ASKS: Readonly<Record<ComputerAsk, AskFacts>> = {
@@ -330,6 +340,11 @@ const GIVEN_IN_PART: Readonly<
   ],
   "compute.read.everywhere": ["compute.read.everywhere"],
   "compute.change.everywhere": ["compute.read.everywhere", "compute.change.everywhere"],
+  "workflows.read.everywhere": ["workflows.read.everywhere"],
+  "workflows.change.everywhere": [
+    "workflows.read.everywhere",
+    "workflows.change.everywhere",
+  ],
 }
 
 export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {

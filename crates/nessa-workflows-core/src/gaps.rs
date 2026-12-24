@@ -2,8 +2,11 @@ use std::collections::HashSet;
 
 use crate::{
     route::Way,
-    workflow::{Does, StepId, Workflow},
+    workflow::{Does, StepId, Workflow, MAX_STEPS},
 };
+
+pub const MAX_GAPS: usize = 256;
+const _: () = assert!(MAX_GAPS == 4 * MAX_STEPS);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missing {

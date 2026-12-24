@@ -4,7 +4,7 @@ use serde_json::Value;
 use crate::domain::{
     life::{End, Life, LifeRefusal},
     workflow::{StepId, Workflow},
-    Owner, RunId, WorkflowId,
+    By, Owner, RunId, WorkflowId,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -12,6 +12,7 @@ pub enum StoreProblem {
     NotFound,
     RevisionMoved { now: Option<u64> },
     RunsGoing,
+    TooManyWorkflows,
     TooManyRuns,
     RunIdTaken,
     AnsweredAlready,
@@ -42,7 +43,7 @@ pub struct NewRun {
     pub workflow: WorkflowId,
     pub revision: u64,
     pub input: Value,
-    pub by: String,
+    pub by: By,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,7 +90,7 @@ pub enum EventKind {
 pub struct Event {
     pub at_ms: u64,
     pub kind: EventKind,
-    pub by: Option<String>,
+    pub by: Option<By>,
     pub workflow: String,
     pub run: Option<String>,
     pub detail: Value,
@@ -103,7 +104,7 @@ pub trait WorkflowStore: Send + Sync {
         id: &WorkflowId,
         workflow: &Workflow,
         over: Option<u64>,
-        by: &str,
+        by: &By,
     ) -> Result<u64, StoreProblem>;
     async fn workflow(
         &self,
@@ -111,7 +112,7 @@ pub trait WorkflowStore: Send + Sync {
         id: &WorkflowId,
     ) -> Result<Option<KeptWorkflow>, StoreProblem>;
     async fn workflows(&self, owner: &Owner) -> Result<Vec<WorkflowHead>, StoreProblem>;
-    async fn delete(&self, owner: &Owner, id: &WorkflowId, by: &str) -> Result<(), StoreProblem>;
+    async fn delete(&self, owner: &Owner, id: &WorkflowId, by: &By) -> Result<(), StoreProblem>;
 
     async fn begin(&self, run: NewRun) -> Result<KeptRun, StoreProblem>;
     async fn run(&self, id: &RunId) -> Result<Option<KeptRun>, StoreProblem>;
@@ -122,10 +123,10 @@ pub trait WorkflowStore: Send + Sync {
         most: usize,
     ) -> Result<Vec<RunHead>, StoreProblem>;
     async fn looked_after(&self) -> Result<Vec<RunId>, StoreProblem>;
-    async fn answer(&self, run: &RunId, given: &Answered, by: &str) -> Result<(), StoreProblem>;
+    async fn answer(&self, run: &RunId, given: &Answered, by: &By) -> Result<(), StoreProblem>;
     async fn answers(&self, run: &RunId) -> Result<Vec<Answered>, StoreProblem>;
-    async fn ask_stop(&self, run: &RunId, by: &str) -> Result<Life, StoreProblem>;
-    async fn try_again(&self, run: &RunId, by: &str) -> Result<Life, StoreProblem>;
+    async fn ask_stop(&self, run: &RunId, by: &By) -> Result<Life, StoreProblem>;
+    async fn try_again(&self, run: &RunId, by: &By) -> Result<Life, StoreProblem>;
     async fn end(&self, run: &RunId, end: End, left: &[StepId]) -> Result<Life, StoreProblem>;
     async fn events(&self, owner: &Owner, of: &WorkflowId) -> Result<Vec<Event>, StoreProblem>;
 }

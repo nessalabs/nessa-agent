@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::{
     route::Way,
-    workflow::{Does, Link, Malformed, Step, StepId, Workflow},
+    workflow::{Does, Link, Malformed, Place, Step, StepId, Workflow},
 };
 
 pub const MAX_FORM_BYTES: usize = 48 * 1024;
@@ -25,12 +25,21 @@ pub enum DoesForm {
     Stop,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaceForm {
+    pub x: i16,
+    pub y: i16,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StepForm {
     pub id: String,
     pub name: String,
     pub does: DoesForm,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<PlaceForm>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +90,7 @@ impl TryFrom<WorkflowForm> for Workflow {
                     DoesForm::Ask { question } => Does::Ask { question },
                     DoesForm::Stop => Does::Stop,
                 },
+                place: step.place.map(|PlaceForm { x, y }| Place { x, y }),
             })
         });
         let steps = steps.collect::<Result<Vec<_>, _>>()?;
@@ -113,6 +123,7 @@ impl From<&Workflow> for WorkflowForm {
                 Does::Ask { question } => DoesForm::Ask { question },
                 Does::Stop => DoesForm::Stop,
             },
+            place: step.place.map(|Place { x, y }| PlaceForm { x, y }),
         });
         let links = workflow.links().iter().map(|link| LinkForm {
             from: link.from.as_str().into(),

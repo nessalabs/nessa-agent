@@ -8,10 +8,11 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::store::{KeptRun, StoreProblem, WorkflowStore};
+use super::view::{EngineView, StepProblem, StepStanding};
 use crate::domain::{
     route::Way,
     workflow::{Does, StepId, Workflow},
-    EngineView, Owner, RunId, StepProblem, StepStanding, WorkName,
+    Owner, RunId, WorkName,
 };
 
 pub const MAX_GAVE_BYTES: usize = 16 * 1024;

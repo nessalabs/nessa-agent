@@ -3,7 +3,7 @@
 
 /// What a person's own work asks for, one permission for each thing and what
 /// is done to it. The gateway's policy decides who may hold each.
-pub const WORK: [&str; 19] = [
+pub const WORK: [&str; 21] = [
     "agents.change",
     "artifacts.change",
     "docs.change",
@@ -23,6 +23,8 @@ pub const WORK: [&str; 19] = [
     "voice.change",
     "window.change",
     "window.read",
+    "workflows.change",
+    "workflows.read",
 ];
 
 /// What reading the gateway and what it keeps asks for.

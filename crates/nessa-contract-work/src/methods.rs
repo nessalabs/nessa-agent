@@ -101,6 +101,17 @@ pub mod names {
     pub const FOLDERS_RENAME: &str = "folders.rename";
     pub const FOLDERS_MOVE: &str = "folders.move";
     pub const FOLDERS_DELETE: &str = "folders.delete";
+    pub const WORKFLOWS_LIST: &str = "workflows.list";
+    pub const WORKFLOWS_GET: &str = "workflows.get";
+    pub const WORKFLOWS_SAVE: &str = "workflows.save";
+    pub const WORKFLOWS_DELETE: &str = "workflows.delete";
+    pub const WORKFLOW_RUNS_LIST: &str = "workflowRuns.list";
+    pub const WORKFLOW_RUNS_GET: &str = "workflowRuns.get";
+    pub const WORKFLOW_RUNS_GET_STEP: &str = "workflowRuns.getStep";
+    pub const WORKFLOW_RUNS_START: &str = "workflowRuns.start";
+    pub const WORKFLOW_RUNS_ANSWER: &str = "workflowRuns.answer";
+    pub const WORKFLOW_RUNS_STOP: &str = "workflowRuns.stop";
+    pub const WORKFLOW_RUNS_RETRY: &str = "workflowRuns.retry";
     pub const ALL: &[&str] = &[
         ISSUE_PROVIDERS_CLOSE_ISSUE,
         ISSUE_PROVIDERS_CHECK,
@@ -196,6 +207,17 @@ pub mod names {
         FOLDERS_RENAME,
         FOLDERS_MOVE,
         FOLDERS_DELETE,
+        WORKFLOWS_LIST,
+        WORKFLOWS_GET,
+        WORKFLOWS_SAVE,
+        WORKFLOWS_DELETE,
+        WORKFLOW_RUNS_LIST,
+        WORKFLOW_RUNS_GET,
+        WORKFLOW_RUNS_GET_STEP,
+        WORKFLOW_RUNS_START,
+        WORKFLOW_RUNS_ANSWER,
+        WORKFLOW_RUNS_STOP,
+        WORKFLOW_RUNS_RETRY,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2321,6 +2343,158 @@ impl ErrorCode for FoldersDeleteError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowsListError {}
+impl ErrorCode for WorkflowsListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowsGetError {
+    WorkflowNotFound,
+    WorkflowRunNotFound,
+}
+impl ErrorCode for WorkflowsGetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WorkflowNotFound => "workflow_not_found",
+            Self::WorkflowRunNotFound => "workflow_run_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkflowsSaveError {
+    WorkflowInvalid(shapes::WorkflowInvalidDetails),
+    WorkflowLimitReached,
+}
+impl ErrorCode for WorkflowsSaveError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::WorkflowInvalid(_) => "workflow_invalid",
+            Self::WorkflowLimitReached => "workflow_limit_reached",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::WorkflowInvalid(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowsDeleteError {
+    WorkflowNotFound,
+    WorkflowRunning,
+}
+impl ErrorCode for WorkflowsDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WorkflowNotFound => "workflow_not_found",
+            Self::WorkflowRunning => "workflow_running",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowRunsListError {
+    WorkflowNotFound,
+}
+impl ErrorCode for WorkflowRunsListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WorkflowNotFound => "workflow_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowRunsGetError {
+    WorkflowRunNotFound,
+}
+impl ErrorCode for WorkflowRunsGetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WorkflowRunNotFound => "workflow_run_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowRunsGetStepError {
+    WorkflowRunNotFound,
+}
+impl ErrorCode for WorkflowRunsGetStepError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WorkflowRunNotFound => "workflow_run_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowRunsStartError {
+    WorkflowNotFound,
+    WorkflowUnfinished,
+    WorkflowRunLimitReached,
+}
+impl ErrorCode for WorkflowRunsStartError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WorkflowNotFound => "workflow_not_found",
+            Self::WorkflowUnfinished => "workflow_unfinished",
+            Self::WorkflowRunLimitReached => "workflow_run_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowRunsAnswerError {
+    WorkflowRunNotFound,
+    WorkflowNotAsked,
+    WorkflowAnswered,
+}
+impl ErrorCode for WorkflowRunsAnswerError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WorkflowRunNotFound => "workflow_run_not_found",
+            Self::WorkflowNotAsked => "workflow_not_asked",
+            Self::WorkflowAnswered => "workflow_answered",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowRunsStopError {
+    WorkflowRunNotFound,
+    WorkflowRunEnded,
+}
+impl ErrorCode for WorkflowRunsStopError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WorkflowRunNotFound => "workflow_run_not_found",
+            Self::WorkflowRunEnded => "workflow_run_ended",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowRunsRetryError {
+    WorkflowRunNotFound,
+    WorkflowRunNotFailed,
+}
+impl ErrorCode for WorkflowRunsRetryError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::WorkflowRunNotFound => "workflow_run_not_found",
+            Self::WorkflowRunNotFailed => "workflow_run_not_failed",
+        }
+    }
+}
 pub struct IssueProvidersCloseIssue;
 impl Method for IssueProvidersCloseIssue {
     const NAME: &'static str = names::ISSUE_PROVIDERS_CLOSE_ISSUE;
@@ -3356,4 +3530,125 @@ impl Method for FoldersDelete {
     type Params = shapes::FoldersDeleteParams;
     type Answer = shapes::LibraryChangeResult;
     type Error = FoldersDeleteError;
+}
+pub struct WorkflowsList;
+impl Method for WorkflowsList {
+    const NAME: &'static str = names::WORKFLOWS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::WorkflowsListResult;
+    type Error = WorkflowsListError;
+}
+pub struct WorkflowsGet;
+impl Method for WorkflowsGet {
+    const NAME: &'static str = names::WORKFLOWS_GET;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowsGetParams;
+    type Answer = shapes::WorkflowsGetResult;
+    type Error = WorkflowsGetError;
+}
+pub struct WorkflowsSave;
+impl Method for WorkflowsSave {
+    const NAME: &'static str = names::WORKFLOWS_SAVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowsSaveParams;
+    type Answer = shapes::WorkflowsSaveResult;
+    type Error = WorkflowsSaveError;
+}
+pub struct WorkflowsDelete;
+impl Method for WorkflowsDelete {
+    const NAME: &'static str = names::WORKFLOWS_DELETE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowsDeleteParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = WorkflowsDeleteError;
+}
+pub struct WorkflowRunsList;
+impl Method for WorkflowRunsList {
+    const NAME: &'static str = names::WORKFLOW_RUNS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowRunsListParams;
+    type Answer = shapes::WorkflowRunsListResult;
+    type Error = WorkflowRunsListError;
+}
+pub struct WorkflowRunsGet;
+impl Method for WorkflowRunsGet {
+    const NAME: &'static str = names::WORKFLOW_RUNS_GET;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowRunParams;
+    type Answer = shapes::WorkflowRun;
+    type Error = WorkflowRunsGetError;
+}
+pub struct WorkflowRunsGetStep;
+impl Method for WorkflowRunsGetStep {
+    const NAME: &'static str = names::WORKFLOW_RUNS_GET_STEP;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowRunsGetStepParams;
+    type Answer = shapes::WorkflowRunsGetStepResult;
+    type Error = WorkflowRunsGetStepError;
+}
+pub struct WorkflowRunsStart;
+impl Method for WorkflowRunsStart {
+    const NAME: &'static str = names::WORKFLOW_RUNS_START;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowRunsStartParams;
+    type Answer = shapes::WorkflowRunSummary;
+    type Error = WorkflowRunsStartError;
+}
+pub struct WorkflowRunsAnswer;
+impl Method for WorkflowRunsAnswer {
+    const NAME: &'static str = names::WORKFLOW_RUNS_ANSWER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowRunsAnswerParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = WorkflowRunsAnswerError;
+}
+pub struct WorkflowRunsStop;
+impl Method for WorkflowRunsStop {
+    const NAME: &'static str = names::WORKFLOW_RUNS_STOP;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowRunChangeParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = WorkflowRunsStopError;
+}
+pub struct WorkflowRunsRetry;
+impl Method for WorkflowRunsRetry {
+    const NAME: &'static str = names::WORKFLOW_RUNS_RETRY;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("workflows.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorkflowRunChangeParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = WorkflowRunsRetryError;
 }

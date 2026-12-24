@@ -18,6 +18,7 @@ fn step(name: &str, does: Does) -> Step {
         id: id(name),
         name: name.into(),
         does,
+        place: None,
     }
 }
 
