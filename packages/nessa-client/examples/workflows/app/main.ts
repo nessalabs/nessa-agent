@@ -20,4 +20,9 @@ if (main && nessa) {
   })
   showPage({ main, desk, nessa })
   void desk.load()
+  const keep = () => void desk.save()
+  window.addEventListener("pagehide", keep)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") keep()
+  })
 } else if (main) main.textContent = "Open Workflows in Nessa to use it."

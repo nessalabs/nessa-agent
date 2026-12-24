@@ -3,6 +3,7 @@ mod support;
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use nessa_workflows::{
@@ -675,4 +676,66 @@ async fn spec_workflow_015_too_many_workflows() {
     let first = named(1).unwrap();
     assert_eq!(desk.workflows.delete(asker(), &first).await, Ok(()));
     assert_eq!(save(200, None).await, Ok(1));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_009_stop_while_the_engine_opens_a_run() {
+    let folder = private_folder();
+    let slow = Arc::new(|| std::thread::sleep(Duration::from_millis(250)));
+    let database = WorkflowDatabase::open_watched(&file(folder.path()), slow).unwrap();
+    let agents = TestAgents::new(Sessions::default());
+    let desk = desk_over(database, agents.clone());
+    let run = desk.started(&whole()).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(desk.workflows.stop(asker(), &run).await, Ok(()));
+    let look = desk.ended(&run).await;
+    assert_eq!(look.run.life.standing(), Standing::Ended(End::Stopped));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_009_stopped_before_it_was_tried_again() {
+    let folder = private_folder();
+    let agents = TestAgents::new(Sessions::default());
+    agents.fail("read/1");
+    let before = desk(folder.path(), agents.clone());
+    let run = before.started(&whole()).await;
+    before.ended(&run).await;
+    let by = by_whom(ME);
+    before.store.try_again(&run, &by).await.unwrap();
+    before.store.ask_stop(&run, &by).await.unwrap();
+    before.workflows.go_on_with_all().await.unwrap();
+    let look = before.ended(&run).await;
+    assert_eq!(look.run.life.standing(), Standing::Ended(End::Stopped));
+    assert_eq!(agents.seen().begun, ["read/1"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_010_only_so_many_are_tried_again() {
+    let folder = private_folder();
+    let agents = TestAgents::new(Sessions::default());
+    agents.fail("read/1");
+    let desk = desk(folder.path(), agents.clone());
+    let failed = desk.started(&whole()).await;
+    desk.ended(&failed).await;
+    for number in 0..20 {
+        let run = new_run(&format!("open{number}"), 1);
+        desk.store.begin(run).await.unwrap();
+    }
+    let refused = desk.workflows.try_again(asker(), &failed).await;
+    assert_eq!(refused, Err(RunProblem::TooManyRuns));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_011_a_value_too_deep_to_read_again_fails_its_step() {
+    let folder = private_folder();
+    let desk = desk(folder.path(), TestAgents::new(Sessions::default()));
+    let deep = format!("{}1{}", "[".repeat(126), "]".repeat(126));
+    let steps = vec![script("deep", &deep), script("after", "1")];
+    let run = desk
+        .started(&made(steps, &["start deep", "deep after"]))
+        .await;
+    let look = desk.ended(&run).await;
+    assert_eq!(look.run.life.standing(), Standing::Ended(End::Failed));
+    let failed = StepStanding::Failed(StepProblem::NotJson);
+    assert_eq!(standings(&look)["deep"], &failed);
 }

@@ -2486,12 +2486,14 @@ impl ErrorCode for WorkflowRunsStopError {
 pub enum WorkflowRunsRetryError {
     WorkflowRunNotFound,
     WorkflowRunNotFailed,
+    WorkflowRunLimitReached,
 }
 impl ErrorCode for WorkflowRunsRetryError {
     fn code(&self) -> &'static str {
         match *self {
             Self::WorkflowRunNotFound => "workflow_run_not_found",
             Self::WorkflowRunNotFailed => "workflow_run_not_failed",
+            Self::WorkflowRunLimitReached => "workflow_run_limit_reached",
         }
     }
 }

@@ -180,7 +180,6 @@ impl ConversationService {
             || self.background_resources_unreleased().await
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub fn retirement_cause(&self) -> Option<ActionContext> {
         self.inner.retirement.get().cloned()
     }

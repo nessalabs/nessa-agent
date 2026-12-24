@@ -248,6 +248,43 @@ async fn spec_workflow_016_stop_reaches_the_agent() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_016_an_agent_is_told_what_fits_in_a_message() {
+    let lab = lab();
+    let mut long = form();
+    long["steps"][3]["code"] = format!("\"{}\"", "é".repeat(7000)).into();
+    long["links"] = json!([
+        { "from": "start", "to": "sum" },
+        { "from": "sum", "to": "write" },
+        { "from": "write", "to": "sure" },
+        { "from": "sure", "to": "stop", "when": "yes" },
+        { "from": "sure", "to": "stop", "when": "no" },
+    ]);
+    let save = json!({
+        "requestId": "r1", "workflowId": "refunds", "form": long, "ifRevision": 0,
+    });
+    lab.call("workflows.save", save).await;
+    lab.call("workflowRuns.start", start("run")).await;
+    lab.until(stands("sure", "asking")).await;
+    let whole = json!({ "runId": "run", "stepId": "write" });
+    let whole = lab.call("workflowRuns.getStep", whole).await;
+    let whole = whole["json"].as_str().unwrap();
+    assert!(whole.contains("cut here, "), "{whole}");
+    assert!(whole.contains("amount"), "{whole}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_007_a_step_waits_for_the_next_start_when_nessa_closes() {
+    let lab = lab();
+    lab.service.retire("server_shutdown", "bye").await.unwrap();
+    lab.started().await;
+    lab.until(stands("write", "now")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let run = json!({ "runId": "run" });
+    let run = lab.call("workflowRuns.get", run).await;
+    assert_eq!(run["standing"], "running");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_workflow_017_a_plugin_works_with_its_persons_workflows() {
     let lab = lab();
     let save = json!({

@@ -25,6 +25,8 @@ function stage() {
   let run: WorkflowRun | undefined
   let refuses: string | undefined
   let holds: Promise<void> | undefined
+  let heldGet: { readonly id: string; readonly until: Promise<void> } | undefined
+  let looksFail = 0
   const told = async (call: string) => {
     calls.push(call)
     const code = refuses
@@ -47,7 +49,10 @@ function stage() {
       }))
       return { items, complete: true }
     },
-    get: async ({ workflowId }: { readonly workflowId: string }) => workflow(workflowId),
+    get: async ({ workflowId }: { readonly workflowId: string }) => {
+      if (heldGet?.id === workflowId) await heldGet.until
+      return workflow(workflowId)
+    },
     save: async ({
       workflowId,
       form,
@@ -73,6 +78,10 @@ function stage() {
     },
     listRuns: async () => ({ items: run ? [run] : [], complete: true }),
     getRun: async () => {
+      if (looksFail > 0) {
+        looksFail -= 1
+        throw new Refused("unavailable")
+      }
       if (!run) throw new Refused("workflow_run_not_found")
       return run
     },
@@ -145,6 +154,17 @@ function stage() {
         release = resolve
       })
       return release
+    },
+    holdGet: (id: string) => {
+      let release = () => {}
+      const until = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      heldGet = { id, until }
+      return release
+    },
+    failLook: () => {
+      looksFail = 1
     },
     setRun: (next: WorkflowRun | undefined) => {
       run = next
@@ -300,5 +320,106 @@ describe("the desk", () => {
   it("passes on JSON as it is and anything else as text", () => {
     expect(asJson(' {"a": 1}')).toBe('{"a":1}')
     expect(asJson("Maya, 84")).toBe('"Maya, 84"')
+  })
+
+  it("[WORKFLOW-019|test|deleted-elsewhere] closes what another window deleted, and goes on saving", async () => {
+    await lab.desk.create("Other")
+    lab.kept.delete("id2")
+    lab.desk.edit(withAgent(form()))
+    expect(await lab.desk.save()).toBe(false)
+    expect(lab.desk.state()).toMatchObject({
+      refused: { code: "workflow_not_found" },
+      opened: { workflowId: "id1" },
+    })
+    lab.desk.edit(withAgent(form()))
+    expect(await lab.desk.save()).toBe(true)
+  })
+
+  it("[WORKFLOW-019|test|deleted-elsewhere] closes it without an edit too, and opens what appears", async () => {
+    await lab.desk.load()
+    const kept = lab.kept.get("id1")
+    lab.kept.clear()
+    await lab.pass(5_000)
+    expect(lab.desk.state().opened).toBeUndefined()
+    if (kept) lab.kept.set("id1", kept)
+    await lab.pass(5_000)
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+  })
+
+  it("[WORKFLOW-019|test|a-save-fails] stays with a change that can't be saved", async () => {
+    await lab.desk.create("Other")
+    const mine = withAgent(form())
+    lab.desk.edit(mine)
+    lab.refuseNext("workflow_invalid")
+    await lab.desk.open("id1")
+    expect(lab.desk.state()).toMatchObject({
+      refused: { code: "workflow_invalid" },
+      opened: { workflowId: "id2", saved: false },
+    })
+    expect(form()).toBe(mine)
+    await lab.desk.open("id1")
+    expect(lab.kept.get("id2")?.form).toBe(mine)
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+  })
+
+  it("[WORKFLOW-019|test|changed-while-opening] keeps what is changed while another one opens", async () => {
+    await lab.desk.create("Other")
+    const release = lab.holdGet("id1")
+    const opened = lab.desk.open("id1")
+    await settle()
+    const mine = withAgent(form())
+    lab.desk.edit(mine)
+    release()
+    await opened
+    expect(lab.kept.get("id2")?.form).toBe(mine)
+    expect(lab.desk.state().opened?.workflowId).toBe("id1")
+  })
+
+  it("[WORKFLOW-019|test|the-last-press-wins] shows the workflow that was pressed last", async () => {
+    await lab.desk.create("Other")
+    const release = lab.holdGet("id1")
+    const slow = lab.desk.open("id1")
+    await settle()
+    await lab.desk.open("id2")
+    release()
+    await slow
+    expect(lab.desk.state().opened?.workflowId).toBe("id2")
+  })
+
+  it("[WORKFLOW-021|test|one-press-one-run] starts one run however often Run is pressed", async () => {
+    lab.desk.edit(withAgent(form()))
+    const both = await Promise.all([lab.desk.start(""), lab.desk.start("")])
+    expect(both).toEqual([true, false])
+    expect(lab.calls.filter((call) => call.startsWith("start"))).toHaveLength(1)
+    expect(lab.desk.state().starting).toBe(false)
+  })
+
+  it("[WORKFLOW-021|test|follows-a-run] goes on following after a look that failed", async () => {
+    lab.desk.edit(withAgent(form()))
+    lab.failLook()
+    await lab.desk.start("")
+    expect(lab.desk.state()).toMatchObject({
+      watched: undefined,
+      refused: { code: "unavailable" },
+    })
+    await lab.pass(1_000)
+    expect(lab.desk.state().watched?.run.standing).toBe("running")
+    expect(lab.desk.state().refused).toBeUndefined()
+  })
+
+  it("[WORKFLOW-021|test|the-last-press-wins] leaves the run that is watched now alone", async () => {
+    lab.desk.edit(withAgent(form()))
+    await lab.desk.start("")
+    const mine = lab.desk.state().opened?.workflowId ?? ""
+    const release = lab.hold()
+    lab.desk.edit(withStep(form(), "agent1", { text: "x" }))
+    const saved = lab.desk.save()
+    release()
+    await saved
+    const stopped = lab.desk.stop()
+    await lab.desk.create("Other")
+    await stopped
+    expect(lab.desk.state().opened?.workflowId).not.toBe(mine)
+    expect(lab.desk.state().watched).toBeUndefined()
   })
 })

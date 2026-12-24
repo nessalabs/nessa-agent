@@ -40,6 +40,7 @@ pub fn passed_by() -> Result<NodeOutcome, StepProblem> {
 
 fn keep(kept: &Kept) -> Result<NodeOutcome, StepProblem> {
     let bytes = serde_json::to_vec(kept).map_err(|_| StepProblem::NotJson)?;
+    serde_json::from_slice::<Kept>(&bytes).map_err(|_| StepProblem::NotJson)?;
     Ok(NodeOutcome::Succeeded(Bytes::from(bytes)))
 }
 
@@ -55,11 +56,12 @@ pub fn standing(output: &Bytes) -> StepStanding {
     StepStanding::Ran { way, gave, tries }
 }
 
-pub fn ended(output: &Bytes) -> Option<Ended> {
+pub fn ended(output: &Bytes) -> Result<Ended, StepProblem> {
     match standing(output) {
-        StepStanding::Ran { way, .. } => Some(Ended::Took(way)),
-        StepStanding::PassedBy => Some(Ended::PassedBy),
-        _ => None,
+        StepStanding::Ran { way, .. } => Ok(Ended::Took(way)),
+        StepStanding::PassedBy => Ok(Ended::PassedBy),
+        StepStanding::Failed(problem) => Err(problem),
+        _ => Err(StepProblem::Broken("an earlier step can't be read".into())),
     }
 }
 

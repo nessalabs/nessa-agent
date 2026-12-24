@@ -45,7 +45,7 @@ export interface StageParts {
   readonly moveStarts: () => void
   readonly move: (stepId: string, place: WorkflowPlace) => void
   readonly connect: (exit: Exit, to: string) => void
-  readonly pulled: (exit: Exit, at: Point) => void
+  readonly pulled: (exit: Exit, at: Point, byKeys: boolean) => void
   readonly insert: (link: WorkflowLink, at: Point) => void
   readonly says: (words: string | undefined) => void
   readonly moved: () => void
@@ -291,7 +291,11 @@ export function openStage(parts: StageParts) {
     const fits = Math.min(wide / (x1 - x0), high / (y1 - y0))
     const scale = within(fits, SMALLEST, 1)
     const [x, y] = middle()
-    aim = { scale, x: x - ((x0 + x1) / 2) * scale, y: y - ((y0 + y1) / 2) * scale }
+    aim = {
+      scale,
+      x: Math.max(x - ((x0 + x1) / 2) * scale, left + 45 - x0 * scale),
+      y: Math.max(y - ((y0 + y1) / 2) * scale, 45 - y0 * scale),
+    }
     wake()
   }
 
@@ -405,7 +409,7 @@ export function openStage(parts: StageParts) {
           pulling = { exit, at: onWorld({ x: x + 265, y: y + aside }) }
         }
         wake()
-        if (pulling) parts.pulled(exit, pulling.at)
+        if (pulling) parts.pulled(exit, pulling.at, false)
       },
     )
   }
@@ -509,7 +513,7 @@ export function openStage(parts: StageParts) {
         const at = onWorld({ x: x + 265, y })
         pulling = { exit, at }
         wake()
-        parts.pulled(exit, at)
+        parts.pulled(exit, at, true)
       })
       node.element.append(port)
     }
@@ -668,9 +672,15 @@ export function openStage(parts: StageParts) {
       wake()
     },
     seeAll() {
-      follows = true
+      follows = false
       seeAll()
     },
+    isFollowing: () => follows,
+    follow(stepIds: readonly string[]) {
+      follows = true
+      lookAt(stepIds)
+    },
+    stopWriting: () => endWriting?.(),
     lookAt(stepIds: readonly string[]) {
       follows = false
       lookAt(stepIds)
@@ -712,10 +722,12 @@ export function openStage(parts: StageParts) {
       {
         text,
         typed,
+        typedAll,
         remove,
       }: {
         readonly text: string
         readonly typed: (text: string) => void
+        readonly typedAll: () => void
         readonly remove: () => void
       },
     ) {
@@ -749,11 +761,16 @@ export function openStage(parts: StageParts) {
         if (writing !== stepId) return
         writing = undefined
         endWriting = undefined
+        node.element.removeEventListener("focusout", left)
         says.remove()
         cross.remove()
+        typedAll()
         node.element.classList.remove("writing")
         setNodes()
         wake()
+      }
+      const left = (event: FocusEvent) => {
+        if (!node.element.contains(event.relatedTarget as Node | null)) end()
       }
       endWriting = end
       cross.addEventListener("pointerdown", (event) => {
@@ -767,15 +784,15 @@ export function openStage(parts: StageParts) {
       })
       says.addEventListener("keydown", (event) => {
         event.stopPropagation()
-        if (event.key !== "Enter" && event.key !== "Escape") return
+        if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return
         event.preventDefault()
-        says.blur()
+        end()
         node.element.focus({ preventScroll: true })
       })
-      says.addEventListener("blur", end)
+      node.element.addEventListener("focusout", left)
       node.element.classList.add("writing")
       node.element.querySelector(".words")?.append(says)
-      node.element.append(cross)
+      node.element.querySelector(".words")?.after(cross)
       grow()
       says.focus({ preventScroll: true })
       says.setSelectionRange(says.value.length, says.value.length)

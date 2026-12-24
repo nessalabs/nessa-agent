@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
-import { activity, AGENT, appWorld } from "../apps.ts"
+import { activity, AGENT, appWorld, LONG_TURN } from "../apps.ts"
 import { answerSetup, pressAdd } from "../pages/apps.ts"
 import { says } from "../workflow-parts.ts"
 
@@ -47,9 +47,10 @@ export default story(
       .frameLocator(`iframe[data-mounted-app-frame="${WORKFLOWS}"]`)
       .frameLocator("iframe")
 
+    const pick = app.getByRole("dialog", { name: "Add a step" })
     await app.getByRole("button", { name: "Start from nothing" }).click()
     await app.locator('[data-step="start"] .port').click()
-    await app.getByRole("button", { name: "Ask an agent" }).click()
+    await pick.getByRole("button", { name: "Ask an agent" }).click()
     const card = app.getByRole("dialog", { name: "Step" })
     await card.getByRole("textbox", { name: "Name" }).fill("Write a reply")
     await card.locator("textarea").fill("Say hello.")
@@ -69,7 +70,7 @@ export default story(
     await card.getByRole("button", { name: "Close" }).click()
 
     await app.locator('[data-step="agent1"] .port').click()
-    await app.getByRole("button", { name: "Ask me" }).click()
+    await pick.getByRole("button", { name: "Ask me" }).click()
     await card.locator("textarea").fill("Send it?")
     await card.getByRole("button", { name: "Close" }).click()
     await app.getByRole("button", { name: "2 missing" }).waitFor()
@@ -83,7 +84,7 @@ export default story(
     await page.keyboard.press("Escape")
     for (const way of ["yes", "no"]) {
       await app.locator(`[data-step="ask1"] [data-exit="${way}"]`).click()
-      await app.getByRole("button", { name: "Stop here" }).click()
+      await pick.getByRole("button", { name: "Stop here" }).click()
       await card.getByRole("button", { name: "Close" }).click()
     }
     await app.getByRole("button", { name: /missing/ }).waitFor({ state: "hidden" })
@@ -101,13 +102,20 @@ export default story(
 
     await app.locator('[data-step="agent1"]').click()
     await card.getByText("Hello, Maya.").waitFor()
-    await card.getByRole("button", { name: /chat/i }).click()
-    await waitFor(
-      () => page.getByText("Hello, Maya.").count(),
-      (count) => count > 0,
-      abort,
-      "WORKFLOW-021 opens-the-agents-chat",
+    await card.getByRole("button", { name: "Close" }).click()
+
+    await world.agent(AGENT).queueTurn(LONG_TURN)
+    await app.getByRole("button", { name: "Run again" }).click()
+    await app.getByRole("button", { name: "Stop", exact: true }).waitFor()
+    await app.locator('[data-step="agent1"]').click()
+    await card.getByText("Its chat is in your list of chats.").waitFor()
+    assert.deepEqual(
+      (await owner.sessions.list({})).items.map(({ title }) => title),
+      ["Say hello."],
+      "WORKFLOW-021 the-agents-chat-is-listed",
     )
+    await app.getByRole("button", { name: "Stop", exact: true }).click()
+    await app.getByRole("button", { name: "Run again" }).waitFor()
     assert.deepEqual(opened.errors(), [])
   },
 )

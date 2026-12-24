@@ -11,6 +11,7 @@ import {
   withStepOn,
   withoutLink,
   withoutStep,
+  whyNoLink,
   type AddedKind,
   type Exit,
 } from "../model/form"
@@ -46,10 +47,10 @@ const exitMissing: Partial<Record<WorkflowMissing, "yes" | "no">> = {
 
 export function showPage({ main, desk, nessa }: PageParts): void {
   const stillness = window.matchMedia("(prefers-reduced-motion: reduce)")
-  const input = { text: "" }
+  const input = new Map<string, string>()
   let openStep: string | undefined
   let openedFor = ""
-  let picks: { readonly at: Point } | undefined
+  let picks: { readonly at: Point; readonly from: Element | null } | undefined
   let cardMoved: Point | undefined
   let pickMoved: Point | undefined
   let guide: string | undefined
@@ -58,6 +59,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
   let askedFor: string | undefined
   let promptFor = ""
   let missingOpen = false
+  let arrived = 0
 
   const tabs = make("div", { className: "tabs" })
   tabs.setAttribute("role", "group")
@@ -85,12 +87,17 @@ export function showPage({ main, desk, nessa }: PageParts): void {
   pick.setAttribute("role", "dialog")
   const script = make("div", { className: "script-panel", hidden: true, label: "Script" })
   const scriptButton = button("Script", () => showScript(!scripts))
+  const seeButton = button("See all", () => {
+    if (canFollow()) stage.follow(stepsNow(desk.state().watched?.run))
+    else stage.seeAll()
+    showSee()
+  })
   const zoom = make(
     "div",
     { className: "zoom" },
     scriptButton,
     iconButton("minus", "Zoom out", () => stage.zoomBy(0.78), "ic step"),
-    button("See all", () => stage.seeAll()),
+    seeButton,
     iconButton("plus", "Zoom in", () => stage.zoomBy(1.28), "ic step"),
   )
   const flow = make("div", { className: "flow" }, script, zoom, card, pick)
@@ -125,14 +132,27 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     moveStarts: () => closeAll(),
     move: (stepId, place) => change((form) => withPlace(form, stepId, place)),
     connect: (exit, to) => change((form) => withLink(form, exit, to)),
-    pulled: (exit, at) => choose(at, { exit }),
+    pulled: (exit, at, byKeys) => choose(at, { exit, byKeys }),
     insert: (link, at) => choose(at, { link }),
     says: (words) => {
       guide = words
       showDock()
     },
-    moved: () => followSpots(),
+    moved: () => {
+      followSpots()
+      showSee()
+    },
   })
+
+  function canFollow() {
+    const { mode, watched } = desk.state()
+    return mode === "watch" && isGoing(watched?.run) && !stage.isFollowing()
+  }
+
+  function showSee() {
+    const words = canFollow() ? "Follow" : "See all"
+    if (seeButton.textContent !== words) seeButton.textContent = words
+  }
 
   function change(
     to: (form: NonNullable<ReturnType<Desk["state"]>["opened"]>["form"]) => typeof form,
@@ -177,21 +197,28 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     pop.inert = true
   }
 
+  function focusStep(stepId: string) {
+    const step =
+      flow.querySelector<HTMLElement>(`[data-step="${stepId}"]`) ??
+      flow.querySelector<HTMLElement>('[data-step="start"]')
+    step?.focus({ preventScroll: true })
+  }
+
   function closeCard() {
     if (openStep === undefined) return
     const was = openStep
     openStep = undefined
     stage.hide(undefined)
-    if (card.contains(document.activeElement))
-      flow
-        .querySelector<HTMLElement>(`[data-step="${was}"]`)
-        ?.focus({ preventScroll: true })
+    if (card.contains(document.activeElement)) focusStep(was)
     shut(card)
   }
 
   function closePick() {
     if (!picks) return
+    const { from } = picks
     picks = undefined
+    if (pick.contains(document.activeElement) && from instanceof HTMLElement)
+      from.focus({ preventScroll: true })
     shut(pick)
     stage.letGo()
     showDock()
@@ -217,7 +244,11 @@ export function showPage({ main, desk, nessa }: PageParts): void {
         text: step.text ?? "",
         typed: (text) =>
           change((now) => withStep(now, stepId, { text }), `${stepId} text`),
-        remove: () => change((now) => withoutStep(now, stepId)),
+        typedAll: () => desk.endEdit(),
+        remove: () => {
+          change((now) => withoutStep(now, stepId))
+          focusStep(stepId)
+        },
       })
       return
     }
@@ -232,16 +263,24 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     card.inert = false
     followSpots()
     card.classList.remove("off")
-    card
-      .querySelector<HTMLElement>("input, textarea, .btn.go, button")
-      ?.focus({ preventScroll: true })
+    const first =
+      card.querySelector<HTMLElement>("input, textarea") ??
+      card.querySelector<HTMLElement>(".btn.go") ??
+      card.querySelector<HTMLElement>("button")
+    first?.focus({ preventScroll: true })
   }
 
   function showCard() {
     if (openStep === undefined) return
-    const { mode, watched, runs } = desk.state()
-    const seen = seenStep(watched?.run, openStep)
-    const now = JSON.stringify([mode, openStep, mode === "watch" && [seen, runs]])
+    const { mode, opened, watched, runs } = desk.state()
+    const run = watched?.run
+    const seen = seenStep(run, openStep)
+    const now = JSON.stringify([
+      mode,
+      openStep,
+      opened?.workflowId,
+      mode === "watch" && [run?.runId, seen, runs],
+    ])
     if (
       now === openedFor ||
       (openedFor !== "" && card.querySelector("textarea:focus, input:focus"))
@@ -253,26 +292,14 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       input,
       close: closeCard,
       dropped: closeCard,
-      openSession: (sessionId) => {
-        nessa.open({ kind: "session", sessionId }).catch((cause: unknown) => {
-          const allowed = nessa.refusal(cause) !== "not_allowed"
-          card.append(
-            make(
-              "p",
-              {},
-              allowed
-                ? "Couldn't open it here. It's in your list of chats, under Archived."
-                : "Turn on “Open chats and web pages in Nessa's window” for Workflows in Settings › Plugins.",
-            ),
-          )
-        })
-      },
     })
   }
 
   function choose(
     at: Point,
-    how: { readonly exit: Exit } | { readonly link: Parameters<typeof withoutLink>[1] },
+    how:
+      | { readonly exit: Exit; readonly byKeys: boolean }
+      | { readonly link: Parameters<typeof withoutLink>[1] },
   ) {
     closeCard()
     showMissing(false)
@@ -301,6 +328,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
           return made
         }),
     )
+    if ("exit" in how && how.byKeys) pick.append(...joins(how.exit))
     if ("link" in how) {
       const cut = button(
         "",
@@ -313,13 +341,35 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       cut.append(make("span", { className: "picture" }, icon("close")), "Cut this line")
       pick.append(cut)
     }
-    picks = { at }
+    picks = { at, from: document.activeElement }
     pickMoved = undefined
     pick.inert = false
     followSpots()
     pick.classList.remove("off")
     showDock()
     pick.querySelector("button")?.focus({ preventScroll: true })
+  }
+
+  function joins(exit: Exit): readonly HTMLElement[] {
+    const form = desk.state().opened?.form
+    const free = form?.steps.filter(
+      ({ stepId }) => whyNoLink(form, exit, stepId) === undefined,
+    )
+    return (free ?? []).map((step) => {
+      const made = button(
+        "",
+        () => {
+          closePick()
+          change((now) => withLink(now, exit, step.stepId))
+        },
+        "",
+      )
+      made.append(
+        make("span", { className: "picture" }, icon(step.kind)),
+        `Go to “${label(step)}”`,
+      )
+      return made
+    })
   }
 
   function put(pop: HTMLElement, at: Point, moved: Point | undefined, from: Point) {
@@ -411,7 +461,11 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     const { opened } = desk.state()
     const gaps = opened?.gaps ?? []
     missingOpen = on && gaps.length > 0
-    if (!missingOpen || !opened) return shut(missing)
+    if (!missingOpen || !opened) {
+      if (missing.contains(document.activeElement))
+        missingButton.focus({ preventScroll: true })
+      return shut(missing)
+    }
     closeCard()
     closePick()
     missing.replaceChildren(
@@ -425,11 +479,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
             stage.lookAt([stepId])
             if (what === "no_script") {
               showScript(true)
-              script
-                .querySelector<HTMLElement>(
-                  `[aria-label="Script of ${CSS.escape(step?.name ?? "")}"]`,
-                )
-                ?.focus()
+              script.querySelector<HTMLElement>(`textarea[data-of="${stepId}"]`)?.focus()
             } else if (what === "no_words") openCard(stepId)
             stage.poke(stepId, exitMissing[what])
           },
@@ -541,7 +591,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     made.hidden = text === undefined
     if (made.textContent !== text) made.textContent = text ?? ""
     made.onclick = act
-    made.disabled = false
+    made.disabled = made === first && desk.state().starting
   }
 
   const start = () => {
@@ -550,7 +600,8 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       if (saved && (desk.state().opened?.gaps.length ?? 0) > 0) {
         if (desk.state().mode === "watch") desk.setMode("build")
         showMissing(true)
-      } else if (saved) void desk.start(input.text)
+      } else if (saved)
+        void desk.start(input.get(desk.state().opened?.workflowId ?? "") ?? "")
     })
   }
 
@@ -587,6 +638,14 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       return
     }
     const run = watched?.run
+    const newest = desk.state().runs[0]
+    if (!run && isGoing(newest)) {
+      if (!refused) tell("Running")
+      press(second, undefined, () => undefined)
+      press(first, "Run", start)
+      first.disabled = true
+      return
+    }
     if (!run) {
       if (!refused) tell("Ready to run")
       press(second, undefined, () => undefined)
@@ -661,6 +720,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     watchButton.setAttribute("aria-pressed", String(mode === "watch"))
     buildButton.setAttribute("aria-pressed", String(mode === "build"))
     scriptButton.hidden = mode !== "build"
+    if (scripts && mode !== "build") showScript(false)
     showTabs()
     if (opened) {
       const seen = mode === "watch" ? watched : undefined
@@ -672,6 +732,13 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       })
       const form = seen?.form ?? opened.form
       if (openStep !== undefined && !stepOf(form, openStep)) closeCard()
+      if (opened.arrived !== arrived) {
+        arrived = opened.arrived
+        stage.stopWriting()
+        const field = document.activeElement
+        if (card.contains(field) && field instanceof HTMLElement) field.blur()
+        openedFor = ""
+      }
       showCard()
       if (scripts) fillScript(script, desk)
       if (missingOpen) showMissing(opened.gaps.length > 0)
@@ -690,7 +757,11 @@ export function showPage({ main, desk, nessa }: PageParts): void {
   window.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return
     if (reading) read(false)
-    else closeAll()
+    else if (openStep !== undefined || picks || missingOpen) closeAll()
+    else if (scripts) {
+      showScript(false)
+      scriptButton.focus({ preventScroll: true })
+    }
   })
   new ResizeObserver(showLine).observe(prompt)
   nessa.onTheme(wearTheme)

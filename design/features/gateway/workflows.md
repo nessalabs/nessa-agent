@@ -70,7 +70,10 @@ check for gaps, and the saved workflow.
   that would be true: `workflows.read.everywhere` sees them, and
   `workflows.change.everywhere` also saves and runs them.
 - **An agent's step is an ordinary chat** in the person's default project, under the
-  approvals setting Auto, archived when the step ends. What the agent may do is
+  approvals setting Auto. It is archived when the step is done or stopped, so a list
+  isn't filled with them, and stays listed when the step failed, so a person can see
+  why. The page says where the chat is and doesn't open it: a plugin may open only
+  chats of its own project (APPTAB-001), and these are the person's. What the agent may do is
   decided where it always is. Its id is made from run, step and try, which is how it
   is found again after a crash.
 - **A page asks again, it isn't told.** Plugins get no messages from Nessa, so the page
@@ -152,15 +155,15 @@ sequenceDiagram
 - **WORKFLOW-006**: Saving names the revision it changes. A save over a newer one is refused with nothing changed.
   Required scenarios: a-second-writer, a-new-one-that-is-there
 - **WORKFLOW-007**: A run goes on after the process died at any write, without a second agent for the same step and try, and ends as it would have.
-  Required scenarios: died-at-every-write, a-question-waits-over-a-restart
+  Required scenarios: died-at-every-write, a-question-waits-over-a-restart, died-during-an-agent, waits-for-the-next-start
 - **WORKFLOW-008**: A question waits until it is answered, and takes the way it was answered. The same answer again succeeds; another is refused.
   Required scenarios: yes-and-no, answered-twice, not-a-question, not-asked-yet
 - **WORKFLOW-009**: Stopping cuts off what runs, stops its agents, and is finished after a restart. A run that ended first keeps its end.
-  Required scenarios: stop-during-an-agent, stop-while-asking, stopped-over-a-restart, stop-an-ended-run
+  Required scenarios: stop-during-an-agent, stop-while-asking, stopped-over-a-restart, stop-an-ended-run, stopped-while-opening, stopped-before-tried-again
 - **WORKFLOW-010**: A step that fails ends the run with the reason. Trying again runs it and what follows, and nothing that had ended.
-  Required scenarios: a-failure-says-why, tried-again, only-a-failed-run
+  Required scenarios: a-failure-says-why, tried-again, only-a-failed-run, only-so-many
 - **WORKFLOW-011**: A script sees only the start and what steps before it gave, always gives the same, and is ended when it takes too long or too much memory. What is not JSON, too large, or from an If not true or false, fails the step.
-  Required scenarios: the-same-every-time, nothing-outside, each-limit, not-yes-or-no
+  Required scenarios: the-same-every-time, nothing-outside, each-limit, not-yes-or-no, too-deep
 - **WORKFLOW-012**: Every save, delete, start, answer, stop, try and end is on record with who asked, in the same write as the change. If it can't be recorded, it doesn't happen.
   Required scenarios: each-change, no-record-no-change
 - **WORKFLOW-013**: A workflow with a run that hasn't ended isn't deleted. Deleting one deletes its runs, the engine's state of them included.
@@ -169,18 +172,18 @@ sequenceDiagram
   Required scenarios: another-person
 - **WORKFLOW-015**: A person keeps at most 200 workflows. One more is refused, and the others can still be changed.
   Required scenarios: one-more-than-fits
-- **WORKFLOW-016**: Through the calls, a run asks an agent, waits for a person, computes a script, and ends. What an agent answered last is what the next step gets. Stopping the run stops the agent, and an agent that failed fails the step with its reason.
-  Required scenarios: a-plugin-runs-one-to-its-end, agent-then-question, stop-reaches-the-agent
+- **WORKFLOW-016**: Through the calls, a run asks an agent, waits for a person, computes a script, and ends. What an agent answered last is what the next step gets. Stopping the run stops the agent, and an agent that failed fails the step with its reason. When all it was given doesn't fit in one message, the longest values are cut and say so. An agent whose session was deleted has failed.
+  Required scenarios: a-plugin-runs-one-to-its-end, agent-then-question, stop-reaches-the-agent, told-what-fits, its-chat-is-deleted
 - **WORKFLOW-017**: A plugin with a workflows right acts for its person: it sees and changes that person's workflows, and the record names the plugin. A guest, a paired device and a plugin without the right are refused.
   Required scenarios: the-persons-own, nobody-else
 - **WORKFLOW-018**: Every refusal has a code of its own that says what to do next, and what is not a workflow is refused before anything is saved.
   Required scenarios: each-code, a-form-that-is-none
 - **WORKFLOW-019**: In the page a change saves itself, over the revision it was made on. While something is missing, Run shows what, and starts nothing. When somebody else saved first, theirs is shown and the page says so. A save that failed is kept and tried again with the next change or Run.
-  Required scenarios: saves-itself, changed-while-saving, changed-elsewhere, a-save-fails, run-saves-first, delete, not-allowed, built-and-run-in-the-window
+  Required scenarios: saves-itself, changed-while-saving, changed-elsewhere, a-save-fails, run-saves-first, delete, deleted-elsewhere, changed-while-opening, not-allowed, built-and-run-in-the-window
 - **WORKFLOW-020**: Building adds, moves, joins and removes exactly what the person did. No step or line is added for them, and what would make a circle is refused with the reason. Each change can be undone, a typed text as one.
   Required scenarios: only-what-was-asked, on-a-line, no-circle, taken-out, moved, undo
 - **WORKFLOW-021**: The map shows the run as it is: a line fills with colour once the run took it, and no other does. The page follows a run until it ends, and shows a question with what led to it.
-  Required scenarios: every-step-has-a-place, part-of-a-line, only-taken-lines, your-turn, follows-a-run, answers
+  Required scenarios: every-step-has-a-place, part-of-a-line, only-taken-lines, your-turn, follows-a-run, answers, one-press-one-run, the-last-press-wins
 - **WORKFLOW-022**: Steps, results and refusals read as plain words. A script is shown only in the Script panel, and an If is its words on the map.
   Required scenarios: reads-as-sentences, an-if-is-its-words, what-a-step-gave, refusals
 
@@ -188,7 +191,7 @@ sequenceDiagram
 
 64 steps and 192 links in a workflow, 48 KiB as it is sent; 80 characters in a name;
 16 KiB in what one step gives and in a start's input; 10 seconds and 64 MiB for a
-script; 20 runs of one person that haven't ended; 200 workflows of one person.
+script; 8 KiB in what an agent is told; 20 runs of one person that haven't ended; 200 workflows of one person.
 
 Checking a workflow is O(steps + links). Deciding one step is O(its links). A look at
 a run is O(steps).
@@ -202,7 +205,8 @@ a run is O(steps).
 - WORKFLOW-015 to 018: `crates/nessa-gateway-work/tests/workflows.rs`, over the real
   database, engine, script process and conversation service, with a stand-in agent.
 - WORKFLOW-005, 007, 008, 016 and 017 over a running gateway that is restarted in the
-  middle of a run: eval story `verification/eval/desktop/stories/workflow-runs.ts`.
+  middle of a run: eval stories `workflow-runs.ts` and, killed while
+  an agent works, `workflow-agent-restart.ts` in `verification/eval/desktop/stories/`.
 - WORKFLOW-019 to 022: `packages/nessa-client/examples/workflows/app/desk.test.ts` and
   `app/model/model.test.ts`; and the shipped page in the desktop window:
   `verification/eval/desktop/stories/workflows-page.ts`.

@@ -99,7 +99,14 @@ const failures: Readonly<Record<WorkflowStepFailure, string>> = {
   broken: "Something went wrong inside Nessa.",
 }
 
+const reasons: Readonly<Record<string, string>> = {
+  session_deleted: "Its chat was deleted while the agent worked.",
+  message_too_large: "What it should do is too long for one message to an agent.",
+}
+
 export function failureWords(step: WorkflowRunStep): string {
+  const { reason } = step
+  if (reason !== undefined && Object.hasOwn(reasons, reason)) return reasons[reason] ?? ""
   return step.failure ? failures[step.failure] : "It didn't work."
 }
 
@@ -115,11 +122,52 @@ function shown(value: unknown): string {
   return String(value)
 }
 
+function mended(json: string): unknown {
+  let closers = ""
+  let inText = false
+  let isValue = false
+  let whole: string | undefined
+  for (let at = 0; at < json.length; at += 1) {
+    const letter = json[at] ?? ""
+    if (inText) {
+      if (letter === "\\") at += 1
+      else if (letter === '"') inText = false
+      continue
+    }
+    if (letter === '"') inText = true
+    else if (letter === ":") isValue = true
+    else if (letter === "{" || letter === "[") {
+      closers = (letter === "{" ? "}" : "]") + closers
+      whole = json.slice(0, at + 1) + closers
+      isValue = letter === "["
+    } else if (letter === "}" || letter === "]") {
+      closers = closers.slice(1)
+      whole = json.slice(0, at + 1) + closers
+    } else if (letter === ",") {
+      whole = json.slice(0, at) + closers
+      isValue = closers.startsWith("]")
+    }
+  }
+  if (inText && isValue) whole = `${json.replace(/\\(u[0-9a-f]{0,3})?$/i, "")}"${closers}`
+  return whole === undefined ? undefined : JSON.parse(whole)
+}
+
+function cutWords(json: string): string {
+  try {
+    const value = mended(json)
+    if (value !== undefined) return `${shown(value)}…`
+  } catch {
+    return "…"
+  }
+  return `${json}…`
+}
+
 export function gaveWords(json: string | undefined): string {
   if (json === undefined) return ""
   try {
     return shown(JSON.parse(json))
   } catch {
+    if (!json.startsWith('"')) return cutWords(json)
     const cut = json
       .replace(/\\?$/, "")
       .replace(/^"/, "")
@@ -164,7 +212,8 @@ const refusals: Readonly<Record<string, string>> = {
   not_allowed: "Workflows isn't allowed to do this. Turn it on in Settings › Plugins.",
   workflow_not_found: "This workflow was deleted.",
   workflow_run_not_found: "This run was deleted.",
-  workflow_invalid: "This change can't be saved.",
+  workflow_invalid:
+    "This change can't be saved. A text in it is too long, or there are too many steps.",
   workflow_unfinished: "A few things are missing before this can run.",
   workflow_running: "Stop its run before you delete it.",
   workflow_limit_reached:

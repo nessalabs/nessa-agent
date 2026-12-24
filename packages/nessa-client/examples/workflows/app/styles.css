@@ -9,7 +9,7 @@
   --line: light-dark(#00000014, #ffffff14);
   --node: light-dark(#fff, #1a1a1e);
   --glass: light-dark(#ffffffd9, #1b1b1fd9);
-  --solid: light-dark(#fffffff7, #1e1e23f7);
+  --solid: light-dark(#ffffff, #1e1e23);
   --rim: light-dark(#fff, #ffffff24);
   --shade: light-dark(#1c1c3a2b, #00000099);
   --good: light-dark(#2b8a57, #74d9a0);
@@ -803,6 +803,7 @@ header {
   border: 0;
   border-radius: 9px;
   background: var(--fill);
+  field-sizing: content;
   resize: vertical;
   user-select: text;
   -webkit-user-select: text;
@@ -811,7 +812,7 @@ header {
   position: absolute;
   right: clamp(10px, 2.4vw, 28px);
   bottom: 18px;
-  z-index: 3;
+  z-index: 5;
   display: flex;
   padding: 2px;
   border-radius: 13px;
@@ -933,10 +934,12 @@ header {
   .zoom {
     bottom: 72px;
   }
+  .script-panel {
+    bottom: 118px;
+  }
 }
 @media (max-width: 700px) {
-  .zoom .step,
-  .read {
+  .zoom .step {
     display: none;
   }
   .prompt li {

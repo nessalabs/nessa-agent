@@ -19,6 +19,7 @@ export interface Opened {
   readonly gaps: readonly WorkflowGap[]
   readonly past: readonly WorkflowForm[]
   readonly saved: boolean
+  readonly arrived: number
 }
 
 export interface Watched {
@@ -33,7 +34,13 @@ export interface DeskState {
   readonly opened?: Opened
   readonly runs: readonly WorkflowRunSummary[]
   readonly watched?: Watched
-  readonly refused?: { readonly code: string | undefined }
+  readonly starting: boolean
+  readonly refused?: Refused
+}
+
+export interface Refused {
+  readonly code: string | undefined
+  readonly whileLooking?: boolean
 }
 
 export interface Clock {
@@ -57,19 +64,28 @@ export type Desk = ReturnType<typeof openDesk>
 export function openDesk({ nessa, clock, newId }: DeskParts) {
   const { workflows } = nessa.client
   const hearers = new Set<() => void>()
-  let state: DeskState = { ready: false, items: [], mode: "watch", runs: [] }
+  let state: DeskState = {
+    ready: false,
+    items: [],
+    mode: "watch",
+    runs: [],
+    starting: false,
+  }
   let joins: string | undefined
   let saving: Promise<boolean> | undefined
   let endSaveWait: (() => void) | undefined
   let endLookWait: (() => void) | undefined
   let endListWait: (() => void) | undefined
   let visit = 0
+  let opening = 0
+  let arrivals = 0
 
   const show = (change: Partial<DeskState>) => {
     state = { ...state, ...change }
     for (const hear of [...hearers]) hear()
   }
   const refuse = (cause: unknown) => show({ refused: { code: nessa.refusal(cause) } })
+  const isUnsaved = () => state.opened !== undefined && !state.opened.saved
   const showOpened = (workflowId: string, change: Partial<Opened>) => {
     if (state.opened?.workflowId !== workflowId) return
     show({ opened: { ...state.opened, ...change } })
@@ -80,16 +96,17 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     show({ items })
   }
 
-  const look = async (workflowId: string, runId: string) => {
+  const look = async (workflowId: string, runId: string, now: number) => {
     const known = state.watched
     const run = await workflows.getRun({ runId })
     const form =
       known?.run.runId === runId
         ? known.form
         : (await workflows.get({ workflowId, runId })).form
-    if (state.opened?.workflowId !== workflowId) return
+    if (now !== visit) return
     show({
       watched: { run, form },
+      refused: state.refused?.whileLooking ? undefined : state.refused,
       runs: state.runs.map((each) =>
         each.runId === runId ? { ...each, standing: run.standing } : each,
       ),
@@ -101,11 +118,15 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     const now = ++visit
     const again = async () => {
       try {
-        await look(workflowId, runId)
+        await look(workflowId, runId, now)
       } catch (cause) {
-        if (now === visit) refuse(cause)
+        if (now !== visit) return
+        const code = nessa.refusal(cause)
+        show({ refused: { code, whileLooking: true } })
+        if (code === "workflow_run_not_found") return
       }
-      if (now !== visit || !isGoing(state.watched?.run)) return
+      const seen = state.watched?.run
+      if (now !== visit || (seen?.runId === runId && !isGoing(seen))) return
       endLookWait = clock.after(LOOK_AFTER_MS, () => void again())
     }
     return again()
@@ -136,8 +157,16 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
       return saved || saveOnce()
     } catch (cause) {
       const code = nessa.refusal(cause)
-      if (code === "revision_moved") await reopen(workflowId)
-      show({ refused: { code } })
+      if (code !== "revision_moved") {
+        show({ refused: { code } })
+        return false
+      }
+      try {
+        await arrive(workflowId)
+        show({ refused: { code } })
+      } catch (missing) {
+        await lose(workflowId, missing)
+      }
       return false
     }
   }
@@ -149,19 +178,43 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     return saving
   }
 
-  const reopen = async (workflowId: string) => {
+  const arrive = async (workflowId: string, over?: Opened) => {
     const { form, gaps, revision } = await workflows.get({ workflowId })
-    showOpened(workflowId, { form, gaps, revision, past: [], saved: true })
+    if (over && state.opened !== over) return
+    arrivals += 1
+    const arrived = arrivals
+    showOpened(workflowId, { form, gaps, revision, arrived, past: [], saved: true })
+  }
+
+  const close = async (workflowId: string) => {
+    const items = state.items.filter((item) => item.workflowId !== workflowId)
+    show({ items })
+    if (state.opened?.workflowId !== workflowId) return
+    unwatch()
+    show({ opened: undefined, watched: undefined, runs: [] })
+    if (items[0]) await open(items[0].workflowId)
+  }
+
+  const lose = async (workflowId: string, cause: unknown) => {
+    const code = nessa.refusal(cause)
+    if (code === "workflow_not_found") await close(workflowId)
+    show({ refused: { code } })
   }
 
   const follow = async () => {
     const { opened, items } = state
-    const kept = items.find((item) => item.workflowId === opened?.workflowId)
-    if (!opened?.saved || !kept || kept.revision <= opened.revision) return
-    const { workflowId } = opened
-    const { form, gaps, revision } = await workflows.get({ workflowId })
-    if (state.opened === opened)
-      showOpened(workflowId, { form, gaps, revision, past: [] })
+    if (!opened) {
+      if (items[0]) await open(items[0].workflowId)
+      return
+    }
+    const { workflowId, revision } = opened
+    const kept = items.find((item) => item.workflowId === workflowId)
+    if (!opened.saved || (kept && kept.revision <= revision)) return
+    try {
+      await arrive(workflowId, opened)
+    } catch (cause) {
+      if (state.opened === opened) await lose(workflowId, cause)
+    }
   }
 
   const changeForm = (form: WorkflowForm, past: readonly WorkflowForm[]) => {
@@ -171,34 +224,70 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     endSaveWait = clock.after(SAVE_AFTER_MS, () => void save())
   }
 
+  const saveBeforeLeaving = async (turn: number) => {
+    while (turn === opening && isUnsaved())
+      if (!(await save()) && isUnsaved()) return false
+    return turn === opening
+  }
+
   const open = async (workflowId: string) => {
-    unwatch()
-    await save()
+    opening += 1
+    const turn = opening
+    if (!(await saveBeforeLeaving(turn))) return
     joins = undefined
     try {
       const [{ form, gaps, revision }, { items: runs }] = await Promise.all([
         workflows.get({ workflowId }),
         workflows.listRuns({ workflowId }),
       ])
-      const opened = { workflowId, form, gaps, revision, past: [], saved: true }
+      if (!(await saveBeforeLeaving(turn))) return
+      unwatch()
+      arrivals += 1
+      const arrived = arrivals
+      const opened = { workflowId, form, gaps, revision, arrived, past: [], saved: true }
       const mode = form.steps.length < 2 ? "build" : "watch"
       show({ opened, runs, mode, watched: undefined, refused: undefined })
       if (runs[0]) await watch(workflowId, runs[0].runId)
     } catch (cause) {
-      refuse(cause)
+      if (turn === opening) refuse(cause)
     }
   }
 
   const changeRun = async (change: (runId: string) => Promise<unknown>) => {
     const { opened, watched } = state
     if (!opened || !watched) return
+    const { runId } = watched.run
+    const isWatched = () => state.watched?.run.runId === runId
     show({ refused: undefined })
     try {
-      await change(watched.run.runId)
+      await change(runId)
     } catch (cause) {
-      refuse(cause)
+      if (isWatched()) refuse(cause)
     }
-    await watch(opened.workflowId, watched.run.runId)
+    if (isWatched()) await watch(opened.workflowId, runId)
+  }
+
+  const startOnce = async (input: string): Promise<boolean> => {
+    if (!(await save()) || !state.opened || state.opened.gaps.length > 0) return false
+    const { workflowId, revision: ifRevision } = state.opened
+    const isOpen = () => state.opened?.workflowId === workflowId
+    const runId = newId()
+    show({ refused: undefined })
+    try {
+      const run = await workflows.startRun({
+        runId,
+        workflowId,
+        ifRevision,
+        ...(input.trim() ? { inputJson: asJson(input) } : {}),
+      })
+      if (!isOpen()) return true
+      show({ mode: "watch", watched: undefined, runs: [run, ...state.runs] })
+    } catch (cause) {
+      if (isOpen()) refuse(cause)
+      return false
+    }
+    await watch(workflowId, runId)
+    return true
   }
 
   return {
@@ -231,8 +320,10 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
     },
     open,
     async create(name: string) {
+      opening += 1
+      if (!(await saveBeforeLeaving(opening))) return
       unwatch()
-      await save()
+      arrivals += 1
       joins = undefined
       show({
         mode: "build",
@@ -246,6 +337,7 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
           gaps: [],
           past: [],
           saved: false,
+          arrived: arrivals,
         },
       })
       await save()
@@ -284,31 +376,16 @@ export function openDesk({ nessa, clock, newId }: DeskParts) {
         refuse(cause)
         return
       }
-      unwatch()
-      const items = state.items.filter((item) => item.workflowId !== workflowId)
-      show({ items, opened: undefined, watched: undefined, runs: [] })
-      if (items[0]) await open(items[0].workflowId)
+      await close(workflowId)
     },
     async start(input: string): Promise<boolean> {
-      if (!(await save()) || !state.opened || state.opened.gaps.length > 0) return false
-      const { workflowId, revision: ifRevision } = state.opened
-      const runId = newId()
-      show({ refused: undefined })
+      if (state.starting) return false
+      show({ starting: true })
       try {
-        const run = await workflows.startRun({
-          runId,
-          workflowId,
-          ifRevision,
-          ...(input.trim() ? { inputJson: asJson(input) } : {}),
-        })
-        if (state.opened?.workflowId !== workflowId) return true
-        show({ mode: "watch", watched: undefined, runs: [run, ...state.runs] })
-      } catch (cause) {
-        refuse(cause)
-        return false
+        return await startOnce(input)
+      } finally {
+        show({ starting: false })
       }
-      await watch(workflowId, runId)
-      return true
     },
     lookAt(runId: string) {
       if (!state.opened) return Promise.resolve()

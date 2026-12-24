@@ -1,6 +1,7 @@
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak},
+    time::Duration,
 };
 
 use async_trait::async_trait;
@@ -14,6 +15,7 @@ use super::{
     state::KeelState,
 };
 use crate::infrastructure::sql::WorkflowDatabase;
+use nessa_timer::clock;
 use nessa_workflows::{
     application::{
         answered_way, EngineProblem, EngineView, StepProblem, StepStanding, StepWork,
@@ -29,22 +31,41 @@ use nessa_workflows::{
 
 const STEP: &str = "step";
 const SIDE_BY_SIDE: usize = 8;
+const SAVED_WITHIN: u32 = 50;
+const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
 pub struct KeelEngine {
     runtime: Arc<Runtime>,
     state: KeelState,
     work: Arc<StepWork>,
-    live: Mutex<HashSet<RunId>>,
+    going: Mutex<HashMap<RunId, Going>>,
 }
 
-struct Live<'a> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Going {
+    Opening,
+    Live,
+}
+
+struct Held<'a> {
     engine: &'a KeelEngine,
-    run: RunId,
+    run: &'a RunId,
 }
 
-impl Drop for Live<'_> {
+impl<'a> Held<'a> {
+    fn opening(engine: &'a KeelEngine, run: &'a RunId) -> Self {
+        engine.going().insert(run.clone(), Going::Opening);
+        Self { engine, run }
+    }
+
+    fn live(&self) {
+        self.engine.going().insert(self.run.clone(), Going::Live);
+    }
+}
+
+impl Drop for Held<'_> {
     fn drop(&mut self) {
-        self.engine.live().remove(&self.run);
+        self.engine.going().remove(self.run);
     }
 }
 
@@ -91,12 +112,13 @@ fn seen(node: &NodeSnapshot) -> StepStanding {
     }
 }
 
-fn view(snapshot: &ExecutionSnapshot) -> EngineView {
+fn view(snapshot: &ExecutionSnapshot, tries: u32) -> EngineView {
     let steps = snapshot
         .iter_nodes()
         .filter_map(|(id, node)| Some((StepId::new(id.as_str())?, seen(node))));
     EngineView {
         end: end(snapshot.state),
+        tries,
         steps: steps.collect(),
     }
 }
@@ -119,9 +141,10 @@ async fn step(
     if does != Some(&Does::Start) {
         let before = kept.workflow.links_to(&id).filter_map(|link| {
             let gave = context.inputs.get(&link.from.as_str().into())?;
-            Some((link.way, ended(gave)?))
+            Some(ended(gave).map(|ended| (link.way, ended)))
         });
-        if turn(before) == Turn::PassBy {
+        let before = before.collect::<Result<Vec<_>, _>>()?;
+        if turn(before.into_iter()) == Turn::PassBy {
             return passed_by();
         }
     }
@@ -130,7 +153,9 @@ async fn step(
             token: context.resume_token.clone(),
         });
     }
-    let (way, gave) = work.gives(&kept, &id, &view(&snapshot)).await?;
+    let (way, gave) = work
+        .gives(&kept, &id, &view(&snapshot, kept.life.tries()))
+        .await?;
     ran(way, gave, kept.life.tries())
 }
 
@@ -160,18 +185,30 @@ impl KeelEngine {
             runtime,
             state,
             work,
-            live: Mutex::default(),
+            going: Mutex::default(),
         }
     }
 
-    fn live(&self) -> MutexGuard<'_, HashSet<RunId>> {
-        self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    fn going(&self) -> MutexGuard<'_, HashMap<RunId, Going>> {
+        self.going.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     async fn begin(&self, run: &RunId) -> Result<ExecutionHandle, EngineProblem> {
         let kept = self.work.order(run).await?;
         let graph = definition(run, &kept.workflow).map_err(unavailable)?;
         self.runtime.start_durable(graph).await.map_err(unavailable)
+    }
+
+    async fn saved_end(&self, run: &RunId) -> Result<End, EngineProblem> {
+        for _ in 0..SAVED_WITHIN {
+            let snapshot = self.snapshot(run).await?;
+            if let Some(end) = snapshot.and_then(|snapshot| end(snapshot.state)) {
+                return Ok(end);
+            }
+            clock::sleep(LOOK_AGAIN).await;
+        }
+        let let_go = "the engine let the run go";
+        Err(EngineProblem::Unavailable(let_go.into()))
     }
 
     async fn snapshot(&self, run: &RunId) -> Result<Option<ExecutionSnapshot>, EngineProblem> {
@@ -187,6 +224,7 @@ impl KeelEngine {
 #[async_trait]
 impl WorkflowEngine for KeelEngine {
     async fn go_on(&self, run: &RunId, tries: u32) -> Result<End, EngineProblem> {
+        let held = Held::opening(self, run);
         let handle = match self.state.begun(run).await? {
             None => self.begin(run).await?,
             Some(begun) => {
@@ -203,28 +241,28 @@ impl WorkflowEngine for KeelEngine {
                 let resumed = self.runtime.resume_with(&begun.execution, recover).await;
                 let handle = resumed.map_err(unavailable)?;
                 if recover == Recover::RetryFailed {
-                    self.state.tried(run, tries).await?;
+                    if let Err(problem) = self.state.tried(run, tries).await {
+                        tracing::warn!(?problem, "a workflow's try was not counted");
+                    }
                 }
                 handle
             }
         };
-        self.live().insert(run.clone());
-        let _live = Live {
-            engine: self,
-            run: run.clone(),
-        };
+        held.live();
         handle.wait().await;
-        let snapshot = self.snapshot(run).await?;
-        let ended = snapshot.and_then(|snapshot| end(snapshot.state));
-        ended.ok_or_else(|| EngineProblem::Unavailable("the engine let the run go".into()))
+        self.saved_end(run).await
     }
 
     async fn look(&self, run: &RunId) -> Result<Option<EngineView>, EngineProblem> {
-        Ok(self.snapshot(run).await?.as_ref().map(view))
+        let Some(begun) = self.state.begun(run).await? else {
+            return Ok(None);
+        };
+        let snapshot = self.snapshot(run).await?;
+        Ok(snapshot.map(|snapshot| view(&snapshot, begun.tries)))
     }
 
     async fn answer(&self, run: &RunId, step: &StepId, yes: bool) -> Result<(), EngineProblem> {
-        if !self.live().contains(run) {
+        if self.going().get(run) != Some(&Going::Live) {
             return Err(EngineProblem::NotReady);
         }
         let snapshot = self.snapshot(run).await?.ok_or(EngineProblem::NotReady)?;
@@ -244,6 +282,9 @@ impl WorkflowEngine for KeelEngine {
     }
 
     async fn stop(&self, run: &RunId) -> Result<(), EngineProblem> {
+        if self.going().get(run) == Some(&Going::Opening) {
+            return Err(EngineProblem::NotReady);
+        }
         let Some(begun) = self.state.begun(run).await? else {
             return Err(EngineProblem::NotReady);
         };

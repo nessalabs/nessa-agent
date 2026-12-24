@@ -92,6 +92,21 @@ fn kept_run(connection: &Connection, id: &RunId) -> Result<Option<KeptRun>, Stor
     found.map(|row| row.kept()).transpose()
 }
 
+fn room_for_one_more(transaction: &Transaction<'_>, owner: &Owner) -> Result<(), StoreProblem> {
+    let open: u32 = transaction
+        .query_row(
+            "SELECT count(*) FROM runs WHERE organization = ?1 AND person = ?2
+                 AND standing IN ('open', 'stopping')",
+            [&owner.organization, &owner.person],
+            |row| row.get(0),
+        )
+        .map_err(unavailable)?;
+    if open >= MOST_OPEN_RUNS {
+        return Err(StoreProblem::TooManyRuns);
+    }
+    Ok(())
+}
+
 fn change_life(
     transaction: &Transaction<'_>,
     id: &RunId,
@@ -102,6 +117,9 @@ fn change_life(
     let next = change(run.life).map_err(StoreProblem::Life)?;
     if next == run.life {
         return Ok(next);
+    }
+    if next.is_looked_after() && !run.life.is_looked_after() {
+        room_for_one_more(transaction, &run.owner)?;
     }
     let at = now_ms();
     let ended = (!next.is_looked_after()).then_some(at);
@@ -310,17 +328,7 @@ impl WorkflowStore for SqlWorkflows {
             if now != new.revision {
                 return Err(StoreProblem::RevisionMoved { now: Some(now) });
             }
-            let open: u32 = transaction
-                .query_row(
-                    "SELECT count(*) FROM runs WHERE organization = ?1 AND person = ?2
-                         AND standing IN ('open', 'stopping')",
-                    [&new.owner.organization, &new.owner.person],
-                    |row| row.get(0),
-                )
-                .map_err(unavailable)?;
-            if open >= MOST_OPEN_RUNS {
-                return Err(StoreProblem::TooManyRuns);
-            }
+            room_for_one_more(transaction, &new.owner)?;
             let (at, life) = (now_ms(), Life::begun());
             let begun = transaction.execute(
                 "INSERT INTO runs (id, organization, person, workflow, revision, body, input, standing,

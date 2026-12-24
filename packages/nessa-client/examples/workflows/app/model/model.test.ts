@@ -227,3 +227,15 @@ describe("the words", () => {
     expect(refusalWords("toString")).toBe(refusalWords(undefined))
   })
 })
+
+describe("words for what was cut", () => {
+  it.each([
+    ['{"orders":[{"id":1,"paid":true},{"id":2,"pa', "orders: id: 1, paid: Yes, id: 2…"],
+    ['{"note":"a \\"b', 'note: a "b…'],
+    ['{"note":"a\\u00', "note: a…"],
+    ["[1,2,3", "1, 2…"],
+    ['{"a":{"b":1},"c":"x', "a: b: 1, c: x…"],
+  ])("[WORKFLOW-022|test|what-a-step-gave] reads %s without its signs", (json, words) => {
+    expect(gaveWords(json)).toBe(words)
+  })
+})

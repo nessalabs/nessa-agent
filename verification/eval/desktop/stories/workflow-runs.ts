@@ -57,11 +57,11 @@ export default story(
         "WORKFLOW-017 the-persons-own: what a plugin saves is its person's",
       )
       for (const refused of [
-        reader.workflows.startRun(start(2, "angry"), asked()),
-        other.workflows.startRun(start(2, "angry"), asked()),
-        other.workflows.list({}),
+        () => reader.workflows.startRun(start(2, "angry"), asked()),
+        () => other.workflows.startRun(start(2, "angry"), asked()),
+        () => other.workflows.list({}),
       ])
-        assert.equal(await refusal(refused), "not_allowed", "APPRIGHT-020")
+        assert.equal(await refusal(refused()), "not_allowed", "APPRIGHT-020")
 
       await world.agent(AGENT).queueTurn(says("So sorry, here is your money."))
       const angry = start(2, "I am angry")

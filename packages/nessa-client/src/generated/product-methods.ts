@@ -5411,7 +5411,8 @@ export interface ProductMethods {
     params: Omit<WorkflowRunChangeParams, "requestId">
     result: EmptyResult
     requestId: true
-    errors: "workflow_run_not_found" | "workflow_run_not_failed"
+    errors:
+      "workflow_run_not_found" | "workflow_run_not_failed" | "workflow_run_limit_reached"
   }
 }
 

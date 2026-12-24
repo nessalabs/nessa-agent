@@ -9,10 +9,14 @@ import { button, icon, iconButton, make } from "./make"
 export interface CardParts {
   readonly desk: Desk
   readonly close: () => void
-  readonly openSession: (sessionId: string) => void
-  readonly input: { text: string }
+  readonly input: Map<string, string>
   readonly dropped: () => void
 }
+
+const isListed = (seen: ReturnType<typeof seenStep>) =>
+  seen?.sessionId !== undefined &&
+  (seen.standing === "now" || seen.standing === "failed") &&
+  seen.reason !== "session_deleted"
 
 const asks = {
   agent: "Say what it should do, in your own words",
@@ -123,13 +127,13 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
     } else {
       const input = make("textarea", {
         rows: 2,
-        value: parts.input.text,
+        value: parts.input.get(opened.workflowId) ?? "",
         placeholder: "Leave it empty, or write what this run is about",
         label: "What the next run starts with",
         maxLength: 4000,
       })
       input.addEventListener("input", () => {
-        parts.input.text = input.value
+        parts.input.set(opened.workflowId, input.value)
       })
       if (seen?.gave !== undefined && seen.gave !== "null")
         put.push(make("blockquote", {}, gaveWords(seen.gave)))
@@ -242,8 +246,6 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
       )
   }
   if (step.kind === "agent" && step.text) says(step.text)
-  const { sessionId } = seen ?? {}
-  if (sessionId !== undefined && seen?.standing !== "next")
-    actions(button("Open its chat", () => parts.openSession(sessionId)))
+  if (step.kind === "agent" && isListed(seen)) says("Its chat is in your list of chats.")
   card.replaceChildren(...put)
 }

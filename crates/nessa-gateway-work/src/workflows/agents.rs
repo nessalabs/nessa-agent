@@ -11,12 +11,14 @@ use nessa_conversation::application::{
     error_code, ConversationCaller, ConversationError, ConversationService, RequestedConversation,
     SubmissionMode, SubmittedMessage, ThreadTurn,
 };
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
 use nessa_timer::clock;
 use nessa_workflows::{
-    application::{AgentWork, Agents, StepProblem},
+    application::{AgentWork, Agents, Given, StepProblem, MAX_GAVE_BYTES},
     domain::{Owner, WorkName},
 };
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -71,14 +73,47 @@ fn refused(error: &ConversationError) -> StepProblem {
     StepProblem::AgentUnavailable(error_code(error).as_str().into())
 }
 
-fn message(work: &AgentWork) -> Result<String, StepProblem> {
-    let given = serde_json::to_string_pretty(&work.given);
+fn shortened(value: &Value, most: usize) -> Value {
+    let whole = value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned);
+    if whole.len() <= most {
+        return value.clone();
+    }
+    let shown = &whole[..whole.floor_char_boundary(most)];
+    let left = whole.len() - shown.len();
+    Value::String(format!("{shown}… (cut here, {left} more bytes)"))
+}
+
+fn message(work: &AgentWork, most: usize) -> Result<String, StepProblem> {
+    let Given { start, steps, now } = &work.given;
+    let steps = steps
+        .iter()
+        .map(|(step, gave)| (step.clone(), shortened(gave, most)));
+    let given = Given {
+        start: shortened(start, most),
+        steps: steps.collect(),
+        now: *now,
+    };
+    let given = serde_json::to_string_pretty(&given);
     let given = given.map_err(|_| StepProblem::Broken("what the step was given".into()))?;
     Ok(format!(
         "{}\n\nThis is one step of the workflow \"{}\". Your last message is what the next steps get. \
          What the run started with and what the steps before this one gave:\n\n```json\n{given}\n```",
         work.asked, work.workflow
     ))
+}
+
+fn message_that_fits(work: &AgentWork, fits: impl Fn(&str) -> bool) -> Result<String, StepProblem> {
+    let mut most = MAX_GAVE_BYTES;
+    while most > 0 {
+        let text = message(work, most)?;
+        if fits(&text) {
+            return Ok(text);
+        }
+        most /= 2;
+    }
+    Err(StepProblem::AgentUnavailable("message_too_large".into()))
 }
 
 async fn begin(
@@ -104,7 +139,15 @@ async fn begin(
         message,
         SubmissionMode::Queue,
     );
-    sent.await.map(drop).map_err(|error| refused(&error))
+    let Err(error) = sent.await else {
+        return Ok(());
+    };
+    let unsure = error_code(&error) == SessionErrorCode::SubmissionUnresolved;
+    let saved = service.execution_saved(&session.id, &session.turn);
+    if unsure && saved.await.map_err(|error| refused(&error))? {
+        return Ok(());
+    }
+    Err(refused(&error))
 }
 
 impl ServiceAgents {
@@ -139,6 +182,9 @@ impl ServiceAgents {
                 ThreadTurn::Ended(outcome, _) => {
                     return Err(StepProblem::AgentFailed(outcome.into()))
                 }
+                _ if self.is_gone(session).await? => {
+                    return Err(StepProblem::AgentFailed("session_deleted".into()));
+                }
                 ThreadTurn::Unfinished => unreadable = 0,
                 ThreadTurn::Unreadable => unreadable += 1,
             }
@@ -147,6 +193,15 @@ impl ServiceAgents {
             }
             clock::sleep(LOOK_AGAIN).await;
         }
+    }
+
+    async fn is_gone(&self, session: &Session) -> Result<bool, StepProblem> {
+        let caller = session.caller("read")?;
+        let read = self.service.authorize_read(&session.id, &caller).await;
+        Ok(matches!(
+            read,
+            Err(ConversationError::Deleted | ConversationError::NotFound)
+        ))
     }
 
     async fn put_away(&self, session: &Session) {
@@ -163,19 +218,30 @@ impl ServiceAgents {
 impl Agents for ServiceAgents {
     async fn work(&self, work: AgentWork) -> Result<String, StepProblem> {
         let session = Session::of(&work.owner, &work.name)?;
-        let text = message(&work)?;
+        let turn = session.turn.clone();
+        let text = message_that_fits(&work, |text| {
+            self.service.check_message(&turn, text).is_ok()
+        })?;
         let alone = self.alone(&session).await;
         let service = self.service.clone();
         let starting = nessa_telemetry::spawn(async move {
             let begun = begin(&service, &session, text).await;
             drop(alone);
-            begun.map(|()| session)
+            (session, begun)
         });
-        let session = starting
-            .await
-            .map_err(|_| StepProblem::AgentUnavailable("unavailable".into()))??;
-        let ended = self.ended(&session).await;
-        self.put_away(&session).await;
+        let starting = starting.await;
+        let unavailable = |_| StepProblem::AgentUnavailable("unavailable".into());
+        let (session, begun) = starting.map_err(unavailable)?;
+        let ended = match begun {
+            Ok(()) => self.ended(&session).await,
+            Err(problem) => Err(problem),
+        };
+        if ended.is_err() && self.service.retirement_cause().is_some() {
+            return std::future::pending().await;
+        }
+        if ended.is_ok() {
+            self.put_away(&session).await;
+        }
         ended
     }
 
@@ -190,7 +256,9 @@ impl Agents for ServiceAgents {
             .stop_command(commands, id, caller, session.turn.clone());
         match stopped.await {
             Ok(_) => {}
-            Err(MutationFailure::Target(ConversationError::NotFound)) => return Ok(()),
+            Err(MutationFailure::Target(
+                ConversationError::Deleted | ConversationError::NotFound,
+            )) => return Ok(()),
             Err(MutationFailure::Target(error)) => return Err(refused(&error)),
             Err(_) => return Err(unavailable()),
         }

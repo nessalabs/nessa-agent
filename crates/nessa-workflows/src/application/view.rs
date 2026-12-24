@@ -30,6 +30,7 @@ pub enum StepStanding {
 #[derive(Clone, Debug, PartialEq)]
 pub struct EngineView {
     pub end: Option<End>,
+    pub tries: u32,
     pub steps: Vec<(StepId, StepStanding)>,
 }
 

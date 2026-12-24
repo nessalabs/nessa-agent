@@ -3,6 +3,7 @@ import type { WorkflowForm, WorkflowStep } from "@nessa/client"
 import type { Desk } from "../desk"
 import { exitsOf, leavingBy, withStep, type Exit } from "../model/form"
 import { inOrder } from "../model/map"
+import { label } from "../model/words"
 import { make } from "./make"
 
 const hints = {
@@ -41,10 +42,14 @@ function lineOf(form: WorkflowForm, step: WorkflowStep): readonly (Node | string
   ]
 }
 
+const filled = new WeakMap<HTMLElement, WorkflowForm>()
+
 export function fillScript(panel: HTMLElement, desk: Desk): void {
   const { opened } = desk.state()
   if (!opened || panel.contains(document.activeElement)) return
   const { form } = opened
+  if (filled.get(panel) === form) return
+  filled.set(panel, form)
   const lines = inOrder(form).flatMap((stepId) => {
     const step = form.steps.find((each) => each.stepId === stepId)
     if (!step) return []
@@ -56,8 +61,9 @@ export function fillScript(panel: HTMLElement, desk: Desk): void {
       spellcheck: false,
       maxLength: 16_000,
       rows: Math.max(1, (step.code ?? "").split("\n").length),
-      label: `Script of ${step.name}`,
+      label: `Script of ${label(step)}`,
     })
+    code.dataset.of = stepId
     code.addEventListener("input", () => {
       const now = desk.state().opened
       if (now)

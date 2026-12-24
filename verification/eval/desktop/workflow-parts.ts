@@ -1,4 +1,5 @@
-import type { WorkflowForm, WorkflowRun } from "@nessa/client"
+import assert from "node:assert/strict"
+import type { WorkflowForm, WorkflowRun } from "@nessa/client/internal"
 import type { PersonClient } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 
@@ -21,11 +22,16 @@ export const REFUNDS: WorkflowForm = {
       name: "Check",
       kind: "if",
       text: "the customer is upset",
-      code: "({ read }) => read.upset",
+      code: "({ steps }) => steps.read.upset",
     },
     { stepId: "sorry", name: "Write a reply", kind: "agent", text: "Say sorry." },
     { stepId: "pay", name: "Pay it back?", kind: "ask", text: "Pay it back?" },
-    { stepId: "paid", name: "Note it", kind: "script", code: "({ read }) => read.paid" },
+    {
+      stepId: "paid",
+      name: "Note it",
+      kind: "script",
+      code: "({ steps }) => steps.read.paid",
+    },
     { stepId: "end", name: "Stop here", kind: "stop" },
   ],
   links: [
@@ -39,14 +45,21 @@ export const REFUNDS: WorkflowForm = {
   ],
 }
 
-export function runOnce(
+export async function runOnce(
   client: PersonClient,
   runId: string,
   is: (run: WorkflowRun) => boolean,
   abort: AbortSignal,
   what: string,
 ): Promise<WorkflowRun> {
-  return waitFor(() => client.workflows.getRun({ runId }), is, abort, what)
+  const run = await waitFor(
+    () => client.workflows.getRun({ runId }),
+    (now) => is(now) || !["running", "stopping"].includes(now.standing),
+    abort,
+    what,
+  )
+  assert.ok(is(run), `${what}: ${JSON.stringify(run)}`)
+  return run
 }
 
 export const standings = (run: WorkflowRun) =>

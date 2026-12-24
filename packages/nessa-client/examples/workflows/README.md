@@ -10,7 +10,6 @@ the page does is these pieces put together:
 | --- | --- |
 | A page in the sidebar or in a pane | `views` in `manifest.json` |
 | Workflows and their runs | `workflows.change.everywhere`, which lets the page call `nessa.client.workflows` |
-| Opening the chat of an agent's step | `nessa.open`, which `window.change` allows |
 
 | Folder | What is in it |
 | --- | --- |

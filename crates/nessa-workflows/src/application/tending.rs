@@ -98,23 +98,42 @@ impl Workflows {
         let kept = self.store.run(run).await?.ok_or(StoreProblem::NotFound)?;
         let end = match kept.life.standing() {
             Standing::Ended(_) => return Ok(()),
-            Standing::Stopping if self.engine.look(run).await?.is_none() => End::Stopped,
-            Standing::Open | Standing::Stopping => {
-                let mut going = pin!(self.engine.go_on(run, kept.life.tries()));
-                let mut owed = true;
-                loop {
-                    tokio::select! {
-                        end = &mut going => break end?,
-                        () = wake.notified() => {}
-                        () = clock::sleep(OWED_AGAIN), if owed => {}
-                    }
-                    owed = !self.settled(run).await;
-                }
-            }
+            Standing::Stopping => match self.stopped_at(run, kept.life.tries()).await? {
+                Some(end) => end,
+                None => self.gone_on(run, kept.life.tries(), wake).await?,
+            },
+            Standing::Open => self.gone_on(run, kept.life.tries(), wake).await?,
         };
         let left = self.stop_cut_off(run).await?;
         self.store.end(run, end, &left).await?;
         Ok(())
+    }
+
+    async fn stopped_at(&self, run: &RunId, tries: u32) -> Result<Option<End>, Trouble> {
+        let Some(view) = self.engine.look(run).await? else {
+            return Ok(Some(End::Stopped));
+        };
+        match view.end {
+            Some(_) if view.tries < tries => Ok(Some(End::Stopped)),
+            Some(end) => Ok(Some(end)),
+            None => {
+                self.engine.stop(run).await?;
+                Ok(self.engine.look(run).await?.and_then(|view| view.end))
+            }
+        }
+    }
+
+    async fn gone_on(&self, run: &RunId, tries: u32, wake: &Notify) -> Result<End, Trouble> {
+        let mut going = pin!(self.engine.go_on(run, tries));
+        let mut owed = true;
+        loop {
+            tokio::select! {
+                end = &mut going => return Ok(end?),
+                () = wake.notified() => {}
+                () = clock::sleep(OWED_AGAIN), if owed => {}
+            }
+            owed = !self.settled(run).await;
+        }
     }
 
     async fn settled(&self, run: &RunId) -> bool {

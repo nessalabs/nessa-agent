@@ -4765,7 +4765,11 @@
     "workflowRuns.retry": {
       "changes": true,
       "repeat": "once",
-      "errors": ["workflow_run_not_found", "workflow_run_not_failed"]
+      "errors": [
+        "workflow_run_not_found",
+        "workflow_run_not_failed",
+        "workflow_run_limit_reached"
+      ]
     }
   }
 }
