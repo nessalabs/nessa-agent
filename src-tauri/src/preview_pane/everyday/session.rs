@@ -383,7 +383,7 @@ impl BrowserChild {
         if url.is_some_and(|url| url != there.url.as_str()) {
             return None;
         }
-        let views = url.is_none() && trail.is_views();
+        let views = url.is_none() && trail.is_views_step(&view, way_of(travel));
         let page = trail.step(&view, way_of(travel), steps)?;
         Some(match page.place {
             TrailPlace::View(_) if views => {

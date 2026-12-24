@@ -79,16 +79,22 @@ struct Sides {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+struct Trip {
+    sides: Sides,
+    url: PageUrl,
+    revisits: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum Going {
-    View(u64),
-    Kept(Sides, PageUrl),
+    View { from: u64, to: u64 },
+    Kept(Vec<Trip>),
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct Visits {
     newest: u64,
     noted: Option<(u64, PageUrl)>,
-    revisiting: bool,
     revisited: Option<u64>,
 }
 
@@ -107,8 +113,8 @@ impl Trail {
         let Some(at) = kept.index().map(|index| index as usize) else {
             return Self::default();
         };
-        let revisiting = entries.get(at) == page;
-        let (before, after) = if revisiting {
+        let revisits = entries.get(at) == page;
+        let (before, after) = if revisits {
             (&entries[..at], &entries[at + 1..])
         } else {
             (&entries[..=at], &entries[..0])
@@ -119,12 +125,15 @@ impl Trail {
             dead: BTreeSet::new(),
         };
         Self {
-            going: page.map(|page| Going::Kept(sides.clone(), page.clone())),
+            going: page.map(|page| {
+                Going::Kept(vec![Trip {
+                    sides: sides.clone(),
+                    url: page.clone(),
+                    revisits,
+                }])
+            }),
             sides,
-            visits: Visits {
-                revisiting,
-                ..Visits::default()
-            },
+            visits: Visits::default(),
         }
     }
 
@@ -134,30 +143,9 @@ impl Trail {
             return;
         };
         match self.going.take() {
-            Some(Going::Kept(sides, url)) => {
-                let came = view.entries.iter().find(|entry| {
-                    !sides.dead.contains(&entry.id)
-                        && entry.asked.as_ref().is_none_or(|asked| *asked == url)
-                });
-                if let Some(came) = came {
-                    if std::mem::take(&mut self.visits.revisiting) {
-                        self.visits.revisited = Some(came.id);
-                    }
-                    self.sides = Sides {
-                        dead: view
-                            .entries
-                            .iter()
-                            .map(|entry| entry.id)
-                            .take_while(|id| *id != came.id)
-                            .collect(),
-                        ..sides
-                    };
-                } else if view.loading {
-                    self.going = Some(Going::Kept(sides, url));
-                }
-            }
-            Some(Going::View(id)) if id != shown.id && view.loading => {
-                self.going = Some(Going::View(id));
+            Some(Going::Kept(trips)) => self.land(trips, view),
+            Some(Going::View { from, to }) if from == shown.id && to != from && view.loading => {
+                self.going = Some(Going::View { from, to });
             }
             _ => {}
         }
@@ -196,7 +184,8 @@ impl Trail {
             .checked_sub(1)
             .and_then(|at| self.rows(view, way).into_iter().nth(at))?;
         if let TrailPlace::View(id) = page.place {
-            self.going = Some(Going::View(id));
+            let from = view.entries.get(view.at)?.id;
+            self.going = Some(Going::View { from, to: id });
             return Some(page);
         }
         let (pages, from) = self.line(view);
@@ -225,8 +214,16 @@ impl Trail {
                 page.place = TrailPlace::View(shown.id);
             }
             None => {
-                self.visits.revisiting = true;
-                self.going = Some(Going::Kept(sides, page.url.clone()));
+                let mut trips = match self.going.take() {
+                    Some(Going::Kept(trips)) => trips,
+                    _ => Vec::new(),
+                };
+                trips.push(Trip {
+                    sides,
+                    url: page.url.clone(),
+                    revisits: true,
+                });
+                self.going = Some(Going::Kept(trips));
             }
         }
         Some(page)
@@ -256,10 +253,19 @@ impl Trail {
         Some((pages, at))
     }
 
-    /// Whether every entry of the view is a live one and no page is on its way.
-    /// The view's own step back or forward can only then go nowhere else.
-    pub fn is_views(&self) -> bool {
-        self.going.is_none() && self.sides.dead.is_empty()
+    /// Whether one step is the view's own to take: the first page is the entry
+    /// beside the one shown, every entry is a live one, and no page is on its
+    /// way.
+    pub fn is_views_step(&self, view: &ViewHistory, way: SwipeWay) -> bool {
+        let beside = match way {
+            SwipeWay::Back => view.at.checked_sub(1),
+            SwipeWay::Forward => view.at.checked_add(1),
+        };
+        self.going.is_none()
+            && self.sides.dead.is_empty()
+            && beside
+                .and_then(|at| view.entries.get(at))
+                .is_some_and(|entry| entry.url.is_some())
     }
 
     /// Whether the page shown is a new visit since the last call. A page gone
@@ -292,6 +298,45 @@ impl Trail {
         };
     }
 
+    fn land(&mut self, mut trips: Vec<Trip>, view: &ViewHistory) {
+        while !trips.is_empty() {
+            let came = view.entries.iter().position(|entry| {
+                trips
+                    .iter()
+                    .all(|trip| !trip.sides.dead.contains(&entry.id))
+            });
+            let Some(came) = came else {
+                if view.loading {
+                    self.going = Some(Going::Kept(trips));
+                }
+                return;
+            };
+            let entry = &view.entries[came];
+            let landed = match &entry.asked {
+                Some(asked) => trips.iter().rposition(|trip| trip.url == *asked),
+                None => Some(trips.len() - 1),
+            };
+            let Some(landed) = landed else {
+                return;
+            };
+            let mut later = trips.split_off(landed + 1);
+            let Some(trip) = trips.pop() else {
+                return;
+            };
+            if trip.revisits {
+                self.visits.revisited = Some(entry.id);
+            }
+            self.sides = Sides {
+                dead: view.entries[..came].iter().map(|entry| entry.id).collect(),
+                ..trip.sides
+            };
+            for trip in &mut later {
+                trip.sides.dead.insert(entry.id);
+            }
+            trips = later;
+        }
+    }
+
     fn live<'a>(&'a self, view: &'a ViewHistory) -> impl Iterator<Item = (usize, &'a ViewEntry)> {
         view.entries
             .iter()
@@ -318,8 +363,15 @@ impl Trail {
             .collect()
     }
 
+    fn trip(&self) -> Option<&Trip> {
+        match &self.going {
+            Some(Going::Kept(trips)) => trips.last(),
+            _ => None,
+        }
+    }
+
     fn line(&self, view: &ViewHistory) -> (Vec<PageUrl>, usize) {
-        if let Some(Going::Kept(sides, url)) = &self.going {
+        if let Some(Trip { sides, url, .. }) = self.trip() {
             let mut pages = sides.before.clone();
             pages.push(url.clone());
             pages.extend(sides.after.iter().cloned());
@@ -332,13 +384,13 @@ impl Trail {
 
     fn rows(&self, view: &ViewHistory, way: SwipeWay) -> Vec<Row> {
         let own = match &self.going {
-            Some(Going::Kept(..)) => Vec::new(),
+            Some(Going::Kept(_)) => Vec::new(),
             going => {
                 let from = match going {
-                    Some(Going::View(id)) => view
+                    Some(Going::View { to, .. }) => view
                         .entries
                         .iter()
-                        .position(|entry| entry.id == *id)
+                        .position(|entry| entry.id == *to)
                         .unwrap_or(view.at),
                     _ => view.at,
                 };
@@ -365,9 +417,9 @@ impl Trail {
                 own
             }
         };
-        let kept = match (&self.going, way) {
-            (Some(Going::Kept(sides, _)), SwipeWay::Back) => &sides.before,
-            (Some(Going::Kept(sides, _)), SwipeWay::Forward) => &sides.after[..],
+        let kept = match (self.trip(), way) {
+            (Some(trip), SwipeWay::Back) => &trip.sides.before,
+            (Some(trip), SwipeWay::Forward) => &trip.sides.after[..],
             (_, SwipeWay::Back) => &self.sides.before,
             (_, SwipeWay::Forward) => self.after(view),
         };
