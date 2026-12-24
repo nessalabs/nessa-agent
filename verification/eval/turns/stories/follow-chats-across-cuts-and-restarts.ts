@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import type { ConversationView } from "@nessa/client/internal"
+import type {
+  ConversationEvent,
+  ConversationMessage,
+  ConversationView,
+  ConversationViewCursor,
+} from "@nessa/client/internal"
 import { gateway, mock, seededRandom, story, waitFor } from "../../src/index.ts"
 import { ownerConnection } from "../../issues/client.ts"
 
@@ -9,6 +14,19 @@ const STEPS = 12
 const RECONNECT = { maxAttempts: 60 }
 
 type ChatId = ReturnType<typeof randomUUID>
+
+const assertEachTurnTold = (
+  events: readonly ConversationEvent[],
+  messages: readonly ConversationMessage[],
+) => {
+  const turns = (kind: ConversationEvent["kind"]) =>
+    events.flatMap((event) => (event.kind === kind ? [event.executionId] : []))
+  const said = messages.map(({ executionId }) => executionId)
+  assert.ok(said.length > 0, "the chat has turns")
+  assert.deepEqual(turns("turn.accepted"), said)
+  assert.deepEqual(new Set(turns("turn.ended")), new Set(said))
+  assert.equal(turns("turn.ended").length, said.length)
+}
 
 export default story(
   {
@@ -31,7 +49,9 @@ export default story(
             const chats = Array.from({ length: CHATS }, () => randomUUID())
             const states: string[] = []
             const views = new Map<ChatId, ConversationView>()
-            const events = new Map<ChatId, string[]>(chats.map((id) => [id, []]))
+            const events = new Map<ChatId, ConversationEvent[]>(
+              chats.map((id) => [id, []]),
+            )
             let starts = 0
             let said = 0
 
@@ -62,12 +82,22 @@ export default story(
             const { signal } = stopping
             const onState = (state: string) => states.push(state)
             const followView = async (id: ChatId) => {
+              let whole: ConversationViewCursor | undefined
               for await (const { changes, more } of client.conversationView.follow(id, {
                 signal,
                 onState,
               })) {
                 const last = changes.at(-1)
-                if (last && !more) views.set(id, last.view)
+                if (!last) continue
+                if (whole)
+                  assert.ok(
+                    last.cursor.incarnation === whole.incarnation &&
+                      BigInt(last.cursor.position) >= BigInt(whole.position),
+                    "a view never goes back",
+                  )
+                if (more) continue
+                whole = last.cursor
+                views.set(id, last.view)
               }
             }
             const followEvents = async (id: ChatId) => {
@@ -81,7 +111,7 @@ export default story(
                 for (const event of step.changes) {
                   assert.ok(!seen.has(event.id), "no event is told twice")
                   seen.add(event.id)
-                  told.push(event.id)
+                  told.push(event)
                 }
               }
             }
@@ -90,11 +120,11 @@ export default story(
             )
 
             const savedEvents = async (id: ChatId) => {
-              const saved: string[] = []
+              const saved: ConversationEvent[] = []
               for await (const { changes, more } of other.conversationEvents.follow(id, {
                 from: "first",
               })) {
-                saved.push(...changes.map((event) => event.id))
+                saved.push(...changes)
                 if (!more) return saved
               }
               return saved
@@ -107,6 +137,7 @@ export default story(
               try {
                 assert.deepEqual(shown.messages, read.messages)
                 assert.deepEqual(events.get(id), await savedEvents(id))
+                assertEachTurnTold(events.get(id)!, read.messages)
                 return true
               } catch {
                 return false

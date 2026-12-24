@@ -2,7 +2,7 @@
 
 > Current implementation: SDK conversations save semantic records on one SQLite
 > `event-stream` runtime, and committed records have bounded pull reads. The
-> gateway serves replay-to-live subscriptions of its bounded replacement views,
+> gateway tells followers its bounded replacement views,
 > folded from committed records ([record subscriptions](../../design/record-subscriptions.md),
 > #702), and the desktop workspace follows them instead of polling. See
 > [Current state](#current-state).
@@ -52,9 +52,8 @@ Merged integration:
 
 [#702](https://github.com/nessalabs/nessa-agent/issues/702) adds
 `conversation.followView`, and a follow of the list that is now
-`conversation.followList`: replay then live from
-the client's last applied cursor, in bounded frames, with a typed `lagging` end
-and resume, folded by the one conversation read path
+`conversation.followList`: each view told whole as it
+changes, in bounded frames, folded by the one conversation read path
 ([record subscriptions](../../design/record-subscriptions.md)). They are built on
 the SDK's committed-change watches, registered before each read, and on bounded
 committed reads, not on `event-stream`'s own subscription API. The desktop

@@ -19,6 +19,7 @@ import {
   CallFailed,
   Refusal,
   deadlinePendingLine,
+  createConversationViewApi,
   following,
   type ConversationView,
   type ConversationViewFollowed,
@@ -299,10 +300,9 @@ function followedGateway(refusals: Record<number, unknown> = {}) {
         if (Object.hasOwn(refusals, turn))
           link.whenOpened = () => link.end({ again: false, refusal: refusals[turn] })
         follows.push({ conversationId, shown: options?.shown, link })
-        return following(link, timing, {
-          signal: options?.signal,
-          onState: options?.onState,
-        })
+        return createConversationViewApi({
+          follow: (_call, loop) => following(link, timing, loop) as never,
+        }).follow(conversationId, options)
       },
     },
   } as unknown as ChatConnection

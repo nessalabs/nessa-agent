@@ -19,10 +19,10 @@ model:
   config: tla/services/gateway/ChatView.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-24T03:30:21.619Z
+  date: 2026-12-24T03:48:34.443Z
   config: tla/services/gateway/ChatView.cfg
-  modelDigest: a626de9b038604fb1e1c33290a403b6034bd0c0e45e9a998859164487995b007
-  states: 1241
+  modelDigest: 035d7721b25a8e3ad5b0fb25d37b81506dc2cb962ce6a9c6966115409ecf425e
+  states: 1492
   held:
     - TypeOK
     - NeverBack
@@ -67,6 +67,8 @@ waits for the first view without `more`, and passes over one whose position is b
 the one it shows in the same incarnation. So a restart never takes it back to an older
 one, nor does a copy of another gateway's chat that starts over, which says of each part
 that it is whole. A view of another incarnation replaces the one shown.
+The incarnation carries the name of the gateway's stores, as a place does, so a chat of a
+gateway restored from an older copy is another one.
 
 The gateway watches before it reads. A save or a live change during a read leaves the
 watch set, and the next read finds it. Many of them while a frame is being written lead to
@@ -79,10 +81,13 @@ A read that goes on without getting further rests instead, so a history that can
 to its end makes no loop. A view of a copy never leads to another read by itself: the
 copy's next page does.
 
+A read never waits for an agent that is opening: it tells the saved history, and the
+opening's end wakes the next read.
+
 ## What the model checks
 
 `ChatView.tla` has one chat with saves, live changes, a fold that starts over at any
-moment, a copy that is read page by page and a connection that breaks between any two steps.
+moment, a copy that is read page by page, a restore from an older copy and a connection that breaks between any two steps.
 
 | Rule | Meaning |
 |---|---|

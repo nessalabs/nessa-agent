@@ -47,16 +47,24 @@ impl OneArtifact {
     }
 
     async fn reach(&self, session: &AuthenticatedSession) -> Result<ArtifactReach, NotRead> {
-        let Some(chat) = &self.chat else {
-            return Ok(ArtifactReach::Artifact);
-        };
-        match reads_through(&self.state, session, chat).await {
-            Ok(reader) => Ok(ArtifactReach::Chat(chat.clone(), reader)),
-            Err(code) if no_such_chat(code) => {
-                Err(not_read(ConversationErrorCode::ConversationNotFound))
-            }
-            Err(code) => Err(not_admitted(code)),
+        match &self.chat {
+            Some(chat) => reach_through(&self.state, session, chat).await,
+            None => Ok(ArtifactReach::Artifact),
         }
+    }
+}
+
+pub(super) async fn reach_through(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    chat: &ConversationId,
+) -> Result<ArtifactReach, NotRead> {
+    match reads_through(state, session, chat).await {
+        Ok(reader) => Ok(ArtifactReach::Chat(chat.clone(), reader)),
+        Err(code) if no_such_chat(code) => {
+            Err(not_read(ConversationErrorCode::ConversationNotFound))
+        }
+        Err(code) => Err(not_admitted(code)),
     }
 }
 

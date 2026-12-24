@@ -270,7 +270,7 @@ impl Followed for ChatView {
             .reads_on(unfinished, &cursor.incarnation, got_to);
         let told = self.told(ConversationViewFollowed {
             cursor: ConversationViewCursor {
-                incarnation: cursor.incarnation,
+                incarnation: self.state.follow_name.mark_history(&cursor.incarnation),
                 position: cursor.position.to_string(),
             },
             view,
@@ -294,6 +294,9 @@ pub(super) fn not_read(error: &ConversationError) -> NotRead {
         | ConversationErrorCode::ConversationDeleted
         | ConversationErrorCode::ConversationStateUnreadable
         | ConversationErrorCode::ConversationsNotConfigured
+        | ConversationErrorCode::ConversationConfigurationChanged
+        | ConversationErrorCode::DeferredSourceChanged
+        | ConversationErrorCode::AgentUnsupported
         | ConversationErrorCode::InvalidRequest => NotRead::Refused(refusal(code)),
         _ => NotRead::Again(Some(refusal(code))),
     }

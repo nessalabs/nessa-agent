@@ -169,10 +169,11 @@ export type {
   RecordScope,
   RecordPageRequest,
 } from "./generated/product.js"
-export {
-  nessaRelay,
+export { nessaRelay } from "./generated/product.js"
+export type {
+  ConversationViewCursor,
+  ConversationViewFollowed,
 } from "./generated/product.js"
-export type { ConversationViewCursor, ConversationViewFollowed } from "./generated/product.js"
 export { NessaMutationError } from "./application/mutation-error.js"
 export type {
   ProductMembership,

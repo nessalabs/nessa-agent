@@ -1113,10 +1113,21 @@ async fn a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Record subscriptions row S28 (`docs/design/record-subscriptions.md`): an
-/// opening that failed and still holds its slot is read by a follower as the
-/// committed history, read-only, so resubscribing does not refuse in a loop;
-/// `conversation.read` still reports the failure.
+fn slot_holding(value: OnceCell<Result<Arc<LiveConversation>, OpeningFailure>>) -> Arc<Slot> {
+    Arc::new(Slot {
+        acquisition: Arc::new(crate::application::service::OpeningResources::default()),
+        value,
+        ready: Notify::new(),
+        started: AtomicBool::new(true),
+        stopping: AtomicBool::new(false),
+        touched: std::sync::atomic::AtomicU64::new(0),
+        closing: std::sync::atomic::AtomicBool::new(false),
+        closing_changes: tokio::sync::Mutex::new(()),
+        asking_again: AtomicBool::new(false),
+        offered: std::sync::Mutex::new(None),
+    })
+}
+
 #[tokio::test]
 async fn a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
@@ -1125,22 +1136,11 @@ async fn a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history(
     fixture.wait_until_slot_released().await;
     fixture.service.inner.conversations.lock().await.insert(
         fixture.id.clone(),
-        Arc::new(Slot {
-            acquisition: Arc::new(crate::application::service::OpeningResources::default()),
-            value: OnceCell::new_with(Some(Err(OpeningFailure {
-                pending_diagnostic: None,
-                cause: ConversationError::Unavailable,
-                holds: true,
-            }))),
-            ready: Notify::new(),
-            started: AtomicBool::new(true),
-            stopping: AtomicBool::new(false),
-            touched: std::sync::atomic::AtomicU64::new(0),
-            closing: std::sync::atomic::AtomicBool::new(false),
-            closing_changes: tokio::sync::Mutex::new(()),
-            asking_again: AtomicBool::new(false),
-            offered: std::sync::Mutex::new(None),
-        }),
+        slot_holding(OnceCell::new_with(Some(Err(OpeningFailure {
+            pending_diagnostic: None,
+            cause: ConversationError::Unavailable,
+            holds: true,
+        })))),
     );
     let (view, cursor) = fixture
         .service
@@ -1158,6 +1158,36 @@ async fn a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history(
             .is_err(),
         "a read reports the failed opening"
     );
+}
+
+#[tokio::test]
+async fn a_follower_does_not_wait_for_an_agent_that_is_still_opening() {
+    let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
+    fixture.live().await;
+    fixture.stop().await.unwrap().unwrap();
+    fixture.wait_until_slot_released().await;
+    let service = &fixture.service;
+    let follow = || {
+        let read = service.read_at(fixture.id.clone(), caller("follow"), ReadOpening::LiveOnly);
+        tokio::time::timeout(BOUND, read)
+    };
+    let sending = service.inner.records.mode_changes().lock(&fixture.id).await;
+    let waiting = async {
+        tokio::task::yield_now().await;
+        service
+            .inner
+            .conversations
+            .lock()
+            .await
+            .insert(fixture.id.clone(), slot_holding(OnceCell::new()));
+        service.inner.live_changes.publish(&fixture.id);
+    };
+    let (read, ()) = tokio::join!(follow(), waiting);
+    let (view, _) = read.expect("not held by the send").unwrap();
+    assert_eq!(view.lifecycle.phase, ConversationLifecyclePhase::Absent);
+    drop(sending);
+    let (view, _) = follow().await.expect("not held by the opening").unwrap();
+    assert_eq!(view.lifecycle.phase, ConversationLifecyclePhase::Absent);
 }
 
 /// A chat already at the access asked for, or more, is not asked: the

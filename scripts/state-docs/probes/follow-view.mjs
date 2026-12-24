@@ -10,15 +10,25 @@ export const probes = [
     document: "gateway-follow-view",
     name: "A view that is not whole yet replaces a whole one",
     expectedRules: ["NeverBack"],
-    mutate: (spec) =>
-      replaceExactlyOnce(spec, "(read.more \\/ read.at < shown.at)", "FALSE"),
+    mutate: (spec) => replaceExactlyOnce(spec, "(read.more \\/ Behind)", "FALSE"),
   },
   {
     document: "gateway-follow-view",
     name: "A copy that starts over replaces a longer view",
     expectedRules: ["NeverBack"],
     mutate: (spec) =>
-      replaceExactlyOnce(spec, "(read.more \\/ read.at < shown.at)", "read.more"),
+      replaceExactlyOnce(
+        replaceExactlyOnce(spec, "(read.more \\/ Behind)", "read.more"),
+        "name < MaxRestores",
+        "FALSE",
+      ),
+  },
+  {
+    document: "gateway-follow-view",
+    name: "Views do not say that the gateway was restored",
+    expectedRules: ["Settles"],
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, "read.name = shown.name /\\ read.at", "read.at"),
   },
   {
     document: "gateway-follow-view",

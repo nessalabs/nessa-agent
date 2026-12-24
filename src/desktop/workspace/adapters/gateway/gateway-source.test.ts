@@ -888,7 +888,7 @@ describe("the index and the list subscription", () => {
     await source.index()
     // The list opened again at once after it lagged is refused; so is the index.
     for (let i = 0; i < 2; i++)
-      gateway.once("followList", () => Promise.reject(rpcCode("temporarily_unavailable")))
+      gateway.once("followList", () => Promise.reject(rpcCode("forbidden")))
     gateway.endList({ again: true })
     await flush()
     await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })

@@ -642,10 +642,10 @@ export function gatewayEffects(
       let last:
         | {
             view: GatewayConversationView
-            cursor: ConversationViewCursor
             receivedAtMs: number
           }
         | undefined
+      let whole: ConversationViewCursor | undefined
       const refreshes = new Set<{ resolve(): void; reject(error: unknown): void }>()
       const settleRefreshes = (error?: unknown) => {
         const pending = [...refreshes]
@@ -686,15 +686,17 @@ export function gatewayEffects(
         const onState = (state: FollowState, code?: string) => {
           if (state === "waiting") failed(notFollowedNow("conversation", code))
         }
-        const options = { shown: last?.cursor, signal, onState }
+        const options = { shown: whole, signal, onState }
         const steps = connected().conversationView.follow(conversationId, options)
         for await (const step of steps) {
           const newest = step.changes.at(-1)
-          if (!newest) continue
-          last = { ...newest, receivedAtMs: now() }
-          reviews.follow(newest.view.permissions)
-          questions.follow(newest.view.questions)
-          show()
+          if (newest) {
+            last = { view: newest.view, receivedAtMs: now() }
+            whole = step.more ? undefined : newest.cursor
+            reviews.follow(newest.view.permissions)
+            questions.follow(newest.view.questions)
+            show()
+          }
           if (!step.more) settleRefreshes()
         }
       }

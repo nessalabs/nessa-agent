@@ -77,7 +77,7 @@ sequenceDiagram
     participant C as Cedar
     S->>G: share.received
     G-->>S: shares with title, owner, access
-    S->>G: view subscription on the guest chat (the window's gateway source)
+    S->>G: follow the guest chat (the window's gateway source)
     G->>C: conversation.read through the share
     C-->>G: allow while the share reaches them
     G-->>S: the whole chat, then a view after each change

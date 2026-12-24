@@ -69,6 +69,7 @@ impl ConversationService {
         let service = self.clone();
         let owner = slot.clone();
         if !slot.started.swap(true, Ordering::SeqCst) {
+            self.inner.live_changes.publish(&id);
             nessa_telemetry::spawn(async move {
                 // Getting its machine ready, if it has one, is this
                 // opening's; ended with it, below and in the attachment
@@ -560,6 +561,7 @@ impl ConversationService {
                     }
                 }
                 owner.ready.notify_waiters();
+                service.inner.live_changes.publish(&id);
                 if owner.failed_opening_released() {
                     let mut owners = service.inner.conversations.lock().await;
                     if owners

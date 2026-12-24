@@ -150,7 +150,7 @@ conversation again, instead of being refused as a desktop stop refuses it.
 
 ## What parking does not change
 
-- A follower's read (a view subscription, as a window or phone holds) of a
+- A follower's read (a followed view, as a window or phone holds) of a
   conversation with no live agent folds its committed history, as it did
   after a restart, and opens nothing. Its view says nothing can be queued,
   steered or reviewed, since nothing runs. It says images may be sent when the
@@ -162,7 +162,7 @@ conversation again, instead of being refused as a desktop stop refuses it.
   unknown is not no, as submission already admits.
 - `conversation.read` opens the conversation's agent, as it always did, so a
   client that polls with it slower than `agentIdleSeconds` starts the agent
-  on each poll. Surfaces follow with a view subscription instead.
+  on each poll. Surfaces follow the view instead.
 - Turn resumption, failure retries and the unfinished-turn marks are
   unchanged. An agent waiting out a failed turn's backoff is idle and may be
   parked; its retry opens the conversation again like any message.

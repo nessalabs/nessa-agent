@@ -140,10 +140,7 @@ impl ConnectionFollows {
             let chat = chat
                 .transpose()
                 .map_err(|_| SharedRefusal::InvalidRequest.code())?;
-            let also = match chat {
-                Some(_) => Also::Nothing,
-                None => Also::OwnSession,
-            };
+            let also = chat.clone().map_or(Also::OwnSession, Also::Chat);
             let source = OneArtifact::new(state, artifact, chat);
             let access = access(nessa_contract_work::methods::names::ARTIFACT_FOLLOW, also);
             return self.open(follow.follow_id, None, source, access);

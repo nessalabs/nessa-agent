@@ -1,10 +1,11 @@
-use super::{issues::Board, trying::retry_after};
+use super::{artifact::reach_through, issues::Board, trying::retry_after};
 use crate::conversation::application::ConversationError;
 use crate::product::{artifacts::own_session, socket::admit_now, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Access, NotRead, Refusal};
 use nessa_product_values::{ErrorCode, SharedRefusal};
+use nessa_session_view::domain::ConversationId;
 use nessa_timer::clock;
 use std::future::Future;
 use tokio::sync::SemaphorePermit;
@@ -12,6 +13,7 @@ use tokio::sync::SemaphorePermit;
 pub(super) enum Also {
     Nothing,
     OwnSession,
+    Chat(ConversationId),
     Board(Box<Board>),
 }
 
@@ -36,6 +38,9 @@ impl Access for SessionAccess {
             Also::OwnSession => own_session(&self.state, &session)
                 .await
                 .map_err(not_admitted)?,
+            Also::Chat(chat) => {
+                reach_through(&self.state, &session, chat).await?;
+            }
             Also::Board(board) => {
                 board.access(&session).await?;
             }

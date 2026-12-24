@@ -355,8 +355,8 @@ impl SetupSteps {
         }
     }
 
-    /// Whether an opening of `id`'s machine is under way now.
-    pub fn running(&self, id: &ConversationId) -> bool {
+    #[cfg(test)]
+    fn running(&self, id: &ConversationId) -> bool {
         let now = self.clock.unix_milliseconds();
         self.with(|state| {
             state

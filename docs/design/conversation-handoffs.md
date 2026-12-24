@@ -57,7 +57,7 @@ same pick inherits only the guard. A new pick or an explicit retry can
 request a change. At the first RPC the window compares the target agent
 with the current agent to choose `setModel` or `switchAgent`.
 An applied receipt confirms that request. Before releasing the queue the
-window requests a fresh subscription snapshot without a cursor and uses the
+window requests a fresh view by following the chat again and uses the
 latest accepted transcript for the current agent and model. The original
 message still carries its captured `expectedSelection`
 ([model-switching](../../design/features/agents/model-switching.md)).
@@ -99,7 +99,7 @@ sequenceDiagram
     G->>J: finish: applied (agent + model + approval_mode = target_mode) or not applied (keeping failure_code)
     G-->>W: {requestId, applied, approvalMode?}
     opt switch applied
-        W->>G: request a fresh conversation subscription
+        W->>G: follow the chat again
         G-->>W: send the current conversation view
         W->>W: accept the transcript before releasing the queued message
         W->>G: next message (with expectedSelection)
@@ -345,7 +345,7 @@ interleavings checked by `ModelChangeSettle.tla` and `ConversationAccount.tla`.
 | Existing team chat with a picked or bound profile | Resolve the outgoing selection alongside the binding through the profile picker. A lost binding reply reuses the binding request. No model control competes with the profile | `profile-commands.test.ts` |
 | Queued A → B → A′, B receipt before or after its view | Refresh the subscription after the receipt. Compare the deliberate A′ pick with the latest accepted transcript. If B is current on another agent, switch back even when A′ is A. | `[MODEL-080\|test\|repick-while-waiting]` |
 | Another window changes Auto to Ask before a switch that keeps Ask | The shield reports only the confirmed mode, without attributing the change or inferring support | `model-commands.test.ts` |
-| Retry after `selection_changed` (from `send`, `steer`, or `setModel`) | Refresh the existing conversation subscription first. A failed refresh leaves the row unsent. Old receipt is not replayed; Retry starts a new attempt for the entry's own `selection` (new `requestId`, method chosen again; no RPC if current again), then sends with the same `expectedSelection` | `[MODEL-080\|test\|retry-selection-changed-retargets]` |
+| Retry after `selection_changed` (from `send`, `steer`, or `setModel`) | Follow the chat again first. A failed refresh leaves the row unsent. Old receipt is not replayed; Retry starts a new attempt for the entry's own `selection` (new `requestId`, method chosen again; no RPC if current again), then sends with the same `expectedSelection` | `[MODEL-080\|test\|retry-selection-changed-retargets]` |
 | Repick C while M (target B) waits | M keeps B; C stages for the next message | `[MODEL-080\|test\|repick-while-waiting]` |
 | Retry reads an idle snapshot with a missing or inconsistent personal selection while a sibling waits | Reject the snapshot before publication. Keep the failed row, sibling and prior transcript unchanged. | `[MODEL-080\|test\|retry-invalid-snapshot-keeps-queue]` |
 | Pick a different model before sending | Show a pending switch beside the composer with the current and staged models and their provider marks. A new pick replaces the preview. Picking the current model clears it. Send initiates the switch. | `[MODEL-033\|test\|s14-handoff-applied]` |

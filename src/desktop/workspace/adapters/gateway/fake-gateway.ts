@@ -2,6 +2,7 @@ import {
   preparedSubmissionFields,
   NessaRpcError,
   ProductMethod,
+  createConversationViewApi,
   following,
   viewEntryBounds,
   type AgentsListResult,
@@ -511,6 +512,7 @@ const refusedForGood = new Set([
   "conversation_not_found",
   "conversation_state_unreadable",
   "conversations_not_configured",
+  "conversation_configuration_changed",
   "forbidden",
   "invalid_request",
 ])
@@ -674,6 +676,13 @@ export function fakeGateway(
           }),
         }
   }
+  const endingOf = (error: unknown): Ending<unknown> => {
+    const code = error instanceof NessaRpcError ? error.code : undefined
+    if (code === undefined) return { again: false, refusal: error }
+    return viewEnding(
+      refusedForGood.has(code) ? { again: false, code } : { again: true, code },
+    )
+  }
   const viewLink = (conversationId: string): ViewLink => {
     const link: ViewLink = new FakeFollowGateway(state.status === "connected")
     if (state.status === "closed")
@@ -685,14 +694,7 @@ export function fakeGateway(
         sendView(link)
       }).catch((error: unknown) => {
         if (link.newest() !== open) return
-        const code = error instanceof NessaRpcError ? error.code : undefined
-        link.end(
-          code === undefined
-            ? { again: false, refusal: error }
-            : viewEnding(
-                refusedForGood.has(code) ? { again: false, code } : { again: true, code },
-              ),
-        )
+        link.end(endingOf(error))
       })
     }
     viewLinks.set(link, conversationId)
@@ -723,8 +725,8 @@ export function fakeGateway(
       link.giveUp(new CallFailed("follow", "not_connected", "no"))
     link.whenOpened = () => {
       const open = link.newest()
-      answer(method, args, () => told(link)).catch((refusal: unknown) => {
-        if (link.newest() === open) link.end({ again: false, refusal })
+      answer(method, args, () => told(link)).catch((error: unknown) => {
+        if (link.newest() === open) link.end(endingOf(error))
       })
     }
     links.add(link)
@@ -1239,13 +1241,14 @@ export function fakeGateway(
           size: file.bytes.size,
         })) as never,
     },
-    conversationView: {
-      follow: (conversationId, options) =>
-        following(viewLink(conversationId), followTiming, {
-          ...options,
-          shown: options?.shown !== undefined,
-        }),
-    },
+    conversationView: createConversationViewApi({
+      follow: ({ params }, options) =>
+        following(
+          viewLink(String((params as { conversationId?: unknown }).conversationId)),
+          followTiming,
+          options,
+        ) as never,
+    }),
     conversationList: {
       follow: (what = {}, options) =>
         following(
@@ -1317,8 +1320,8 @@ export function fakeGateway(
     followedLists: () =>
       [...listLinks].reduce((held, link) => held + link.served.size, 0),
     endAgents(again: boolean) {
-      const refusal = new NessaRpcError("forbidden", "Not permitted")
-      for (const link of agentLinks) link.end(again ? { again } : { again, refusal })
+      const end = again ? { again } : viewEnding({ again, code: "forbidden" })
+      for (const link of agentLinks) link.end(end)
     },
     followedAgents: () =>
       [...agentLinks].reduce((held, link) => held + link.served.size, 0),

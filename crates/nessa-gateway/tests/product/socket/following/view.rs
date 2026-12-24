@@ -210,10 +210,7 @@ async fn a_view_not_taken_in_time_ends_the_follow_to_come_back() {
     client.next().await;
     fixture.stall(&mut client).await;
     fixture.turn("turn-1").await;
-    tokio::time::sleep(Duration::from_millis(
-        FOLLOW_WRITE_MS + 1000,
-    ))
-    .await;
+    tokio::time::sleep(Duration::from_millis(FOLLOW_WRITE_MS + 1000)).await;
     client.gate.open();
     let (_, before) = client.reply("stall").await;
     assert!(before.is_empty());
@@ -235,10 +232,7 @@ async fn a_slow_caller_that_comes_back_gets_the_newest_view() {
     let first = client.next().await;
     fixture.stall(&mut client).await;
     fixture.turn("turn-1").await;
-    tokio::time::sleep(Duration::from_millis(
-        FOLLOW_WRITE_MS + 1000,
-    ))
-    .await;
+    tokio::time::sleep(Duration::from_millis(FOLLOW_WRITE_MS + 1000)).await;
     client.gate.open();
     client.reply("stall").await;
     let ended = client.next().await;
@@ -246,7 +240,9 @@ async fn a_slow_caller_that_comes_back_gets_the_newest_view() {
     let id = client.follow_view("view", &fixture.id).await;
     fixture.turn("turn-2").await;
     let frames = client.until(&id, |frame| settled(frame, 2)).await;
-    assert!(frames.iter().all(|frame| position(frame) >= position(&first)));
+    assert!(frames
+        .iter()
+        .all(|frame| position(frame) >= position(&first)));
     let replayed = fixture.replayed().await;
     assert_eq!(
         view(frames.last().unwrap())["messages"],
@@ -315,7 +311,7 @@ async fn a_revoked_grant_ends_the_follow_before_the_next_read() {
             caller(&fixture.session, "after-revoke".into()),
             "turn-1".into(),
             SubmittedMessage {
- uploads: Vec::new(),
+                uploads: Vec::new(),
                 text: "question".into(),
                 ..SubmittedMessage::default()
             },
@@ -323,9 +319,7 @@ async fn a_revoked_grant_ends_the_follow_before_the_next_read() {
         )
         .await
         .unwrap();
-    let frames = client
-        .until(&id, has_ended)
-        .await;
+    let frames = client.until(&id, has_ended).await;
     assert_eq!(frames.len(), 1, "no frame read after the revocation");
     let ended = &frames[0];
     assert_eq!(refusal(ended), "forbidden");
@@ -341,7 +335,8 @@ async fn a_grant_revoked_while_a_read_waits_for_capacity_ends_it_before_the_read
     let permits = u32::try_from(fixture.state.limits.requests()).unwrap();
     let held = fixture
         .state
-        .admission.requests()
+        .admission
+        .requests()
         .clone()
         .acquire_many_owned(permits)
         .await
@@ -353,7 +348,7 @@ async fn a_grant_revoked_while_a_read_waits_for_capacity_ends_it_before_the_read
             caller(&fixture.session, "while-full".into()),
             "turn-1".into(),
             SubmittedMessage {
- uploads: Vec::new(),
+                uploads: Vec::new(),
                 text: "question".into(),
                 ..SubmittedMessage::default()
             },
@@ -364,9 +359,7 @@ async fn a_grant_revoked_while_a_read_waits_for_capacity_ends_it_before_the_read
     tokio::time::sleep(Duration::from_millis(200)).await;
     grants(&fixture.authority, &["machines.read", "agents.read"]);
     drop(held);
-    let frames = client
-        .until(&id, has_ended)
-        .await;
+    let frames = client.until(&id, has_ended).await;
     assert_eq!(
         frames.len(),
         1,
@@ -417,9 +410,7 @@ async fn deleting_the_conversation_ends_its_follow() {
         )
         .await;
     assert_eq!(deleted["ok"], true, "{deleted}");
-    let frames = client
-        .until(&id, has_ended)
-        .await;
+    let frames = client.until(&id, has_ended).await;
     let ended = frames.last().unwrap();
     assert_eq!(refusal(ended), "conversation_deleted");
     client.close().await;
@@ -467,7 +458,10 @@ async fn an_overlay_change_without_a_commit_is_delivered() {
         .await;
     let pending = frames.last().unwrap();
     assert_eq!(view(pending)["approvalMode"], "ask");
-    assert_eq!(pending["payload"]["change"]["cursor"], first["payload"]["change"]["cursor"]);
+    assert_eq!(
+        pending["payload"]["change"]["cursor"],
+        first["payload"]["change"]["cursor"]
+    );
     release.send(()).unwrap();
     assert_eq!(
         changing.await.unwrap().unwrap(),
@@ -639,8 +633,8 @@ async fn closing_the_socket_drops_every_follow() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a measurement, not a regression: several minutes"]
 async fn measure_commit_to_frame_latency_on_the_largest_realistic_fixture() {
-    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
     use nessa_agent_domain::agent_execution::executions::MessageChunk;
+    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
     const HISTORY_TURNS: usize = 990;
     const LIVE_TURNS: usize = 30;
     let answer = "an answer of about two kilobytes ".repeat(62);
@@ -726,4 +720,23 @@ async fn measure_commit_to_frame_latency_on_the_largest_realistic_fixture() {
     );
     client.close().await;
     watching.abort();
+}
+
+#[tokio::test]
+async fn spec_follow_033_a_restored_chat_is_another_one() {
+    let fixture = SubscriptionFixture::new().await;
+    let stores = |name| fixture.state.clone().with_store_incarnation(name);
+    let first = nessa_deployment::infrastructure::fresh_incarnation().unwrap();
+    let restored = nessa_deployment::infrastructure::fresh_incarnation().unwrap();
+    let mut seen = Vec::new();
+    for name in [first.clone(), first, restored] {
+        let mut client = connect(stores(name), &fixture.session);
+        client.follow_view("view", &fixture.id).await;
+        let told = client.next().await;
+        let cursor = &told["payload"]["change"]["cursor"];
+        seen.push(cursor["incarnation"].as_str().unwrap().to_owned());
+        client.close().await;
+    }
+    assert_eq!(seen[0], seen[1]);
+    assert_ne!(seen[0], seen[2]);
 }

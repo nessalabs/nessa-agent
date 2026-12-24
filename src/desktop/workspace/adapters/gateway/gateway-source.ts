@@ -298,6 +298,7 @@ interface Read {
   readonly key: string
   readonly transcript: Transcript
   readonly cursor: ConversationViewCursor
+  readonly whole: boolean
 }
 
 /**
@@ -668,7 +669,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const off = connected.onConnectionStateChange((state) => {
       if (current?.client !== connected) return
       if (state.status === "connected") {
-        // Back: every subscription ended `disconnected` with the connection.
         restore()
         resync()
       } else if (state.status === "reconnecting" || state.status === "closed") {
@@ -1111,7 +1111,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
               return show()
             }
             notListed()
-            if (code !== undefined) failed(refusedWith(code), { code })
+            if (code !== undefined) failed(refusedWith(code), new NessaRpcError(code, code))
           },
         },
       )
@@ -1274,7 +1274,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const reapply = (sessionId: string) => {
     const latest = reads.get(sessionId)
     if (!disposed && latest)
-      applyRead(sessionId, latest.sent, latest.cursor, latest.receivedAtMs)
+      applyRead(sessionId, latest.sent, latest.cursor, latest.receivedAtMs, latest.whole)
   }
 
   const forget = (sessionId: string) => {
@@ -1359,6 +1359,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     view: ConversationView,
     cursor: ConversationViewCursor,
     receivedAtMs: number,
+    whole: boolean,
   ): Transcript => {
     const sent = view
     // The turns read before the view's first one are drawn in front of it.
@@ -1397,7 +1398,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       details,
       asked,
     )
-    reads.set(sessionId, { sent, view: shown, receivedAtMs, key, transcript, cursor })
+    reads.set(sessionId, {
+      sent,
+      view: shown,
+      receivedAtMs,
+      key,
+      transcript,
+      cursor,
+      whole,
+    })
     tellApps(() => options.apps?.observe(sent))
     emit({ kind: "transcript", transcript })
     guestRefusals.delete(sessionId)
@@ -1410,6 +1419,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     sessionId: string,
     follow: FollowedView,
     { cursor, view }: ConversationViewFollowed,
+    whole: boolean,
   ) => {
     const receivedAtMs = clock.now()
     const choosing = [...follow.waiters].some((waiter) => waiter.snapshot === "selection")
@@ -1419,10 +1429,21 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         return
       }
     }
-    const transcript = applyRead(sessionId, view, cursor, receivedAtMs)
+    const transcript = applyRead(sessionId, view, cursor, receivedAtMs, whole)
     notCreated.delete(sessionId)
     follow.applied = true
     settle(follow, { value: transcript })
+  }
+
+  const stillShown = (sessionId: string, follow: FollowedView) => {
+    const last = reads.get(sessionId)
+    if (!last) return
+    if ([...follow.waiters].some((waiter) => waiter.snapshot === "selection")) {
+      settle(follow, { error: new WorkspaceSourceError("unavailable") })
+      return
+    }
+    follow.applied = true
+    settle(follow, { value: last.transcript })
   }
 
   /**
@@ -1499,8 +1520,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     try {
       const { conversationView } = await client(who)
       asked = true
+      const last = reads.get(sessionId)
       const steps = conversationView.follow(sessionId, {
-        shown: reads.get(sessionId)?.cursor,
+        shown: last?.whole ? last.cursor : undefined,
         signal: stop.signal,
         onState: (state, code) => {
           if (!current() || state !== "waiting") return
@@ -1512,10 +1534,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           settle(follow, { error })
         },
       })
-      for await (const { changes } of steps) {
+      for await (const { changes, more } of steps) {
         if (!current()) return
         const newest = changes.at(-1)
-        if (newest) viewFrame(sessionId, follow, newest)
+        if (newest) viewFrame(sessionId, follow, newest, !more)
+        else stillShown(sessionId, follow)
       }
     } catch (error) {
       if (!current()) return

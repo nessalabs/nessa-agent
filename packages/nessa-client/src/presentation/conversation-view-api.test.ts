@@ -23,9 +23,12 @@ describe("following a chat's view", () => {
     const api = createConversationViewApi(follower)
     const views = api.follow(conversationId, { shown: at("500") })
     const positions: string[] = []
+    let answers = 0
     const reading = (async () => {
-      for await (const { changes } of views)
+      for await (const { changes } of views) {
+        answers += 1
         positions.push(...changes.map((change) => change.cursor.position))
+      }
     })()
     const parts: [object, boolean?][] = [
       [{ cursor: at("400"), view }, true],
@@ -42,6 +45,7 @@ describe("following a chat's view", () => {
     await views.return()
     await reading
     expect(positions).toEqual(["500", "1000", "1"])
+    expect(answers).toBe(5)
   })
 
   it.each([

@@ -3292,7 +3292,7 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
 }
 
 #[tokio::test]
-async fn a_follower_waiting_behind_a_send_reads_the_first_setup_step_when_it_comes() {
+async fn a_follower_behind_a_send_reads_at_once_and_is_woken_by_the_first_setup_step() {
     use nessa_session_view::view::ConversationSetupStepKind;
     let root = tempfile::tempdir().unwrap();
     let provider = Arc::new(ProviderFactory::default());
@@ -3368,24 +3368,22 @@ async fn a_follower_waiting_behind_a_send_reads_the_first_setup_step_when_it_com
     .await
     .expect("the send holds the selection lock");
     assert!(!steps.running(&id));
-    // A follower arrives now and waits behind the send; the first step
-    // lets it read while the machine is still being made.
-    let read = tokio::spawn({
-        let service = harness.service.clone();
-        let id = id.clone();
-        async move {
-            service
-                .read_at(id, caller("read"), super::ReadOpening::LiveOnly)
-                .await
-        }
-    });
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let mut changes = harness.service.live_changes(&id);
+    let read = || {
+        let read = harness
+            .service
+            .read_at(id.clone(), caller("read"), super::ReadOpening::LiveOnly);
+        tokio::time::timeout(Duration::from_secs(5), read)
+    };
+    let (view, _) = read().await.expect("not held by the send").unwrap();
+    assert!(view.setup.is_empty());
+    changes.borrow_and_update();
     ahead.add_permits(1);
-    let (view, _) = tokio::time::timeout(Duration::from_secs(5), read)
+    tokio::time::timeout(Duration::from_secs(5), changes.changed())
         .await
-        .expect("the follower reads once the first step is said")
-        .unwrap()
+        .expect("the first step wakes the follower")
         .unwrap();
+    let (view, _) = read().await.expect("not held by the opening").unwrap();
     assert_eq!(view.setup.len(), 1);
     assert_eq!(
         view.setup[0].steps[0].step,

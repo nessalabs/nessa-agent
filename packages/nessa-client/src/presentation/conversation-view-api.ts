@@ -49,9 +49,11 @@ function neverBack(
         const step = await views.next()
         const newest = step.done ? undefined : step.value.changes.at(-1)
         if (!newest) return step
-        if (whole && isBehind(newest.cursor, whole)) continue
-        if (!step.value.more) whole = newest.cursor
-        return step
+        if (!whole || !isBehind(newest.cursor, whole)) {
+          if (!step.value.more) whole = newest.cursor
+          return step
+        }
+        if (!step.value.more) return { value: { ...step.value, changes: [] } }
       }
     },
     return: () => views.return(),
