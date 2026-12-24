@@ -308,7 +308,7 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [the first agent launch is warmed in the background](services/sdk/runtime/the-first-agent-launch-is-warmed-in-the-background.md) | Direct model | 3 rules held; 9 states |
 | [Usage limits and scheduled continuation](services/sdk/runtime/usage-limit-continuation.md) | Direct model | 5 rules held; 9 states |
 | [Submission scheduling and recovery](services/sdk/scheduling.md) | Direct model | 7 rules held; 81 states |
-| [Finish a captured Stop after restart](services/sdk/stop-recovery.md) | Direct model | 5 rules held; 42 states |
+| [Finish an unfinished turn after restart](services/sdk/stop-recovery.md) | Direct model | 7 rules held; 180 states |
 | [Send a message into a running turn, and stop it, the same way on every agent](services/sdk/mid-turn-input.md) | Direct model | 7 rules held; 962 states |
 | [Send a message into a running Codex turn, and stop it](services/sdk/mid-turn-input-codex.md) | Direct model | 7 rules held; 1521 states |
 

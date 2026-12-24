@@ -347,8 +347,30 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        'AdmitSuccessor == phase = "Settled" /\\ cause \\in {"Interrupted", "RetryableFailure"} /\\ ~declined /\\ edge /\\ phase\' = "Continued" /\\ successors\' = 1 /\\ UNCHANGED <<cause, edge, declined, restarts>>',
-        'AdmitSuccessor == phase = "Settled" /\\ ~declined /\\ edge /\\ phase\' = "Continued" /\\ successors\' = 1 /\\ UNCHANGED <<cause, edge, declined, restarts>>',
+        'AdmitSuccessor == phase = "Settled" /\\ Owed',
+        'AdmitSuccessor == phase = "Settled" /\\ Read # "Finished"',
+      ),
+  },
+  {
+    document: "sdk-stop-recovery",
+    name: "Read a finished turn without a result as cut off",
+    expectedRules: ["FinishedTurnNeverRunsAgain"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        'cause \\notin Stops /\\ saved = "Nothing"',
+        'cause \\notin Stops /\\ saved # "Result"',
+      ),
+  },
+  {
+    document: "sdk-stop-recovery",
+    name: "Settle only a turn that has no result",
+    expectedRules: ["NoTurnIsLeftWithoutAnEnding"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        'SaveSourceEdge == phase = "Unfinished" /\\ (Read = "Finished" => saved = "Result")',
+        'SaveSourceEdge == phase = "Unfinished" /\\ saved # "Result"',
       ),
   },
   {
@@ -358,8 +380,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        'AdmitSuccessor == phase = "Settled" /\\ cause \\in {"Interrupted", "RetryableFailure"} /\\ ~declined /\\ edge /\\ phase\' = "Continued" /\\ successors\' = 1 /\\ UNCHANGED <<cause, edge, declined, restarts>>',
-        'AdmitSuccessor == phase = "Settled" /\\ cause \\in {"Interrupted", "RetryableFailure"} /\\ edge /\\ phase\' = "Continued" /\\ successors\' = 1 /\\ UNCHANGED <<cause, edge, declined, restarts>>',
+        'AdmitSuccessor == phase = "Settled" /\\ Owed /\\ ~declined',
+        'AdmitSuccessor == phase = "Settled" /\\ Owed',
       ),
   },
 ]
