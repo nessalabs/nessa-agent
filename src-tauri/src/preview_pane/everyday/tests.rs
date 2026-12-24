@@ -699,30 +699,78 @@ fn spec_pageswipe_007_the_kept_trail_is_nearest_first_and_titled() {
 #[test]
 fn spec_pageswipe_007_landing_on_a_farther_page_keeps_every_page_between() {
     let (mut stores, tab) = visited(&["a", "b", "c", "d"]);
-    stores.head_for(tab, false, Travel::Back, &page("https://a.test/"));
+    stores.head_for(tab, false, Travel::Back, 3);
     assert!(!stores.note(tab, "https://d.test/", "d", false, 0));
     stores.note(tab, "https://a.test/", "a", false, 0);
     assert_eq!(names(&stores, tab, Travel::Forward), ["b", "c", "d"]);
-    stores.head_for(tab, false, Travel::Forward, &page("https://d.test/"));
+    stores.head_for(tab, false, Travel::Forward, 3);
     stores.note(tab, "https://d.test/", "d", false, 0);
     assert_eq!(names(&stores, tab, Travel::Back), ["c", "b", "a"]);
 }
 
 #[test]
+fn spec_pageswipe_007_the_first_of_two_visits_to_a_page_is_reached() {
+    let (mut stores, tab) = visited(&["a", "b", "c", "a", "d"]);
+    stores.head_for(tab, false, Travel::Back, 4);
+    stores.note(tab, "https://a.test/", "a", false, 0);
+    assert!(names(&stores, tab, Travel::Back).is_empty());
+    assert_eq!(names(&stores, tab, Travel::Forward), ["b", "c", "a", "d"]);
+    stores.head_for(tab, false, Travel::Forward, 3);
+    assert_eq!(names(&stores, tab, Travel::Back), ["c", "b", "a"]);
+}
+
+#[test]
+fn spec_pageswipe_007_a_second_step_starts_from_where_the_first_is_going() {
+    let (mut stores, tab) = visited(&["a", "b", "c"]);
+    stores.head_for(tab, false, Travel::Back, 1);
+    assert_eq!(names(&stores, tab, Travel::Back), ["a"]);
+    assert!(stores.can_travel(tab, false, Travel::Forward));
+    stores.head_for(tab, false, Travel::Back, 1);
+    assert!(!stores.can_travel(tab, false, Travel::Back));
+    stores.note(tab, "https://a.test/", "a", false, 0);
+    assert_eq!(names(&stores, tab, Travel::Forward), ["b", "c"]);
+}
+
+#[test]
+fn spec_pageswipe_007_a_page_that_never_loaded_is_not_where_the_tab_is() {
+    let (mut stores, tab) = visited(&["a", "b", "c"]);
+    stores.head_for(tab, false, Travel::Back, 1);
+    stores.stop_heading(tab, false);
+    assert_eq!(names(&stores, tab, Travel::Back), ["b", "a"]);
+}
+
+#[test]
 fn spec_pageswipe_007_a_tab_that_went_elsewhere_forgets_where_it_was_heading() {
     let (mut stores, tab) = visited(&["a", "b", "c"]);
-    stores.head_for(tab, false, Travel::Back, &page("https://a.test/"));
+    stores.head_for(tab, false, Travel::Back, 2);
     stores.note(tab, "https://new.test/", "new", false, 0);
     stores.note(tab, "https://a.test/", "a", false, 0);
     assert_eq!(names(&stores, tab, Travel::Back), ["new", "c", "b", "a"]);
 }
 
 #[test]
-fn spec_pageswipe_007_another_tabs_page_does_not_settle_the_heading() {
+fn spec_pageswipe_007_two_tabs_can_be_on_their_way_at_once() {
     let (mut stores, tab) = visited(&["a", "b", "c"]);
     let other = Some(TabId::from_number(2));
-    stores.head_for(tab, false, Travel::Back, &page("https://a.test/"));
-    stores.note(other, "https://a.test/", "a", false, 0);
-    stores.note(tab, "https://a.test/", "a", false, 0);
-    assert_eq!(names(&stores, tab, Travel::Forward), ["b", "c"]);
+    for name in ["a", "b", "c"] {
+        stores.note(other, &format!("https://{name}.test/"), name, false, 0);
+    }
+    stores.head_for(tab, false, Travel::Back, 2);
+    stores.head_for(other, false, Travel::Back, 2);
+    for each in [tab, other] {
+        stores.note(each, "https://a.test/", "a", false, 0);
+        assert_eq!(names(&stores, each, Travel::Forward), ["b", "c"]);
+    }
+}
+
+#[test]
+fn spec_pageswipe_007_pages_passed_between_two_looks_are_kept() {
+    let (mut stores, tab) = visited(&["a", "b"]);
+    let back = || ["d", "c", "b", "a"].map(|name| page(&format!("https://{name}.test/")));
+    stores.catch_up(tab, false, "https://e.test/", || back().to_vec());
+    stores.note(tab, "https://e.test/", "e", false, 0);
+    assert_eq!(stores.stack(tab.expect("tab")).entries().len(), 5);
+    stores.catch_up(tab, false, "https://d.test/", || {
+        panic!("a neighbour is known")
+    });
 }

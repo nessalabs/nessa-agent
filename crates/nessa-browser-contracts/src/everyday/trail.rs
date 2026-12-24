@@ -1,5 +1,7 @@
-//! A tab's pages one way, nearest first: the view's own history, then what the
-//! tab kept from before the view.
+//! A tab's pages one way, nearest first.
+//!
+//! The tab's kept history says which pages there are. The view's own history
+//! only says which of them it can go to without loading.
 
 use crate::page::PageUrl;
 
@@ -23,66 +25,85 @@ pub struct TrailPage {
     pub place: TrailPlace,
 }
 
-/// Join the two histories, both nearest first. `view` carries each page's
-/// distance in the view's history. The kept pages come after the last page of
-/// `view` they agree on, and not at all when that page is not among them.
-pub fn trail(view: Vec<(usize, PageUrl, String)>, kept: &[PageUrl]) -> Vec<TrailPage> {
-    let mut beyond = 0;
-    let mut joined = view.is_empty();
-    for (_, url, _) in &view {
-        let at = kept[beyond..].iter().position(|page| page == url);
-        joined = at.is_some();
-        beyond += at.map_or(0, |at| at + 1);
-    }
-    let rest = if joined { &kept[beyond..] } else { &[] };
-    view.into_iter()
-        .map(|(steps, url, title)| TrailPage {
-            url,
-            title,
-            place: TrailPlace::View(steps),
+/// The pages of `kept`, each placed in `view` where the view has it in the same
+/// order. Both are nearest first. `view` carries each page's distance in the
+/// view's history. A view outside any tab keeps nothing, and its own history is
+/// the trail.
+pub fn trail(view: Vec<(usize, PageUrl, String)>, kept: Option<&[PageUrl]>) -> Vec<TrailPage> {
+    let Some(kept) = kept else {
+        return view
+            .into_iter()
+            .map(|(steps, url, title)| TrailPage {
+                url,
+                title,
+                place: TrailPlace::View(steps),
+            })
+            .collect();
+    };
+    let mut from = 0;
+    kept.iter()
+        .map(|url| {
+            let found = view[from..].iter().position(|(_, page, _)| page == url);
+            let Some((steps, _, title)) = found.map(|at| &view[from + at]) else {
+                return TrailPage {
+                    url: url.clone(),
+                    title: String::new(),
+                    place: TrailPlace::Kept,
+                };
+            };
+            from += found.map_or(0, |at| at + 1);
+            TrailPage {
+                url: url.clone(),
+                title: title.clone(),
+                place: TrailPlace::View(*steps),
+            }
         })
-        .chain(rest.iter().map(|url| TrailPage {
-            url: url.clone(),
-            title: String::new(),
-            place: TrailPlace::Kept,
-        }))
         .collect()
+}
+
+/// The pages the view went through since `last`, oldest first. `back` is the
+/// view's history behind it, nearest first. Nothing when `last` is not there.
+pub fn missed(back: Vec<PageUrl>, last: &PageUrl) -> Vec<PageUrl> {
+    let Some(at) = back.iter().position(|page| page == last) else {
+        return Vec::new();
+    };
+    back.into_iter().take(at).rev().collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{trail, TrailPlace};
+    use super::{missed, trail, TrailPlace};
     use crate::page::PageUrl;
 
     fn page(name: &str) -> PageUrl {
         PageUrl::parse(&format!("https://{name}.test/")).expect("page")
     }
 
-    fn joined(view: &[&str], kept: &[&str]) -> Vec<(String, TrailPlace)> {
+    fn pages(names: &[&str]) -> Vec<PageUrl> {
+        names.iter().map(|name| page(name)).collect()
+    }
+
+    fn joined(view: &[&str], kept: Option<&[&str]>) -> Vec<(PageUrl, TrailPlace)> {
         let view = view
             .iter()
             .enumerate()
             .map(|(at, name)| (at + 1, page(name), format!("{name} title")))
             .collect();
-        let kept: Vec<PageUrl> = kept.iter().map(|name| page(name)).collect();
-        trail(view, &kept)
+        trail(view, kept.map(pages).as_deref())
             .into_iter()
-            .map(|row| {
-                let host = row.url.as_str().trim_start_matches("https://").to_owned();
-                (host.trim_end_matches(".test/").to_owned(), row.place)
-            })
+            .map(|row| (row.url, row.place))
             .collect()
     }
 
-    fn at(name: &str, place: TrailPlace) -> (String, TrailPlace) {
-        (name.to_owned(), place)
+    fn at(name: &str, place: TrailPlace) -> (PageUrl, TrailPlace) {
+        (page(name), place)
     }
 
     #[test]
-    fn spec_pageswipe_007_the_kept_pages_follow_the_views_own() {
+    fn spec_pageswipe_007_the_kept_pages_are_the_trail_and_the_view_places_them() {
         use TrailPlace::{Kept, View};
         assert_eq!(
-            joined(&["b", "a"], &["b", "a", "z", "y"]),
+            joined(&["b", "a"], Some(&["b", "a", "z", "y"])),
             [
                 at("b", View(1)),
                 at("a", View(2)),
@@ -90,16 +111,32 @@ mod tests {
                 at("y", Kept)
             ]
         );
-        assert_eq!(joined(&[], &["b", "a"]), [at("b", Kept), at("a", Kept)]);
-        assert_eq!(joined(&["b"], &[]), [at("b", View(1))]);
-        assert_eq!(joined(&[], &[]), []);
+        assert_eq!(
+            joined(&[], Some(&["b", "a"])),
+            [at("b", Kept), at("a", Kept)]
+        );
+        assert_eq!(joined(&["b"], Some(&[])), []);
     }
 
     #[test]
-    fn spec_pageswipe_007_a_page_seen_twice_joins_at_its_own_turn() {
+    fn spec_pageswipe_007_a_restored_tab_does_not_go_back_to_the_page_after() {
+        assert_eq!(joined(&["c"], Some(&["a"])), [at("a", TrailPlace::Kept)]);
+    }
+
+    #[test]
+    fn spec_pageswipe_007_a_view_outside_a_tab_has_its_own_history() {
+        use TrailPlace::View;
+        assert_eq!(
+            joined(&["b", "a"], None),
+            [at("b", View(1)), at("a", View(2))]
+        );
+    }
+
+    #[test]
+    fn spec_pageswipe_007_a_page_seen_twice_is_placed_at_its_own_turn() {
         use TrailPlace::{Kept, View};
         assert_eq!(
-            joined(&["a", "b", "a"], &["a", "b", "a", "c"]),
+            joined(&["a", "b", "a"], Some(&["a", "b", "a", "c"])),
             [
                 at("a", View(1)),
                 at("b", View(2)),
@@ -107,25 +144,17 @@ mod tests {
                 at("c", Kept)
             ]
         );
-    }
-
-    #[test]
-    fn spec_pageswipe_007_a_page_the_tab_has_not_kept_yet_does_not_hide_the_rest() {
-        use TrailPlace::{Kept, View};
         assert_eq!(
-            joined(&["new", "b"], &["b", "a"]),
-            [at("new", View(1)), at("b", View(2)), at("a", Kept)]
+            joined(&["b"], Some(&["moved", "b", "a"])),
+            [at("moved", Kept), at("b", View(1)), at("a", Kept)]
         );
     }
 
     #[test]
-    fn spec_pageswipe_007_histories_that_do_not_meet_are_not_joined() {
-        assert_eq!(
-            joined(&["b", "other"], &["b", "a"]),
-            [
-                at("b", TrailPlace::View(1)),
-                at("other", TrailPlace::View(2))
-            ]
-        );
+    fn spec_pageswipe_007_pages_passed_quickly_are_not_lost() {
+        let back = pages(&["d", "c", "b", "a"]);
+        assert_eq!(missed(back.clone(), &page("b")), pages(&["c", "d"]));
+        assert_eq!(missed(back.clone(), &page("d")), []);
+        assert_eq!(missed(back, &page("other")), []);
     }
 }

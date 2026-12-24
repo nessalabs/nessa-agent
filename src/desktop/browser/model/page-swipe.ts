@@ -105,12 +105,13 @@ const within = (value: number, least: number, most: number) =>
   Math.min(most, Math.max(least, value))
 
 export function stepSwipe(now: PageSwipe, event: PageSwipeEvent): PageSwipeStep {
-  if (event.kind === "began" && now.kind !== "list")
+  if (event.kind === "began" && now.kind !== "list") {
+    const x = event.from * event.dx < 0 ? 0 : event.from
     return pulled(
       {
         kind: "pull",
-        x: event.from,
-        direction: event.from + event.dx < 0 ? "forward" : "back",
+        x,
+        direction: x + event.dx < 0 ? "forward" : "back",
         can: event.can,
         trails: { back: null, forward: null },
         full: null,
@@ -118,6 +119,7 @@ export function stepSwipe(now: PageSwipe, event: PageSwipeEvent): PageSwipeStep 
       },
       event,
     )
+  }
   switch (now.kind) {
     case "rest":
       return step(now)

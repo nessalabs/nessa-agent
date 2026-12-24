@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use nessa_browser_contracts::everyday::{
-    Ask, Fingers, GestureDesk, PageAnswer, Stroke, SwipeWay, Told,
+    Ask, Fingers, GestureDesk, Hold, PageAnswer, Stroke, SwipeWay, Told,
 };
 use tauri::{Emitter, WebviewWindow};
 
@@ -57,7 +57,10 @@ impl Swipes {
     }
 
     pub(super) fn closed(&self, key: &str) {
-        self.0.desk.borrow_mut().closed(key);
+        let ended = self.0.desk.borrow_mut().closed(key);
+        if let Some(told) = ended {
+            self.0.tell(&told);
+        }
         let mut panes = self.0.panes.borrow_mut();
         panes.remove(key);
         if panes.is_empty() {
@@ -65,8 +68,8 @@ impl Swipes {
         }
     }
 
-    pub(super) fn hold(&self, key: &str, held: bool) {
-        self.0.desk.borrow_mut().hold(key, held);
+    pub(super) fn hold(&self, key: &str, hold: Option<Hold>) {
+        self.0.desk.borrow_mut().hold(key, hold);
     }
 
     pub(super) fn answered(&self, gesture: u64, raw: &str) {
@@ -80,13 +83,13 @@ impl Swipes {
 impl Shared {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn moved(&self, stroke: Stroke, over: impl Fn(&native::Place, bool) -> bool) -> bool {
-        let key = (stroke.fingers == Fingers::Began)
+        let key = matches!(stroke.fingers, Fingers::Resting | Fingers::Began)
             .then(|| {
                 let desk = self.desk.borrow();
                 self.panes
                     .borrow()
                     .iter()
-                    .find(|(key, pane)| over(&pane.place, desk.holds(key)))
+                    .find(|(key, pane)| over(&pane.place, desk.hold_on(key).is_some()))
                     .map(|(key, _)| key.clone())
             })
             .flatten();
@@ -123,6 +126,7 @@ impl Shared {
 
 fn fingers_name(fingers: Fingers) -> &'static str {
     match fingers {
+        Fingers::Resting => "resting",
         Fingers::Began => "began",
         Fingers::Moved => "moved",
         Fingers::Lifted => "lifted",

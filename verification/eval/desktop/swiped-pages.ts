@@ -4,7 +4,7 @@ import { emit } from "./linked-pages.ts"
 export interface SwipedPages {
   readonly at: number
   readonly taps: readonly string[]
-  readonly held: boolean
+  readonly hold: string | null
 }
 
 export async function installHistory(
@@ -22,23 +22,21 @@ export async function installHistory(
         steps?: number
         url?: string
         tap?: string
-        held?: boolean
+        hold?: string | null
       }
       const win = window as unknown as {
         __fakeBrowser: (key: string, action: Action) => Promise<Answer>
         __fakeBrowserEveryday: (query: Query) => Promise<Answer>
-        __swiped: { at: number; taps: string[]; held: boolean }
+        __swiped: { at: number; taps: string[]; hold: string | null }
       }
       const urlOf = (name: string) =>
         `https://${name.toLowerCase().replaceAll(" ", "-")}.test/`
-      const swiped = { at: start, taps: [] as string[], held: false }
+      const swiped = { at: start, taps: [] as string[], hold: null as string | null }
       win.__swiped = swiped
       const under = win.__fakeBrowser
       const signs: Record<string, number> = { back: -1, forward: 1 }
       win.__fakeBrowser = async (key, action) => {
-        const sign = signs[action.kind]
-        if (sign) swiped.at += sign
-        const answer = await under(key, sign ? { kind: "read" } : action)
+        const answer = await under(key, action)
         const name = names[swiped.at]
         if (!answer || !name) return answer
         return {
@@ -62,10 +60,11 @@ export async function installHistory(
           if (urlOf(names[to] ?? "") !== query.url)
             return { kind: "refused", message: "The tab has moved to another page" }
           swiped.at = to
-          return { kind: "travel", url: null }
+          return { kind: "ok" }
         }
+        if (query.kind === "travel") swiped.at += sign
         if (query.kind === "tap") swiped.taps.push(query.tap ?? "")
-        if (query.kind === "holdSwipes") swiped.held = query.held === true
+        if (query.kind === "holdSwipes") swiped.hold = query.hold ?? null
         return { kind: "ok" }
       }
     },

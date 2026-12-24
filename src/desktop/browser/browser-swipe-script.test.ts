@@ -92,6 +92,22 @@ it("[PAGESWIPE-002|test] a document wider than the window keeps it until its edg
   expect(page.answer(false)).toBe("free")
 })
 
+it("[PAGESWIPE-002|test] a body that scrolls by itself keeps it until its edge", () => {
+  const page = pageWith("<p>wide</p>")
+  document.documentElement.setAttribute("style", "overflow-x: hidden")
+  document.body.setAttribute("style", "overflow-x: auto")
+  scrolls(document.body, 100)
+  page.wheel("p")
+  expect([page.answer(true), page.answer(false)]).toEqual(["taken", "taken"])
+  scrolls(document.body, 0)
+  expect([page.answer(true), page.answer(false)]).toEqual(["free", "taken"])
+  scrolls(document.body, 0, 200)
+  document.documentElement.setAttribute("style", "overflow-x: auto")
+  document.body.setAttribute("style", "overflow-x: hidden")
+  scrolls(document.documentElement, 100)
+  expect(page.answer(true)).toBe("taken")
+})
+
 it("[PAGESWIPE-002|test] a page that handled the movement, or stops overscroll, keeps it", () => {
   const page = pageWith("<p>map</p>")
   const event = page.wheel("p")

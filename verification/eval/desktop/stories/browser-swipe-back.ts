@@ -73,7 +73,7 @@ export default story(
     await shown()
     assert.deepEqual(
       await swipedPages(page),
-      { at: 3, taps: [], held: false },
+      { at: 3, taps: [], hold: null },
       "a short pull goes nowhere",
     )
 
@@ -85,10 +85,18 @@ export default story(
     await drop.waitFor({ state: "detached" })
     await shown()
 
-    await swipe(page, key, "began", -2, 0)
-    await drag(page, key, -80, 0)
-    await swipe(page, key, "lifted")
-    await at(3, "one page forward")
+    for (const [to, dx] of [
+      [1, 80],
+      [0, 80],
+      [1, -80],
+      [2, -80],
+      [3, -80],
+    ] as const) {
+      await swipe(page, key, "began", Math.sign(dx), 0)
+      await drag(page, key, dx, 0, 4)
+      await swipe(page, key, "lifted")
+      await at(to, `page ${to}, by a swipe that did not wait for the last one to leave`)
+    }
     await drop.waitFor({ state: "detached" })
     await shown()
 
@@ -114,7 +122,7 @@ export default story(
       boxes.every((top, row) => row === 0 || top < (boxes[row - 1] ?? 0)),
       "the nearest page is at the bottom",
     )
-    assert.equal((await swipedPages(page)).held, true, "the page keeps its hands off")
+    assert.equal((await swipedPages(page)).hold, "list", "every gesture is the list's")
     await swipe(page, key, "lifted")
     await swipe(page, key, "began")
     await drag(page, key, 0, -44, 6)
@@ -127,13 +135,20 @@ export default story(
     await at(1, "the page rested on")
     await drop.waitFor({ state: "detached" })
     await shown()
-    const { taps, held } = await swipedPages(page)
-    assert.deepEqual([taps, held], [["full", "full", "full", "list", "row"], false])
+    const { taps, hold } = await swipedPages(page)
+    assert.deepEqual([taps, hold], [[...Array(7).fill("full"), "list", "row"], null])
 
     await openList()
     await swipe(page, key, "lifted")
     await page.keyboard.press("Escape")
     await drop.waitFor({ state: "detached" })
+    assert.ok(await back.isVisible(), "Escape closes the list and not what it is over")
+    const address = page.locator("[data-link-preview] .workspace-browser-toolbar")
+    await openList()
+    await swipe(page, key, "lifted")
+    await address.click({ position: { x: 4, y: 4 } })
+    await drop.waitFor({ state: "detached" })
+    assert.equal((await swipedPages(page)).at, 1, "a click outside changes no page")
     await openList()
     await page.getByRole("option", { name: "First page" }).click()
     await at(0, "the page clicked")

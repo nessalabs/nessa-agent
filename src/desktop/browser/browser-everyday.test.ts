@@ -2,7 +2,6 @@ import { expect, it } from "vitest"
 import {
   answerOutsideApp,
   downloadRows,
-  leapHistory,
   loadTrail,
   openTabFrom,
   permissionRow,
@@ -62,7 +61,7 @@ it("does not search history outside the desktop app", async () => {
   expect(await searchHistory("web:1", "example")).toBeNull()
 })
 
-it("[PAGESWIPE-007|test] reads a trail whole or not at all, and where a leap loads", async () => {
+it("[PAGESWIPE-007|test] reads a trail whole or not at all", async () => {
   let answer: unknown = null
   answerOutsideApp({ answer: () => answer, listen: () => () => undefined })
   const row = { url: "https://a.test/", title: "" }
@@ -76,10 +75,7 @@ it("[PAGESWIPE-007|test] reads a trail whole or not at all, and where a leap loa
   ]) {
     answer = bad
     expect(await loadTrail("k", "back")).toBeNull()
-    expect(await leapHistory("k", "back", 1, row.url)).toBeNull()
   }
-  answer = { kind: "travel", url: row.url }
-  expect(await leapHistory("k", "back", 1, row.url)).toBe(row.url)
   answerOutsideApp(null)
 })
 

@@ -280,7 +280,11 @@ impl BrowserLoop {
                 }
                 Request::Page { key, page, body } => self.page(&key, &page, &body),
                 Request::Menu(id) => self.menu(&id),
-                Request::Note { key, url, title } => self.note(&key, &url, &title),
+                Request::Note { key, url, title } => {
+                    if let Some(child) = self.children.child_mut(&key) {
+                        child.note_read(&url, &title);
+                    }
+                }
                 Request::Agent { line, reply, app } => self.agent_request(line, reply, app),
                 Request::AgentScript { ticket, raw } => {
                     let current = self
@@ -665,7 +669,20 @@ impl BrowserLoop {
         let Some(child) = self.children.child_mut(&key) else {
             return everyday::EverydayAnswer::refused("Browser pane closed");
         };
-        child.answer(query)
+        match child.answer(query) {
+            everyday::EverydayAnswer::Load { url } => {
+                self.load(key, url);
+                everyday::EverydayAnswer::Ok
+            }
+            answer => answer,
+        }
+    }
+
+    fn load(&mut self, key: String, url: String) {
+        let Some(window) = self.children.with_view(&key, |child| child.window.clone()) else {
+            return;
+        };
+        let _ = self.children.apply(&window, key, Action::Navigate { url });
     }
 
     fn page(&mut self, key: &str, page: &str, body: &str) {
@@ -679,8 +696,12 @@ impl BrowserLoop {
             return;
         };
         let key = armed.key.clone();
-        if let Some(child) = self.children.child_mut(&key) {
-            child.run(armed.command);
+        let url = self
+            .children
+            .child_mut(&key)
+            .and_then(|child| child.run(armed.command));
+        if let Some(url) = url {
+            self.load(key, url);
         }
     }
 
@@ -838,8 +859,6 @@ pub struct Page {
     snapshot: Option<String>,
     can_go_back: bool,
     can_go_forward: bool,
-    store_back: bool,
-    store_forward: bool,
     passkey_fallback: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     blocked: Option<String>,
@@ -861,8 +880,6 @@ impl Page {
             snapshot: None,
             can_go_back,
             can_go_forward,
-            store_back: false,
-            store_forward: false,
             passkey_fallback,
             blocked: None,
         }
@@ -1744,14 +1761,12 @@ impl NativeBrowser for WryBrowser {
                 return Ok((None, None));
             }
             Action::Read | Action::Back | Action::Forward => {
-                let (store_back, store_forward) = child.travel_flags();
+                history(view, &action);
                 let mut page = Page::at(
                     current_url(view)?,
-                    history(view, &action),
+                    child.ways(),
                     child.popups.passkey_fallback(),
                 );
-                page.store_back = store_back;
-                page.store_forward = store_forward;
                 let pending = if matches!(action, Action::Read) {
                     page.audible = snapshot::playing_audio(view);
                     probe(view)
@@ -1761,14 +1776,12 @@ impl NativeBrowser for WryBrowser {
                 return Ok((Some(page), pending));
             }
             Action::Snapshot { full } => {
-                let (store_back, store_forward) = child.travel_flags();
-                let mut page = Page::at(
+                history(view, &action);
+                let page = Page::at(
                     current_url(view)?,
-                    history(view, &action),
+                    child.ways(),
                     child.popups.passkey_fallback(),
                 );
-                page.store_back = store_back;
-                page.store_forward = store_forward;
                 return Ok((Some(page), snapshot::take(view, full).map(Pending::Picture)));
             }
             Action::Navigate { .. }

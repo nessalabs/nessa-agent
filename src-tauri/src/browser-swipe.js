@@ -19,24 +19,31 @@
     if (style.overflowX !== "auto" && style.overflowX !== "scroll") return false
     return roomIn(box, style, back) || style.overscrollBehaviorX !== "auto"
   }
-  const pageTakes = (back) => {
-    const styles = [document.documentElement, document.body]
-      .filter(Boolean)
-      .map((each) => getComputedStyle(each))
-    if (styles.some((style) => style.overscrollBehaviorX !== "auto")) return true
-    const root = document.scrollingElement
-    if (!root || styles.some((style) => /^(hidden|clip)$/.test(style.overflowX))) return false
-    return roomIn(root, styles[0], back)
+  const pageBox = () => {
+    const own = getComputedStyle(document.documentElement)
+    return own.overflowX === "visible" && document.body
+      ? { style: getComputedStyle(document.body), body: true }
+      : { style: own, body: false }
+  }
+  const pageTakes = (back, { style }) => {
+    const root = document.documentElement
+    const says = [root, document.body].filter(Boolean).map((each) => getComputedStyle(each))
+    if (says.some((each) => each.overscrollBehaviorX !== "auto")) return true
+    if (style.overflowX === "hidden" || style.overflowX === "clip") return false
+    return roomIn(document.scrollingElement ?? root, says[0], back)
   }
   globalThis.nessaSwipe = (back, since) => {
     if (!heard || performance.now() - heard.at > since + slack) return "unheard"
     if (heard.event.defaultPrevented) return "taken"
+    const page = pageBox()
     const boxes = heard.path.filter(
       (each) =>
         each instanceof Element &&
         each !== document.documentElement &&
-        each !== document.body,
+        !(page.body && each === document.body),
     )
-    return boxes.some((box) => boxTakes(box, back)) || pageTakes(back) ? "taken" : "free"
+    return boxes.some((box) => boxTakes(box, back)) || pageTakes(back, page)
+      ? "taken"
+      : "free"
   }
 })()

@@ -3,6 +3,8 @@ use wry::WebView;
 
 use super::store::Travel;
 
+pub(super) const LISTS: bool = cfg!(target_os = "macos");
+
 #[cfg(target_os = "macos")]
 fn item(
     view: &WebView,
@@ -41,6 +43,24 @@ pub(super) fn go(view: &WebView, travel: Travel, steps: usize) -> bool {
         unsafe { view.webview().goToBackForwardListItem(&item) };
         true
     })
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn settled(view: &WebView) -> Option<String> {
+    use wry::WebViewExtMacOS;
+    let web = view.webview();
+    unsafe {
+        if web.isLoading() {
+            return None;
+        }
+        let here = web.backForwardList().currentItem()?;
+        Some(here.URL().absoluteString()?.to_string())
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn settled(_: &WebView) -> Option<String> {
+    None
 }
 
 #[cfg(not(target_os = "macos"))]

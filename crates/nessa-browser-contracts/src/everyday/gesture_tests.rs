@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, VecDeque};
 
-use super::gesture::{Fingers, GestureDesk, PageAnswer, Stroke, SwipeWay, Told};
+use super::gesture::{Fingers, GestureDesk, Hold, PageAnswer, Stroke, SwipeWay, Told};
 
 const PAGE: &str = "page";
 
@@ -101,18 +101,18 @@ fn spec_pageswipe_001_an_older_gestures_answer_changes_nothing() {
 #[test]
 fn spec_pageswipe_001_an_open_list_has_every_gesture_over_its_page_alone() {
     let mut desk = GestureDesk::default();
-    desk.hold(PAGE, true);
+    desk.hold(PAGE, Some(Hold::List));
     let began = desk.stroke(Some(PAGE), stroke(Fingers::Began, 0.0, 2.0, 0.0));
     assert_eq!(began.tell, Some(told(Fingers::Began, 0.0, 2.0)));
     assert!(began.swallow);
     let elsewhere = desk.stroke(Some("other"), stroke(Fingers::Began, 0.0, 2.0, 0.0));
     assert_eq!((elsewhere.swallow, elsewhere.tell), (false, None));
-    desk.hold("other", false);
+    desk.hold("other", None);
     assert!(
         desk.stroke(Some(PAGE), stroke(Fingers::Began, 0.0, 2.0, 0.0))
             .swallow
     );
-    desk.hold(PAGE, false);
+    desk.hold(PAGE, None);
     let rest = desk.stroke(None, stroke(Fingers::Moved, 0.0, 2.0, 8.0));
     assert!(
         rest.swallow,
@@ -126,10 +126,49 @@ fn spec_pageswipe_001_an_open_list_has_every_gesture_over_its_page_alone() {
 }
 
 #[test]
+fn spec_pageswipe_001_a_swipe_caught_as_the_arrow_leaves_is_the_windows_at_once() {
+    let mut desk = GestureDesk::default();
+    desk.hold(PAGE, Some(Hold::Arrow));
+    desk.stroke(Some(PAGE), stroke(Fingers::Began, 0.0, 0.0, 0.0));
+    let swiped = desk.stroke(None, stroke(Fingers::Moved, 5.0, 0.0, 8.0));
+    assert_eq!(
+        (swiped.swallow, swiped.ask, swiped.tell),
+        (true, None, Some(told(Fingers::Began, 5.0, 0.0)))
+    );
+    desk.stroke(Some(PAGE), stroke(Fingers::Began, 0.0, 0.0, 0.0));
+    let scrolled = desk.stroke(None, stroke(Fingers::Moved, 0.0, 5.0, 8.0));
+    assert_eq!((scrolled.swallow, scrolled.tell), (false, None));
+}
+
+#[test]
+fn spec_pageswipe_005_fingers_at_rest_are_down_for_an_open_list_only() {
+    let mut desk = GestureDesk::default();
+    let resting = stroke(Fingers::Resting, 0.0, 0.0, 0.0);
+    desk.hold(PAGE, Some(Hold::Arrow));
+    assert_eq!(desk.stroke(Some(PAGE), resting).tell, None);
+    desk.hold(PAGE, Some(Hold::List));
+    assert_eq!(
+        desk.stroke(Some(PAGE), resting).tell,
+        Some(told(Fingers::Began, 0.0, 0.0))
+    );
+    let gone = desk.stroke(None, stroke(Fingers::Cancelled, 0.0, 0.0, 8.0));
+    assert_eq!(gone.tell, Some(told(Fingers::Cancelled, 0.0, 0.0)));
+}
+
+#[test]
+fn spec_pageswipe_006_a_view_that_closes_ends_the_windows_gesture() {
+    let mut desk = GestureDesk::default();
+    let gesture = swiping(&mut desk, 4.0);
+    desk.answered(gesture, PageAnswer::Free);
+    assert_eq!(desk.closed(PAGE), Some(told(Fingers::Cancelled, 0.0, 0.0)));
+    assert_eq!(desk.closed(PAGE), None);
+}
+
+#[test]
 fn spec_pageswipe_001_a_closed_view_is_never_told_of() {
     let mut desk = GestureDesk::default();
     let gesture = swiping(&mut desk, 4.0);
-    desk.hold(PAGE, true);
+    desk.hold(PAGE, Some(Hold::List));
     desk.closed(PAGE);
     assert_eq!(desk.answered(gesture, PageAnswer::Free), []);
     assert!(
@@ -143,7 +182,7 @@ fn spec_pageswipe_001_a_closed_view_is_never_told_of() {
 enum Act {
     Stroke(Fingers, f64, f64, bool),
     Answer(bool, PageAnswer),
-    Hold(bool),
+    Hold(Option<Hold>),
     Close,
 }
 
@@ -230,10 +269,16 @@ impl World {
                     next.asked = None;
                 }
             }
-            Act::Hold(held) => next.desk.hold(PAGE, held),
+            Act::Hold(hold) => next.desk.hold(PAGE, hold),
             Act::Close => {
+                let told = next.desk.closed(PAGE);
+                if self.owner == "window" && !self.told_up {
+                    assert_eq!(told.map(|told| told.fingers), Some(Fingers::Cancelled));
+                    next.told_up = true;
+                } else {
+                    assert_eq!(told, None);
+                }
                 next.closed = true;
-                next.desk.closed(PAGE);
             }
         }
         Some(next)
@@ -252,7 +297,7 @@ impl World {
                     assert!(!self.down, "a lift is told only after one");
                     self.told_up = true;
                 }
-                Fingers::Gliding => panic!("a glide is never told"),
+                Fingers::Gliding | Fingers::Resting => panic!("never told"),
             }
         }
     }
@@ -273,8 +318,9 @@ fn spec_pageswipe_001_every_reachable_order_keeps_one_owner() {
         Act::Answer(true, PageAnswer::Taken),
         Act::Answer(true, PageAnswer::Unheard),
         Act::Answer(false, PageAnswer::Free),
-        Act::Hold(true),
-        Act::Hold(false),
+        Act::Hold(Some(Hold::Arrow)),
+        Act::Hold(Some(Hold::List)),
+        Act::Hold(None),
         Act::Close,
     ];
     let start = World::default();

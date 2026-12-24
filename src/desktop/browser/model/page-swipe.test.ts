@@ -105,6 +105,14 @@ describe("the arrow", () => {
     expect(late.gone).toEqual([])
   })
 
+  it("[PAGESWIPE-003|test] a swipe the other way starts from nothing, however far the last one was", () => {
+    const { swipe } = play([
+      { ...began(0), dx: -2, from: pullOf(1, "back") } as never,
+      moved(8, -70),
+    ])
+    expect(swipe).toMatchObject({ kind: "pull", direction: "forward", full: 8 })
+  })
+
   it("[PAGESWIPE-003|test] caught on its way out, it carries on from where it was drawn", () => {
     for (const depth of [0.2, 0.7, 1]) {
       const { swipe } = play([{ ...began(0), from: pullOf(depth, "forward") } as never])

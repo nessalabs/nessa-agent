@@ -27,6 +27,8 @@ pub enum SwipeWay {
 /// Where the fingers are in one trackpad movement.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Fingers {
+    /// They rest on the trackpad and may start to scroll.
+    Resting,
     /// They just started to scroll.
     Began,
     /// They are down and moving.
@@ -100,6 +102,15 @@ pub struct Judged {
     pub tell: Option<Told>,
 }
 
+/// What the window draws over a page, and so which gestures there are its own.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Hold {
+    /// The arrow, still or on its way out: every sideways gesture.
+    Arrow,
+    /// The list: every gesture.
+    List,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Has {
     Undecided { asked: bool },
@@ -118,11 +129,11 @@ struct Gesture {
     lifted: bool,
 }
 
-/// The one gesture on the trackpad, and the page whose list is open.
+/// The one gesture on the trackpad, and the page the window draws over.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GestureDesk {
     now: Option<Gesture>,
-    held: Option<String>,
+    held: Option<(String, Hold)>,
     last: u64,
 }
 
@@ -130,12 +141,24 @@ impl GestureDesk {
     /// One movement of the trackpad. `over` is the page's view under the
     /// pointer, and matters only as a gesture begins.
     pub fn stroke(&mut self, over: Option<&str>, stroke: Stroke) -> Judged {
+        let resting = stroke.fingers == Fingers::Resting;
+        if resting && over.and_then(|key| self.hold_on(key)) != Some(Hold::List) {
+            return Judged::default();
+        }
+        let stroke = Stroke {
+            fingers: if resting {
+                Fingers::Began
+            } else {
+                stroke.fingers
+            },
+            ..stroke
+        };
         if stroke.fingers == Fingers::Began {
             self.last += 1;
             self.now = over.map(|key| Gesture {
                 number: self.last,
                 key: key.to_owned(),
-                has: if self.holds(key) {
+                has: if self.hold_on(key) == Some(Hold::List) {
                     Has::Window
                 } else {
                     Has::Undecided { asked: false }
@@ -152,7 +175,10 @@ impl GestureDesk {
         match now.has {
             Has::Page => Judged::default(),
             Has::Window => now.for_window(stroke),
-            Has::Undecided { asked } => now.undecided(asked, stroke),
+            Has::Undecided { asked } => {
+                let drawn = matches!(&self.held, Some((key, _)) if *key == now.key);
+                now.undecided(asked, drawn, stroke)
+            }
         }
     }
 
@@ -179,32 +205,35 @@ impl GestureDesk {
         Vec::new()
     }
 
-    /// While `held`, every gesture that begins over `key` is the window's.
-    pub fn hold(&mut self, key: &str, held: bool) {
-        if held {
-            self.held = Some(key.to_owned());
-        } else if self.holds(key) {
+    /// What the window draws over `key`, or nothing.
+    pub fn hold(&mut self, key: &str, hold: Option<Hold>) {
+        if let Some(hold) = hold {
+            self.held = Some((key.to_owned(), hold));
+        } else if self.hold_on(key).is_some() {
             self.held = None;
         }
     }
 
-    /// Whether every gesture over `key` is the window's.
-    pub fn holds(&self, key: &str) -> bool {
-        self.held.as_deref() == Some(key)
+    /// What the window draws over `key`, or nothing.
+    pub fn hold_on(&self, key: &str) -> Option<Hold> {
+        self.held
+            .as_ref()
+            .filter(|(held, _)| held == key)
+            .map(|(_, hold)| *hold)
     }
 
-    /// The view closed. Nothing more is told of its gesture.
-    pub fn closed(&mut self, key: &str) {
-        self.hold(key, false);
-        if let Some(now) = &mut self.now {
-            if now.key == key {
-                if now.has == Has::Window {
-                    now.lifted = true;
-                } else {
-                    now.has = Has::Page;
-                }
-            }
+    /// The view closed. Returns what ends the window's gesture there. Nothing
+    /// more is told of it.
+    pub fn closed(&mut self, key: &str) -> Option<Told> {
+        self.hold(key, None);
+        let now = self.now.as_mut().filter(|now| now.key == key)?;
+        if now.has != Has::Window {
+            now.has = Has::Page;
+            return None;
         }
+        let told = (!now.lifted).then(|| now.tell(Fingers::Cancelled, 0.0, 0.0));
+        now.lifted = true;
+        told
     }
 }
 
@@ -230,7 +259,7 @@ impl Gesture {
         }
     }
 
-    fn undecided(&mut self, asked: bool, stroke: Stroke) -> Judged {
+    fn undecided(&mut self, asked: bool, drawn: bool, stroke: Stroke) -> Judged {
         if stroke.fingers == Fingers::Cancelled {
             self.has = Has::Page;
             return Judged::default();
@@ -249,6 +278,14 @@ impl Gesture {
         }
         if !far || asked {
             return Judged::default();
+        }
+        if drawn && !self.lifted {
+            self.has = Has::Window;
+            return Judged {
+                swallow: true,
+                ask: None,
+                tell: Some(self.tell(Fingers::Began, self.dx, self.dy)),
+            };
         }
         self.has = Has::Undecided { asked: true };
         Judged {

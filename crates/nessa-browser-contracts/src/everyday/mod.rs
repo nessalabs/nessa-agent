@@ -22,7 +22,7 @@ pub use download::{
     DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, HandoffError, Recorded,
     SavedDownload,
 };
-pub use gesture::{Ask, Fingers, GestureDesk, Judged, PageAnswer, Stroke, SwipeWay, Told};
+pub use gesture::{Ask, Fingers, GestureDesk, Hold, Judged, PageAnswer, Stroke, SwipeWay, Told};
 #[cfg(any(test, feature = "test-doubles"))]
 pub use history::FakeHistoryStore;
 pub use history::{History, HistoryStack, HistoryStore};
@@ -33,7 +33,7 @@ pub use permission::{PermissionAnswer, SiteOrigin, SitePermissionStore, SiteProm
 pub use search::FakeSearchEngines;
 pub use search::{SearchEngine, SearchEngineConfig, SearchError, SearchTemplate};
 
-pub use trail::{trail, TrailPage, TrailPlace};
+pub use trail::{missed, trail, TrailPage, TrailPlace};
 
 #[cfg(test)]
 mod gesture_tests;

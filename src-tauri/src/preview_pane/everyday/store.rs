@@ -3,13 +3,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nessa_browser_contracts::everyday::{
-    trail, DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, History, HistoryStore,
-    PermissionAnswer, Recorded, SavedDownload, SiteOrigin, SitePermissionStore, SitePrompt,
-    TrailPage,
+    missed, trail, DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, History,
+    HistoryStore, PermissionAnswer, Recorded, SavedDownload, SiteOrigin, SitePermissionStore,
+    SitePrompt, TrailPage,
 };
 use nessa_browser_contracts::identity::TabId;
 use nessa_browser_contracts::page::PageUrl;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::journal::{Found, Journal, Listed};
@@ -43,9 +43,7 @@ struct PendingAsk {
 }
 
 struct Heading {
-    tab: TabId,
-    private: bool,
-    travel: Travel,
+    to: usize,
     url: String,
 }
 
@@ -69,7 +67,7 @@ pub(in crate::preview_pane) struct EverydayStores {
     pending: BTreeMap<String, PendingAsk>,
     armed: BTreeMap<String, Armed>,
     menu_nonce: u64,
-    heading: Option<Heading>,
+    headings: BTreeMap<(bool, TabId), Heading>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -88,8 +86,9 @@ pub struct PermissionWire {
     pub answer: String,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::preview_pane) enum Travel {
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Travel {
     Back,
     Forward,
 }
@@ -116,7 +115,7 @@ impl EverydayStores {
             pending: BTreeMap::new(),
             armed: BTreeMap::new(),
             menu_nonce: 1,
-            heading: None,
+            headings: BTreeMap::new(),
         }
     }
 
@@ -432,17 +431,7 @@ impl EverydayStores {
         let Some(tab) = tab else {
             return false;
         };
-        let Some(history) = self.tab_ref(tab, private) else {
-            return false;
-        };
-        let stack = history.stack();
-        let Some(index) = stack.index() else {
-            return false;
-        };
-        match travel {
-            Travel::Back => index > 0,
-            Travel::Forward => (index as usize) + 1 < stack.entries().len(),
-        }
+        !ahead(&self.bound_for(tab, private), travel).is_empty()
     }
 
     pub(in crate::preview_pane) fn travel(
@@ -452,13 +441,7 @@ impl EverydayStores {
         travel: Travel,
     ) -> Option<String> {
         let tab = tab?;
-        let page = {
-            let history = self.tab_mut(tab, private);
-            match travel {
-                Travel::Back => history.back(),
-                Travel::Forward => history.forward(),
-            }
-        }?;
+        let page = step(self.tab_mut(tab, private), travel)?;
         if !private {
             self.save();
         }
@@ -472,11 +455,8 @@ impl EverydayStores {
         travel: Travel,
         view: Vec<(usize, PageUrl, String)>,
     ) -> Vec<TrailPage> {
-        let kept = tab
-            .and_then(|tab| self.tab_ref(tab, private))
-            .map(|history| ahead(history, travel))
-            .unwrap_or_default();
-        let mut pages = trail(view, &kept);
+        let kept = tab.map(|tab| ahead(&self.bound_for(tab, private), travel));
+        let mut pages = trail(view, kept.as_deref());
         for page in &mut pages {
             if page.title.is_empty() {
                 page.title = self
@@ -494,14 +474,72 @@ impl EverydayStores {
         tab: Option<TabId>,
         private: bool,
         travel: Travel,
-        url: &PageUrl,
+        steps: usize,
     ) {
-        self.heading = tab.map(|tab| Heading {
-            tab,
-            private,
-            travel,
-            url: url.as_str().to_owned(),
-        });
+        let Some(tab) = tab else {
+            return;
+        };
+        let mut bound = self.bound_for(tab, private);
+        for _ in 0..steps {
+            step(&mut bound, travel);
+        }
+        let stack = bound.stack();
+        let (Some(to), Some(page)) = (stack.index(), current(&bound)) else {
+            return;
+        };
+        let to = to as usize;
+        let history = self.tab_mut(tab, private);
+        if current(history).as_ref() == Some(&page) {
+            walk(history, to);
+            self.headings.remove(&(private, tab));
+            if !private {
+                self.save();
+            }
+        } else {
+            let url = page.as_str().to_owned();
+            self.headings.insert((private, tab), Heading { to, url });
+        }
+    }
+
+    pub(in crate::preview_pane) fn stop_heading(&mut self, tab: Option<TabId>, private: bool) {
+        if let Some(tab) = tab {
+            self.headings.remove(&(private, tab));
+        }
+    }
+
+    fn bound_for(&self, tab: TabId, private: bool) -> History {
+        let mut history = self.tab_ref(tab, private).cloned().unwrap_or_default();
+        if let Some(heading) = self.headings.get(&(private, tab)) {
+            walk(&mut history, heading.to);
+        }
+        history
+    }
+
+    pub(in crate::preview_pane) fn catch_up(
+        &mut self,
+        tab: Option<TabId>,
+        private: bool,
+        url: &str,
+        back: impl FnOnce() -> Vec<PageUrl>,
+    ) {
+        let (Some(tab), Ok(page)) = (tab, PageUrl::parse(url)) else {
+            return;
+        };
+        if self.headings.contains_key(&(private, tab)) {
+            return;
+        }
+        let history = self.tab_mut(tab, private);
+        let known = [Travel::Back, Travel::Forward]
+            .into_iter()
+            .filter_map(|travel| ahead(history, travel).into_iter().next())
+            .chain(current(history))
+            .any(|near| near == page);
+        let Some(last) = current(history).filter(|_| !known) else {
+            return;
+        };
+        for page in missed(back(), &last) {
+            history.push(page);
+        }
     }
 
     pub(in crate::preview_pane) fn arm(
@@ -534,31 +572,21 @@ impl EverydayStores {
     }
 
     fn sync_tab(&mut self, tab: TabId, page: PageUrl, private: bool) -> StackMove {
-        let heading = self
-            .heading
-            .take_if(|heading| heading.tab == tab && heading.private == private);
+        let heading = self.headings.remove(&(private, tab));
         let history = self.tab_mut(tab, private);
         let stack = history.stack();
         if let Some(index) = stack.index() {
             let entries = stack.entries();
             let at = index as usize;
             if entries.get(at).map(PageUrl::as_str) == Some(page.as_str()) {
-                self.heading = heading.or(self.heading.take());
+                if let Some(heading) = heading {
+                    self.headings.insert((private, tab), heading);
+                }
                 return StackMove::Same;
             }
             if let Some(heading) = heading.filter(|heading| heading.url == page.as_str()) {
-                if let Some(steps) = ahead(history, heading.travel)
-                    .iter()
-                    .position(|kept| *kept == page)
-                {
-                    for _ in 0..=steps {
-                        match heading.travel {
-                            Travel::Back => history.back(),
-                            Travel::Forward => history.forward(),
-                        };
-                    }
-                    return StackMove::Moved;
-                }
+                walk(history, heading.to);
+                return StackMove::Moved;
             }
             if at > 0 && entries[at - 1].as_str() == page.as_str() {
                 history.back();
@@ -942,6 +970,31 @@ fn parse_tab(value: &Value) -> Option<(TabId, History)> {
     ))
 }
 
+fn step(history: &mut History, travel: Travel) -> Option<PageUrl> {
+    match travel {
+        Travel::Back => history.back(),
+        Travel::Forward => history.forward(),
+    }
+}
+
+fn walk(history: &mut History, to: usize) {
+    while let Some(at) = history.stack().index().map(|index| index as usize) {
+        let travel = match at.cmp(&to) {
+            std::cmp::Ordering::Equal => return,
+            std::cmp::Ordering::Greater => Travel::Back,
+            std::cmp::Ordering::Less => Travel::Forward,
+        };
+        if step(history, travel).is_none() {
+            return;
+        }
+    }
+}
+
+fn current(history: &History) -> Option<PageUrl> {
+    let stack = history.stack();
+    stack.entries().get(stack.index()? as usize).cloned()
+}
+
 fn ahead(history: &History, travel: Travel) -> Vec<PageUrl> {
     let stack = history.stack();
     let Some(at) = stack.index().map(|index| index as usize) else {
@@ -956,11 +1009,7 @@ fn ahead(history: &History, travel: Travel) -> Vec<PageUrl> {
 fn present_pages(tabs: &BTreeMap<TabId, History>) -> BTreeMap<TabId, History> {
     tabs.iter()
         .map(|(tab, history)| {
-            let stack = history.stack();
-            let current = stack
-                .index()
-                .and_then(|index| stack.entries().get(index as usize).cloned());
-            let kept = match current {
+            let kept = match current(history) {
                 Some(page) => History::restore(vec![page], Some(0), 0),
                 None => History::default(),
             };

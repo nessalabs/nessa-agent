@@ -77,7 +77,7 @@ fn publish_downloads(window: &WebviewWindow, stores: &Rc<RefCell<EverydayStores>
 }
 
 impl BrowserChild {
-    pub(in crate::preview_pane) fn travel_flags(&self) -> (bool, bool) {
+    fn travel_flags(&self) -> (bool, bool) {
         let stores = self.everyday.borrow();
         (
             stores.can_travel(self.tab, self.private, Travel::Back),
@@ -92,7 +92,7 @@ impl BrowserChild {
         match event {
             PageEvent::Permission { request, prompt } => self.ask_permission(page, request, prompt),
             PageEvent::Context { link, image } => self.show_menu(page, link, image),
-            PageEvent::OpenTab(link) => self.run(MenuCommand::OpenTab(link.as_str().to_owned())),
+            PageEvent::OpenTab(link) => self.open_page(link.as_str(), false),
             PageEvent::OpenPreview(link) => self.open_page(link.as_str(), true),
             PageEvent::Pressed => self.emit_input(None),
             PageEvent::Key(key) => self.emit_input(Some(key)),
@@ -105,13 +105,47 @@ impl BrowserChild {
             .map_or(0, |since| {
                 u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
             });
-        let changed = self
-            .everyday
-            .borrow_mut()
-            .note(self.tab, url, title, self.private, at);
+        let mut everyday = self.everyday.borrow_mut();
+        everyday.catch_up(self.tab, self.private, url, || {
+            view_trail::pages(&self.view, Travel::Back)
+                .into_iter()
+                .map(|(_, url, _)| url)
+                .collect()
+        });
+        let changed = everyday.note(self.tab, url, title, self.private, at);
+        drop(everyday);
         if changed && !self.private {
             let _ = self.window.emit(BROWSER_HISTORY, ());
         }
+    }
+
+    pub(in crate::preview_pane) fn note_read(&self, url: &str, title: &str) {
+        if self.page_address() == url {
+            self.note_visit(url, title);
+        }
+    }
+
+    fn settle_here(&self) {
+        let Some(url) = view_trail::settled(&self.view) else {
+            return;
+        };
+        self.note_visit(&url, "");
+        self.everyday
+            .borrow_mut()
+            .stop_heading(self.tab, self.private);
+    }
+
+    pub(in crate::preview_pane) fn ways(&self) -> (bool, bool) {
+        self.settle_here();
+        let view = crate::preview_pane::history(&self.view, &Action::Read);
+        if self.tab.is_none() {
+            return view;
+        }
+        let kept = self.travel_flags();
+        if view_trail::LISTS {
+            return kept;
+        }
+        (view.0 || kept.0, view.1 || kept.1)
     }
 
     pub(in crate::preview_pane) fn answer(&self, query: EverydayQuery) -> EverydayAnswer {
@@ -154,28 +188,25 @@ impl BrowserChild {
                     omitted: found.omitted,
                 }
             }
-            EverydayQuery::Travel { direction, .. } => self.travel_to(&direction),
-            EverydayQuery::Trail { direction, .. } => match direction_of(&direction) {
-                None => EverydayAnswer::refused("Unknown direction"),
-                Some(travel) => EverydayAnswer::Trail {
-                    rows: self
-                        .trail(travel)
-                        .into_iter()
-                        .map(|page| TrailRowWire {
-                            url: page.url.as_str().to_owned(),
-                            title: page.title,
-                        })
-                        .collect(),
-                },
+            EverydayQuery::Travel { direction, .. } => loads(self.step(direction)),
+            EverydayQuery::Trail { direction, .. } => EverydayAnswer::Trail {
+                rows: self
+                    .trail(direction)
+                    .into_iter()
+                    .map(|page| TrailRowWire {
+                        url: page.url.as_str().to_owned(),
+                        title: page.title,
+                    })
+                    .collect(),
             },
             EverydayQuery::Leap {
                 direction,
                 steps,
                 url,
                 ..
-            } => self.leap(&direction, steps, &url),
-            EverydayQuery::HoldSwipes { held, .. } => {
-                self.swipes.hold(&self.key, held);
+            } => self.leap(direction, steps, &url),
+            EverydayQuery::HoldSwipes { hold, .. } => {
+                self.swipes.hold(&self.key, hold.map(Into::into));
                 EverydayAnswer::Ok
             }
             EverydayQuery::Tap { tap, .. } => {
@@ -258,11 +289,10 @@ impl BrowserChild {
 
     fn show_menu(&self, page: &str, link: Option<PageUrl>, image: Option<PageUrl>) {
         let page = PageUrl::parse(page).ok();
-        let (web_back, web_forward) = crate::preview_pane::history(&self.view, &Action::Read);
-        let (store_back, store_forward) = self.travel_flags();
+        let (can_back, can_forward) = self.ways();
         let lines = menu_lines(&MenuTarget {
-            can_back: web_back || store_back,
-            can_forward: web_forward || store_forward,
+            can_back,
+            can_forward,
             can_reload: page.is_some(),
             link,
             image,
@@ -272,10 +302,10 @@ impl BrowserChild {
         let _ = popup_menu(&self.window, armed);
     }
 
-    pub(in crate::preview_pane) fn run(&self, command: MenuCommand) {
+    pub(in crate::preview_pane) fn run(&self, command: MenuCommand) -> Option<String> {
         match command {
-            MenuCommand::Back => self.go(Travel::Back),
-            MenuCommand::Forward => self.go(Travel::Forward),
+            MenuCommand::Back => return self.step(Travel::Back),
+            MenuCommand::Forward => return self.step(Travel::Forward),
             MenuCommand::Reload => {
                 let _ = self.view.reload();
             }
@@ -294,6 +324,7 @@ impl BrowserChild {
                 }
             }
         }
+        None
     }
 
     fn open_page(&self, url: &str, preview: bool) {
@@ -318,51 +349,37 @@ impl BrowserChild {
         );
     }
 
-    fn go(&self, travel: Travel) {
+    fn step(&self, travel: Travel) -> Option<String> {
+        if view_trail::LISTS {
+            let page = self.trail(travel).into_iter().next()?;
+            return self.head(travel, 1, &page);
+        }
         let (web_back, web_forward) = crate::preview_pane::history(&self.view, &Action::Read);
-        let webview = match travel {
-            Travel::Back => web_back,
-            Travel::Forward => web_forward,
+        let (webview, action) = match travel {
+            Travel::Back => (web_back, Action::Back),
+            Travel::Forward => (web_forward, Action::Forward),
         };
         if webview {
-            let action = match travel {
-                Travel::Back => Action::Back,
-                Travel::Forward => Action::Forward,
-            };
-            let _ = crate::preview_pane::history(&self.view, &action);
-            return;
+            crate::preview_pane::history(&self.view, &action);
+            return None;
         }
-        let Some(url) = self
-            .everyday
+        self.everyday
             .borrow_mut()
             .travel(self.tab, self.private, travel)
-        else {
-            return;
-        };
-        let _ = self.view.load_url(&url);
     }
 
-    fn travel_to(&self, direction: &str) -> EverydayAnswer {
-        let Some(travel) = direction_of(direction) else {
-            return EverydayAnswer::refused("Unknown direction");
-        };
-        let (web_back, web_forward) = crate::preview_pane::history(&self.view, &Action::Read);
-        let webview = match travel {
-            Travel::Back => web_back,
-            Travel::Forward => web_forward,
-        };
-        if webview {
-            return EverydayAnswer::Travel { url: None };
-        }
-        EverydayAnswer::Travel {
-            url: self
-                .everyday
-                .borrow_mut()
-                .travel(self.tab, self.private, travel),
+    fn head(&self, travel: Travel, steps: usize, page: &TrailPage) -> Option<String> {
+        self.everyday
+            .borrow_mut()
+            .head_for(self.tab, self.private, travel, steps);
+        match page.place {
+            TrailPlace::View(away) if view_trail::go(&self.view, travel, away) => None,
+            TrailPlace::View(_) | TrailPlace::Kept => Some(page.url.as_str().to_owned()),
         }
     }
 
     fn trail(&self, travel: Travel) -> Vec<TrailPage> {
+        self.settle_here();
         self.everyday.borrow().trail(
             self.tab,
             self.private,
@@ -371,30 +388,15 @@ impl BrowserChild {
         )
     }
 
-    fn leap(&self, direction: &str, steps: usize, url: &str) -> EverydayAnswer {
-        let Some(travel) = direction_of(direction) else {
-            return EverydayAnswer::refused("Unknown direction");
-        };
+    fn leap(&self, travel: Travel, steps: usize, url: &str) -> EverydayAnswer {
         let page = steps
             .checked_sub(1)
             .and_then(|at| self.trail(travel).into_iter().nth(at))
             .filter(|page| page.url.as_str() == url);
-        let Some(page) = page else {
-            return EverydayAnswer::refused("The tab has moved to another page");
-        };
-        let loads = match page.place {
-            TrailPlace::View(steps) => {
-                if !view_trail::go(&self.view, travel, steps) {
-                    return EverydayAnswer::refused("The tab has moved to another page");
-                }
-                None
-            }
-            TrailPlace::Kept => Some(page.url.as_str().to_owned()),
-        };
-        self.everyday
-            .borrow_mut()
-            .head_for(self.tab, self.private, travel, &page.url);
-        EverydayAnswer::Travel { url: loads }
+        match page {
+            None => EverydayAnswer::refused("The tab has moved to another page"),
+            Some(page) => loads(self.head(travel, steps, &page)),
+        }
     }
 
     fn open_saved(&self, id: &str, reveal: bool) -> EverydayAnswer {
@@ -421,12 +423,8 @@ impl BrowserChild {
     }
 }
 
-fn direction_of(text: &str) -> Option<Travel> {
-    match text {
-        "back" => Some(Travel::Back),
-        "forward" => Some(Travel::Forward),
-        _ => None,
-    }
+fn loads(url: Option<String>) -> EverydayAnswer {
+    url.map_or(EverydayAnswer::Ok, |url| EverydayAnswer::Load { url })
 }
 
 fn popup_menu(window: &WebviewWindow, lines: Vec<(String, MenuLine)>) -> Result<(), String> {

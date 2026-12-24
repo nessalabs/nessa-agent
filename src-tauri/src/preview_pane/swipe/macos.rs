@@ -82,6 +82,7 @@ fn heard(shared: &Shared, event: &NSEvent, main: MainThreadMarker) -> bool {
 fn fingers_of(event: &NSEvent) -> Option<Fingers> {
     let phase = event.phase();
     [
+        (NSEventPhase::MayBegin, Fingers::Resting),
         (NSEventPhase::Began, Fingers::Began),
         (NSEventPhase::Changed, Fingers::Moved),
         (NSEventPhase::Ended, Fingers::Lifted),

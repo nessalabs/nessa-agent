@@ -61,15 +61,15 @@
 
 .page-swipe-rows {
   position: absolute;
-  bottom: 6px;
-  left: 6px;
+  bottom: var(--page-swipe-pad);
+  left: var(--page-swipe-pad);
   display: flex;
   flex-direction: column-reverse;
-  width: 236px;
+  width: var(--page-swipe-width);
 }
 
 .page-swipe[data-direction="forward"] .page-swipe-rows {
-  right: 6px;
+  right: var(--page-swipe-pad);
   left: auto;
 }
 
@@ -78,7 +78,7 @@
   right: 0;
   bottom: 0;
   left: 0;
-  height: 30px;
+  height: var(--page-swipe-row);
   overflow: hidden;
   border-radius: 9px;
   background: var(--desktop-selected);
@@ -98,7 +98,7 @@
   flex: none;
   align-items: center;
   gap: 10px;
-  height: 30px;
+  height: var(--page-swipe-row);
   padding: 0 10px;
   white-space: nowrap;
 }

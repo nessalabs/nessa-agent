@@ -1972,8 +1972,6 @@ export type BrowserPage = {
   snapshot: string | null
   canGoBack: boolean
   canGoForward: boolean
-  storeBack?: boolean
-  storeForward?: boolean
   blocked?: string | null
   passkeyFallback?: boolean
 }

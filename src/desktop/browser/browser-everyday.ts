@@ -178,17 +178,9 @@ export async function searchHistory(
 
 export async function travelHistory(
   key: string,
-  direction: "back" | "forward",
-): Promise<string | null> {
-  const value = await ask({ kind: "travel", key, direction })
-  return travelUrl(value)
-}
-
-function travelUrl(value: unknown): string | null {
-  if (!value || typeof value !== "object") return null
-  const row = value as Record<string, unknown>
-  if (row.kind !== "travel") return null
-  return typeof row.url === "string" ? row.url : null
+  direction: SwipeDirection,
+): Promise<void> {
+  await ask({ kind: "travel", key, direction })
 }
 
 export async function loadTrail(
@@ -208,12 +200,14 @@ export async function leapHistory(
   direction: SwipeDirection,
   steps: number,
   url: string,
-): Promise<string | null> {
-  return travelUrl(await ask({ kind: "leap", key, direction, steps, url }))
+): Promise<void> {
+  await ask({ kind: "leap", key, direction, steps, url })
 }
 
-export async function holdSwipes(key: string, held: boolean): Promise<void> {
-  await ask({ kind: "holdSwipes", key, held })
+export type SwipeHold = "arrow" | "list"
+
+export async function holdSwipes(key: string, hold: SwipeHold | null): Promise<void> {
+  await ask({ kind: "holdSwipes", key, hold })
 }
 
 export async function tapTrackpad(key: string, tap: SwipeTap): Promise<void> {
