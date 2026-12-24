@@ -528,6 +528,8 @@ async fn gateway_child() {
         Some(listener) => prepared.keep_bound_socket(listener),
         None => prepared,
     };
+    let sessions = crate::composition::sessions_area::sessions(&state, None);
+    let state = state.with_areas(sessions);
     let bound = bind(prepared, RuntimeDependencies::default().clock, state)
         .await
         .unwrap();
