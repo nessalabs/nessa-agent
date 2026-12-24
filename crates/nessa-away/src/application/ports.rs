@@ -1,4 +1,4 @@
-use crate::domain::{AwayError, AwayRecord, KnownMachine};
+use crate::domain::{AwayError, AwayRecord, KnownMachine, LentKey};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away_core::{Stands, Work};
@@ -18,6 +18,27 @@ pub trait Machines: Send + Sync {
     async fn reach(&self, id: &str, who: &str) -> Result<Arc<dyn FarMachine>, AwayError>;
     async fn stop(&self, id: &str, who: &str) -> Result<bool, AwayError>;
     async fn delete(&self, id: &str, who: &str) -> Result<bool, AwayError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AskForSignIn {
+    pub thread: String,
+    pub machine: String,
+    pub made_for_it: bool,
+    pub agent: String,
+    pub who: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SignIn {
+    ItsOwn,
+    Lent(LentKey),
+}
+
+#[async_trait]
+pub trait SignIns: Send + Sync {
+    async fn is_there(&self, ask: &AskForSignIn) -> Result<(), AwayError>;
+    async fn take(&self, ask: &AskForSignIn) -> Result<SignIn, AwayError>;
 }
 
 #[async_trait]

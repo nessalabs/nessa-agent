@@ -5587,6 +5587,53 @@ export const AgentAccountErrorCode = {
 } as const
 export type AgentAccountErrorCode =
   (typeof AgentAccountErrorCode)[keyof typeof AgentAccountErrorCode]
+/** Whether a key is saved for an agent's threads on machines of their own. The key is never returned. */
+export interface AwayKey {
+  /** The agent the key is for. */
+  agent: string
+  /** Whether a key is saved. */
+  saved: boolean
+}
+/** Every agent that can run on a key on a machine made for its thread, and whether one is saved (awayKey.list, awayKey.save, awayKey.forget). */
+export interface AwayKeys {
+  /** One entry for each agent that takes a key. */
+  keys: AwayKey[]
+  /** Every agent that takes a key is included. */
+  complete: true
+}
+/** Keep a key in this gateway's vault for an agent's threads on machines of their own, in place of the one before (awayKey.save). */
+export interface AwayKeySaveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The agent the key is for. */
+  agent: string
+  /** The provider's API key: printable ASCII with no spaces. */
+  key: string
+}
+/** Delete the key of an agent's threads on machines of their own (awayKey.forget). A message that runs already goes on with it. */
+export interface AwayKeyForgetParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The agent whose key goes. */
+  agent: string
+}
+/** Let this gateway start an agent on a key until the gateway stops (awayKey.lend). It is kept in memory only. Another Nessa calls this on the machine it made for a thread, before each message. */
+export interface AwayKeyLendParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The agent the key is for. */
+  agent: string
+  /** The provider's API key: printable ASCII with no spaces. */
+  key: string
+}
+/** Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. away_key_storage_unavailable: the vault could not be read or written. away_key_audit_unavailable: it could not be recorded, so nothing was done. vault_locked: unlock the vault first. */
+export const AwayKeyErrorCode = {
+  AwayKeyNotTaken: "away_key_not_taken",
+  AwayKeyStorageUnavailable: "away_key_storage_unavailable",
+  AwayKeyAuditUnavailable: "away_key_audit_unavailable",
+  VaultLocked: "vault_locked",
+} as const
+export type AwayKeyErrorCode = (typeof AwayKeyErrorCode)[keyof typeof AwayKeyErrorCode]
 /** Every account the calling person may run chats on, per agent, in listing order: default first, then their own accounts in the order they were added. */
 export interface AgentAccountListResult {
   /** The accounts. */
@@ -13379,6 +13426,10 @@ export const ProductMethod = {
   AgentAccountSetKey: "agentAccount.setKey",
   AgentAccountRemove: "agentAccount.remove",
   AgentAccountSignInCommand: "agentAccount.signInCommand",
+  AwayKeyList: "awayKey.list",
+  AwayKeySave: "awayKey.save",
+  AwayKeyForget: "awayKey.forget",
+  AwayKeyLend: "awayKey.lend",
   AgentsList: "agents.list",
   AgentsDescribe: "agents.describe",
   AgentsApplyLaunchSources: "agents.applyLaunchSources",
@@ -14074,6 +14125,10 @@ export const productReadyMethods = [
   "agentAccount.setKey",
   "agentAccount.remove",
   "agentAccount.signInCommand",
+  "awayKey.list",
+  "awayKey.save",
+  "awayKey.forget",
+  "awayKey.lend",
   "agents.list",
   "agents.describe",
   "agents.applyLaunchSources",
@@ -14537,6 +14592,10 @@ export const productMethodGrants = {
   "agentAccount.setKey": "agents.change",
   "agentAccount.remove": "agents.change",
   "agentAccount.signInCommand": "agents.change",
+  "awayKey.list": "machines.manage",
+  "awayKey.save": "machines.manage",
+  "awayKey.forget": "machines.manage",
+  "awayKey.lend": "machines.manage",
   "agents.list": "agents.read",
   "agents.describe": "agents.read",
   "agents.applyLaunchSources": "agents.manage",

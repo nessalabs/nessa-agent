@@ -2,12 +2,17 @@
 id: gateway-thread-key
 title: The key of a thread's machine
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: A key that the person picked is read when a message starts and lent to
   the thread's own machine, which keeps it in memory only.
 sources:
   - design/features/agents/thread-keys.md
+  - crates/nessa-gateway-machines/src/away_keys/application.rs
+  - crates/nessa-gateway-machines/src/away_keys/infrastructure/cedar/policies.cedar
+  - crates/nessa-gateway-machines/src/away_keys/infrastructure/memory.rs
+  - crates/nessa-away/src/application/aways.rs
+  - crates/nessa-away/src/application/far_turn.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ThreadKey.tla

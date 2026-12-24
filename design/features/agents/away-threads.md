@@ -135,8 +135,8 @@ place elsewhere). A turn is read every second; a read costs O(what is new).
   when the thread ends, and so does `<thread>-kept` here.
 - A file on the other machine that never travels is gone from there when its folder
   is deleted here.
-- Signing the agent on a new machine in. The turn there fails with the agent's
-  own words until someone does. How a sign-in gets to a machine is Saurav's decision.
+- How the agent on a new machine signs in: [the sign-in of a thread's own
+  machine](thread-keys.md).
 - A run on a real cloud. It costs money and is Saurav's decision.
 
 ## Verification

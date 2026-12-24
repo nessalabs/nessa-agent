@@ -13,6 +13,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{
     io::{Seek, SeekFrom, Write},
+    os::fd::OwnedFd,
     sync::Arc,
     time::Duration,
 };
@@ -21,8 +22,11 @@ use workspace_sdk::{
     moving::{IFolder, MoveError, RemoteFolder},
     ports::{IConnection, ProcessEnd},
 };
+use zeroize::Zeroizing;
 
 const CALL_WAIT: Duration = Duration::from_secs(90);
+const LEND: &str = "awayKey.lend";
+const FITS_IN_A_PIPE: usize = 4096;
 const UNSENT: &str = "transport";
 const NO_SESSION: [&str; 2] = ["conversation_not_found", "conversation_deleted"];
 const CONNECT: &str = "connect Boat or another cloud in Settings first";
@@ -139,6 +143,24 @@ impl Machines for BoxMachines {
     }
 }
 
+fn through_a_pipe(params: &Value) -> std::io::Result<std::fs::File> {
+    let text = Zeroizing::new(serde_json::to_vec(params)?);
+    if text.len() > FITS_IN_A_PIPE {
+        return Err(std::io::ErrorKind::FileTooLarge.into());
+    }
+    let (reader, mut writer) = std::io::pipe()?;
+    writer.write_all(&text)?;
+    Ok(OwnedFd::from(reader).into())
+}
+
+fn through_a_file(params: &Value) -> std::io::Result<std::fs::File> {
+    let mut file = tempfile::tempfile()?;
+    serde_json::to_writer(&mut file, params)?;
+    file.flush()?;
+    file.seek(SeekFrom::Start(0))?;
+    Ok(file)
+}
+
 struct BoxMachine {
     connection: Arc<dyn IConnection>,
     home: String,
@@ -192,13 +214,11 @@ impl FarMachine for BoxMachine {
     }
 
     async fn call(&self, method: &str, params: Value) -> Result<Value, AwayError> {
-        let input = (|| {
-            let mut file = tempfile::tempfile()?;
-            serde_json::to_writer(&mut file, &params)?;
-            file.flush()?;
-            file.seek(SeekFrom::Start(0))?;
-            Ok::<_, std::io::Error>(file)
-        })()
+        let input = if method == LEND {
+            through_a_pipe(&params)
+        } else {
+            through_a_file(&params)
+        }
         .map_err(|error| AwayError::Record(error.to_string()))?;
         let command = format!("\"$HOME/{HELPER}\" call {method}");
         let answer = printed(self.connection.as_ref(), &command, Some(input)).await?;

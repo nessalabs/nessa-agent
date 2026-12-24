@@ -1,6 +1,6 @@
 use super::{
     aways::{now_ms, Aways},
-    FarMachine, MoveFailure, Told,
+    FarMachine, MoveFailure, SignIn, Told,
 };
 use crate::domain::{AwayError, AwayMachine, AwayRecord};
 use nessa_agent_domain::agent_execution::{
@@ -18,6 +18,7 @@ const TROUBLE: usize = 500;
 pub(super) struct Hand {
     pub record: AwayRecord,
     pub reached: Option<Arc<dyn FarMachine>>,
+    pub sign_in: SignIn,
     pub who: String,
 }
 
@@ -26,6 +27,7 @@ impl Hand {
         Self {
             record,
             reached: None,
+            sign_in: SignIn::ItsOwn,
             who: who.to_owned(),
         }
     }

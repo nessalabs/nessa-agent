@@ -320,6 +320,10 @@ answered_by_areas! {
     AgentAccountSetKey
     AgentAccountRemove
     AgentAccountSignInCommand
+    AwayKeyList
+    AwayKeySave
+    AwayKeyForget
+    AwayKeyLend
 }
 
 pub(super) use answered_by_an_area;

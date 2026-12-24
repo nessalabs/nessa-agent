@@ -95,6 +95,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agentAccount.setKey",
     "agentAccount.remove",
     "agentAccount.signInCommand",
+    "awayKey.list",
+    "awayKey.save",
+    "awayKey.forget",
+    "awayKey.lend",
     "agents.list",
     "agents.describe",
     "agents.applyLaunchSources",
@@ -562,6 +566,10 @@ pub enum ProductMethod {
     AgentAccountSetKey,
     AgentAccountRemove,
     AgentAccountSignInCommand,
+    AwayKeyList,
+    AwayKeySave,
+    AwayKeyForget,
+    AwayKeyLend,
     AgentsList,
     AgentsDescribe,
     AgentsApplyLaunchSources,
@@ -1026,6 +1034,10 @@ impl ProductMethod {
         ProductMethod::AgentAccountSetKey,
         ProductMethod::AgentAccountRemove,
         ProductMethod::AgentAccountSignInCommand,
+        ProductMethod::AwayKeyList,
+        ProductMethod::AwayKeySave,
+        ProductMethod::AwayKeyForget,
+        ProductMethod::AwayKeyLend,
         ProductMethod::AgentsList,
         ProductMethod::AgentsDescribe,
         ProductMethod::AgentsApplyLaunchSources,
@@ -1490,6 +1502,10 @@ impl ProductMethod {
             "agentAccount.setKey" => Some(ProductMethod::AgentAccountSetKey),
             "agentAccount.remove" => Some(ProductMethod::AgentAccountRemove),
             "agentAccount.signInCommand" => Some(ProductMethod::AgentAccountSignInCommand),
+            "awayKey.list" => Some(ProductMethod::AwayKeyList),
+            "awayKey.save" => Some(ProductMethod::AwayKeySave),
+            "awayKey.forget" => Some(ProductMethod::AwayKeyForget),
+            "awayKey.lend" => Some(ProductMethod::AwayKeyLend),
             "agents.list" => Some(ProductMethod::AgentsList),
             "agents.describe" => Some(ProductMethod::AgentsDescribe),
             "agents.applyLaunchSources" => Some(ProductMethod::AgentsApplyLaunchSources),
@@ -1964,6 +1980,10 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetKey => "agentAccount.setKey",
             ProductMethod::AgentAccountRemove => "agentAccount.remove",
             ProductMethod::AgentAccountSignInCommand => "agentAccount.signInCommand",
+            ProductMethod::AwayKeyList => "awayKey.list",
+            ProductMethod::AwayKeySave => "awayKey.save",
+            ProductMethod::AwayKeyForget => "awayKey.forget",
+            ProductMethod::AwayKeyLend => "awayKey.lend",
             ProductMethod::AgentsList => "agents.list",
             ProductMethod::AgentsDescribe => "agents.describe",
             ProductMethod::AgentsApplyLaunchSources => "agents.applyLaunchSources",
@@ -2431,6 +2451,10 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetKey => Some("agents.change"),
             ProductMethod::AgentAccountRemove => Some("agents.change"),
             ProductMethod::AgentAccountSignInCommand => Some("agents.change"),
+            ProductMethod::AwayKeyList => Some("machines.manage"),
+            ProductMethod::AwayKeySave => Some("machines.manage"),
+            ProductMethod::AwayKeyForget => Some("machines.manage"),
+            ProductMethod::AwayKeyLend => Some("machines.manage"),
             ProductMethod::AgentsList => Some("agents.read"),
             ProductMethod::AgentsDescribe => Some("agents.read"),
             ProductMethod::AgentsApplyLaunchSources => Some("agents.manage"),
@@ -3026,6 +3050,10 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetKey => None,
             ProductMethod::AgentAccountRemove => None,
             ProductMethod::AgentAccountSignInCommand => None,
+            ProductMethod::AwayKeyList => None,
+            ProductMethod::AwayKeySave => None,
+            ProductMethod::AwayKeyForget => None,
+            ProductMethod::AwayKeyLend => None,
             ProductMethod::AgentsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Agents,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -3777,6 +3805,10 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetKey => false,
             ProductMethod::AgentAccountRemove => false,
             ProductMethod::AgentAccountSignInCommand => false,
+            ProductMethod::AwayKeyList => false,
+            ProductMethod::AwayKeySave => false,
+            ProductMethod::AwayKeyForget => false,
+            ProductMethod::AwayKeyLend => false,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsDescribe => false,
             ProductMethod::AgentsApplyLaunchSources => false,
@@ -4242,6 +4274,10 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetKey => true,
             ProductMethod::AgentAccountRemove => true,
             ProductMethod::AgentAccountSignInCommand => false,
+            ProductMethod::AwayKeyList => false,
+            ProductMethod::AwayKeySave => true,
+            ProductMethod::AwayKeyForget => true,
+            ProductMethod::AwayKeyLend => true,
             ProductMethod::AgentsList => false,
             ProductMethod::AgentsDescribe => false,
             ProductMethod::AgentsApplyLaunchSources => true,
@@ -4707,6 +4743,10 @@ impl ProductMethod {
             ProductMethod::AgentAccountSetKey => ProductLane::Requests,
             ProductMethod::AgentAccountRemove => ProductLane::Requests,
             ProductMethod::AgentAccountSignInCommand => ProductLane::Requests,
+            ProductMethod::AwayKeyList => ProductLane::Requests,
+            ProductMethod::AwayKeySave => ProductLane::Requests,
+            ProductMethod::AwayKeyForget => ProductLane::Requests,
+            ProductMethod::AwayKeyLend => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
             ProductMethod::AgentsDescribe => ProductLane::Requests,
             ProductMethod::AgentsApplyLaunchSources => ProductLane::Requests,
@@ -5601,6 +5641,18 @@ impl ProductMethod {
             }
             ProductMethod::AgentAccountSignInCommand => {
                 decodes::<nessa_contract_machines::methods::AgentAccountSignInCommand>(params)
+            }
+            ProductMethod::AwayKeyList => {
+                decodes::<nessa_contract_machines::methods::AwayKeyList>(params)
+            }
+            ProductMethod::AwayKeySave => {
+                decodes::<nessa_contract_machines::methods::AwayKeySave>(params)
+            }
+            ProductMethod::AwayKeyForget => {
+                decodes::<nessa_contract_machines::methods::AwayKeyForget>(params)
+            }
+            ProductMethod::AwayKeyLend => {
+                decodes::<nessa_contract_machines::methods::AwayKeyLend>(params)
             }
             ProductMethod::AgentsList => {
                 decodes::<nessa_contract_machines::methods::AgentsList>(params)

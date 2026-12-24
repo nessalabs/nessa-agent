@@ -709,6 +709,30 @@
       "lane": "requests",
       "result": "AgentAccountSignInCommandResult"
     },
+    "awayKey.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwayKeys"
+    },
+    "awayKey.save": {
+      "params": "AwayKeySaveParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwayKeys"
+    },
+    "awayKey.forget": {
+      "params": "AwayKeyForgetParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwayKeys"
+    },
+    "awayKey.lend": {
+      "params": "AwayKeyLendParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "agents.list": {
       "params": null,
       "grant": "agents.read",

@@ -165,9 +165,9 @@ impl ConversationService {
         let agent_request = match requested.agent {
             Some(RequestedAgent::Known(agent)) => Some(agent),
             Some(RequestedAgent::Unknown) => return Err(ConversationError::InvalidInput),
-            None => defaults.map(|defaults| defaults.agent),
+            None => None,
         };
-        let agent = service.inner.agents.select(agent_request)?;
+        let agent = service.agent_to_start(agent_request, channel.as_ref())?;
         let approval_mode = Self::starting_mode(requested.approval_mode, channel.as_ref());
         let model = requested.model.clone().or_else(|| {
             defaults

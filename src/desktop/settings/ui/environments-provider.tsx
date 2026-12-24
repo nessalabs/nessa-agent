@@ -2,6 +2,7 @@ import { createContext, useMemo, type ReactNode } from "react"
 import { type CloudSources } from "../../cloud"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import type { AgentRuntimesGateway } from "../adapters/agent-runtimes-gateway"
+import type { AwayKeysGateway } from "../adapters/away-keys-gateway"
 import type { BoatGateway } from "../adapters/boat-gateway"
 import { type EnvironmentChatSettings } from "../adapters/environment-settings-gateway"
 import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
@@ -28,6 +29,7 @@ export interface WorkspaceSettingsGateways {
   readonly nessaCloudWebhooks: NessaCloudWebhooksGateway
   readonly agent37: Agent37Gateway
   readonly rentedMachines: RentedMachinesGateway
+  readonly awayKeys: AwayKeysGateway
   readonly github: GithubGateway
   readonly teams: TeamsGateway
   readonly usage: UsageGateway

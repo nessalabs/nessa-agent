@@ -211,6 +211,13 @@
       "area": "machines",
       "client": "agents"
     },
+    "awayKeys": {
+      "one": "awayKey",
+      "many": "awayKeys",
+      "area": "machines",
+      "client": "agents",
+      "permission": "machines"
+    },
     "budgets": {
       "one": "budget",
       "many": "budgets",
@@ -473,6 +480,7 @@
     "join": "Become part of it.",
     "keep": "Ask to hold a copy.",
     "leave": "Stop being part of it.",
+    "lend": "Give something to use for a while, without keeping it there.",
     "link": "Tie two things that both go on existing.",
     "list": "Read many things, a page at a time.",
     "lock": "Close until unlocked.",
@@ -1597,6 +1605,34 @@
       "area": "machines",
       "client": "agents.getAccountSignInCommand",
       "permission": "agents.change",
+      "right": null
+    },
+    "awayKey.list": {
+      "name": "awayKeys.list",
+      "area": "machines",
+      "client": "agents.listAwayKeys",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awayKey.save": {
+      "name": "awayKeys.set",
+      "area": "machines",
+      "client": "agents.setAwayKey",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awayKey.forget": {
+      "name": "awayKeys.delete",
+      "area": "machines",
+      "client": "agents.deleteAwayKey",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awayKey.lend": {
+      "name": "awayKeys.lend",
+      "area": "machines",
+      "client": "agents.lendAwayKey",
+      "permission": "machines.manage",
       "right": null
     },
     "agentAccount.list": {
@@ -4511,6 +4547,8 @@
     "AgentAccountSignInCommandParams": "AgentAccountsGetSignInCommandParams",
     "AgentAccountSignInCommandResult": "AgentAccountsGetSignInCommandResult",
     "AgentAccountSetKeyParams": "AgentAccountsSetKeyParams",
+    "AwayKeySaveParams": "AwayKeySetParams",
+    "AwayKeyForgetParams": "AwayKeyDeleteParams",
     "AgentAccountSetDefaultParams": "AgentAccountsSetDefaultParams",
     "ConversationSetApprovalModeParams": "SessionsSetApprovalModeParams",
     "ConversationSetApprovalModeResult": "SessionsSetApprovalModeResult",
@@ -6284,6 +6322,9 @@
     },
     "ReplyStyleEffective": {
       "thread": "session"
+    },
+    "AwayKeys": {
+      "keys": "items"
     }
   },
   "values": {
@@ -6556,7 +6597,9 @@
       "vault_change_not_confirmed_audit_unavailable": "vault_change_unconfirmed_unrecorded",
       "vault_changed_audit_unavailable": "vault_changed_unrecorded"
     },
-    "AgentAccountErrorCode": { "account_store_unavailable": "unavailable" },
+    "AgentAccountErrorCode": {
+      "account_store_unavailable": "unavailable"
+    },
     "BoatErrorCode": {
       "boat_storage_unavailable": "unavailable",
       "boat_worker_unavailable": "unavailable"
@@ -6749,15 +6792,13 @@
       "forbidden": "not_allowed",
       "temporarily_unavailable": "busy"
     },
-    "TerminalErrorCode": {
-      "terminal_unavailable": "unavailable",
-      "channel_not_found": "project_not_found",
-      "conversation_not_found": "session_not_found",
-      "terminal_limit": "terminal_limit_reached",
-      "terminal_resume_rules_limit": "terminal_resume_rule_limit_reached",
-      "terminal_resume_storage_unavailable": "terminal_resume_unavailable"
+    "WindowErrorCode": {
+      "conversation_not_found": "session_not_found"
     },
-    "WindowErrorCode": { "conversation_not_found": "session_not_found" }
+    "AwayKeyErrorCode": {
+      "away_key_storage_unavailable": "unavailable",
+      "away_key_audit_unavailable": "audit_unavailable"
+    }
   },
   "mergedErrors": {
     "follow_limit_reached": ["follow_limit_reached", "subscription_capacity"],
@@ -6765,6 +6806,7 @@
       "account_key_audit_unavailable",
       "apps_audit_unavailable",
       "audit_unavailable",
+      "away_key_audit_unavailable",
       "aws_audit_unavailable",
       "copies_audit_unavailable",
       "github_audit_unavailable",

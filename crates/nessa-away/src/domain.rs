@@ -1,3 +1,4 @@
+pub use crate::lent_key::LentKey;
 use nessa_away_core::{Away, Machine, Site};
 use std::{fmt, path::PathBuf};
 
@@ -122,6 +123,7 @@ pub enum AwayError {
     NotPlaced,
     TakenBack,
     MachineGone,
+    NoSignIn(String),
     Machine(String),
     Lost(String),
     Files(String),
@@ -145,6 +147,7 @@ impl AwayError {
             Self::NotPlaced => "not_placed",
             Self::TakenBack => "taken_back",
             Self::MachineGone => "machine_gone",
+            Self::NoSignIn(_) => "no_sign_in",
             Self::Machine(_) => "machine",
             Self::Lost(_) => "lost",
             Self::Files(_) => "files",
@@ -190,6 +193,7 @@ impl fmt::Display for AwayError {
                 "the place of this thread was taken back before the thread was made. Close it and start a new one",
             ),
             Self::MachineGone => f.write_str("the machine of this thread was deleted"),
+            Self::NoSignIn(why) => f.write_str(why),
             Self::Machine(why) => write!(f, "the machine isn't ready: {why}"),
             Self::Lost(why) => write!(f, "the connection to the machine was lost: {why}"),
             Self::Files(why) => write!(f, "the files couldn't be moved: {why}"),

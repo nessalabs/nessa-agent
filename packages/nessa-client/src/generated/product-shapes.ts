@@ -132,6 +132,8 @@ export type ProductShapeName =
   | "ArtifactWriteResult"
   | "AttachmentBeginResult"
   | "AttachmentWriteResult"
+  | "AwayKey"
+  | "AwayKeys"
   | "AwsChange"
   | "AwsChangeAction"
   | "AwsProfile"
@@ -936,6 +938,10 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "agentAccount.setKey": ["AgentAccount"],
   "agentAccount.remove": ["AgentAccount"],
   "agentAccount.signInCommand": ["AgentAccountSignInCommandResult"],
+  "awayKey.list": ["AwayKeys"],
+  "awayKey.save": ["AwayKeys"],
+  "awayKey.forget": ["AwayKeys"],
+  "awayKey.lend": ["EmptyResult"],
   "agents.list": ["AgentsListResult"],
   "agents.describe": ["AgentsDescribeResult"],
   "agents.applyLaunchSources": ["AgentsApplyLaunchSourcesResult"],
@@ -1578,6 +1584,10 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"state":{"type":["string"],"enum":["stored","upload_required"]},"ticket":{"type":["string","null"],"minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"},"expiresAtMs":{"type":["integer","null"],"minimum":0},"digest":{"type":["string","null"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mimeType":{"type":["string","null"],"minLength":3,"maxLength":127},"size":{"type":["integer","null"],"minimum":1}},"required":["requestId","state","ticket","expiresAtMs","digest","mimeType","size"]}',
   AttachmentWriteResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"received":{"type":["integer"],"minimum":0},"digest":{"type":["string","null"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mimeType":{"type":["string","null"],"minLength":3,"maxLength":127},"size":{"type":["integer","null"],"minimum":1}},"required":["received","digest","mimeType","size"]}',
+  AwayKey:
+    '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"saved":{"type":["boolean"]}},"required":["agent","saved"]}',
+  AwayKeys:
+    '{"type":["object"],"additionalProperties":false,"properties":{"keys":{"type":["array"],"items":{"$ref":"AwayKey"},"maxItems":16},"complete":{"type":["boolean"],"const":true}},"required":["keys","complete"]}',
   AwsChange:
     '{"type":["object"],"additionalProperties":false,"properties":{"action":{"$ref":"AwsChangeAction"},"logicalId":{"type":["string"]},"kind":{"type":["string"]},"replaces":{"type":["boolean"]}},"required":["action","logicalId","kind","replaces"]}',
   AwsChangeAction: '{"type":["string"],"enum":["add","modify","remove"]}',

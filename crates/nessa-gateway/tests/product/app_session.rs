@@ -53,6 +53,10 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "agents.follow",
         "agentAccount.list",
         "agentAccount.setKey",
+        "awayKey.list",
+        "awayKey.save",
+        "awayKey.forget",
+        "awayKey.lend",
         "modelAccount.setKey",
         "agent37.save",
     ] {

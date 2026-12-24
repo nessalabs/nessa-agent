@@ -15367,6 +15367,136 @@
         "agent_signs_in_with_its_provider"
       ]
     },
+    "AwayKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whether a key is saved for an agent's threads on machines of their own. The key is never returned.",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent the key is for."
+        },
+        "saved": {
+          "type": "boolean",
+          "description": "Whether a key is saved."
+        }
+      },
+      "required": ["agent", "saved"]
+    },
+    "AwayKeys": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every agent that can run on a key on a machine made for its thread, and whether one is saved (awayKey.list, awayKey.save, awayKey.forget).",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AwayKey"
+          },
+          "maxItems": 16,
+          "description": "One entry for each agent that takes a key."
+        },
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "description": "Every agent that takes a key is included."
+        }
+      },
+      "required": ["keys", "complete"]
+    },
+    "AwayKeySaveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Keep a key in this gateway's vault for an agent's threads on machines of their own, in place of the one before (awayKey.save).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent the key is for."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 512,
+          "pattern": "^[!-~]+$",
+          "description": "The provider's API key: printable ASCII with no spaces."
+        }
+      },
+      "required": ["requestId", "agent", "key"]
+    },
+    "AwayKeyForgetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Delete the key of an agent's threads on machines of their own (awayKey.forget). A message that runs already goes on with it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent whose key goes."
+        }
+      },
+      "required": ["requestId", "agent"]
+    },
+    "AwayKeyLendParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Let this gateway start an agent on a key until the gateway stops (awayKey.lend). It is kept in memory only. Another Nessa calls this on the machine it made for a thread, before each message.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent the key is for."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 512,
+          "pattern": "^[!-~]+$",
+          "description": "The provider's API key: printable ASCII with no spaces."
+        }
+      },
+      "required": ["requestId", "agent", "key"]
+    },
+    "AwayKeyErrorCode": {
+      "type": "string",
+      "enum": [
+        "away_key_not_taken",
+        "away_key_storage_unavailable",
+        "away_key_audit_unavailable",
+        "vault_locked"
+      ],
+      "description": "Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. away_key_storage_unavailable: the vault could not be read or written. away_key_audit_unavailable: it could not be recorded, so nothing was done. vault_locked: unlock the vault first."
+    },
     "AgentAccountListResult": {
       "type": "object",
       "additionalProperties": false,
@@ -28909,14 +29039,13 @@
           "description": "The organization's profiles revision this list was read at. The next change names it."
         },
         "profiles": {
-          "description": "The agent profiles the caller may see.",
+          "description": "The profiles the caller may see, or, with a conversation or channel named, the ones it may run on.",
           "x-whole": "crates/nessa-conversation/src/application/agent_profiles.rs#MAX_PROFILES",
           "type": "array",
           "maxItems": 256,
           "items": {
             "$ref": "#/$defs/AgentProfile"
-          },
-          "description": "The profiles the caller may see, or, with a conversation or channel named, the ones it may run on."
+          }
         },
         "conversationProfileId": {
           "type": "string",

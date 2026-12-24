@@ -3,10 +3,11 @@ use nessa_agent_domain::agent_execution::{executions::MessageKind, tools::ToolSt
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
-        Ask, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways, FarMachine, Files, Machines,
-        MoveFailure, Opened, Place, ThreadStands, Threads, Told, Turn, Worktrees,
+        Ask, AskForSignIn, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways, FarMachine,
+        Files, Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands, Threads, Told,
+        Turn, Worktrees,
     },
-    domain::{AwayError, AwayRecord, KnownMachine},
+    domain::{AwayError, AwayRecord, KnownMachine, LentKey},
     infrastructure::{Carrier, FileAwayRecords, GitWorktrees},
 };
 use nessa_away_core::{Stands, Work};
@@ -302,6 +303,7 @@ fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
         "conversation.read" => is::<shapes::ConversationReadParams>(params),
         "conversation.permissionReview" => is::<shapes::ConversationPermissionReviewParams>(params),
         "conversation.answer" => is::<shapes::ConversationAnswerParams>(params),
+        "awayKey.lend" => is::<nessa_contract_machines::shapes::AwayKeyLendParams>(params),
         other => Err(format!("{other} isn't agreed")),
     }
 }
@@ -328,6 +330,30 @@ impl AwayAudit for Notes {
     fn record(&self, event: &AwayEvent) -> Result<(), AwayError> {
         self.0.lock().unwrap().push(event.clone());
         Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct Keys {
+    pub saved: Mutex<Option<Result<String, String>>>,
+    pub taken: Mutex<Vec<AskForSignIn>>,
+}
+
+#[async_trait]
+impl SignIns for Keys {
+    async fn is_there(&self, _: &AskForSignIn) -> Result<(), AwayError> {
+        match &*self.saved.lock().unwrap() {
+            Some(Err(why)) => Err(AwayError::NoSignIn(why.clone())),
+            _ => Ok(()),
+        }
+    }
+    async fn take(&self, ask: &AskForSignIn) -> Result<SignIn, AwayError> {
+        self.is_there(ask).await?;
+        self.taken.lock().unwrap().push(ask.clone());
+        Ok(match &*self.saved.lock().unwrap() {
+            Some(Ok(key)) => SignIn::Lent(LentKey::new(key.clone().into()).unwrap()),
+            _ => SignIn::ItsOwn,
+        })
     }
 }
 
@@ -435,6 +461,7 @@ pub struct World {
     pub cloud: Arc<Cloud>,
     pub notes: Arc<Notes>,
     pub threads: Arc<Standing>,
+    pub keys: Arc<Keys>,
     pub aways: Arc<Aways>,
     pub settings: AwaySettings,
     files: fn(&Path) -> Arc<dyn Files>,
@@ -469,13 +496,23 @@ impl World {
         settings.try_again = Duration::from_millis(1);
         let notes = Arc::new(Notes::default());
         let threads = Arc::new(Standing(Mutex::new(ThreadStands::Open)));
-        let aways = built(&at, files, &cloud, &notes, &threads, settings.clone());
+        let keys = Arc::new(Keys::default());
+        let aways = built(
+            &at,
+            files,
+            &cloud,
+            &notes,
+            &threads,
+            &keys,
+            settings.clone(),
+        );
         Self {
             dir,
             project,
             cloud,
             notes,
             threads,
+            keys,
             aways,
             settings,
             files,
@@ -491,6 +528,7 @@ impl World {
             &self.cloud,
             &self.notes,
             &self.threads,
+            &self.keys,
             self.settings.clone(),
         );
     }
@@ -500,6 +538,7 @@ impl World {
             thread: thread.into(),
             place,
             folder: Some(self.project.clone()),
+            agent: "claude".into(),
             who: "owner".into(),
         }
     }
@@ -544,11 +583,13 @@ fn built(
     cloud: &Arc<Cloud>,
     notes: &Arc<Notes>,
     threads: &Arc<Standing>,
+    keys: &Arc<Keys>,
     settings: AwaySettings,
 ) -> Arc<Aways> {
     let worktrees: Arc<dyn Worktrees> = Arc::new(GitWorktrees::default());
     let aways = Arc::new(Aways::new(
         Arc::new(CloudPort(cloud.clone())),
+        keys.clone(),
         files(at),
         worktrees,
         Arc::new(FileAwayRecords::new(at.join("nessa/records"))),

@@ -51,6 +51,14 @@ export const accountsPage = {
           keywords: "cloud vm boat agent37 default provider workspace choose",
         },
         {
+          id: "away-keys",
+          label: "Agents on new machines",
+          detail: "The key an agent signs in with on a machine Nessa makes for a thread.",
+          keywords:
+            "claude anthropic api key thread subagent cloud vm new machine sign in vault",
+          localOnly: true,
+        },
+        {
           id: "modal",
           label: "Modal",
           detail: "GPU machines on your own Modal account.",

@@ -129,6 +129,10 @@ import type {
   AttachmentBeginResult,
   AttachmentWriteParams,
   AttachmentWriteResult,
+  AwayKeyForgetParams,
+  AwayKeyLendParams,
+  AwayKeySaveParams,
+  AwayKeys,
   AwsProfilesResult,
   AwsSetupBeginParams,
   AwsSetupCloseParams,
@@ -1358,6 +1362,37 @@ export interface ProductMethods {
       | "agent_not_installed"
       | "agent_signs_in_with_its_provider"
       | "agent_unavailable"
+  }
+  "awayKey.list": {
+    params: Record<string, never>
+    result: AwayKeys
+    errors: "away_key_storage_unavailable" | "vault_locked"
+  }
+  "awayKey.save": {
+    params: Omit<AwayKeySaveParams, "requestId">
+    result: AwayKeys
+    requestId: true
+    errors:
+      | "away_key_audit_unavailable"
+      | "away_key_not_taken"
+      | "away_key_storage_unavailable"
+      | "vault_locked"
+  }
+  "awayKey.forget": {
+    params: Omit<AwayKeyForgetParams, "requestId">
+    result: AwayKeys
+    requestId: true
+    errors:
+      | "away_key_audit_unavailable"
+      | "away_key_not_taken"
+      | "away_key_storage_unavailable"
+      | "vault_locked"
+  }
+  "awayKey.lend": {
+    params: Omit<AwayKeyLendParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "away_key_audit_unavailable" | "away_key_not_taken"
   }
   "agents.list": {
     params: Record<string, never>

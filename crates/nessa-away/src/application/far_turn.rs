@@ -2,7 +2,7 @@ use super::{
     aways::{Aways, Turn},
     heard::{Heard, Message, Page, View},
     steps::Hand,
-    FarMachine, Told,
+    FarMachine, SignIn, Told,
 };
 use crate::domain::{AwayError, FarSession};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -94,9 +94,27 @@ impl Aways {
                     self.records.save(&hand.record)?;
                     return Err(AwayError::NoSession);
                 }
-                answer => return answer,
+                Ok(mut answer) => {
+                    if let SignIn::Lent(key) = &hand.sign_in {
+                        key.hide_in(&mut answer);
+                    }
+                    return Ok(answer);
+                }
+                Err(error) => return Err(error),
             }
         }
+    }
+
+    async fn lend(&self, hand: &mut Hand, agent: &str) -> Result<(), AwayError> {
+        let SignIn::Lent(key) = &hand.sign_in else {
+            return Ok(());
+        };
+        let lent = json!({
+            "requestId": uuid::Uuid::new_v4().to_string(),
+            "agent": agent,
+            "key": key.expose(),
+        });
+        self.ask(hand, "awayKey.lend", lent).await.map(|_| ())
     }
 
     async fn session_there(
@@ -220,6 +238,7 @@ impl Aways {
         told: &dyn Told,
         stop: &mut watch::Receiver<bool>,
     ) -> Result<ExecutionOutcome, AwayError> {
+        self.lend(hand, &turn.agent).await?;
         let (conversation, starts_over) = self.session_there(hand, turn).await?;
         let text = if starts_over {
             format!(
@@ -409,6 +428,9 @@ impl Aways {
             let empty = part.is_empty();
             bytes.extend(part);
             if empty || bytes.len() as u64 >= range.total_bytes {
+                if let SignIn::Lent(key) = &hand.sign_in {
+                    key.hide(&mut bytes);
+                }
                 return Ok(bytes);
             }
         }

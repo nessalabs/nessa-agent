@@ -974,6 +974,34 @@
       "destructive": false
     },
     {
+      "name": "awayKey.list",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "awayKey.save",
+      "params": "AwayKeySaveParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "awayKey.forget",
+      "params": "AwayKeyForgetParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "awayKey.lend",
+      "params": "AwayKeyLendParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "agents.list",
       "params": null,
       "grant": "agents.read",
