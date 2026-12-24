@@ -619,6 +619,7 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
                 E::AttachmentNotFound,
                 E::CommentTargetGone,
                 E::MessageQuotaExceeded,
+                E::OutputsFull,
             ],
         ]
         .concat(),

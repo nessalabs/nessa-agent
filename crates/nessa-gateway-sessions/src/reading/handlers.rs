@@ -164,7 +164,7 @@ impl Handle<ConversationWhoami> for ReadingArea {
                 who.subagents.push(child);
             }
         }
-        as_answered(&who)
+        Ok(who)
     }
 }
 
@@ -181,7 +181,7 @@ impl Handle<ConversationReadTranscript> for ReadingArea {
             tools: params.include_tools.unwrap_or(false),
             saying: None,
         };
-        as_answered(&self.pages(caller, &params.conversation_id, pages).await?)
+        self.pages(caller, &params.conversation_id, pages).await
     }
 }
 
@@ -198,7 +198,7 @@ impl Handle<ConversationSearchTranscript> for ReadingArea {
             tools: true,
             saying: Some(params.query),
         };
-        as_answered(&self.pages(caller, &params.conversation_id, pages).await?)
+        self.pages(caller, &params.conversation_id, pages).await
     }
 }
 
@@ -217,6 +217,6 @@ impl Handle<ConversationReadAttachment> for ReadingArea {
             .history
             .file(asking(caller, chat), params.attachment_id, offset)
             .await;
-        as_answered(&read.map_err(refused)?)
+        read.map_err(refused)
     }
 }

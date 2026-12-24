@@ -12,13 +12,6 @@ use crate::conversation::application::{
     error_code, trace_refusal_causes, AccessAction, ConversationCaller, ConversationError,
 };
 
-const LEAVES_THE_CHAT_AS_IT_IS: [&str; 4] = [
-    "conversation.permissionReview",
-    "conversation.questionReview",
-    "conversation.receipt",
-    "conversation.messageStatus",
-];
-
 pub struct ChatAccess(ProductRouteState);
 
 impl ChatAccess {
@@ -65,7 +58,7 @@ impl ChatAccess {
             | AdmittedAs::Visitor { .. } => return Err("forbidden"),
         };
         admit_command_target(state, session, chat, when_deleted).await?;
-        if !LEAVES_THE_CHAT_AS_IT_IS.contains(&method) {
+        if ProductMethod::parse(method).is_none_or(ProductMethod::changes) {
             refuse_write(state, session, chat).await.map_err(told)?;
         }
         Ok(acts_as.opens(ConversationCaller::signed_in(session, request_id)))

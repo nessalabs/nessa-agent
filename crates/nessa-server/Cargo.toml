@@ -171,6 +171,7 @@ nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-docs-core = { path = "../nessa-docs-core" }
 jsonschema = { version = "0.60.2", default-features = false }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }

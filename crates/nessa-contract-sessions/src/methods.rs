@@ -601,6 +601,7 @@ pub enum ConversationSendError {
     AttachmentUnavailable,
     CommentTargetGone,
     MessageQuotaExceeded,
+    OutputsFull,
 }
 impl ErrorCode for ConversationSendError {
     fn code(&self) -> &'static str {
@@ -658,6 +659,7 @@ impl ErrorCode for ConversationSendError {
             Self::AttachmentUnavailable => "attachment_unavailable",
             Self::CommentTargetGone => "comment_target_gone",
             Self::MessageQuotaExceeded => "message_quota_exceeded",
+            Self::OutputsFull => "outputs_full",
         }
     }
     fn details(&self) -> Option<Value> {
@@ -725,6 +727,7 @@ impl ReadBack for ConversationSendError {
             "attachment_unavailable" => Some(Self::AttachmentUnavailable),
             "comment_target_gone" => Some(Self::CommentTargetGone),
             "message_quota_exceeded" => Some(Self::MessageQuotaExceeded),
+            "outputs_full" => Some(Self::OutputsFull),
             _ => None,
         }
     }
@@ -785,6 +788,7 @@ pub enum ConversationSteerError {
     AttachmentUnavailable,
     CommentTargetGone,
     MessageQuotaExceeded,
+    OutputsFull,
 }
 impl ErrorCode for ConversationSteerError {
     fn code(&self) -> &'static str {
@@ -842,6 +846,7 @@ impl ErrorCode for ConversationSteerError {
             Self::AttachmentUnavailable => "attachment_unavailable",
             Self::CommentTargetGone => "comment_target_gone",
             Self::MessageQuotaExceeded => "message_quota_exceeded",
+            Self::OutputsFull => "outputs_full",
         }
     }
     fn details(&self) -> Option<Value> {
@@ -909,6 +914,7 @@ impl ReadBack for ConversationSteerError {
             "attachment_unavailable" => Some(Self::AttachmentUnavailable),
             "comment_target_gone" => Some(Self::CommentTargetGone),
             "message_quota_exceeded" => Some(Self::MessageQuotaExceeded),
+            "outputs_full" => Some(Self::OutputsFull),
             _ => None,
         }
     }

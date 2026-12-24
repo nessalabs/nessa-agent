@@ -1070,6 +1070,7 @@ export interface ProductMethods {
       | "attachment_unavailable"
       | "comment_target_gone"
       | "message_quota_exceeded"
+      | "outputs_full"
   }
   "conversation.steer": {
     params: Omit<ConversationSendParams, "requestId">
@@ -1129,6 +1130,7 @@ export interface ProductMethods {
       | "attachment_unavailable"
       | "comment_target_gone"
       | "message_quota_exceeded"
+      | "outputs_full"
   }
   "conversation.remove": {
     params: Omit<ConversationRemoveParams, "requestId">

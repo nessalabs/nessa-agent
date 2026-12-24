@@ -172,7 +172,8 @@
       "attachment_not_found",
       "attachment_unavailable",
       "comment_target_gone",
-      "message_quota_exceeded"
+      "message_quota_exceeded",
+      "outputs_full"
     ]
   },
   "methods": {

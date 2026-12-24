@@ -715,12 +715,13 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         // may be named in them, and the filter is a boolean or absent.
         for params in [
             json!({"conversationId":id}),
-            json!([]),
             json!({"archived":"yes"}),
         ] {
             let refused = chat_request(&state, &owner, "conversation.list", params).await;
             assert_eq!(refused.error.unwrap().code, "invalid_request");
         }
+        let unnamed = chat_request(&state, &owner, "conversation.list", json!(null)).await;
+        assert!(unnamed.ok);
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), opened);
     }
 

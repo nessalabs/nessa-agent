@@ -72,19 +72,6 @@ fn beside(error: &ConversationError) -> Option<Beside> {
 
 fn command(method: &str) -> Option<ChatCommand> {
     Some(match method {
-        names::CONVERSATION_READ
-        | names::CONVERSATION_READ_EARLIER
-        | names::CONVERSATION_PEEK
-        | names::CONVERSATION_LIST
-        | names::CONVERSATION_OBSERVE
-        | names::CONVERSATION_WHOAMI
-        | names::CONVERSATION_READ_TRANSCRIPT
-        | names::CONVERSATION_SEARCH_TRANSCRIPT
-        | names::CONVERSATION_READ_ATTACHMENT
-        | names::CONVERSATION_RECEIPT
-        | names::CONVERSATION_MESSAGE_STATUS
-        | names::CONVERSATION_PERMISSION_REVIEW
-        | names::CONVERSATION_QUESTION_REVIEW => return None,
         names::CONVERSATION_SET_MODEL | names::CONVERSATION_SWITCH_AGENT => {
             ChatCommand::ChooseAgentOrModel
         }
@@ -92,14 +79,25 @@ fn command(method: &str) -> Option<ChatCommand> {
         names::CONVERSATION_CLOSE => ChatCommand::Close,
         names::CONVERSATION_ANSWER => ChatCommand::Answer,
         names::CONVERSATION_SEND | names::CONVERSATION_STEER => ChatCommand::Submit,
-        _ => ChatCommand::Other,
+        names::CONVERSATION_SET_APPROVAL_MODE
+        | names::CONVERSATION_START_FRESH
+        | names::CONVERSATION_REORDER
+        | names::CONVERSATION_REMOVE
+        | names::CONVERSATION_CANCEL
+        | names::CONVERSATION_ANSWER_QUESTION
+        | names::CONVERSATION_CREATE
+        | names::CONVERSATION_FORK
+        | names::CONVERSATION_SET_PROFILE
+        | names::CONVERSATION_STOP
+        | names::CONVERSATION_MESSAGE => ChatCommand::Other,
+        _ => return None,
     })
 }
 
 fn not_run(method: &'static str) -> impl FnOnce(ConversationError) -> NotRun {
     move |error| NotRun {
         code: told(method, &error),
-        applied: command(method).map_or(Applied::No, |command| applied(command, &error)),
+        applied: command(method).map_or(Applied::Unknown, |command| applied(command, &error)),
         beside: beside(&error),
     }
 }
@@ -177,16 +175,8 @@ mod tests {
     }
 
     #[test]
-    fn spec_sessarea_088_a_read_never_leaves_a_doubt() {
-        for method in [
-            names::CONVERSATION_READ,
-            names::CONVERSATION_RECEIPT,
-            names::CONVERSATION_MESSAGE_STATUS,
-            names::CONVERSATION_PERMISSION_REVIEW,
-            names::CONVERSATION_QUESTION_REVIEW,
-        ] {
-            let late = ConversationError::AfterItBegan(Box::new(ConversationError::Metadata));
-            assert_eq!(not_run(method)(late).applied, Applied::No, "{method}");
-        }
+    fn spec_sessarea_016_only_a_listed_command_can_tell() {
+        let refused = not_run("conversation.madeUp")(ConversationError::Metadata);
+        assert_eq!(refused.applied, Applied::Unknown);
     }
 }

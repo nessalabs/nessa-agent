@@ -310,8 +310,9 @@ use a temporary folder where the real store needs one.
   there is no voice. `voice.status` and
   `voice.forgetKey` take params left out or null as none, like every method that
   has none.
-- `decision.log`, `decision.overview`, `decision.helperSettings` and
-  `decision.helperQueue` need no params, so they take null as none too. Before,
+- `decision.log`, `decision.overview`, `decision.helperSettings`,
+  `decision.helperQueue`, `conversation.list` and `conversation.observe` need no
+  params, so they take null as none too. Before,
   each refused it.
 - A refused `conversation.pauseAutoPick`, `decision.explain`, `decision.setHelper`,
   `decision.showAnyway`, `decision.forgetNote` or `rule.change` now says that

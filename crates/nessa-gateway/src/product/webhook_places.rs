@@ -352,6 +352,7 @@ async fn restart(
         )
         .await
         .map_err(store_error)?;
+    let kept = earlier.is_some();
     let (observed, reading) = match earlier {
         Some(receipt) => (receipt.scope, None),
         None if !snapshot.cursor.reset_required || snapshot.cursor.reset != Some(request) => {
@@ -382,16 +383,21 @@ async fn restart(
             authority_expires_at_ms: expires_at_ms,
         })
         .await
-        .map_err(not_restarted)?;
+        .map_err(|error| not_restarted(error, kept))?;
     drop(reading);
     drop(held);
     Ok(restarted(receipt))
 }
 
-fn not_restarted(error: OutboxError) -> WebhookRefused {
-    match error {
-        OutboxError::Conflict | OutboxError::ResetRequired => store_error(error).into(),
-        _ => UNKNOWN,
+fn not_restarted(error: OutboxError, kept: bool) -> WebhookRefused {
+    let certain = matches!(error, OutboxError::Conflict | OutboxError::ResetRequired);
+    WebhookRefused {
+        code: store_error(error),
+        applied: if certain && !kept {
+            Applied::No
+        } else {
+            Applied::Unknown
+        },
     }
 }
 
@@ -444,4 +450,18 @@ fn owner_scope(
         record.id().clone(),
         epoch,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_sessarea_095_a_place_kept_as_restarted_is_never_said_to_be_untouched() {
+        for (kept, applied) in [(false, Applied::No), (true, Applied::Unknown)] {
+            let refused = not_restarted(OutboxError::Conflict, kept);
+            assert_eq!(refused.code, "invalid_request");
+            assert_eq!(refused.applied, applied);
+        }
+    }
 }
