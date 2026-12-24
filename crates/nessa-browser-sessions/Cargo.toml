@@ -1,0 +1,17 @@
+[package]
+name = "nessa-browser-sessions"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "A browser signed in to the gateway: its session, what renews and ends it, and the one-time codes a browser signs in with"
+
+[dependencies]
+nessa-auth = { path = "../nessa-auth" }
+nessa-types = { path = "../nessa-types" }
+sha2 = "0.10"
+tokio = { version = "1", features = ["sync"] }
+url = "2"
+
+[lints]
+workspace = true

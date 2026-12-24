@@ -1,5 +1,6 @@
 import type {
   ConversationPeekResult,
+  ConversationListFollowed,
   ConversationListResult,
   ConversationPlanProgress,
   ConversationMessageReceipt,
@@ -76,7 +77,7 @@ import {
 } from "./attachment-validate.js"
 import { approvalModeChoices } from "./agents-validate.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
-import { checkedEvent, mismatch, productShape } from "./product-shape.js"
+import { checkedChange, checkedEvent, mismatch, productShape } from "./product-shape.js"
 import { boundedName } from "./mcp-app-validate.js"
 import { canonicalBase64, decimal } from "./passive-read-validate.js"
 
@@ -2225,50 +2226,37 @@ export function conversationList(
   }
 }
 
-export type ConversationListChange = {
-  replace: boolean
-  conversations: ConversationSummary[]
-  removed: string[]
-  complete: boolean
-  serverNowMs: number
-}
-
-export function conversationListChange(
+export function conversationListFollowed(
   value: unknown,
   archived: boolean,
-): ConversationListChange {
-  const item = record(value)
-  flag(item, "replace")
-  flag(item, "complete")
-  const serverNowMs = time(item, "serverNowMs")
+): ConversationListFollowed {
+  const change = checkedChange(
+    "conversation.followList",
+    value,
+  ) as ConversationListFollowed
+  const { rows, removed, live, shared } = change
+  const told = [rows, removed, live, shared].filter((one) => one !== undefined)
+  if (told.length !== 1) throw new Error("Invalid conversation list change")
+  const mixed = "Conversation list row contradicts the archived filter"
   const seen = new Set<string>()
-  const conversations = items(item, "conversations", bounds.maxListedConversations).map(
-    (row) =>
-      summaryRow(
-        row,
-        archived,
-        seen,
-        "Conversation list row contradicts the archived filter",
-      ),
-  )
-  const removedIds = item.removed
-  if (!Array.isArray(removedIds) || removedIds.length > LIST_REMOVALS)
-    throw new Error("Invalid conversation removed")
-  const removed = removedIds.map((id) => {
-    if (typeof id !== "string" || !conversationIdPattern.test(id) || seen.has(id))
-      throw new Error("Invalid conversation removed")
-    seen.add(id)
-    return id
-  })
-  return {
-    replace: item.replace as boolean,
-    conversations,
-    removed,
-    complete: item.complete as boolean,
-    serverNowMs,
+  for (const row of rows ?? [])
+    summaryRow({ ...row, running: false }, archived, seen, mixed)
+  for (const row of shared?.conversations ?? [])
+    summaryRow({ ...row }, archived, seen, mixed)
+  for (const one of live?.conversations ?? []) {
+    if (
+      seen.has(one.conversationId) ||
+      (one.runningSinceMs !== undefined && !one.running)
+    )
+      throw new Error("Invalid conversation live")
+    seen.add(one.conversationId)
+    if (one.plan) planProgress(one.plan)
+    if (one.questions) questionEntries({ ...one })
   }
+  const part = live ?? shared
+  if (part && part.part >= part.of) throw new Error("Invalid conversation part")
+  return change
 }
-const LIST_REMOVALS = 1500
 
 /**
  * One page of `conversation.observe`. The row checks are the list's. A page

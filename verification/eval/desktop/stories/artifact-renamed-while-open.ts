@@ -48,12 +48,10 @@ export default story(
       )
     await chooseLayout(page, "Issues")
     const rename = (artifactId: string, expectedName: string, name: string) =>
-      owner.library.renameArtifact({
-        requestId: randomUUID(),
-        artifactId,
-        expectedName,
-        name,
-      })
+      owner.calls.artifacts.rename(
+        { artifactId, expectedName, name },
+        { requestId: randomUUID() },
+      )
     const [published] = (await libraryRows(owner)).rows
     assert.ok(published?.conversationId)
     await openLibraryPlace(page)

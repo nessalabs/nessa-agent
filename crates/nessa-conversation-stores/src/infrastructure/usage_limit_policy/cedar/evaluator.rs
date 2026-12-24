@@ -141,7 +141,7 @@ mod tests {
             active,
             grants: grant
                 .then(|| UsageLimitPreferenceGrant {
-                    action: "credential.manage".into(),
+                    action: "machines.manage".into(),
                     resource_id: "gateway".into(),
                     organization_id: "org".into(),
                 })

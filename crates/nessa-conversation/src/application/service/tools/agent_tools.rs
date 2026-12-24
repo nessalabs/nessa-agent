@@ -5,10 +5,10 @@ use super::super::sending::running::running_turn;
 use super::super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::source_permits::SourcePermit;
 use crate::application::{
-    is_record_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
+    is_app_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
     AppHoldings, DecisionsRead, RequestShape, StoredHelperSettings, ThreadAccess,
-    LIST_RECORDS_TOOL, READ_RECORD_TOOL, WRITE_RECORD_TOOL,
+    LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL, USE_MACHINES_TOOL, WRITE_RECORD_TOOL,
 };
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_ports::agent_execution::sessions::SubmissionEffect;
@@ -598,7 +598,7 @@ impl ConversationService {
             None => true,
         };
         let app_needs = app_needs(&tool);
-        let app_holds = if app_needs.is_some() || is_record_tool(&tool) {
+        let app_holds = if app_needs.is_some() || is_app_tool(&tool) {
             Some(self.app_holds(&source).await?)
         } else {
             None
@@ -660,6 +660,8 @@ impl ConversationService {
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
                 LIST_RECORDS_TOOL | READ_RECORD_TOOL => AccessAction::AppRecordsRead,
                 WRITE_RECORD_TOOL => AccessAction::AppRecordsChange,
+                READ_MACHINES_TOOL => AccessAction::AppMachinesRead,
+                USE_MACHINES_TOOL => AccessAction::AppMachinesUse,
                 _ => AccessAction::AgentTools,
             },
             resource: AccessResource::of(&record),

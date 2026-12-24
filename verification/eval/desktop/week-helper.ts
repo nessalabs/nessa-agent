@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto"
+import { createHash } from "node:crypto"
 import type { FrameLocator, Locator, Page } from "playwright"
 import type { PersonClient } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
@@ -6,6 +6,7 @@ import { closeSettings, openSettings } from "../src/window-settings.ts"
 import { openChat } from "../turns/pages/chat.ts"
 import { answerSetup, pressAdd } from "./pages/apps.ts"
 import { motionSettled } from "./pages/motion.ts"
+import { approveVersion, sentPackage } from "../src/client-steps.ts"
 
 export const WEEK_HELPER = "week-helper"
 export const WEEK_HELPER_SAYS = "Sum up what we decided this week"
@@ -79,13 +80,10 @@ export async function addWeekHelper(
   says = WEEK_HELPER_SAYS,
 ): Promise<void> {
   const pkg = weekHelper(says)
-  const { digest } = await owner.apps.review(pkg)
-  await owner.apps.approveVersion(
-    WEEK_HELPER,
-    digest,
-    { approved: true, package: pkg },
-    randomUUID(),
-  )
+  const { digest } = await owner.calls.plugins.review({
+    transfer: await sentPackage(owner, pkg),
+  })
+  await approveVersion(owner, WEEK_HELPER, digest, pkg)
   await openSettings(page, abort, "Plugins")
   await pressAdd(page, WEEK_HELPER, digest)
   const ask = page.locator(`[data-setup-critical="chats.change.everywhere"]`)
@@ -93,7 +91,7 @@ export async function addWeekHelper(
   await allow(ask)
   await answerSetup(page, abort, WEEK_HELPER, true)
   await waitFor(
-    () => owner.apps.installed(),
+    () => owner.calls.plugins.list().then(({ apps }) => apps),
     (apps) => apps.some((app) => app.appId === WEEK_HELPER && app.setup?.step === "live"),
     abort,
     "the plugin to be set up",

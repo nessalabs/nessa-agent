@@ -14,7 +14,7 @@ sources:
   - crates/nessa-issues/src/domain/linked_work.rs
   - crates/nessa-issues/src/application/linked_work.rs
   - crates/nessa-issues/src/infrastructure/cedar/policies.cedar
-  - crates/nessa-gateway/src/product/issue_github.rs
+  - crates/nessa-gateway-work/src/issues/linked.rs
   - crates/nessa-gateway/src/product/following/issues.rs
   - crates/nessa-server/src/composition/issues.rs
   - crates/nessa-server/src/composition/issue_linked_work.rs

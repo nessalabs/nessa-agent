@@ -20,11 +20,6 @@
 //!
 //! - a paired device's record head, page and records watch
 //!   (`AdmitPassiveRead::execute`);
-//! - the socket's `conversation.read`, `artifact.read` and every view
-//!   subscription batch (`product::read_access`). The socket's lists
-//!   (`conversation.list`, `conversation.observe`, list subscriptions) are
-//!   the owner's own and refuse a paired device, which lists through its
-//!   catalogue.
 //!
 //! A paired device's catalogue pages are narrowed by the store in SQL, because
 //! a filtered page must still be a whole page; that is an index, and each
@@ -50,7 +45,8 @@ use super::metadata_target::load_conversation;
 use super::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     ConversationAccessPolicyEvaluator, ConversationCaller, ConversationError, ConversationFuture,
-    ConversationRepository, OwnerAccess, PairedRefusal, RequestShape, ShareTarget,
+    ConversationRepository, OwnerAccess, PairedAccess, PairedParty, PairedRefusal, RequestShape,
+    ShareTarget,
 };
 use crate::application::ReceiverAuthority;
 use crate::domain::{
@@ -166,6 +162,31 @@ pub async fn paired_facts(
         .await
         .map_err(|_| PairedRefusal::Unavailable)?;
     Ok((conversation, held))
+}
+
+pub async fn paired_owner_may(
+    conversations: &dyn ConversationRepository,
+    grants: &dyn ShareGrants,
+    policy: &dyn ConversationAccessPolicyEvaluator,
+    binding: &ReceiverBinding,
+    signed_in_as: &PrincipalId,
+    action: AccessAction,
+    id: &ConversationId,
+) -> bool {
+    let facts = paired_facts(conversations, grants, &binding.receiver_id, id).await;
+    let Ok((conversation, held)) = facts else {
+        return false;
+    };
+    let party = PairedParty {
+        organization: &binding.organization_id,
+        signed_in_as,
+        binding_owner: &binding.owner_id,
+        receiver: &binding.receiver_id,
+    };
+    let held = held.map(|held| held.capabilities);
+    PairedAccess::new(policy, party)
+        .allows(action, &conversation, held)
+        .unwrap_or(false)
 }
 
 /// The host's verdict on the notes waiting in conversation `id` for its

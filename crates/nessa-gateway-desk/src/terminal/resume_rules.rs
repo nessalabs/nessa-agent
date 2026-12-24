@@ -55,7 +55,14 @@ pub struct ResumeSettings {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuleError {
     TooMany,
-    Invalid(&'static str),
+    Invalid(RulePart),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RulePart {
+    Program,
+    Folder,
+    Args,
 }
 
 impl ResumeSettings {
@@ -68,10 +75,10 @@ impl ResumeSettings {
         for rule in &mut self.rules {
             rule.program = rule.program.trim().to_owned();
             if rule.program.is_empty() || !fits(&rule.program) {
-                return Err(RuleError::Invalid("program"));
+                return Err(RuleError::Invalid(RulePart::Program));
             }
             if rule.program.contains('/') && !rule.program.starts_with('/') {
-                return Err(RuleError::Invalid("program"));
+                return Err(RuleError::Invalid(RulePart::Program));
             }
             if let Some(folder) = &mut rule.folder {
                 *folder = folder.trim().trim_end_matches('/').to_owned();
@@ -79,11 +86,11 @@ impl ResumeSettings {
                     *folder = "/".into();
                 }
                 if !folder.starts_with('/') || !fits(folder) {
-                    return Err(RuleError::Invalid("folder"));
+                    return Err(RuleError::Invalid(RulePart::Folder));
                 }
             }
             if rule.args.len() > MAX_RULE_ARGS || rule.args.iter().any(|arg| !fits(arg)) {
-                return Err(RuleError::Invalid("args"));
+                return Err(RuleError::Invalid(RulePart::Args));
             }
         }
         Ok(self)
@@ -256,7 +263,10 @@ mod tests {
                 action: RuleAction::Allow,
             }],
         };
-        assert_eq!(relative.checked(), Err(RuleError::Invalid("folder")));
+        assert_eq!(
+            relative.checked(),
+            Err(RuleError::Invalid(RulePart::Folder))
+        );
         let many = ResumeSettings {
             enabled: true,
             rules: vec![rule("x", RuleAction::Allow); MAX_RULES + 1],

@@ -3,12 +3,11 @@
 //! provider (`docs/design/boat-sign-in.md`).
 use crate::workspaces::{
     application::{
-        BoatAuthorization, BoatSignIn, BoatTokens, CallbackPage, CallbackQuery, GrantFailure,
-        PendingCallback, Provider, RecoveryAudit, RecoveryEvent, RenewedBoatSettings, RestCause,
-        Settings, SignInCallbacks, SignInFailure, SignInState, WorkspaceReceipt, WorkspaceRuntime,
-        Workspaces, RENEW_MARGIN_MS,
+        BoatAuthorization, BoatSignIn, BoatTokens, BoxCloud, CallbackPage, CallbackQuery,
+        GrantFailure, PendingCallback, RecoveryAudit, RecoveryEvent, RenewedBoatSettings, Settings,
+        SignInCallbacks, SignInFailure, SignInState, Workspaces, RENEW_MARGIN_MS,
     },
-    domain::{Admitted, BoatConnection, BoatGrant, CloudAccount, CloudConnection, Failure, VmSpec},
+    domain::{BoatConnection, BoatGrant, CloudConnection, Failure, MadeFrom, PublicOrigin},
 };
 use async_trait::async_trait;
 use base64::Engine as _;
@@ -19,6 +18,7 @@ use std::sync::{
 };
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
+use workspace_sdk::{domain::machines::MachineError, ports::IMachines};
 use zeroize::Zeroizing;
 
 const HOUR_MS: u64 = 3_600_000;
@@ -164,61 +164,30 @@ impl BoatAuthorization for FakeBoat {
 
 struct Valid;
 #[async_trait]
-impl Provider for Valid {
-    async fn validate(&self, account: &CloudAccount, _spec: &VmSpec) -> Result<(), Failure> {
-        let CloudAccount::Boat(account) = account else {
+impl BoxCloud for Valid {
+    async fn validate(&self, connection: &CloudConnection) -> Result<(), Failure> {
+        let CloudConnection::Boat(connection) = connection else {
             return Err(Failure::InvalidInput);
         };
-        assert!(account.token.as_slice().starts_with(b"boat_"));
+        assert!(connection.account.token.as_slice().starts_with(b"boat_"));
         Ok(())
     }
-    async fn create(
+    fn machines(
         &self,
-        _account: &CloudAccount,
-        _spec: &VmSpec,
-        _key: &str,
-    ) -> Result<WorkspaceReceipt, Failure> {
+        _connection: &CloudConnection,
+        _made_from: &MadeFrom,
+    ) -> Result<Arc<dyn IMachines>, MachineError> {
         unreachable!()
     }
-    async fn connect(
-        &self,
-        _account: &CloudAccount,
-        _spec: &VmSpec,
-        _key: &str,
-        _vm: &str,
-        _admission: &Admitted,
-    ) -> Result<Arc<dyn WorkspaceRuntime>, Failure> {
-        unreachable!()
-    }
-    async fn remove(
-        &self,
-        _account: &CloudAccount,
-        _vm: &str,
-        _admission: &Admitted,
-    ) -> Result<(), Failure> {
-        unreachable!()
-    }
-    async fn stop(
-        &self,
-        _account: &CloudAccount,
-        _vm: &str,
-        _cause: RestCause,
-    ) -> Result<(), Failure> {
-        unreachable!()
-    }
-    async fn rest(
-        &self,
-        _account: &CloudAccount,
-        _vm: &str,
-    ) -> Result<crate::workspaces::domain::BoxRest, Failure> {
-        unreachable!()
+    fn new_box(&self, connection: &CloudConnection) -> MadeFrom {
+        connection.new_box(None)
     }
     async fn publish(
         &self,
-        _account: &CloudAccount,
-        _vm: &str,
+        _connection: &CloudConnection,
+        _id: &str,
         _port: u16,
-    ) -> Result<Option<crate::workspaces::domain::PublicOrigin>, Failure> {
+    ) -> Result<Option<PublicOrigin>, MachineError> {
         unreachable!()
     }
 }

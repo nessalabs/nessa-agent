@@ -1,8 +1,9 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::shapes::{
-    ArtifactActor, ArtifactActorKind, ArtifactCommentId, ArtifactFolderId, ArtifactId,
-    ArtifactKind, ArtifactPlace, ArtifactVersion, ConversationArtifact, FollowId, FollowPlace,
-    IssueSource, IssueSourceView, ListCursor, ReferenceKind, WorkOwner,
+    ArtifactActorKind, ArtifactAnchor, ArtifactComment, ArtifactCommentCursor, ArtifactCommentId,
+    ArtifactCommentReply, ArtifactFolderId, ArtifactId, ArtifactKind, ArtifactPlace,
+    ArtifactVersion, ConversationArtifact, FollowId, FollowPlace, IssueSource, IssueSourceView,
+    ListCursor, ReferenceKind, WorkOwner,
 };
 use serde::{Deserialize, Serialize};
 
@@ -207,40 +208,6 @@ pub struct ArtifactSaveResult {
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
 }
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactAnchor {
-    pub quote: String,
-    pub prefix: String,
-    pub suffix: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactCommentReply {
-    pub reply_id: ArtifactCommentId,
-    pub author: ArtifactActor,
-    pub text: String,
-    pub created_at: u64,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactComment {
-    pub comment_id: ArtifactCommentId,
-    pub artifact_id: ArtifactId,
-    pub version: ArtifactVersion,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<ArtifactAnchor>,
-    pub outdated: bool,
-    pub author: ArtifactActor,
-    pub text: String,
-    pub created_at: u64,
-    pub replies: Vec<ArtifactCommentReply>,
-    pub reply_count: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub earlier: Option<ArtifactCommentCursor>,
-    pub resolved: bool,
-}
-pub type ArtifactCommentCursor = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactCommentsParams {
@@ -453,12 +420,6 @@ pub struct McpReadResourceResult {
     pub domain: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefers_border: Option<bool>,
-}
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpRemoteErrorDetails {
-    pub code: i64,
-    pub message: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum McpServerKind {
@@ -771,6 +732,22 @@ pub enum AppRight {
     DevicesReadEverywhere,
     #[serde(rename = "devices.change.everywhere")]
     DevicesChangeEverywhere,
+    #[serde(rename = "terminals.read.everywhere")]
+    TerminalsReadEverywhere,
+    #[serde(rename = "terminals.change.everywhere")]
+    TerminalsChangeEverywhere,
+    #[serde(rename = "sharing.read")]
+    SharingRead,
+    #[serde(rename = "sharing.change")]
+    SharingChange,
+    #[serde(rename = "sharing.read.everywhere")]
+    SharingReadEverywhere,
+    #[serde(rename = "sharing.change.everywhere")]
+    SharingChangeEverywhere,
+    #[serde(rename = "voice.read.everywhere")]
+    VoiceReadEverywhere,
+    #[serde(rename = "voice.change.everywhere")]
+    VoiceChangeEverywhere,
     #[serde(rename = "usage.read.everywhere")]
     UsageReadEverywhere,
     #[serde(rename = "usage.change.everywhere")]
@@ -787,6 +764,10 @@ pub enum AppRight {
     ProjectsReadEverywhere,
     #[serde(rename = "projects.change.everywhere")]
     ProjectsChangeEverywhere,
+    #[serde(rename = "compute.read.everywhere")]
+    ComputeReadEverywhere,
+    #[serde(rename = "compute.change.everywhere")]
+    ComputeChangeEverywhere,
     #[serde(rename = "everything")]
     Everything,
 }
@@ -812,6 +793,14 @@ impl AppRight {
             Self::WorkspaceChangeEverywhere => "workspace.change.everywhere",
             Self::DevicesReadEverywhere => "devices.read.everywhere",
             Self::DevicesChangeEverywhere => "devices.change.everywhere",
+            Self::TerminalsReadEverywhere => "terminals.read.everywhere",
+            Self::TerminalsChangeEverywhere => "terminals.change.everywhere",
+            Self::SharingRead => "sharing.read",
+            Self::SharingChange => "sharing.change",
+            Self::SharingReadEverywhere => "sharing.read.everywhere",
+            Self::SharingChangeEverywhere => "sharing.change.everywhere",
+            Self::VoiceReadEverywhere => "voice.read.everywhere",
+            Self::VoiceChangeEverywhere => "voice.change.everywhere",
             Self::UsageReadEverywhere => "usage.read.everywhere",
             Self::UsageChangeEverywhere => "usage.change.everywhere",
             Self::AgentsRead => "agents.read",
@@ -820,6 +809,8 @@ impl AppRight {
             Self::ProjectsChange => "projects.change",
             Self::ProjectsReadEverywhere => "projects.read.everywhere",
             Self::ProjectsChangeEverywhere => "projects.change.everywhere",
+            Self::ComputeReadEverywhere => "compute.read.everywhere",
+            Self::ComputeChangeEverywhere => "compute.change.everywhere",
             Self::Everything => "everything",
         }
     }
@@ -2428,20 +2419,44 @@ pub struct IssueReadResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueUpdateParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub priority: Option<IssuePriority>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub labels: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub parent: Option<Option<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2451,7 +2466,11 @@ pub struct IssueUpdateResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSetStatusParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
@@ -2465,13 +2484,25 @@ pub struct IssueSetStatusResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueHandOffParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thread_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub thread_id: Option<Option<String>>,
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub start_lead: Option<IssueStartLead>,
 }
 #[derive(Deserialize, Serialize)]
@@ -2482,7 +2513,11 @@ pub struct IssueHandOffResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSetHelperParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
@@ -2580,11 +2615,19 @@ pub struct IssueSlotCallResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueCommentParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub body: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub intent: Option<IssueIntent>,
 }
 #[derive(Deserialize, Serialize)]
@@ -2597,7 +2640,11 @@ pub struct IssueCommentResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueLinkExternalParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub version: u64,
@@ -2724,7 +2771,11 @@ pub struct IssueEntryAck {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadTextParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2796,7 +2847,11 @@ pub struct IssueChildrenCursor {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueChildrenParams {
     pub issue: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<IssueChildrenCursor>,
@@ -2838,7 +2893,11 @@ impl IssueGithubRefresh {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadGithubParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<WorkOwner>,
     pub issue: String,
     pub refresh: IssueGithubRefresh,
@@ -2898,9 +2957,57 @@ pub struct IssueStartLead {
     pub model: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactErrorCode {
+    #[serde(rename = "artifact_not_found")]
+    ArtifactNotFound,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "capabilities_refused")]
+    CapabilitiesRefused,
+    #[serde(rename = "comment_target_gone")]
+    CommentTargetGone,
+    #[serde(rename = "quota")]
+    Quota,
+    #[serde(rename = "rate_limited")]
+    RateLimited,
+    #[serde(rename = "idempotency_conflict")]
+    IdempotencyConflict,
+    #[serde(rename = "stale_version")]
+    StaleVersion,
+    #[serde(rename = "replace_required")]
+    ReplaceRequired,
+    #[serde(rename = "not_a_document")]
+    NotADocument,
+    #[serde(rename = "version_cap")]
+    VersionCap,
+    #[serde(rename = "attachment_not_found")]
+    AttachmentNotFound,
+}
+impl ArtifactErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::CommentTargetGone => "comment_target_gone",
+            Self::Quota => "quota",
+            Self::RateLimited => "rate_limited",
+            Self::IdempotencyConflict => "idempotency_conflict",
+            Self::StaleVersion => "stale_version",
+            Self::ReplaceRequired => "replace_required",
+            Self::NotADocument => "not_a_document",
+            Self::VersionCap => "version_cap",
+            Self::AttachmentNotFound => "attachment_not_found",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ArtifactErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum LibraryErrorCode {
-    #[serde(rename = "not_available_yet")]
-    NotAvailableYet,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "artifact_not_found")]
@@ -2925,25 +3032,14 @@ pub enum LibraryErrorCode {
     ArtifactStorageFull,
     #[serde(rename = "links_full")]
     LinksFull,
-    #[serde(rename = "subscription_capacity")]
-    SubscriptionCapacity,
-    #[serde(rename = "subscription_duplicate")]
-    SubscriptionDuplicate,
-    #[serde(rename = "unknown_subscription")]
-    UnknownSubscription,
     #[serde(rename = "request_conflict")]
     RequestConflict,
-    #[serde(rename = "attachment_cleanup_unavailable")]
-    AttachmentCleanupUnavailable,
     #[serde(rename = "library_storage_unavailable")]
     LibraryStorageUnavailable,
-    #[serde(rename = "library_audit_unavailable")]
-    LibraryAuditUnavailable,
 }
 impl LibraryErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::NotAvailableYet => "not_available_yet",
             Self::InvalidRequest => "invalid_request",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::FolderNotFound => "folder_not_found",
@@ -2956,13 +3052,8 @@ impl LibraryErrorCode {
             Self::LibraryLimitReached => "library_limit_reached",
             Self::ArtifactStorageFull => "artifact_storage_full",
             Self::LinksFull => "links_full",
-            Self::SubscriptionCapacity => "subscription_capacity",
-            Self::SubscriptionDuplicate => "subscription_duplicate",
-            Self::UnknownSubscription => "unknown_subscription",
             Self::RequestConflict => "request_conflict",
-            Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
             Self::LibraryStorageUnavailable => "library_storage_unavailable",
-            Self::LibraryAuditUnavailable => "library_audit_unavailable",
         }
     }
 }
@@ -3159,6 +3250,20 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::DevicesChangeEverywhere => {
                 Self::DevicesChangeEverywhere
             }
+            nessa_types::app_rights::AppRight::TerminalsReadEverywhere => {
+                Self::TerminalsReadEverywhere
+            }
+            nessa_types::app_rights::AppRight::TerminalsChangeEverywhere => {
+                Self::TerminalsChangeEverywhere
+            }
+            nessa_types::app_rights::AppRight::SharingRead => Self::SharingRead,
+            nessa_types::app_rights::AppRight::SharingChange => Self::SharingChange,
+            nessa_types::app_rights::AppRight::SharingReadEverywhere => Self::SharingReadEverywhere,
+            nessa_types::app_rights::AppRight::SharingChangeEverywhere => {
+                Self::SharingChangeEverywhere
+            }
+            nessa_types::app_rights::AppRight::VoiceReadEverywhere => Self::VoiceReadEverywhere,
+            nessa_types::app_rights::AppRight::VoiceChangeEverywhere => Self::VoiceChangeEverywhere,
             nessa_types::app_rights::AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             nessa_types::app_rights::AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
             nessa_types::app_rights::AppRight::AgentsRead => Self::AgentsRead,
@@ -3172,6 +3277,10 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             }
             nessa_types::app_rights::AppRight::ProjectsChangeEverywhere => {
                 Self::ProjectsChangeEverywhere
+            }
+            nessa_types::app_rights::AppRight::ComputeReadEverywhere => Self::ComputeReadEverywhere,
+            nessa_types::app_rights::AppRight::ComputeChangeEverywhere => {
+                Self::ComputeChangeEverywhere
             }
             nessa_types::app_rights::AppRight::Everything => Self::Everything,
         }
@@ -3199,6 +3308,14 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::WorkspaceChangeEverywhere => Self::WorkspaceChangeEverywhere,
             AppRight::DevicesReadEverywhere => Self::DevicesReadEverywhere,
             AppRight::DevicesChangeEverywhere => Self::DevicesChangeEverywhere,
+            AppRight::TerminalsReadEverywhere => Self::TerminalsReadEverywhere,
+            AppRight::TerminalsChangeEverywhere => Self::TerminalsChangeEverywhere,
+            AppRight::SharingRead => Self::SharingRead,
+            AppRight::SharingChange => Self::SharingChange,
+            AppRight::SharingReadEverywhere => Self::SharingReadEverywhere,
+            AppRight::SharingChangeEverywhere => Self::SharingChangeEverywhere,
+            AppRight::VoiceReadEverywhere => Self::VoiceReadEverywhere,
+            AppRight::VoiceChangeEverywhere => Self::VoiceChangeEverywhere,
             AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
             AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
             AppRight::AgentsRead => Self::AgentsRead,
@@ -3207,6 +3324,8 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::ProjectsChange => Self::ProjectsChange,
             AppRight::ProjectsReadEverywhere => Self::ProjectsReadEverywhere,
             AppRight::ProjectsChangeEverywhere => Self::ProjectsChangeEverywhere,
+            AppRight::ComputeReadEverywhere => Self::ComputeReadEverywhere,
+            AppRight::ComputeChangeEverywhere => Self::ComputeChangeEverywhere,
             AppRight::Everything => Self::Everything,
         }
     }

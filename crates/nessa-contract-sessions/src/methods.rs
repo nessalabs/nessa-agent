@@ -52,7 +52,7 @@ pub mod names {
     pub const CONVERSATION_CATALOGUE_MANIFEST: &str = "conversation.catalogueManifest";
     pub const CONVERSATION_CATALOGUE_RESOLVE: &str = "conversation.catalogueResolve";
     pub const CONVERSATION_SUBSCRIBE: &str = "conversation.subscribe";
-    pub const CONVERSATION_SUBSCRIBE_LIST: &str = "conversation.subscribeList";
+    pub const CONVERSATION_FOLLOW_LIST: &str = "conversation.followList";
     pub const CONVERSATION_UNSUBSCRIBE: &str = "conversation.unsubscribe";
     pub const CONVERSATION_PERMISSION_RULES: &str = "conversation.permissionRules";
     pub const CONVERSATION_REVOKE_PERMISSION_RULE: &str = "conversation.revokePermissionRule";
@@ -137,7 +137,7 @@ pub mod names {
         CONVERSATION_CATALOGUE_MANIFEST,
         CONVERSATION_CATALOGUE_RESOLVE,
         CONVERSATION_SUBSCRIBE,
-        CONVERSATION_SUBSCRIBE_LIST,
+        CONVERSATION_FOLLOW_LIST,
         CONVERSATION_UNSUBSCRIBE,
         CONVERSATION_PERMISSION_RULES,
         CONVERSATION_REVOKE_PERMISSION_RULE,
@@ -200,7 +200,7 @@ pub enum ConversationRemoveError {
     AgentUnavailable,
     AgentSignInRequired,
     AgentStartupDeadline,
-    AgentExited(Option<shapes::ConversationAgentExit>),
+    AgentExited(Option<nessa_product_values::shapes::ConversationAgentExit>),
     AgentOperationFailed,
     SandboxUnavailable,
     EnvironmentNotConfigured,
@@ -312,7 +312,7 @@ pub enum ConversationCloseError {
     AgentUnavailable,
     AgentSignInRequired,
     AgentStartupDeadline,
-    AgentExited(Option<shapes::ConversationAgentExit>),
+    AgentExited(Option<nessa_product_values::shapes::ConversationAgentExit>),
     AgentOperationFailed,
     SandboxUnavailable,
     EnvironmentNotConfigured,
@@ -427,7 +427,7 @@ pub enum ConversationReorderError {
     AgentUnavailable,
     AgentSignInRequired,
     AgentStartupDeadline,
-    AgentExited(Option<shapes::ConversationAgentExit>),
+    AgentExited(Option<nessa_product_values::shapes::ConversationAgentExit>),
     AgentOperationFailed,
     SandboxUnavailable,
     EnvironmentNotConfigured,
@@ -621,7 +621,7 @@ pub enum ConversationSetApprovalModeError {
     AgentUnavailable,
     AgentSignInRequired,
     AgentStartupDeadline,
-    AgentExited(Option<shapes::ConversationAgentExit>),
+    AgentExited(Option<nessa_product_values::shapes::ConversationAgentExit>),
     AgentOperationFailed,
     SandboxUnavailable,
     EnvironmentNotConfigured,
@@ -715,6 +715,18 @@ impl ReadBack for ConversationSetApprovalModeError {
             "approval_mode_not_applied" => Some(Self::ApprovalModeNotApplied),
             "model_change_not_applied" => Some(Self::ModelChangeNotApplied),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationFollowListError {
+    FollowLimitReached,
+}
+impl ErrorCode for ConversationFollowListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
         }
     }
 }
@@ -1021,7 +1033,7 @@ pub enum ConversationSetModelError {
     AgentUnavailable,
     AgentSignInRequired,
     AgentStartupDeadline,
-    AgentExited(Option<shapes::ConversationAgentExit>),
+    AgentExited(Option<nessa_product_values::shapes::ConversationAgentExit>),
     AgentOperationFailed,
     SandboxUnavailable,
     EnvironmentNotConfigured,
@@ -1145,7 +1157,7 @@ pub enum ConversationSwitchAgentError {
     AgentUnavailable,
     AgentSignInRequired,
     AgentStartupDeadline,
-    AgentExited(Option<shapes::ConversationAgentExit>),
+    AgentExited(Option<nessa_product_values::shapes::ConversationAgentExit>),
     AgentOperationFailed,
     SandboxUnavailable,
     EnvironmentNotConfigured,
@@ -1266,7 +1278,7 @@ pub enum ConversationStartFreshError {
     AgentUnavailable,
     AgentSignInRequired,
     AgentStartupDeadline,
-    AgentExited(Option<shapes::ConversationAgentExit>),
+    AgentExited(Option<nessa_product_values::shapes::ConversationAgentExit>),
     AgentOperationFailed,
     SandboxUnavailable,
     EnvironmentNotConfigured,
@@ -2191,16 +2203,16 @@ impl Method for ConversationSubscribe {
     type Answer = shapes::ConversationSubscribeResult;
     type Error = UnlistedCode;
 }
-pub struct ConversationSubscribeList;
-impl Method for ConversationSubscribeList {
-    const NAME: &'static str = names::CONVERSATION_SUBSCRIBE_LIST;
+pub struct ConversationFollowList;
+impl Method for ConversationFollowList {
+    const NAME: &'static str = names::CONVERSATION_FOLLOW_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
-    type Params = shapes::ConversationSubscribeListParams;
-    type Answer = shapes::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationFollowListParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ConversationFollowListError;
 }
 pub struct ConversationUnsubscribe;
 impl Method for ConversationUnsubscribe {
@@ -2483,7 +2495,7 @@ impl Method for ConversationWebhookCursor {
     const NAME: &'static str = names::CONVERSATION_WEBHOOK_CURSOR;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sessions.manage");
     const ANSWERED_WITHIN: TimeLimit =
         TimeLimit::With(&["includeSourceHead"], Duration::from_millis(40000));
     type Params = shapes::ConversationWebhookCursorParams;
@@ -2495,7 +2507,7 @@ impl Method for ConversationWebhookReset {
     const NAME: &'static str = names::CONVERSATION_WEBHOOK_RESET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sessions.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationWebhookResetParams;
     type Answer = shapes::ConversationWebhookResetResult;
@@ -2517,7 +2529,7 @@ impl Method for VoiceStatus {
     const NAME: &'static str = names::VOICE_STATUS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("voice.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::VoiceStatus;
@@ -2528,7 +2540,7 @@ impl Method for VoiceSaveKey {
     const NAME: &'static str = names::VOICE_SAVE_KEY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("voice.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VoiceSaveKeyParams;
     type Answer = shapes::VoiceStatus;
@@ -2539,7 +2551,7 @@ impl Method for VoiceForgetKey {
     const NAME: &'static str = names::VOICE_FORGET_KEY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("voice.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::VoiceStatus;

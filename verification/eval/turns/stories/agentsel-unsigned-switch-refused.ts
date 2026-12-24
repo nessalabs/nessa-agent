@@ -37,7 +37,7 @@ export default story(
       "session-new",
     )
 
-    const listed = await client.agents.list()
+    const listed = await client.calls.agents.list()
     const claudeEntry = listed.agents.find((each) => each.agent === "claude")
     const target = claudeEntry?.models.find(
       (row) => row.modelId === claudeEntry.defaultModel,
@@ -51,7 +51,7 @@ export default story(
       "seed unsigned switch conversation",
       abort,
     )
-    const before = await client.conversation.read(conversationId)
+    const before = await client.calls.sessions.get({ conversationId })
     const own = listed.agents
       .find((each) => each.agent === "codex")
       ?.models.find((row) => row.modelId === before.model)
@@ -96,7 +96,7 @@ export default story(
           "picker to revert to conversation's own model",
         )
 
-        const view = await client.conversation.read(conversationId)
+        const view = await client.calls.sessions.get({ conversationId })
         assert.equal(view.model, before.model)
         assert.equal(view.handoffs.length, 0)
         assert.equal(

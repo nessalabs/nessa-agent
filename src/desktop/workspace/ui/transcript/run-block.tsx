@@ -30,7 +30,14 @@ import {
 } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectTerminalShown } from "../../adapters/store/selectors"
-import { latestRun, runCommand, runEndWords, runRequestId } from "../../model/run-block"
+import {
+  latestRun,
+  nextRunBox,
+  runCommand,
+  runEndWords,
+  runRequestId,
+  type RunBox,
+} from "../../model/run-block"
 import { DesktopIcon } from "../../../ui/icons"
 import { IconButton } from "../../../ui/icon-button"
 import { TerminalView } from "../terminals/terminal-view"
@@ -97,12 +104,30 @@ export const RunBlock = memo(function RunBlock({
     (folded ?? (run?.state === "exited" && run.exitStatus === 0 && !seenRunning.current))
   useEffect(() => setFolded(null), [run?.id])
   const output = useRef<HTMLDivElement>(null)
-  const printed = usePrintedHeight(output, run?.id, running, shut)
+  const [pointerInside, setPointerInside] = useState(false)
+  const [box, setBox] = useState<RunBox>("printed")
+  const nextBox = nextRunBox(box, { running, shut, pointerInside })
+  if (nextBox !== box) setBox(nextBox)
+  const printed = usePrintedHeight(output, run?.id, nextBox === "whole", shut)
+  const block = useRef<HTMLDivElement>(null)
+  const heldForPointer = nextBox === "whole" && !running
+  useEffect(() => {
+    if (!heldForPointer) return
+    const follow = (event: PointerEvent) =>
+      setPointerInside(
+        event.target instanceof Node && block.current?.contains(event.target) === true,
+      )
+    document.addEventListener("pointermove", follow, { capture: true, passive: true })
+    return () => document.removeEventListener("pointermove", follow, { capture: true })
+  }, [heldForPointer])
   return (
     <div
+      ref={block}
       className="workspace-run-block"
       data-run-block
       data-run-state={run ? run.state : "idle"}
+      onPointerEnter={() => setPointerInside(true)}
+      onPointerLeave={() => setPointerInside(false)}
     >
       <CodeBlock code={fence.code} language={fence.language} />
       <div className="workspace-run-bar">
@@ -146,18 +171,18 @@ export const RunBlock = memo(function RunBlock({
           </span>
         ) : null}
         <span className="workspace-run-spacer" />
-        {run ? (
-          <IconButton
-            icon="terminal"
-            label="Open Beside"
-            onClick={() => dispatch(openTerminalBeside({ terminalId: run.id }))}
-          />
-        ) : null}
         {running ? (
           <IconButton
             icon="stop"
             label="Stop"
             onClick={() => dispatch(interruptTerminal(run.id))}
+          />
+        ) : null}
+        {run ? (
+          <IconButton
+            icon="terminal"
+            label="Open Beside"
+            onClick={() => dispatch(openTerminalBeside({ terminalId: run.id }))}
           />
         ) : null}
       </div>
@@ -192,12 +217,12 @@ export const RunBlock = memo(function RunBlock({
 function usePrintedHeight(
   box: React.RefObject<HTMLDivElement | null>,
   runId: string | undefined,
-  running: boolean,
+  whole: boolean,
   shut: boolean,
 ): number | null {
   const [height, setHeight] = useState<number | null>(null)
   useLayoutEffect(() => {
-    if (running || shut || !runId) {
+    if (whole || shut || !runId) {
       setHeight(null)
       return
     }
@@ -217,6 +242,6 @@ function usePrintedHeight(
     }
     measure()
     return () => cancelAnimationFrame(frame)
-  }, [box, runId, running, shut])
+  }, [box, runId, whole, shut])
   return height
 }

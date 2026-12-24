@@ -5,6 +5,7 @@ import { asApp } from "../client.ts"
 import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import { WITH_WINDOW, openTasks, ownerWindow } from "../window/issues-view.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 const sideCounts = (page: Page) =>
   page
@@ -40,11 +41,11 @@ export default story(
   async ({ people }) => {
     const other = await asApp(people, async (client) => {
       const made = await secondProject(client)
-      await client.issues.create({ projectId: "default", title: "Default's task" })
+      await client.calls.issues.create({ projectId: "default", title: "Default's task" })
       return made
     })
     const name = await asApp(people, async (client) => {
-      const listed = await client.channels.list()
+      const listed = await everyProject(client)
       return listed.channels.find((each) => each.channelId === other)?.name ?? ""
     })
     const window = await ownerWindow(people)
@@ -55,7 +56,9 @@ export default story(
       labels.filter((label) => label.startsWith(name))
     assert.deepEqual(projectRow(await sideCounts(page)), [name])
     await asApp(people, (client) =>
-      client.issues.create({ projectId: other, title: "The second project's task" }),
+      client.calls.issues
+        .create({ projectId: other, title: "The second project's task" })
+        .then(({ issue }) => issue),
     )
     await readsAs(page, ["Tasks, 2"], "after a task in the second project")
     assert.deepEqual(projectRow(await sideCounts(page)), [name])

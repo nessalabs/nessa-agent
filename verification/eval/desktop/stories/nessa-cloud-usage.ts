@@ -48,11 +48,11 @@ export default story(
     try {
       const configPath = cloud.writeConfig(world.server.directory)
       await world.server.restart({ env: { NESSA_CLOUD_APP: configPath } })
-      const { vault } = await people.owner.client()
+      const { account: vault } = (await people.owner.client()).calls
       const passphrase = "eval-nessa-cloud-vault-passphrase"
-      const { state } = await vault.status()
-      if (state === "unconfigured") await vault.setup(passphrase)
-      else if (state === "locked") await vault.unlock(passphrase)
+      const { state } = await vault.getVaultStatus()
+      if (state === "unconfigured") await vault.createVault({ passphrase })
+      else if (state === "locked") await vault.unlockVault({ passphrase })
 
       const window = await people.owner.window("chromium")
       const page = window.page

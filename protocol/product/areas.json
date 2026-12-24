@@ -1,7 +1,9 @@
 {
   "shapes": {
     "shared": [
-      "ConversationErrorCode",
+      "ArtifactAnchor",
+      "ArtifactComment",
+      "ArtifactCommentReply",
       "ConversationSubscriptionErrorCode",
       "ConversationViewCursor",
       "ProductSessionReady",
@@ -18,9 +20,6 @@
       "ProfileRevisionConflictDetails"
     ],
     "machines": [
-      "AgentExecutableInvalidDetails",
-      "AgentRuntimeRateLimitedDetails",
-      "BoatErrorCode",
       "BoatRuntimeSelection",
       "BudgetRevisionConflictDetails",
       "ModelAccountRevisionConflictDetails",
@@ -36,7 +35,7 @@
       "VoiceToolName"
     ],
     "work": ["IssueEntryAck"],
-    "cloud": ["PageChangedDetails"]
+    "cloud": ["CloudLimitDetails", "PageChangedDetails", "PublishingPausedDetails"]
   },
   "limits": {
     "shared": [
@@ -47,7 +46,6 @@
       "MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS",
       "MAX_CONNECTION_FOLLOWS",
       "MAX_CONNECTION_FOLLOW_READS",
-      "MAX_CONNECTION_LIST_SUBSCRIPTIONS",
       "MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS",
       "MAX_DECIMAL_U64_CHARACTERS",
       "MAX_EXECUTABLE_PATH_BYTES",
@@ -95,6 +93,7 @@
       "BACKGROUND_TASK_ID_PATTERN",
       "MAX_BACKGROUND_TASK_ID_CHARACTERS",
       "MAX_EVENT_SUBSCRIPTION_KINDS",
+      "MAX_LISTED_CONVERSATIONS",
       "MAX_LISTED_REVIEWS",
       "MAX_QUESTION_ENTRY_MESSAGE_BYTES",
       "MAX_RECORD_PAGE_PAYLOAD_BYTES",

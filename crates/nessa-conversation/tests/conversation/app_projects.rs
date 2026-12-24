@@ -409,13 +409,14 @@ fn spec_appright_013_everything_is_every_right_and_no_more() {
         (AccessAction::Read, chat(false)),
         (AccessAction::Act, chat(false)),
         (AccessAction::ChangesGuideWrite, chat(false)),
+        (AccessAction::ShareManage, chat(false)),
     ] {
         assert!(admitted(everything, action, resource), "{action:?}");
     }
     for (action, resource) in [
         (AccessAction::Read, chat(true)),
         (AccessAction::Erase, chat(false)),
-        (AccessAction::ShareManage, chat(false)),
+        (AccessAction::ShareManage, chat(true)),
     ] {
         assert!(!admitted(everything, action, resource), "{action:?}");
     }

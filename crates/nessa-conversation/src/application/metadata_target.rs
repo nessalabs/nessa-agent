@@ -2,8 +2,7 @@
 //! selection, creation audit or provider effects consume the returned record.
 
 use super::{
-    ConversationAdmissionSnapshot, ConversationAdmissionToken, ConversationError,
-    ConversationRepository, ReviewNoticeClaim,
+    ConversationAdmissionSnapshot, ConversationError, ConversationRepository, ReviewNoticeClaim,
 };
 use crate::domain::Conversation;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
@@ -78,17 +77,6 @@ impl ConversationMetadataReader {
             }
         }
         Ok(snapshot)
-    }
-
-    /// Whether `token` still names the row captured with it.
-    pub async fn admission_current(
-        &self,
-        token: &ConversationAdmissionToken,
-    ) -> Result<bool, ConversationError> {
-        let fresh = self.load_admission(token.conversation_id()).await?;
-        Ok(fresh
-            .as_ref()
-            .is_some_and(|snapshot| snapshot.token() == token))
     }
 
     /// Reconfirm only the resource facts and identity used by audited review

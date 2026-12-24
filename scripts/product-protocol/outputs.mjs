@@ -7,14 +7,6 @@ export const protocolOutputs = {
     path: "packages/nessa-client/src/generated/protocol.ts",
     envKey: "NESSA_PROTOCOL_OUT",
   },
-  typescriptCatalog: {
-    path: "packages/nessa-client/src/generated/catalog.ts",
-    envKey: "NESSA_PROTOCOL_CATALOG_TS_OUT",
-  },
-  rustCatalog: {
-    path: "crates/nessa-protocol/src/protocol/generated_catalog.rs",
-    envKey: "NESSA_PROTOCOL_CATALOG_RS_OUT",
-  },
   rustTypes: {
     path: "crates/nessa-protocol/src/protocol/generated_types.rs",
     envKey: "NESSA_PROTOCOL_TYPES_RS_OUT",

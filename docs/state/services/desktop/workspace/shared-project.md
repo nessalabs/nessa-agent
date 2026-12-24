@@ -13,7 +13,7 @@ summary: A project shared with a person opens from Shared with you as the
   are the owner's, never offered to a share.
 sources:
   - docs/state/tla/services/desktop/workspace/SharedProject.tla
-  - crates/nessa-gateway/src/product/shares.rs
+  - crates/nessa-gateway-people/src/sharing/reading.rs
   - crates/nessa-conversation/src/application/service/sharing/resource_shares.rs
   - src/desktop/shares/model/shares.ts
   - src/desktop/shares/ui/shares-context.tsx

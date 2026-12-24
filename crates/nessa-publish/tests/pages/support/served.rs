@@ -66,7 +66,7 @@ async fn change(
     match what.as_str() {
         "switch" => answer(cloud.switch_page(&page, &read(&body)).await),
         "take-down" => answer(cloud.take_down_page(&page, &read(&body)).await),
-        "mode" => answer(cloud.change_page_mode(&page, &read(&body)).await),
+        "reach" => answer(cloud.change_page_reach(&page, &read(&body)).await),
         "options" => answer(cloud.change_page_options(&page, &read(&body)).await),
         "releases" => answer(cloud.start_release(&page, &read(&body)).await),
         "delete" => empty(cloud.delete_page(&page, &read(&body)).await),
@@ -82,6 +82,7 @@ async fn look(
     match what.as_str() {
         "releases" => answer(cloud.list_releases(&page, after(&query)).await),
         "visits" => answer(cloud.visits(&page).await),
+        "link" => answer(cloud.page_link(&page).await),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -132,6 +133,14 @@ pub async fn served_while_signed_in(
             }),
         )
         .route("/_api/v1/pages/{page}/{what}", post(change).get(look))
+        .route(
+            "/_api/v1/pages/{page}/link/replace",
+            post(
+                |State(cloud): Cloud, Path(page): Path<String>, body: Bytes| async move {
+                    answer(cloud.replace_link(&page, &read(&body)).await)
+                },
+            ),
+        )
         .route(
             "/_api/v1/pages/{page}/releases/{release}/files/{file}",
             put(

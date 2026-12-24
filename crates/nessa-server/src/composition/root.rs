@@ -23,6 +23,7 @@ use axum::{serve::Listener, Extension, Router};
 use nessa_conversation_local::desktop_runtime::{ConversationDirectory, RetirementFiles};
 #[cfg(unix)]
 use nessa_conversation_local::mcp_servers::relay_socket;
+use nessa_gateway_desk::previews::preview_routes;
 use nessa_gateway_endpoint::{
     application::PublishGatewayEndpoint,
     domain::{
@@ -321,6 +322,9 @@ impl CompositionRoot {
         };
         let super::local_auth::LocalProduct {
             routes: product,
+            devices,
+            compute,
+            desk,
             webhook_delivery,
             record_reader,
             catalogue_reader,
@@ -437,9 +441,7 @@ impl CompositionRoot {
                     native_listen_addr = %bound.local_address(),
                     "native pairing listening"
                 );
-                if let Some(devices) = &product.machines.devices {
-                    devices.listening(bound.local_address());
-                }
+                devices.listening(bound.local_address());
                 Some(
                     bound
                         .with_announcer(nessa_device_pairing::infrastructure::platform_announcer()),
@@ -524,7 +526,7 @@ impl CompositionRoot {
             super::github_relay::start(&config, live, sources, linked)
         });
         let shutdown_product = product.clone();
-        let mut router = http::router(product);
+        let mut router = http::router(product).merge(preview_routes(desk.previews));
         if let Some(sandboxes) = &sandboxes {
             router = router.merge(sandboxes.router(served.clone()));
         }
@@ -610,12 +612,10 @@ impl CompositionRoot {
         if let Some(sandboxes) = &sandboxes {
             sandboxes.run(&scheduler);
         }
-        if let Some(compute) = shutdown_product.machines.compute.clone() {
-            scheduler.spawn(
-                "compute_sweep",
-                Box::pin(async move { compute.run_sweep().await }),
-            );
-        }
+        scheduler.spawn(
+            "compute_sweep",
+            Box::pin(async move { compute.run_sweep().await }),
+        );
         if let Some(service) = conversations.clone() {
             scheduler.spawn("resume", Box::pin(async move {
                 if let Err(error) = service.resume_background_tasks().await {
@@ -815,9 +815,7 @@ impl CompositionRoot {
             serve_with_cleanup(listener, unix_listener, router, stop, async move {
                 // Terminals end with the gateway; that is not the person ending
                 // their programs, so the ones kept to come back stay kept.
-                if let Some(terminals) = &shutdown_product.terminals.hub {
-                    terminals.freeze();
-                }
+                desk.hub.freeze();
                 // Native peers are woken before anything else is waited on;
                 // their drain is joined last, into the same report (row S12).
                 if let Some(native) = native.as_mut() {

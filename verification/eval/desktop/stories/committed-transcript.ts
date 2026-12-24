@@ -64,7 +64,7 @@ export default story(
 
     await waitFor(
       async () => {
-        const view = await client.conversation.read(chatId)
+        const view = await client.calls.sessions.get({ conversationId: chatId })
         return (
           view.messages.length >= 2 &&
           view.messages.at(-1)?.status === "completed" &&

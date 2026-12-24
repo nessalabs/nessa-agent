@@ -48,7 +48,7 @@ impl Fixture {
                 credential_id: "owner-key".into(),
                 issued_at: 10,
                 expires_at: None,
-                grants: vec![grant("credential.manage")],
+                grants: vec![grant("organization.manage")],
             })
             .unwrap();
         Self {
@@ -159,7 +159,7 @@ fn both_actual_supersessions_preserve_cause_actor_and_replacement() {
             let (id, replacement, kind) = if recovery {
                 let _new = f
                     .store()
-                    .recover_owner("owner-two".into(), &["credential.manage"], 30, None)
+                    .recover_owner("owner-two".into(), &["organization.manage"], 30, None)
                     .unwrap();
                 ("owner-key", "owner-two", Supersession::OwnerRecovery)
             } else {

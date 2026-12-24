@@ -1,4 +1,4 @@
-use super::issues::requested_owner;
+use super::issue_access::requested_owner;
 use super::provider_probe::{guarded, project_admission, Purpose};
 use super::refusals::from_handler;
 use super::socket::{admit_now, bounded_success, failure};
@@ -383,7 +383,7 @@ impl McpRun<'_> {
                     },
                     issue_id: card.issue.id.as_str().to_owned(),
                     title: card.issue.title.as_str().to_owned(),
-                    status: super::issues::wire_status(card.issue.status),
+                    status: nessa_issues_wire::wire_status(card.issue.status),
                     native: card
                         .state
                         .unwrap_or_else(|| card.issue.status.as_str().to_owned()),

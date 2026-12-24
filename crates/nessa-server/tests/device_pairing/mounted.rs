@@ -381,11 +381,10 @@ async fn device_at_gateway(gateway: &Gateway, device: DeviceCredential) -> Devic
     if let Ok(session) = &session {
         assert_eq!(session.context().credential_id(), &credential);
         let mut decisions = Vec::new();
-        for action in nessa_types::permissions::work_and(&[
+        for action in nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
             "sessions.history",
             "artifacts.read",
-            "credential.manage",
-        ]) {
+        ])) {
             let decision = AuthorizeAction {
                 access: &registry,
                 clock: &RuntimeClock,
@@ -518,17 +517,18 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     let issued = device_at_gateway(&gateway, store.load_credential().unwrap().unwrap()).await;
     assert_eq!(
         issued.authenticated,
-        Ok(nessa_types::permissions::work_and(&[
-            "sessions.history",
-            "artifacts.read",
-            "credential.manage"
-        ])
-        .into_iter()
-        .map(|action| (
-            action.to_owned(),
-            nessa_types::permissions::PAIRED_READER.contains(&action)
-        ))
-        .collect()),
+        Ok(
+            nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
+                "sessions.history",
+                "artifacts.read"
+            ]))
+            .into_iter()
+            .map(|action| (
+                action.to_owned(),
+                nessa_types::permissions::PAIRED_READER.contains(&action)
+            ))
+            .collect()
+        ),
         "the gateway accepts the key as the issued credential, for reading only"
     );
     assert!(issued.receiver_active);
@@ -881,7 +881,7 @@ async fn grants(data: &Path, token: &str) -> Vec<String> {
 }
 
 fn owner_grants() -> Vec<&'static str> {
-    let mut grants = nessa_types::permissions::person_and(&["credential.manage"]);
+    let mut grants = nessa_types::permissions::owner();
     grants.sort_unstable();
     grants
 }
@@ -942,7 +942,8 @@ async fn recovered_old_owner_can_pair_devices() {
                     "machines.read",
                     "agents.read",
                     "sessions.change",
-                    "credential.manage",
+                    "organization.manage",
+                    "machines.manage",
                 ],
                 RuntimeClock.unix_seconds(),
                 None,

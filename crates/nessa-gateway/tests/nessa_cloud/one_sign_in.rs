@@ -6,7 +6,7 @@ use nessa_builders::{
     domain::{BuildersProblem, PagesProblem},
     infrastructure::stand_in::StandInKeys,
 };
-use nessa_cloud_contract::{KeyRef, Page};
+use nessa_cloud_contract::{KeyRef, PageRecord as Page};
 use nessa_publish::{application::AccountProblem, domain::ServiceProblem};
 use tokio::sync::Notify;
 

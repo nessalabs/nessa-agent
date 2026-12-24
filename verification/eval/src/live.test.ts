@@ -17,6 +17,7 @@ import { browserSignedIn, principalOf } from "./person.ts"
 import { startWorld, systemWorldDependencies } from "./world.ts"
 import { waitFor } from "./wait.ts"
 import { AGENT_MODELS } from "./agents.ts"
+import { newChat, preparedMessage, sendText } from "./client-steps.ts"
 
 const absent = absences(systemCapabilityEnv())
 const noGateway = absent("world.local")
@@ -54,11 +55,14 @@ describe("a live world", { skip: noGateway }, () => {
       assert.equal(ada.role, "member")
       assert.equal(world.person("bea").principalId, principalOf("bea"))
       const before = await ada.client()
-      const session = await before.auth.session()
+      const session = await before.calls.connection.get()
       assert.equal(session.principalId, principalOf("ada"))
       assert.equal(session.membershipId, ada.membershipId)
       const owner = await world.person("owner").client()
-      assert.notEqual((await owner.auth.session()).principalId, session.principalId)
+      assert.notEqual(
+        (await owner.calls.connection.get()).principalId,
+        session.principalId,
+      )
       assert.equal(await ada.client(), before)
       const appBefore = await world.person("owner").app()
       await world.server.restart({ env: { RUST_LOG: "warn" } })
@@ -68,7 +72,7 @@ describe("a live world", { skip: noGateway }, () => {
       assert.notEqual(appAfter, appBefore)
       const after = await ada.client()
       assert.notEqual(after, before)
-      assert.equal((await after.auth.session()).principalId, principalOf("ada"))
+      assert.equal((await after.calls.connection.get()).principalId, principalOf("ada"))
       const second = await world.server.run(["server"], { timeoutMs: 20_000 })
       assert.notEqual(second.status, 0)
       assert.notEqual(second.status, null)
@@ -198,7 +202,7 @@ describe("a live world", { skip: noGateway }, () => {
         assert.notEqual(ada.principalId, bea.principalId)
 
         const adaApp = await ada.app()
-        assert.equal((await adaApp.auth.session()).principalId, ada.principalId)
+        assert.equal((await adaApp.calls.connection.get()).principalId, ada.principalId)
 
         const adaWindow = await ada.window("chromium")
         try {
@@ -210,7 +214,10 @@ describe("a live world", { skip: noGateway }, () => {
 
         await world.server.restart({ env: { RUST_LOG: "warn" } })
         const afterRestart = await ada.client()
-        assert.equal((await afterRestart.auth.session()).principalId, ada.principalId)
+        assert.equal(
+          (await afterRestart.calls.connection.get()).principalId,
+          ada.principalId,
+        )
       } finally {
         const report = await world.stop()
         assert.deepEqual(report.problems, [])
@@ -235,17 +242,13 @@ describe("a live world", { skip: noGateway }, () => {
         assert.equal(await owner.app(), app)
         const admin = await owner.client()
         assert.notEqual(
-          (await app.auth.session()).principalId,
-          (await admin.auth.session()).principalId,
+          (await app.calls.connection.get()).principalId,
+          (await admin.calls.connection.get()).principalId,
         )
-        const shown = await app.conversation.create({ agent: "codex" })
-        await app.conversation.submit(
-          app.conversation.prepare(shown.conversationId, "from the app"),
-        )
-        const hidden = await admin.conversation.create({ agent: "codex" })
-        await admin.conversation.submit(
-          admin.conversation.prepare(hidden.conversationId, "from the credential"),
-        )
+        const shown = await newChat(app, { agent: "codex" })
+        await sendText(app, shown.conversationId, "from the app")
+        const hidden = await newChat(admin, { agent: "codex" })
+        await sendText(admin, hidden.conversationId, "from the credential")
         const window = await owner.window()
         await window.page.getByText("from the app").first().waitFor({ timeout: 30_000 })
         assert.equal(await window.page.getByText("from the credential").count(), 0)
@@ -274,13 +277,15 @@ describe("a live world", { skip: noGateway }, () => {
         steps: [{ do: "text", chunks: ["queued ", "reply"] }, { do: "end" }],
       })
       await assert.rejects(agent.queueTurn({ steps: [] }), /has not played/)
-      const created = await client.conversation.create({ agent: "codex" })
-      const prepared = client.conversation.prepare(created.conversationId, "hello")
-      await client.conversation.submit(prepared)
+      const created = await newChat(client, { agent: "codex" })
+      const prepared = await preparedMessage(created.conversationId, "hello")
+      await client.chat.send(prepared)
       const deadline = Date.now() + 60_000
       let said = ""
       while (Date.now() < deadline) {
-        const view = await second.conversation.read(created.conversationId)
+        const view = await second.calls.sessions.get({
+          conversationId: created.conversationId,
+        })
         said = JSON.stringify(view.messages)
         if (said.includes("queued reply")) break
         await new Promise((resolve) => setTimeout(resolve, 200))
@@ -315,14 +320,13 @@ describe("a live world", { skip: noGateway }, () => {
       await agent.queueTurn({
         steps: [{ do: "text", chunks: ["claude ", "reply"] }, { do: "end" }],
       })
-      const created = await client.conversation.create({ agent: "claude" })
-      await client.conversation.submit(
-        client.conversation.prepare(created.conversationId, "hello"),
-      )
+      const created = await newChat(client, { agent: "claude" })
+      await sendText(client, created.conversationId, "hello")
       const said = await waitFor(
         async () =>
           JSON.stringify(
-            (await client.conversation.read(created.conversationId)).messages,
+            (await client.calls.sessions.get({ conversationId: created.conversationId }))
+              .messages,
           ),
         (text) => text.includes("claude reply"),
         AbortSignal.timeout(60_000),
@@ -356,14 +360,13 @@ describe("a live world", { skip: noGateway }, () => {
       await agent.queueTurn({
         steps: [{ do: "text", chunks: ["opencode ", "reply"] }, { do: "end" }],
       })
-      const created = await client.conversation.create({ agent: "opencode" })
-      await client.conversation.submit(
-        client.conversation.prepare(created.conversationId, "hello"),
-      )
+      const created = await newChat(client, { agent: "opencode" })
+      await sendText(client, created.conversationId, "hello")
       const said = await waitFor(
         async () =>
           JSON.stringify(
-            (await client.conversation.read(created.conversationId)).messages,
+            (await client.calls.sessions.get({ conversationId: created.conversationId }))
+              .messages,
           ),
         (text) => text.includes("opencode reply"),
         AbortSignal.timeout(60_000),
@@ -396,14 +399,13 @@ describe("a live world", { skip: noGateway }, () => {
       await agent.queueTurn({
         steps: [{ do: "text", chunks: ["kiro ", "reply"] }, { do: "end" }],
       })
-      const created = await client.conversation.create({ agent: "kiro" })
-      await client.conversation.submit(
-        client.conversation.prepare(created.conversationId, "hello"),
-      )
+      const created = await newChat(client, { agent: "kiro" })
+      await sendText(client, created.conversationId, "hello")
       const said = await waitFor(
         async () =>
           JSON.stringify(
-            (await client.conversation.read(created.conversationId)).messages,
+            (await client.calls.sessions.get({ conversationId: created.conversationId }))
+              .messages,
           ),
         (text) => text.includes("kiro reply"),
         AbortSignal.timeout(60_000),
@@ -490,7 +492,7 @@ describe("a live world", { skip: noGateway }, () => {
           asked.appPlaced.find((each) => each.appId === "hosted-app")?.digest,
           asked.appConfirms[0].digest,
         )
-        const installed = (await (await owner.client()).apps.installed()).map(
+        const installed = (await (await owner.client()).calls.plugins.list()).apps.map(
           (app) => app.appId,
         )
         assert.deepEqual(installed, ["hosted-app"])

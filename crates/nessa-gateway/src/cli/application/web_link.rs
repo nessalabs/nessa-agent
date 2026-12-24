@@ -1,5 +1,5 @@
 use super::{invoke, CallFailure, Gateway};
-use crate::browser_session::domain::value_objects::LoginCode;
+use nessa_browser_sessions::domain::value_objects::LoginCode;
 use serde_json::json;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 

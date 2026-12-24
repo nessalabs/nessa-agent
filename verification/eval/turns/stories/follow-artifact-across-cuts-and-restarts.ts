@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, seededRandom, story, waitFor } from "../../src/index.ts"
 import { ownerConnection } from "../../issues/client.ts"
+import { sameAsk } from "../../src/client-steps.ts"
 
 const STEPS = 12
 
@@ -27,7 +28,9 @@ export default story(
         let named = 0
         const name = () => `plan ${named}.md`
         const made = { requestId: randomUUID(), name: name(), place: {} }
-        const { artifactId, change: first } = await client.library.createArtifact(made)
+        const { artifactId, change: first } = await client.calls.artifacts.createBlank(
+          ...sameAsk(made),
+        )
         const following = (async () => {
           const onState = (state: string) => states.push(state)
           for await (const { changes } of client.artifacts.follow(artifactId, {
@@ -54,7 +57,7 @@ export default story(
           named += 1
           const ask = { requestId: randomUUID(), artifactId, expectedName, name: name() }
           const placed = await answered(
-            () => client.library.renameArtifact(ask),
+            () => client.calls.artifacts.rename(...sameAsk(ask)),
             "a rename",
           )
           assert.ok(placed.change > newest)
@@ -94,7 +97,10 @@ export default story(
         assert.ok(states.includes("waiting"), "a cut connection shows")
         assert.equal(states.at(-1), "live")
         const gone = { requestId: randomUUID(), artifactId }
-        await answered(() => client.artifacts.delete(gone), "the artifact's removal")
+        await answered(
+          () => client.calls.artifacts.delete(...sameAsk(gone)),
+          "the artifact's removal",
+        )
         await assert.rejects(following, { code: "artifact_not_found" })
       },
     )

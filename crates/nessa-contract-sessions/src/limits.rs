@@ -13,6 +13,7 @@ pub const MAX_RECORD_PAGE_RECORDS: usize = 16;
 pub const MAX_RECORD_PAGE_PAYLOAD_BYTES: usize = 65546;
 pub const MAX_REVIEW_RANGE_BYTES: usize = 32768;
 pub const MAX_LISTED_REVIEWS: usize = 144;
+pub const MAX_LISTED_CONVERSATIONS: usize = 500;
 pub const MAX_REVIEW_ENTRY_TOOL_NAME_BYTES: usize = 64;
 pub const MAX_QUESTION_ENTRY_MESSAGE_BYTES: usize = 48;
 pub const MAX_VOICE_READ_PATH_CHARACTERS: usize = 1024;

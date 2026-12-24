@@ -44,9 +44,11 @@ export default story(
     const waitForReplyCompleted = async (replyText: string) => {
       await waitFor(
         async () => {
-          const listed = await client.conversation.list()
+          const listed = await client.calls.sessions.list()
           for (const item of listed.conversations) {
-            const view = await client.conversation.read(item.conversationId)
+            const view = await client.calls.sessions.get({
+              conversationId: item.conversationId,
+            })
             if (
               view.messages.at(-1)?.status === "completed" &&
               JSON.stringify(view.messages).includes(replyText)

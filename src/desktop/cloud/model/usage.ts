@@ -21,3 +21,7 @@ export function meterShare(meter: Meter): number | null {
 export function meterFull(meter: Meter): boolean {
   return meter.most !== null && meter.used >= meter.most
 }
+
+export function aHigherPlanHelps(tier: CloudUsage["tier"]): boolean {
+  return tier === "free" || tier === "pro"
+}

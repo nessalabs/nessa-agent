@@ -17,11 +17,6 @@
       "enum": ["panel", "web", "desktop", "cli"],
       "description": "Kinds of surfaces that can describe a connection."
     },
-    "RuntimeStatus": {
-      "type": "string",
-      "enum": ["ready", "starting", "unavailable", "error"],
-      "description": "Server-reported runtime availability states."
-    },
     "SurfaceInfo": {
       "type": "object",
       "additionalProperties": false,

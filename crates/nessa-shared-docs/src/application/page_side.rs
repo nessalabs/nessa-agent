@@ -1,6 +1,6 @@
 use super::locked::{digest_of, open, Bytes, Cover};
 use super::ports::{Answer, KeyProblem, NewContent, ServiceProblem, SharedDocPorts};
-use crate::domain::{after_refusal, key_for_room, Rest, Then};
+use crate::domain::{after_refusal, key_for_room, PageLock, Rest, Then};
 use nessa_account_key::application::KeySecret;
 use nessa_cloud_contract::{
     KeyRef, LiveContent, LivePage, Mode, PageRole, Refusal, RoomKeyRequest, SavedContent,
@@ -41,17 +41,17 @@ pub(super) fn is_not_found<T>(answer: &Answer<T>) -> bool {
 pub(super) struct PageSide {
     ports: SharedDocPorts,
     page: String,
-    mode: Mode,
+    lock: PageLock,
     was_public: bool,
     keys: Vec<KeySecret>,
 }
 
 impl PageSide {
-    pub(super) fn new(ports: SharedDocPorts, page: &str, mode: Mode, was_public: bool) -> Self {
+    pub(super) fn new(ports: SharedDocPorts, page: &str, lock: PageLock, was_public: bool) -> Self {
         Self {
             ports,
             page: page.to_owned(),
-            mode,
+            lock,
             was_public,
             keys: Vec::new(),
         }
@@ -63,7 +63,7 @@ impl PageSide {
 
     pub(super) async fn page(&self) -> Kept<LivePage> {
         let page = self.ports.live.page(&self.page).await?;
-        if page.role != Some(PageRole::Owner) || page.mode != self.mode {
+        if page.role != Some(PageRole::Owner) || page.mode != self.lock.mode() {
             return Err(Then::Rest(Rest::NotAllowed));
         }
         Ok(page)
@@ -90,9 +90,9 @@ impl PageSide {
         room: &str,
         key: Option<&KeyRef>,
     ) -> Kept<Option<KeySecret>> {
-        match (key, self.mode) {
-            (None, Mode::Public) => Ok(None),
-            (Some(key), Mode::Private) if key.key == key_for_room(room) => {
+        match key {
+            None if self.lock == PageLock::Open => Ok(None),
+            Some(key) if self.lock.takes(&self.page, room, &key.key) => {
                 self.secret(key).await.map(Some)
             }
             _ => Err(Then::Rest(Rest::NotAllowed)),
@@ -101,7 +101,7 @@ impl PageSide {
 
     pub(super) async fn next(&self, page: &LivePage, was_read: bool) -> Kept<Step> {
         Ok(next_step(SwitchPage {
-            is_private: self.mode == Mode::Private,
+            is_private: self.lock.mode() == Mode::Private,
             has_key: self.has_newest_key(page, was_read).await?,
             waits: page.waits_for_content == Some(true),
             was_read,
@@ -113,7 +113,7 @@ impl PageSide {
             return Ok(false);
         };
         let wants_reading = page.waits_for_content == Some(true) && !was_read;
-        if wants_reading || self.mode != Mode::Private {
+        if wants_reading || self.lock != PageLock::RoomKey {
             return Ok(true);
         }
         let newest = self.ports.keys.key_for(&key_for_room(&page.room)).await?;
@@ -121,6 +121,9 @@ impl PageSide {
     }
 
     pub(super) async fn set_key(&self, page: &LivePage) -> Kept<LivePage> {
+        if self.lock != PageLock::RoomKey {
+            return Err(Then::Rest(Rest::NotAllowed));
+        }
         let key = self.ports.keys.key_for(&key_for_room(&page.room)).await?;
         let request = RoomKeyRequest {
             request_id: self.request()?,

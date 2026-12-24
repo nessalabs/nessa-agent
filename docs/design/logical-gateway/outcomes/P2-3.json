@@ -249,7 +249,7 @@
     "id": "S18c",
     "item": "`browser-sessions.sqlite3` / Postgres `records` rows (was `browser-sessions.jsonl`)",
     "sites": [
-      "crates/nessa-gateway/src/browser_session/adapters/store.rs",
+      "crates/nessa-browser-session-store/src/store.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
     ],
     "parts": [

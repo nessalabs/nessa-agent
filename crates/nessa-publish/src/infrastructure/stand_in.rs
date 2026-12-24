@@ -3,17 +3,17 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nessa_cloud_contract::{
-    AnyoneMay, ChangePageModeRequest, ChangePageOptionsRequest, CreatePageRequest,
-    DeletePageRequest, Draft, LimitName, LivePage, LiveSettingsRequest, Mode, Page, PageAccess,
-    PageKind, PageOptions, PagePage, PageRole, PageStanding, PageVisitDay, PageVisits, Refusal,
-    Release, ReleaseContent, ReleaseSummary, ReleaseSummaryPage, StartReleaseRequest,
-    SwitchPageRequest, TakeDownPageRequest, VisitSources,
+    AnyoneMay, ChangePageOptionsRequest, ChangePageReachRequest, CreatePageRequest,
+    DeletePageRequest, Draft, KeyRef, LimitedUse, LivePage, LiveSettingsRequest, Mode,
+    NewPageReach, PageAccess, PageKind, PageLink, PageOptions, PageReach, PageRole, PageStanding,
+    PageVisitDay, PageVisits, Refusal, Release, ReleaseContent, ReleaseSummary, ReleaseSummaryPage,
+    ReplaceLinkRequest, StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest, VisitSources,
 };
 
 use tokio::sync::oneshot;
 
-use crate::application::{Builder, Builders, Caller, LedgerUnavailable, PagesService};
-use crate::domain::{digest, mode_of, PageProblem, Refused, ServiceProblem};
+use crate::application::{Builder, Builders, Caller, LedgerUnavailable, Listed, PagesService};
+use crate::domain::{digest, Access, Page, PageProblem, Refused, ServiceProblem};
 
 const TRIES: usize = 3;
 
@@ -24,7 +24,9 @@ pub enum Operation {
     Read,
     Switch,
     TakeDown,
-    Mode,
+    Reach,
+    Link,
+    ReplaceLink,
     Options,
     Delete,
     Start,
@@ -51,8 +53,15 @@ pub enum Stage {
     Answered,
 }
 
+struct Link {
+    secret: String,
+    key: Option<KeyRef>,
+    since_ms: u64,
+}
+
 struct Held {
     page: Page,
+    link: Option<Link>,
     name: Option<String>,
     made_by: String,
     addresses: Vec<String>,
@@ -75,6 +84,7 @@ struct World {
     count: u64,
     pages: Vec<Held>,
     addresses: BTreeSet<String>,
+    keys_used: BTreeSet<String>,
     answered: HashMap<String, (String, Result<Page, Box<Refusal>>)>,
     live_answered: HashMap<String, (String, LivePage)>,
     faults: HashMap<Operation, VecDeque<Fault>>,
@@ -92,7 +102,8 @@ enum Call {
     Create(CreatePageRequest),
     Switch(String, SwitchPageRequest),
     TakeDown(String, TakeDownPageRequest),
-    Mode(String, ChangePageModeRequest),
+    Reach(String, ChangePageReachRequest),
+    ReplaceLink(String, ReplaceLinkRequest),
     Options(String, ChangePageOptionsRequest),
     Delete(String, DeletePageRequest),
 }
@@ -134,6 +145,7 @@ impl PagesStandIn {
                 count: 0,
                 pages: Vec::new(),
                 addresses: BTreeSet::new(),
+                keys_used: BTreeSet::new(),
                 answered: HashMap::new(),
                 live_answered: HashMap::new(),
                 faults: HashMap::new(),
@@ -158,10 +170,6 @@ impl PagesStandIn {
             .entry(operation)
             .or_default()
             .push_back(fault);
-    }
-
-    pub fn allow_pages(&self, most: usize) {
-        self.world().most_pages = most;
     }
 
     pub fn hold_address(&self, address: &str) {
@@ -272,18 +280,27 @@ impl PagesStandIn {
         }
     }
 
-    pub fn set_mode_elsewhere(&self, page: &str, access: PageAccess) {
+    pub fn set_access_elsewhere(&self, page: &str, access: Access) {
         let revision = self
             .world()
             .held(page)
             .map(|held| held.page.revision)
             .unwrap_or_default();
-        let _ = self.world().apply(Call::Mode(
+        let _ = self.world().apply(Call::Reach(
             page.to_owned(),
-            ChangePageModeRequest {
+            ChangePageReachRequest {
                 request_id: format!("elsewhere_{revision}"),
                 revision,
-                access,
+                to: match access {
+                    Access::Public { name } => NewPageReach::Public { name },
+                    Access::Link => NewPageReach::Link {
+                        key: Some(KeyRef {
+                            key: format!("key_elsewhere_{revision}"),
+                            version: 1,
+                        }),
+                    },
+                    Access::Private => NewPageReach::Private,
+                },
             },
         ));
     }
@@ -366,13 +383,13 @@ impl World {
         self.now_ms
     }
 
-    fn address(&mut self, access: &PageAccess, own: &[String]) -> Result<String, Box<Refusal>> {
-        match access {
-            PageAccess::Private => {
+    fn address(&mut self, to: &NewPageReach, own: &[String]) -> Result<String, Box<Refusal>> {
+        match to {
+            NewPageReach::Private | NewPageReach::Link { .. } => {
                 self.count += 1;
                 Ok(format!("r{:011}", self.count))
             }
-            PageAccess::Public { name } => {
+            NewPageReach::Public { name } => {
                 let Some(username) = &self.username else {
                     return no(Refusal::UsernameNeeded { message: message() });
                 };
@@ -394,7 +411,8 @@ impl World {
             Call::Create(ask) => (&ask.request_id, serde_json::to_string(ask)),
             Call::Switch(page, ask) => (&ask.request_id, serde_json::to_string(&(page, ask))),
             Call::TakeDown(page, ask) => (&ask.request_id, serde_json::to_string(&(page, ask))),
-            Call::Mode(page, ask) => (&ask.request_id, serde_json::to_string(&(page, ask))),
+            Call::Reach(page, ask) => (&ask.request_id, serde_json::to_string(&(page, ask))),
+            Call::ReplaceLink(page, ask) => (&ask.request_id, serde_json::to_string(&(page, ask))),
             Call::Options(page, ask) => (&ask.request_id, serde_json::to_string(&(page, ask))),
             Call::Delete(page, ask) => (&ask.request_id, serde_json::to_string(&(page, ask))),
         };
@@ -494,26 +512,45 @@ impl World {
                 held.page.revision += 1;
                 Ok(held.page.clone())
             }
-            Call::Mode(page, ask) => {
+            Call::Reach(page, ask) => {
                 self.at(&page, ask.revision)?;
                 let held = self.held(&page)?;
-                if held.page.mode == mode_of(&ask.access) {
+                let reach = reach_of(&ask.to);
+                if held.page.reach == reach && reach != PageReach::Link {
                     return no(Refusal::InvalidRequest {
                         message: message(),
-                        field: Some("access".to_owned()),
+                        field: Some("to".to_owned()),
                     });
                 }
                 let own = held.addresses.clone();
-                let address = self.address(&ask.access, &own)?;
+                if let NewPageReach::Link { key: Some(key) } = &ask.to {
+                    if !self.keys_used.insert(key.key.clone()) {
+                        return no(Refusal::InvalidRequest {
+                            message: message(),
+                            field: Some("to.key".to_owned()),
+                        });
+                    }
+                }
+                let address = self.address(&ask.to, &own)?;
                 let room = self.next_id("room");
+                let secret = self.next_id("secret");
                 let now = self.tick();
                 let held = self.held(&page)?;
-                held.page.mode = mode_of(&ask.access);
-                held.name = match &ask.access {
-                    PageAccess::Public { name } => Some(name.clone()),
-                    PageAccess::Private => None,
+                held.link = match &ask.to {
+                    NewPageReach::Link { key } => Some(Link {
+                        secret,
+                        key: key.clone(),
+                        since_ms: now,
+                    }),
+                    _ => None,
                 };
-                held.page.url = url(&address, held.page.mode);
+                held.page.reach = reach;
+                held.page.locked = is_locked(&ask.to);
+                held.name = match ask.to {
+                    NewPageReach::Public { name } => Some(name),
+                    _ => None,
+                };
+                held.page.url = url(&address, reach);
                 held.addresses.push(address.clone());
                 held.page.address = address;
                 held.page.room = room;
@@ -530,6 +567,22 @@ impl World {
                 held.live_revision += 1;
                 Ok(held.page.clone())
             }
+            Call::ReplaceLink(page, ask) => {
+                self.at(&page, ask.revision)?;
+                let secret = self.next_id("secret");
+                let now = self.tick();
+                let held = self.held(&page)?;
+                let Some(link) = &mut held.link else {
+                    return no(Refusal::NotLinkOnly {
+                        message: message(),
+                        reach: held.page.reach,
+                    });
+                };
+                link.secret = secret;
+                link.since_ms = now;
+                held.page.revision += 1;
+                Ok(held.page.clone())
+            }
             Call::Delete(page, ask) => {
                 self.at(&page, ask.revision)?;
                 let gone = self.held(&page)?.page.clone();
@@ -539,7 +592,7 @@ impl World {
             Call::Options(page, ask) => {
                 self.at(&page, ask.revision)?;
                 let held = self.held(&page)?;
-                if ask.options.searchable && held.page.mode == Mode::Private {
+                if ask.options.searchable && held.page.reach != PageReach::Public {
                     return no(Refusal::WrongMode {
                         message: message(),
                         mode: Mode::Private,
@@ -561,27 +614,35 @@ impl World {
             return Ok(held.page.clone());
         }
         if self.pages.len() >= self.most_pages {
-            return no(Refusal::LimitReached {
+            return no(Refusal::OverLimit {
                 message: message(),
-                limit: LimitName::PublishedPages,
+                limit: LimitedUse::Pages,
                 allowed: self.most_pages as u64,
                 used: self.pages.len() as u64,
                 asked: 1,
+                tier_helps: true,
+                while_new: false,
                 resets_at_ms: None,
             });
         }
-        let address = self.address(&ask.access, &[])?;
-        let mode = mode_of(&ask.access);
+        let to = match ask.access {
+            PageAccess::Public { name } => NewPageReach::Public { name },
+            PageAccess::Private => NewPageReach::Private,
+        };
+        let address = self.address(&to, &[])?;
+        let reach = reach_of(&to);
         let page = Page {
             page: self.next_id("page"),
             kind: ask.kind,
-            url: url(&address, mode),
+            url: url(&address, reach),
             address,
-            mode,
+            reach,
+            locked: is_locked(&to),
             options: PageOptions {
                 copies: false,
                 searchable: false,
             },
+            listing: None,
             room: self.next_id("room"),
             standing: PageStanding::Unpublished,
             draft: None,
@@ -591,9 +652,10 @@ impl World {
         };
         self.created += 1;
         self.pages.push(Held {
-            name: match ask.access {
-                PageAccess::Public { name } => Some(name),
-                PageAccess::Private => None,
+            link: None,
+            name: match to {
+                NewPageReach::Public { name } => Some(name),
+                _ => None,
             },
             made_by: ask.request_id,
             addresses: vec![page.address.clone()],
@@ -661,10 +723,21 @@ impl World {
                 (Mode::Private, digests(&ask.content))
             }
         };
-        if mode != held.page.mode {
+        if mode != mode_of(&held.page) {
             return no(Refusal::WrongMode {
                 message: message(),
-                mode: held.page.mode,
+                mode: mode_of(&held.page),
+            });
+        }
+        let locks = match &ask.content {
+            ReleaseContent::Private { key, .. } => Some(key),
+            ReleaseContent::Public { .. } => None,
+        };
+        let in_link = held.link.as_ref().and_then(|link| link.key.as_ref());
+        if in_link.is_some() && in_link != locks {
+            return no(Refusal::InvalidRequest {
+                message: message(),
+                field: Some("content.key".to_owned()),
             });
         }
         let release = Release {
@@ -690,10 +763,10 @@ impl World {
             page: page.to_owned(),
             room: held.page.room.clone(),
             revision: held.live_revision,
-            mode: held.page.mode,
+            mode: mode_of(&held.page),
             together: held.together,
             anyone: held.anyone,
-            key: None,
+            key: held.link.as_ref().and_then(|link| link.key.clone()),
             generation: held.generation,
             role: Some(held.role),
             live_role: Some(held.role),
@@ -705,11 +778,63 @@ impl World {
     }
 }
 
-fn url(address: &str, mode: Mode) -> String {
-    match mode {
-        Mode::Public => format!("https://{address}.nessa.page"),
-        Mode::Private => format!("https://nessa.page/p/{address}"),
+fn url(address: &str, reach: PageReach) -> String {
+    match reach {
+        PageReach::Private => format!("https://nessa.page/p/{address}"),
+        PageReach::Link | PageReach::Public => format!("https://{address}.nessa.page"),
     }
+}
+
+const fn reach_of(to: &NewPageReach) -> PageReach {
+    match to {
+        NewPageReach::Public { .. } => PageReach::Public,
+        NewPageReach::Link { .. } => PageReach::Link,
+        NewPageReach::Private => PageReach::Private,
+    }
+}
+
+const fn is_locked(to: &NewPageReach) -> bool {
+    matches!(
+        to,
+        NewPageReach::Private | NewPageReach::Link { key: Some(_) }
+    )
+}
+
+const fn mode_of(page: &Page) -> Mode {
+    if page.locked {
+        Mode::Private
+    } else {
+        Mode::Public
+    }
+}
+
+fn link_of(held: &Held) -> Result<PageLink, Box<Refusal>> {
+    let Page {
+        page,
+        revision,
+        address,
+        ..
+    } = held.page.clone();
+    let Some(Link {
+        secret,
+        key,
+        since_ms,
+    }) = &held.link
+    else {
+        return no(Refusal::NotLinkOnly {
+            message: message(),
+            reach: held.page.reach,
+        });
+    };
+    Ok(PageLink {
+        url: format!("https://{address}.nessa.page/_nessa/link/{secret}"),
+        page,
+        revision,
+        address,
+        secret: secret.clone(),
+        key: key.clone(),
+        link_since_ms: *since_ms,
+    })
 }
 
 #[async_trait]
@@ -718,7 +843,7 @@ impl PagesService for PagesStandIn {
         self.change(Operation::Create, Call::Create(request.clone()))
     }
 
-    async fn list_pages(&self, after: Option<&str>) -> Result<PagePage, ServiceProblem> {
+    async fn list_pages(&self, after: Option<&str>) -> Result<Listed, ServiceProblem> {
         self.waited(Operation::ListPages, Stage::Asked).await;
         let answer = self.arrive(Operation::ListPages, None, |world| {
             let from: usize = after.and_then(|after| after.parse().ok()).unwrap_or(0);
@@ -731,7 +856,7 @@ impl PagesService for PagesStandIn {
                 .map(|held| held.page.clone())
                 .collect();
             let end = from + items.len();
-            Ok(PagePage {
+            Ok(Listed {
                 next: (end < world.pages.len()).then(|| end.to_string()),
                 items,
             })
@@ -772,15 +897,40 @@ impl PagesService for PagesStandIn {
         )
     }
 
-    async fn change_page_mode(
+    async fn change_page_reach(
         &self,
         page: &str,
-        request: &ChangePageModeRequest,
+        request: &ChangePageReachRequest,
     ) -> Result<Page, ServiceProblem> {
         self.change(
-            Operation::Mode,
-            Call::Mode(page.to_owned(), request.clone()),
+            Operation::Reach,
+            Call::Reach(page.to_owned(), request.clone()),
         )
+    }
+
+    async fn page_link(&self, page: &str) -> Result<PageLink, ServiceProblem> {
+        self.arrive(Operation::Link, None, |world| link_of(world.held(page)?))
+    }
+
+    async fn replace_link(
+        &self,
+        page: &str,
+        request: &ReplaceLinkRequest,
+    ) -> Result<PageLink, ServiceProblem> {
+        self.change(
+            Operation::ReplaceLink,
+            Call::ReplaceLink(page.to_owned(), request.clone()),
+        )?;
+        let mut world = self.world();
+        world
+            .held(page)
+            .and_then(|held| link_of(held))
+            .map_err(|refusal| {
+                ServiceProblem::Refused(Refused {
+                    refusal,
+                    maybe_done: false,
+                })
+            })
     }
 
     async fn change_page_options(
@@ -930,7 +1080,7 @@ impl PagesService for PagesStandIn {
                 });
             }
             let writes = matches!(request.anyone, Some(AnyoneMay::Edit | AnyoneMay::Comment));
-            if request.anyone.is_some() && held.page.mode == Mode::Private
+            if request.anyone.is_some() && held.page.reach == PageReach::Private
                 || writes && held.page.kind == PageKind::Doc
             {
                 return no(Refusal::InvalidRequest {

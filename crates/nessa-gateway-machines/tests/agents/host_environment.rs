@@ -7,22 +7,32 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
+type Answer = Result<ShellReport, ShellError>;
+
+struct Answers {
+    incoming: mpsc::Receiver<Answer>,
+    kept: Option<Answer>,
+}
+
 struct Scripted {
     running: AtomicUsize,
     most: AtomicUsize,
     calls: AtomicUsize,
-    release: Mutex<mpsc::Receiver<Result<ShellReport, ShellError>>>,
+    answers: Mutex<Answers>,
 }
 
 impl Scripted {
-    fn new() -> (Arc<Self>, mpsc::Sender<Result<ShellReport, ShellError>>) {
+    fn new() -> (Arc<Self>, mpsc::Sender<Answer>) {
         let (send, receive) = mpsc::channel();
         (
             Arc::new(Self {
                 running: AtomicUsize::new(0),
                 most: AtomicUsize::new(0),
                 calls: AtomicUsize::new(0),
-                release: Mutex::new(receive),
+                answers: Mutex::new(Answers {
+                    incoming: receive,
+                    kept: None,
+                }),
             }),
             send,
         )
@@ -38,12 +48,16 @@ impl LoginShell for Scripted {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let now = self.running.fetch_add(1, Ordering::SeqCst) + 1;
         self.most.fetch_max(now, Ordering::SeqCst);
-        let release = self.release.lock().unwrap();
+        let mut answers = self.answers.lock().unwrap();
         let answer = loop {
             if cancel.is_cancelled() {
                 break Err(ShellError::Cancelled);
             }
-            match release.recv_timeout(Duration::from_millis(5)) {
+            if let Some(answer) = answers.kept.take() {
+                break answer;
+            }
+            match answers.incoming.recv_timeout(Duration::from_millis(5)) {
+                Ok(answer) if cancel.is_cancelled() => answers.kept = Some(answer),
                 Ok(answer) => break answer,
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => break Err(ShellError::Failed),
@@ -188,6 +202,9 @@ fn spec_hostrt_014_recapture_supersedes_and_drops_the_old_answer() {
 fn spec_hostrt_014_rapid_rechecks_run_one_shell_at_a_time() {
     let (shell, answers) = Scripted::new();
     let environment = ShellEnvironment::start(shell.clone(), request(), vec![]);
+    while shell.calls.load(Ordering::SeqCst) == 0 {
+        nessa_timer::clock::os::sleep(Duration::from_millis(1));
+    }
     let mut last = CaptureGeneration::FIRST;
     for _ in 0..5 {
         last = environment.recapture();

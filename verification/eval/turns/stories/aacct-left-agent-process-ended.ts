@@ -5,6 +5,7 @@ import {
   agentAccounts,
   type AccountProcess,
 } from "../records/agent-accounts.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -25,13 +26,13 @@ export default story(
         { do: "end" },
       ],
     })
-    const created = await client.conversation.create({ agent: "codex" })
-    await client.conversation.submit(
-      client.conversation.prepare(created.conversationId, "hold a harness"),
-    )
+    const created = await newChat(client, { agent: "codex" })
+    await sendText(client, created.conversationId, "hold a harness")
     await waitFor(
       async () =>
-        (await client.conversation.read(created.conversationId)).messages.at(-1)?.status,
+        (
+          await client.calls.sessions.get({ conversationId: created.conversationId })
+        ).messages.at(-1)?.status,
       (status) => status === "completed",
       abort,
       "the turn that starts the outliving command to end",

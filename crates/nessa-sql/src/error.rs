@@ -36,12 +36,6 @@ impl fmt::Display for SqlError {
 
 impl std::error::Error for SqlError {}
 
-impl SqlError {
-    pub fn is_constraint(&self) -> bool {
-        matches!(self, Self::Constraint(_))
-    }
-}
-
 impl From<nessa_local_database::rusqlite::Error> for SqlError {
     fn from(error: nessa_local_database::rusqlite::Error) -> Self {
         use nessa_local_database::rusqlite::{Error, ErrorCode};

@@ -1,17 +1,22 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use async_trait::async_trait;
+use nessa_auth::application::ports::{
+    AccessAdmission, AccessError, AccessHold, AccessReader, PortFuture,
+};
+use nessa_auth::domain::{CredentialId, MembershipRole, Owner};
 use nessa_contract_sessions::methods::{
     ChannelCreate, ChannelFolderPack, ChannelFolderRead, ChannelFolderSeed, ChannelIcon,
     ChannelList, ChannelSetCoordinator, ChannelSetDefaults, ChannelSetHome,
 };
-use nessa_conversation::application::{ChannelError, CopyRefusal};
-use nessa_conversation::domain::ChannelId;
-use nessa_gateway_frame::testing::{admitted, owner, person};
+use nessa_conversation::application::{ChannelError, ConversationCaller, CopyRefusal};
+use nessa_conversation::domain::{Channel, ChannelId, ChannelPlace, ChannelRequest};
+use nessa_gateway_frame::testing::{admitted, owner, person, SignedIn};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{
     BookFault, KeptIssueOrigins, StandInProjects, OFFERED_MODEL, REPOSITORY_ID,
 };
-use nessa_gateway_sessions::{NoConversations, ProjectsArea};
+use nessa_gateway_sessions::{MadeProjects, NoConversations, NotDone, ProjectsArea};
 use nessa_issues::application::{SourceError, SourceRefused, SourceState};
 use nessa_product_values::{Applied, ErrorCode, Method};
 use serde_json::{json, Value};
@@ -347,6 +352,91 @@ async fn spec_sessarea_062_what_is_no_project_is_refused_before_the_service() {
 #[tokio::test]
 async fn spec_sessarea_062_a_group_needs_its_members_to_stand_still() {
     let setup = setup();
+    let owner = json!({ "owner": { "kind": "group", "id": "group" } });
+    let told = create(&setup, with(a_create("first"), owner)).await;
+    assert_eq!(told, Err(("temporarily_unavailable", Applied::No)));
+    assert!(setup.kept.projects().is_empty());
+}
+
+struct StillMembers(Option<Arc<()>>);
+
+impl AccessAdmission for StillMembers {
+    fn hold<'a>(&'a self, credential: &'a CredentialId) -> PortFuture<'a, AccessHold> {
+        Box::pin(async move {
+            let held = self.0.clone().ok_or(AccessError::CredentialRevoked)?;
+            let person = SignedIn::now("person", "org", MembershipRole::Admin);
+            Ok(AccessHold::held(person.read(credential).await?, held))
+        })
+    }
+}
+
+struct SeesTheHold {
+    projects: Arc<StandInProjects>,
+    members: Arc<()>,
+    holds: Mutex<Vec<(&'static str, usize)>>,
+}
+
+impl SeesTheHold {
+    fn look(&self, during: &'static str) {
+        let holds = Arc::strong_count(&self.members) - 3;
+        self.holds.lock().unwrap().push((during, holds));
+    }
+}
+
+#[async_trait]
+impl MadeProjects for SeesTheHold {
+    fn id(&self, owner: &Owner, request_id: &str) -> ChannelId {
+        self.projects.id(owner, request_id)
+    }
+
+    async fn made_before(&self, owner: &Owner, request_id: &str) -> Result<bool, NotDone> {
+        self.projects.made_before(owner, request_id).await
+    }
+
+    async fn make(
+        &self,
+        by: ConversationCaller,
+        owner: Owner,
+        request_id: String,
+        asked: ChannelRequest,
+    ) -> Result<Channel, NotDone> {
+        self.look("before");
+        let made = self.projects.make(by, owner, request_id, asked).await;
+        self.look("after");
+        made
+    }
+
+    async fn place_of(&self, project: &Channel) -> Result<ChannelPlace, NotDone> {
+        self.projects.place_of(project).await
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_062_a_group_stands_still_until_its_project_is_made() {
+    for (kind, holds) in [("group", 1), ("person", 0)] {
+        let mut setup = setup();
+        let members = Arc::new(());
+        let sees = Arc::new(SeesTheHold {
+            projects: setup.kept.clone(),
+            members: members.clone(),
+            holds: Mutex::default(),
+        });
+        setup.area.made = sees.clone();
+        setup.area.teams = Some(Arc::new(StillMembers(Some(members.clone()))));
+        let owner = json!({ "owner": { "kind": kind, "id": "person" } });
+        let told = create(&setup, with(a_create("first"), owner.clone())).await;
+        assert_eq!(told.unwrap()["channel"]["owner"], owner["owner"]);
+        let seen = sees.holds.lock().unwrap().clone();
+        assert_eq!(seen, [("before", holds), ("after", holds)], "{kind}");
+        drop(setup);
+        assert_eq!(Arc::strong_count(&members), 2, "{kind}: let go when done");
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_062_no_project_for_a_group_that_cannot_be_held() {
+    let mut setup = setup();
+    setup.area.teams = Some(Arc::new(StillMembers(None)));
     let owner = json!({ "owner": { "kind": "group", "id": "group" } });
     let told = create(&setup, with(a_create("first"), owner)).await;
     assert_eq!(told, Err(("temporarily_unavailable", Applied::No)));

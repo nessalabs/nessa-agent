@@ -249,7 +249,7 @@ layer agent's provider, and its runtime rules must name its program with a
 `direct` band. Anything invalid refuses the layer, audited
 (`agent_layer_changed`), and keeps the snapshot.
 
-`agents.setEnabled` (Cedar `runtime.manage`) enables one launch by name: the
+`agents.setEnabled` (Cedar `agents.manage`) enables one launch by name: the
 request carries the launch digest the admin saw in `agents.describe`
 (`launch.launchDigest`, with the program and arguments), and the step refuses
 `launch_changed`, storing nothing, when the snapshot's digest for that agent

@@ -10,6 +10,7 @@ import {
 } from "../pages/library.ts"
 import { makeChannel } from "../stores.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -28,7 +29,7 @@ export default story(
     const owner = await people.owner.app()
     const agent = world.agent("codex")
     const channelId = await makeChannel(owner, randomUUID())
-    const { conversationId: chat } = await owner.conversation.create({
+    const { conversationId: chat } = await newChat(owner, {
       conversationId: randomUUID(),
       requestId: randomUUID(),
       agent: "codex",

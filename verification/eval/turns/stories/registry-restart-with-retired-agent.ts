@@ -71,8 +71,11 @@ export default story(
   async ({ world, people }) => {
     const namespace = world.gateway?.namespace
     assert.ok(namespace, "the world has no local gateway")
-    const accounts = (await people.owner.app()).agentAccounts
-    const work = await accounts.add("codex", "Work", "folder", randomUUID())
+    const accounts = (await people.owner.app()).calls.agents
+    const work = await accounts.addAccount(
+      { agent: "codex", label: "Work", kind: "folder" },
+      { requestId: randomUUID() },
+    )
     const folders = await world.records.read<AccountFolder>(ACCOUNT_FOLDERS)
     const workFolder = folders.find((row) => row.value.id === work.id)
     assert.ok(workFolder, `${work.id} has no folder`)
@@ -88,7 +91,7 @@ export default story(
     await world.faults.restart("gateway")
 
     const after = await people.owner.app()
-    const listed = (await after.agentAccounts.list()).accounts
+    const listed = (await after.calls.agents.listAccounts()).accounts
     assert.ok(
       listed.some((row) => row.id === work.id),
       "the listed agent's account did not survive the restart",
@@ -97,7 +100,7 @@ export default story(
       listed.every((row) => row.agent !== RETIRED),
       "an account of an agent no snapshot lists was offered",
     )
-    const described = await after.agents.describe()
+    const described = await after.calls.agents.listDetails()
     assert.ok(
       described.agents.every((agent) => agent.name !== RETIRED),
       "agents.describe listed an agent the catalog does not",

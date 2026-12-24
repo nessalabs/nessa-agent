@@ -20,7 +20,7 @@ function recording(reply: unknown) {
   const api = createAwsSetupApi({
     request: async (method: string, params: unknown) => {
       asked.push([method, params])
-      return reply
+      return method === "cloud.aws.close" ? {} : reply
     },
   } as never)
   return { api, asked }

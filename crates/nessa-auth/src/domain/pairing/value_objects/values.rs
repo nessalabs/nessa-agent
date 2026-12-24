@@ -190,11 +190,7 @@ impl ConsentClass {
             Self::PeerEnvironment => &[ENVIRONMENT_SERVE],
         }
     }
-    /// Whether that grant is one the owner hands on from their own, so the
-    /// owner creating the invitation must hold it too. A read is; serving is
-    /// not: no person serves as an environment, and admitting a peer as one
-    /// is managing this gateway's credentials, which `credential.manage`
-    /// decides alone.
+    /// Whether the owner creating the invitation must hold its grant too.
     pub fn delegates_owner_grant(self) -> bool {
         match self {
             Self::DeviceRead | Self::PeerRead | Self::OwnerPhoneReadWrite => true,

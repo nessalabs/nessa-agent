@@ -13,12 +13,12 @@ use nessa_auth::domain::Action;
 use nessa_product_values::shapes::SessionCloseReason;
 use nessa_timer::clock::timeout;
 
-use crate::browser_session::application::{
-    invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
-};
-use crate::browser_session::domain::value_objects::RemovalReason;
 use crate::product::state::ProductRouteState;
 use crate::timer::clock;
+use nessa_browser_sessions::application::{
+    invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
+};
+use nessa_browser_sessions::domain::value_objects::RemovalReason;
 
 pub(in crate::product) enum Standing {
     Registry(Box<AccessSnapshot>),

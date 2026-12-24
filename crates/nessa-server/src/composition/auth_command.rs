@@ -16,7 +16,7 @@ use nessa_auth::{
     },
     domain::{Action, Grant, OrganizationId, PrincipalKind, Resource, ResourceId},
 };
-use nessa_types::permissions::{person_and, GATEWAY_READER};
+use nessa_types::permissions::{owner, person_and, GATEWAY_READER};
 use std::{
     fs::File,
     io::Write,
@@ -88,7 +88,7 @@ pub(super) fn execute_with_leader(
     let now = SystemClock.unix_seconds();
     let credential_id = Uuid::new_v4().to_string();
     let outcome = if recover {
-        store.recover_owner(credential_id, &person_and(&OWNER_GRANTS), now, expires_at)
+        store.recover_owner(credential_id, &owner(), now, expires_at)
     } else {
         let gateway_id = Uuid::new_v4().to_string();
         let organization_id = Uuid::new_v4().to_string();
@@ -117,7 +117,7 @@ pub(super) fn execute_with_leader(
             credential_id,
             issued_at: now,
             expires_at,
-            grants: person_and(&OWNER_GRANTS)
+            grants: owner()
                 .into_iter()
                 .map(|action| CredentialGrantDto {
                     action: action.into(),
@@ -241,10 +241,8 @@ fn validate_options(args: &[String], allowed: &[&str]) -> Result<(), RunError> {
     }
     Ok(())
 }
-const OWNER_GRANTS: [&str; 1] = ["credential.manage"];
-
 fn owner_grants() -> String {
-    person_and(&OWNER_GRANTS).join(",")
+    owner().join(",")
 }
 
 /// Each grant named once, and each one a surface may hold. Which actions that
@@ -476,16 +474,18 @@ mod tests {
 
     #[test]
     fn spec_authz_008_holds_all_work() {
-        let browser = nessa_gateway::browser_session::domain::value_objects::browser_actions();
+        let browser = nessa_browser_sessions::domain::value_objects::browser_actions();
         for (who, held) in [
-            ("the owner and the window", person_and(&OWNER_GRANTS)),
+            ("the owner and the window", owner()),
             ("nessa mcp", person_and(&[])),
             ("a browser", browser),
         ] {
             for permission in nessa_types::permissions::WORK {
                 assert!(held.contains(&permission), "{who}: {permission}");
             }
-            let manages = held.contains(&"credential.manage");
+            let manages = nessa_types::permissions::MANAGE
+                .iter()
+                .any(|permission| held.contains(permission));
             assert_eq!(manages, who == "the owner and the window", "{who}");
         }
     }

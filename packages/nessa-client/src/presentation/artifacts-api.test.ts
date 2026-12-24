@@ -15,6 +15,7 @@ it("[ARTSTORE-028|test|read-as-it-stands] follows one artifact as it stands, and
   tell({ version: 2, change: 4 })
   expect((await first).value).toEqual({
     start: true,
+    more: false,
     changes: [{ version: 2, change: 4 }],
   })
   const second = follow.next()

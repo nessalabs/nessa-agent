@@ -11,6 +11,7 @@ import {
   sendFromDock,
   waitForTurn,
 } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const PROVIDERS = ["codex", "claude", "opencode", "kiro"] as const
 
@@ -60,7 +61,7 @@ export default story(
     try {
       for (const provider of PROVIDERS) {
         const agent = world.agent(provider)
-        const { conversationId } = await client.conversation.create({
+        const { conversationId } = await newChat(client, {
           agent: provider,
           approvalMode: "ask",
         })
@@ -72,9 +73,7 @@ export default story(
           ],
         })
         const startPrompt = `start ${provider} provider conversation`
-        await client.conversation.submit(
-          client.conversation.prepare(conversationId, startPrompt),
-        )
+        await sendText(client, conversationId, startPrompt)
         const { view: initial, turn: firstTurn } = await waitForTurn(
           client,
           conversationId,
@@ -165,9 +164,7 @@ export default story(
         ],
       })
       const reopenPrompt = `reopen ${provider} conversation after restart`
-      await client.conversation.submit(
-        client.conversation.prepare(state.conversationId, reopenPrompt),
-      )
+      await sendText(client, state.conversationId, reopenPrompt)
       const { view: afterReopen, turn: resumedTurn } = await waitForTurn(
         client,
         state.conversationId,
@@ -186,7 +183,9 @@ export default story(
 
     const kiroState = sessions.get("kiro")
     assert.ok(kiroState)
-    const kiroView = await client.conversation.read(kiroState.conversationId)
+    const kiroView = await client.calls.sessions.get({
+      conversationId: kiroState.conversationId,
+    })
     const listed = await listedModels(client)
     const kiroCurrent = listed.find(
       (row) => row.agent === "kiro" && row.modelId === kiroView.runtime?.model,
@@ -202,8 +201,8 @@ export default story(
     const handoffsBefore = kiroView.handoffs.length
     writeFileSync(modeElsewhere, "")
     try {
-      await client.conversation
-        .setModel(kiroState.conversationId, kiroOther.modelId)
+      await client.calls.sessions
+        .setModel({ conversationId: kiroState.conversationId, model: kiroOther.modelId })
         .then(
           () => undefined,
           (error: { readonly code?: string }) => {
@@ -215,7 +214,7 @@ export default story(
     }
 
     const kiroAfter = await waitFor(
-      () => client.conversation.read(kiroState.conversationId),
+      () => client.calls.sessions.get({ conversationId: kiroState.conversationId }),
       (view) =>
         view.modelChange === undefined && view.runtime?.model === kiroOther.modelId,
       abort,

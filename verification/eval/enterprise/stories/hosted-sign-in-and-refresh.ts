@@ -134,7 +134,7 @@ export default story(
       assert.ok(admin.client.productSession?.principalId?.startsWith("pe_"))
       assert.ok(member.client.productSession?.principalId?.startsWith("pe_"))
       const memberId = member.client.productSession!.principalId!
-      const directory = await admin.client.shares.candidates()
+      const directory = await admin.client.calls.sharing.getShareCandidates()
       const listedMember = directory.people.find((each) => each.principalId === memberId)
       assert.equal(
         listedMember?.displayName,
@@ -143,11 +143,13 @@ export default story(
       )
 
       const refreshed = await member.signIn.refresh()
-      await member.client.auth.refresh(refreshed.token)
-      const crossRefresh = await admin.client.auth.refresh(refreshed.token).then(
-        () => "accepted",
-        (error) => refusalOf(error) ?? "refused",
-      )
+      await member.client.calls.connection.refresh({ identityToken: refreshed.token })
+      const crossRefresh = await admin.client.calls.connection
+        .refresh({ identityToken: refreshed.token })
+        .then(
+          () => "accepted",
+          (error) => refusalOf(error) ?? "refused",
+        )
       assert.notEqual(
         crossRefresh,
         "accepted",

@@ -26,7 +26,6 @@ nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-contract-people = { path = "../nessa-contract-people" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-host-core = { path = "../nessa-host-core" }
-nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-github = { path = "../nessa-github" }
 nessa-github-access = { path = "../nessa-github-access" }
@@ -51,9 +50,7 @@ nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
-nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
-nessa-compute = { path = "../nessa-compute" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", optional = true }
 nessa-artifacts = { path = "../nessa-artifacts" }
@@ -61,9 +58,9 @@ nessa-copies = { path = "../nessa-copies" }
 nessa-changes = { path = "../nessa-changes" }
 # Issues (nessa-agent#1540): only product/issues.rs and the IssueTools server use it.
 nessa-issues = { path = "../nessa-issues" }
+nessa-issues-wire = { path = "../nessa-issues-wire" }
 base64 = "0.22"
 ring = "=0.17.14"
-nessa-hpke = { path = "../nessa-hpke" }
 # The local-network announcement while native linking listens there
 # (device_pairing::infrastructure::announcer), so a phone that scanned the
 # desktop's code finds the gateway. No async runtime of its own.
@@ -87,7 +84,6 @@ nessa-sandbox = { path = "../nessa-sandbox" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-sync = { workspace = true }
-nessa-images = { path = "../nessa-images" }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-types = { path = "../nessa-types" }
@@ -96,6 +92,7 @@ zeroize = "=1.9.0"
 fs2 = "0.4"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
+nessa-browser-sessions = { path = "../nessa-browser-sessions" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-enterprise = { path = "../nessa-enterprise" }
 axum = { version = "0.8", features = ["ws"] }
@@ -132,7 +129,6 @@ dunce = "1"
 # so a stand-in's arguments say nothing about its variables' values.
 hmac = "0.12"
 subtle = "2.6"
-x25519-dalek = { version = "2.0.1", default-features = false, features = ["alloc", "static_secrets", "zeroize"] }
 flate2 = "1"
 tar = "0.4"
 ruzstd = "0.9"
@@ -142,11 +138,14 @@ url = "2"
 jsonschema = { version = "0.60.2", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0" }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", features = ["testing"] }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 
 [dev-dependencies]
+nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
+nessa-browser-session-store = { path = "../nessa-browser-session-store", features = ["test-support"] }
 nessa-gateway-machines = { path = "../nessa-gateway-machines", features = ["test-support"] }
 nessa-keychain = { path = "../nessa-keychain" }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
@@ -164,7 +163,6 @@ nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
-nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }

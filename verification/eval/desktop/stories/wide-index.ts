@@ -4,6 +4,7 @@ import type { WebSocket as PlaywrightWebSocket } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const CHATS = 120
 const CHANGE_BYTES = 4_096
@@ -11,21 +12,28 @@ const CHANGE_BYTES = 4_096
 type ListedFrame = {
   readonly bytes: number
   readonly payload: {
-    readonly replace?: boolean
-    readonly complete?: boolean
-    readonly conversations?: readonly { readonly conversationId: string }[]
+    readonly followId?: string
+    readonly whole?: boolean
+    readonly more?: boolean
+    readonly change?: {
+      readonly rows?: readonly { readonly conversationId: string }[]
+    }
   }
 }
 
-function parseFrame(
-  raw: string | Buffer,
-):
-  | { readonly event?: string; readonly method?: string; readonly payload?: unknown }
+function parseFrame(raw: string | Buffer):
+  | {
+      readonly event?: string
+      readonly method?: string
+      readonly params?: { readonly followId?: string }
+      readonly payload?: unknown
+    }
   | undefined {
   try {
     return JSON.parse(typeof raw === "string" ? raw : raw.toString("utf8")) as {
       readonly event?: string
       readonly method?: string
+      readonly params?: { readonly followId?: string }
       readonly payload?: unknown
     }
   } catch {
@@ -62,25 +70,26 @@ export default story(
     }))
 
     for (const { conversationId, text, title } of chats) {
-      await client.conversation.create({ conversationId, agent: agent.kind })
+      await newChat(client, { conversationId, agent: agent.kind })
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [text] }, { do: "end" }],
       })
-      await client.conversation.submit(client.conversation.prepare(conversationId, text))
+      await sendText(client, conversationId, text)
       await waitFor(
         async () => {
-          const view = await client.conversation.read(conversationId)
+          const view = await client.calls.sessions.get({ conversationId })
           return view.messages.some((message) => message.status === "completed")
         },
         (done) => done,
         abort,
         `wide chat ${title} to settle`,
       )
-      await client.conversation.rename(conversationId, title)
+      await client.calls.sessions.rename({ conversationId, title })
     }
 
     const sockets: PlaywrightWebSocket[] = []
     const listed: ListedFrame[] = []
+    let listFollow: string | undefined
     const asked: string[] = []
     const order: string[] = []
     const onWebSocket = (socket: PlaywrightWebSocket) => {
@@ -88,17 +97,20 @@ export default story(
       sockets.push(socket)
       socket.on("framereceived", ({ payload }) => {
         const frame = parseFrame(payload)
-        if (frame?.event === "conversation.listed") {
+        if (frame?.event === "follows.changed") {
           const bytes =
             typeof payload === "string" ? Buffer.byteLength(payload) : payload.byteLength
           const data = (frame.payload ?? {}) as ListedFrame["payload"]
+          if (!data.followId || data.followId !== listFollow) return
           listed.push({ bytes, payload: data })
-          if (data.complete) order.push("whole list")
+          if (!data.more) order.push("whole list")
         }
       })
       socket.on("framesent", ({ payload }) => {
         const frame = parseFrame(payload)
         if (!frame?.method) return
+        if (frame.method === "conversation.followList")
+          listFollow = frame.params?.followId
         asked.push(frame.method)
         order.push(frame.method)
       })
@@ -114,24 +126,24 @@ export default story(
         "main chat row to render after reload",
       )
       await waitFor(
-        () => listed.some((frame) => frame.payload.complete === true),
+        () => listed.some((frame) => !frame.payload.more),
         (complete) => complete,
         abort,
-        "conversation.listed replay to complete",
+        "the first copy of the list to be whole",
       )
     } finally {
       page.off("websocket", onWebSocket)
     }
 
-    const completeIndex = listed.findIndex((frame) => frame.payload.complete === true)
+    const completeIndex = listed.findIndex((frame) => !frame.payload.more)
     const replay = listed.slice(0, completeIndex + 1)
     assert.ok(
-      replay.length >= 2 && replay[0]?.payload.replace === true,
-      `wide index replay came in ${replay.length} frame(s), expected >= 2 starting with replace`,
+      replay.length >= 2 && replay[0]?.payload.whole === true,
+      `wide index replay came in ${replay.length} frame(s), expected >= 2 starting with whole`,
     )
     assert.ok(
-      !replay.slice(1).some((frame) => frame.payload.replace === true),
-      "frames after the first replay frame do not set replace",
+      !replay.slice(1).some((frame) => frame.payload.whole === true),
+      "frames after the first replay frame do not start again",
     )
     const channelReads = asked.filter((method) => method === "channel.list").length
     assert.equal(channelReads, 1, "window reads channels once on load")
@@ -158,7 +170,10 @@ export default story(
     const renamed = chats[1]
     const updatedTitle = `${renamed.title} renamed`
     const before = listed.length
-    await client.conversation.rename(renamed.conversationId, updatedTitle)
+    await client.calls.sessions.rename({
+      conversationId: renamed.conversationId,
+      title: updatedTitle,
+    })
     await waitFor(
       () =>
         chatRow(page, renamed.conversationId).filter({ hasText: updatedTitle }).count(),
@@ -169,12 +184,12 @@ export default story(
 
     const change = listed.slice(before)
     const named = change.flatMap((frame) =>
-      (frame.payload.conversations ?? []).map((row) => row.conversationId),
+      (frame.payload.change?.rows ?? []).map((row) => row.conversationId),
     )
     const bytes = change.reduce((sum, frame) => sum + frame.bytes, 0)
     assert.ok(
       named.includes(renamed.conversationId) &&
-        !change.some((frame) => frame.payload.replace === true),
+        !change.some((frame) => frame.payload.whole === true),
       "rename arrives as a delta frame naming the renamed chat",
     )
     assert.ok(

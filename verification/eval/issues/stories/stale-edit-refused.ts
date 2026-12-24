@@ -13,34 +13,40 @@ export default story(
   async ({ people }) => {
     await asOwner(people, (first) =>
       inAnotherWindow(people, async (second) => {
-        const opened = await first.issues.create({
-          projectId: "default",
-          title: "Two windows",
-        })
-        const seenBySecond = (await second.issues.read(opened.issueId)).issue
-        const moved = await first.issues.update({
-          issue: opened.issueId,
-          version: opened.version,
-          title: "First window's title",
-        })
-        const edit = await refusal(
-          second.issues.update({
+        const opened = (
+          await first.calls.issues.create({ projectId: "default", title: "Two windows" })
+        ).issue
+        const seenBySecond = (await second.calls.issues.get({ issue: opened.issueId }))
+          .issue
+        const moved = (
+          await first.calls.issues.update({
             issue: opened.issueId,
-            version: seenBySecond.version,
-            title: "Second window's title",
-          }),
+            version: opened.version,
+            title: "First window's title",
+          })
+        ).issue
+        const edit = await refusal(
+          second.calls.issues
+            .update({
+              issue: opened.issueId,
+              version: seenBySecond.version,
+              title: "Second window's title",
+            })
+            .then(({ issue }) => issue),
         )
         assert.equal(edit?.code, "issue_stale")
         assert.equal(edit?.details, undefined, "a stale refusal carries details")
         const park = await refusal(
-          second.issues.setStatus({
-            issue: opened.issueId,
-            version: seenBySecond.version,
-            action: "park",
-          }),
+          second.calls.issues
+            .setStatus({
+              issue: opened.issueId,
+              version: seenBySecond.version,
+              action: "park",
+            })
+            .then(({ issue }) => issue),
         )
         assert.equal(park?.code, "issue_stale")
-        const now = (await second.issues.read(opened.issueId)).issue
+        const now = (await second.calls.issues.get({ issue: opened.issueId })).issue
         assert.equal(now.version, moved.version)
         assert.equal(now.title, "First window's title")
         assert.equal(now.status, "todo")

@@ -6,11 +6,12 @@ import { waitFor } from "../src/index.ts"
 import { settled } from "./conversations.ts"
 import { chatRow } from "./pages/rows.ts"
 import { end, say } from "./steps/artifacts.ts"
+import { newChat, sendText } from "../src/client-steps.ts"
 
 export const ARTIFACT_ID = /^[0-9a-f]{32}$/
 
 export async function openChat(owner: PersonClient): Promise<string> {
-  return (await owner.conversation.create({ agent: "codex" })).conversationId
+  return (await newChat(owner, { agent: "codex" })).conversationId
 }
 
 export async function runTurn(
@@ -23,9 +24,9 @@ export async function runTurn(
   abort: AbortSignal,
 ): Promise<string> {
   await agent.queueTurn({ steps: [...steps, say(answer), end] })
-  await owner.conversation.submit(owner.conversation.prepare(conversationId, prompt))
+  await sendText(owner, conversationId, prompt)
   assert.equal(await settled(owner, conversationId, prompt, abort), "completed")
-  const turn = (await owner.conversation.read(conversationId)).messages.find(
+  const turn = (await owner.calls.sessions.get({ conversationId })).messages.find(
     (each) => each.userText === prompt,
   )
   return (turn?.parts ?? []).map((part) => part.text ?? "").join("")
@@ -36,7 +37,7 @@ export async function artifactsNamed(
   conversationId: string,
   name: string,
 ) {
-  return ((await owner.conversation.read(conversationId)).artifacts ?? []).filter(
+  return ((await owner.calls.sessions.get({ conversationId })).artifacts ?? []).filter(
     (each) => each.name === name,
   )
 }
@@ -45,7 +46,7 @@ export async function deleteArtifact(
   owner: PersonClient,
   artifactId: string,
 ): Promise<void> {
-  await owner.artifacts.delete({ requestId: randomUUID(), artifactId })
+  await owner.calls.artifacts.delete({ artifactId }, { requestId: randomUUID() })
 }
 
 export function sha256(text: string): string {
@@ -79,14 +80,16 @@ export async function revise(
   requestId: string = randomUUID(),
   mimeType = "text/markdown",
 ) {
-  return owner.artifacts.revise({
-    conversationId,
-    requestId,
-    artifactId,
-    baseVersion,
-    upload: await uploadText(owner, conversationId, text, mimeType),
-    replace: false,
-  })
+  return owner.calls.artifacts.addVersion(
+    {
+      conversationId,
+      artifactId,
+      baseVersion,
+      upload: await uploadText(owner, conversationId, text, mimeType),
+      replace: false,
+    },
+    { requestId },
+  )
 }
 
 export async function readText(

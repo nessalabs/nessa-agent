@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 import { artifactsNamed, openChat, revise, runTurn } from "../artifacts.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { everyVersion } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -43,7 +44,7 @@ export default story(
       requestId,
     )
     assert.deepEqual(again, first, "a retry is answered with the first answer")
-    const { versions } = await owner.artifacts.versions({
+    const { versions } = await everyVersion(owner, {
       conversationId: chat,
       artifactId: plan.artifactId,
     })

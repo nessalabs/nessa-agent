@@ -91,7 +91,7 @@ impl ProjectsArea {
             }
             Err(not_made) => return Err(not_made),
         };
-        let issues = self.armed(&owner, &id, set_aside).await;
+        let issues = self.armed(&owner, project.id(), set_aside).await;
         let place = self.made.place_of(&project).await;
         Ok(Made {
             place: place.map_err(NotDone::after_the_work)?,

@@ -52,7 +52,7 @@ describe("authenticated agent choices", () => {
       { method: "agents.follow", params: { followId: "f1" } },
     ])
     tell(offered)
-    expect((await first).value).toEqual({ start: true, changes: [offered] })
+    expect((await first).value).toEqual({ start: true, changes: [offered], more: false })
     const second = agents.next()
     tell({ ...offered, defaultAgent: "nobody" })
     await expect(second).rejects.toThrow("Default agent is not configured")

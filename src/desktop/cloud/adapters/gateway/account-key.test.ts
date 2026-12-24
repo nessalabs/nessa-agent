@@ -77,6 +77,7 @@ function gateway(first: AccountKeyStatus) {
     "accountKey.acceptReplaced": takes("acceptReplaced"),
     "accountKey.replaceCode": takes("replaceCode"),
     "accountKey.removeDevice": takes("removeDevice"),
+    "accountKey.signOutDevice": takes("signOutDevice"),
     "accountKey.setServerAccess": takes("setServerAccess"),
   })
   const comesBack = new Set<() => void>()
@@ -181,16 +182,22 @@ describe("the account key through the gateway", () => {
       name: "Mac mini",
       kind: "computer" as const,
       thisDevice: false,
+      opens: true,
+      signedIn: true,
       ...more,
     })
     world.devices = [
-      [device(id("a")), device(id("b"), { kind: "server" })],
-      [device(id("b"), { kind: "server" }), device(id("c"), { thisDevice: true })],
+      [device(id("a")), device(id("b"), { kind: "browser", opens: false })],
+      [
+        device(id("b"), { kind: "browser", opens: false }),
+        device(id("c"), { thisDevice: true }),
+      ],
     ]
+    const shown = { name: "Mac mini", opens: true, signedIn: true }
     expect(await source.devices()).toEqual([
-      { deviceId: id("a"), name: "Mac mini", kind: "computer", here: false },
-      { deviceId: id("b"), name: "Mac mini", kind: "server", here: false },
-      { deviceId: id("c"), name: "Mac mini", kind: "computer", here: true },
+      { ...shown, deviceId: id("a"), kind: "computer", here: false },
+      { ...shown, deviceId: id("b"), kind: "browser", here: false, opens: false },
+      { ...shown, deviceId: id("c"), kind: "computer", here: true },
     ])
     world.refusal = refusal("account_key_missing")
     expect(await refused(source.devices())).toEqual({ kind: "changed_since" })
@@ -200,6 +207,10 @@ describe("the account key through the gateway", () => {
     [
       { kind: "remove_device", deviceId: "a", code: "7KQM" },
       ["removeDevice", { requestId: "id", deviceId: "a", code: "7KQM" }],
+    ],
+    [
+      { kind: "sign_out_device", deviceId: "a" },
+      ["signOutDevice", { requestId: "id", deviceId: "a" }],
     ],
     [{ kind: "create" }, ["create", { requestId: "id" }]],
     [{ kind: "ask_devices" }, ["requestApproval", { requestId: "id" }]],

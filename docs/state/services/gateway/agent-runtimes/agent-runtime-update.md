@@ -38,7 +38,7 @@ modelCheck:
 # Update an agent's CLI from Nessa (deferred)
 
 If a later phase builds it: `agents.updateRuntime { agent, requestId }` under
-`runtime.manage`; a per-agent maintenance slot shared with
+`agents.manage`; a per-agent maintenance slot shared with
 `setExecutablePath`; a fence in the AccountGate that refuses every opening of
 the agent; parking of idle chats only; refusal `agent_runtime_in_use` while a
 turn runs; one typed updater as an admitted opening; the answer only after

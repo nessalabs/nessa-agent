@@ -77,12 +77,12 @@ impl Call<'_> {
         &self,
         project: &ProjectId,
     ) -> Result<bool, nessa_contract_work::shapes::IssueErrorCode> {
-        super::issues::project_allowed(
+        super::issue_access::project_allowed(
             self.state,
             self.session,
             &self.frame.id,
             self.owner,
-            super::issues::BoardAccess::Owner,
+            super::issue_access::BoardAccess::Owner,
             project,
         )
         .await
@@ -122,7 +122,7 @@ impl Call<'_> {
             .map_err(refused)?;
         let mut result = source_result(&project, &view);
         if params.owner.is_none()
-            && super::issues::requested_owner(self.session, None).as_ref() == Some(self.owner)
+            && super::issue_access::requested_owner(self.session, None).as_ref() == Some(self.owner)
         {
             result.available_provider = super::provider_probe::available(
                 self.state,
@@ -188,7 +188,8 @@ impl Call<'_> {
                 .as_ref()
                 .filter(|b| b.provider_id == provider && b.project.as_str() == params.project_id)
                 .ok_or(Code::IssueNotPermitted)?;
-            if super::issues::requested_owner(self.session, None).as_ref() != Some(self.owner) {
+            if super::issue_access::requested_owner(self.session, None).as_ref() != Some(self.owner)
+            {
                 return Err(Code::IssueNotPermitted);
             }
             let guards = super::provider_probe::check(
@@ -226,7 +227,8 @@ impl Call<'_> {
         }
         if matches!(current.kind, SourceKind::Provider(_)) {
             if repository.is_some()
-                || super::issues::requested_owner(self.session, None).as_ref() != Some(self.owner)
+                || super::issue_access::requested_owner(self.session, None).as_ref()
+                    != Some(self.owner)
             {
                 return Err(Code::IssueNotPermitted);
             }

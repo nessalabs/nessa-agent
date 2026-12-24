@@ -18,7 +18,7 @@ export async function libraryPage(
   person: PersonClient,
   ask: LibraryAsk = {},
 ): ReturnType<PersonClient["artifacts"]["library"]> {
-  return person.artifacts.library({ ...ask, sort: ask.sort ?? "newest" })
+  return person.calls.artifacts.list({ ...ask, sort: ask.sort ?? "newest" })
 }
 
 export async function libraryRows(
@@ -30,7 +30,7 @@ export async function libraryRows(
   let whole = page.whole
   rows.push(...page.rows)
   while (page.next) {
-    page = await person.artifacts.library({
+    page = await person.calls.artifacts.list({
       ...ask,
       sort: ask.sort ?? "newest",
       cursor: page.next,

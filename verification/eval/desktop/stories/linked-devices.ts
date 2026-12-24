@@ -3,7 +3,7 @@ import type { Page } from "playwright"
 import productProtocol from "../../../../protocol/product/v1.json" with { type: "json" }
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
-import { pairedReaderPermissions } from "../../src/permissions.ts"
+import { managePermissions, pairedReaderPermissions } from "../../src/permissions.ts"
 
 const SETTINGS_PANEL = "#settings-panel"
 const LINKED = "[data-linked]"
@@ -91,7 +91,7 @@ export default story(
       tunnelMode: "quick",
       invitations: [] as Record<string, unknown>[],
       devices: [
-        makeCredential("owner-credential", ["sessions.history", "credential.manage"]),
+        makeCredential("owner-credential", ["sessions.history", ...managePermissions]),
         makeCredential("phone-credential", pairedReaderPermissions),
       ],
     }

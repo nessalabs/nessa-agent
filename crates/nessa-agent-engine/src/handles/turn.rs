@@ -1,16 +1,17 @@
 //! One message, and what the agent does with it.
 
 use super::{
-    errors::TurnError,
+    agent::Actor,
+    errors::{ended_by, stop_failure, StopError, TurnError},
     reviews::{Permission, Question, Review, ReviewId},
 };
 use crate::agent_execution::{
-    agents::{AgentError, Fed, Settlement, TurnFeed},
+    agents::{Agent as Engine, AgentError, Fed, Settlement, TurnFeed, WeakAgent},
     caller_wake::{contain_caller_wake, CallerWaiter},
     executions::{ExecutionUpdate, PlanProgress},
 };
 use nessa_agent_domain::agent_execution::{
-    executions::{ExecutionId, ExecutionOutcome, MessageKind},
+    executions::{ExecutionId, ExecutionOutcome, MessageKind, SchedulingCause},
     permissions::ReviewDeclineStage,
     sessions::SessionId,
     tools::{ToolCallId, ToolCallUpdate},
@@ -157,6 +158,8 @@ impl TurnEvent {
 /// [`Agent`](super::Agent) while its reviews may need an answer.
 pub struct Turn {
     id: ExecutionId,
+    engine: WeakAgent,
+    actor: Arc<Actor>,
     session: SessionId,
     feed: Arc<TurnFeed>,
     result: watch::Receiver<Settlement>,
@@ -174,13 +177,16 @@ impl fmt::Debug for Turn {
 impl Turn {
     pub(super) fn new(
         id: ExecutionId,
-        session: SessionId,
+        engine: &Engine,
+        actor: Arc<Actor>,
         feed: Arc<TurnFeed>,
         result: watch::Receiver<Settlement>,
     ) -> Self {
         Self {
             id,
-            session,
+            engine: engine.downgrade(),
+            actor,
+            session: engine.session_manager().id().clone(),
             feed,
             result,
             ended: false,
@@ -218,9 +224,33 @@ impl Turn {
         .await
     }
 
+    /// Stop this turn, whether it waits, is being prepared or runs. The turns behind
+    /// it go on. It answers before the turn has ended; [`Turn::result`] waits for
+    /// that. It goes on when the caller stops waiting.
+    ///
+    /// The turn is recorded as stopped by who acts through the agent. That is saved
+    /// with how the turn ends, unless it waited: a crash or a full disk before then can
+    /// leave the turn owed.
+    ///
+    /// # Errors
+    /// [`StopError::Ended`] when there is nothing left to stop, and
+    /// [`StopError::Unsupported`] when this agent cannot stop one turn that runs.
+    /// [`StopError::Closed`] when a close or a failure ends the turn already. In the
+    /// other cases the stop may have worked: [`StopError::Undelivered`] when the agent
+    /// may not have been told, and [`StopError::Unrecorded`] when a record is missing.
+    pub async fn stop(&self) -> Result<(), StopError> {
+        let Some(engine) = self.engine.upgrade() else {
+            return Err(StopError::Ended);
+        };
+        let stopped = engine.stop_turn(self.id.clone(), self.actor.acts()).await;
+        stopped.map_err(stop_failure)
+    }
+
     /// How the turn ended. It waits for that, needs no event to be read, and can
     /// be asked again.
     ///
+    /// A stopped turn ends as cancelled, also one that never ran. One that failed
+    /// before it saw the stop, or that ended first, says that.
     /// A turn that [`Close::ForRestart`](super::Close::ForRestart) cuts ends as
     /// cancelled too, and the session still owes it.
     ///
@@ -235,6 +265,12 @@ impl Turn {
             let (error, record) = match settled {
                 Some(settled) => match settled.result {
                     Ok(outcome) => return Ok(outcome),
+                    Err(AgentError::Closed)
+                        if ended_by(settled.record, SchedulingCause::Withdrawn)
+                            || ended_by(settled.record, SchedulingCause::TurnStopped) =>
+                    {
+                        return Ok(ExecutionOutcome::Cancelled)
+                    }
                     Err(error) => (error, settled.record),
                 },
                 None => (AgentError::SubmissionUnresolved, None),

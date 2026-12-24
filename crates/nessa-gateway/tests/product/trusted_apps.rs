@@ -27,12 +27,12 @@ fn an_untrust_names_a_server() {
 }
 
 #[test]
-fn only_a_credential_manager_reads_or_revokes_trust() {
+fn only_a_plugin_manager_reads_or_revokes_trust() {
     use crate::product::method_list::action_for_method;
     for method in ["apps.trusted", "apps.untrust"] {
         assert_eq!(
             action_for_method(method),
-            Some("credential.manage"),
+            Some("plugins.manage"),
             "{method}"
         );
     }

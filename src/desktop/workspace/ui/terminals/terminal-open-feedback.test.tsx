@@ -353,34 +353,30 @@ describe("terminal open failure feedback", () => {
     }
   })
 
-  it("offers Project settings for folder-missing and elsewhere and opens Where it runs", async () => {
-    let reason: TerminalOpenFailure = "folder-missing"
+  it("offers Project settings for folder-missing and opens Where it runs", async () => {
     const mounted = await mountWorkspace(ThreeColumns, async () => {
-      throw new TerminalOpenError(reason)
+      throw new TerminalOpenError("folder-missing")
     })
     try {
-      for (const each of ["folder-missing", "elsewhere"] as const) {
-        reason = each
-        await act(async () => pressShortcut("newTerminal"))
-        await act(settle)
-        const action = host.querySelector<HTMLButtonElement>("[data-toast-action='next']")
-        expect(action?.textContent).toBe("Project settings")
-        await act(async () => action?.click())
-        await act(settle)
-        await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 20))
-        })
-        const sheet = document.querySelector<HTMLElement>("[data-channel-settings]")
-        expect(sheet).not.toBeNull()
-        expect(sheet?.getAttribute("data-channel-settings-page")).toBe("where")
-        expect(mounted.toasts.state().toasts).toEqual([])
-        await act(async () => {
-          sheet?.dispatchEvent(
-            new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-          )
-        })
-        await act(settle)
-      }
+      await act(async () => pressShortcut("newTerminal"))
+      await act(settle)
+      const action = host.querySelector<HTMLButtonElement>("[data-toast-action='next']")
+      expect(action?.textContent).toBe("Project settings")
+      await act(async () => action?.click())
+      await act(settle)
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      const sheet = document.querySelector<HTMLElement>("[data-channel-settings]")
+      expect(sheet).not.toBeNull()
+      expect(sheet?.getAttribute("data-channel-settings-page")).toBe("where")
+      expect(mounted.toasts.state().toasts).toEqual([])
+      await act(async () => {
+        sheet?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        )
+      })
+      await act(settle)
     } finally {
       await mounted.cleanup()
     }

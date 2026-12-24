@@ -74,7 +74,7 @@ export default story(
     const walked = [...first.rows]
     let next: Awaited<ReturnType<typeof libraryPage>>["next"] = first.next
     while (next) {
-      const page = await owner.artifacts.library({
+      const page = await owner.calls.artifacts.list({
         sort: "newest",
         limit: 1,
         cursor: next,

@@ -24,6 +24,14 @@ use nessa_auth::domain::{
 };
 use nessa_types::agents::AgentId;
 use nessa_protocol::clock::Clock as UptimeClock;
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_values::NoParams;
+use nessa_contract_desk::shapes::{
+    GatewayRuntimeStatus, ServerActivityResult, ServerDrainResult, ServerHealthResult,
+    ServerReachResult,
+};
+use nessa_product_values::shapes::EmptyResult;
+
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
@@ -172,7 +180,15 @@ pub fn test_product_origin(
 }
 
 pub fn snapshot(role: MembershipRole, status: MembershipStatus) -> AccessSnapshot {
-    snapshot_with(role, status, &["machines.read", "agents.read", "credential.manage"])
+    snapshot_with(role, status, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]))
+}
+
+#[cfg(test)]
+pub fn owner_without(left_out: &str) -> Vec<&'static str> {
+    let owner = nessa_types::permissions::owner().into_iter();
+    let held: Vec<_> = owner.filter(|permission| *permission != left_out).collect();
+    assert_eq!(held.len() + 1, nessa_types::permissions::owner().len());
+    held
 }
 
 pub fn snapshot_with(
@@ -232,6 +248,92 @@ impl nessa_auth::application::pairing::OwnerPhonePurposeSource for Authority {
     }
 }
 
+struct AnswersForTheGateway(Arc<dyn UptimeClock>);
+
+const IDLE: ServerActivityResult = ServerActivityResult {
+    busy: false,
+    running_conversations: 0,
+    background_commands: 0,
+    app_calls: 0,
+    open_terminals: 0,
+};
+
+#[async_trait::async_trait]
+impl Handle<nessa_contract_desk::methods::ServerHealth> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<ServerHealthResult, Refused<nessa_contract_desk::methods::ServerHealthError>> {
+        Ok(ServerHealthResult {
+            ok: true,
+            runtime_status: GatewayRuntimeStatus::Ready,
+            uptime_ms: self.0.elapsed_ms(),
+            webhook: None,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<nessa_contract_desk::methods::ServerReach> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<ServerReachResult, Refused<nessa_contract_desk::methods::ServerReachError>> {
+        Ok(ServerReachResult {
+            tunnel: None,
+            relay: None,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<nessa_contract_desk::methods::ServerActivity> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<ServerActivityResult, Refused<nessa_contract_desk::methods::ServerActivityError>> {
+        Ok(IDLE)
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<nessa_contract_desk::methods::ServerDrain> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<ServerDrainResult, Refused<nessa_contract_desk::methods::ServerDrainError>> {
+        Ok(ServerDrainResult {
+            drained: true,
+            activity: IDLE,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<nessa_contract_desk::methods::ServerReopen> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<EmptyResult, Refused<nessa_contract_desk::methods::ServerReopenError>> {
+        Ok(EmptyResult {})
+    }
+}
+
+pub fn about_this_gateway(clock: Arc<dyn UptimeClock>) -> Routes {
+    let area = Arc::new(AnswersForTheGateway(clock));
+    Routes::new()
+        .on::<nessa_contract_desk::methods::ServerHealth, _>(&area)
+        .on::<nessa_contract_desk::methods::ServerReach, _>(&area)
+        .on::<nessa_contract_desk::methods::ServerActivity, _>(&area)
+        .on::<nessa_contract_desk::methods::ServerDrain, _>(&area)
+        .on::<nessa_contract_desk::methods::ServerReopen, _>(&area)
+}
+
 pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
     let authority = Arc::new(Authority {
         snapshot: Mutex::new(snapshot(role, MembershipStatus::Active)),
@@ -261,6 +363,7 @@ pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
     .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
         Arc::new(conversation_support::RecordingReviewNoticeAudit::default()),
         Arc::new(MonotonicReviewNoticeClock::new()),
-    )));
+    )))
+    .with_areas(about_this_gateway(authority.clone()));
     (state, authority)
 }

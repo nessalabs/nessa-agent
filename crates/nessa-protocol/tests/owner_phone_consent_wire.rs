@@ -38,7 +38,7 @@ fn owner_phone_wire_requires_all_canonical_actions_in_order() {
         json!(additional()[..additional().len() - 1]),
         json!(additional()[1..]),
         json!(additional().into_iter().rev().collect::<Vec<_>>()),
-        json!([additional(), vec!["credential.manage"]].concat()),
+        json!([additional(), vec!["machines.manage"]].concat()),
     ] {
         let mut bad = valid.clone();
         bad["status"]["consent"]["additionalActions"] = changed;

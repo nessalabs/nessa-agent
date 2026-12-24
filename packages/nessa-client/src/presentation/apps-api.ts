@@ -45,7 +45,7 @@ export type AppSetupChoice = {
 
 export type AppUpdateApproval = {
   readonly reviewedDigest: string
-  readonly turnedOff: readonly AppRight[]
+  readonly turnedOff?: readonly AppRight[]
 }
 
 export type AppVersionApproval =
@@ -214,7 +214,7 @@ export function createAppsApi(port: RpcRequester): AppsApi {
           requestId,
           transfer: await sendAppPackage(transfers, pkg),
           reviewedDigest,
-          turnedOff: [...(setup.turnedOff ?? [])],
+          ...(setup.turnedOff ? { turnedOff: [...setup.turnedOff] } : {}),
           mountedSidebar: setup.mountedSidebar ?? false,
         })) as AppsInstallResult
       ).app,
@@ -227,7 +227,7 @@ export function createAppsApi(port: RpcRequester): AppsApi {
               requestId,
               transfer: await sendAppPackage(transfers, pkg),
               reviewedDigest: approval.reviewedDigest,
-              turnedOff: [...approval.turnedOff],
+              ...(approval.turnedOff ? { turnedOff: [...approval.turnedOff] } : {}),
             },
       )) as AppsUpdateResult
       const { app, review, turnedOff = [], added = [] } = answer

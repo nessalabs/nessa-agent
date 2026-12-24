@@ -6,15 +6,14 @@ use nessa_cloud_client::{
 };
 use nessa_cloud_contract::{
     self as contract, CloseDraftRequest, InviteRequest, LivePage, Member, MemberPage,
-    MemberRoleRequest, Page, PageToCopy, Refusal, Release, ReleaseSummaryPage, RemoveMemberRequest,
-    RemovedMember, ReplacedContent, RestoreSaveRequest, Route, SavePage, SetDraftRequest,
+    MemberRoleRequest, PageRecord as Page, PageToCopy, Refusal, Release, ReleaseSummaryPage,
+    RemoveMemberRequest, RemovedMember, ReplacedContent, RestoreSaveRequest, Route, SavePage,
+    SetDraftRequest,
 };
 use serde::{de::DeserializeOwned, Serialize};
 
 use crate::application::Pages;
 use crate::domain::PagesProblem;
-
-const SERVED_UNDER: &str = "/_api/v1/";
 
 #[derive(Clone)]
 pub struct OneSignIn {
@@ -31,19 +30,8 @@ fn target(
     parts: &[(&str, &str)],
     after: Option<&str>,
 ) -> Result<Target, PagesProblem> {
-    let mut path = Vec::new();
-    let named = route.path.strip_prefix(SERVED_UNDER);
-    for part in named.ok_or(PagesProblem::Refused)?.split('/') {
-        let value = parts
-            .iter()
-            .find(|(name, _)| {
-                part.strip_prefix('{').and_then(|it| it.strip_suffix('}')) == Some(name)
-            })
-            .map_or(part, |(_, value)| value);
-        path.push(value);
-    }
     let query: Vec<_> = after.map(|after| ("after", after)).into_iter().collect();
-    Target::with_query(&path, &query).map_err(|_| PagesProblem::Refused)
+    Target::of_route(route, parts, &query).map_err(|_| PagesProblem::Refused)
 }
 
 fn refusal(refusal: Refusal) -> PagesProblem {
@@ -59,8 +47,10 @@ fn refusal(refusal: Refusal) -> PagesProblem {
         Refusal::RequestReused { .. } => PagesProblem::RequestReused,
         Refusal::CopiesOff { .. } => PagesProblem::CopiesOff,
         Refusal::PageStopped { .. } => PagesProblem::PageStopped,
-        Refusal::Paused { .. } | Refusal::FeaturePaused { .. } => PagesProblem::Paused,
-        Refusal::LimitReached { .. } | Refusal::OverLimit { .. } => PagesProblem::LimitReached,
+        Refusal::FeaturePaused { for_everyone, .. } => PagesProblem::Paused {
+            for_everyone: Some(for_everyone),
+        },
+        Refusal::OverLimit { .. } => PagesProblem::LimitReached(refusal.reached_limit()),
         Refusal::CursorExpired { .. } => PagesProblem::CursorExpired,
         _ => PagesProblem::Refused,
     }

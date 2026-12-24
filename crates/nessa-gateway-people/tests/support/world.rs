@@ -338,7 +338,7 @@ impl OrganizationRegistry for Registry {
     }
 }
 
-struct Steady;
+pub struct Steady;
 
 impl RegistryFence for Steady {
     fn steady(&self) -> PortFuture<'_, Box<dyn Send>> {

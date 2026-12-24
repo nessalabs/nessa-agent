@@ -4,6 +4,7 @@ import { asOwner } from "../client.ts"
 import { FAKE_REPO, withFakeGithub } from "../fake-github.ts"
 import { secondProject } from "../projects.ts"
 import { GATEWAY_ONLY, agentWorld } from "../world.ts"
+import { openSlot } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -16,17 +17,17 @@ export default story(
     await withFakeGithub(world, people, abort, async (github) => {
       await asOwner(people, async (client) => {
         const projectId = await secondProject(client)
-        await client.issues.setSource({
+        await client.calls.issues.setSource({
           projectId,
           source: { kind: "github", repository: FAKE_REPO.fullName },
         })
         await waitFor(
-          () => client.issues.readSource(projectId),
+          () => client.calls.issues.getSource({ projectId }),
           (source) => source.sync.lastOutcome === "complete",
           abort,
           "GitHub project sync to complete",
         )
-        const listed = await client.issues.list({ projectId })
+        const listed = await client.calls.issues.list({ projectId })
         const issue = listed.issues.find(
           (each) => each.title === "Declare two gateways the same person",
         )
@@ -37,7 +38,7 @@ export default story(
           "the mirror names its GitHub issue",
         )
 
-        const shown = await client.issues.slot({
+        const shown = await openSlot(client, {
           issue: issue.issueId,
           slot: "issue.details",
         })
@@ -45,7 +46,7 @@ export default story(
           shown.opened !== undefined,
           "the built-in GitHub provider's page is shown on a GitHub project's issue",
         )
-        const reply = await client.issues.slotCall({
+        const reply = await client.calls.issues.callSlot({
           page: shown.opened.pageId,
           call: { tool: "provider_comment", body: "Seen from Nessa" },
         })

@@ -53,31 +53,6 @@ pub struct GatewayError {
     pub details: Option<serde_json::Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize, Serialize)]
-pub struct HealthParams {}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct HealthResult {
-    pub ok: bool,
-    pub runtime_status: RuntimeStatus,
-    pub uptime_ms: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub webhook: Option<WebhookStatus>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum RuntimeStatus {
-    #[serde(rename = "ready")]
-    Ready,
-    #[serde(rename = "starting")]
-    Starting,
-    #[serde(rename = "unavailable")]
-    Unavailable,
-    #[serde(rename = "error")]
-    Error,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Scope {
     #[serde(rename = "server.read")]
@@ -162,51 +137,6 @@ pub enum SurfaceKind {
     Desktop,
     #[serde(rename = "cli")]
     Cli,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum WebhookNativeMutations {
-    #[serde(rename = "available")]
-    Available,
-    #[serde(rename = "temporarily-unavailable")]
-    TemporarilyUnavailable,
-    #[serde(rename = "stopped")]
-    Stopped,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum WebhookPendingOutcome {
-    #[serde(rename = "none")]
-    None,
-    #[serde(rename = "unposted")]
-    Unposted,
-    #[serde(rename = "response")]
-    Response,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum WebhookRefusal {
-    #[serde(rename = "preparation-busy")]
-    PreparationBusy,
-    #[serde(rename = "preparation-unavailable")]
-    PreparationUnavailable,
-    #[serde(rename = "preparation-timed-out")]
-    PreparationTimedOut,
-    #[serde(rename = "destination-refused")]
-    DestinationRefused,
-    #[serde(rename = "admission-unavailable")]
-    AdmissionUnavailable,
-    #[serde(rename = "source-unavailable")]
-    SourceUnavailable,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WebhookStatus {
-    pub pending_outcome: WebhookPendingOutcome,
-    pub native_mutations: WebhookNativeMutations,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_refusal: Option<WebhookRefusal>,
 }
 pub fn wire_shape_applied(value: &Value) -> bool {
     value

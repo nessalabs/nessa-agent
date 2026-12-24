@@ -57,7 +57,7 @@ export default story(
         `${ADDED_MODEL} effort levels`,
       )
       assert.equal(model?.fastMode, true)
-      const listed = await client.agents.list()
+      const listed = await client.calls.agents.list()
       assert.equal(
         listed.snapshotId,
         pushed.snapshotId,

@@ -21,13 +21,15 @@ export const moveStatus: Action = {
       if (all.length === 0) return
       const card = random.pick(all)
       const stale = random.next() < 0.2
-      const moving = client.issues.setStatus({
-        issue: card.issueId,
-        version: stale ? card.version + 1 : card.version,
-        action: random.pick(
-          Object.hasOwn(MOVES, card.status) ? MOVES[card.status] : ["close"],
-        ),
-      })
+      const moving = client.calls.issues
+        .setStatus({
+          issue: card.issueId,
+          version: stale ? card.version + 1 : card.version,
+          action: random.pick(
+            Object.hasOwn(MOVES, card.status) ? MOVES[card.status] : ["close"],
+          ),
+        })
+        .then(({ issue }) => issue)
       const refused = await refusal(moving)
       if (refused === undefined) acknowledge(context, await moving)
       const expected = stale ? "issue_stale" : undefined

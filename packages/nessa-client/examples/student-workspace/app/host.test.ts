@@ -144,6 +144,7 @@ describe("the student workspace asks Nessa through its page's client (PLUGIN-003
       expect.objectContaining({
         method: "nessa/call",
         params: {
+          atLeastMs: expect.any(Number),
           method: "artifact.save",
           params: {
             projectId: PROJECT,

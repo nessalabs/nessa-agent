@@ -33,7 +33,7 @@ export default story(
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
     const agent = world.agent(AGENT)
-    const shipped = (await owner.apps.catalogue()).find(
+    const shipped = (await owner.calls.plugins.listCatalog()).entries.find(
       (app) => app.appId === EXPERIMENTS,
     )
     assert.ok(shipped, "EXPERIMENTS-001 ships-with-nessa")
@@ -77,13 +77,13 @@ export default story(
     await press("Continue")
     await app.getByRole("heading", { name: "Who works on it?" }).waitFor()
     const { conversations } = await waitFor(
-      () => owner.conversation.list(),
+      () => owner.calls.sessions.list(),
       (list) => list.conversations.length === 1,
       abort,
       "the lead's chat to be made",
     )
     const lead = conversations[0].conversationId
-    const [first] = (await owner.conversation.read(lead)).messages
+    const [first] = (await owner.calls.sessions.get({ conversationId: lead })).messages
     const id = /experiments\/([0-9a-f]{8})\/questions/.exec(first.userText)?.[1]
     assert.ok(id, "EXPERIMENTS-001 lead-told-the-goal: with the record keys to use")
     assert.ok(first.userText.includes(GOAL))
@@ -165,7 +165,7 @@ export default story(
       .waitFor()
 
     const running = async () =>
-      (await owner.conversation.list()).conversations.filter((each) => each.running)
+      (await owner.calls.sessions.list()).conversations.filter((each) => each.running)
         .length
     await waitFor(
       running,

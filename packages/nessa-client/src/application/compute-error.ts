@@ -1,5 +1,6 @@
 import { ComputeErrorCode } from "../generated/product.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
+import { refusalDetails } from "./refusal-code.js"
 
 export const ComputeRefusalCode = {
   ...ComputeErrorCode,
@@ -21,21 +22,30 @@ function refusalOf(cause: unknown): ComputeRefusalCode | undefined {
     : undefined
 }
 
+export function computeReason(cause: unknown): string | undefined {
+  const details = refusalDetails(cause)
+  if (typeof details !== "object" || details === null || !("reason" in details)) return
+  return typeof details.reason === "string" && details.reason ? details.reason : undefined
+}
+
 export class NessaComputeError extends Error {
   readonly refusal: ComputeRefusalCode | undefined
+  readonly reason: string | undefined
 
   constructor(
     readonly method: string,
     cause: unknown,
   ) {
     const refusal = refusalOf(cause)
+    const reason = computeReason(cause)
     super(
       refusal
-        ? `${method} was refused (${refusal}): ${(cause as Error).message}`
+        ? `${method} was refused (${refusal})${reason ? `: ${reason}` : ""}`
         : `${method} failed`,
       { cause },
     )
     this.refusal = refusal
+    this.reason = reason
     this.name = "NessaComputeError"
   }
 }

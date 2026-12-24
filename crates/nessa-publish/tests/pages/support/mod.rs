@@ -4,10 +4,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_cloud_contract::{KeyRef, PageAccess, PageOptions, PageStanding};
+use nessa_cloud_contract::{KeyRef, PageOptions, PageStanding};
 use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
 use nessa_publish::{
     application::*,
+    domain::Access,
     infrastructure::{
         stand_in::{JustMe, PagesStandIn},
         SqliteLedger,
@@ -135,6 +136,54 @@ impl PageKeys for Keys {
             secret: secret(),
         })
     }
+
+    async fn key_for_link(
+        &self,
+        _caller: &Caller,
+        account: &str,
+        page: &str,
+        revision: u64,
+    ) -> Result<KeySecret, KeyProblem> {
+        assert_eq!(account, ACCOUNT);
+        match *self.not_had.lock().unwrap() {
+            Some(problem) => Err(problem),
+            None => Ok(KeySecret {
+                key: link_key(page, revision),
+                secret: link_secret(),
+            }),
+        }
+    }
+
+    async fn key_in_link(
+        &self,
+        _caller: &Caller,
+        account: &str,
+        _owner: &str,
+        page: &str,
+        key: &KeyRef,
+    ) -> Result<KeySecret, KeyProblem> {
+        assert_eq!(account, ACCOUNT);
+        let is_link_key = key.key.starts_with(&format!("key_link_{page}_"));
+        match *self.not_had.lock().unwrap() {
+            Some(problem) => Err(problem),
+            None if !is_link_key => Err(KeyProblem::Unavailable),
+            None => Ok(KeySecret {
+                key: key.clone(),
+                secret: link_secret(),
+            }),
+        }
+    }
+}
+
+pub fn link_key(page: &str, revision: u64) -> KeyRef {
+    KeyRef {
+        key: format!("key_link_{page}_{revision}"),
+        version: 1,
+    }
+}
+
+pub fn link_secret() -> ArtifactSecret {
+    ArtifactSecret::read(&[9; 32]).unwrap()
 }
 
 #[derive(Default)]
@@ -276,7 +325,7 @@ impl Fixture {
         self.pages = Pages::new(self.world.clone());
     }
 
-    pub async fn published(&self, artifact: &str, access: PageAccess) -> PageView {
+    pub async fn published(&self, artifact: &str, access: Access) -> PageView {
         self.pages
             .publish(&caller(), &first("request_first", artifact, access))
             .await
@@ -284,13 +333,13 @@ impl Fixture {
     }
 }
 
-pub fn public(name: &str) -> PageAccess {
-    PageAccess::Public {
+pub fn public(name: &str) -> Access {
+    Access::Public {
         name: name.to_owned(),
     }
 }
 
-pub fn first(request: &str, artifact: &str, access: PageAccess) -> Publish {
+pub fn first(request: &str, artifact: &str, access: Access) -> Publish {
     Publish {
         request: request.to_owned(),
         artifact: artifact.to_owned(),

@@ -87,14 +87,15 @@ sequenceDiagram
 An agent, or the person's own CLI, can also ask the window to change. One
 core in the gateway, `control_window`
 (`conversation/application/service/tools/workspace_windows.rs`), takes one
-`WindowAction` (`domain/value_objects/window_action.rs`), and two shims
+`WindowAction` (`nessa-workspace-windows/src/action.rs`), and two shims
 call it:
 
 - **Agent tools** in `nessa-agents`: `arrange_window` (sidebar, session
   list and right panel open or closed, the panes or the Agents overview),
   `show_panel_tab`, `open_thread` (here, beside, right or below), `focus_pane`
   and `close_pane`. They act on the window showing the asking conversation.
-- **Methods** `workspace.arrange` and `workspace.closePane`, which `nessa call`
+- **Methods** `workspace.arrange` and `workspace.closePane`
+  (`nessa-gateway-desk/src/window_methods/`), which `nessa call`
   and `nessa mcp` offer like any other method. They act on the window named by
   `windowId`, else the most recently published one.
 
@@ -130,7 +131,8 @@ that the person, or the plugin itself, may read it. Every request is recorded in
 `audit/window-control` before the window is asked, and what came of it after,
 refusals included. A change sent to the window that it neither answered
 in time nor stayed connected to answer is recorded as `unconfirmed`, not
-refused: the window may still have made it. Each record holds the caller, the tool
+refused: the window may still have made it, and the refusal the method answers
+says so (`applied: "unknown"`). Each record holds the caller, the tool
 call, the session or the plugin and the person it acts for, the action, its
 severity and the policies that allowed it.
 
@@ -162,5 +164,5 @@ Resizing panes is not offered yet.
 A new kind of pane (a file, say) is a new `ShownItem` in
 `src/desktop/workspace/model/shown-window.ts`, a new `WorkspacePaneKind` in
 `protocol/product/v1.json`, and a new `PaneContent` in
-`conversation/domain/value_objects/workspace_window.rs`, said by `read_window`
+`nessa-workspace-windows/src/window.rs`, said by `read_window`
 in `composition/conversation_tools.rs`.

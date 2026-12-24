@@ -6,7 +6,7 @@ use super::{
         AttachmentAttemptFailure, AttachmentEvidenceTransition, AttachmentFailureSource,
     },
     audit_observation::AuditObserver,
-    lifecycle::{SessionLifecycle, Stopped, WorkPermit},
+    lifecycle::{SessionLifecycle, Stopped, TurnStop, WorkPermit},
     live_events::{LiveEvents, TurnFeed},
     scheduling::{ActiveInvocation, Scheduler},
 };
@@ -42,9 +42,7 @@ use crate::agent_execution::sessions::{
 };
 use crate::agent_execution::tools::ToolReviewInput;
 use crate::agent_execution::traces::{GenAiSpan, LocalTraceStore};
-use nessa_agent_domain::agent_execution::executions::{
-    Initiation, Initiator, SchedulingCause, ToolChecking,
-};
+use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator, ToolChecking};
 use nessa_agent_domain::agent_execution::permissions::{
     PendingQuestion, PendingReview, PermissionAuthorityError, PermissionCancellationReason,
     PermissionEffect, PermissionId, PermissionOptionId, PermissionScope, RefusalOutcome,
@@ -68,7 +66,7 @@ use std::{
     pin::Pin,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, RwLock,
+        Arc, RwLock, Weak,
     },
     task::Poll,
 };
@@ -442,6 +440,15 @@ fn deny_option(event: &ExecutionEvent) -> Option<PermissionOptionId> {
 pub struct Agent {
     pub(super) inner: Arc<Inner>,
 }
+/// An [`Agent`] that is not kept from going.
+#[derive(Clone)]
+pub(crate) struct WeakAgent(Weak<Inner>);
+
+impl WeakAgent {
+    pub(crate) fn upgrade(&self) -> Option<Agent> {
+        self.0.upgrade().map(|inner| Agent { inner })
+    }
+}
 pub(super) struct Inner {
     pub(super) instance_id: String,
     pub(super) provider: RwLock<Arc<dyn AgentProvider>>,
@@ -522,12 +529,16 @@ impl Agent {
             verdict,
         );
     }
+    pub(crate) fn downgrade(&self) -> WeakAgent {
+        WeakAgent(Arc::downgrade(&self.inner))
+    }
     /// Whether the attached provider can cancel one turn without closing the session.
     /// False when nothing is attached. This reads no provider I/O.
     pub fn supports_turn_cancel(&self) -> bool {
         self.inner.lifecycle.supports_turn_cancel()
     }
-    /// Cancel `id` only while it is active, without closing the attachment.
+    /// Cancel `id` from the moment it left the queue until it ends, without closing
+    /// the attachment.
     /// Before native handoff the operation-owned work permit records a local
     /// `TurnStopped` decision and prevents dispatch; this needs no native cancel
     /// capability. After handoff the backend must support targeted cancellation.
@@ -540,34 +551,30 @@ impl Agent {
         contain_caller_wake(waiter, self.cancel_active_turn(id)).await
     }
     async fn cancel_active_turn(&self, id: ExecutionId) -> ProviderOperationResult<()> {
-        if !self.turn_is_active(&id) {
-            return Err(ProviderOperationFailure::new(
+        match self.inner.lifecycle.stop_turn(&id, None) {
+            TurnStop::Stopped => Ok(()),
+            TurnStop::Ask {
+                session, permit, ..
+            } => self.ask_to_stop(&session, &permit, id).await,
+            TurnStop::Closing => Err(ProviderOperationFailure::new(
+                AgentError::Closed,
+                ProviderSessionState::CleanupRequired,
+            )),
+            TurnStop::Absent | TurnStop::Unsupported => Err(ProviderOperationFailure::new(
                 AgentError::Unsupported("turn cancel".into()),
                 ProviderSessionState::Usable,
-            ));
+            )),
         }
-        if self.inner.lifecycle.cancel_preparing_turn(&id) {
-            return Ok(());
-        }
-        if !self.supports_turn_cancel() {
-            return Err(ProviderOperationFailure::new(
-                AgentError::Unsupported("turn cancel".into()),
-                ProviderSessionState::Usable,
-            ));
-        }
-        let permit = self.inner.lifecycle.accept_control().map_err(|error| {
-            ProviderOperationFailure::new(error, ProviderSessionState::CleanupRequired)
-        })?;
-        let attached = self
-            .inner
-            .lifecycle
-            .attached_provider(&permit)
-            .map_err(|error| {
-                ProviderOperationFailure::new(error, ProviderSessionState::CleanupRequired)
-            })?;
+    }
+    pub(super) async fn ask_to_stop(
+        &self,
+        session: &ProviderSession,
+        permit: &WorkPermit,
+        id: ExecutionId,
+    ) -> ProviderOperationResult<()> {
         self.inner
             .lifecycle
-            .run_control_observed(&permit, attached.session.cancel_turn(id))
+            .run_control_observed(permit, session.cancel_turn(id))
             .await
     }
     /// Query a committed review against the exact live invocation's domain owner.
@@ -1839,19 +1846,21 @@ impl Agent {
         index: usize,
         saved_index: Option<usize>,
         work: &WorkPermit,
-        mut error: AgentError,
+        mut result: Result<ExecutionOutcome, AgentError>,
     ) -> Result<ExecutionOutcome, AgentError> {
+        if work.retire_turn() {
+            result = Ok(ExecutionOutcome::Cancelled);
+        }
         if let Err(storage) = self
             .record_undispatched_stop(index, saved_index, work)
             .await
         {
-            error = AgentError::StorageAfterExecution {
+            let failure = AgentError::StorageAfterExecution {
                 error: storage,
-                execution_result: Box::new(Err(error)),
-            }
-            .bounded();
+                execution_result: Box::new(result),
+            };
+            result = Err(failure.bounded());
         }
-        let result = Err(error);
         let result = match self.inner.manager.finish(index, result.clone()).await {
             Ok(()) => result,
             Err(error) => Err(AgentError::StorageAfterExecution {
@@ -1945,17 +1954,23 @@ impl Agent {
             Some(index) => index,
             None => self.inner.manager.begin(input.clone(), submitter).await?,
         };
+        let stopped = || Ok(ExecutionOutcome::Cancelled);
+        if work.turn_stopped() {
+            return self
+                .settle_undispatched_invocation(index, saved_index, work, stopped())
+                .await;
+        }
         let attached = match self.inner.lifecycle.attached_provider(work) {
             Ok(attached) => attached,
             Err(error) => {
                 return self
-                    .settle_undispatched_invocation(index, saved_index, work, error)
+                    .settle_undispatched_invocation(index, saved_index, work, Err(error))
                     .await;
             }
         };
         if let Err(error) = attached.session.validate(&input) {
             return self
-                .settle_undispatched_invocation(index, saved_index, work, error)
+                .settle_undispatched_invocation(index, saved_index, work, Err(error))
                 .await;
         }
         // Drop the registry guard before hook code runs: a hook may register another.
@@ -1984,6 +1999,18 @@ impl Agent {
                 .map(|()| initiation),
             Err(error) => Err(AgentError::Storage(error)),
         };
+        let admitted = before_gate.is_ok();
+        if work.turn_stopped() || (!admitted && work.retire_turn()) {
+            let settled = self
+                .settle_undispatched_invocation(index, saved_index, work, stopped())
+                .await;
+            return if admitted {
+                self.settle_after_hooks(&hooks, &session_id, &input, index, settled)
+                    .await
+            } else {
+                settled
+            };
+        }
         let initiation = match before_gate {
             Ok(initiation) => initiation,
             Err(mut error) => {
@@ -2054,6 +2081,7 @@ impl Agent {
         let (dispatched, mut taking) = match dispatched {
             Ok(dispatched) => dispatched,
             Err(mut error) => {
+                work.retire_turn();
                 if let Err(storage) = self
                     .record_undispatched_stop(index, saved_index, work)
                     .await
@@ -2116,6 +2144,7 @@ impl Agent {
                     .lifecycle
                     .record_provider_state(work, report.session_state());
             }
+            work.retire_turn();
             (outcome, cancellation_at_reply)
         });
         let mut stop_observed = false;
@@ -2222,7 +2251,12 @@ impl Agent {
                         cleanup_failure = cleanup.into_result().err();
                     }
                 }
-                let settled = outcome.into_result();
+                let settled = match outcome.into_result() {
+                    Err(AgentError::Closed) if admission_rejected && work.turn_stopped() => {
+                        stopped()
+                    }
+                    settled => settled,
+                };
                 result = Some(match cleanup_failure {
                     Some(error) => Err(AgentError::ExecutionObservation {
                         error: Box::new(error),
@@ -2256,16 +2290,18 @@ impl Agent {
             // Stop arrives. Reacquire that lock as one select branch instead of
             // blocking the entire invocation supervisor before the select.
             let message_deadline = self.inner.manager.try_pending_message_deadline();
+            if stop_observed && result.is_none() && !work.execution_started() {
+                result = Some(if work.turn_stopped() {
+                    stopped()
+                } else {
+                    Err(AgentError::Closed)
+                });
+                break;
+            }
             tokio::select! {
                 biased;
                 _ = stop_notice.changed(), if !stop_observed => {
                     stop_observed = true;
-                    if !work.execution_started() {
-                        result = Some(if work.cancellation().is_some_and(|stop| stop.cause == SchedulingCause::TurnStopped) {
-                            Ok(ExecutionOutcome::Cancelled)
-                        } else { Err(AgentError::Closed) });
-                        break;
-                    }
                     // Already dispatched: keep draining confirmed provider
                     // settlement and cancellation evidence while close cleans up.
                 }
@@ -2821,10 +2857,6 @@ impl Agent {
                 }
             }
         }
-    }
-
-    fn turn_is_active(&self, id: &ExecutionId) -> bool {
-        self.inner.lifecycle.active().as_ref() == Some(id)
     }
 
     async fn deliver_hook_refusal(

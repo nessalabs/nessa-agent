@@ -8,6 +8,7 @@ export interface Part<Change> {
 export interface Taken<Change> {
   readonly start: boolean
   readonly changes: readonly Change[]
+  readonly more: boolean
 }
 
 export type FollowState = "opening" | "live" | "catching up" | "waiting"
@@ -26,6 +27,7 @@ interface Waiting<Change> {
   readonly last: Chain<Change> | undefined
   readonly used: number
   readonly facts: boolean
+  readonly more: boolean
   readonly place: string | undefined
 }
 
@@ -49,6 +51,7 @@ export interface Follow<Change, Refusal> {
   readonly tries: number
   readonly waiting: Waiting<Change> | undefined
   readonly starting: boolean
+  readonly halfway: boolean
   readonly shownWhole: boolean
   readonly place: string | undefined
 }
@@ -70,6 +73,7 @@ export function newFollow<Change, Refusal>(options: {
     tries: 0,
     waiting: undefined,
     starting: false,
+    halfway: false,
     shownWhole: options.shown ?? options.after !== undefined,
     place: options.after,
   }
@@ -160,7 +164,7 @@ export function received<Change, Refusal>(
   }
   const place = part.whole ? part.place : (part.place ?? opensAfter(follow))
   const waiting =
-    part.whole || before || hasChange
+    part.whole || before || hasChange || (follow.halfway && !more)
       ? {
           start: part.whole === true || before?.start === true,
           last:
@@ -169,21 +173,23 @@ export function received<Change, Refusal>(
               : { change: part.change, before: before?.last },
           used,
           facts: fact || before?.facts === true,
+          more,
           place,
         }
       : undefined
   const starting = inStart && more
+  const nothingNew = !waiting || (!waiting.start && !waiting.last)
   const heard = follow.phase.heard || !more
   const replacesALog = part.whole === true && (more || part.place !== undefined)
   const staysLevel = follow.phase.level && !replacesALog
-  const level = heard && !starting && (staysLevel || waiting === undefined)
+  const level = heard && !starting && (staysLevel || nothingNew)
   return {
     follow: {
       ...follow,
       waiting,
       starting,
       place: waiting ? follow.place : place,
-      shownWhole: follow.shownWhole || (!starting && waiting === undefined),
+      shownWhole: follow.shownWhole || (!starting && nothingNew),
       phase: { at: "following", heard, level },
     },
     stop: false,
@@ -202,12 +208,13 @@ export function take<Change, Refusal>(
   | { readonly follow: Follow<Change, Refusal>; readonly taken: Taken<Change> }
   | undefined {
   if (!canTake(follow) || !follow.waiting) return undefined
-  const { start, last, place } = follow.waiting
+  const { start, last, more, place } = follow.waiting
   const { phase } = follow
   return {
     follow: {
       ...follow,
       waiting: undefined,
+      halfway: more,
       place,
       shownWhole: follow.shownWhole || !follow.starting,
       phase:
@@ -215,7 +222,7 @@ export function take<Change, Refusal>(
           ? { ...phase, level: phase.heard && !follow.starting }
           : phase,
     },
-    taken: { start, changes: inOrder(last) },
+    taken: { start, changes: inOrder(last), more },
   }
 }
 

@@ -181,14 +181,16 @@ impl NessaCloudHooksStreamState {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NessaCloudDeadLetterReason {
+    #[serde(rename = "given_up")]
+    GivenUp,
     #[serde(rename = "unknown_hook")]
     UnknownHook,
-    #[serde(rename = "unknown_key")]
-    UnknownKey,
-    #[serde(rename = "decryption_failed")]
-    DecryptionFailed,
-    #[serde(rename = "invalid_envelope")]
-    InvalidEnvelope,
+    #[serde(rename = "cannot_be_opened")]
+    CannotBeOpened,
+    #[serde(rename = "unreadable")]
+    Unreadable,
+    #[serde(rename = "no_signing_secret")]
+    NoSigningSecret,
     #[serde(rename = "missing_signature")]
     MissingSignature,
     #[serde(rename = "duplicate_signature")]
@@ -203,14 +205,21 @@ pub enum NessaCloudDeadLetterReason {
     UnauthorizedCreator,
     #[serde(rename = "conversation_unavailable")]
     ConversationUnavailable,
+    #[serde(rename = "turn_refused")]
+    TurnRefused,
+    #[serde(rename = "turn_unconfirmed")]
+    TurnUnconfirmed,
+    #[serde(rename = "event_id_reused")]
+    EventIdReused,
 }
 impl NessaCloudDeadLetterReason {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::GivenUp => "given_up",
             Self::UnknownHook => "unknown_hook",
-            Self::UnknownKey => "unknown_key",
-            Self::DecryptionFailed => "decryption_failed",
-            Self::InvalidEnvelope => "invalid_envelope",
+            Self::CannotBeOpened => "cannot_be_opened",
+            Self::Unreadable => "unreadable",
+            Self::NoSigningSecret => "no_signing_secret",
             Self::MissingSignature => "missing_signature",
             Self::DuplicateSignature => "duplicate_signature",
             Self::InvalidSignature => "invalid_signature",
@@ -218,6 +227,9 @@ impl NessaCloudDeadLetterReason {
             Self::BudgetExceeded => "budget_exceeded",
             Self::UnauthorizedCreator => "unauthorized_creator",
             Self::ConversationUnavailable => "conversation_unavailable",
+            Self::TurnRefused => "turn_refused",
+            Self::TurnUnconfirmed => "turn_unconfirmed",
+            Self::EventIdReused => "event_id_reused",
         }
     }
 }
@@ -229,8 +241,6 @@ pub enum NessaCloudHooksErrorCode {
     NessaCloudNotConfigured,
     #[serde(rename = "nessa_cloud_not_connected")]
     NessaCloudNotConnected,
-    #[serde(rename = "nessa_cloud_token_expired")]
-    NessaCloudTokenExpired,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "hook_limit_reached")]
@@ -243,8 +253,8 @@ pub enum NessaCloudHooksErrorCode {
     ConversationNotFound,
     #[serde(rename = "conversation_forbidden")]
     ConversationForbidden,
-    #[serde(rename = "nessa_cloud_quota_exceeded")]
-    NessaCloudQuotaExceeded,
+    #[serde(rename = "webhooks_paused")]
+    WebhooksPaused,
     #[serde(rename = "nessa_cloud_upstream_unavailable")]
     NessaCloudUpstreamUnavailable,
     #[serde(rename = "nessa_cloud_storage_unavailable")]
@@ -258,14 +268,13 @@ impl NessaCloudHooksErrorCode {
             Self::VaultLocked => "vault_locked",
             Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
             Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
-            Self::NessaCloudTokenExpired => "nessa_cloud_token_expired",
             Self::InvalidRequest => "invalid_request",
             Self::HookLimitReached => "hook_limit_reached",
             Self::HookNotFound => "hook_not_found",
             Self::DeadLetterNotFound => "dead_letter_not_found",
             Self::ConversationNotFound => "conversation_not_found",
             Self::ConversationForbidden => "conversation_forbidden",
-            Self::NessaCloudQuotaExceeded => "nessa_cloud_quota_exceeded",
+            Self::WebhooksPaused => "webhooks_paused",
             Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
             Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
             Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
@@ -289,6 +298,7 @@ pub struct NessaCloudHookSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_delivered_at: Option<u64>,
     pub delivered_count: u64,
+    pub needs_signing_secret: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -308,7 +318,8 @@ pub struct NessaCloudHookCreateParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NessaCloudHookCreateResult {
     pub hook: NessaCloudHookSummary,
-    pub signing_secret: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signing_secret: Option<String>,
     pub signature_header: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -318,28 +329,24 @@ pub struct NessaCloudHookRevokeParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NessaCloudHooksQuotaResult {
-    pub tier: NessaCloudTier,
-    pub daily_ingest_used: u64,
-    pub daily_ingest_limit: u64,
-    pub daily_egress_used_bytes: u64,
-    pub daily_egress_limit_bytes: u64,
-    pub queued_events: u64,
-    pub queued_events_limit: u64,
-    pub queued_bytes: u64,
-    pub queued_bytes_limit: u64,
+pub struct NessaCloudHookSetSigningSecretParams {
+    pub hook_id: String,
+    pub signing_secret: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NessaCloudDeadLetter {
     pub id: String,
-    pub hook_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<NessaCloudHookProvider>,
-    pub seq: u64,
-    pub received_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    pub count: u64,
+    pub at: u64,
     pub reason: NessaCloudDeadLetterReason,
 }
 #[derive(Deserialize, Serialize)]
@@ -745,6 +752,8 @@ pub struct PageSummary {
     pub kind: PageKind,
     pub title: String,
     pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     pub state: PageState,
     pub access: PageAccess,
     pub role: PageRole,
@@ -870,6 +879,58 @@ pub struct PageChangeResult {
     pub request_id: String,
     pub page: Page,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CloudLimitName {
+    #[serde(rename = "stored_bytes")]
+    StoredBytes,
+    #[serde(rename = "pages")]
+    Pages,
+    #[serde(rename = "live_bytes")]
+    LiveBytes,
+    #[serde(rename = "people_at_once")]
+    PeopleAtOnce,
+    #[serde(rename = "publishes_per_day")]
+    PublishesPerDay,
+    #[serde(rename = "page_opens_per_day")]
+    PageOpensPerDay,
+    #[serde(rename = "live_seconds_per_month")]
+    LiveSecondsPerMonth,
+    #[serde(rename = "devices")]
+    Devices,
+    #[serde(rename = "webhook_addresses")]
+    WebhookAddresses,
+}
+impl CloudLimitName {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::StoredBytes => "stored_bytes",
+            Self::Pages => "pages",
+            Self::LiveBytes => "live_bytes",
+            Self::PeopleAtOnce => "people_at_once",
+            Self::PublishesPerDay => "publishes_per_day",
+            Self::PageOpensPerDay => "page_opens_per_day",
+            Self::LiveSecondsPerMonth => "live_seconds_per_month",
+            Self::Devices => "devices",
+            Self::WebhookAddresses => "webhook_addresses",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudLimitDetails {
+    pub limit: CloudLimitName,
+    pub allowed: u64,
+    pub used: u64,
+    pub tier_helps: bool,
+    pub while_new: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PublishingPausedDetails {
+    pub for_everyone: bool,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageChangedDetails {
@@ -958,6 +1019,13 @@ pub struct PageSetAccessParams {
     pub access: PageAccess,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageReplaceLinkParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub expected_change: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1613,17 +1681,17 @@ pub struct AccountKeyRecoverParams {
 pub enum AccountDeviceKind {
     #[serde(rename = "computer")]
     Computer,
-    #[serde(rename = "server")]
-    Server,
     #[serde(rename = "phone")]
     Phone,
+    #[serde(rename = "browser")]
+    Browser,
 }
 impl AccountDeviceKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Computer => "computer",
-            Self::Server => "server",
             Self::Phone => "phone",
+            Self::Browser => "browser",
         }
     }
 }
@@ -1680,7 +1748,8 @@ pub struct AccountDevice {
     pub kind: AccountDeviceKind,
     pub this_device: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub added_at: Option<u64>,
+    pub opens: Option<bool>,
+    pub signed_in: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1694,6 +1763,12 @@ pub struct AccountKeyDevicesResult {
     pub devices: Vec<AccountDevice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeySignOutDeviceParams {
+    pub request_id: String,
+    pub device_id: CloudDeviceId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -1,5 +1,5 @@
 use nessa_builders_core::built_over;
-use nessa_cloud_contract::{CloseDraftRequest, Page, SetDraftRequest};
+use nessa_cloud_contract::{CloseDraftRequest, PageRecord as Page, SetDraftRequest};
 
 use serde::{Deserialize, Serialize};
 

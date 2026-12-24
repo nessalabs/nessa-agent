@@ -37,6 +37,43 @@ fn is_svg(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
+    use std::io::Cursor;
+
+    fn picture(edge: u32, format: ImageFormat) -> Vec<u8> {
+        let mut state = 0x2545_f491_u32;
+        let pixels = RgbImage::from_fn(edge, edge / 2, |_, _| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            Rgb(state.to_be_bytes()[..3].try_into().unwrap())
+        });
+        let mut bytes = Cursor::new(Vec::new());
+        let written = DynamicImage::from(pixels).write_to(&mut bytes, format);
+        written.unwrap();
+        bytes.into_inner()
+    }
+
+    #[test]
+    fn spec_sessarea_064_a_png_and_a_jpeg_are_made_to_fit() {
+        for (format, media_type) in [
+            (ImageFormat::Png, "image/png"),
+            (ImageFormat::Jpeg, "image/jpeg"),
+        ] {
+            let small = picture(ICON_EDGE_PX, format);
+            let icon = fitted(small.clone()).expect("a small picture is an icon");
+            assert_eq!(icon.media_type, media_type);
+            assert_eq!(STANDARD.decode(icon.data).unwrap(), small);
+
+            let large = picture(1024, format);
+            assert!(large.len() as u64 > ICON_BYTES);
+            let icon = fitted(large).expect("a large picture is made to fit");
+            let bytes = STANDARD.decode(icon.data).unwrap();
+            assert!(bytes.len() as u64 <= ICON_BYTES);
+            let told = ImageFormat::from_mime_type(&icon.media_type).unwrap();
+            assert_eq!(image::guess_format(&bytes).unwrap(), told);
+            let seen = image::load_from_memory(&bytes).unwrap();
+            assert_eq!((seen.width(), seen.height()), (ICON_EDGE_PX, 64));
+        }
+    }
 
     #[test]
     fn spec_sessarea_064_the_icon_bound_is_the_schema_one() {

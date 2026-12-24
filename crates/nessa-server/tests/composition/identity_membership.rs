@@ -182,7 +182,7 @@ fn store(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
             issued_at: 50,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "credential.manage".into(),
+                action: "organization.manage".into(),
                 resource: ResourceDto {
                     organization_id: "organization".into(),
                     id: "gateway".into(),

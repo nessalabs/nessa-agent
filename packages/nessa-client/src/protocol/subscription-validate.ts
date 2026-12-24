@@ -6,7 +6,6 @@ import {
   conversationEventMetadataRules,
 } from "../generated/product.js"
 import type {
-  ConversationListResult,
   ConversationSubscribeResult,
   ConversationSubscriptionEnded,
   ConversationView,
@@ -15,11 +14,7 @@ import type {
   ConversationEvents,
   ConversationSubscribeEventsParams,
 } from "../generated/product.js"
-import {
-  conversationListChange,
-  conversationView,
-  type ConversationListChange,
-} from "./conversation-validate.js"
+import { conversationView } from "./conversation-validate.js"
 import { fitsProductShape } from "./product-shape.js"
 
 const ID = new RegExp(conversationSubscriptionIdPattern)
@@ -156,40 +151,6 @@ export function viewedFrame(
   if (!validViewCursor(value.cursor))
     throw new TypeError("Invalid conversation view cursor")
   return { cursor: value.cursor, view: conversationView(value.view, conversationId) }
-}
-
-/** A `conversation.listed` frame, checked as `conversation.list` is. */
-export function listedFrame(value: unknown, archived: boolean): ConversationListChange {
-  if (!record(value)) throw new TypeError("Invalid conversation list frame")
-  return conversationListChange(value, archived)
-}
-
-export function listFold(): (
-  frame: ConversationListChange,
-) => ConversationListResult | undefined {
-  let held = new Map<string, ConversationListChange["conversations"][number]>()
-  let replay: typeof held | undefined
-  let whole = false
-  const list = (rows: typeof held, frame: ConversationListChange) => ({
-    conversations: [...rows.values()].sort(
-      (left, right) =>
-        right.updatedAtMs - left.updatedAtMs ||
-        (left.conversationId < right.conversationId ? -1 : 1),
-    ),
-    complete: frame.complete,
-    serverNowMs: frame.serverNowMs,
-  })
-  return (frame) => {
-    if (frame.replace) replay = new Map()
-    const into = replay ?? held
-    for (const id of frame.removed) into.delete(id)
-    for (const row of frame.conversations) into.set(row.conversationId, row)
-    if (!frame.complete) return whole || !replay ? undefined : list(replay, frame)
-    if (replay) held = replay
-    replay = undefined
-    whole = true
-    return list(held, frame)
-  }
 }
 
 /** A `conversation.subscriptionEnded` frame. */

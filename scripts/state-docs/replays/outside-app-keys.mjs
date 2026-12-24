@@ -3,11 +3,13 @@ import {
   closedDialog,
   keyDialog,
   OUTSIDE_PRINCIPAL,
+  OUTSIDE_SCOPES,
   outsideKeysOf,
 } from "../../../src/desktop/installed-apps/model/outside-keys.ts"
 
 const SPEC = "docs/state/tla/services/desktop/workspace/OutsideAppKeys.tla"
 const CONFIG = "docs/state/tla/services/desktop/workspace/OutsideAppKeys.cfg"
+const NO_ACTIONS = Object.fromEntries(OUTSIDE_SCOPES.map((scope) => [scope, []]))
 
 function requestIdForKey(madeBy, key) {
   for (const [req, ownedKey] of Object.entries(madeBy)) {
@@ -131,7 +133,7 @@ export const outsideAppKeysReplay = {
     version: impl.dialog.version,
     req: impl.dialog.phase === "issuing" ? impl.dialog.requestId : "none",
     shown: impl.shown,
-    activeKeys: outsideKeysOf(impl.credentials)
+    activeKeys: outsideKeysOf(impl.credentials, new Set(), NO_ACTIONS)
       .map((entry) => entry.credentialId)
       .sort(),
   }),

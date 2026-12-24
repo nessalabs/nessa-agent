@@ -118,6 +118,7 @@ function problemFor(
     case "launch_changed":
       return { kind: "launch-changed" }
     case "not_a_catalog_agent":
+    case "gateway_cannot_restart":
       return { kind: "refused" }
     case "conversations_not_configured":
       return { kind: "no-agents" }

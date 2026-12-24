@@ -78,14 +78,15 @@ export default story(
           wallNow,
           "eval-org-link",
         )
-        const { organizationId, organizationName } = await teammate.client.org.keys()
+        const { organizationId, organizationName } =
+          await teammate.client.calls.organization.listKeys()
         const teammateId = teammate.client.productSession!.principalId!
-        const { gatewayKey } = await owner.org.gatewayProof({
+        const { gatewayKey } = await owner.calls.organization.proveGateway({
           organizationId,
           person: teammateId,
         })
         const fromMac = async () =>
-          (await teammate!.client.shares.offers()).offers.filter(
+          (await teammate!.client.calls.sharing.listShareOffers()).offers.filter(
             (offer) => offer.gatewayKey === gatewayKey,
           )
 
@@ -117,7 +118,7 @@ export default story(
           AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
           "Mac to link to organization",
         )
-        const status = await owner.org.linkStatus()
+        const status = await owner.calls.organization.getLink()
         assert.equal(status.link?.organizationId, organizationId)
 
         const opening = `org-link opening ${seed}`
@@ -153,9 +154,11 @@ export default story(
 
         const conversationId = await waitFor(
           async () => {
-            const listed = await owner.conversation.list({})
+            const listed = await owner.calls.sessions.list()
             for (const row of listed.conversations) {
-              const view = await owner.conversation.read(row.conversationId)
+              const view = await owner.calls.sessions.get({
+                conversationId: row.conversationId,
+              })
               if (
                 view.messages.some(
                   (msg) => msg.userText === opening && msg.status === "completed",
@@ -179,9 +182,11 @@ export default story(
           abort,
           `person:${organizationId}:${teammateId}`,
         )
-        const held = await owner.shares.list({
-          kind: "conversation",
-          id: conversationId,
+        const held = await owner.calls.sharing.listShares({
+          resource: {
+            kind: "conversation",
+            id: conversationId,
+          },
         })
         assert.ok(
           held.shares.some(
@@ -201,7 +206,7 @@ export default story(
           "teammate to receive one offer from linked Mac",
         )
         assert.ok(offers)
-        const hostname = (await owner.devices.list()).hub?.hostname
+        const hostname = (await owner.calls.machines.getOverview()).hub?.hostname
         if (hostname) assert.equal(offers[0]?.title, hostname)
 
         await lookAgain(page)
@@ -218,11 +223,13 @@ export default story(
           "refocusing does not post a duplicate offer",
         )
 
-        await owner.shares.revoke({
-          requestId: `${conversationId}-org-link-stop`,
-          resource: { kind: "conversation", id: conversationId },
-          subject: { kind: "person", id: teammateId, organizationId },
-        })
+        await owner.calls.sharing.revokeShare(
+          {
+            resource: { kind: "conversation", id: conversationId },
+            subject: { kind: "person", id: teammateId, organizationId },
+          },
+          { requestId: `${conversationId}-org-link-stop` },
+        )
         await waitFor(
           async () => {
             if ((await fromMac()).length === 0) return true
@@ -234,12 +241,14 @@ export default story(
           "revoked share to withdraw offer from teammate",
         )
 
-        await owner.shares.grant({
-          requestId: `${conversationId}-org-link-again`,
-          resource: { kind: "conversation", id: conversationId },
-          subject: { kind: "person", id: teammateId, organizationId },
-          access: "read",
-        })
+        await owner.calls.sharing.setShare(
+          {
+            resource: { kind: "conversation", id: conversationId },
+            subject: { kind: "person", id: teammateId, organizationId },
+            access: "read",
+          },
+          { requestId: `${conversationId}-org-link-again` },
+        )
         await waitFor(
           async () => {
             if ((await fromMac()).length === 1) return true
@@ -275,7 +284,7 @@ export default story(
         await showTasksView(page)
       } finally {
         try {
-          await owner.org.unlink().catch(() => {})
+          await owner.calls.organization.unlink().catch(() => {})
           await forgetOrganizationGateway(ownerWindow.page, org.url, abort)
         } finally {
           await ownerWindow.close()

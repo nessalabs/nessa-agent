@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
 import { scenarioEffects } from "../scenario/effects"
-import { gatewayEffects } from "../gateway/effects"
+import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { textContent } from "../../model"
 import {
   bindConversation,
@@ -18,7 +18,7 @@ import {
   showError,
 } from "./slice"
 import { followByReading } from "../../testing"
-import { ConversationErrorCode, type NessaClient } from "@nessa/client/internal"
+import { ConversationErrorCode } from "@nessa/client/internal"
 import { conversationNotice } from "../../ui/notification"
 
 it("a failed creation cannot make an unattempted message admission uncertain", async () => {
@@ -60,7 +60,7 @@ function refusingCreation(code: string) {
     "conversation.create": () => {
       throw refusing(code)
     },
-  }) as unknown as NessaClient
+  }) as unknown as ChatConnection
   return makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -120,9 +120,9 @@ it("leaves a rejection this build has no word for untyped, and its sentence alon
   })
 })
 it("client loss after cached creation is known unsent rather than an uncertain admission", async () => {
-  let client: NessaClient | null = answeringClient({
+  let client: ChatConnection | null = answeringClient({
     "conversation.create": ({ conversationId }) => ({ conversationId }),
-  }) as unknown as NessaClient
+  }) as unknown as ChatConnection
   const effects = gatewayEffects(
     () => client,
     () => Promise.reject(new Error("no wait expected")),
@@ -231,7 +231,7 @@ it("a reconnecting client rejects locally without attempting a message RPC", asy
     connectionState: { status: "reconnecting" },
     calls,
     chat,
-  } as unknown as NessaClient
+  } as unknown as ChatConnection
   const effects = gatewayEffects(
     () => client,
     () => Promise.reject(new Error("no wait expected")),
@@ -448,7 +448,7 @@ it("retains the default agent actually requested and the original diagnostic for
       throw refusing(ConversationErrorCode.AgentNotConfigured)
     },
   })
-  const client = { calls } as unknown as NessaClient
+  const client = { calls } as unknown as ChatConnection
   const effects = gatewayEffects(
     () => client,
     async () => {},

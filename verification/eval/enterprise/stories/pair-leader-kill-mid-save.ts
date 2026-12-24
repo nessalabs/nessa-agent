@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { handedOver, lastMessage, leader, standingBy } from "../pair-leader.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const CHATS = 6
 const KILLS = 3
@@ -34,10 +35,8 @@ export default story(
       const client = await people.owner.client({ replica: current.slot })
       for (let chat = 0; chat < CHATS; chat += 1) {
         await agents.codex.queueTurn(streamingTurn)
-        const { conversationId } = await client.conversation.create({ agent: "codex" })
-        await client.conversation.submit(
-          client.conversation.prepare(conversationId, `mid save ${kill}.${chat}`),
-        )
+        const { conversationId } = await newChat(client, { agent: "codex" })
+        await sendText(client, conversationId, `mid save ${kill}.${chat}`)
         await waitFor(
           () => lastMessage(client, conversationId),
           (message) => message?.status === "running" && message.parts.length > 0,
@@ -55,7 +54,7 @@ export default story(
       for (const conversationId of chats)
         await waitFor(
           (): Promise<Read> =>
-            successor.conversation.read(conversationId).then(
+            successor.calls.sessions.get({ conversationId }).then(
               () => ({ ok: true }),
               (error: unknown) => ({ ok: false, why: String(error) }),
             ),

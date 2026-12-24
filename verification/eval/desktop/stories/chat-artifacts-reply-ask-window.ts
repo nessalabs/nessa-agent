@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, nessaClient, story, waitFor } from "../../src/index.ts"
 import { artifactsNamed, openArtifactInWindow, openChat, runTurn } from "../artifacts.ts"
 import { publish, say, writeFile } from "../steps/artifacts.ts"
+import { stopTurnOf } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -33,13 +34,15 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    const { comment } = await owner.artifacts.comment({
-      conversationId: chat,
-      requestId: randomUUID(),
-      artifactId: plan.artifactId,
-      version: 1,
-      text: "Is this right?",
-    })
+    const { comment } = await owner.calls.artifacts.addComment(
+      {
+        conversationId: chat,
+        artifactId: plan.artifactId,
+        version: 1,
+        text: "Is this right?",
+      },
+      { requestId: randomUUID() },
+    )
     const thread = comment.commentId
     await agent.queueTurn({
       steps: [say("Looking."), { do: "wait-cancel" }],
@@ -65,7 +68,7 @@ export default story(
 
     await row.getByText("is working…").waitFor()
     const { executionTargets } = await nessaClient()
-    const view = await owner.conversation.read(chat)
+    const view = await owner.calls.sessions.get({ conversationId: chat })
     const asked = view.messages.find((message) =>
       message.userText?.includes("@agent check this"),
     )
@@ -74,7 +77,7 @@ export default story(
       (each) => each.executionId === asked?.executionId,
     )
     assert.ok(target, "the ask's turn can be stopped")
-    await owner.conversation.stop(target)
+    await stopTurnOf(owner, target)
     await row.getByText("No reply").waitFor()
     await waitFor(
       () => row.getByText("is working…").count(),

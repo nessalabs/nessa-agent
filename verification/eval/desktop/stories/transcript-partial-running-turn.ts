@@ -3,6 +3,7 @@ import type { Locator, Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const PANE = "[data-pane-key]"
 const CONVERSATION_DOCK = ".workspace-conversation .workspace-dock"
@@ -166,10 +167,10 @@ export default story(
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [reply] }, { do: "end" }],
       })
-      await client.conversation.submit(client.conversation.prepare(chatId, prompt))
+      await sendText(client, chatId, prompt)
       await waitFor(
         async () => {
-          const view = await client.conversation.read(chatId)
+          const view = await client.calls.sessions.get({ conversationId: chatId })
           return (
             view.messages.length >= turn &&
             view.messages.at(-1)?.userText === prompt &&
@@ -202,7 +203,7 @@ export default story(
 
     await waitFor(
       async () => {
-        const view = await client.conversation.read(chatId)
+        const view = await client.calls.sessions.get({ conversationId: chatId })
         const only = view.messages[0]
         return (
           view.earlier === true &&
@@ -262,7 +263,7 @@ export default story(
     await stopButton.click()
     await waitFor(
       async () => {
-        const view = await client.conversation.read(chatId)
+        const view = await client.calls.sessions.get({ conversationId: chatId })
         return view.messages.at(-1)?.status === "cancelled"
       },
       (stopped) => stopped,

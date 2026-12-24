@@ -20,10 +20,12 @@ export const conversationRecords: RecordSourceFactory = (gateway) => ({
       auth: { credential: readFileSync(gateway.appTokenFile, "utf8").trim() },
     })
     try {
-      const listed = await client.conversation.list({})
+      const listed = await client.calls.sessions.list()
       const views: ConversationView[] = []
       for (const item of listed.conversations) {
-        views.push(await client.conversation.read(item.conversationId))
+        views.push(
+          await client.calls.sessions.get({ conversationId: item.conversationId }),
+        )
       }
       return views.map((view) => ({
         record,

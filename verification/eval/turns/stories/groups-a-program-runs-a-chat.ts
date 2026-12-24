@@ -20,7 +20,7 @@ export default story(
     const owner = await people.owner.app()
     const { secret } = await issueCredential(
       owner,
-      await owner.auth.session(),
+      await owner.calls.connection.get(),
       "program",
       "member",
     )

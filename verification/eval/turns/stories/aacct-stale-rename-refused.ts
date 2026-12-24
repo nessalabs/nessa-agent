@@ -10,29 +10,56 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people }) => {
-    const accounts = (await people.owner.app()).agentAccounts
-    const home = await accounts.add("codex", "Home", "folder", randomUUID())
-    const renamed = await accounts.rename("codex", home.id, "Personal", home.revision)
+    const accounts = (await people.owner.app()).calls.agents
+    const home = await accounts.addAccount(
+      { agent: "codex", label: "Home", kind: "folder" },
+      { requestId: randomUUID() },
+    )
+    const renamed = await accounts.renameAccount({
+      agent: "codex",
+      id: home.id,
+      label: "Personal",
+      expectedRevision: home.revision,
+    })
     assert.equal(
       renamed.revision,
       home.revision + 1,
       "a rename did not move the revision",
     )
-    await assert.rejects(accounts.rename("codex", home.id, "Old", home.revision), {
-      code: "revision_conflict",
-    })
-    const row = (await accounts.list()).accounts.find((one) => one.id === home.id)
+    await assert.rejects(
+      accounts.renameAccount({
+        agent: "codex",
+        id: home.id,
+        label: "Old",
+        expectedRevision: home.revision,
+      }),
+      {
+        code: "revision_conflict",
+      },
+    )
+    const row = (await accounts.listAccounts()).accounts.find((one) => one.id === home.id)
     assert.equal(row?.label, "Personal", "a stale rename changed the label")
     assert.equal(row?.revision, renamed.revision, "a stale rename moved the revision")
 
-    const key = await accounts.add("claude", "Key", "apiKey", randomUUID())
+    const key = await accounts.addAccount(
+      { agent: "claude", label: "Key", kind: "apiKey" },
+      { requestId: randomUUID() },
+    )
     assert.equal(key.keySet, false, "a new API key account says it has a key")
-    const keyRenamed = await accounts.rename("claude", key.id, "Team key", key.revision)
+    const keyRenamed = await accounts.renameAccount({
+      agent: "claude",
+      id: key.id,
+      label: "Team key",
+      expectedRevision: key.revision,
+    })
     await assert.rejects(
-      accounts.setKey("claude", key.id, "sk-stale", key.revision, randomUUID()),
+      accounts.setAccountKey(
+        { agent: "claude", id: key.id, key: "sk-stale", expectedRevision: key.revision },
+        { requestId: randomUUID() },
+      ),
       { code: "revision_conflict" },
     )
-    const kept = (await accounts.list()).accounts.find((one) => one.id === key.id)
+    const kept = (await accounts.listAccounts()).accounts.find((one) => one.id === key.id)
     assert.equal(
       kept?.revision,
       keyRenamed.revision,

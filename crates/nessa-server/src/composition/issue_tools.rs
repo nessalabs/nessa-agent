@@ -1,12 +1,12 @@
 use crate::conversation::application::{AgentToolRequest, ConversationService, ASK_OWNER_TOOL};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
-use crate::product::{issue_entry_preview, issue_error_code};
 use nessa_issues::application::{IssueError, IssueRef, IssuesService};
 use nessa_issues::domain::{
     AgentMove, CommentBody, Description, Entry, EntryId, Intent, Issue, IssueId, Priority, Role,
     ThreadId, Title,
 };
+use nessa_issues_wire::error_code;
 use nessa_sdk::sessions::SessionId;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::OwnerAsk;
@@ -255,7 +255,7 @@ const ASK_CODES: &[&str] = &[
 ];
 
 fn code(error: &IssueError) -> &'static str {
-    issue_error_code(error).as_str()
+    error_code(error).as_str()
 }
 
 fn failed(code: &str) -> Value {
@@ -313,7 +313,7 @@ fn summary_within(issue: &Issue, thread: &ThreadId, description_bytes: usize) ->
 }
 
 fn entry_preview(entry: &Entry) -> Value {
-    serde_json::to_value(issue_entry_preview(entry)).unwrap_or(Value::Null)
+    serde_json::to_value(nessa_issues_wire::entry_preview(entry)).unwrap_or(Value::Null)
 }
 
 async fn ask(

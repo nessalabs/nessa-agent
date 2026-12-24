@@ -34,7 +34,7 @@ pub struct ReadyToPublish {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentPublished {
     pub page: String,
-    pub url: String,
+    pub url: Option<String>,
     pub version: u32,
 }
 

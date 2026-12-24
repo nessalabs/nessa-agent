@@ -6,6 +6,7 @@ import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import { WITH_WINDOW, ownerWindow } from "../window/issues-view.ts"
 import { openProject, openProjectTab } from "../window/projects.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -18,21 +19,23 @@ export default story(
     await withFakeGithub(world, people, abort, async () => {
       const { projectId, name } = await asApp(people, async (client) => {
         const id = await secondProject(client)
-        await client.issues.setSource({
+        await client.calls.issues.setSource({
           projectId: id,
           source: { kind: "github", repository: FAKE_REPO.fullName },
         })
         await waitFor(
-          () => client.issues.readSource(id),
+          () => client.calls.issues.getSource({ projectId: id }),
           (source) => source.sync.lastOutcome === "complete",
           abort,
           "GitHub project initial sync to complete",
         )
         const refused = await refusal(
-          client.issues.create({ projectId: id, title: "Refused top-level issue" }),
+          client.calls.issues
+            .create({ projectId: id, title: "Refused top-level issue" })
+            .then(({ issue }) => issue),
         )
         assert.equal(refused?.code, "issue_project_external")
-        const listed = await client.channels.list()
+        const listed = await everyProject(client)
         const channelName =
           listed.channels.find((each) => each.channelId === id)?.name ?? ""
         return { projectId: id, name: channelName }

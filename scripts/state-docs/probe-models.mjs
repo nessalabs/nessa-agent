@@ -24,8 +24,10 @@ import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
 import { probes as agentHandles } from "./probes/agent-handles.mjs"
 import { probes as agentStartAndDrop } from "./probes/agent-start-and-drop.mjs"
+import { probes as outsideServer } from "./probes/outside-server.mjs"
 import { probes as agentSend } from "./probes/agent-send.mjs"
 import { probes as turnEvents } from "./probes/turn-events.mjs"
+import { probes as turnStop } from "./probes/turn-stop.mjs"
 import { probes as agentStartStderr } from "./probes/agent-start-stderr.mjs"
 import { probes as sdkPrivateStart } from "./probes/sdk-private-start.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
@@ -175,8 +177,7 @@ import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as tenancyRow } from "./probes/tenancy-row.mjs"
 import { probes as deploymentHost } from "./probes/deployment-host.mjs"
-import { probes as listFeed } from "./probes/list-feed.mjs"
-import { probes as listFirstRows } from "./probes/list-first-rows.mjs"
+import { probes as followList } from "./probes/follow-list.mjs"
 import { probes as saveTakeover } from "./probes/save-takeover.mjs"
 import { probes as enterpriseOrgSet } from "./probes/org-set.mjs"
 import { probes as enterpriseView } from "./probes/view.mjs"
@@ -229,8 +230,10 @@ const probes = [
   ...turnProgress,
   ...agentHandles,
   ...agentStartAndDrop,
+  ...outsideServer,
   ...agentSend,
   ...turnEvents,
+  ...turnStop,
   ...agentStartStderr,
   ...sdkPrivateStart,
   ...midTurnInput,
@@ -378,8 +381,7 @@ const probes = [
   ...cellRouting,
   ...tenancyRow,
   ...deploymentHost,
-  ...listFeed,
-  ...listFirstRows,
+  ...followList,
   ...saveTakeover,
   ...personNames,
   ...membershipSources,

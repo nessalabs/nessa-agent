@@ -53,7 +53,7 @@ export default story(
         "server.health",
         "auth.session",
         "workspace.publish",
-        "conversation.subscribeList",
+        "conversation.followList",
         "conversation.unsubscribe",
         "channel.list",
         "mcpServers.list",

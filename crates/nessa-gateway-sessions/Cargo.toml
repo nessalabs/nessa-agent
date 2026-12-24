@@ -43,6 +43,7 @@ uuid = { version = "1", features = ["v4"] }
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 nessa-conversation = { path = "../nessa-conversation", features = [

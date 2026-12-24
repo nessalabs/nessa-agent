@@ -26,7 +26,7 @@ async fn request(
     crate::product::read_access::admit_request(state, session, &frame)
         .await
         .map_err(str::to_owned)?;
-    match crate::product::issues::dispatch(state, session, frame).await {
+    match crate::product::socket::dispatch(state, session, frame).await {
         OutgoingMessage::Response(frame) => match frame.error {
             Some(error) => Err(error.code),
             None => Ok(frame.payload.unwrap()),

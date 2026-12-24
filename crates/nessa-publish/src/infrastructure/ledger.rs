@@ -8,14 +8,14 @@ use nessa_local_database::{
     OpenError, Schema,
 };
 use nessa_publish_core::{Request, Switch};
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tokio::sync::watch;
 
 use crate::application::{Ledger, LedgerUnavailable};
 use crate::domain::{
-    mode_of, name_of, Asked, Making, Moving, PageRecord, PageSlot, ReleaseNote, RequestRecord,
+    Access, Asked, Making, Moving, PageRecord, PageSlot, ReleaseNote, RequestRecord,
 };
-use nessa_cloud_contract::{Mode, PageAccess};
+use nessa_cloud_contract::PageReach;
 
 const SCHEMA: &str = include_str!("ledger.sql");
 const PAGE: &str = "SELECT artifact, making, page, kind, access, moving, was_public, owner, role, \
@@ -89,18 +89,29 @@ fn saved(count: Option<u64>) -> rusqlite::Result<Option<i64>> {
         .transpose()
 }
 
-fn access_of(record: &PageRecord) -> PageAccess {
-    match (record.mode, &record.name) {
-        (Mode::Public, Some(name)) => PageAccess::Public { name: name.clone() },
-        (Mode::Public, None) => PageAccess::Public {
-            name: String::new(),
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Access", tag = "mode", rename_all = "camelCase")]
+enum AccessShape {
+    Public { name: String },
+    Link,
+    Private,
+}
+
+#[derive(Serialize, Deserialize)]
+struct KeptAccess(#[serde(with = "AccessShape")] Access);
+
+fn access_of(record: &PageRecord) -> Access {
+    match record.reach {
+        PageReach::Public => Access::Public {
+            name: record.name.clone().unwrap_or_default(),
         },
-        (Mode::Private, _) => PageAccess::Private,
+        PageReach::Link => Access::Link,
+        PageReach::Private => Access::Private,
     }
 }
 
 fn slot(row: &Row<'_>) -> rusqlite::Result<PageSlot> {
-    let access: PageAccess = value(row, 4)?;
+    let KeptAccess(access) = value(row, 4)?;
     if let Some(request) = row.get(1)? {
         return Ok(PageSlot::Making(Making {
             request,
@@ -112,13 +123,13 @@ fn slot(row: &Row<'_>) -> rusqlite::Result<PageSlot> {
         artifact: row.get(0)?,
         page: row.get(2)?,
         kind: value(row, 3)?,
-        mode: mode_of(&access),
-        name: name_of(&access).filter(|name| !name.is_empty()),
+        reach: access.reach(),
+        name: access.name().filter(|name| !name.is_empty()),
         moving: row
             .get::<_, Option<String>>(5)?
             .map(|held| from_text(5, &held))
             .transpose()?
-            .map(|(access, revision)| Moving { access, revision }),
+            .map(|(KeptAccess(access), revision)| Moving { access, revision }),
         was_public: row.get(6)?,
         owner: row.get(7)?,
         role: value(row, 8)?,
@@ -231,7 +242,7 @@ impl Ledger for SqliteLedger {
                     artifact,
                     making.request,
                     text(&making.kind)?,
-                    text(&making.access)?
+                    text(&KeptAccess(making.access.clone()))?
                 ],
             )
             .map(|_| ())
@@ -273,11 +284,11 @@ impl Ledger for SqliteLedger {
                     record.artifact,
                     record.page,
                     text(&record.kind)?,
-                    text(&access_of(&record))?,
+                    text(&KeptAccess(access_of(&record)))?,
                     record
                         .moving
                         .as_ref()
-                        .map(|moving| text(&(&moving.access, moving.revision)))
+                        .map(|moving| text(&(KeptAccess(moving.access.clone()), moving.revision)))
                         .transpose()?,
                     record.was_public,
                     record.owner,

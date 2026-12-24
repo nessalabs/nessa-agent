@@ -5,7 +5,7 @@ use nessa_issues::infrastructure::cedar::CedarIssuePolicyEvaluator;
 use std::path::PathBuf;
 
 fn full() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["machines.read", "agents.read", "credential.manage"])
+    nessa_types::permissions::owner()
 }
 
 fn binding() -> Value {
@@ -113,7 +113,7 @@ async fn spec_provider_011_binding_owner() {
 #[tokio::test]
 async fn spec_provider_011_binding_denied() {
     for (project, actions) in [
-        ("default", &["machines.read", "agents.read", "credential.manage"][..]),
+        ("default", &nessa_types::permissions::manage_and(&["machines.read", "agents.read"])[..]),
         ("ch_aaaaaaaaaa", &full()),
     ] {
         let (root, state, session, authority) = setup("read", project).await;
@@ -135,7 +135,7 @@ async fn spec_provider_011_binding_recheck() {
         client.send("held", "providers.probe", binding());
         started(&root).await;
         let expected = if revoke {
-            grants(&authority, &["machines.read", "agents.read", "credential.manage"]);
+            grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
             "forbidden"
         } else {
             let mut writer = connect(state, &session);
@@ -193,7 +193,7 @@ impl PolicyEvaluator for RevokeDuringCheck {
     ) -> Result<Decision, AccessError> {
         let decision =
             CedarPolicyEvaluator::new()?.evaluate(context, action, resource, snapshot)?;
-        if action.as_str() == "credential.manage"
+        if action.as_str() == "issues.manage"
             && self.audit.is_dir()
             && matches!(decision, Decision::Allow)
         {
@@ -1007,7 +1007,7 @@ async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data()
     let (root, state, session, authority) = setup("board", "default").await;
     grants(
         &authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     let mut writer = connect(state.clone(), &session);
     let mut viewer = connect(state, &session);

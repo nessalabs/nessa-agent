@@ -32,14 +32,16 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    await owner.artifacts.comment({
-      conversationId: chat,
-      requestId: randomUUID(),
-      artifactId: plan.artifactId,
-      version: 1,
-      anchor: { quote: "One.", prefix: "", suffix: "" },
-      text: "Why one?",
-    })
+    await owner.calls.artifacts.addComment(
+      {
+        conversationId: chat,
+        artifactId: plan.artifactId,
+        version: 1,
+        anchor: { quote: "One.", prefix: "", suffix: "" },
+        text: "Why one?",
+      },
+      { requestId: randomUUID() },
+    )
     const answer = await runTurn(
       owner,
       agent,
@@ -61,7 +63,7 @@ export default story(
       abort,
     )
     assert.equal(answer, "read 1 of plan.md by person, replies 1")
-    const { comments } = await owner.artifacts.comments({
+    const { comments } = await owner.calls.artifacts.listComments({
       conversationId: chat,
       artifactId: plan.artifactId,
     })

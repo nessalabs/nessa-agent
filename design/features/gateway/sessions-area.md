@@ -148,11 +148,11 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-061**: A project is made once for one request: the same request is answered with the kept project, and the same request asking for something else is refused. Its GitHub repository is set aside before the project is made, armed after it, and let go when no project was made. Two calls for one project never cross.
   Required scenarios: made-and-told, from-its-repository, not-without-its-repository, let-go-when-not-made, same-as-the-service
 - **SESSAREA-062**: Each reason a project's method is refused has its own code and says whether anything happened. What fails before the work changed nothing; a store that gave no answer, or a place that could not be read after the project was made, may have. What is no project, agent, owner or repository is refused before the service. An installed app cannot choose where issues come from. A group's project is made only while the registry holds its members still.
-  Required scenarios: codes, lost-answer, before-the-service, app-names-issues, group-not-held
+  Required scenarios: codes, lost-answer, before-the-service, app-names-issues, group-not-held, members-held-until-made, a-group-that-cannot-be-held
 - **SESSAREA-063**: The coordinator, the agent and model, and the home are changed for the project that was named, the default one included, and told as they now are. A home is moved only from the version that was read and only to a box this gateway holds.
   Required scenarios: settings, home-from-version, unknown-box
 - **SESSAREA-064**: A project's icon is a small PNG, JPEG or SVG, or there is none. A picture is made to fit; an SVG goes as it is.
-  Required scenarios: bound-is-the-schemas, svg, no-picture
+  Required scenarios: bound-is-the-schemas, svg, no-picture, png-and-jpeg-made-to-fit
 - **SESSAREA-065**: A project's folder is packed, read in parts and put into a twin, which alone takes one. A pack that was replaced is gone.
   Required scenarios: pack-read-seed, not-a-twin, gone
 - **SESSAREA-066**: The change of a chat's folder, a file of it and its guide are told only to who may see the chat; to anyone else the chat is not found. What git said goes in the details beside the code. A read that failed changed nothing.
@@ -163,6 +163,8 @@ use a temporary folder where the real store needs one.
   Required scenarios: stored-or-ticket, door-shut, codes
 - **SESSAREA-069**: A file arrives in pieces, in order, under its ticket, whichever connection a piece comes on. A piece out of order ends the upload. A refused piece kept nothing, unless its record is missing, the store gave no answer or the chat went meanwhile.
   Required scenarios: arrives, out-of-order, too-few-bytes, unknown-ticket, not-a-piece
+- **SESSAREA-070**: Through a running gateway, a person's app makes a project once, changes its agent, its coordinator and its home, reads its icon, copies its folder into a twin, reads its change and keeps a guide for it, and attaches a picture whose pieces come on two connections. The agent sees that picture.
+  Required scenarios: a-project-its-change-and-a-picture
 
 ## Plan
 
@@ -305,6 +307,7 @@ use a temporary folder where the real store needs one.
 | SESSAREA-064 | `src/projects/icon.rs`, `tests/projects.rs`, `tests/projects_and_changes_contract.rs` |
 | SESSAREA-066, 067 | `tests/changes.rs`, `tests/projects_and_changes_contract.rs` |
 | SESSAREA-068, 069 | `tests/uploads.rs`, `tests/uploads_contract.rs`, `src/attachments/answers_tests.rs`; the door behind them in `crates/nessa-gateway/tests/attachments/gateway.rs` |
+| SESSAREA-070 | `verification/eval/turns/stories/sessarea-a-project-its-change-and-a-picture.ts` |
 
 ## Adversarial review
 

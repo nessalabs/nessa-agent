@@ -42,7 +42,7 @@ export default story(
       await codex.queueTurn({
         steps: [{ do: "text", chunks: [again] }, { do: "end" }],
       })
-      const before = await client.conversation.read(conversationId)
+      const before = await client.calls.sessions.get({ conversationId })
       const seen = new Set(before.messages.map((each) => each.executionId))
       await row.getByRole("button", { name: "Send again" }).click({ timeout: STEP_MS })
       const sent = await waitForTurn(

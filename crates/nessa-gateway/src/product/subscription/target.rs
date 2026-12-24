@@ -11,15 +11,14 @@
 //! Every batch is admitted by [`authorize_batch`] and nothing else.
 
 use super::delivery::{Deadline, Outgoing, SubscriptionDeliveries};
-use super::list_feed::ListFeed;
 use super::visible_route::follow_visible_route;
 use crate::conversation::application::WindowFocus;
 use crate::conversation::application::{
-    error_code, ArtifactIndexEntry, CatalogueChangeWatch, CatalogueWatchState, ConversationError,
-    ConversationService, GrantedConversationRead, ReadOpening,
+    error_code, ArtifactIndexEntry, ConversationError, ConversationService,
+    GrantedConversationRead, ReadOpening,
 };
 use crate::product::{
-    conversation::{caller, read_view, trace_conversation_index},
+    conversation::read_view,
     passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT},
     read_access,
     refusals::nothing_done,
@@ -31,10 +30,9 @@ use nessa_agent_ports::agent_execution::sessions::{
     ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::Owner;
-use nessa_contract_sessions::shapes::{ConversationListed, ConversationView, ConversationViewed};
 use nessa_contract_sessions::shapes::{
     ConversationSubscribeResult, ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
+    ConversationView, ConversationViewed,
 };
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_product_values::shapes::ConversationErrorCode;
@@ -67,7 +65,6 @@ pub(super) fn envelope_bytes() -> usize {
     *BYTES.get_or_init(|| {
         [
             nessa_contract_sessions::events::CONVERSATION_VIEW,
-            nessa_contract_sessions::events::CONVERSATION_LISTED,
             nessa_contract_desk::events::FOLLOWS_CHANGED,
         ]
         .into_iter()
@@ -81,16 +78,9 @@ pub(super) fn envelope_bytes() -> usize {
                 - "null".len()
         })
         .max()
-        .expect("three names")
+        .expect("two names")
     })
 }
-
-/// After a wake, a list waits this long before it reads, so a stream of
-/// commits (a reply being saved every 100 ms) costs a few list reads a
-/// second, not one per commit. Changes during the wait still collapse into
-/// the next read. A view never waits (row L4).
-pub const LIST_REREAD_FLOOR: Duration = Duration::from_millis(250);
-const SHARED_RETRY: Duration = Duration::from_secs(5);
 
 /// Reads refused for want of a storage read slot are tried again after a
 /// short wait, this many times, before the subscription is refused: one
@@ -142,9 +132,6 @@ pub(in crate::product) enum Target {
         conversation: ConversationId,
         after: Option<Cursor>,
     },
-    List {
-        archived: bool,
-    },
 }
 
 impl Target {
@@ -166,7 +153,6 @@ impl Target {
                     ..
                 },
             ) => conversation == other,
-            (Self::List { archived }, Self::List { archived: other }) => archived == other,
             _ => false,
         }
     }
@@ -177,9 +163,6 @@ impl Target {
                 nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_EVENTS
             }
             Self::View { .. } => nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE,
-            Self::List { .. } => {
-                nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_LIST
-            }
         }
     }
 }
@@ -187,12 +170,7 @@ impl Target {
 /// Everything a change can come from, registered before the first read.
 /// A source a target does not follow is `None`, and never wakes it.
 pub(super) struct Sources {
-    records: Option<CommittedChangeWatch>,
-    /// The owner's catalogue and, for a person's own list, each catalogue
-    /// of a group in their closure, read again after every wake.
-    catalogue: Vec<CatalogueChangeWatch>,
-    /// Whose catalogues `catalogue` watches, in the same order.
-    catalogue_owners: Vec<Owner>,
+    records: CommittedChangeWatch,
     live: Option<watch::Receiver<u64>>,
     /// A granted chat was added or withdrawn from a peer cache.
     shared_chats: Option<watch::Receiver<u64>>,
@@ -200,68 +178,27 @@ pub(super) struct Sources {
 
 pub(super) enum Wake {
     Changed,
-    /// The owner's catalogue changed: a row the list frame left out may
-    /// have changed too (row L5).
-    Catalogue,
-    /// A peer cache changed. An open view reads again. An incomplete list
-    /// counts it even when the local catalogue head did not move: a granted
-    /// chat is not a catalogue revision.
     Shared,
     Closed,
 }
 
-/// Which of the notices [`Sources::drain`] took change an incomplete list's key.
-#[derive(Default)]
-struct Drained {
-    catalogue: bool,
-    shared: bool,
-}
-
 impl Sources {
-    /// A list's catalogue watches again, for the owners the person reaches
-    /// now: a group they joined since is watched from here on, and one they
-    /// left is not. Unchanged owners keep their watches.
-    pub(super) fn rewatch(
-        &mut self,
-        state: &ProductRouteState,
-        service: Option<&ConversationService>,
-        session: &AuthenticatedSession,
-        target: &Target,
-        scope: Option<&read_access::CatalogueReader>,
-    ) -> Result<(), String> {
-        if !matches!(target, Target::List { .. }) {
-            return Ok(());
-        }
-        let fresh = Self::register(state, service, session, target, scope)?;
-        if fresh.catalogue_owners != self.catalogue_owners {
-            self.catalogue = fresh.catalogue;
-            self.catalogue_owners = fresh.catalogue_owners;
-        }
-        Ok(())
-    }
-
     pub(super) fn register(
         state: &ProductRouteState,
         service: Option<&ConversationService>,
-        session: &AuthenticatedSession,
         target: &Target,
-        scope: Option<&read_access::CatalogueReader>,
     ) -> Result<Self, String> {
         let unavailable = || code_of(&ConversationError::Unavailable);
         let records = || state.reads.record_watches.as_ref().ok_or_else(unavailable);
         let closed = |ChangeWatchError::Closed| unavailable();
         Ok(match target {
             Target::Events { conversation, .. } => Self {
-                records: Some(records()?.watch(conversation).map_err(closed)?),
-                catalogue: Vec::new(),
-                catalogue_owners: Vec::new(),
+                records: records()?.watch(conversation).map_err(closed)?,
                 live: None,
                 shared_chats: None,
             },
             Target::View { conversation, .. } => Self {
-                records: Some(records()?.watch(conversation).map_err(closed)?),
-                catalogue: Vec::new(),
-                catalogue_owners: Vec::new(),
+                records: records()?.watch(conversation).map_err(closed)?,
                 // A view also shows what is live and not a record.
                 live: Some(
                     service
@@ -276,85 +213,10 @@ impl Sources {
                     .as_ref()
                     .map(|peers| peers.shared_chat_changes()),
             },
-            Target::List { .. } => {
-                let owner = caller(session, String::new());
-                let watches = state
-                    .reads
-                    .catalogue_watches
-                    .as_ref()
-                    .ok_or_else(unavailable)?;
-                let first = Owner::person(
-                    owner.organization_id.clone(),
-                    scope
-                        .map_or(&owner.principal_id, |scope| &scope.owner)
-                        .clone(),
-                );
-                let reaches_groups = scope.is_none_or(|scope| {
-                    matches!(
-                        scope.reader,
-                        crate::conversation::application::Reader::Owner
-                    )
-                });
-                let owners = match service {
-                    Some(service) if reaches_groups => service
-                        .reached_catalogues(&owner, first)
-                        .map_err(|error| code_of(&error))?,
-                    _ => vec![first],
-                };
-                let catalogue = owners.iter().map(|owner| watches.watch(owner)).collect();
-                Self {
-                    catalogue_owners: owners,
-                    // A list row's `running` follows a turn's commits, which
-                    // change no summary (row L2).
-                    records: Some(records()?.watch_any().map_err(closed)?),
-                    catalogue,
-                    live: None,
-                    shared_chats: state
-                        .linking
-                        .peers
-                        .as_ref()
-                        .map(|peers| peers.shared_chat_changes()),
-                }
-            }
         })
     }
 
-    /// Takes every notice already waiting without waiting for another, and
-    /// says whether one of them was the catalogue's or a peer cache's.
-    /// Called right before a list reads, so a commit that dirtied both the
-    /// records and the catalogue is one read, not two (row L5). A notice
-    /// after this is still waiting for the next `changed`; a closed source
-    /// is said by it.
-    async fn drain(&mut self) -> Drained {
-        let mut drained = Drained::default();
-        while let Ok(wake) = nessa_timer::clock::timeout(Duration::ZERO, self.changed()).await {
-            match wake {
-                Wake::Changed => {}
-                Wake::Catalogue => drained.catalogue = true,
-                Wake::Shared => drained.shared = true,
-                Wake::Closed => break,
-            }
-        }
-        drained
-    }
-
     pub(super) async fn changed(&mut self) -> Wake {
-        let records = async {
-            match self.records.as_mut() {
-                Some(records) => records.changed().await,
-                None => std::future::pending().await,
-            }
-        };
-        let catalogue = async {
-            if self.catalogue.is_empty() {
-                return std::future::pending().await;
-            }
-            let waits = self
-                .catalogue
-                .iter_mut()
-                .map(|catalogue| Box::pin(catalogue.changed()));
-            futures_util::future::select_all(waits).await.0
-        };
         let live = async {
             match self.live.as_mut() {
                 Some(live) => live.changed().await,
@@ -368,13 +230,9 @@ impl Sources {
             }
         };
         tokio::select! {
-            state = records => match state {
+            state = self.records.changed() => match state {
                 ChangeWatchState::Dirty => Wake::Changed,
                 ChangeWatchState::Closed => Wake::Closed,
-            },
-            state = catalogue => match state {
-                CatalogueWatchState::Dirty => Wake::Catalogue,
-                CatalogueWatchState::Closed | CatalogueWatchState::NotificationFailed => Wake::Closed,
             },
             changed = live => match changed {
                 Ok(()) => Wake::Changed,
@@ -390,7 +248,6 @@ impl Sources {
 
 pub(super) struct BatchAdmission {
     pub(super) session: AuthenticatedSession,
-    list: Option<read_access::CatalogueReader>,
     granted: Option<GrantedConversationRead>,
 }
 
@@ -400,36 +257,28 @@ pub(super) async fn authorize_batch(
     target: &Target,
 ) -> Result<BatchAdmission, &'static str> {
     let current = admit_now(state, session, target.method()).await?;
-    let (list, granted) = match target {
+    let granted = match target {
         Target::View { conversation, .. } | Target::Events { conversation, .. } => {
-            let admitted = read_access::admit_conversation(state, &current, conversation).await?;
-            (None, admitted)
+            read_access::admit_conversation(state, &current, conversation).await?
         }
-        Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
     };
     Ok(BatchAdmission {
         session: current,
-        list,
         granted,
     })
 }
 
-/// One read's result: a view and where it was folded through, or a list.
-enum Batch {
-    View {
-        /// Boxed: a view is far larger than a list's result.
-        view: Box<ConversationView>,
-        cursor: Cursor,
-        /// The history's head as that read observed it.
-        head: u64,
-        /// How far the read itself got, which a read behind the view moves
-        /// though `cursor` stays (`CommittedCursor::read_through`).
-        read: Cursor,
-        live_route: Option<Box<PeerLiveRecordSelection>>,
-        granted: Option<Box<GrantedConversationRead>>,
-        artifacts: Option<Vec<ArtifactIndexEntry>>,
-    },
-    List(Vec<ConversationListed>),
+struct Batch {
+    view: Box<ConversationView>,
+    cursor: Cursor,
+    /// The history's head as that read observed it.
+    head: u64,
+    /// How far the read itself got, which a read behind the view moves
+    /// though `cursor` stays (`CommittedCursor::read_through`).
+    read: Cursor,
+    live_route: Option<Box<PeerLiveRecordSelection>>,
+    granted: Option<Box<GrantedConversationRead>>,
+    artifacts: Option<Vec<ArtifactIndexEntry>>,
 }
 
 pub(super) fn code_of(error: &ConversationError) -> String {
@@ -448,7 +297,7 @@ fn not_configured() -> String {
 /// (from 0), or `None` to refuse the batch. Only a read refused for want of
 /// a storage read slot is tried again, `TRANSIENT_RETRIES` times, the wait
 /// doubling from `TRANSIENT_BACKOFF` up to `TRANSIENT_BACKOFF_CAP` (row S23).
-pub(super) fn retry_after(error: &ConversationError, attempt: u32) -> Option<Duration> {
+pub(in crate::product) fn retry_after(error: &ConversationError, attempt: u32) -> Option<Duration> {
     let transient = matches!(
         error,
         ConversationError::Storage(StorageError::ReadCapacity | StorageError::Busy)
@@ -483,7 +332,6 @@ async fn read_batch(
     session: &AuthenticatedSession,
     target: &Target,
     request_id: &str,
-    feed: &mut ListFeed,
 ) -> Result<Batch, String> {
     let mut attempt = 0;
     loop {
@@ -539,7 +387,7 @@ async fn read_batch(
                 match read {
                     Ok(read) => read
                         .cursor
-                        .map(|cursor| Batch::View {
+                        .map(|cursor| Batch {
                             view: Box::new(read.view),
                             head: cursor.observed_head,
                             read: Cursor {
@@ -554,21 +402,6 @@ async fn read_batch(
                         .ok_or(ConversationError::Unavailable),
                     Err(error) => Err(error),
                 }
-            }
-            (Target::List { archived }, Some(service)) => {
-                let scope = admitted.list.as_ref().ok_or_else(not_configured)?;
-                let pass = feed
-                    .pass(
-                        state,
-                        service,
-                        &admitted.session,
-                        scope,
-                        *archived,
-                        request_id,
-                    )
-                    .await;
-                trace_conversation_index(pass.as_ref().err());
-                pass.map(Batch::List)
             }
         };
         drop(permit);
@@ -673,7 +506,6 @@ pub(super) struct Sent {
     /// not the view's cursor, which a read behind the view leaves where it
     /// was.
     read_through: Option<Cursor>,
-    frames: u64,
     artifacts: Option<Vec<ArtifactIndexEntry>>,
 }
 
@@ -689,7 +521,6 @@ impl Sent {
             floor,
             last: None,
             read_through: None,
-            frames: 0,
             artifacts: None,
         }
     }
@@ -786,96 +617,69 @@ impl Sent {
     /// the subscription goes on, and whether the transcript is still being
     /// replayed.
     async fn deliver(&mut self, batch: Batch) -> Option<bool> {
-        if let Batch::List(frames) = batch {
-            for frame in frames {
-                self.frames += 1;
-                let payload = serde_json::to_value(frame).expect("generated payload serializes");
-                self.deliver_frame(Frame {
-                    name: nessa_contract_sessions::events::CONVERSATION_LISTED,
-                    payload,
-                    cursor: None,
-                    key: Value::from(self.frames),
-                    more: false,
-                })
-                .await?;
-            }
-            return Some(false);
-        }
-        let announced = match &batch {
-            Batch::View {
-                view, artifacts, ..
-            } => Some((view.conversation_id.clone(), artifacts.clone())),
-            Batch::List(_) => None,
-        };
+        let conversation = batch.view.conversation_id.clone();
+        let artifacts = batch.artifacts.clone();
         let more = match self.frame(batch) {
             Framed::Behind { more } => return Some(more),
             Framed::Frame(frame) => self.deliver_frame(frame).await,
         }?;
-        if let Some((conversation, artifacts)) = announced {
-            if !self.announce(&conversation, artifacts).await {
-                return None;
-            }
-        }
-        Some(more)
+        self.announce(&conversation, artifacts)
+            .await
+            .then_some(more)
     }
 
     fn frame(&mut self, batch: Batch) -> Framed {
-        match batch {
-            Batch::View {
-                view, cursor, read, ..
-            } => {
-                let more = self.reads_on(view.transcript_state == "stale", read);
-                // Never a frame behind what the client has (row S5).
-                if self
-                    .floor
-                    .as_ref()
-                    .is_some_and(|floor| cursor.behind(floor))
-                {
-                    return Framed::Behind { more };
-                }
-                tracing::debug!(
-                    conversation = view.conversation_id,
-                    subscription = self.id,
-                    position = cursor.position,
-                    "subscription view payload encoded"
-                );
-                let payload = serde_json::to_value(ConversationViewed {
-                    subscription_id: self.id.clone(),
-                    cursor: cursor.wire(),
-                    view: *view,
-                })
-                .expect("generated payload serializes");
-                let key = view_key(&payload["view"]);
-                if tracing::enabled!(
-                    target: "nessa_gateway::product::subscription::fingerprint",
-                    tracing::Level::TRACE
-                ) {
-                    let exact = Sha256::digest(
-                        serde_json::to_vec(&payload["view"]).expect("view payload serializes"),
-                    );
-                    let stable =
-                        Sha256::digest(serde_json::to_vec(&key).expect("view key serializes"));
-                    tracing::trace!(
-                        target: "nessa_gateway::product::subscription::fingerprint",
-                        conversation = payload["view"]["conversationId"].as_str().unwrap_or_default(),
-                        incarnation = %cursor.incarnation,
-                        position = cursor.position,
-                        subscription = self.id,
-                        exact = %format_args!("{exact:x}"),
-                        stable = %format_args!("{stable:x}"),
-                        "subscription view payload fingerprint"
-                    );
-                }
-                Framed::Frame(Frame {
-                    name: nessa_contract_sessions::events::CONVERSATION_VIEW,
-                    payload,
-                    cursor: Some(cursor),
-                    key,
-                    more,
-                })
-            }
-            Batch::List(_) => unreachable!("a list is delivered frame by frame"),
+        let Batch {
+            view, cursor, read, ..
+        } = batch;
+        let more = self.reads_on(view.transcript_state == "stale", read);
+        // Never a frame behind what the client has (row S5).
+        if self
+            .floor
+            .as_ref()
+            .is_some_and(|floor| cursor.behind(floor))
+        {
+            return Framed::Behind { more };
         }
+        tracing::debug!(
+            conversation = view.conversation_id,
+            subscription = self.id,
+            position = cursor.position,
+            "subscription view payload encoded"
+        );
+        let payload = serde_json::to_value(ConversationViewed {
+            subscription_id: self.id.clone(),
+            cursor: cursor.wire(),
+            view: *view,
+        })
+        .expect("generated payload serializes");
+        let key = view_key(&payload["view"]);
+        if tracing::enabled!(
+            target: "nessa_gateway::product::subscription::fingerprint",
+            tracing::Level::TRACE
+        ) {
+            let exact = Sha256::digest(
+                serde_json::to_vec(&payload["view"]).expect("view payload serializes"),
+            );
+            let stable = Sha256::digest(serde_json::to_vec(&key).expect("view key serializes"));
+            tracing::trace!(
+                target: "nessa_gateway::product::subscription::fingerprint",
+                conversation = payload["view"]["conversationId"].as_str().unwrap_or_default(),
+                incarnation = %cursor.incarnation,
+                position = cursor.position,
+                subscription = self.id,
+                exact = %format_args!("{exact:x}"),
+                stable = %format_args!("{stable:x}"),
+                "subscription view payload fingerprint"
+            );
+        }
+        Framed::Frame(Frame {
+            name: nessa_contract_sessions::events::CONVERSATION_VIEW,
+            payload,
+            cursor: Some(cursor),
+            key,
+            more,
+        })
     }
 
     /// Whether to read again at once. A bounded read stopped short of the
@@ -925,8 +729,6 @@ struct Frame {
     name: &'static str,
     payload: Value,
     cursor: Option<Cursor>,
-    // What the client would see: the view or the list, without the
-    // subscription id, compared with the last frame written.
     key: Value,
     more: bool,
 }
@@ -1008,58 +810,35 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
     };
     // Admitted before anything is registered: a session that may not follow
     // registers no watch (row S29).
-    let initial_scope = match authorize_batch(&state, &session, &target).await {
-        Ok(admitted) => admitted.list,
-        Err(code) => return refuse(code, slot),
-    };
-    let mut sources = match Sources::register(
-        &state,
-        service.as_deref(),
-        &session,
-        &target,
-        initial_scope.as_ref(),
-    ) {
+    if let Err(code) = authorize_batch(&state, &session, &target).await {
+        return refuse(code, slot);
+    }
+    let mut sources = match Sources::register(&state, service.as_deref(), &target) {
         Ok(sources) => sources,
         Err(code) => return refuse(&code, slot),
     };
-    drop(initial_scope);
     let after = match &target {
         Target::View { after, .. } => after.clone(),
-        Target::List { .. } | Target::Events { .. } => None,
+        Target::Events { .. } => None,
     };
     let mut sent = Sent::new(deliveries.clone(), id.clone(), after.clone());
-    let mut feed = ListFeed::new(id.clone());
     let mut reply = Some(slot);
     loop {
         let batch = if reply.is_some() {
             by_reply(
                 read_by,
-                read_batch(
-                    &state,
-                    service.as_deref(),
-                    &session,
-                    &target,
-                    &request,
-                    &mut feed,
-                ),
+                read_batch(&state, service.as_deref(), &session, &target, &request),
             )
             .await
         } else {
-            read_batch(
-                &state,
-                service.as_deref(),
-                &session,
-                &target,
-                &request,
-                &mut feed,
-            )
-            .await
+            read_batch(&state, service.as_deref(), &session, &target, &request).await
         };
         let batch = match (batch, reply.take()) {
             (Ok(batch), None) => batch,
             (Ok(batch), Some(slot)) => {
                 // A client ahead of the history the store holds (row S3).
-                if let (Batch::View { cursor, head, .. }, Some(after)) = (&batch, &after) {
+                if let Some(after) = &after {
+                    let Batch { cursor, head, .. } = &batch;
                     if after.incarnation == cursor.incarnation && after.position > *head {
                         return refuse(
                             ConversationSubscriptionErrorCode::CursorAhead.as_str(),
@@ -1090,11 +869,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
                 {
                     return;
                 }
-                if let Batch::View {
-                    granted: Some(original),
-                    ..
-                } = &batch
-                {
+                if let Some(original) = &batch.granted {
                     let _permit = state.admission.requests().clone().acquire_owned().await;
                     if let Err(code) =
                         recheck_granted_view(&state, &session, &target, original).await
@@ -1111,10 +886,9 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
                 return;
             }
         };
-        let route = routes.as_ref().and_then(|_| match &batch {
-            Batch::View { live_route, .. } => live_route.as_deref().cloned(),
-            _ => None,
-        });
+        let route = routes
+            .as_ref()
+            .and_then(|_| batch.live_route.as_deref().cloned());
         let Some(more) = sent.deliver(batch).await else {
             return;
         };
@@ -1131,50 +905,18 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
             // Still replaying a long history: the next bounded read now.
             continue;
         }
-        let wake = if feed.shared_owed() {
-            tokio::select! {
-                wake = sources.changed() => wake,
-                () = clock::sleep(SHARED_RETRY) => Wake::Shared,
-            }
-        } else {
-            sources.changed().await
-        };
+        let wake = sources.changed().await;
         if let Target::View { conversation, .. } = &target {
             let cause = match &wake {
                 Wake::Changed => "conversation",
-                Wake::Catalogue => "catalogue",
                 Wake::Shared => "membership",
                 Wake::Closed => "closed",
             };
             tracing::debug!(%conversation, subscription = id, cause, "subscription view woke");
         }
-        match wake {
-            Wake::Changed => {}
-            Wake::Catalogue => {}
-            Wake::Shared => feed.shared_moved(),
-            Wake::Closed => {
-                sent.end(ConversationSubscriptionEndReason::SourceClosed, None);
-                return;
-            }
-        }
-        if matches!(target, Target::List { .. }) {
-            clock::sleep(LIST_REREAD_FLOOR).await;
-            let drained = sources.drain().await;
-            if drained.shared {
-                feed.shared_moved();
-            }
-            if let Ok(admitted) = authorize_batch(&state, &session, &target).await {
-                if let Err(code) = sources.rewatch(
-                    &state,
-                    service.as_deref(),
-                    &session,
-                    &target,
-                    admitted.list.as_ref(),
-                ) {
-                    sent.end(ConversationSubscriptionEndReason::Refused, Some(code));
-                    return;
-                }
-            }
+        if matches!(wake, Wake::Closed) {
+            sent.end(ConversationSubscriptionEndReason::SourceClosed, None);
+            return;
         }
     }
 }
@@ -1198,7 +940,6 @@ mod tests {
             floor: None,
             last: None,
             read_through: None,
-            frames: 0,
             artifacts: None,
         }
     }
@@ -1301,7 +1042,6 @@ mod tests {
         assert!(!fits(&Value::from("x".repeat(room + 1))));
         for name in [
             nessa_contract_sessions::events::CONVERSATION_VIEW,
-            nessa_contract_sessions::events::CONVERSATION_LISTED,
             nessa_contract_desk::events::FOLLOWS_CHANGED,
         ] {
             let frame = EventFrame::push(name, &largest, u64::MAX, u64::MAX).unwrap();
@@ -1416,70 +1156,13 @@ mod tests {
         assert_eq!(retry_after(&ConversationError::Unavailable, 0), None);
     }
 
-    async fn waits(sources: &mut Sources) -> bool {
-        nessa_timer::clock::timeout(Duration::ZERO, sources.changed())
-            .await
-            .is_err()
-    }
-
-    /// Row L5: notices that wait together are taken before a list reads, so
-    /// a commit that dirtied two sources is one read; whether the catalogue
-    /// was among them is said, and nothing taken is left to wake it again.
-    #[tokio::test]
-    async fn a_list_takes_every_waiting_notice_before_it_reads() {
-        use crate::conversation::application::catalogue_watch::{
-            CatalogueChangeSignal, CatalogueWatchRegistration,
-        };
-        struct Unregistered;
-        impl CatalogueWatchRegistration for Unregistered {}
-        let changes = Arc::new(CommittedChangeSignal::default());
-        let signal = Arc::new(CatalogueChangeSignal::default());
-        let (live, receiver) = watch::channel(0u64);
-        let mut sources = Sources {
-            records: Some(CommittedChangeWatch::new(
-                changes.clone(),
-                Box::new(Registered),
-            )),
-            catalogue_owners: Vec::new(),
-            catalogue: vec![CatalogueChangeWatch::new(
-                signal.clone(),
-                Box::new(Unregistered),
-            )],
-            live: Some(receiver),
-            shared_chats: None,
-        };
-        assert!(!sources.drain().await.catalogue, "nothing waiting");
-        live.send(1).unwrap();
-        signal.publish();
-        changes.publish();
-        let drained = sources.drain().await;
-        assert!(drained.catalogue, "the catalogue's notice is said");
-        assert!(!drained.shared, "a catalogue notice is not a peer cache");
-        assert!(waits(&mut sources).await, "both taken");
-        live.send(2).unwrap();
-        assert!(
-            !sources.drain().await.catalogue,
-            "another source's alone is not the catalogue's"
-        );
-        assert!(waits(&mut sources).await);
-        let (peer, shared) = watch::channel(0u64);
-        sources.shared_chats = Some(shared);
-        peer.send(1).unwrap();
-        let drained = sources.drain().await;
-        assert!(drained.shared, "a peer-cache notice is said");
-        assert!(!drained.catalogue);
-        assert!(waits(&mut sources).await);
-    }
-
     /// Row S19 at the source level.
     #[tokio::test]
     async fn a_closed_source_ends_the_subscription() {
         let changes = Arc::new(CommittedChangeSignal::default());
         let records = CommittedChangeWatch::new(changes.clone(), Box::new(Registered));
         let mut sources = Sources {
-            catalogue_owners: Vec::new(),
-            records: Some(records),
-            catalogue: Vec::new(),
+            records,
             live: None,
             shared_chats: None,
         };

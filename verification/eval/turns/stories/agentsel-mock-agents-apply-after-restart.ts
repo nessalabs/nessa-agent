@@ -14,7 +14,7 @@ import { chat } from "../pages/chat.ts"
 import { STEP_MS } from "../turns.ts"
 
 async function readLaunchState(client: PersonClient, agent: string) {
-  const now = await client.agents.list()
+  const now = await client.calls.agents.list()
   return {
     stored: now.launchSources.find((each) => each.agent === agent)?.source,
     started: now.agents.find((each) => each.agent === agent)?.launchSource,
@@ -30,7 +30,7 @@ export default story(
   },
   async ({ people, abort }) => {
     const client = await people.owner.app()
-    const first = (await client.agents.list()).agents[0]
+    const first = (await client.calls.agents.list()).agents[0]
     assert.ok(first, "agents.list must configure at least one agent")
     const agent = first.agent
     assert.equal(first.launchSource, "default")
@@ -49,7 +49,7 @@ export default story(
         async () => {
           const probe = await people.owner.connect().catch(() => null)
           if (probe === null) return undefined
-          const listed = await probe.agents.list().catch(() => null)
+          const listed = await probe.calls.agents.list().catch(() => null)
           probe.close()
           if (listed === null) return undefined
           const started = listed.agents.find((each) => each.agent === agent)?.launchSource
@@ -127,14 +127,26 @@ export default story(
     const reconnected = await people.owner.connect()
     try {
       const attempt = randomUUID()
-      const once = await reconnected.agents.setLaunchSource(agent, "default", attempt)
-      const again = await reconnected.agents.setLaunchSource(agent, "default", attempt)
+      const once = await reconnected.calls.agents.setLaunchSource(
+        { agent, source: "default" },
+        { requestId: attempt },
+      )
+      const again = await reconnected.calls.agents.setLaunchSource(
+        { agent, source: "default" },
+        { requestId: attempt },
+      )
       assert.equal(once.applied, true)
       assert.equal(again.applied, false)
 
       const revertCommand = randomUUID()
-      const revertStart = await reconnected.agents.applyLaunchSources(revertCommand)
-      const revertRetry = await reconnected.agents.applyLaunchSources(revertCommand)
+      const revertStart = await reconnected.calls.agents.applyLaunchSources(
+        {},
+        { requestId: revertCommand },
+      )
+      const revertRetry = await reconnected.calls.agents.applyLaunchSources(
+        {},
+        { requestId: revertCommand },
+      )
       assert.equal(revertStart.restarting, true)
       assert.equal(revertRetry.restarting, true)
     } finally {
@@ -148,7 +160,10 @@ export default story(
 
     const verifyClient = await people.owner.connect()
     try {
-      const nothing = await verifyClient.agents.applyLaunchSources(randomUUID())
+      const nothing = await verifyClient.calls.agents.applyLaunchSources(
+        {},
+        { requestId: randomUUID() },
+      )
       assert.equal(nothing.restarting, false)
     } finally {
       verifyClient.close()

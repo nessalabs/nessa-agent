@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import type { Locator, Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const SESSION_LIST = ".workspace-list"
 const MENU_ITEM = '[role^="menuitem"]'
@@ -102,13 +103,11 @@ export default story(
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [`row reply ${i}`] }, { do: "end" }],
       })
-      await client.conversation.create({ conversationId, agent: agent.kind })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, `session row check ${i}`),
-      )
+      await newChat(client, { conversationId, agent: agent.kind })
+      await sendText(client, conversationId, `session row check ${i}`)
       await waitFor(
         async () => {
-          const view = await client.conversation.read(conversationId)
+          const view = await client.calls.sessions.get({ conversationId })
           return view.messages.some((message) => message.status === "completed")
         },
         (done) => done,

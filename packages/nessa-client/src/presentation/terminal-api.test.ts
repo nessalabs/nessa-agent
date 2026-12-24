@@ -138,4 +138,12 @@ describe("terminal api", () => {
       ).rejects.toThrow()
     }
   })
+
+  it("reads a terminal's lines as text", async () => {
+    const answer = { start: 4, lines: ["$ ls"], total: 5 }
+    const { api, request } = requester(answer)
+    const params = { terminalId: shell.terminalId, count: 1 }
+    expect(await api.read(params)).toEqual(answer)
+    expect(request).toHaveBeenLastCalledWith("terminal.read", params)
+  })
 })

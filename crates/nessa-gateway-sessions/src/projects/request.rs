@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
+use nessa_auth::domain::{Owner, OwnerRef};
 use nessa_contract_sessions::shapes::{ChannelCreateParams, ChannelTwin as WireTwin};
 use nessa_conversation::domain::{
     ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelRequest,
@@ -66,11 +66,7 @@ pub(super) fn owner(whose: &Owner, named: Option<&WorkOwner>) -> Option<Owner> {
     let Some(named) = named else {
         return Some(whose.clone());
     };
-    let subject = match named.kind.as_str() {
-        "person" => OwnerRef::Person(PrincipalId::new(named.id.clone()).ok()?),
-        "group" => OwnerRef::Group(GroupId::new(named.id.clone()).ok()?),
-        _ => return None,
-    };
+    let subject = OwnerRef::parse(&named.kind, &named.id)?;
     Some(Owner::new(whose.organization().clone(), subject))
 }
 

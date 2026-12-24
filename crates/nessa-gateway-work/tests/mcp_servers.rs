@@ -14,7 +14,7 @@ use nessa_conversation::mcp_servers::infrastructure::settings_test_support::{
     absolute, config, entry, inspected_over, settings_at_full_size, settings_for, LeapingClock,
     MemoryFiles, RecordingAudit, ScriptedInspector,
 };
-use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
+use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{LaneSizes, Lanes, NotAdmitted, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::mcp_servers::{list_fits, McpServersArea, SignIns, StoredServers};
@@ -55,7 +55,7 @@ impl Gateway {
         let who = person("ann", "org");
         let request = self
             .areas
-            .request(method, "frame".into(), params, who, ends)
+            .request(method, "frame".into(), params, connected(who), ends)
             .expect("the area has the method");
         let lanes = Lanes::new(LaneSizes {
             requests: 1,

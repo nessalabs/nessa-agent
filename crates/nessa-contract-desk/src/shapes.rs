@@ -2,6 +2,23 @@
 use nessa_product_values::shapes::{FollowId, FollowPlace, ReferenceKind};
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ReferenceErrorCode {
+    #[serde(rename = "not_found")]
+    NotFound,
+}
+impl ReferenceErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ReferenceErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReferenceOpenParams {
@@ -73,6 +90,112 @@ pub struct ServerActivityResult {
 pub struct ServerDrainResult {
     pub drained: bool,
     pub activity: ServerActivityResult,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerHealthResult {
+    pub ok: bool,
+    pub runtime_status: GatewayRuntimeStatus,
+    pub uptime_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook: Option<WebhookStatus>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum GatewayRuntimeStatus {
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "starting")]
+    Starting,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "error")]
+    Error,
+}
+impl GatewayRuntimeStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Starting => "starting",
+            Self::Unavailable => "unavailable",
+            Self::Error => "error",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebhookStatus {
+    pub pending_outcome: WebhookPendingOutcome,
+    pub native_mutations: WebhookNativeMutations,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_refusal: Option<WebhookRefusal>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WebhookPendingOutcome {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "unposted")]
+    Unposted,
+    #[serde(rename = "response")]
+    Response,
+}
+impl WebhookPendingOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Unposted => "unposted",
+            Self::Response => "response",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WebhookNativeMutations {
+    #[serde(rename = "available")]
+    Available,
+    #[serde(rename = "temporarily-unavailable")]
+    TemporarilyUnavailable,
+    #[serde(rename = "stopped")]
+    Stopped,
+}
+impl WebhookNativeMutations {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::TemporarilyUnavailable => "temporarily-unavailable",
+            Self::Stopped => "stopped",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WebhookRefusal {
+    #[serde(rename = "preparation-busy")]
+    PreparationBusy,
+    #[serde(rename = "preparation-unavailable")]
+    PreparationUnavailable,
+    #[serde(rename = "preparation-timed-out")]
+    PreparationTimedOut,
+    #[serde(rename = "destination-refused")]
+    DestinationRefused,
+    #[serde(rename = "admission-unavailable")]
+    AdmissionUnavailable,
+    #[serde(rename = "source-unavailable")]
+    SourceUnavailable,
+}
+impl WebhookRefusal {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PreparationBusy => "preparation-busy",
+            Self::PreparationUnavailable => "preparation-unavailable",
+            Self::PreparationTimedOut => "preparation-timed-out",
+            Self::DestinationRefused => "destination-refused",
+            Self::AdmissionUnavailable => "admission-unavailable",
+            Self::SourceUnavailable => "source-unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreviewOpenResult {
+    pub ticket: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -393,6 +516,11 @@ impl WorkspaceCommandRefusal {
         }
     }
 }
+impl nessa_product_values::ErrorCode for WorkspaceCommandRefusal {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkspaceAnswerParams {
@@ -513,6 +641,14 @@ pub struct TerminalListResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserAgentChanged {
+    pub tab: String,
+    pub active: bool,
+    pub reset: bool,
+    pub tabs: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerminalListed {
     pub terminals: Vec<TerminalSummary>,
 }
@@ -543,6 +679,21 @@ pub struct TerminalHistoryParams {
     pub view_id: TerminalViewId,
     pub start: u64,
     pub count: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalReadParams {
+    pub terminal_id: TerminalId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<u64>,
+    pub count: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalReadResult {
+    pub start: u64,
+    pub lines: Vec<String>,
+    pub total: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -582,6 +733,131 @@ pub struct TerminalSavedProgram {
     pub saved_at_ms: u64,
     pub comes_back: bool,
     pub open: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WindowErrorCode {
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "window_unavailable")]
+    WindowUnavailable,
+    #[serde(rename = "window_busy")]
+    WindowBusy,
+    #[serde(rename = "window_not_answering")]
+    WindowNotAnswering,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl WindowErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::WindowUnavailable => "window_unavailable",
+            Self::WindowBusy => "window_busy",
+            Self::WindowNotAnswering => "window_not_answering",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for WindowErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PreviewErrorCode {
+    #[serde(rename = "preview_unavailable")]
+    PreviewUnavailable,
+    #[serde(rename = "preview_service_unavailable")]
+    PreviewServiceUnavailable,
+    #[serde(rename = "preview_limit")]
+    PreviewLimit,
+}
+impl PreviewErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PreviewUnavailable => "preview_unavailable",
+            Self::PreviewServiceUnavailable => "preview_service_unavailable",
+            Self::PreviewLimit => "preview_limit",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for PreviewErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TerminalErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "terminal_unavailable")]
+    TerminalUnavailable,
+    #[serde(rename = "channel_not_found")]
+    ChannelNotFound,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "terminal_folder_missing")]
+    TerminalFolderMissing,
+    #[serde(rename = "terminal_limit")]
+    TerminalLimit,
+    #[serde(rename = "terminal_start_failed")]
+    TerminalStartFailed,
+    #[serde(rename = "terminal_not_found")]
+    TerminalNotFound,
+    #[serde(rename = "terminal_closing")]
+    TerminalClosing,
+    #[serde(rename = "terminal_resume_storage_unavailable")]
+    TerminalResumeStorageUnavailable,
+    #[serde(rename = "terminal_resume_rules_limit")]
+    TerminalResumeRulesLimit,
+    #[serde(rename = "terminal_resume_rule_invalid")]
+    TerminalResumeRuleInvalid,
+}
+impl TerminalErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::ChannelNotFound => "channel_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::TerminalFolderMissing => "terminal_folder_missing",
+            Self::TerminalLimit => "terminal_limit",
+            Self::TerminalStartFailed => "terminal_start_failed",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalClosing => "terminal_closing",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+            Self::TerminalResumeRulesLimit => "terminal_resume_rules_limit",
+            Self::TerminalResumeRuleInvalid => "terminal_resume_rule_invalid",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for TerminalErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeRuleDetails {
+    pub field: TerminalResumeRulePart,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TerminalResumeRulePart {
+    #[serde(rename = "program")]
+    Program,
+    #[serde(rename = "folder")]
+    Folder,
+    #[serde(rename = "args")]
+    Args,
+}
+impl TerminalResumeRulePart {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Program => "program",
+            Self::Folder => "folder",
+            Self::Args => "args",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

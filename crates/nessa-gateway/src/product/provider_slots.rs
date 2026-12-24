@@ -1,4 +1,4 @@
-use super::issues::requested_owner;
+use super::issue_access::requested_owner;
 use super::provider_probe::{admitted_actions, project_admission, Purpose};
 use super::socket::admit_now;
 use super::state::ProductRouteState;

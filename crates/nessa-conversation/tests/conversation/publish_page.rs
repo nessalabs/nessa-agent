@@ -84,7 +84,7 @@ impl AgentPages for Pages {
             .push((ready.clone(), agent.to_owned(), approved.clone()));
         Ok(AgentPublished {
             page: "page_00000000000000000000000000000001".into(),
-            url: "https://trip-person.nessa.page/".into(),
+            url: Some("https://trip-person.nessa.page/".into()),
             version: ready.shown.version,
         })
     }

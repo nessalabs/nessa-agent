@@ -54,7 +54,7 @@ jobs:
       - name: Artifacts on the same rules over memory, SQLite and Postgres
         run: cargo test -p nessa-artifacts
       - name: Browser sessions on the fenced Postgres store
-        run: cargo test -p nessa-gateway --lib browser_session
+        run: cargo test -p nessa-browser-session-store
       - name: Live document log and versions on Postgres
         run: cargo test -p nessa-docs --test live postgres
       - name: Build the gateway

@@ -90,7 +90,7 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 - **GROUP-006**: A channel a group owns is shared by its members: one makes it and a conversation in it, another lists both, talks in the same conversation, and files issues for the channel on the group's board (filing on their own board is refused `issue_not_permitted`), while a person not in the group lists neither.
   Required scenarios: members-share-channel-and-board
   Tier: pr
-- **GROUP-007**: A person taken out of a group loses its work at once: the list subscription they follow drops the group's conversation on its next page, the view subscription they follow ends, and a message they send next is refused, while a member still in the group goes on.
+- **GROUP-007**: A person taken out of a group loses its work at once: the list they follow starts again without the group's conversation, the view subscription they follow ends, and a message they send next is refused, while a member still in the group goes on.
   Required scenarios: removed-member-loses-live-access
   Tier: pr
 - **GROUP-008**: A decision asked in a group conversation belongs to the person who started the turn (their list row and decisions carry it, walking the catalogue reaches the conversation, and another group member sees no ask, cannot pause its auto-pick, and leaves it waiting when they send a message); a question in a person's own chat stays theirs when the chat is given to the group.

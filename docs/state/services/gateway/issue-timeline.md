@@ -16,6 +16,7 @@ sources:
   - crates/nessa-issues/src/infrastructure/issues.sql
   - crates/nessa-issues/src/application/service.rs
   - crates/nessa-gateway/src/product/issues.rs
+  - crates/nessa-gateway-work/src/issues/changes.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/IssueTimeline.tla

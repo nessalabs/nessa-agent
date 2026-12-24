@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_cloud_contract::{KeyRef, Mode, Page, PageKind};
+use nessa_cloud_contract::{KeyRef, PageKind, PageReach, PageRecord as Page};
 use tokio::sync::Barrier;
 
 use super::{hold, StandInPages, StandInService};
@@ -25,7 +25,7 @@ struct Library {
     artifacts: BTreeMap<String, Kept>,
     links: BTreeMap<String, String>,
     requests: BTreeMap<String, (String, Filed)>,
-    seen: BTreeMap<String, Mode>,
+    seen: BTreeMap<String, PageReach>,
     before_add: Option<Vec<u8>>,
     refuse_filing: bool,
     lost_place: bool,
@@ -161,7 +161,7 @@ impl StandInShelf {
         hold(&self.library).links.get(page).cloned()
     }
 
-    pub fn seen_as(&self, page: &str) -> Option<Mode> {
+    pub fn seen_as(&self, page: &str) -> Option<PageReach> {
         hold(&self.library).seen.get(page).copied()
     }
 
@@ -265,7 +265,7 @@ impl Shelf for StandInShelf {
         _: &Caller,
         request: &str,
         page: &str,
-        access: Mode,
+        access: PageReach,
         file: NewFile,
     ) -> Result<Made, BuildersProblem> {
         self.first_takes.wait().await;
@@ -302,7 +302,7 @@ impl Shelf for StandInShelf {
         _: &str,
         page: &str,
         _: &str,
-        access: Mode,
+        access: PageReach,
     ) -> Result<(), BuildersProblem> {
         self.open()?.seen.insert(page.to_owned(), access);
         Ok(())

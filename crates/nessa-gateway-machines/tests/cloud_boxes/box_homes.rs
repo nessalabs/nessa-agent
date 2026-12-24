@@ -1,9 +1,8 @@
 use super::*;
-use crate::workspaces::application::{
-    BoxGateway, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
+use crate::workspaces::{
+    cloud_boxes_tests::world::{signed_in, World},
+    domain::{CloudBoxState, Failure},
 };
-use crate::workspaces::domain::{Admitted, Cloud, CloudBoxName, CloudBoxRecord, CloudConnection};
-use crate::workspaces::infrastructure::FileCloudBoxStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     ChannelError, ChannelStore, ConversationCaller, PlacedChannel,
@@ -15,38 +14,6 @@ use nessa_conversation::domain::{
 use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
-use std::sync::Mutex;
-
-struct Idle;
-impl BoxGateway for Idle {
-    fn drain<'a>(
-        &'a self,
-        _: Cloud,
-        _: &'a CloudConnection,
-        _: &'a str,
-        _: &'a Admitted,
-    ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
-        Box::pin(async { Ok(true) })
-    }
-    fn reopen<'a>(
-        &'a self,
-        _: Cloud,
-        _: &'a CloudConnection,
-        _: &'a str,
-        _: &'a Admitted,
-    ) -> BoxFuture<'a, Result<(), CloudBoxError>> {
-        Box::pin(async { Ok(()) })
-    }
-}
-
-#[derive(Default)]
-struct Audit(Mutex<Vec<CloudBoxAuditEvent>>);
-impl CloudBoxAudit for Audit {
-    fn record(&self, event: CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
-        self.0.lock().unwrap().push(event);
-        Ok(())
-    }
-}
 
 fn caller() -> ConversationCaller {
     ConversationCaller {
@@ -100,28 +67,12 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
         )
         .await
         .unwrap();
-    let store: Arc<dyn CloudBoxStore> =
-        Arc::new(FileCloudBoxStore::new(directory.path().join("cloud-boxes")));
-    let audit = Arc::new(Audit::default());
-    let boxes = Arc::new(CloudBoxes::new(
-        Vec::new(),
-        store.clone(),
-        Arc::new(Idle),
-        audit.clone(),
-    ));
+    let world = World::new();
+    let boxes = world.boxes.clone();
     bind_box_homes(&service, &boxes);
     let held = CloudBoxId::parse("0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40").unwrap();
-    store
-        .append(
-            &held,
-            CloudBoxRecord::Provisioning {
-                box_id: held.clone(),
-                name: CloudBoxName::new("Cloud box").unwrap(),
-                cloud: Cloud::Boat,
-                created_at_ms: 1,
-            },
-        )
-        .unwrap();
+    world.create(&held).await.unwrap();
+    *world.vault.0.lock().unwrap() = Err(Failure::NotConfigured);
     let twin = |box_id: &str| {
         ChannelTwin::new(
             PlaceBox::new(box_id).unwrap(),
@@ -151,11 +102,9 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
         boxes.delete(&held, "principal").await,
         Err(CloudBoxError::InUse)
     ));
-    let refused = audit.0.lock().unwrap().last().cloned().unwrap();
-    assert_eq!(refused.action, "delete_refused");
-    assert_eq!(refused.box_id, held);
-    assert_eq!(refused.cloud, Some(Cloud::Boat));
-    assert_eq!(store.read(&held).unwrap().len(), 1);
+    let refused = world.event("remove_refused");
+    assert_eq!(refused.box_id.as_ref(), Some(&held));
+    assert_eq!(world.state(&held), CloudBoxState::Running);
     service
         .set_channel_home(&caller(), &root, 1, None)
         .await
@@ -164,4 +113,6 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
         boxes.delete(&held, "principal").await,
         Err(CloudBoxError::AccountDisconnected)
     ));
+    world.connect(signed_in("saurav"));
+    assert!(boxes.delete(&held, "principal").await.unwrap());
 }

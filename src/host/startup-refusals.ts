@@ -92,10 +92,6 @@ export function scriptUnservedSentence(page: string, script: string): string {
   return fill("script-unserved", { page, script })
 }
 
-export function stillCompilingSentence(page: string, script: string): string {
-  return fill("still-compiling", { page, script })
-}
-
 /** A host command refused with a reason the page can branch on, not a sentence it parses. */
 export class HostRefusalError extends Error {
   readonly reason: StartupRefusalReason

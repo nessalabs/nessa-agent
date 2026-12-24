@@ -10,7 +10,7 @@ use nessa_builders::infrastructure::stand_in::{
     StandInKeys, StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
 };
 use nessa_builders::infrastructure::{SqlReleaseRecords, SCHEMA};
-use nessa_cloud_contract::{Page, PageKind, PageRole};
+use nessa_cloud_contract::{PageKind, PageRecord as Page, PageRole};
 use nessa_deployment::Epoch;
 use nessa_sql::SqlStore;
 use tempfile::TempDir;

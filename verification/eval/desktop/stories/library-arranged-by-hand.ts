@@ -93,7 +93,7 @@ export default story(
     await card(page, "Lisbon.md").waitFor()
     await waitForFocus(page, "More for Lisbon", abort, "focus to return to the card")
 
-    const { folders } = await owner.library.folders({})
+    const { folders } = await owner.calls.artifacts.listFolders()
     assert.deepEqual(
       folders.map((folder) => folder.name),
       ["Trips"],

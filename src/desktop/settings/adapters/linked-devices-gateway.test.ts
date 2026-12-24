@@ -4,6 +4,7 @@ import {
   nessaRelay,
   ownerPhonePermissions,
   pairedReaderPermissions,
+  managePermissions,
   readPermissions,
   workPermissions,
   type ConnectionState,
@@ -132,7 +133,7 @@ describe("linkedDevicesGateway", () => {
   it("L20: lists only a non-revoked paired device credential that is not this session", async () => {
     const listed = [
       credential("session-credential", [...pairedReaderPermissions]),
-      credential("owner", [...pairedReaderPermissions, "credential.manage"]),
+      credential("owner", [...pairedReaderPermissions, ...managePermissions]),
       credential("revoked", [...pairedReaderPermissions], 10),
       credential("device-1", [...pairedReaderPermissions]),
       credential("phone", [...ownerPhonePermissions]),

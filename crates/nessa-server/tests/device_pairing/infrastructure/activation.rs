@@ -400,7 +400,7 @@ async fn approval_stages_pairs_and_publishes_a_device_credential() {
         &PrincipalId::new("owner").unwrap()
     );
     assert!(allows(&fixture, &session, "sessions.history").await);
-    assert!(!allows(&fixture, &session, "credential.manage").await);
+    assert!(!allows(&fixture, &session, "machines.manage").await);
     assert!(!allows(&fixture, &session, "sessions.change").await);
     claimed.finish(&fixture).await;
 }

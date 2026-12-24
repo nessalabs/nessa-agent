@@ -5,8 +5,7 @@ use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::Caller as BuildersCaller;
 use nessa_cloud_contract::{
-    AnyoneMay, Mode, PageAccess as Access, PageKind as Kind, PageOptions as Options,
-    PageRole as Role, PageStanding,
+    AnyoneMay, PageKind as Kind, PageOptions as Options, PageReach, PageRole as Role, PageStanding,
 };
 use nessa_contract_cloud::shapes::{
     Page, PageAccessFixed, PageAnyoneRole, PageChangeResult, PageChangedDetails, PageDeleteResult,
@@ -21,7 +20,7 @@ use nessa_publish::{
         Caller, ChangeAsk, LiveSettings, PageView, Pages, Publish, PublishFirst, ReleaseView,
         Restore, SetAccess, VisitDay, Want,
     },
-    domain::{is_name, is_note, Elsewhere, PageProblem},
+    domain::{is_name, is_note, Access, Elsewhere, PageProblem},
 };
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -31,7 +30,8 @@ use crate::nessa_cloud::builders::{not_done, person};
 use super::{
     budgets::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER},
     cloud_params::cloud_params,
-    page_builds::{code_of, cut, PageViews, MOST_NAME_BYTES},
+    page_builds::{cut, refusal_of, PageViews, MOST_NAME_BYTES},
+    page_refusal::PageRefusal,
     socket::{failure, failure_with_details, success},
     state::ProductRouteState,
 };
@@ -48,12 +48,12 @@ impl PublishedViews {
 
 #[async_trait]
 impl PageViews for PublishedViews {
-    async fn view(&self, caller: &BuildersCaller, wanted: &str) -> Result<Page, PageErrorCode> {
+    async fn view(&self, caller: &BuildersCaller, wanted: &str) -> Result<Page, PageRefusal> {
         let seen = self.pages.page(&person(caller), wanted).await;
         match seen.map_err(Refused::from).and_then(|view| page(&view)) {
             Ok(page) => Ok(page),
-            Err(Refused::Code(code)) => Err(code),
-            Err(Refused::Page(problem)) => Err(code_of(not_done(problem))),
+            Err(Refused::Code(code)) => Err(code.into()),
+            Err(Refused::Page(problem)) => Err(refusal_of(not_done(problem))),
         }
     }
 }
@@ -87,6 +87,7 @@ cloud_params! {
     SetLive = PageSetLive,
     SetServerUnlock = PageSetServerUnlock,
     SetAccess = PageSetAccess,
+    ReplaceLink = PageReplaceLink,
     SetOptions = PageSetOptions,
     TakeDown = PageTakeDown,
     Delete = PageDelete,
@@ -195,6 +196,11 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) ->
             let done = pages.set_access(caller, &set).await?;
             changed(id, set.ask.request, &done)
         }
+        PageParams::ReplaceLink(params) => {
+            let ask = ask(params.request_id, params.page_id, params.expected_change)?;
+            let done = pages.replace_link(caller, &ask).await?;
+            changed(id, ask.request, &done)
+        }
         PageParams::SetOptions(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
             let done = pages
@@ -255,6 +261,11 @@ fn refusal(id: &str, refused: Refused) -> OutgoingMessage {
         Refused::Page(problem) => problem,
     };
     match &problem {
+        PageProblem::LimitReached(limit) => PageRefusal::LimitReached(*limit).answer(id),
+        PageProblem::Paused { for_everyone } => PageRefusal::Paused {
+            for_everyone: *for_everyone,
+        }
+        .answer(id),
         PageProblem::Stale(now) | PageProblem::AlreadyPublished(now) if now.seen > 0 => {
             match serde_json::to_value(elsewhere(now)) {
                 Ok(details) => failure_with_details(id, problem.cause(), details),
@@ -340,6 +351,7 @@ fn ask(request_id: String, page: String, expected: u64) -> Result<ChangeAsk, Ref
 fn access(wanted: PageAccess, name: Option<String>) -> Result<Access, Refused> {
     match (wanted, name) {
         (PageAccess::Private, None) => Ok(Access::Private),
+        (PageAccess::Link, None) => Ok(Access::Link),
         (PageAccess::Public, Some(name)) => valid(is_name(&name), Access::Public { name }),
         _ => Err(INVALID),
     }
@@ -437,10 +449,12 @@ fn summary(view: &PageView) -> PageSummary {
             .clone()
             .unwrap_or_else(|| view.page.address.clone()),
         url: view.url.clone(),
+        link: view.link.clone(),
         state,
-        access: match view.page.mode {
-            Mode::Public => PageAccess::Public,
-            Mode::Private => PageAccess::Private,
+        access: match view.page.reach {
+            PageReach::Public => PageAccess::Public,
+            PageReach::Link => PageAccess::Link,
+            PageReach::Private => PageAccess::Private,
         },
         role: to_wire_role(view.role),
         artifact_version: release
@@ -469,7 +483,7 @@ fn page(view: &PageView) -> Result<Page, Refused> {
             change: live.revision,
         },
         badge: view.badge,
-        server_unlock: (view.page.mode == Mode::Private).then_some(false),
+        server_unlock: (view.page.reach == PageReach::Private).then_some(false),
         access_fixed: view.access_fixed.then_some(PageAccessFixed::SharedContent),
         draft: view.draft.as_ref().map(|draft| PageDraft {
             release: draft.release.clone(),
