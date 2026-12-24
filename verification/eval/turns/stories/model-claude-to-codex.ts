@@ -93,12 +93,10 @@ export default story(
         )
         assert.ok(switchNow)
         switchNow()
-        const sendNow = await waitFor(
-          () => releaseSend,
-          Boolean,
-          context.abort,
-          "held send after switch",
-        )
+        const sendNow = await Promise.race([
+          waitFor(() => releaseSend, Boolean, context.abort, "held send after switch"),
+          pending.then(() => assert.fail("the message completed before it was sent")),
+        ])
         assert.equal(await message.count(), 1)
         const dividerLine = pane.locator(chat.handoffLine)
         await dividerLine.waitFor({ state: "visible" })
