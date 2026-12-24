@@ -30,13 +30,16 @@ Sources, each quoted where a rule below rests on it:
   begun in the first moments therefore keeps its box, and with it its caret,
   scroll and undo; the next message shows pills. Leaving the box is no sign that
   it is done with: a press on Send leaves it, and the quick switcher comes back.
+- The text box is always drawn first, and the editor takes its place in the same
+  frame. An editor drawn as part of a slow update, such as a pane filling in, can
+  be thrown away by its library before it is shown, and the window fails with it.
 - The Agents overview's one-line reply stays a text box.
 
 ## Requirements
 
 - **COMPPILL-001**: In the panel's composer a pasted GitHub link, a `/skill` that opens the message and an `@file` with an extension each become a pill, one press of an arrow key steps over a pill, letters typed while the chat is still loading are kept, and Send delivers the message with every word as it was typed.
   Required scenarios: pills-sent-as-their-words
-- **COMPPILL-002**: In the desktop window's composer the text box shown while the editor loads gives way to it only before the box is used or once its message is sent, with the same draft and height and without taking focus from another pane, the same words become pills, and Send delivers the message exactly as it was typed, with no character read as formatting.
+- **COMPPILL-002**: In the desktop window's composer the text box shown while the editor loads gives way to it only before the box is used or once its message is sent, with the same draft and height, without moving the chat above it or taking focus from another pane, the same words become pills, and Send delivers the message exactly as it was typed, with no character read as formatting.
   Required scenarios: window-draft-becomes-pills
 
 ## Plan
@@ -47,9 +50,17 @@ Sources, each quoted where a rule below rests on it:
   local world with the Chromium desktop-host window and mock Codex.
 - [x] `eval` Story `verification/eval/desktop/stories/composer-window-pills.ts` on
   a local world with the Chromium window and mock Codex.
+- [x] `unit` `src/desktop/ui/composer-field.test.tsx`: when the box gives way, what
+  it hands on, that its room is kept until the editor is laid out, and that the
+  editor is drawn in an update of its own. LONGMSG-002 and DASHBOARD-007 fail in
+  the window without the last two.
+- [x] `unit` `src/desktop/ui/composer-editor.test.tsx`: an editor handed the focus
+  puts the caret after the draft.
 
 ## Verification
 
 - `src/conversation/ui/composer-content.test.ts`
 - `verification/eval/desktop/stories/composer-pills.ts`
 - `verification/eval/desktop/stories/composer-window-pills.ts`
+- `src/desktop/ui/composer-field.test.tsx`
+- `src/desktop/ui/composer-editor.test.tsx`

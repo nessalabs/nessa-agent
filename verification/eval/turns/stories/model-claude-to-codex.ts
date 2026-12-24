@@ -73,11 +73,13 @@ export default story(
         void pending.catch(() => {})
         const pane = page.locator(chat.focusedPane)
         const message = pane.getByText("What did I ask you to remember?", { exact: true })
-        const switchNow = await waitFor(
-          () => releaseSwitch,
-          Boolean,
-          context.abort,
-          "held switch",
+        const orRefused = <Held>(held: Promise<Held>) =>
+          Promise.race([
+            held,
+            pending.then(() => assert.fail("the message completed before it was sent")),
+          ])
+        const switchNow = await orRefused(
+          waitFor(() => releaseSwitch, Boolean, context.abort, "held switch"),
         )
         await message.waitFor({ state: "visible", timeout: 1000 })
         const switching = pane.locator(chat.switchingModel)
@@ -93,11 +95,8 @@ export default story(
         )
         assert.ok(switchNow)
         switchNow()
-        const sendNow = await waitFor(
-          () => releaseSend,
-          Boolean,
-          context.abort,
-          "held send after switch",
+        const sendNow = await orRefused(
+          waitFor(() => releaseSend, Boolean, context.abort, "held send after switch"),
         )
         assert.equal(await message.count(), 1)
         const dividerLine = pane.locator(chat.handoffLine)

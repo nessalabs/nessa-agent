@@ -16,8 +16,9 @@ export default function ComposerEditor({
   takesFocus,
 }: ComposerFieldProps & { takesFocus: RefObject<boolean> }) {
   const editor = useRef<ChatComposerEditorHandle>(null)
+  const caret = useRef(value.length)
   useLayoutEffect(() => {
-    if (takesFocus.current) editor.current?.select(0)
+    if (takesFocus.current) editor.current?.select(caret.current)
   }, [takesFocus])
   return (
     <ChatComposerEditor
