@@ -13,7 +13,7 @@ use nessa_gateway_frame::Caller;
 use nessa_product_values::{Method, SharedRefusal};
 use nessa_telemetry::Run;
 
-use super::refusals::{may_be_done, not_changed, own};
+use super::refusals::{not_changed, own};
 use super::shown::status;
 use super::{asked_right, is_artifact, known_problem, CopiesArea};
 use crate::methods::its_person;
@@ -141,26 +141,16 @@ async fn makes(
     let (changed, still) = changing
         .await
         .map_err(|_| own(CopiesErrorCode::CopiesStorageUnavailable).perhaps_done())?;
-    let changed = changed.map_err(|problem| {
-        let refusal = not_changed(problem);
-        if may_be_done(&problem) {
-            refusal.perhaps_done()
-        } else {
-            refusal
-        }
-    });
     still.map_err(|over| {
-        let refusal = own(match over {
+        let over = match over {
             Over::VaultLocked => CopiesErrorCode::VaultLocked,
             Over::SignedOut => CopiesErrorCode::NessaCloudNotConnected,
-        });
-        match &changed {
-            Err(why) if why.is_sure() => refusal,
-            _ => refusal.perhaps_done(),
-        }
+        };
+        own(over).perhaps_done()
     })?;
+    let changed = changed.map_err(|problem| not_changed(problem).perhaps_done())?;
     Ok(CopiesChangeResult {
         request_id,
-        status: status(changed?),
+        status: status(changed),
     })
 }

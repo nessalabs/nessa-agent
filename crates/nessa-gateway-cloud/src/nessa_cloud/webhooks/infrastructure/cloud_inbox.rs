@@ -90,7 +90,9 @@ fn target(path: &[&str]) -> Result<Target, InboxProblem> {
 }
 
 fn problem_of(error: &CallError) -> InboxProblem {
+    let may_be_done = error.applied() == nessa_cloud_client::Applied::Unknown;
     match error.problem() {
+        CallProblem::Refused(_) if may_be_done => InboxProblem::Unconfirmed,
         CallProblem::Refused(refusal) => match refusal.as_ref() {
             Refusal::OverLimit { .. } => InboxProblem::LimitReached,
             Refusal::FeaturePaused { .. } => InboxProblem::Paused,
@@ -100,7 +102,7 @@ fn problem_of(error: &CallError) -> InboxProblem {
         CallProblem::SignInRequired => InboxProblem::SignedOut,
         CallProblem::SignInEnded => InboxProblem::Unconfirmed,
         CallProblem::CannotBeSent => InboxProblem::Refused,
-        _ if error.applied() == nessa_cloud_client::Applied::No => InboxProblem::Unreachable,
+        _ if !may_be_done => InboxProblem::Unreachable,
         _ => InboxProblem::Unconfirmed,
     }
 }

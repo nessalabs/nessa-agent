@@ -16,21 +16,12 @@ pub(super) fn refused(problem: AccountKeyProblem) -> Refusal {
 }
 
 pub(super) fn not_changed(problem: ChangeProblem) -> Refusal {
-    match problem {
+    let refusal = match problem {
         ChangeProblem::NotConfirmed => own(AccountKeyErrorCode::NotConfirmed),
         ChangeProblem::RequestReused => own(AccountKeyErrorCode::RequestConflict),
-        ChangeProblem::Key(problem) if may_be_done(&problem) => refused(problem).perhaps_done(),
         ChangeProblem::Key(problem) => refused(problem),
-    }
-}
-
-fn may_be_done(problem: &AccountKeyProblem) -> bool {
-    matches!(
-        code_of(problem),
-        AccountKeyErrorCode::NessaCloudUpstreamUnavailable
-            | AccountKeyErrorCode::AccountKeyStorageUnavailable
-            | AccountKeyErrorCode::AccountKeyAuditUnavailable
-    )
+    };
+    refusal.perhaps_done()
 }
 
 pub(super) fn not_its_person(why: NotAdmitted) -> (&'static str, Refusal) {
@@ -84,7 +75,3 @@ fn code_of(problem: &AccountKeyProblem) -> AccountKeyErrorCode {
         | Problem::NotAllowed => Code::NessaCloudUpstreamUnavailable,
     }
 }
-
-#[cfg(test)]
-#[path = "../../../tests/methods/refusals/account_key.rs"]
-mod tests;

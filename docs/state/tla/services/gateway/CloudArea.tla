@@ -141,8 +141,7 @@ Shows ==
 AnswersTheChange ==
   /\ call = "held"
   /\ \/ change = "made" /\ StillCounts /\ Ends("done")
-     \/ change = "refused" /\ Ends("no")
-     \/ /\ change \in {"asked", "made"}
+     \/ /\ change \in {"asked", "made", "refused"}
         /\ Ends(IF SayUnknownWhenUnsure THEN "unknown" ELSE "no")
   /\ UNCHANGED <<signedIn, vault, openings, hears, lent, person, kind, held, change, strayed>>
 
@@ -179,8 +178,8 @@ OnlyTheirOwn == held # 0 => held = person
 \* Nothing is asked, shown or read for a sign-in or an opening that ended.
 NothingAfterItsEnd == ~strayed
 
-\* "No" is said only when the change is not made, and never will be.
-NoIsTrue == told = "no" => change \in {"none", "refused"}
+\* "No" is said only when nothing was asked of Nessa Cloud.
+NoIsTrue == told = "no" => change = "none"
 
 \* "Done" is said only when it is made.
 DoneIsTrue == told = "done" => change = "made"

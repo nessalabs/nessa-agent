@@ -138,13 +138,7 @@ fn refused(error: CloudError) -> Refusal {
 }
 
 fn not_changed(error: CloudError) -> Refusal {
-    let is_sure = matches!(error, CloudError::CallbackUnavailable);
-    let refusal = refused(error);
-    if is_sure {
-        refusal
-    } else {
-        refusal.perhaps_done()
-    }
+    refused(error).perhaps_done()
 }
 
 fn to_wire_cause(end: ConnectEnd) -> NessaCloudSignInCause {

@@ -98,16 +98,7 @@ fn refused(refusal: DocRefusal) -> Refusal {
 }
 
 fn not_changed(refusal: DocRefusal) -> Refusal {
-    let may_be_done = matches!(
-        refusal,
-        DocRefusal::Unavailable | DocRefusal::Ended | DocRefusal::SavedWithoutVersion
-    );
-    let refusal = refused(refusal);
-    if may_be_done {
-        refusal.perhaps_done()
-    } else {
-        refusal
-    }
+    refused(refusal).perhaps_done()
 }
 
 fn bytes(data: &str) -> Result<Vec<u8>, Refusal> {

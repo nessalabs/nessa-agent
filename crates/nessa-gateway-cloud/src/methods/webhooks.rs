@@ -146,24 +146,7 @@ fn refused(error: WebhooksError) -> Refusal {
 }
 
 fn not_changed(error: WebhooksError) -> Refusal {
-    let is_sure = match error {
-        WebhooksError::InvalidRequest
-        | WebhooksError::HookLimitReached
-        | WebhooksError::HookNotFound
-        | WebhooksError::DeadLetterNotFound
-        | WebhooksError::Paused => true,
-        WebhooksError::VaultLocked
-        | WebhooksError::NotConnected
-        | WebhooksError::UpstreamUnavailable
-        | WebhooksError::StorageUnavailable
-        | WebhooksError::AuditUnavailable => false,
-    };
-    let refusal = refused(error);
-    if is_sure {
-        refusal
-    } else {
-        refusal.perhaps_done()
-    }
+    refused(error).perhaps_done()
 }
 
 fn from_wire_provider(provider: NessaCloudHookProvider) -> HookProvider {

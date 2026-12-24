@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering;
 use serde_json::{json, Value};
 
 use super::front::{signed_in, Front};
+use crate::nessa_cloud::webhooks::domain::MAX_UNFINISHED_CHANGES;
 use crate::nessa_cloud::webhooks_tests::world::{World, CHAT_A};
 use crate::ChatClosed;
 
@@ -107,8 +108,30 @@ async fn what_is_not_there_changes_nothing() {
     ] {
         let method = format!("nessaCloudHooks.{method}");
         let refused = asks(&front, &method, params).await;
-        assert_eq!(refused["error"], json!({"code": code, "applied": "no"}));
+        assert_eq!(
+            refused["error"],
+            json!({"code": code, "applied": "unknown"})
+        );
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hook_is_not_removed_while_too_many_removals_wait() {
+    let world = World::new();
+    let front = front_of(&world);
+    let mut hooks = Vec::new();
+    for _ in 0..=MAX_UNFINISHED_CHANGES {
+        let made = asks(&front, "nessaCloudHooks.create", a_hook()).await;
+        hooks.push(made["payload"]["hook"]["hookId"].clone());
+    }
+    world.cloud.state().is_away = true;
+    let mut told = Vec::new();
+    for hook in hooks {
+        let removed = asks(&front, "nessaCloudHooks.revoke", json!({"hookId": hook})).await;
+        told.push(removed["error"]["code"].clone());
+    }
+    assert_eq!(told.pop().unwrap(), "hook_limit_reached");
+    assert!(!told.contains(&json!("hook_limit_reached")));
 }
 
 #[tokio::test]

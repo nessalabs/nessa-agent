@@ -131,6 +131,19 @@ async fn spec_keyrun_005_each_refusal_has_its_own_code() {
 }
 
 #[tokio::test]
+async fn a_computer_that_may_be_let_in_already_cannot_be_turned_away() {
+    let (clouds, first, second, _) = computers_and_clouds().await;
+    has_a_key(&first).await;
+    let (approval, number) = shows_numbers(&first, &second).await;
+    clouds.keys.hold_back_saves(true);
+    let yes = json!({"requestId": "yes", "approvalId": approval, "number": number});
+    let refused = first.answers("accountKey.approve", yes).await;
+    assert_eq!(refused["error"]["applied"], "unknown");
+    let no = json!({"requestId": "no", "approvalId": approval});
+    has_code(&first, "accountKey.deny", no, "recovery_code_needed").await;
+}
+
+#[tokio::test]
 async fn spec_keyrun_005_params_outside_the_contract_are_refused() {
     let (first, _, _) = two_computers().await;
     let long = "x".repeat(257);

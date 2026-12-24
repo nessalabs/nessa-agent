@@ -2696,6 +2696,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "nessa_cloud_upstream_unavailable",
       "nessa_cloud_storage_unavailable",
       "nessa_cloud_audit_unavailable",
+      "hook_limit_reached",
       "hook_not_found",
     ],
   },
@@ -2710,6 +2711,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "nessa_cloud_upstream_unavailable",
       "nessa_cloud_storage_unavailable",
       "nessa_cloud_audit_unavailable",
+      "hook_limit_reached",
       "hook_not_found",
       "webhooks_paused",
     ],
@@ -3741,6 +3743,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "account_key_storage_unavailable",
       "account_key_audit_unavailable",
       "approval_not_found",
+      "recovery_code_needed",
     ],
   },
   "accountKey.recover": {

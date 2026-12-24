@@ -55,10 +55,6 @@ impl Refusal {
         }
     }
 
-    pub(super) fn is_sure(&self) -> bool {
-        self.nothing_happened
-    }
-
     pub(super) fn perhaps_done(self) -> Self {
         Self {
             nothing_happened: false,

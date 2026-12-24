@@ -7,13 +7,6 @@ pub(super) fn own(code: CopiesErrorCode) -> Refusal {
     Refusal::own(code.as_str())
 }
 
-pub(super) fn may_be_done(problem: &ChangeProblem) -> bool {
-    !matches!(
-        problem,
-        ChangeProblem::ArtifactNotFound | ChangeProblem::NotCopyable | ChangeProblem::RequestReused
-    )
-}
-
 pub(super) fn unknown(problem: StatusProblem) -> Refusal {
     own(match problem {
         StatusProblem::VaultLocked => CopiesErrorCode::VaultLocked,
@@ -49,7 +42,3 @@ pub(super) fn unread(problem: ReadProblem) -> Refusal {
         ReadProblem::StorageUnavailable => Code::CopiesStorageUnavailable,
     })
 }
-
-#[cfg(test)]
-#[path = "../../../tests/methods/refusals/copies.rs"]
-mod tests;

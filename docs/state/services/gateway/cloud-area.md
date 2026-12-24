@@ -7,7 +7,7 @@ sourceRevision: "a7c61d14adbd5598bbd6859c92c3ec2b7197b5a4"
 parent: gateway
 summary: The gateway's cloud area lets a person use only their own Nessa Cloud
   account, stops at the end of the sign-in it began with, and says "not done"
-  only when that is certain.
+  only when the work never began.
 sources:
   - crates/nessa-gateway-cloud/src/methods/mod.rs
   - crates/nessa-gateway-cloud/src/methods/its_person.rs
@@ -18,11 +18,12 @@ model:
   spec: tla/services/gateway/CloudArea.tla
   config: tla/services/gateway/CloudArea.cfg
 modelCheck:
+  sourceRevision: "a7c61d14adbd5598bbd6859c92c3ec2b7197b5a4"
   checker: tlc-1.7.4
-  date: 2026-12-24T02:01:20.230Z
+  date: 2026-12-24T02:45:39.706Z
   config: tla/services/gateway/CloudArea.cfg
-  modelDigest: e2eeb76edb3a663b9fee8e328782c2e8611e4c0ee535e7981e4e7e5e944f5cce
-  states: 784
+  modelDigest: 75dca3812e56abd5b24bb6b5173ae91036964cfef33b2babf18000c96fbe388f
+  states: 744
   held:
     - TypeOK
     - OnlyTheirOwn
@@ -74,12 +75,10 @@ that, the account key would wait for its next timed look.
 
 | End | Answer |
 |---|---|
-| Refused before Nessa Cloud was asked | The reason. Nothing changed |
-| Nessa Cloud refused the one step there is | The reason. Nothing changed |
-| Nessa Cloud refused a step of several, as when publishing | The reason, and unknown |
-| No answer, or one that can't be read | Unknown |
-| The sign-in ended after it was asked | Unknown |
-| A step on this computer failed after the change was made | Unknown |
+| Refused before the work began | The reason. Nothing changed |
+| Refused by Nessa Cloud, or by a step on this computer | The reason. It may have happened |
+| No answer, or one that can't be read | It may have happened |
+| The sign-in ended after it was asked | It may have happened |
 
 ## Who owns what
 
@@ -101,7 +100,7 @@ its call was answered.
 |---|---|
 | `OnlyTheirOwn` | A call works for the account of the person who asked |
 | `NothingAfterItsEnd` | Nothing is asked, shown or read for a sign-in or a vault opening that ended |
-| `NoIsTrue` | "Not done" is said only when the change isn't made and won't be |
+| `NoIsTrue` | "Not done" is said only when nothing was asked of Nessa Cloud |
 | `DoneIsTrue` | "Done" is said only when it is made |
 | `ReadyOnceOpen` | While the vault is open, the area has its codes or is about to get them |
 
@@ -113,8 +112,6 @@ guard away and breaks a rule.
 
 - The moment between the last look at the sign-in and the answer reaching the
   app. A sign-out in that moment comes after the answer.
-- Which ends of each method are certain. Tests hold them, one table for each
-  group of methods.
 
 ## Further reading
 

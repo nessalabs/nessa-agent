@@ -3036,6 +3036,7 @@
         },
         "nessa_cloud_storage_unavailable",
         "nessa_cloud_audit_unavailable",
+        "hook_limit_reached",
         "hook_not_found",
         "webhooks_paused"
       ],
@@ -3051,6 +3052,7 @@
         },
         "nessa_cloud_storage_unavailable",
         "nessa_cloud_audit_unavailable",
+        "hook_limit_reached",
         "hook_not_found"
       ]
     },
@@ -3900,7 +3902,8 @@
         {
           "group": "changingTheAccountKey"
         },
-        "approval_not_found"
+        "approval_not_found",
+        "recovery_code_needed"
       ]
     },
     "accountKey.recover": {

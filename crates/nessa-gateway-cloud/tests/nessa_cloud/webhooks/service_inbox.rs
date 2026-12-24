@@ -205,7 +205,7 @@ async fn spec_nchook_008_only_a_plain_no_means_that_nothing_was_made() {
         "allowed": 100, "used": 100, "asked": 1, "tierHelps": false, "whileNew": false,
     });
     for (answer, problem) in [
-        (no(429, limit), InboxProblem::LimitReached),
+        (no(429, limit.clone()), InboxProblem::LimitReached),
         (
             no(404, json!({ "code": "not_found", "message": "gone" })),
             InboxProblem::Gone,
@@ -225,6 +225,11 @@ async fn spec_nchook_008_only_a_plain_no_means_that_nothing_was_made() {
     let made = service.inbox.make_hook(&unfinished()).await.unwrap_err();
     assert_eq!(made, InboxProblem::Unconfirmed);
     assert!(!made.changed_nothing());
+
+    service.cloud.next([Fault::LosesTheAnswer]);
+    service.answers(move |_| no(429, limit.clone()));
+    let refused = service.inbox.make_hook(&unfinished()).await.unwrap_err();
+    assert_eq!(refused, InboxProblem::Unconfirmed);
 }
 
 #[tokio::test(start_paused = true)]

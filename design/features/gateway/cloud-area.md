@@ -25,7 +25,7 @@ something. What each group does is on its own page:
   Model rules: gateway-cloud-area#OnlyTheirOwn
 - **CLOUDAREA-002** [model]: A call belongs to the sign-in it began with. When that sign-in ends or the vault locks, it asks Nessa Cloud for nothing more and shows nothing it read.
   Model rules: gateway-cloud-area#NothingAfterItsEnd
-- **CLOUDAREA-003** [model]: An answer says that nothing changed only when nothing did and nothing will. When Nessa Cloud was asked and no certain answer came, or a step after the change failed, it says that the change may have happened. It speaks of this try. A client that sent the request before treats every refusal as unknown ([calls](../client/calls.md)).
+- **CLOUDAREA-003** [model]: An answer says that nothing changed only when the work never began. Once it began, every refusal says that the change may have happened. It speaks of this try. A client that sent the request before treats every refusal as unknown ([calls](../client/calls.md)).
   Model rules: gateway-cloud-area#NoIsTrue, gateway-cloud-area#DoneIsTrue
 - **CLOUDAREA-004** [model]: Each time the vault opens, by being set up, unlocked or recovered, the area gets the vault's codes and looks at the account soon. The codes stop working when the vault locks.
   Model rules: gateway-cloud-area#ReadyOnceOpen, gateway-cloud-area#NothingAfterItsEnd
@@ -52,17 +52,14 @@ What does the work is not here: `nessa-publish`, `nessa-builders`,
 `live_docs/` answer the ports of those crates from the sign-in and the
 artifact store.
 
-When a refusal may say that nothing happened:
-
-| Group | Certain | Everything else on a change |
-|---|---|---|
-| All | Refused before the owner was asked | Follows the group |
-| Account | The sign-in could not listen for its answer | May have happened |
-| Webhooks | Not a webhook, not found, too many, paused | May have happened |
-| Pages, builders | Nothing: one publish makes a page, a release and a switch, so a refusal of the last says nothing of the first | May have happened |
-| Copies | Not found, not copied, request used already | May have happened |
-| Account key | Refused for what was asked | No answer, a failed record, a failed store |
-| Documents | Refused before the document was asked | Unavailable, ended, saved without a version |
+A refusal of a change says that nothing happened only when it comes before the
+owner of the work was asked: the request can't be read, isn't allowed, belongs
+to somebody else's account, or needs something this gateway doesn't have. Every
+refusal of the owner says that the change may have happened. One request often
+takes several steps, such as making a page, a release and a switch, so a refusal
+of the last says nothing of the first. An earlier version listed for each group
+which refusals were certain. Two reviews found wrong ones in five of seven
+groups, so there is no list.
 
 The gateway does not name this crate. `nessa-server` hands it the area's routes,
 what the area does for a connection, and a listener for the vault's openings.
@@ -85,19 +82,21 @@ Tests named without a path are in `crates/nessa-gateway-cloud/tests/methods/`.
   `spec_copy_026_leaving_at_any_step_of_sending_a_copy_sends_nothing_more`,
   `spec_copy_025_what_is_read_while_somebody_signs_in_is_not_answered` and
   `spec_pagebuild_024_every_part_uses_the_sign_in_that_was_opened`.
-- CLOUDAREA-003: `a_page_change_that_reached_its_owner_may_have_happened`,
+- CLOUDAREA-003:
   `spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_said_it`,
   where the page was made and its release refused,
-  `a_change_of_copies_is_surely_undone_only_when_it_was_refused_for_what_it_asked`,
-  `a_key_change_that_may_have_reached_the_cloud_is_not_called_undone` and
-  `a_hook_that_could_not_be_saved_may_have_been_made` and
-  `a_hook_whose_address_cannot_be_used_was_made_all_the_same`.
+  `the_same_request_after_a_lost_answer_publishes_once`,
+  `what_is_not_there_changes_nothing`,
+  `a_hook_that_could_not_be_saved_may_have_been_made`,
+  `a_hook_whose_address_cannot_be_used_was_made_all_the_same` and
+  `a_computer_that_may_be_let_in_already_cannot_be_turned_away`.
 - CLOUDAREA-004: `whoever_reads_the_vault_is_told_each_time_it_opens_and_only_then` in
   `crates/nessa-gateway/tests/product/socket/vault.rs`, and
   `spec_copy_021_an_opened_vault_starts_the_copies_that_wait_for_it`.
 - CLOUDAREA-005: `Front` in `front.rs`, which every test goes through, fails on a
   code that the method does not list. `each_of_the_67_methods_refuses_a_param_it_does_not_name`,
   `a_page_whose_artifact_is_gone_is_not_opened_to_more_people`,
+  `a_hook_is_not_removed_while_too_many_removals_wait`, `a_method_that_is_not_built_says_so`,
   `spec_keyrun_005_each_refusal_has_its_own_code`,
   `spec_copy_020_each_refusal_has_its_own_code` and
   `spec_copy_020_params_outside_the_contract_are_refused`.

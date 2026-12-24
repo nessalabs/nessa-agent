@@ -134,7 +134,3 @@ fn cloud_code(problem: &PagesProblem) -> Option<PageErrorCode> {
         PagesProblem::CursorExpired | PagesProblem::Refused => return None,
     })
 }
-
-#[cfg(test)]
-#[path = "../../../tests/methods/refusals/pages.rs"]
-mod tests;

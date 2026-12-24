@@ -347,6 +347,7 @@ pub enum NessaCloudHooksSetSigningSecretError {
     NessaCloudUpstreamUnavailable,
     NessaCloudStorageUnavailable,
     NessaCloudAuditUnavailable,
+    HookLimitReached,
     HookNotFound,
 }
 impl ErrorCode for NessaCloudHooksSetSigningSecretError {
@@ -358,6 +359,7 @@ impl ErrorCode for NessaCloudHooksSetSigningSecretError {
             Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
             Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
             Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+            Self::HookLimitReached => "hook_limit_reached",
             Self::HookNotFound => "hook_not_found",
         }
     }
@@ -371,6 +373,7 @@ impl ReadBack for NessaCloudHooksSetSigningSecretError {
             "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
             "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
             "nessa_cloud_audit_unavailable" => Some(Self::NessaCloudAuditUnavailable),
+            "hook_limit_reached" => Some(Self::HookLimitReached),
             "hook_not_found" => Some(Self::HookNotFound),
             _ => None,
         }
@@ -385,6 +388,7 @@ pub enum NessaCloudHooksRevokeError {
     NessaCloudUpstreamUnavailable,
     NessaCloudStorageUnavailable,
     NessaCloudAuditUnavailable,
+    HookLimitReached,
     HookNotFound,
     WebhooksPaused,
 }
@@ -397,6 +401,7 @@ impl ErrorCode for NessaCloudHooksRevokeError {
             Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
             Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
             Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+            Self::HookLimitReached => "hook_limit_reached",
             Self::HookNotFound => "hook_not_found",
             Self::WebhooksPaused => "webhooks_paused",
         }
@@ -411,6 +416,7 @@ impl ReadBack for NessaCloudHooksRevokeError {
             "nessa_cloud_upstream_unavailable" => Some(Self::NessaCloudUpstreamUnavailable),
             "nessa_cloud_storage_unavailable" => Some(Self::NessaCloudStorageUnavailable),
             "nessa_cloud_audit_unavailable" => Some(Self::NessaCloudAuditUnavailable),
+            "hook_limit_reached" => Some(Self::HookLimitReached),
             "hook_not_found" => Some(Self::HookNotFound),
             "webhooks_paused" => Some(Self::WebhooksPaused),
             _ => None,
@@ -3127,6 +3133,7 @@ pub enum AccountKeyDenyError {
     AccountKeyStorageUnavailable,
     AccountKeyAuditUnavailable,
     ApprovalNotFound,
+    RecoveryCodeNeeded,
 }
 impl ErrorCode for AccountKeyDenyError {
     fn code(&self) -> &'static str {
@@ -3141,6 +3148,7 @@ impl ErrorCode for AccountKeyDenyError {
             Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
             Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
             Self::ApprovalNotFound => "approval_not_found",
+            Self::RecoveryCodeNeeded => "recovery_code_needed",
         }
     }
 }
@@ -3157,6 +3165,7 @@ impl ReadBack for AccountKeyDenyError {
             "account_key_storage_unavailable" => Some(Self::AccountKeyStorageUnavailable),
             "account_key_audit_unavailable" => Some(Self::AccountKeyAuditUnavailable),
             "approval_not_found" => Some(Self::ApprovalNotFound),
+            "recovery_code_needed" => Some(Self::RecoveryCodeNeeded),
             _ => None,
         }
     }
