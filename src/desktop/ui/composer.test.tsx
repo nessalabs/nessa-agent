@@ -118,6 +118,35 @@ it("sends on a press of Return, and nothing on its repeats", async () => {
   await act(async () => root.unmount())
 })
 
+it("[COMPPILL-003|unit|word-confirmed] does not send on the Return that confirms an input method's word", async () => {
+  const sent: string[] = []
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <Composer
+        page={false}
+        onSend={(text) => sent.push(text)}
+        text="日本"
+        onTextChange={() => {}}
+        model={undefined}
+        models={listedModels()}
+      />,
+    ),
+  )
+  const field = host.querySelector("textarea")
+  const press = (keyCode: number) =>
+    act(async () => {
+      field?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", keyCode, bubbles: true }),
+      )
+    })
+  await press(229)
+  expect(sent).toEqual([])
+  await press(13)
+  expect(sent).toEqual(["日本"])
+  await act(async () => root.unmount())
+})
+
 it("offers a paste of images to its owner, shows each as a tile it can take off, and sends images alone", async () => {
   const pasted: File[][] = []
   const removed: string[] = []

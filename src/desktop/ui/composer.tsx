@@ -38,6 +38,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "./menu"
+import { composing } from "./composing"
 
 const noImages: readonly DraftImage[] = []
 
@@ -316,12 +317,7 @@ export function Composer({
             }}
             onKeyDown={(event) => {
               // Return sends; Shift-Return, and Return while composing an IME word, do not.
-              if (
-                event.key !== "Enter" ||
-                event.shiftKey ||
-                event.nativeEvent.isComposing
-              )
-                return
+              if (event.key !== "Enter" || event.shiftKey || composing(event)) return
               event.preventDefault()
               // One press, one act: a held key's repeats do nothing
               // (`takesAnswerKey` in `workspace/model/overview/walk.ts` owns the rule).

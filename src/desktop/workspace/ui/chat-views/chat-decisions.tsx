@@ -50,6 +50,7 @@ import { AutoPickLine, ChangeAnswer } from "../chrome/auto-pick"
 import { useDecisions } from "../chrome/decisions-source"
 import type { ViewFrame } from "./view-frame"
 import "./chat-decisions.css"
+import { composing } from "../../../ui/composing"
 
 const filters: readonly { value: DecisionsFilter; label: string }[] = [
   { value: "waiting", label: "To decide" },
@@ -257,7 +258,7 @@ function DecisionsFocus({
             : pick(picked, event.target.value)
         }
         onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          if (event.key === "Enter" && !composing(event)) {
             event.preventDefault()
             answer()
           }

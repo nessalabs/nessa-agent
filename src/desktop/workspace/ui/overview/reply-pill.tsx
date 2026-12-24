@@ -13,6 +13,7 @@ import { tooltip } from "../../../ui/tooltip"
 import { sendMessage, setComposerText } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectComposerDraft, selectSending } from "../../adapters/store/selectors"
+import { composing } from "../../../ui/composing"
 
 /**
  * Which session's reply pill holds the caret, or is to take it (⌘R), for as
@@ -132,8 +133,7 @@ export function ReplyPill({
               return
             }
             // Return sends; Shift-Return, and Return while composing a word, do not.
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
-              return
+            if (event.key !== "Enter" || event.shiftKey || composing(event)) return
             event.preventDefault()
             send()
           }}

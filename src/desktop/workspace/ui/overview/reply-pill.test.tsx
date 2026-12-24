@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest"
-import { sizeReplyPill } from "./reply-pill"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { Provider } from "react-redux"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { setComposerText } from "../../adapters/store/commands"
+import { outboxOf, ready } from "../../testing"
+import { ReplyPill, sizeReplyPill } from "./reply-pill"
 
 function field(): HTMLTextAreaElement {
   const textarea = document.createElement("textarea")
@@ -38,5 +43,55 @@ describe("sizeReplyPill", () => {
     sizeReplyPill(textarea, "a draft long enough to pass four lines")
     // 18px line, 5px padding each side, four lines: 18 * 4 + 10.
     expect(textarea.style.height).toBe("82px")
+  })
+})
+
+describe("sending", () => {
+  let host: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+      true
+    host = document.createElement("div")
+    document.body.append(host)
+    root = createRoot(host)
+  })
+
+  afterEach(async () => {
+    await act(async () => root.unmount())
+    host.remove()
+  })
+
+  async function pill(text: string) {
+    const { store } = await ready()
+    const [sessionId] = Object.keys(store.getState().workspace.sessions)
+    store.dispatch(setComposerText({ sessionId, text }))
+    await act(async () =>
+      root.render(
+        <Provider store={store}>
+          <ReplyPill sessionId={sessionId} agent="Codex" onLeave={() => {}} />
+        </Provider>,
+      ),
+    )
+    const press = (keyCode: number) =>
+      act(async () => {
+        host
+          .querySelector("textarea")
+          ?.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Enter", keyCode, bubbles: true }),
+          )
+      })
+    const kept = () => store.getState().workspace.composerText[sessionId]?.text
+    return { press, kept, sent: () => outboxOf(store, sessionId)?.length ?? 0 }
+  }
+
+  it("[COMPPILL-003|unit|word-confirmed] does not send on the Return that confirms an input method's word", async () => {
+    const { press, kept, sent } = await pill("日本")
+    await press(229)
+    expect(sent()).toBe(0)
+    expect(kept()).toBe("日本")
+    await press(13)
+    expect(sent()).toBe(1)
   })
 })

@@ -16,6 +16,7 @@ import { SiteIcon } from "./site-icon"
 import { useBrowserOverlay } from "./overlay-hold"
 import { Kbd } from "@nessa-ui/react/kbd"
 import "./address-bar.css"
+import { composing } from "../ui/composing"
 
 export type AddressControls = { edit(): void }
 
@@ -148,7 +149,7 @@ export function AddressBar({
             }}
             onBlur={stop}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
+              if (composing(event)) return
               if (event.key === "Escape") {
                 event.preventDefault()
                 refocus.current = true
