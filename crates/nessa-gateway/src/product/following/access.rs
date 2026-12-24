@@ -85,3 +85,26 @@ impl Patience {
         self.tries = 0;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_agent_ports::agent_execution::sessions::StorageError;
+
+    #[test]
+    fn a_follow_comes_back_later_until_its_patience_ends_and_then_starts_afresh() {
+        let busy = ConversationError::Storage(StorageError::Busy);
+        let mut patience = Patience::default();
+        for _ in 0..2 {
+            while let Some(later) = patience.later(&busy) {
+                assert!(matches!(later, NotRead::Later(_)));
+                assert!(patience.tries <= 6);
+            }
+            assert_eq!(patience.tries, 0);
+        }
+        assert!(patience.later(&ConversationError::NotFound).is_none());
+        assert!(patience.later(&busy).is_some());
+        patience.over();
+        assert_eq!(patience.tries, 0);
+    }
+}
