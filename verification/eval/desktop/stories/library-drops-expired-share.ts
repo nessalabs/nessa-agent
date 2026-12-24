@@ -38,7 +38,7 @@ export default story(
       "the report to be listed",
     )
 
-    await owner.calls.sharing.setShare(
+    await owner.sharing.setShare(
       {
         resource: { kind: "conversation", id: chat },
         subject: { kind: "person", id: people.reader.principalId },

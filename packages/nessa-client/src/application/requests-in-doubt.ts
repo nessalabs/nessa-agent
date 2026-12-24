@@ -2,11 +2,7 @@ import type { Applied } from "../domain/model/call.js"
 
 const MAX_REMEMBERED = 1_000
 
-type FailedRequest = Error &
-  ({ readonly uncertain: boolean } | { readonly applied: Applied })
-
-const mayHaveHappened = (error: FailedRequest): boolean =>
-  "applied" in error ? error.applied !== "no" : error.uncertain
+type FailedRequest = Error & { readonly applied: Applied }
 
 export class RequestsInDoubt {
   private readonly keys = new Set<string>()
@@ -33,7 +29,7 @@ export class RequestsInDoubt {
         cause,
         keys.some((key) => this.keys.has(key)),
       )
-      if (mayHaveHappened(error)) this.remember(keys)
+      if (error.applied !== "no") this.remember(keys)
       else this.forget(keys)
       throw error
     }

@@ -108,7 +108,7 @@ export async function createChatInWindow(
   await sendText(client, created.conversationId, promptText)
   await waitFor(
     async () => {
-      const view = await client.calls.sessions.get({
+      const view = await client.sessions.get({
         conversationId: created.conversationId,
       })
       return (

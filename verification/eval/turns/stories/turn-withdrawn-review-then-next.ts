@@ -50,7 +50,7 @@ export default story(
     const seenBeforeAsk = await sendFromDock(client, conversationId, dock, askPrompt)
 
     const asking = await waitFor(
-      () => client.calls.sessions.get({ conversationId }),
+      () => client.sessions.get({ conversationId }),
       (view) => (view.permissions?.length ?? 0) > 0,
       abort,
       "the agent to ask for a review",
@@ -63,7 +63,7 @@ export default story(
 
     await client.chat.cancelReview(target, "withdrawn by eval")
     await waitFor(
-      () => client.calls.sessions.get({ conversationId }),
+      () => client.sessions.get({ conversationId }),
       (view) =>
         view.messages.some(
           (turn) =>

@@ -32,7 +32,7 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    await owner.calls.artifacts.addComment(
+    await owner.artifacts.addComment(
       {
         conversationId: chat,
         artifactId: plan.artifactId,
@@ -63,7 +63,7 @@ export default story(
       abort,
     )
     assert.equal(answer, "read 1 of plan.md by person, replies 1")
-    const { comments } = await owner.calls.artifacts.listComments({
+    const { comments } = await owner.artifacts.listComments({
       conversationId: chat,
       artifactId: plan.artifactId,
     })

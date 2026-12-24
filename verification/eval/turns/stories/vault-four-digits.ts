@@ -33,10 +33,10 @@ export default story(
     const keyStore = join(world.controlDir, "key-store")
     const restarted = async () => {
       await world.server.restart()
-      return (await people.owner.client()).calls.account
+      return (await people.owner.client()).account
     }
 
-    let vault = (await people.owner.client()).calls.account
+    let vault = (await people.owner.client()).account
     assert.deepEqual(await vault.getVaultStatus(), {
       state: "unconfigured",
       shortPassword: false,

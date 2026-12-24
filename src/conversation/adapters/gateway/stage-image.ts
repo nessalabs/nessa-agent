@@ -14,7 +14,7 @@ import {
   storedAttachment,
   type ClientFiles,
   type ClientGroups,
-  type AttachmentBeginRefusal,
+  type ConversationErrorCode,
   type UploadRefusalCode,
   type StoredAttachment,
   type UploadedFileAttachment,
@@ -32,17 +32,16 @@ import type { ImageReference } from "../../model"
 export const BUSY_RETRY_DELAYS_MS: readonly number[] = [1000, 2000, 4000]
 
 export type UploadingClient = {
-  readonly calls: {
-    readonly sessions: Pick<ClientGroups["sessions"], "beginAttachmentUpload">
-  }
+  readonly sessions: Pick<ClientGroups["sessions"], "beginAttachmentUpload">
   readonly files: Pick<ClientFiles, "upload">
 }
 
 type StagingFailure = AttachmentStagingError["reason"]
 
-type RefusalCode = UploadRefusalCode | Exclude<AttachmentBeginRefusal, "unexpected">
-
-const refusals: Readonly<Record<RefusalCode, StagingFailure>> = {
+const refusals: Readonly<
+  Record<UploadRefusalCode, StagingFailure> &
+    Partial<Record<ConversationErrorCode, StagingFailure>>
+> = {
   attachment_capacity: "busy",
   temporarily_unavailable: "busy",
   attachment_storage_unavailable: "unavailable",
@@ -77,7 +76,9 @@ function stagingFailure(error: unknown): AttachmentStagingError {
   const code = refusalCode(error)
   if (code !== undefined)
     return new AttachmentStagingError(
-      Object.hasOwn(refusals, code) ? refusals[code as RefusalCode] : "rejected",
+      Object.hasOwn(refusals, code)
+        ? (refusals[code as keyof typeof refusals] ?? "rejected")
+        : "rejected",
       error,
     )
   if (
@@ -133,7 +134,7 @@ async function stageStored(
   try {
     if (signal.aborted) throw new AttachmentStagingError("interrupted")
     const { digest, mimeType, size } = file
-    const beginning = await client().calls.sessions.beginAttachmentUpload(
+    const beginning = await client().sessions.beginAttachmentUpload(
       { conversationId, digest, mimeType, size },
       { signal },
     )

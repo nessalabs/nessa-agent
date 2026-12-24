@@ -23,7 +23,7 @@ export default story(
     await newChat(owner, { conversationId: chat, agent: AGENT })
     await sendText(owner, chat, "Fix the retry.")
     assert.equal(await settled(owner, chat, "Fix the retry.", abort), "completed")
-    const shipped = (await owner.calls.plugins.listCatalog()).entries.find(
+    const shipped = (await owner.plugins.listCatalog()).entries.find(
       (app) => app.appId === SIDE_CHAT,
     )
     assert.ok(shipped, "SIDECHAT-001 ships-with-nessa")
@@ -52,7 +52,7 @@ export default story(
     const focused = page.locator("[data-pane-focused] .desktop-composer textarea")
     await focused.waitFor()
     const chatPane = `article[data-pane-key="${await panes.first().getAttribute("data-pane-key")}"]`
-    const before = await owner.calls.sessions.get({ conversationId: chat })
+    const before = await owner.sessions.get({ conversationId: chat })
     await page
       .locator(chatPane)
       .getByRole("button", { name: "Pane Actions" })
@@ -61,7 +61,7 @@ export default story(
     await page.getByRole("menuitem", { name: "Start side chat" }).click()
 
     const { conversations } = await waitFor(
-      () => owner.calls.sessions.list(),
+      () => owner.sessions.list(),
       (list) => list.conversations.length === 2,
       abort,
       "the side chat to be made",
@@ -98,7 +98,7 @@ export default story(
       "completed",
       "the side chat answers",
     )
-    const { conversations: listed } = await owner.calls.sessions.list()
+    const { conversations: listed } = await owner.sessions.list()
     const titleOf = (id: string) =>
       listed.find((each) => each.conversationId === id)?.title
     assert.equal(
@@ -106,7 +106,7 @@ export default story(
       `Side chat: ${titleOf(chat)}`,
       "SIDECHAT-001 named-after-its-chat",
     )
-    const sideView = await owner.calls.sessions.get({
+    const sideView = await owner.sessions.get({
       conversationId: side.conversationId,
     })
     assert.equal(sideView.sideOf, chat, "SIDECHAT-003 names-its-chat")
@@ -131,7 +131,7 @@ export default story(
       0,
       "SIDECHAT-001 first-chat-unchanged: it does not show the side chat",
     )
-    const after = await owner.calls.sessions.get({ conversationId: chat })
+    const after = await owner.sessions.get({ conversationId: chat })
     assert.deepEqual(
       after.messages.map((message) => message.userText),
       before.messages.map((message) => message.userText),

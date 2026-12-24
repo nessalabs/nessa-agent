@@ -17,7 +17,7 @@ export default story(
     const { app } = await installedApp(world, owner, "planner", FULL)
     const { app: other } = await installedApp(world, owner, "elsewhere", FULL)
     try {
-      const installed = (await owner.calls.plugins.list()).apps
+      const installed = (await owner.plugins.list()).apps
       const project = installed.find((each) => each.appId === "planner")?.setup?.projectId
       assert.ok(project, "setup made the app's own project")
       const chat = randomUUID()
@@ -29,11 +29,11 @@ export default story(
       await sendText(app, chat, "in my project")
       assert.equal(await settled(app, chat, "in my project", abort), "completed")
       assert.equal(
-        (await owner.calls.sessions.get({ conversationId: chat })).conversationId,
+        (await owner.sessions.get({ conversationId: chat })).conversationId,
         chat,
       )
       assert.notEqual(
-        await refusal(other.calls.sessions.get({ conversationId: chat })),
+        await refusal(other.sessions.get({ conversationId: chat })),
         "allowed",
         "another app reads no chat in this project",
       )
@@ -48,17 +48,14 @@ export default story(
         "allowed",
         "another app starts no chat in this project",
       )
-      await owner.calls.plugins.uninstall(
-        { appId: "planner" },
-        { requestId: randomUUID() },
-      )
+      await owner.plugins.uninstall({ appId: "planner" }, { requestId: randomUUID() })
       assert.ok(await audited(world, "planner", "app_project", "removed"))
       assert.ok(
         !(await everyProject(owner)).channels.some((each) => each.channelId === project),
         "uninstall removed the app's project",
       )
       assert.notEqual(
-        await refusal(owner.calls.sessions.get({ conversationId: chat })),
+        await refusal(owner.sessions.get({ conversationId: chat })),
         "allowed",
         "uninstall removed the chats in the app's project",
       )

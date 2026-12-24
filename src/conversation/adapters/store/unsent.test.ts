@@ -60,7 +60,7 @@ function refusingCreation(code: string) {
     "conversation.create": () => {
       throw refusing(code)
     },
-  }) as unknown as ChatConnection
+  }).client as unknown as ChatConnection
   return makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -122,7 +122,7 @@ it("leaves a rejection this build has no word for untyped, and its sentence alon
 it("client loss after cached creation is known unsent rather than an uncertain admission", async () => {
   let client: ChatConnection | null = answeringClient({
     "conversation.create": ({ conversationId }) => ({ conversationId }),
-  }) as unknown as ChatConnection
+  }).client as unknown as ChatConnection
   const effects = gatewayEffects(
     () => client,
     () => Promise.reject(new Error("no wait expected")),
@@ -229,7 +229,7 @@ it("a reconnecting client rejects locally without attempting a message RPC", asy
   const { calls, chat, asked } = answeringClient({})
   const client = {
     connectionState: { status: "reconnecting" },
-    calls,
+    ...calls,
     chat,
   } as unknown as ChatConnection
   const effects = gatewayEffects(
@@ -448,7 +448,7 @@ it("retains the default agent actually requested and the original diagnostic for
       throw refusing(ConversationErrorCode.AgentNotConfigured)
     },
   })
-  const client = { calls } as unknown as ChatConnection
+  const client = { ...calls } as unknown as ChatConnection
   const effects = gatewayEffects(
     () => client,
     async () => {},

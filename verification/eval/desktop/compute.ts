@@ -1,6 +1,6 @@
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
-import type { NessaClient } from "@nessa/client/internal"
+import type { WindowClient } from "@nessa/client/internal"
 
 type Instance = { readonly id: string; readonly tags: unknown }
 
@@ -99,10 +99,9 @@ export async function listenAsLambda({ lingers = false } = {}) {
   }
 }
 
-export async function openVault(owner: Pick<NessaClient, "calls">) {
-  const vault = await owner.calls.account.getVaultStatus()
+export async function openVault(owner: Pick<WindowClient, "account">) {
+  const vault = await owner.account.getVaultStatus()
   const passphrase = "eval-compute-vault-passphrase"
-  if (vault.state === "unconfigured")
-    await owner.calls.account.createVault({ passphrase })
-  else if (vault.state === "locked") await owner.calls.account.unlockVault({ passphrase })
+  if (vault.state === "unconfigured") await owner.account.createVault({ passphrase })
+  else if (vault.state === "locked") await owner.account.unlockVault({ passphrase })
 }

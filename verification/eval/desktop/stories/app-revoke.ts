@@ -41,11 +41,11 @@ export default story(
         `the app's 3 runs show as ${JSON.stringify(running)}`,
       )
       assert.equal(
-        await refusal(app.calls.sessions.list()),
+        await refusal(app.sessions.list()),
         "allowed",
         "a call while they run is not held back",
       )
-      await owner.calls.plugins.revokeCredentials(
+      await owner.plugins.revokeCredentials(
         { appId: "busy" },
         { requestId: randomUUID() },
       )
@@ -57,7 +57,7 @@ export default story(
       )
       assert.ok(await audited(world, "busy", "app_conversations", "stopped"))
       assert.notEqual(
-        await refusal(app.calls.sessions.list()),
+        await refusal(app.sessions.list()),
         "allowed",
         "the revoked session is closed",
       )

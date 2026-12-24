@@ -8,7 +8,6 @@ use nessa_gateway::product::shown_agents::{
 use nessa_gateway_follows::Woken;
 use nessa_gateway_machines::agent_programs::{self, describe, ListingChanges};
 use nessa_gateway_machines::agents::application::{AgentReadinessCache, ReadingFailure};
-use nessa_types::agents::AgentId;
 
 #[derive(Clone)]
 pub(super) struct GatewayAgents {
@@ -24,11 +23,6 @@ impl GatewayAgents {
 
 #[async_trait]
 impl ShownAgents for GatewayAgents {
-    fn knows(&self, agent: AgentId) -> bool {
-        let snapshot = self.shown.gateway_catalog.current();
-        snapshot.agents().get(agent).is_some()
-    }
-
     fn listed(&self) -> Result<AgentsListResult, NotListed> {
         self.shown.now().map_err(|refused| match refused {
             agent_programs::NotListed::NoneConfigured => NotListed::NoneConfigured,

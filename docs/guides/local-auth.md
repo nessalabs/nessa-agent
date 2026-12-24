@@ -202,7 +202,7 @@ pnpm auth:cli issue --url ws://127.0.0.1:7421 --credential-file "$HOME/nessa-own
 
 The output path must be new. The CLI writes the secret privately and prints its
 credential metadata. This token can read server health; it cannot administer
-credentials. Connect through `NessaClient.connect` with `profile: "product"` and
+credentials. Connect through `connect` with `profile: "product"` and
 `auth: { credential }`, reading the credential from its protected file.
 
 A retry with the same request returns `secretUnavailable: true` and the original
@@ -289,8 +289,8 @@ request still checks its exact grants and current membership.
 Credential RPC failures distinguish `credential_conflict` (changed payload or
 conflicting identity), `credential_capacity` (configured limit),
 `credential_not_found`, and `credential_store_unavailable`. The first three are
-command rejections and are not automatically retried. Mutations retain their
-`requestId` in `NessaMutationError`; inspect its `cause` for the RPC error. Raise
+command rejections and are not automatically retried. Each is a `Refusal` with that
+`code`; pass your own `requestId` to repeat the same command. Raise
 capacity or change a conflicting command deliberately rather than blindly retrying.
 
 ## Configure limits without rebuilding

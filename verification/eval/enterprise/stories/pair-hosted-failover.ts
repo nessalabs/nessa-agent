@@ -76,7 +76,7 @@ export default story(
         const next = await cell.leader([standby], abort, 30_000 + cell.ttlMs * 4)
         await waitForDirectorySync(idp, timer)
 
-        const { HostedSignIn, NessaClient } = await nessaClient()
+        const { HostedSignIn, connectWindow } = await nessaClient()
         let resumedClient: PersonClient | undefined
         let added: HostedSession | undefined
         try {
@@ -86,7 +86,7 @@ export default story(
           const nextInstance = `eval-failover-next-${seed}`
           resumedClient = await waitFor(
             async () =>
-              NessaClient.connect({
+              connectWindow({
                 stage: "ci",
                 url: next.url.replace(/^http/, "ws"),
                 role: "surface",
@@ -107,14 +107,14 @@ export default story(
           )
 
           const fresh = await nextSignIn.refresh()
-          const renewed = await resumedClient.calls.connection.refresh({
+          const renewed = await resumedClient.connection.refresh({
             identityToken: fresh.token,
           })
           assert.equal(renewed.expiresAt, fresh.expiresAt)
 
           const goneInstance = `eval-failover-gone-${seed}`
           const refused = await refusalCode(
-            NessaClient.connect({
+            connectWindow({
               stage: "ci",
               url: next.url.replace(/^http/, "ws"),
               role: "surface",

@@ -14,13 +14,11 @@ describe("refreshing setup's readiness through the session first", () => {
       }),
     }
     const client = {
-      calls: {
-        agents: {
-          listRuntimes: vi.fn(async () => {
-            order.push("runtimeStatus")
-            return {}
-          }),
-        },
+      agents: {
+        listRuntimes: vi.fn(async () => {
+          order.push("runtimeStatus")
+          return {}
+        }),
       },
     }
     await expect(refreshedAgentReadiness(source, () => client).read()).resolves.toEqual(
@@ -40,7 +38,7 @@ describe("refreshing setup's readiness through the session first", () => {
   it("still reads the route when the refresh fails", async () => {
     const source = { read: vi.fn(async () => ANSWER) }
     const client = {
-      calls: { agents: { listRuntimes: () => Promise.reject(new Error("refused")) } },
+      agents: { listRuntimes: () => Promise.reject(new Error("refused")) },
     }
     await expect(refreshedAgentReadiness(source, () => client).read()).resolves.toEqual(
       ANSWER,
@@ -50,7 +48,7 @@ describe("refreshing setup's readiness through the session first", () => {
   it("stops waiting on a refresh that never answers", async () => {
     const source = { read: vi.fn(async () => ANSWER) }
     const client = {
-      calls: { agents: { listRuntimes: () => new Promise<never>(() => undefined) } },
+      agents: { listRuntimes: () => new Promise<never>(() => undefined) },
     }
     let elapse: () => void = () => undefined
     const cancel = vi.fn()

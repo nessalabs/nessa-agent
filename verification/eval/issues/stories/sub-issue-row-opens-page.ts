@@ -14,9 +14,9 @@ export default story(
   async ({ people }) => {
     await asApp(people, async (client) => {
       const parent = (
-        await client.calls.issues.create({ projectId: "default", title: "Holds a child" })
+        await client.issues.create({ projectId: "default", title: "Holds a child" })
       ).issue
-      await client.calls.issues.create({
+      await client.issues.create({
         projectId: "default",
         title: "The child itself",
         parent: parent.issueId,

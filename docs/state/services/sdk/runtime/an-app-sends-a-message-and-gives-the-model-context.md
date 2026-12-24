@@ -14,13 +14,13 @@ sources:
   - "crates/nessa-conversation/src/application/service/sending/submit.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/context_drops.rs"
   - "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/app_message.rs"
-  - "packages/nessa-client/src/presentation/mcp-apps-api.ts"
+  - "packages/nessa-client/src/application/client-files.ts"
   - "packages/nessa-client/src/protocol/mcp-app-validate.ts"
   - "docs/design/mcp-app-calls.md"
   - "crates/nessa-conversation/tests/conversation/app_messages.rs"
   - "crates/nessa-conversation-stores/tests/conversation/context_drops.rs"
   - "crates/nessa-gateway/tests/mcp_servers/gateway.rs"
-  - "packages/nessa-client/src/presentation/mcp-apps-api.test.ts"
+  - "packages/nessa-client/src/protocol/mcp-app-validate.test.ts"
   - "src/desktop/widgets/app/adapters/gateway/app-messages.ts"
   - "src/desktop/widgets/app/application/bridge.ts"
   - "src/desktop/dependencies.ts"
@@ -36,7 +36,7 @@ An app can send a message into its conversation with `mcp.sendMessage`. The mess
 
 An app can also give the model context with `mcp.updateModelContext`. The gateway holds one context per mount, and at most four mounts. Each context's text and structured content are each at most 8 KiB, past which the update is `invalid_request`, and together at most `AppModelContext::MAX_BYTES` (8 KiB), past which it is `mcp_request_too_large`. One update per conversation runs at a time, and each is recorded before it is held. The next person or app message admitted while nothing runs or waits takes every held context and carries them as one leading text block. A queued or steered message takes none.
 
-The gateway answers both methods as described here. The product client sends them as `client.mcpApps.sendMessage` and `client.mcpApps.updateModelContext`, refusing a request outside the schema's bounds before anything is sent.
+The gateway answers both methods as described here. The product client sends them as `client.plugins.sendMcpAppMessage` and `client.plugins.setMcpAppModelContext`. The desktop window asks `mcpAppRequestProblem` first and sends nothing outside the schema's bounds; the gateway refuses such a request from any other caller.
 
 The desktop window sends them for an app's `ui/message` and `ui/update-model-context`. It joins the app's text blocks into one text, and an update with no text and no structured content clears the mount's context. One mount's updates go one at a time, in the order the app gave them; one the app was already answered for, a timeout among those, or whose mount was released, is never sent. When the client cannot say the gateway did not take a request, the app is told it failed, not refused, so it does not send again a message the agent may have. While a message waits on its review, the window reads the conversation each round, so the person sees the card. The card says the app wants to send a message as you, because the review's `ask` is `message`. Once allowed, the message shows labelled with the app that wrote it. When the app's view ends, its mount is released, which withdraws a message still in review and drops its context.
 

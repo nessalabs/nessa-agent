@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   CallFailed,
   NessaConnectionClosedError,
-  type NessaClient,
+  type connectWindow,
 } from "@nessa/client/internal"
 import { createSessionHandle } from "../client/handle"
 import {
@@ -209,11 +209,11 @@ it("says why the opening check failed for good, not which call failed", async ()
   const getGatewayHealth = () =>
     Promise.reject(new CallFailed("server.health", "lost", "no", { cause: invalid }))
   const connect = vi.fn(async () => ({
-    calls: { connection: { getGatewayHealth } },
+    connection: { getGatewayHealth },
     close,
   }))
   const owner = setup(() =>
-    connectDevSession({ connect: connect as unknown as typeof NessaClient.connect }),
+    connectDevSession({ connect: connect as unknown as typeof connectWindow }),
   )
   await vi.waitFor(() => expect(owner.failed).toHaveBeenCalledWith(invalid.message))
   expect(connect).toHaveBeenCalledOnce()

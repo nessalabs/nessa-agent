@@ -79,27 +79,12 @@ reinstalls what they already have. That case gets its own few words.
 
 ## Requirements
 
-- **AGENTMISS-001**: When a described agent's program is not installed, its
-  setup card shows the agent's mark, the title "{name} isn’t installed" and no
-  other line, and offers only **Retry** and **Close**. No card shows before
-  the first answer. Retry reads readiness again and keeps the card's words
-  until the answer; a ready answer removes the card. Close hides it.
+- **AGENTMISS-001**: When a described agent's program is not installed, its setup card shows the agent's mark, the title "{name} isn’t installed" and no other line, and offers only **Retry** and **Close**. No card shows before the first answer. Retry reads readiness again and keeps the card's words until the answer; a ready answer removes the card. Close hides it.
   Required scenarios: short-card, any-agent, no-swap, retry-keeps-frame, spoken, frame-table, short-card-in-chat
-- **AGENTMISS-002**: When a described agent needs signing in, its setup card
-  is the same frame: the agent's mark and "{name} isn’t signed in", then
-  **Sign in** as the one strong action when the host can open the
-  sign-in, and quiet **Retry** and **Close**. The key form, when offered,
-  sits inside the card under the title row, and every action stays inside
-  the card. On a narrow card the buttons take one full row in equal widths
-  and Close sits in the top corner beside the title.
+- **AGENTMISS-002**: When a described agent needs signing in, its setup card is the same frame: the agent's mark and "{name} isn’t signed in", then **Sign in** as the one strong action when the host can open the sign-in, and quiet **Retry** and **Close**. The key form, when offered, sits inside the card under the title row, and every action stays inside the card. On a narrow card the buttons take one full row in equal widths and Close sits in the top corner beside the title.
   Required scenarios: no-swap, sign-in-button, sign-in-card-in-chat, card-actions-wrap-full-width
 
-- **AGENTMISS-003**: When the host found an agent's program but refused it
-  for any reason other than still looking, missing or unresolved, setup
-  reports `unverified`, never
-  `not-installed`, and the card shows the agent's mark, "Couldn’t verify
-  {name}", **Retry** and **Close**, on the short frame.
-  The setup list's note for that agent reads "Couldn’t verify".
+- **AGENTMISS-003**: When the host found an agent's program but refused it for any reason other than still looking, missing or unresolved, setup reports `unverified`, never `not-installed`, and the card shows the agent's mark, "Couldn’t verify {name}", **Retry** and **Close**, on the short frame. The setup list's note for that agent reads "Couldn’t verify".
   Required scenarios: readiness-table, host-mapping, unverified-card, unverified-note, unverified-wire, frame-table
 
 ## Verification

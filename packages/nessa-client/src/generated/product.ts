@@ -508,7 +508,7 @@ export const ShareErrorCode = {
   ShareStoreUnavailable: "share_store_unavailable",
 } as const
 export type ShareErrorCode = (typeof ShareErrorCode)[keyof typeof ShareErrorCode]
-/** Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use NessaClient.connect instead of building this payload. */
+/** Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use connect instead of building this payload. */
 export interface SessionChallenge {
   /** Lowest protocol version accepted by the gateway. */
   minVersion: number
@@ -540,7 +540,7 @@ export interface ProductSurface {
   /** Identifier distinguishing instances of this surface. */
   instance: string
 }
-/** Wire request for session.authenticate. NessaClient.connect builds this after validating the server challenge; a successful response is ProductSessionReady. */
+/** Wire request for session.authenticate. connect builds this after validating the server challenge; a successful response is ProductSessionReady. */
 export interface SessionAuthenticateParams {
   /** Lowest protocol version supported by this client. */
   minVersion: number
@@ -641,7 +641,7 @@ export interface ProductCredentialMetadata {
   /** All action/resource restrictions evaluated along with current server policy. */
   grants: ProductGrant[]
 }
-/** Wire input for issuing a scoped credential. Prefer client.credentials.issue, whose IssueCredentialParams allows the SDK to generate requestId. Reuse the same ID and inputs when explicitly retrying an uncertain result. */
+/** Wire input for issuing a scoped credential. Prefer client.organization.issueCredential, which makes the request ID. Reuse the same ID and inputs when explicitly retrying an uncertain result. */
 export interface CredentialIssueParams {
   /** Idempotency key identifying this issuance operation. */
   requestId: string
@@ -659,7 +659,7 @@ export interface CredentialListParams {
   /** The previous page's next cursor. Omit for the first page. */
   after?: string
 }
-/** Wire input for credential.revoke. Prefer client.credentials.revoke to generate and preserve the request ID. */
+/** Wire input for credential.revoke. Prefer client.organization.revokeCredential, which makes the request ID. */
 export interface CredentialRevokeParams {
   /** Idempotency key to reuse for retries of this revocation. */
   requestId: string
@@ -1691,7 +1691,7 @@ export const ChangedStatus = {
   Submodule: "submodule",
 } as const
 export type ChangedStatus = (typeof ChangedStatus)[keyof typeof ChangedStatus]
-/** Why the gateway refused a changes method. invalid_request: a value the method cannot take, or one that does not fit the listing it names: a page offset at or past its last row, a changes.file row that is not in that listing, a side the row does not have, or an offset at or past the side's size. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.44 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts, is outside its file (the old side for a deleted file), or points into a side over 524,288 bytes, the changes.file limit, which the app cannot read as text. The checks run in this order: guide_stale, guide_unknown_path, guide_incomplete, guide_parts_out_of_range, guide_bad_range, guide_bad_sequence, guide_too_large. guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame. */
+/** Why the gateway refused a changes method. invalid_request: a value the method cannot take, or one that does not fit the listing it names: a page offset at or past its last row, a changes.file row that is not in that listing, a side the row does not have, or an offset at or past the side's size. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.44 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message beside the code is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts, is outside its file (the old side for a deleted file), or points into a side over 524,288 bytes, the changes.file limit, which the app cannot read as text. The checks run in this order: guide_stale, guide_unknown_path, guide_incomplete, guide_parts_out_of_range, guide_bad_range, guide_bad_sequence, guide_too_large. guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame. */
 export const ChangesErrorCode = {
   InvalidRequest: "invalid_request",
   ConversationNotFound: "conversation_not_found",
@@ -1707,6 +1707,11 @@ export const ChangesErrorCode = {
   GuideTooLarge: "guide_too_large",
 } as const
 export type ChangesErrorCode = (typeof ChangesErrorCode)[keyof typeof ChangesErrorCode]
+/** What to fix, beside the code of a refused changes method. */
+export interface ChangesErrorDetails {
+  /** What went wrong, in a sentence for a person or an agent. For changes_git_failed, git's first line of stderr. */
+  message: string
+}
 /** Read the change in the repository that holds a conversation's folder: every file that differs between the merge base and the working tree, one page at a time. Without page, git lists the change afresh, the gateway keeps that listing, and its first page is answered. With page, the next rows are answered from the kept listing with that version and the conversation's current root, or moved when the gateway keeps no such listing. Owner only. */
 export interface ChangesReadParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
@@ -6912,7 +6917,9 @@ export interface ConversationListFollowed {
   rows?: ConversationRow[]
   /** A conversation to take out of the rows: deleted, archived the other way, moved to an owner the caller does not reach, or no longer the caller's to see. One not held is ignored. */
   removed?: string
+  /** What the listed conversations are doing. */
   live?: ConversationsLive
+  /** The conversations other gateways share with the caller. */
   shared?: ConversationsShared
 }
 /** Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound. */
@@ -10717,6 +10724,7 @@ export interface ProfileListParams {
 export interface ProfileListResult {
   /** The organization's profiles revision this list was read at. The next change names it. */
   revision: number
+  /** The profiles the caller may see, or, with a conversation or channel named, the ones it may run on. */
   profiles: AgentProfile[]
   /** With conversationId: the profile the conversation is bound to now, which its next turn runs on. Absent when it is bound to none. */
   conversationProfileId?: string

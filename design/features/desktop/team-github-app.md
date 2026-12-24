@@ -12,4 +12,4 @@ From [github-app-registration.md](../../../docs/state/services/gateway/github-ap
 
 ## Scenarios
 
-- `github-app-read-and-connector-create-require-registration` (`TEAMGHAPP-001`): connect to the local gateway, verify `client.team.githubApp()` reports `registered: false`, and verify `connector.create` with `kind: "github_app"` is rejected.
+- `github-app-read-and-connector-create-require-registration` (`TEAMGHAPP-001`): connect to the local gateway, verify `client.organization.getGithubApp()` reports `registered: false`, and verify `connector.create` with `kind: "github_app"` is rejected.

@@ -446,16 +446,16 @@ export async function withFakeGithub<T>(
     const appPath = github.appFile(join(world.server.directory, "github-app.json"))
     await world.server.restart({ env: { NESSA_GITHUB_APP: appPath } })
     await asOwner(people, async (client) => {
-      const vault = await client.calls.account.getVaultStatus()
+      const vault = await client.account.getVaultStatus()
       if (vault.state === "locked") {
-        await client.calls.account.unlockVault({ passphrase: "eval-vault-passphrase" })
+        await client.account.unlockVault({ passphrase: "eval-vault-passphrase" })
       } else if (vault.state === "unconfigured") {
-        await client.calls.account.createVault({ passphrase: "eval-vault-passphrase" })
+        await client.account.createVault({ passphrase: "eval-vault-passphrase" })
       }
-      await client.calls.issues.connectGithub()
+      await client.issues.connectGithub()
       await waitFor(
         async () => {
-          const status = await client.calls.issues.getGithubStatus()
+          const status = await client.issues.getGithubStatus()
           if (status.state === "connecting") github.approve()
           return status
         },

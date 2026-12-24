@@ -10,7 +10,7 @@ sources:
   - "src/conversation/model/attachments.ts"
   - "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/user_mes\
     sage.rs"
-  - "packages/nessa-client/src/presentation/conversation-api.ts"
+  - "packages/nessa-client/src/application/client-chat.ts"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation/src/application/service/sending/submit.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/file_link_audit.rs"

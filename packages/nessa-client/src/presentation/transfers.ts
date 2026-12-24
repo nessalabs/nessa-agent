@@ -1,8 +1,7 @@
 import { sha256Hex } from "../application/sha256-hex.js"
-import type { RpcRequester } from "../ports/session-port.js"
+import { fromBase64, toBase64 } from "../application/base64.js"
 import {
   bounds,
-  ProductMethod,
   type AppTransfer,
   type AppsTransferBeginParams,
   type AppsTransferBeginResult,
@@ -12,32 +11,10 @@ import {
   type AppsTransferWriteResult,
 } from "../generated/product.js"
 
-export const docPieceBytes = 32 * 1024
-
 export interface TransferCalls {
   beginTransfer(params: AppsTransferBeginParams): Promise<AppsTransferBeginResult>
   writeTransfer(params: AppsTransferWriteParams): Promise<AppsTransferWriteResult>
   readTransfer(params: AppsTransferReadParams): Promise<AppsTransferReadResult>
-}
-
-export function transferCalls(session: RpcRequester): TransferCalls {
-  return {
-    beginTransfer: async (params) =>
-      (await session.request(
-        ProductMethod.AppsTransferBegin,
-        params,
-      )) as AppsTransferBeginResult,
-    writeTransfer: async (params) =>
-      (await session.request(
-        ProductMethod.AppsTransferWrite,
-        params,
-      )) as AppsTransferWriteResult,
-    readTransfer: async (params) =>
-      (await session.request(
-        ProductMethod.AppsTransferRead,
-        params,
-      )) as AppsTransferReadResult,
-  }
 }
 
 export async function sendTransfer(
@@ -79,31 +56,4 @@ export async function readTransfer(
   if ((await sha256Hex(bytes)) !== transfer.digest)
     throw new Error("Invalid transfer response")
   return bytes
-}
-
-export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
-  let binary: string
-  try {
-    binary = atob(text)
-  } catch {
-    throw new Error("Invalid base64")
-  }
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0))
-}
-
-export function toBase64(bytes: Uint8Array): string {
-  let binary = ""
-  for (let index = 0; index < bytes.length; index += 0x8000)
-    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
-  return btoa(binary)
-}
-
-export function joinBytes(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
-  const whole = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
-  let at = 0
-  for (const part of parts) {
-    whole.set(part, at)
-    at += part.length
-  }
-  return whole
 }

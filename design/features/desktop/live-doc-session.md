@@ -97,7 +97,7 @@ sequenceDiagram
 | Fact | Owner |
 | --- | --- |
 | When to save, wait, join and give up | `src/desktop/live-docs/model/delivery.ts` |
-| The document's bytes on the wire: base64, 32 KiB pieces, the parts of a state | `packages/nessa-client/src/presentation/docs-api.ts` |
+| The document's bytes on the wire: base64, 32 KiB pieces, the parts of a state | `src/desktop/live-docs/adapters/gateway/gateway-docs.ts` |
 | What is unsent, its order, and what of it is on disk | the engine's `Outbox`, one for each open editor |
 | Which window may send what a closed one left | the engine, through Web Locks |
 | The key that locks what one person typed | the gateway, `doc.personKey` ([LIVEDOC-021](../gateway/live-docs.md)). The system's keychain remembers it, for [opening without a connection](live-doc-offline.md). |
@@ -107,7 +107,7 @@ sequenceDiagram
 | What a refusal code means | the gateway; `adapters/gateway/doc-session.ts` maps every code |
 
 The size of a piece is the protocol's (`maxLength` in `protocol/product/v1.json`),
-and `docs-api.test.ts` fails when the two differ.
+and `bounds.test.ts` of the client fails when the two differ.
 
 ## The port
 

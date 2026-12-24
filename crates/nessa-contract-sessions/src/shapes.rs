@@ -461,6 +461,11 @@ impl nessa_product_values::ErrorCode for ChangesErrorCode {
         self.as_str()
     }
 }
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesErrorDetails {
+    pub message: String,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangesReadParams {

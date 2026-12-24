@@ -50,7 +50,7 @@ export default story(
 
       await pickAccessMode(window.page, dock, "auto", abort)
       await waitFor(
-        async () => (await client.calls.sessions.get({ conversationId })).approvalMode,
+        async () => (await client.sessions.get({ conversationId })).approvalMode,
         (mode) => mode === "auto",
         abort,
         "gateway to confirm auto approval mode",
@@ -69,7 +69,7 @@ export default story(
 
       await pickAccessMode(window.page, dock, "full", abort)
       await waitFor(
-        async () => (await client.calls.sessions.get({ conversationId })).approvalMode,
+        async () => (await client.sessions.get({ conversationId })).approvalMode,
         (mode) => mode === "full",
         abort,
         "gateway to confirm full approval mode",
@@ -114,7 +114,7 @@ export default story(
 
       await pickAccessMode(window.page, dock, "ask", abort)
       await waitFor(
-        async () => (await client.calls.sessions.get({ conversationId })).approvalMode,
+        async () => (await client.sessions.get({ conversationId })).approvalMode,
         (mode) => mode === "ask",
         abort,
         "gateway to confirm return to ask mode",
@@ -206,10 +206,7 @@ export default story(
         "mid-turn switch conversation to settle",
       )
       assert.equal(midTurn.status, "completed")
-      assert.equal(
-        (await client.calls.sessions.get({ conversationId })).approvalMode,
-        "full",
-      )
+      assert.equal((await client.sessions.get({ conversationId })).approvalMode, "full")
       assert.equal(
         await shield.getAttribute("data-access-mode", { timeout: STEP_MS }),
         ACCESS_VALUES.full,

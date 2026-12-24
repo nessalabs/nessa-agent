@@ -1,20 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { agentsList, agentsRuntimeStatus, runtimeRequestId } from "./agents-validate.js"
+import { agentsList, agentsRuntimeStatus } from "./agents-validate.js"
 import { checkedShape } from "./product-shape.js"
-
-describe("runtime request ID", () => {
-  it.each(["\uD800", "\uDC00", "valid\uD800", "\uDC00valid"])(
-    "rejects an unpaired UTF-16 surrogate before encoding",
-    (requestId) => {
-      expect(() => runtimeRequestId(requestId)).toThrow("Invalid runtime request ID")
-    },
-  )
-
-  it("preserves a valid surrogate pair", () => {
-    expect(runtimeRequestId("\uD83D\uDCA9")).toBe("\uD83D\uDCA9")
-  })
-})
 
 describe("the agent catalog", () => {
   it("names its agents and hooks switches, and no other place to run", () => {

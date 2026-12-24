@@ -309,9 +309,9 @@ export async function setOrgOpenAiKey(
   rootId: string,
   requestId: string,
 ): Promise<void> {
-  const account = await admin.calls.account.listModelKeys({ groupId: rootId })
+  const account = await admin.account.listModelKeys({ groupId: rootId })
   if (account.keys.includes("openai")) return
-  await admin.calls.account.setModelKey(
+  await admin.account.setModelKey(
     {
       revision: account.revision,
       groupId: rootId,
@@ -320,6 +320,6 @@ export async function setOrgOpenAiKey(
     },
     { requestId },
   )
-  const after = await admin.calls.account.listModelKeys({ groupId: rootId })
+  const after = await admin.account.listModelKeys({ groupId: rootId })
   assert.ok(after.keys.includes("openai"), "the organization holds an openai payer key")
 }

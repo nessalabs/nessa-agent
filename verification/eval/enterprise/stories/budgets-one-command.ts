@@ -13,21 +13,21 @@ export default story(
     const admin = await people.owner.client()
     const scope = {
       kind: "person" as const,
-      id: (await admin.calls.connection.get()).principalId,
+      id: (await admin.connection.get()).principalId,
     }
-    const read = await admin.calls.account.listBudgets()
-    const set = await admin.calls.account.setBudget(
+    const read = await admin.account.listBudgets()
+    const set = await admin.account.setBudget(
       { revision: read.revision, scope, period: "day", limitMicros: 2_500_000 },
       { requestId: "set" },
     )
-    const retried = await admin.calls.account.setBudget(
+    const retried = await admin.account.setBudget(
       { revision: read.revision, scope, period: "day", limitMicros: 2_500_000 },
       { requestId: "set" },
     )
     assert.equal(retried.revision, set.revision, "a retry answers its first result")
     assert.equal(
       await refusalCode(
-        admin.calls.account.setBudget(
+        admin.account.setBudget(
           { revision: set.revision, scope, period: "day", limitMicros: 1 },
           { requestId: "set" },
         ),
@@ -35,11 +35,11 @@ export default story(
       "request_reused",
       "a request id reused for another change is refused",
     )
-    const nothing = await admin.calls.account.deleteBudget(
+    const nothing = await admin.account.deleteBudget(
       { revision: set.revision, scope, period: "month" },
       { requestId: "none" },
     )
     assert.equal(nothing.revision, set.revision, "removing no limit moves no revision")
-    assert.equal((await admin.calls.account.listBudgets()).revision, set.revision)
+    assert.equal((await admin.account.listBudgets()).revision, set.revision)
   },
 )

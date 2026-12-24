@@ -28,14 +28,14 @@ export default story(
     assert.ok(listed?.digest, "the registry lists the app's digest")
     const reviewed = await openedPackage(
       owner,
-      owner.calls.plugins.getPackage({ appId: "blocked-notes" }),
+      owner.plugins.getPackage({ appId: "blocked-notes" }),
     )
     assert.ok(
       await approveVersion(owner, "blocked-notes", listed.digest, reviewed.package),
       "the team approves the installed version",
     )
     assert.deepEqual([...review.requestedCapabilities].sort(), [...FULL].sort())
-    const issued = await owner.calls.plugins.issueCredential(
+    const issued = await owner.plugins.issueCredential(
       { appId: "blocked-notes" },
       { requestId: randomUUID() },
     )
@@ -44,7 +44,7 @@ export default story(
       const block = randomUUID()
       assert.deepEqual(
         (
-          await owner.calls.plugins.setSourceBlocked(
+          await owner.plugins.setSourceBlocked(
             { source: "example.com", blocked: true },
             { requestId: block },
           )
@@ -54,7 +54,7 @@ export default story(
       )
       assert.equal(await activity(owner, "blocked-notes"), undefined)
       assert.notEqual(
-        await refusal(app.calls.sessions.list()),
+        await refusal(app.sessions.list()),
         "allowed",
         "the app's open session ends",
       )
@@ -97,7 +97,7 @@ export default story(
       )
       assert.deepEqual(
         (
-          await owner.calls.plugins.setSourceBlocked(
+          await owner.plugins.setSourceBlocked(
             { source: "example.com", blocked: false },
             { requestId: randomUUID() },
           )
@@ -112,7 +112,7 @@ export default story(
       }))
       assert.deepEqual(
         (
-          await owner.calls.plugins.setSourceBlocked(
+          await owner.plugins.setSourceBlocked(
             { source: "example.com", blocked: true },
             { requestId: block },
           )
@@ -120,14 +120,14 @@ export default story(
         ["blocked-notes"],
         "the finished block asked again answers what it ended",
       )
-      const again = await owner.calls.plugins.issueCredential(
+      const again = await owner.plugins.issueCredential(
         { appId: "blocked-notes" },
         { requestId: randomUUID() },
       )
       const back = await connectApp(world, again.credential)
       try {
         assert.equal(
-          await refusal(back.calls.sessions.list()),
+          await refusal(back.sessions.list()),
           "allowed",
           "a block asked again after it was lifted does not end the app",
         )

@@ -74,8 +74,6 @@ pub use state::{
 #[path = "../../tests/product/budgets.rs"]
 mod budgets;
 mod call_access;
-mod changes;
-mod channel;
 mod chat_access;
 mod cloud_account;
 mod conversation;

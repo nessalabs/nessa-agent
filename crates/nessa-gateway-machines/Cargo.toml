@@ -58,13 +58,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = { version = "0.33", default-features = false, features = ["disk", "system"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+base64 = "0.22"
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
 nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
 nessa-host-release = { path = "../nessa-host-release" }
-base64 = "0.22"
 futures-util = "0.3"
 libc = "0.2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -95,9 +95,11 @@ nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-model-egress = { path = "../nessa-model-egress", features = ["contract-tests"] }
 axum = { version = "0.8", features = ["ws"] }
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", features = ["agent37", "testing"] }
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", features = ["agent37", "testing"] }
 
 [lints]
 workspace = true

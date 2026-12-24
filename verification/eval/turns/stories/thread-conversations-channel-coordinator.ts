@@ -71,7 +71,7 @@ export default story(
       "Conversations to list its coordinator first",
     )
 
-    const listedOwn = (await client.calls.sessions.list()).conversations.find(
+    const listedOwn = (await client.sessions.list()).conversations.find(
       (each) => each.conversationId === ordinary.conversationId,
     )
     assert.equal(listedOwn?.channelId, undefined)

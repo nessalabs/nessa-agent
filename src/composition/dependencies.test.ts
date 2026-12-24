@@ -1,7 +1,11 @@
-import type { AgentsDescribeResult } from "@nessa/client/internal"
+import type {
+  AgentsDescribeResult,
+  connectWindow,
+  WindowClient,
+} from "@nessa/client/internal"
 import described from "../../protocol/defaults/agents-described.json"
 import { answeringClient } from "@nessa/client/testing"
-import type { NessaClient, NessaClientConnectOptions } from "@nessa/client/internal"
+import type { NessaClientConnectOptions } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { PanelSession } from "../session/adapters/client/handle"
 import { createDependencies } from "./dependencies"
@@ -30,10 +34,10 @@ describe("application dependency scope", () => {
       })
       return {
         productSession: {},
-        calls: { connection: { getGatewayHealth: vi.fn(async () => ({})) } },
+        connection: { getGatewayHealth: vi.fn(async () => ({})) },
         close: vi.fn(),
-      } as unknown as NessaClient
-    }) as unknown as typeof NessaClient.connect
+      } as unknown as WindowClient
+    }) as unknown as typeof connectWindow
 
     const explicitEndpoint = { load: vi.fn(async () => "ws://127.0.0.1:9137") }
     const explicitCredential = { load: vi.fn(async () => "explicit-secret") }
@@ -112,7 +116,7 @@ const answering = (
   answeringClient({
     "conversation.create": create,
     "agents.describe": () => described as AgentsDescribeResult,
-  })
+  }).client
 
 const chats = {
   duringSetup: "00000000-0000-4000-8000-000000000001",

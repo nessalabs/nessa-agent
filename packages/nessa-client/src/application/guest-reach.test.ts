@@ -7,6 +7,7 @@ import {
   type GuestReachPorts,
   type GuestReachView,
 } from "./guest-reach.js"
+import { CallFailed, Refusal } from "./call-errors.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 
@@ -349,6 +350,21 @@ describe("guest reach", () => {
       "retry",
     )
     expect(guestReachOutcome(new Error("bug"))).toBe("ended")
+  })
+
+  it.each([
+    ["temporarily_unavailable", "retry"],
+    ["guest_unavailable", "retry"],
+    ["org_unavailable", "retry"],
+    ["statement_expired", "statement"],
+    ["no_offer", "ended"],
+  ])("reads a refusal %s from a call as %s", (code, outcome) => {
+    const refused = new NessaRpcError(code, "")
+    const refusal = new Refusal("guest.dial", code, "no", { message: "", listed: true })
+    expect(guestReachOutcome(refusal)).toBe(outcome)
+    expect(
+      guestReachOutcome(new CallFailed("guest.dial", "lost", "no", { cause: refused })),
+    ).toBe(outcome)
   })
 
   it("signs again halfway through what is left of the statement by the organization's clock, never sooner than a second", () => {

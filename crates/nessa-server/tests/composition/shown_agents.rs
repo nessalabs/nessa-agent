@@ -53,10 +53,9 @@ async fn no_agents_and_agents_that_can_not_be_listed_now_are_told_apart() {
 }
 
 #[tokio::test]
-async fn every_agent_of_the_catalog_is_known_described_and_read() {
+async fn every_agent_of_the_catalog_is_described_and_read() {
     let agents = agents(Probe { breaks: false });
     let served = agents.served();
-    assert!(served.knows(AgentId::CLAUDE));
     let described = served.described().agents;
     assert!(described.iter().any(|agent| agent.name == "claude"));
     let unasked = served.readings().await;

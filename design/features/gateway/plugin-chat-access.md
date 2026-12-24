@@ -63,30 +63,15 @@ Sources:
 
 ## Requirements
 
-- **APPCHATS-001**: `chats.change.everywhere` and `chats.read.everywhere` are critical permissions: each
-  is its own card on the setup sheet, never folded, off until the person turns
-  it on. The `chats.change.everywhere` card says that the plugin can send messages to agents
-  in any chat, including those with full access to the computer.
+- **APPCHATS-001**: `chats.change.everywhere` and `chats.read.everywhere` are critical permissions: each is its own card on the setup sheet, never folded, off until the person turns it on. The `chats.change.everywhere` card says that the plugin can send messages to agents in any chat, including those with full access to the computer.
   Required scenarios: critical-cards, off-until-allowed
-- **APPCHATS-002**: With `chats.read.everywhere` or `chats.change.everywhere` on, a plugin lists, reads
-  and follows every live chat its person owns. Without them it reaches only
-  those made for it (PLUGIN-016), and a chat it may not reach answers as one
-  that does not exist.
+- **APPCHATS-002**: With `chats.read.everywhere` or `chats.change.everywhere` on, a plugin lists, reads and follows every live chat its person owns. Without them it reaches only those made for it (PLUGIN-016), and a chat it may not reach answers as one that does not exist.
   Required scenarios: read-others-reads, neither-is-own-only, other-owner-refused, deleted-chat-refused
-- **APPCHATS-003**: With `chats.change.everywhere` on, a plugin starts a chat in any of the
-  person's projects, and sends, steers, stops and forks in any chat they own,
-  whatever access its agent has. A fork keeps its source's access, and a new
-  chat may ask for full access, which without `chats.change.everywhere` is refused.
-  `chats.read.everywhere` alone allows none of these.
+- **APPCHATS-003**: With `chats.change.everywhere` on, a plugin starts a chat in any of the person's projects, and sends, steers, stops and forks in any chat they own, whatever access its agent has. A fork keeps its source's access, and a new chat may ask for full access, which without `chats.change.everywhere` is refused. `chats.read.everywhere` alone allows none of these.
   Required scenarios: all-chats-sends, all-chats-starts-in-project, all-chats-forks, full-access-chat-sent-to, all-chats-starts-at-full-access, read-others-changes-nothing
-- **APPCHATS-004**: Turning either permission off, or uninstalling, ends the
-  access at once: a call already on an open session is refused, and a followed
-  chat stops arriving.
+- **APPCHATS-004**: Turning either permission off, or uninstalling, ends the access at once: a call already on an open session is refused, and a followed chat stops arriving.
   Required scenarios: turned-off-mid-session, followed-chat-stops
-- **APPCHATS-005**: Each start, message, stop and fork records the plugin, the
-  person it acts for (a chat's owner, when it was reached), the chat, and the
-  outcome, refusals included. The chat
-  shows the plugin as the sender.
+- **APPCHATS-005**: Each start, message, stop and fork records the plugin, the person it acts for (a chat's owner, when it was reached), the chat, and the outcome, refusals included. The chat shows the plugin as the sender.
   Required scenarios: change-is-audited, refusal-is-audited, sender-is-the-plugin
 
 ## Verification

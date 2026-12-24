@@ -22,8 +22,8 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
 - **GWCALL-001** [model]: In every order of answers, deadlines, disconnects and sign-outs, "nothing happened" is said only when it is true and stays true, and a method that changes nothing never says that it might have.
   Model rules: gateway-call#NoMeansNothingHappened, gateway-call#ReadsAreNeverUnknown
 - **GWCALL-002** [provable]: For every way a request can end, the answer says that nothing happened only when the handler never started, said so itself, or can't change anything. Every other failed end says that it is unknown.
-  Proof: `proof_gwcall_002`
   Required scenarios: the-wire-says-whether-it-happened
+  Proof: `proof_gwcall_002`
 - **GWCALL-003**: A request is refused before its handler starts when its lane is full, its session ended, Cedar denies it, its method isn't set up here, or its params can't be read. They are asked in that order, and the refusal says that nothing happened. A gate that breaks refuses too.
   Required scenarios: lane-full, session-ended, a-role-taken-away-after-signing-in, denied, bad-params, not-set-up
 - **GWCALL-004** [model]: A handler starts only on a yes that Cedar gave to this request, for the session as it stood then.

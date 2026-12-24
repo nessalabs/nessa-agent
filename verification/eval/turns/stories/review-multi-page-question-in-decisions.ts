@@ -64,7 +64,7 @@ export default story(
     await sendText(client, conversationId, prompt)
 
     const rowQuestions = async () => {
-      const { conversations } = await client.calls.sessions.list()
+      const { conversations } = await client.sessions.list()
       return conversations.find((each) => each.conversationId === conversationId)
         ?.questions
     }

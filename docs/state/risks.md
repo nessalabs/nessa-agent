@@ -7,7 +7,7 @@ summary: "Risks and verification evidence"
 parent: "nessa"
 sources:
   - "src/panel/ui/use-file-attachments-races.test.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.test.ts"
+  - "packages/nessa-client/src/application/client-chat.test.ts"
   - "src/onboarding/adapters/agents.test.ts"
   - "src/onboarding/ui/onboarding-readiness-timeout.test.tsx"
   - "crates/nessa-conversation/tests/conversation/projection.rs"
@@ -16,7 +16,7 @@ sources:
   - "src-tauri/src/surface_credential.rs"
   - "src/main.tsx"
   - "src/panel/ui/use-file-attachments.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.ts"
+  - "packages/nessa-client/src/application/client-chat.ts"
 diagramLinks: {}
 ---
 
@@ -30,7 +30,7 @@ This page keeps earlier findings and their evidence. R1–R5 were corrected in t
 | --- | --- | --- |
 | R1 | Native setup was rejected by guards that admitted only the main window. That fix admitted main and setup while retaining stage and destination checks. Later, #419 added the desktop window as a ready-only gateway reader; it cannot reconcile the gateway. | Native command regressions failed before the fix and passed afterward; nine setup tests passed. Unrelated windows remain refused. See [startup](services/host/startup/README.md). |
 | R2 | A second image-URL drop vanished while the first read was pending. It now reports the reading-files refusal and preserves the first read. | [Actual-App regressions](../../src/panel/ui/use-file-attachments-races.test.ts) and Chromium/WebKit checks used controlled host and gateway effects. The pre-fix hook failed the intended cases. |
-| R3 | A lost reply to a structured-question answer offered unsafe replay after the answer was consumed. It now uses a non-retryable control path. | [Client regression](../../packages/nessa-client/src/presentation/conversation-api.test.ts) failed before and passed after. No duplicated provider execution was established; SDK consumption was a separate control. |
+| R3 | A lost reply to a structured-question answer offered unsafe replay after the answer was consumed. It now uses a non-retryable control path. | [Client regression](../../packages/nessa-client/src/application/client-chat.test.ts) failed before and passed after. No duplicated provider execution was established; SDK consumption was a separate control. |
 | R4 | Enter sent text while a native image read was pending. The captured conversation now remains pending until the read settles. | The same [App regressions](../../src/panel/ui/use-file-attachments-races.test.ts) and both browser engines checked refusal before completion and a single text-plus-image send afterward. Native and gateway effects were controlled. |
 | R5 | A stalled readiness fetch or JSON body left Check again disabled. One ten-second deadline now covers both stages and releases Retry. | [Adapter](../../src/onboarding/adapters/agents.test.ts), [onboarding](../../src/onboarding/ui/onboarding-readiness-timeout.test.tsx) and browser checks covered delayed responses. This was a controlled stall, not a production outage. |
 | R6 | A stale empty tab was suspected of stopping another surface's work. Automatic close requires exact complete_empty, while both built-in stores report prepared empty sessions as complete. Closing therefore detaches. | [Projection](../../crates/nessa-conversation/tests/conversation/projection.rs) and [tab controls](../../src/conversation/adapters/store/attachments.test.ts) falsified the suspected path for both built-in stores. Custom producers of complete_empty remain a separate question. No product fix was made. |

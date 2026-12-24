@@ -147,14 +147,18 @@ export function allowlistViolations(allowlist, today) {
   return failures
 }
 
-export function addedAllowlistEntries(before, after) {
+export function addedAllowlistEntries(before, after, renamedFrom = new Map()) {
+  const key = (path, rule) => `${path} ${rule}`
   const counts = new Map(
-    before.map((entry) => [`${entry.path} ${entry.rule}`, entry.count ?? 1]),
+    before.map(({ path, rule, count = 1 }) => [key(path, rule), count]),
   )
+  const kept = new Set(after.map(({ path, rule }) => key(path, rule)))
+  const allowed = ({ path, rule }) => {
+    const old = key(renamedFrom.get(path), rule)
+    return counts.get(key(path, rule)) ?? (kept.has(old) ? 0 : (counts.get(old) ?? 0))
+  }
   return after
-    .filter(
-      (entry) => (entry.count ?? 1) > (counts.get(`${entry.path} ${entry.rule}`) ?? 0),
-    )
+    .filter((entry) => (entry.count ?? 1) > allowed(entry))
     .map(
       (entry) =>
         `${entry.path}: a ${entry.rule} allowlist entry was added or raised; the allowlist only shrinks (ADR 1705)`,

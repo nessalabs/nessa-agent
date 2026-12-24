@@ -62,7 +62,7 @@ export default story(
       "LONGMSG-001: the plugin's long message shows its opening",
     )
     await waitFor(
-      () => owner.calls.sessions.get({ conversationId }),
+      () => owner.sessions.get({ conversationId }),
       ({ messages }) =>
         messages.some(
           (message) => message.plugin === WEEK_HELPER && message.status === "completed",

@@ -108,7 +108,7 @@ async function everyCredential(organization) {
 }
 
 async function main() {
-  const { NessaClient } = await import("@nessa/client")
+  const { connect } = await import("@nessa/client")
   const { command, subject, values } = argumentsFor(process.argv.slice(2))
   if (!new Set(["issue", "list", "revoke"]).has(command)) throw new Error(usage())
   const secretOutput = command === "issue" ? required(values, "out") : undefined
@@ -132,7 +132,7 @@ async function main() {
 
   try {
     const credential = await readCredential(required(values, "credential-file"))
-    const client = await NessaClient.connect({
+    const client = await connect({
       profile: "product",
       stage: "dev",
       url: required(values, "url"),
@@ -142,7 +142,7 @@ async function main() {
       auth: { credential },
     })
 
-    const { organization } = client.calls
+    const { organization } = client
     try {
       if (command === "list") {
         console.log(JSON.stringify(await everyCredential(organization), null, 2))

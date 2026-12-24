@@ -65,7 +65,7 @@ export default story(
       assert.equal(cloud.served(made.page, "index.html"), FIRST)
 
       const artifact = (
-        await client.calls.sessions.get({ conversationId: chat })
+        await client.sessions.get({ conversationId: chat })
       ).artifacts?.find((each) => each.name === "trip.html")
       assert.ok(artifact, "the chat keeps the page's artifact")
       await agent.queueTurn({

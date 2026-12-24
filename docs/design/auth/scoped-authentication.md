@@ -32,7 +32,7 @@ and distributed invalidation are separate delivery gates in that design.
 Finish a real credential lifecycle against today's gateway: an owner provisions
 credentials for separate clients, each client authenticates as its own principal,
 only permitted RPCs execute, and expiry/revocation blocks existing connections as
-well as reconnects. Demonstrate this using real `NessaClient` instances on a new
+well as reconnects. Demonstrate this using real client instances on a new
 product WebSocket path, reusing the existing health use case. Do not wait for or create conversation persistence.
 
 This slice includes local owner bootstrap/recovery, credential metadata storage,
@@ -55,7 +55,7 @@ Add `/session` for actual product work. It has mandatory authentication and
 per-command authorization middleware in every stage, including dev and tests.
 Tests substitute a deterministic credential provider, never remove middleware or
 set an `allow_all` switch. No migration of the old hello encoder is needed.
-Each NessaClient instance selects one path; no second socket is added to a surface
+Each Nessa client instance selects one path; no second socket is added to a surface
 and no failure on `/session` falls back to the spike.
 
 | Area | Plan |
@@ -152,7 +152,7 @@ but is not a prerequisite for native browser-compatible clients.
 
 ```mermaid
 sequenceDiagram
-    participant Client as NessaClient on /session
+    participant Client as Nessa client on /session
     participant MW as Mandatory product middleware
     participant CP as CredentialProvider
     participant Handler as Product handler
@@ -197,7 +197,7 @@ engine around Cedar today.
 
 ```mermaid
 flowchart TD
-    Client[NessaClient] --> MW[Product middleware]
+    Client[Nessa client] --> MW[Product middleware]
     MW --> Verify[Verify credential and current expiry]
     Verify --> Resolve[Resolve action and trusted resource ownership]
     Resolve --> Auth[Local authorization function]
@@ -429,7 +429,7 @@ proof of ownership. OS access to the private registry is the bootstrap trust roo
 Neither command is an MCP tool or an unauthenticated network endpoint.
 
 The online admin CLI uses a profile referencing protected credentials, constructs
-its own `NessaClient`, and invokes typed credential APIs. It has no local direct
+its own client, and invokes typed credential APIs. It has no local direct
 registry mutation path while the server is serving. This is a narrow admin CLI,
 not implementation of all ADR 0012 product tools.
 
@@ -481,14 +481,15 @@ not change identity on an existing connection. All other product methods require
 verified context. The product catalog includes permission descriptors plus typed
 resource resolution; handlers without policy fail composition/catalog checks.
 
-`NessaClient.connect` gains an explicit product selection, such as
+`connect` gains an explicit product selection, such as
 `mode: "session"`, requiring a token. Its default product URL uses `/session`;
 explicit URLs must identify the product endpoint and are not silently rewritten.
 Old calls retain the existing spike behavior and `client.session` HelloOk view.
 Use typed overloads/facades so the product connection exposes `SessionReady` and
 product APIs without pretending its response is HelloOk. Both modes share the
-NessaClient SDK implementation. Add `client.auth.session()` and owner-only
-`client.credentials.issue/list/revoke()` on the product connection.
+Nessa client SDK implementation. Add `client.connection.get()` and owner-only
+`client.organization.issueCredential`, `listCredentials` and `revokeCredential`
+on the product connection.
 
 There is no automatic downgrade or shared-token fallback on `/session`. Scoped
 credentials are never turned into spike identities, and the spike router has no
@@ -579,7 +580,7 @@ conventions for concrete file placement.
 | New `server/middleware/` and product entrypoints | Mandatory authentication/authorization pipeline, verified product sessions, revision/expiry wakeups, bounded writes; existing connect/hello untouched |
 | `protocol/` and generation/check scripts | Existing v1 and new session-v1 product profiles, permission descriptors, fixtures and generated parity |
 | `packages/nessa-client/src/` | Version-aware handshake, scoped options, typed credential APIs/results, close/invalidation behavior |
-| `packages/nessa-auth-cli/` | Minimal independently packaged online admin CLI using NessaClient, protected profiles/output, no gateway internals |
+| `packages/nessa-auth-cli/` | Minimal independently packaged online admin CLI using Nessa client, protected profiles/output, no gateway internals |
 | Documentation and smoke scripts | Bootstrap/migration instructions and real-socket credential lifecycle smoke test |
 
 Keep secrets out of generic Debug/Display and serialization by default. Minimize
@@ -657,7 +658,7 @@ limits, snapshot lifecycle, and latency checks above are Nessa design decisions.
 ## Definition of done
 
 A user can bootstrap local administrative access, mint a limited credential,
-connect to `/session` through NessaClient, observe only allowed operations, revoke it while the
+connect to `/session` through Nessa client, observe only allowed operations, revoke it while the
 client stays attached, and verify denial survives restart. Compatibility fixtures
 and the acceptance matrix pass. No stream runtime or conversation placeholder was
 built to get there. Existing spike routes/hello remain unchanged, and tests replace

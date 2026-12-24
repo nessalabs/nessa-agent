@@ -48,7 +48,7 @@ export default story(
       abort,
     )
 
-    const beforeView = await client.calls.sessions.get({ conversationId: chatId })
+    const beforeView = await client.sessions.get({ conversationId: chatId })
     const seen = new Set(beforeView.messages.map((message) => message.executionId))
     const replyText = "trace waterfall completed"
 
@@ -123,7 +123,7 @@ export default story(
     assert.ok(liveDrawn.line.includes("Working"), `live line reads ${liveDrawn.line}`)
 
     const settledView = await waitFor(
-      () => client.calls.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ conversationId: chatId }),
       (view) =>
         view.messages.some(
           (message) => !seen.has(message.executionId) && message.status === "completed",

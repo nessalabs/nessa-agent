@@ -26,36 +26,36 @@ export default story(
       const base = `eval-es-${seed}`
       const account = `${base}-team`
 
-      const listed = await owner.calls.organization.listGroups()
+      const listed = await owner.organization.listGroups()
       const root = listed.groups.find((each) => each.parentId === null)
       assert.ok(root, "organization root group exists")
       await setOrgOpenAiKey(owner, root.id, `${base}-org-key`)
 
-      const team = await owner.calls.organization.createGroup({
-        revision: (await owner.calls.organization.listGroups()).revision,
+      const team = await owner.organization.createGroup({
+        revision: (await owner.organization.listGroups()).revision,
         parentId: root.id,
         name: `${base} team`,
       })
-      const session = await owner.calls.connection.get()
-      await owner.calls.organization.addGroupMember({
-        revision: (await owner.calls.organization.listGroups()).revision,
+      const session = await owner.connection.get()
+      await owner.organization.addGroupMember({
+        revision: (await owner.organization.listGroups()).revision,
         groupId: team.groupId,
         membershipId: session.membershipId,
       })
 
       const model = await defaultModelOf(owner, agents.codex)
-      const profiles = await owner.calls.organization.listAgentProfiles({
+      const profiles = await owner.organization.listAgentProfiles({
         ownerId: team.groupId,
       })
-      const saved = await owner.calls.organization.saveAgentProfile({
+      const saved = await owner.organization.saveAgentProfile({
         revision: profiles.revision,
         ownerId: team.groupId,
         name: `${base} profile`,
         agent: "codex",
         model,
       })
-      const owned = await owner.calls.account.listModelKeys({ groupId: team.groupId })
-      await owner.calls.account.setModelKey(
+      const owned = await owner.account.listModelKeys({ groupId: team.groupId })
+      await owner.account.setModelKey(
         {
           revision: owned.revision,
           groupId: team.groupId,
@@ -66,7 +66,7 @@ export default story(
       )
 
       const teamChannel = (
-        await owner.calls.projects.create(
+        await owner.projects.create(
           {
             name: `${base} project`,
             agent: agents.codex.kind,
@@ -76,7 +76,7 @@ export default story(
           { requestId: `${base}-team-channel` },
         )
       ).channel
-      await owner.calls.organization.setOwner(
+      await owner.organization.setOwner(
         {
           channelId: teamChannel.channelId,
           to: { kind: "group", id: team.groupId },
@@ -91,7 +91,7 @@ export default story(
         agent: agents.codex.kind,
         channelId: teamChannel.channelId,
       })
-      await owner.calls.sessions.setProfile({
+      await owner.sessions.setProfile({
         conversationId: teamChat,
         profileId: saved.profileId,
       })
@@ -127,7 +127,7 @@ export default story(
           timeout: 10_000,
         })
         const firstStatus = await settleTurn(owner, teamChat, firstPrompt, abort)
-        const firstView = await owner.calls.sessions.get({ conversationId: teamChat })
+        const firstView = await owner.sessions.get({ conversationId: teamChat })
         const firstTurn = firstView.messages.find((each) => each.userText === firstPrompt)
         assert.equal(firstStatus, "completed")
         assert.ok(firstTurn)
@@ -142,7 +142,7 @@ export default story(
         await sendText(owner, teamChat, secondPrompt)
         assert.equal(await settleTurn(owner, teamChat, secondPrompt, abort), "completed")
 
-        const secondView = await owner.calls.sessions.get({ conversationId: teamChat })
+        const secondView = await owner.sessions.get({ conversationId: teamChat })
         const secondTurn = secondView.messages.find(
           (each) => each.userText === secondPrompt,
         )
@@ -159,7 +159,7 @@ export default story(
         )
 
         const personalChannel = (
-          await owner.calls.projects.create(
+          await owner.projects.create(
             {
               name: `${base} moved project`,
               agent: agents.codex.kind,
@@ -184,7 +184,7 @@ export default story(
           abort,
         })
 
-        await owner.calls.organization.setOwner(
+        await owner.organization.setOwner(
           {
             channelId: personalChannel.channelId,
             to: { kind: "group", id: team.groupId },
@@ -200,7 +200,7 @@ export default story(
 
         const movedView = await waitFor(
           async () => {
-            const view = await owner.calls.sessions.get({ conversationId: movedChat })
+            const view = await owner.sessions.get({ conversationId: movedChat })
             return view.messages.find((each) => each.userText === movedPrompt) ?? null
           },
           (found) => found !== null,

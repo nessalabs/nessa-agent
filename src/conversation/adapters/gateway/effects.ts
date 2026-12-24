@@ -18,9 +18,9 @@ import {
   type ConversationView as GatewayConversationView,
   type ConversationViewCursor,
   type FollowState,
-  type NessaClient,
   type QuestionDetail,
   type ReviewDetail,
+  type WindowClient,
 } from "@nessa/client/internal"
 import type { ConversationView } from "../../application/view"
 import {
@@ -45,10 +45,10 @@ import { sharedListFollows } from "./shared-list-follow"
 export { BUSY_RETRY_DELAYS_MS } from "./stage-image"
 
 export type ChatConnection = Pick<
-  NessaClient,
-  "calls" | "chat" | "conversationList" | "files" | "connectionState"
+  WindowClient,
+  "sessions" | "connection" | "chat" | "files" | "connectionState"
 > & {
-  readonly subscriptions: Pick<NessaClient["subscriptions"], "view">
+  readonly subscriptions: Pick<WindowClient["subscriptions"], "view">
 }
 
 /**
@@ -520,7 +520,7 @@ export function gatewayEffects(
       throw new ConversationUnavailableError()
     return current
   }
-  const sessions = () => connected().calls.sessions
+  const sessions = () => connected().sessions
   const chat = () => connected().chat
   /** Whether a command would leave this window at all. */
   const reachable = () => {
@@ -542,7 +542,7 @@ export function gatewayEffects(
     },
     async setUsageLimitAutoContinue(enabled) {
       try {
-        const stored = await connected().calls.connection.setGatewayAutoContinue({
+        const stored = await connected().connection.setGatewayAutoContinue({
           enabled,
         })
         await Promise.all([...preferenceFollows].map((refresh) => refresh()))
@@ -626,8 +626,7 @@ export function gatewayEffects(
             )
           if (state === "live") show()
         }
-        const { conversationList } = connected()
-        const steps = conversationList.follow({ archived }, { signal, onState })
+        const steps = sessions().followList({ archived }, { signal, onState })
         for await (const step of steps) {
           held.take(step)
           if (!step.more) show()

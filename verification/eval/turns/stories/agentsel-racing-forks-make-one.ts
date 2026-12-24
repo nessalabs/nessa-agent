@@ -109,7 +109,7 @@ export default story(
     assert.ok(late instanceof Error, "a later fork from another request succeeded")
     assert.equal((late as { readonly code?: unknown }).code, "submission_conflict")
 
-    const racedView = await client.calls.sessions.get({ conversationId: racedId })
+    const racedView = await client.sessions.get({ conversationId: racedId })
     const racedForks = racedView.handoffs.filter((each) => each.kind === "fork")
     assert.equal(racedForks.length, 1)
     assert.equal(racedForks[0].turns?.length, 2)
@@ -146,7 +146,7 @@ export default story(
       .first()
       .waitFor({ state: "visible", timeout: STEP_MS })
 
-    const sourceAfter = await client.calls.sessions.get({ conversationId: sourceId })
+    const sourceAfter = await client.sessions.get({ conversationId: sourceId })
     assert.equal(sourceAfter.messages.length, 2)
     assert.deepEqual(window.errors(), [])
   },

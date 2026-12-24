@@ -56,7 +56,7 @@ export default story(
       await world.server.restart({ env: account.environment() })
       assert.ok(world.gateway, "world has a gateway")
       const owner = await people.owner.client()
-      const aws = owner.calls.machines
+      const aws = owner.machines
       const at = ({ setup, run }: AwsSetupView) => ({ setup, run })
 
       const reaches = async (steps: readonly string[], what: string) => {

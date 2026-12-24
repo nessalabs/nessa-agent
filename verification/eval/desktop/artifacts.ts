@@ -26,7 +26,7 @@ export async function runTurn(
   await agent.queueTurn({ steps: [...steps, say(answer), end] })
   await sendText(owner, conversationId, prompt)
   assert.equal(await settled(owner, conversationId, prompt, abort), "completed")
-  const turn = (await owner.calls.sessions.get({ conversationId })).messages.find(
+  const turn = (await owner.sessions.get({ conversationId })).messages.find(
     (each) => each.userText === prompt,
   )
   return (turn?.parts ?? []).map((part) => part.text ?? "").join("")
@@ -37,7 +37,7 @@ export async function artifactsNamed(
   conversationId: string,
   name: string,
 ) {
-  return ((await owner.calls.sessions.get({ conversationId })).artifacts ?? []).filter(
+  return ((await owner.sessions.get({ conversationId })).artifacts ?? []).filter(
     (each) => each.name === name,
   )
 }
@@ -46,7 +46,7 @@ export async function deleteArtifact(
   owner: PersonClient,
   artifactId: string,
 ): Promise<void> {
-  await owner.calls.artifacts.delete({ artifactId }, { requestId: randomUUID() })
+  await owner.artifacts.delete({ artifactId }, { requestId: randomUUID() })
 }
 
 export function sha256(text: string): string {
@@ -61,7 +61,7 @@ export async function uploadText(
 ): Promise<{ readonly digest: string; readonly size: number }> {
   const bytes = Buffer.from(text)
   const file = { digest: sha256(text), mimeType, size: bytes.length }
-  const { ticket } = await owner.calls.sessions.beginAttachmentUpload({
+  const { ticket } = await owner.sessions.beginAttachmentUpload({
     conversationId,
     ...file,
   })
@@ -80,7 +80,7 @@ export async function revise(
   requestId: string = randomUUID(),
   mimeType = "text/markdown",
 ) {
-  return owner.calls.artifacts.addVersion(
+  return owner.artifacts.addVersion(
     {
       conversationId,
       artifactId,

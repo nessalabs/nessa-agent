@@ -69,7 +69,7 @@ export default story(
     const pane = await chooseTranscriptView(page, "Compact", abort)
     const transcript = pane.locator(".workspace-transcript")
 
-    const beforeView = await client.calls.sessions.get({ conversationId: chatId })
+    const beforeView = await client.sessions.get({ conversationId: chatId })
     const seen = new Set(beforeView.messages.map((message) => message.executionId))
     const replyText = "compact trace answer"
 
@@ -116,7 +116,7 @@ export default story(
     assert.equal(live.runs, 0, "compact transcript draws no tool runs while working")
 
     const settledView = await waitFor(
-      () => client.calls.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ conversationId: chatId }),
       (view) =>
         view.messages.some(
           (message) => !seen.has(message.executionId) && message.status === "completed",

@@ -9,9 +9,7 @@ import type {
 } from "@nessa/client/internal"
 import { loadClient } from "./person.ts"
 
-type Calls<Group extends keyof ClientGroups> = {
-  readonly calls: Pick<ClientGroups, Group>
-}
+type Calls<Group extends keyof ClientGroups> = Pick<ClientGroups, Group>
 type Params<Call extends (...args: never[]) => unknown> = NonNullable<Parameters<Call>[0]>
 type SameRequest = { readonly requestId?: string }
 
@@ -26,14 +24,14 @@ const sameRequest = (requestId: string | undefined) =>
   requestId === undefined ? {} : { requestId }
 
 export function newChat(
-  { calls }: Calls<"sessions">,
+  calls: Calls<"sessions">,
   { requestId, conversationId = crypto.randomUUID(), ...chat }: NewChat = {},
 ): Promise<ConversationCreateResult> {
   return calls.sessions.create({ ...chat, conversationId }, sameRequest(requestId))
 }
 
 export function forkChat(
-  { calls }: Calls<"sessions">,
+  calls: Calls<"sessions">,
   sourceConversationId: string,
   { requestId, conversationId = crypto.randomUUID(), ...fork }: ForkChat = {},
 ): Promise<ConversationCreateResult> {
@@ -69,7 +67,7 @@ export async function sendText(
 }
 
 export function stopTurnOf(
-  { calls }: Calls<"sessions">,
+  calls: Calls<"sessions">,
   { conversationId, executionId }: { conversationId: string; executionId: string },
 ) {
   return calls.sessions.stopTurn({ conversationId, executionId })
@@ -83,7 +81,7 @@ export function sameAsk<Params extends { readonly requestId: string }>({
 }
 
 export async function sentPackage(
-  { calls }: Calls<"plugins">,
+  calls: Calls<"plugins">,
   pkg: AppPackage,
 ): Promise<string> {
   return (await loadClient()).sendAppPackage(calls.plugins, pkg)
@@ -96,7 +94,7 @@ export async function approveVersion(
   pkg: AppPackage,
 ) {
   const transfer = await sentPackage(client, pkg)
-  const { changed } = await client.calls.plugins.setVersionApproved({
+  const { changed } = await client.plugins.setVersionApproved({
     appId,
     digest,
     approved: true,
@@ -112,15 +110,15 @@ export async function starterOf(
   page: string,
 ) {
   const { sendAppPage } = await loadClient()
-  const pageTransfer = await sendAppPage(client.calls.plugins, page)
+  const pageTransfer = await sendAppPage(client.plugins, page)
   return openedPackage(
     client,
-    client.calls.plugins.createStarter({ appId, packageVersion, pageTransfer }),
+    client.plugins.createStarter({ appId, packageVersion, pageTransfer }),
   )
 }
 
 export async function openSlot(
-  { calls }: Calls<"issues" | "plugins">,
+  calls: Calls<"issues" | "plugins">,
   slot: Params<ClientGroups["issues"]["openSlot"]>,
 ) {
   const { openIssueSlot } = await loadClient()
@@ -132,13 +130,13 @@ export async function openSlot(
 }
 
 export async function openedPackage(
-  { calls }: Calls<"plugins">,
+  calls: Calls<"plugins">,
   answer: ReturnType<ClientGroups["plugins"]["getPackage"]>,
 ) {
   return (await loadClient()).openAppPackage(calls.plugins, await answer)
 }
 
-export async function everyProject({ calls }: Calls<"projects">) {
+export async function everyProject(calls: Calls<"projects">) {
   let page = await calls.projects.list({})
   const channels = [...page.channels]
   while (!page.complete) {
@@ -151,7 +149,7 @@ export async function everyProject({ calls }: Calls<"projects">) {
 }
 
 export async function everyVersion(
-  { calls }: Calls<"artifacts">,
+  calls: Calls<"artifacts">,
   params: Omit<Params<ClientGroups["artifacts"]["listVersions"]>, "after">,
 ) {
   let page = await calls.artifacts.listVersions(params)
@@ -166,7 +164,7 @@ export async function everyVersion(
   return { ...page, versions }
 }
 
-export async function everyCredential({ calls }: Calls<"organization">) {
+export async function everyCredential(calls: Calls<"organization">) {
   let page = await calls.organization.listCredentials({})
   const credentials = [...page.credentials]
   const outdated = new Set(page.outdated)

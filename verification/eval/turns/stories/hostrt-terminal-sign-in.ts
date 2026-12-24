@@ -40,11 +40,11 @@ export default story(
   },
   async ({ world, people }) => {
     const client = await people.owner.app()
-    const runtime = (await client.calls.agents.listRuntimes()).agents.find(
+    const runtime = (await client.agents.listRuntimes()).agents.find(
       (each) => each.agent === "codex",
     )
     const program = runtime?.state === "ready" ? runtime.path : undefined
-    const accounts = client.calls.agents
+    const accounts = client.agents
 
     await expectSignIn(accounts, "default", program)
     const work = await accounts.addAccount(

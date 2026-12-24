@@ -73,7 +73,7 @@ async function waitingReview(
   abort: AbortSignal,
 ): Promise<string> {
   const view = await waitFor(
-    () => client.calls.sessions.get({ conversationId }),
+    () => client.sessions.get({ conversationId }),
     (read) => (read.permissions?.length ?? 0) > 0,
     abort,
     "the agent to ask for a review",
@@ -91,7 +91,7 @@ async function settled(
 ): Promise<void> {
   await waitFor(
     async () => {
-      const view = await client.calls.sessions.get({ conversationId })
+      const view = await client.sessions.get({ conversationId })
       return !(view.permissions ?? []).some((each) => each.review === review)
     },
     (cleared) => cleared,

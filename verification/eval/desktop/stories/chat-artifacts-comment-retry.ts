@@ -35,9 +35,9 @@ export default story(
       anchor: { quote: "One.", prefix: "", suffix: "" },
       text: "Why one?",
     }
-    const first = await owner.calls.artifacts.addComment(...sameAsk(asked))
+    const first = await owner.artifacts.addComment(...sameAsk(asked))
     assert.deepEqual(
-      await owner.calls.artifacts.addComment(...sameAsk(asked)),
+      await owner.artifacts.addComment(...sameAsk(asked)),
       first,
       "a retry writes nothing",
     )
@@ -49,11 +49,11 @@ export default story(
       commentId: first.comment.commentId,
       text: "Because.",
     }
-    await owner.calls.artifacts.addReply(...sameAsk(reply))
-    await owner.calls.artifacts.addReply(...sameAsk(reply))
+    await owner.artifacts.addReply(...sameAsk(reply))
+    await owner.artifacts.addReply(...sameAsk(reply))
     assert.equal(
       await refusal(
-        owner.calls.artifacts.addReply(
+        owner.artifacts.addReply(
           { ...reply, commentId: "c".repeat(32) },
           { requestId: randomUUID() },
         ),
@@ -61,7 +61,7 @@ export default story(
       "comment_target_gone",
       "a reply names an existing thread",
     )
-    const { comments } = await owner.calls.artifacts.listComments({
+    const { comments } = await owner.artifacts.listComments({
       conversationId: chat,
       artifactId: plan.artifactId,
     })
@@ -69,7 +69,7 @@ export default story(
     assert.equal(comments[0]?.replies.length, 1, "one reply")
     assert.equal(
       await refusal(
-        owner.calls.artifacts.addComment(
+        owner.artifacts.addComment(
           { ...asked, artifactId: "d".repeat(32) },
           { requestId: randomUUID() },
         ),

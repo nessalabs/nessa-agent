@@ -74,55 +74,25 @@ Sources:
 
 ## Requirements
 
-- **PAGECLIENT-001**: Every plugin page Nessa opens in its window has
-  `window.nessa` before the page's own first script runs. It is the client this
-  Nessa was built with, whatever the plugin was built against.
+- **PAGECLIENT-001**: Every plugin page Nessa opens in its window has `window.nessa` before the page's own first script runs. It is the client this Nessa was built with, whatever the plugin was built against.
   Required scenarios: there-before-the-page, script-cannot-end-early, page-works-through-the-client
-- **PAGECLIENT-002**: A call through `nessa.client` is one `nessa/call` with the
-  method, the params as JSON would carry them, and the wait the client asks for,
-  which the window's own request keeps. Its answer is checked against the
-  method's declared result, as over a socket.
+- **PAGECLIENT-002**: A call through `nessa.client` is one `nessa/call` with the method, the params as JSON would carry them, and the wait the client asks for, which the window's own request keeps. Its answer is checked against the method's declared result, as over a socket.
   Required scenarios: call-is-relayed, params-as-json, wait-reaches-the-session, page-works-through-the-client
-- **PAGECLIENT-003**: A refused call rejects with the code, message and details
-  the gateway gave. A call the window could not send or lost rejects with the
-  window's code. `nessa.refusal` reads that code from whichever error a call
-  rejected with.
+- **PAGECLIENT-003**: A refused call rejects with the code, message and details the gateway gave. A call the window could not send or lost rejects with the window's code. `nessa.refusal` reads that code from whichever error a call rejected with.
   Required scenarios: refusal-keeps-code-and-details, refusal-reaches-the-page, refused-chat-command-says-why, page-works-through-the-client
-- **PAGECLIENT-004**: The page says it listens once, when something first
-  subscribes to its context or commands, and never before. The latest context is
-  given to each new subscriber. A command that arrives while nothing hears
-  commands is given to the first that does, once.
+- **PAGECLIENT-004**: The page says it listens once, when something first subscribes to its context or commands, and never before. The latest context is given to each new subscriber. A command that arrives while nothing hears commands is given to the first that does, once.
   Required scenarios: silent-until-asked, context-to-late-subscriber, command-kept-for-first-hearer, page-works-through-the-client
-- **PAGECLIENT-005**: A page that speaks the messages itself works as before: the
-  client's ids are its own, so neither takes the other's answer.
+- **PAGECLIENT-005**: A page that speaks the messages itself works as before: the client's ids are its own, so neither takes the other's answer.
   Required scenarios: ids-do-not-meet
-- **PAGECLIENT-006**: Nessa's CSS tokens in the page follow its theme, and
-  `nessa.theme` with them. `onTheme` hears a change of theme, not of tokens alone.
+- **PAGECLIENT-006**: Nessa's CSS tokens in the page follow its theme, and `nessa.theme` with them. `onTheme` hears a change of theme, not of tokens alone.
   Required scenarios: tokens-follow-theme
-- **PAGECLIENT-007**: `nessa.client.files` works in a page. An upload goes over the
-  plugin's session, one piece after another, and the last answer is what the chat
-  keeps. A refusal has the code the same upload has elsewhere, and says whether
-  anything was stored when the gateway did. A file is read back in ranges, and
-  handed over only when it is the one named.
+- **PAGECLIENT-007**: `nessa.client.files` works in a page. An upload goes over the plugin's session, one piece after another, and the last answer is what the chat keeps. A refusal has the code the same upload has elsewhere, and says whether anything was stored when the gateway did. A file is read back in ranges, and handed over only when it is the one named.
   Required scenarios: uploads-in-pieces, upload-refusal-named, reads-back-checked, page-works-with-artifacts
-- **PAGECLIENT-008**: `nessa.client` has a plugin's calls by topic
-  ([GROUPS-006](../client/groups.md)), and each keeps the rules of every call
-  ([calls](../client/calls.md)) over the page's session. A refusal says whether the
-  change may have happened: as the gateway said, `no` when the window never sent
-  it on, and `unknown` when it was sent and the answer lost, or when the window
-  cannot tell whether it left.
+- **PAGECLIENT-008**: `nessa.client` has a plugin's calls by topic ([GROUPS-006](../client/groups.md)), and each keeps the rules of every call ([calls](../client/calls.md)) over the page's session. A refusal says whether the change may have happened: as the gateway said, `no` when the window never sent it on, and `unknown` when it was sent and the answer lost, or when the window cannot tell whether it left.
   Required scenarios: call-is-relayed, request-id-in-the-page, wait-reaches-the-window, window-waits-as-usual, refusal-says-applied, page-works-through-the-client
-- **PAGECLIENT-009**: When the page gives up a call, by its time limit or a cancel, it
-  tells the window. A call the window still held because the plugin's connection was
-  opening or coming back is dropped and never sent. One already sent is left alone.
+- **PAGECLIENT-009**: When the page gives up a call, by its time limit or a cancel, it tells the window. A call the window still held because the plugin's connection was opening or coming back is dropped and never sent. One already sent is left alone.
   Required scenarios: page-says-it-gave-up, given-up-is-not-sent
-- **PAGECLIENT-010**: When the plugin's session closes before a call
-  was answered, the page asks again for a read or a remembered
-  change, with the same request ID and at most three times in all. Any other
-  change fails as lost, and may have happened. A call the window never sent on
-  fails at once as not connected. While the session reconnects, the window keeps
-  the page's calls and sends them once it is back; if it does not come back,
-  they were never sent.
+- **PAGECLIENT-010**: When the plugin's session closes before a call was answered, the page asks again for a read or a remembered change, with the same request ID and at most three times in all. Any other change fails as lost, and may have happened. A call the window never sent on fails at once as not connected. While the session reconnects, the window keeps the page's calls and sends them once it is back; if it does not come back, they were never sent.
   Required scenarios: held-while-reconnecting, lost-read-asked-again, remembered-keeps-its-id, other-change-asked-once, never-sent-fails-at-once, asks-end, closed-session-in-a-window
 
 ## Order

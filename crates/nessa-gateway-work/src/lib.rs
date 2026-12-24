@@ -7,4 +7,5 @@ pub mod installed_apps;
 pub mod issues;
 pub mod mcp_apps;
 pub mod mcp_servers;
+mod page_limits;
 pub mod records;

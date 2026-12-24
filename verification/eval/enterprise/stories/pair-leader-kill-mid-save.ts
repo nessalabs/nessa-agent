@@ -54,7 +54,7 @@ export default story(
       for (const conversationId of chats)
         await waitFor(
           (): Promise<Read> =>
-            successor.calls.sessions.get({ conversationId }).then(
+            successor.sessions.get({ conversationId }).then(
               () => ({ ok: true }),
               (error: unknown) => ({ ok: false, why: String(error) }),
             ),

@@ -108,20 +108,20 @@ export default story(
         abort,
         "focus to return to Threads choice trigger after Escape",
       )
-      assert.equal((await client.calls.projects.getReplyStyle()).nessa.thread, undefined)
+      assert.equal((await client.projects.getReplyStyle()).nessa.thread, undefined)
 
       await pickCustom()
       await writer.waitFor({ state: "visible", timeout: STEP_MS })
       await field.fill(`  ${marker}  `)
       assert.notEqual(
-        (await client.calls.projects.getReplyStyle()).nessa.thread?.mode,
+        (await client.projects.getReplyStyle()).nessa.thread?.mode,
         "custom",
       )
 
       await writer.locator('[data-reply-style-save="thread"]').click({ timeout: STEP_MS })
       await writer.waitFor({ state: "detached", timeout: STEP_MS })
       await waitFor(
-        () => client.calls.projects.getReplyStyle(),
+        () => client.projects.getReplyStyle(),
         (read) =>
           read.effective.thread.mode === "custom" &&
           read.effective.thread.text === marker,
@@ -169,9 +169,7 @@ export default story(
       }
 
       const beforeIds = new Set(
-        (await client.calls.sessions.list()).conversations.map(
-          (each) => each.conversationId,
-        ),
+        (await client.sessions.list()).conversations.map((each) => each.conversationId),
       )
       await claude.queueTurn({
         steps: [
@@ -189,7 +187,7 @@ export default story(
 
       const newChatId = await waitFor(
         async () => {
-          const { conversations } = await client.calls.sessions.list()
+          const { conversations } = await client.sessions.list()
           return conversations.find((each) => !beforeIds.has(each.conversationId))
             ?.conversationId
         },
@@ -233,7 +231,7 @@ export default story(
       assert.equal(existingReply.includes(marker), false)
       assert.ok(existingReply.includes("How to write to the person:"))
 
-      const cleared = await client.calls.projects.setReplyStyle({
+      const cleared = await client.projects.setReplyStyle({
         role: "thread",
         mode: "default",
       })

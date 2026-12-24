@@ -1,7 +1,7 @@
 #![allow(clippy::enum_variant_names)]
 use std::time::Duration;
 
-use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit};
+use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, ReadBack, TimeLimit};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -717,6 +717,19 @@ impl ErrorCode for OwnerTransferError {
             Self::ConversationsNotConfigured => "conversations_not_configured",
             Self::OwnerRequired => "owner_required",
             Self::ProfileNotUsable => "profile_not_usable",
+        }
+    }
+}
+impl ReadBack for OwnerTransferError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "channel_holds_issues" => Some(Self::ChannelHoldsIssues),
+            "channel_request_conflict" => Some(Self::ChannelRequestConflict),
+            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "owner_required" => Some(Self::OwnerRequired),
+            "profile_not_usable" => Some(Self::ProfileNotUsable),
+            _ => None,
         }
     }
 }

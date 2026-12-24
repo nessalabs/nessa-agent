@@ -9,7 +9,7 @@ export interface ListedModel {
 export async function listedModels(
   client: PersonClient,
 ): Promise<readonly ListedModel[]> {
-  const { agents } = await client.calls.agents.list()
+  const { agents } = await client.agents.list()
   return agents.flatMap((entry) =>
     entry.models.map((model) => ({
       agent: entry.agent,

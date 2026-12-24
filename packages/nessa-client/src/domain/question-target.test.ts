@@ -5,10 +5,7 @@ import {
   type QuestionTarget,
   type QuestionChoice,
 } from "../index.js"
-import {
-  createConversationApi,
-  type ConversationApi,
-} from "../presentation/conversation-api.js"
+import { clientChat, type ClientChat } from "../application/client-chat.js"
 const first = "00000000-0000-4000-8000-000000000001"
 const second = "00000000-0000-4000-8000-000000000002"
 function source(conversationId = first) {
@@ -33,11 +30,11 @@ function source(conversationId = first) {
   }
 }
 function requester() {
-  const request = vi.fn(async (_method: string, params: unknown) => ({
-    requestId: (params as { requestId: string }).requestId,
+  const request = vi.fn(async (_method: string, _params: unknown) => ({
+    requestId: "action",
     applied: true,
   }))
-  return { request, api: createConversationApi({ request }, () => "action") }
+  return { request, api: clientChat({ request } as never, 1_000) }
 }
 it("QT1/QT5: answers and declines retain each original conversation, turn and ask", async () => {
   const [a, b] = questionTargets(source())
@@ -52,7 +49,6 @@ it("QT1/QT5: answers and declines retain each original conversation, turn and as
       executionId: "turn-a",
       question: "a".repeat(32),
       questionId: "ask-a",
-      requestId: "action",
       choices: [{ key: "field-a", values: ["value-a"] }],
     },
     {
@@ -60,7 +56,6 @@ it("QT1/QT5: answers and declines retain each original conversation, turn and as
       executionId: "turn-b",
       question: "b".repeat(32),
       questionId: "ask-b",
-      requestId: "action",
       choices: null,
     },
     {
@@ -68,7 +63,6 @@ it("QT1/QT5: answers and declines retain each original conversation, turn and as
       executionId: "turn-a",
       question: "a".repeat(32),
       questionId: "ask-a",
-      requestId: "action",
       choices: null,
     },
   ])
@@ -109,7 +103,7 @@ it("QT2: source mutation cannot alter captured identity, rendering or offered ch
     questionId: "ask-a",
   })
 })
-it("QT3: copied, forged and mixed valid identities fail before RPC", () => {
+it("QT3: copied, forged and mixed valid identities fail before RPC", async () => {
   const [target] = questionTargets(source())
   const { api, request } = requester()
   for (const forged of [
@@ -119,10 +113,10 @@ it("QT3: copied, forged and mixed valid identities fail before RPC", () => {
     { ...target, questionId: "ask-b" },
     JSON.parse(JSON.stringify(target)) as QuestionTarget,
   ])
-    expect(() => api.answerQuestion(forged, null)).toThrow(TypeError)
+    await expect(api.answerQuestion(forged, null)).rejects.toThrow(TypeError)
   expect(request).not.toHaveBeenCalled()
 })
-it("QT4: another ask's field or option fails before RPC", () => {
+it("QT4: another ask's field or option fails before RPC", async () => {
   const [target] = questionTargets(source())
   const { api, request } = requester()
   for (const choice of [
@@ -130,7 +124,7 @@ it("QT4: another ask's field or option fails before RPC", () => {
     { key: "field-b", values: ["value-a"] },
     { key: "field-a", values: ["value-b"] },
   ])
-    expect(() => api.answerQuestion(target!, [choice])).toThrow(TypeError)
+    await expect(api.answerQuestion(target!, [choice])).rejects.toThrow(TypeError)
   expect(request).not.toHaveBeenCalled()
 })
 it("QT5: semantic answer rules stay with the SDK rather than the capture primitive", async () => {
@@ -142,7 +136,7 @@ it("QT5: semantic answer rules stay with the SDK rather than the capture primiti
   ])
   expect(request).toHaveBeenCalledTimes(2)
 })
-function rejectedSignatures(api: ConversationApi, target: QuestionTarget) {
+function rejectedSignatures(api: ClientChat, target: QuestionTarget) {
   // @ts-expect-error a private brand excludes arbitrary identity tuples
   const forged: QuestionTarget = {
     conversationId: first,
@@ -175,7 +169,7 @@ it("QT11: queued serialization retains the exact answer snapshot that passed cor
     captured = params
     return { requestId: "action", applied: true }
   })
-  const api = createConversationApi({ request }, () => "action")
+  const api = clientChat({ request } as never, 1_000)
   const choices = [{ key: "field-a", values: ["value-a"], ownWords: "Original" }]
   const pending = api.answerQuestion(target!, choices)
   choices[0]!.values[0] = "value-b"
@@ -190,7 +184,6 @@ it("QT11: queued serialization retains the exact answer snapshot that passed cor
     executionId: "turn-a",
     question: "a".repeat(32),
     questionId: "ask-a",
-    requestId: "action",
     choices: [{ key: "field-a", values: ["value-a"], ownWords: "Original" }],
   })
   const fields = captured as { choices: { values: string[] }[] }
@@ -225,7 +218,7 @@ it("QT12: array subclass hooks cannot keep caller-owned answer values behind cap
     serialized = JSON.parse(JSON.stringify(params))
     return { requestId: "action", applied: true }
   })
-  const api = createConversationApi({ request }, () => "action")
+  const api = clientChat({ request } as never, 1_000)
   const pending = api.answerQuestion(target!, choices)
   valueSource[0] = "value-b"
   release()
@@ -253,9 +246,9 @@ it("QT12: overridden projection map cannot retain mutable offered options", asyn
   const { api, request } = requester()
   await api.answerQuestion(target!, [{ key: "field-a", values: ["value-a"] }])
   expect(request).toHaveBeenCalledTimes(1)
-  expect(() =>
+  await expect(
     api.answerQuestion(target!, [{ key: "field-a", values: ["value-b"] }]),
-  ).toThrow(TypeError)
+  ).rejects.toThrow(TypeError)
 })
 
 it.each(["asks", "fields"] as const)(
@@ -313,13 +306,13 @@ it("QT12: reading an indexed value cannot extend the captured choice list", asyn
   })
 })
 
-it("QT12: sparse source arrays are refused rather than captured as incomplete intent", () => {
+it("QT12: sparse source arrays are refused rather than captured as incomplete intent", async () => {
   const { api, request } = requester()
   const [target] = questionTargets(source())
-  expect(() => api.answerQuestion(target!, new Array(1))).toThrow(TypeError)
-  expect(() =>
+  await expect(api.answerQuestion(target!, new Array(1))).rejects.toThrow(TypeError)
+  await expect(
     api.answerQuestion(target!, [{ key: "field-a", values: new Array(1) }]),
-  ).toThrow(TypeError)
+  ).rejects.toThrow(TypeError)
   for (const level of ["asks", "fields", "options"]) {
     const view = source()
     if (level === "asks") view.questions = new Array(1)
@@ -416,7 +409,7 @@ it("QT14: mutable own-words serialization is refused before queued RPC", async (
     await gate
     return { requestId: "action", applied: true }
   })
-  const api = createConversationApi({ request }, () => "action")
+  const api = clientChat({ request } as never, 1_000)
   let outcome: unknown
   try {
     const pending = api.answerQuestion(target!, [

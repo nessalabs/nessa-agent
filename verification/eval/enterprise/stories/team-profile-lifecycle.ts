@@ -32,14 +32,14 @@ export default story(
         seed,
       })
 
-      const listedGroups = await admin.calls.organization.listGroups()
-      const other = await admin.calls.organization.createGroup({
+      const listedGroups = await admin.organization.listGroups()
+      const other = await admin.organization.createGroup({
         revision: listedGroups.revision,
         parentId: team.rootId,
         name: `${base} other`,
       })
 
-      const { profiles } = await admin.calls.organization.listAgentProfiles({
+      const { profiles } = await admin.organization.listAgentProfiles({
         ownerId: team.groupId,
       })
       const ours = profiles.find((each) => each.profileId === team.profileId)
@@ -48,12 +48,12 @@ export default story(
       const save = async (
         client: typeof admin,
         draft: Omit<
-          Parameters<typeof admin.calls.organization.saveAgentProfile>[0],
+          Parameters<typeof admin.organization.saveAgentProfile>[0],
           "revision"
         >,
       ) => {
-        const { revision } = await client.calls.organization.listAgentProfiles()
-        return client.calls.organization.saveAgentProfile({ revision, ...draft })
+        const { revision } = await client.organization.listAgentProfiles()
+        return client.organization.saveAgentProfile({ revision, ...draft })
       }
 
       const theirs = await save(admin, {
@@ -70,7 +70,7 @@ export default story(
       })
 
       type Draft = Omit<
-        Parameters<typeof admin.calls.organization.saveAgentProfile>[0],
+        Parameters<typeof admin.organization.saveAgentProfile>[0],
         "revision"
       >
 
@@ -144,9 +144,9 @@ export default story(
         "an edit that omits approvalMode is refused invalid_request",
       )
 
-      const memberSees = (
-        await member.calls.organization.listAgentProfiles()
-      ).profiles.map((each) => each.profileId)
+      const memberSees = (await member.organization.listAgentProfiles()).profiles.map(
+        (each) => each.profileId,
+      )
       assert.ok(
         !memberSees.includes(theirs.profileId),
         "a member does not list another team's profile",
@@ -157,7 +157,7 @@ export default story(
       )
 
       const channel = (
-        await member.calls.projects.create(
+        await member.projects.create(
           {
             name: `${base} channel`,
             agent: agents.codex.kind,
@@ -183,7 +183,7 @@ export default story(
 
       assert.equal(
         await refusalCode(
-          member.calls.sessions.setProfile({
+          member.sessions.setProfile({
             conversationId,
             profileId: theirs.profileId,
           }),
@@ -192,7 +192,7 @@ export default story(
         "binding a team chat to another team's profile is refused profile_not_usable",
       )
 
-      await member.calls.sessions.setProfile({
+      await member.sessions.setProfile({
         conversationId,
         profileId: ours.profileId,
       })
@@ -206,7 +206,7 @@ export default story(
       })
 
       const counted = (
-        await admin.calls.organization.listAgentProfiles({ ownerId: team.groupId })
+        await admin.organization.listAgentProfiles({ ownerId: team.groupId })
       ).profiles.find((each) => each.profileId === ours.profileId)
       assert.equal(
         counted?.boundConversations,
@@ -214,10 +214,10 @@ export default story(
         "the team's profile counts 1 bound conversation",
       )
 
-      const { revision: removing } = await admin.calls.organization.listAgentProfiles()
+      const { revision: removing } = await admin.organization.listAgentProfiles()
       assert.equal(
         await refusalCode(
-          admin.calls.organization.deleteAgentProfile({
+          admin.organization.deleteAgentProfile({
             revision: removing,
             profileId: ours.profileId,
           }),
@@ -227,8 +227,8 @@ export default story(
       )
 
       const createConnector = async (ownerId: string, name: string) => {
-        const { revision } = await admin.calls.organization.listConnectors()
-        const created = await admin.calls.organization.createConnector({
+        const { revision } = await admin.organization.listConnectors()
+        const created = await admin.organization.createConnector({
           revision,
           ownerId,
           kind: "remote_mcp",
@@ -242,8 +242,8 @@ export default story(
       const foreignConnector = await createConnector(other.groupId, "foreign")
 
       const attachAsMember = async (connectorId: string) => {
-        const { revision } = await member.calls.organization.listAgentProfiles()
-        return member.calls.organization.addAgentProfileConnector({
+        const { revision } = await member.organization.listAgentProfiles()
+        return member.organization.addAgentProfileConnector({
           revision,
           profileId: ours.profileId,
           connectorId,
@@ -256,11 +256,10 @@ export default story(
         "attaching a connector of a team the member is not in is refused connector_not_found",
       )
 
-      const { revision: adminAttachRev } =
-        await admin.calls.organization.listAgentProfiles()
+      const { revision: adminAttachRev } = await admin.organization.listAgentProfiles()
       assert.equal(
         await refusalCode(
-          admin.calls.organization.addAgentProfileConnector({
+          admin.organization.addAgentProfileConnector({
             revision: adminAttachRev,
             profileId: ours.profileId,
             connectorId: foreignConnector,
@@ -277,18 +276,17 @@ export default story(
       )
 
       const shown = (
-        await member.calls.organization.listConnectors({ ownerId: team.groupId })
+        await member.organization.listConnectors({ ownerId: team.groupId })
       ).connectors.find((each) => each.connectorId === teamConnector)
       assert.ok(
         shown?.attachedTo.includes(ours.profileId),
         "the team's connector lists the profile it is attached to",
       )
 
-      const { revision: connectorRevision } =
-        await admin.calls.organization.listConnectors()
+      const { revision: connectorRevision } = await admin.organization.listConnectors()
       assert.equal(
         await refusalCode(
-          admin.calls.organization.deleteConnector({
+          admin.organization.deleteConnector({
             revision: connectorRevision,
             connectorId: teamConnector,
           }),
@@ -297,8 +295,8 @@ export default story(
         "removing an attached connector is refused connector_in_use",
       )
 
-      const { revision: detaching } = await member.calls.organization.listAgentProfiles()
-      await member.calls.organization.removeAgentProfileConnector({
+      const { revision: detaching } = await member.organization.listAgentProfiles()
+      await member.organization.removeAgentProfileConnector({
         revision: detaching,
         profileId: ours.profileId,
         connectorId: teamConnector,
@@ -310,7 +308,7 @@ export default story(
         profileId?: string,
       ) =>
         refusalCode(
-          member.calls.organization.setOwner(
+          member.organization.setOwner(
             {
               channelId: channel.channelId,
               to,
@@ -341,10 +339,10 @@ export default story(
         abort,
       })
 
-      const { revision: groupsRevision } = await admin.calls.organization.listGroups()
+      const { revision: groupsRevision } = await admin.organization.listGroups()
       assert.equal(
         await refusalCode(
-          admin.calls.organization.deleteGroup({
+          admin.organization.deleteGroup({
             revision: groupsRevision,
             groupId: other.groupId,
           }),

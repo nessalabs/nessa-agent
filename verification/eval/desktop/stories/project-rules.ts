@@ -43,13 +43,13 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const listed = await client.calls.agents.list()
+    const listed = await client.agents.list()
     const codexAgent = listed.agents.find((each) => each.agent === "codex")
     const model =
       codexAgent?.defaultModel ?? codexAgent?.models[0]?.modelId ?? "gpt-6-astra"
 
     const createdChannel = (
-      await client.calls.projects.create(
+      await client.projects.create(
         { name: "payments", agent: "codex", model, coordinator: false },
         { requestId: `payments-prul-${randomUUID()}` },
       )
@@ -89,7 +89,7 @@ export default story(
       ],
     })
     const beforeAsk = new Set(
-      (await client.calls.sessions.get({ conversationId })).messages.map(
+      (await client.sessions.get({ conversationId })).messages.map(
         (each) => each.executionId,
       ),
     )
@@ -103,7 +103,7 @@ export default story(
       "initial ask_owner turn to complete",
     )
 
-    const initialAsk = (await client.calls.sessions.list()).conversations.find(
+    const initialAsk = (await client.sessions.list()).conversations.find(
       (each) => each.conversationId === conversationId,
     )?.ask
     assert.ok(initialAsk, "conversation row carries the initial ask")
@@ -161,7 +161,7 @@ export default story(
         .locator("[data-decisions-reason-saved]")
         .waitFor({ state: "visible", timeout: STEP_MS })
 
-      const stored = await client.calls.projects.listRules({ projectId: channelId })
+      const stored = await client.projects.listRules({ projectId: channelId })
       assert.equal(stored.rules.length, 1)
       const confirmedRule = stored.rules[0]
       assert.ok(confirmedRule)
@@ -191,7 +191,7 @@ export default story(
         steps: [{ do: "text", chunks: ["Noted project rules."] }, { do: "end" }],
       })
       const beforeInject = new Set(
-        (await client.calls.sessions.get({ conversationId })).messages.map(
+        (await client.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
@@ -212,7 +212,7 @@ export default story(
       assert.ok(serialized.includes(ruleText), "agent turn context includes rule text")
       assert.match(serialized, /"rev"\s*:\s*1|\\?"rev\\?"\s*:\s*1/)
 
-      const edited = await client.calls.projects.changeRule({
+      const edited = await client.projects.changeRule({
         projectId: channelId,
         action: "edit",
         ruleId,
@@ -251,7 +251,7 @@ export default story(
         ],
       })
       const beforeStale = new Set(
-        (await client.calls.sessions.get({ conversationId })).messages.map(
+        (await client.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
@@ -264,7 +264,7 @@ export default story(
         abort,
         "stale ask_owner refusal turn to complete",
       )
-      const openAfterStale = (await client.calls.sessions.list()).conversations.find(
+      const openAfterStale = (await client.sessions.list()).conversations.find(
         (each) => each.conversationId === conversationId,
       )?.ask
       assert.equal(
@@ -313,7 +313,7 @@ export default story(
         ],
       })
       const beforeCurrent = new Set(
-        (await client.calls.sessions.get({ conversationId })).messages.map(
+        (await client.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
@@ -326,7 +326,7 @@ export default story(
         abort,
         "current ask_owner turn to complete",
       )
-      const liveAsk = (await client.calls.sessions.list()).conversations.find(
+      const liveAsk = (await client.sessions.list()).conversations.find(
         (each) => each.conversationId === conversationId,
       )?.ask
       assert.ok(liveAsk, "current rule basis ask opened cleanly")
@@ -347,7 +347,7 @@ export default story(
         { timeout: STEP_MS },
       )
 
-      const editedAgain = await client.calls.projects.changeRule({
+      const editedAgain = await client.projects.changeRule({
         projectId: channelId,
         action: "edit",
         ruleId,

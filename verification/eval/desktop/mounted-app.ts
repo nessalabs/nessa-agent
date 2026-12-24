@@ -32,7 +32,7 @@ export async function saveStudySheetInWindow(
   const owner = await people.owner.app()
   const installs = installer ?? owner
   const pkg = await loadStudentWorkspacePackage()
-  const review = await installs.calls.plugins.review({
+  const review = await installs.plugins.review({
     transfer: await sentPackage(installs, pkg),
   })
   assert.deepEqual([...review.requestedCapabilities].sort(), [
@@ -40,15 +40,15 @@ export async function saveStudySheetInWindow(
     "chats.change",
     "issues.change",
   ])
-  await installs.calls.plugins.install(
+  await installs.plugins.install(
     { transfer: await sentPackage(installs, pkg), reviewedDigest: review.digest },
     { requestId: `eval-${randomUUID()}` },
   )
-  await installs.calls.plugins.setPinned(
+  await installs.plugins.setPinned(
     { appId: "student-workspace", sidebar: true },
     { requestId: `eval-${randomUUID()}` },
   )
-  const own = (await installs.calls.plugins.list()).apps.find(
+  const own = (await installs.plugins.list()).apps.find(
     (app) => app.appId === "student-workspace",
   )?.setup?.projectId
   assert.ok(own, "setup made the app's own project")
@@ -89,10 +89,10 @@ export async function mountedAppSidebar(
 ): Promise<void> {
   const owner = await people.owner.app()
   const pkg = await loadStudentWorkspacePackage()
-  const review = await owner.calls.plugins.review({
+  const review = await owner.plugins.review({
     transfer: await sentPackage(owner, pkg),
   })
-  await owner.calls.plugins.install(
+  await owner.plugins.install(
     { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
     { requestId: `eval-${randomUUID()}` },
   )

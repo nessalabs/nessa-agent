@@ -78,7 +78,7 @@ export default story(
 
     const reports = await waitFor(
       async () => {
-        const view = await client.calls.sessions.get({ conversationId: parentId })
+        const view = await client.sessions.get({ conversationId: parentId })
         const found = view.messages.filter(
           (each) =>
             !seenBeforeDelegate.has(each.executionId) &&
@@ -109,7 +109,7 @@ export default story(
     await reportLine.waitFor({ state: "visible", timeout: STEP_MS })
 
     const childTitle =
-      (await client.calls.sessions.list()).conversations.find(
+      (await client.sessions.list()).conversations.find(
         (each) => each.conversationId === childId,
       )?.title ?? ""
     const lineText = (await reportLine.innerText()).replace(/\s+/g, " ").trim()
@@ -141,14 +141,12 @@ export default story(
 
     await openChat(window.page, parentId)
     const beforeForkIds = new Set(
-      (await client.calls.sessions.list()).conversations.map(
-        (each) => each.conversationId,
-      ),
+      (await client.sessions.list()).conversations.map((each) => each.conversationId),
     )
     await chooseRowAction(window.page, parentId, "Fork", abort)
     const forkId = await waitFor(
       async () =>
-        (await client.calls.sessions.list()).conversations.find(
+        (await client.sessions.list()).conversations.find(
           (each) => !beforeForkIds.has(each.conversationId),
         )?.conversationId,
       (id) => id !== undefined,
@@ -157,7 +155,7 @@ export default story(
     )
     assert.ok(forkId !== undefined)
 
-    const forked = await client.calls.sessions.get({ conversationId: forkId })
+    const forked = await client.sessions.get({ conversationId: forkId })
     const copied = forked.handoffs
       .flatMap((each) => each.turns ?? [])
       .find((each) => each.said === report.userText)

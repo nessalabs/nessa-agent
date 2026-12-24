@@ -83,7 +83,7 @@ export default story(
       await closeSettings(window.page, abort)
       const dock = await openChat(window.page, conversationId)
       const shield = dock.locator(chat.accessShield)
-      const before = await client.calls.sessions.get({ conversationId })
+      const before = await client.sessions.get({ conversationId })
       assert.equal(before.approvalMode, "ask")
 
       await pickAccessMode(window.page, dock, "full", abort)
@@ -105,7 +105,7 @@ export default story(
         "access shield tooltip to explain unavailable access choice",
       )
 
-      const afterIdle = await client.calls.sessions.get({ conversationId })
+      const afterIdle = await client.sessions.get({ conversationId })
       assert.equal(afterIdle.approvalMode, "ask")
       assert.deepEqual(afterIdle.approvalModeChange, before.approvalModeChange)
       assert.deepEqual(
@@ -154,10 +154,7 @@ export default story(
         "mid-turn conversation to settle after refused Full",
       )
       assert.equal(midTurn.status, "completed")
-      assert.equal(
-        (await client.calls.sessions.get({ conversationId })).approvalMode,
-        "ask",
-      )
+      assert.equal((await client.sessions.get({ conversationId })).approvalMode, "ask")
       assert.equal(
         await shield.getAttribute("data-access-mode", { timeout: 1_000 }),
         ACCESS_VALUES.ask,

@@ -36,7 +36,7 @@ export default story(
     await waitFor(
       async () => {
         const views = await Promise.all(
-          ids.map((id) => client.calls.sessions.get({ conversationId: id })),
+          ids.map((id) => client.sessions.get({ conversationId: id })),
         )
         return views.every(
           (view) =>

@@ -41,7 +41,7 @@ export default story(
   async ({ people }) => {
     const other = await asApp(people, async (client) => {
       const made = await secondProject(client)
-      await client.calls.issues.create({ projectId: "default", title: "Default's task" })
+      await client.issues.create({ projectId: "default", title: "Default's task" })
       return made
     })
     const name = await asApp(people, async (client) => {
@@ -56,7 +56,7 @@ export default story(
       labels.filter((label) => label.startsWith(name))
     assert.deepEqual(projectRow(await sideCounts(page)), [name])
     await asApp(people, (client) =>
-      client.calls.issues
+      client.issues
         .create({ projectId: other, title: "The second project's task" })
         .then(({ issue }) => issue),
     )
