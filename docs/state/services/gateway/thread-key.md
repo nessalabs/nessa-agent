@@ -13,7 +13,7 @@ sources:
   - crates/nessa-gateway-machines/src/away_keys/infrastructure/memory.rs
   - crates/nessa-away/src/application/aways.rs
   - crates/nessa-away/src/application/far_turn.rs
-sourceRevision: "f0b9b9fda741a7d4f30ef0da5728f827c631db32"
+sourceRevision: "5cf2d253c88ca6b7e0dc5a0054e4d4880903fc1a"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ThreadKey.tla
