@@ -25,6 +25,7 @@ import { MessageMarkdown } from "@nessa-ui/react/message-markdown"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 
 import {
+  composerChips,
   ConversationTabMenu,
   ConversationDetails,
   AGENT_HUES,
@@ -881,10 +882,11 @@ export function App({
                   }
                 />
                 <ChatComposerMarkdownEditor
-                  key={`${chat.active.id}:${chat.active.turns.filter((turn) => turn.from === "user").length}:${chat.active.draftReset ?? 0}`}
+                  key={`${chat.active.id}:${chat.active.draftReset ?? 0}`}
                   ref={setComposerRef}
                   defaultContent={toEditor(chat.active.draft)}
                   onContentChange={changeContent}
+                  chips={composerChips}
                   onChipPress={pressChip}
                   pasteAttachmentMinLength={500}
                   onPasteAttachment={pasteAttachment}

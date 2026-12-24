@@ -78,6 +78,7 @@ export function beginSend(
       ? conv.turns.map((turn) => (turn.id === retry.id ? userTurn : turn))
       : [...conv.turns, userTurn],
     draft: input.besideDraft ? conv.draft : [],
+    draftReset: input.besideDraft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     phase: "thinking",
     pending: "",
     draftTurn: undefined,
