@@ -327,17 +327,19 @@ no area sets up fails the test that composes a real server.
   a box couldn't be saved, the refusal says that it may have happened.
 - `pairing.*` and `phone.*`: a change that couldn't be saved or written down says
   that it may have happened. A list where `phone.authorize` wants an object inside its
-  params is read by position, as in the other methods; what the phone signed is still checked.
+  params is read by position, as in the other methods; what the phone signed is still checked. `phone.endpoint` reads `null` as no params, as
+  the other methods do.
 - `peer.*`: a refusal of `peer.enroll` that comes after the other gateway began an
   enrolment says that it may have happened, because it used one of the invitation's
   attempts there. A code for another gateway is told before that.
 - `vault.*`: `vault_forbidden` is no longer a code of the wire, because no method gave
   it. Our windows still use the word for a connection that may not manage the vault, which
   the gateway says as `forbidden`. The account keys that providers borrow are lent when the
-  vault has opened, before GitHub is restored.
+  vault has opened, before GitHub is restored. A passphrase change that left the old
+  passphrase in place says that something may have happened, because it locked the vault.
 - `budget.*` and `modelAccount.*`: a request id used before for another command is
   refused as `request_reused` instead of `invalid_request`. A change that couldn't be
-  saved, or whose key couldn't be kept or put back, says that it may have happened.
+  saved, whose request id couldn't be looked up, or whose key couldn't be kept or put back, says that it may have happened.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

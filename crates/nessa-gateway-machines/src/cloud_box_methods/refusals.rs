@@ -114,12 +114,12 @@ from_box_error! {
     }
     CloudBoxesRemoveError {
         VaultLocked CloudBoxNotFound CloudBoxNotActive CloudBoxInUse CloudBoxOnThisAccount
-        CloudBoxHeld CloudBoxSignInRefused CloudBoxNoFunds CloudBoxAccountNotReady
+        CloudBoxNotOffered CloudBoxHeld CloudBoxSignInRefused CloudBoxNoFunds CloudBoxAccountNotReady
         CloudBoxNoClearAnswer CloudBoxStorageUnavailable
     } never {
         CloudNotConfigured CloudBoxAlreadyExists CloudBoxActiveWork CloudBoxStopping
         CloudBoxStillRunning CloudBoxBeingRemoved CloudBoxOnAnotherAccount
-        CloudBoxNotOffered CloudBoxNotRunning CloudBoxSeveralMachines
+        CloudBoxNotRunning CloudBoxSeveralMachines
         CloudBoxStillBeingSetUp CloudBoxAdmissionRefused CloudBoxMachineGone
         CloudBoxAnotherMachine CloudBoxLostItsLabel CloudBoxImageMissing
         CloudBoxBootstrapFailed

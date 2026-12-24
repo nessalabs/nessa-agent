@@ -2829,6 +2829,7 @@ export interface ProductMethods {
       | "cloud_box_not_active"
       | "cloud_box_in_use"
       | "cloud_box_on_this_account"
+      | "cloud_box_not_offered"
       | "cloud_box_held"
       | "cloud_box_sign_in_refused"
       | "cloud_box_no_funds"

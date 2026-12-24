@@ -89,6 +89,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "cloud.boxes.wake": 150_000 + travelMs,
     "cloud.boxes.sleep": 60_000 + travelMs,
     "cloud.boxes.delete": 60_000 + travelMs,
+    "cloud.boxes.remove": 60_000 + travelMs,
     "compute.start": 2_700_000 + travelMs,
     "compute.addresses": 2_700_000 + travelMs,
     "compute.accounts": 150_000 + travelMs,

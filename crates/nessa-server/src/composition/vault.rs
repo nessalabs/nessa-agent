@@ -3,8 +3,9 @@ use crate::timer::clock;
 use nessa_gateway::nessa_cloud::application::CloudConnectionWatcher;
 use nessa_gateway::nessa_cloud::webhooks::application::NessaCloudWebhooks;
 use nessa_gateway_machines::local_vault::{
-    KeptVault, LegacyGithubMigration, OnVaultOpened, SecretDeviceKeys, ToldAudit,
+    KeptVault, LegacyGithubMigration, OnVaultOpened, SecretDeviceKeys, ToldAudit, VaultArea,
 };
+use nessa_github_access::GithubConnections;
 use nessa_keychain::KeychainSecret;
 use nessa_vault::application::{Lease, SecretStore};
 use nessa_vault::{
@@ -31,9 +32,9 @@ impl Clock for Monotonic {
         clock::now().saturating_duration_since(self.0).as_secs()
     }
 }
-pub(super) struct WaitForTheVault {
-    pub(super) webhooks: Option<Arc<NessaCloudWebhooks>>,
-    pub(super) account_key: Option<Arc<AccountKeyRoutes>>,
+struct WaitForTheVault {
+    webhooks: Option<Arc<NessaCloudWebhooks>>,
+    account_key: Option<Arc<AccountKeyRoutes>>,
 }
 impl OnVaultOpened for WaitForTheVault {
     fn opened(&self, lease: Lease) {
@@ -47,6 +48,19 @@ impl OnVaultOpened for WaitForTheVault {
         }
     }
 }
+pub(super) fn area(
+    kept: KeptVault,
+    github: Option<Arc<GithubConnections>>,
+    webhooks: Option<Arc<NessaCloudWebhooks>>,
+    account_key: Option<Arc<AccountKeyRoutes>>,
+) -> Arc<VaultArea> {
+    let waiting = WaitForTheVault {
+        webhooks,
+        account_key,
+    };
+    VaultArea::new(Some(kept), github, Some(Arc::new(waiting)))
+}
+
 pub(super) fn compose(namespace: &Path) -> KeptVault {
     compose_with(namespace, device_keys(namespace))
 }
@@ -411,3 +425,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/composition/vault_opened.rs"]
+mod vault_opened;

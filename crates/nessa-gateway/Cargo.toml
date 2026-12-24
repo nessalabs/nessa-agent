@@ -40,7 +40,6 @@ nessa-docs = { path = "../nessa-docs" }
 nessa-shared-docs = { path = "../nessa-shared-docs" }
 nessa-publish = { path = "../nessa-publish" }
 time = "0.3"
-nessa-catalog = { path = "../nessa-catalog" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
@@ -137,11 +136,11 @@ url = "2"
 jsonschema = { version = "0.60.2", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", features = ["testing"] }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 
 [dev-dependencies]
+nessa-catalog = { path = "../nessa-catalog" }
 nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-browser-session-store = { path = "../nessa-browser-session-store", features = ["test-support"] }
@@ -203,6 +202,10 @@ tokio-tungstenite = "0.29"
 
 [build-dependencies]
 serde_json = "1"
+
+
+[target.'cfg(unix)'.dev-dependencies]
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", features = ["testing"] }
 
 [lints]
 workspace = true

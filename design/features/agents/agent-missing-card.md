@@ -138,5 +138,6 @@ reinstalls what they already have. That case gets its own few words.
   covers `unverified`. No eval story: the eval world runs every agent as a
   configured command, so the setup route answers `not-configured` for a
   program the host found, and a planted program never reaches this rule
-  there. The wire name is checked by `names_are_what_the_wire_and_the_interface_use`
-  in `crates/nessa-gateway/tests/server/agents.rs`.
+  there. The wire name is checked by `each_answer_of_the_machine_has_its_name`
+  and `the_setup_screen_knows_every_name` in
+  `crates/nessa-gateway-machines/tests/agent_programs/readings.rs`.

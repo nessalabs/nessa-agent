@@ -230,7 +230,7 @@ async fn a_budget_is_set_in_the_callers_name_once() {
 }
 
 #[tokio::test]
-async fn a_budget_that_was_never_tried_changed_nothing() {
+async fn a_budget_that_was_never_tried_changed_nothing_unless_its_request_may_be_saved() {
     let ada = owner(person("ada", "acme"));
     let limits = Arc::new(Limits::answering(Save::Fails));
     let area = budgets(&limits);
@@ -254,9 +254,25 @@ async fn a_budget_that_was_never_tried_changed_nothing() {
     });
     let whole = json!({"kind": "organization"});
     let refused = ask::<BudgetSet>(&budgets(&unread), &ada, limit(whole)).await;
-    assert_eq!(refused.unwrap_err(), nothing("budget_store_unavailable"));
+    assert_eq!(refused.unwrap_err(), unknown("budget_store_unavailable"));
     assert!(limits.put.lock().unwrap().is_empty());
     assert!(unread.put.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_key_request_that_may_be_saved_already_never_says_that_nothing_happened() {
+    let ada = owner(person("ada", "acme"));
+    let keys = holding_a_key();
+    let accounts = Accounts::applying(None);
+    let unread = Err(TeamStoreError::Deposed);
+    accounts.recorded.lock().unwrap().push(unread);
+    let area = model_keys(accounts, &keys, KeyProbe::Accepted);
+    let refused = ask::<ModelAccountSetKey>(&area, &ada, set_key("design", 4)).await;
+    assert_eq!(
+        refused.unwrap_err(),
+        unknown("model_account_store_unavailable")
+    );
+    assert_eq!(keys.of_design().as_deref(), Some(OLD));
 }
 
 #[derive(Default)]

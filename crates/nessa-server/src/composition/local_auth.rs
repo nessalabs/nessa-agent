@@ -1616,15 +1616,12 @@ pub(super) async fn product_state(
     let work = super::work_area::work(&product, vault.vault.clone(), github_answered);
     product = product.with_areas(work);
     let desk = super::desk_area::desk(&product, terminals, terminal_host);
-    let waiting = super::vault::WaitForTheVault {
-        webhooks: product.accounts.nessa_cloud_hooks.clone(),
-        account_key: product.accounts.account_key.clone(),
-    };
     let kept_vault = vault.vault.clone();
-    let vault = nessa_gateway_machines::VaultArea::new(
-        Some(vault),
+    let vault = super::vault::area(
+        vault,
         product.accounts.github.clone(),
-        Some(Arc::new(waiting)),
+        product.accounts.nessa_cloud_hooks.clone(),
+        product.accounts.account_key.clone(),
     );
     product = product.with_areas(vault.routes().join(desk.routes));
     product = product.with_connection_work(

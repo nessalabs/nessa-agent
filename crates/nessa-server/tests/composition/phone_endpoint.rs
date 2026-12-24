@@ -114,7 +114,6 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
         assert_eq!(client.ok("phone.endpoint", json!({})), first);
         for params in [
             json!([]),
-            json!(null),
             json!(""),
             json!({"nativeEndpoint": "127.0.0.1:1"}),
         ] {

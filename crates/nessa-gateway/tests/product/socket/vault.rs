@@ -126,7 +126,7 @@ async fn connect(
     role: MembershipRole,
 ) -> (TestPeer, tokio::task::JoinHandle<()>) {
     let (state, _) = fixture(role);
-    let state = holding_a_vault(state, &routes);
+    let state = holding_a_vault(state, routes);
     let session = authenticate(&state).await;
     let (socket, peer) = test_socket(None);
     (peer, tokio::spawn(run_authenticated(socket, state, session)))

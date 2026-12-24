@@ -200,8 +200,5 @@ pub(super) fn change_refused(
         (ChangePublication::Uncertain(_), false) => Error::VaultChangeNotConfirmed,
         (ChangePublication::Uncertain(_), true) => Error::VaultChangeNotConfirmedAuditUnavailable,
     };
-    Some(match publication {
-        ChangePublication::Unchanged(_) => Refused::Because(refused),
-        _ => Refused::Unknown(refused),
-    })
+    Some(Refused::Unknown(refused))
 }

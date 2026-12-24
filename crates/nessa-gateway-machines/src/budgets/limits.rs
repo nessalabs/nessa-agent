@@ -51,7 +51,7 @@ impl Handle<BudgetSet> for BudgetsArea {
         let limit = asked(&params, caller).ok_or_else(invalid)?;
         let request = &params.request_id;
         let repeated = limits.replayed(request, &limit.fingerprint()).await;
-        if let Some(repeated) = repeated.map_err(unread)? {
+        if let Some(repeated) = repeated.map_err(unsaved)? {
             return set(Ok(repeated));
         }
         if !self.has_subject(caller, &limit.scope).await? {

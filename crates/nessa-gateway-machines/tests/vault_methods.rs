@@ -526,11 +526,11 @@ async fn a_change_tells_what_became_of_the_file_apart_from_what_was_recorded() {
             Some("committed"),
             unknown("vault_changed_audit_unavailable"),
         ),
-        (unchanged, None, nothing("vault_change_unchanged")),
+        (unchanged, None, unknown("vault_change_unchanged")),
         (
             unchanged,
             Some("unchanged"),
-            nothing("vault_change_unchanged_audit_unavailable"),
+            unknown("vault_change_unchanged_audit_unavailable"),
         ),
         (uncertain, None, unknown("vault_change_not_confirmed")),
         (

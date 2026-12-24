@@ -17,10 +17,11 @@ fn told<E: ErrorCode>(refused: &Refused<E>) -> (&'static str, bool) {
     }
 }
 
-#[test]
-fn spec_boxmachine_009_each_answer_of_a_cloud_has_a_code_and_says_what_changed() {
+type Told = (&'static str, bool);
+
+fn every_error() -> Vec<(CloudBoxError, Told)> {
     let machine = CloudBoxError::Machine;
-    for (error, expected) in [
+    vec![
         (CloudBoxError::InvalidName, ("invalid_request", true)),
         (CloudBoxError::InvalidId, ("invalid_request", true)),
         (CloudBoxError::InvalidUrl, ("invalid_request", false)),
@@ -155,23 +156,200 @@ fn spec_boxmachine_009_each_answer_of_a_cloud_has_a_code_and_says_what_changed()
             machine(MachineError::TooLarge),
             ("cloud_box_no_clear_answer", false),
         ),
-    ] {
+    ]
+}
+
+fn told_by<E: ErrorCode>() -> Vec<&'static str>
+where
+    Refused<E>: From<CloudBoxError>,
+{
+    let mut codes = Vec::new();
+    for (error, expected) in every_error() {
+        let answered = told(&Refused::<E>::from(error.clone()));
+        if answered == ("temporarily_unavailable", false) {
+            continue;
+        }
+        assert_eq!(answered, expected, "{error:?}");
+        if answered.0 != "invalid_request" {
+            codes.push(answered.0);
+        }
+    }
+    codes.sort_unstable();
+    codes.dedup();
+    codes
+}
+
+#[test]
+fn spec_boxmachine_009_each_answer_of_a_cloud_has_a_code_and_says_what_changed() {
+    for (error, expected) in every_error() {
         assert_eq!(code(&error).as_str(), expected.0, "{error:?}");
         assert_eq!(error.changed_nothing(), expected.1, "{error:?}");
-        for answered in [
-            told(&Refused::<CloudBoxesListError>::from(error.clone())),
-            told(&Refused::<CloudBoxesCreateError>::from(error.clone())),
-            told(&Refused::<CloudBoxesEnsureError>::from(error.clone())),
-            told(&Refused::<CloudBoxesWakeError>::from(error.clone())),
-            told(&Refused::<CloudBoxesSleepError>::from(error.clone())),
-            told(&Refused::<CloudBoxesRenameError>::from(error.clone())),
-            told(&Refused::<CloudBoxesDeleteError>::from(error.clone())),
-            told(&Refused::<CloudBoxesRemoveError>::from(error.clone())),
-        ] {
-            assert!(
-                answered == expected || answered == ("temporarily_unavailable", false),
-                "{error:?}: {answered:?}"
-            );
-        }
+    }
+}
+
+#[test]
+fn spec_boxmachine_009_each_method_tells_the_codes_it_can_meet() {
+    let methods: [(Vec<&str>, &[&str]); 8] = [
+        (
+            told_by::<CloudBoxesListError>(),
+            &["cloud_box_storage_unavailable"],
+        ),
+        (
+            told_by::<CloudBoxesCreateError>(),
+            &[
+                "cloud_box_account_not_ready",
+                "cloud_box_admission_refused",
+                "cloud_box_already_exists",
+                "cloud_box_another_machine",
+                "cloud_box_being_removed",
+                "cloud_box_bootstrap_failed",
+                "cloud_box_held",
+                "cloud_box_image_missing",
+                "cloud_box_lost_its_label",
+                "cloud_box_machine_gone",
+                "cloud_box_no_clear_answer",
+                "cloud_box_no_funds",
+                "cloud_box_not_active",
+                "cloud_box_not_found",
+                "cloud_box_not_offered",
+                "cloud_box_not_running",
+                "cloud_box_on_another_account",
+                "cloud_box_several_machines",
+                "cloud_box_sign_in_refused",
+                "cloud_box_still_being_set_up",
+                "cloud_box_stopping",
+                "cloud_box_storage_unavailable",
+                "cloud_not_configured",
+                "vault_locked",
+            ],
+        ),
+        (
+            told_by::<CloudBoxesEnsureError>(),
+            &[
+                "cloud_box_account_not_ready",
+                "cloud_box_admission_refused",
+                "cloud_box_another_machine",
+                "cloud_box_being_removed",
+                "cloud_box_bootstrap_failed",
+                "cloud_box_held",
+                "cloud_box_image_missing",
+                "cloud_box_lost_its_label",
+                "cloud_box_machine_gone",
+                "cloud_box_no_clear_answer",
+                "cloud_box_no_funds",
+                "cloud_box_not_active",
+                "cloud_box_not_offered",
+                "cloud_box_not_running",
+                "cloud_box_on_another_account",
+                "cloud_box_several_machines",
+                "cloud_box_sign_in_refused",
+                "cloud_box_still_being_set_up",
+                "cloud_box_stopping",
+                "cloud_box_storage_unavailable",
+                "cloud_not_configured",
+                "vault_locked",
+            ],
+        ),
+        (
+            told_by::<CloudBoxesWakeError>(),
+            &[
+                "cloud_box_account_not_ready",
+                "cloud_box_admission_refused",
+                "cloud_box_another_machine",
+                "cloud_box_being_removed",
+                "cloud_box_bootstrap_failed",
+                "cloud_box_held",
+                "cloud_box_lost_its_label",
+                "cloud_box_machine_gone",
+                "cloud_box_no_clear_answer",
+                "cloud_box_no_funds",
+                "cloud_box_not_active",
+                "cloud_box_not_found",
+                "cloud_box_not_offered",
+                "cloud_box_not_running",
+                "cloud_box_on_another_account",
+                "cloud_box_several_machines",
+                "cloud_box_sign_in_refused",
+                "cloud_box_still_being_set_up",
+                "cloud_box_stopping",
+                "cloud_box_storage_unavailable",
+                "cloud_not_configured",
+                "vault_locked",
+            ],
+        ),
+        (
+            told_by::<CloudBoxesSleepError>(),
+            &[
+                "cloud_box_account_not_ready",
+                "cloud_box_active_work",
+                "cloud_box_being_removed",
+                "cloud_box_bootstrap_failed",
+                "cloud_box_held",
+                "cloud_box_machine_gone",
+                "cloud_box_no_clear_answer",
+                "cloud_box_no_funds",
+                "cloud_box_not_active",
+                "cloud_box_not_found",
+                "cloud_box_not_offered",
+                "cloud_box_not_running",
+                "cloud_box_on_another_account",
+                "cloud_box_several_machines",
+                "cloud_box_sign_in_refused",
+                "cloud_box_still_running",
+                "cloud_box_stopping",
+                "cloud_box_storage_unavailable",
+                "cloud_not_configured",
+                "vault_locked",
+            ],
+        ),
+        (
+            told_by::<CloudBoxesRenameError>(),
+            &[
+                "cloud_box_being_removed",
+                "cloud_box_not_found",
+                "cloud_box_storage_unavailable",
+            ],
+        ),
+        (
+            told_by::<CloudBoxesDeleteError>(),
+            &[
+                "cloud_box_account_not_ready",
+                "cloud_box_being_removed",
+                "cloud_box_held",
+                "cloud_box_in_use",
+                "cloud_box_machine_gone",
+                "cloud_box_no_clear_answer",
+                "cloud_box_no_funds",
+                "cloud_box_not_active",
+                "cloud_box_not_found",
+                "cloud_box_not_offered",
+                "cloud_box_on_another_account",
+                "cloud_box_several_machines",
+                "cloud_box_sign_in_refused",
+                "cloud_box_storage_unavailable",
+                "cloud_not_configured",
+                "vault_locked",
+            ],
+        ),
+        (
+            told_by::<CloudBoxesRemoveError>(),
+            &[
+                "cloud_box_account_not_ready",
+                "cloud_box_held",
+                "cloud_box_in_use",
+                "cloud_box_no_clear_answer",
+                "cloud_box_no_funds",
+                "cloud_box_not_active",
+                "cloud_box_not_found",
+                "cloud_box_not_offered",
+                "cloud_box_on_this_account",
+                "cloud_box_sign_in_refused",
+                "cloud_box_storage_unavailable",
+                "vault_locked",
+            ],
+        ),
+    ];
+    for (answered, listed) in methods {
+        assert_eq!(answered, listed);
     }
 }

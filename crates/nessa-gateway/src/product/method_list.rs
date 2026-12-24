@@ -5233,6 +5233,9 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => {
                 within::<nessa_contract_machines::methods::CloudBoxesDelete>()
             }
+            ProductMethod::CloudBoxesRemove => {
+                within::<nessa_contract_machines::methods::CloudBoxesRemove>()
+            }
             ProductMethod::ConversationWebhookCursor => {
                 within::<nessa_contract_sessions::methods::ConversationWebhookCursor>()
             }

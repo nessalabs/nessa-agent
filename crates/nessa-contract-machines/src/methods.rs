@@ -1747,6 +1747,7 @@ pub enum CloudBoxesRemoveError {
     CloudBoxNotActive,
     CloudBoxInUse,
     CloudBoxOnThisAccount,
+    CloudBoxNotOffered,
     CloudBoxHeld,
     CloudBoxSignInRefused,
     CloudBoxNoFunds,
@@ -1762,6 +1763,7 @@ impl ErrorCode for CloudBoxesRemoveError {
             Self::CloudBoxNotActive => "cloud_box_not_active",
             Self::CloudBoxInUse => "cloud_box_in_use",
             Self::CloudBoxOnThisAccount => "cloud_box_on_this_account",
+            Self::CloudBoxNotOffered => "cloud_box_not_offered",
             Self::CloudBoxHeld => "cloud_box_held",
             Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
             Self::CloudBoxNoFunds => "cloud_box_no_funds",
@@ -3282,7 +3284,7 @@ impl Method for CloudBoxesRemove {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::CloudBoxRemoveParams;
     type Answer = shapes::CloudBoxRemoveResult;
     type Error = CloudBoxesRemoveError;

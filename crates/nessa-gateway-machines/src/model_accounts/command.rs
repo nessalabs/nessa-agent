@@ -62,7 +62,10 @@ impl Command<'_> {
     }
 
     pub(super) async fn repeated(&self) -> Result<Option<ModelAccountChangeResult>, NotChanged> {
-        let recorded = self.recorded().await.map_err(unread)?;
+        let recorded = self.recorded().await.map_err(|error| {
+            tracing::warn!(%error, "a model account request could not be looked up");
+            NotChanged::Unsaved
+        })?;
         recorded.map(|applied| self.changed(applied)).transpose()
     }
 
