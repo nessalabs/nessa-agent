@@ -13,7 +13,8 @@ use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::Handle;
 use nessa_gateway_sessions::contract_tests::an_ask;
 use nessa_gateway_sessions::stand_ins::{
-    KeptReads, StandInCallDoor, StandInDoor, StandInPhone, StandInPlaces, StandInTimes, StandInUploadDoor,
+    KeptReads, StandInCallDoor, StandInDoor, StandInPhone, StandInPlaces, StandInTimes,
+    StandInUploadDoor,
 };
 use nessa_gateway_sessions::voice::application::{
     AuditUnavailable, MintFailure, RealtimeProvider, VoiceAudit, VoiceCalls, VoiceRecord,

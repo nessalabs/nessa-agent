@@ -627,7 +627,7 @@ async fn unpaired_read_credential_keeps_manifest_peek_admission() {
 }
 
 /// E14: transient SDK worker contention releases capacity and rechecks admission.
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn event_reader_capacity_retries_are_bounded_cancelable_and_reauthorized() {
     use crate::product::subscription::{read_event, Target};
     use nessa_agent_ports::agent_execution::sessions::{CommittedEventReader, EventFuture, EventRead, EventReadError, EventReadLimits};
@@ -649,6 +649,7 @@ async fn event_reader_capacity_retries_are_bounded_cancelable_and_reauthorized()
         }
     }
     let fixture = SubscriptionFixture::new().await;
+    tokio::time::pause();
     let target = Target::Events {
         conversation: fixture.id.clone(),
         after: None,
