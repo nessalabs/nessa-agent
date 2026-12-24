@@ -190,7 +190,7 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     async setUsageLimitAutoContinue() {
       throw new Error("Scenario does not offer usage-limit continuation.")
     },
-    async create(conversationId) {
+    async create(conversationId, selection) {
       if (scenario === "offline") throw new Error("Scenario: backend offline")
       // A deleted identity is never reopened, as the gateway's tombstone refuses it.
       if (deleted.has(conversationId))
@@ -198,6 +198,8 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       if (!views.has(conversationId))
         views.set(conversationId, {
           sessionId: conversationId,
+          agent: selection?.agent ?? "scenario",
+          model: selection?.model ?? "scenario",
           approvalMode: "ask",
           approvalModes: [
             { id: "ask", name: "Provider asks", description: "Scenario mode." },

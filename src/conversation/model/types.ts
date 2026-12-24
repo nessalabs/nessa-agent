@@ -361,6 +361,8 @@ type ConversationState = {
   remote?: {
     /** Raw execution identity of the latest published input, including pending. */
     latestInputId?: string
+    agent: string
+    model: string
     runtime?: ConversationRuntime
     /** Where its agent runs, under the lease of its latest run. */
     lease?: ConversationLease

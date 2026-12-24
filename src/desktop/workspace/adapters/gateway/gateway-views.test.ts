@@ -2000,7 +2000,7 @@ describe("the model a session runs on", () => {
     ).toBeUndefined()
     expect(
       runningModel(
-        view("c", { model: listed.modelId, runtime: undefined }),
+        view("c", { agent: "codex", model: listed.modelId, runtime: undefined }),
         fixtureListing,
       ),
     ).toEqual({
@@ -2346,9 +2346,10 @@ it("recovery follows the latest mapped input across pending and dispatched turns
   expect(recovery(transcriptFrom(source, 5, at, GATEWAY_NOW_MS))).toBe(false)
 })
 
-it("retains an unknown Codex runtime agent independently of catalogue fallback", () => {
+it("retains the chat's own Codex agent independently of catalogue fallback", () => {
   const source = view("auth")
-  source.runtime = { ...source.runtime!, agent: "codex", model: "unknown-codex-model" }
+  source.agent = "codex"
+  source.model = "unknown-codex-model"
   source.messages = [turn({ status: "failed", authenticationRequired: true })]
   expect(runningModel(source, fixtureListing)).toBeUndefined()
   expect(transcriptFrom(source, 1, at, GATEWAY_NOW_MS).agent).toBe("codex")

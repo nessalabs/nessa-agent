@@ -1407,7 +1407,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const receivedAtMs = clock.now()
     const choosing = [...follow.waiters].some((waiter) => waiter.snapshot === "selection")
     if (!follow.applied && choosing) {
-      if (!usableSelection(view.runtime?.agent, heldModel(view))) {
+      if (!usableSelection(view.agent, heldModel(view))) {
         settle(follow, { error: new WorkspaceSourceError("unavailable") })
         return
       }

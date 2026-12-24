@@ -223,6 +223,7 @@ export class PretendMachines {
         HOME: home,
         USER: "ubuntu",
         LANG: "C.UTF-8",
+        GIT_CEILING_DIRECTORIES: this.folder,
       },
       tag: this.tagOf(id),
       stdin: input,

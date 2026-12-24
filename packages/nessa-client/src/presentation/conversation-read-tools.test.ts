@@ -207,6 +207,7 @@ const view: SessionView = {
   unreadableTruncated: false,
   handoffs: [],
   approvalMode: "ask",
+  agent: "claude",
   model: "claude-sonnet-5",
   approvalModes: [
     {

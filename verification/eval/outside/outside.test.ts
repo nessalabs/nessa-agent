@@ -15,6 +15,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import WebSocket from "ws"
+import { boxesIn, endBox, prepareBoxCloud } from "./boxes.ts"
 import { PretendMachines, type MachineSettings, type Order } from "./machines.ts"
 import { pricesWith, wouldHaveCost } from "./prices.ts"
 import { sshProgram } from "./programs.ts"
@@ -460,3 +461,97 @@ async function spawnAsync(
   )
   return { code: ran.status, stdout: ran.stdout, stderr: ran.stderr }
 }
+
+test("[STANDIN-009|test|boxes-follow-the-settings] the machines for agents follow the settings, and are listed and stopped here", () =>
+  inFolder(async (folder) => {
+    const outside = await outsideIn(folder)
+    const boxes = join(folder, "outside", "boxes")
+    const says = (name: string) =>
+      existsSync(join(boxes, name)) ? readFileSync(join(boxes, name), "utf8") : null
+    try {
+      assert.equal(outside.environment.gateway.NESSA_CLOUD_BOX_HOST, boxes)
+      assert.equal(readFileSync(join(boxes, "env"), "utf8").includes("BOX_HOST"), false)
+      assert.match(readFileSync(join(boxes, "config.json"), "utf8"), /"agents"/)
+      outside.settings({
+        machines: { most: 2, startSeconds: 3, stopSeconds: 4 },
+        dials: { boat: { delayMs: 50, away: true } },
+      })
+      await outside.state()
+      const names = ["most", "slow-starts", "slow-stops", "slow-removals", "slow"]
+      assert.deepEqual(names.map(says), ["2", "3000", "4000", "4000", "50"])
+      assert.notEqual(says("away"), null)
+      outside.settings({ machines: { most: null, startSeconds: 0, stopSeconds: 0 } })
+      await outside.state()
+      assert.deepEqual([...names, "away"].map(says), Array(6).fill(null))
+
+      mkdirSync(join(boxes, "vms", "one"))
+      const running = spawnSync("sh", ["-c", "sleep 60 >/dev/null 2>&1 & echo $!"], {
+        env: { ...process.env, NESSA_EVAL_WORLD: join(boxes, "vms", "one") },
+      })
+      const pid = running.stdout.toString().trim()
+      assert.match(pid, /^\d+$/)
+      process.kill(Number(pid), 0)
+      const states = async () =>
+        (await outside.state()).machines.map(({ state }) => state)
+      assert.deepEqual(await states(), ["ready"])
+      assert.equal((await outside.act({ do: "stop-machine", id: "one" })).status, 200)
+      assert.deepEqual(await states(), ["stopped"])
+      const left = spawnSync("ps", ["-o", "stat=", "-p", pid], { encoding: "utf8" })
+      assert.match(left.stdout.trim(), /^(Z.*)?$/)
+    } finally {
+      await outside.close()
+    }
+  }))
+
+test("[STANDIN-009|test|boxes-stay-over-a-restart] what is on a machine for agents is there after a restart", () =>
+  inFolder(async (folder) => {
+    const plan = { root: join(folder, "boxes") }
+    writeFileSync(join(folder, "package.json"), JSON.stringify({ type: "module" }))
+    prepareBoxCloud(plan)
+    const unpacked = spawnSync(join(plan.root, "bin/zstd"), [
+      join(plan.root, "bundle.tar.zst"),
+    ])
+    assert.deepEqual(unpacked.stdout, readFileSync(join(plan.root, "bundle.tar")))
+    mkdirSync(join(plan.root, "vms", "one"))
+    writeFileSync(join(plan.root, "vms", "one", "kept.txt"), "kept")
+    await endBox(plan.root, "one")
+    prepareBoxCloud(plan)
+    assert.deepEqual(
+      boxesIn(plan.root).map(({ id, state }) => [id, state]),
+      [["one", "stopped"]],
+    )
+    assert.equal(readFileSync(join(plan.root, "vms", "one", "kept.txt"), "utf8"), "kept")
+    for (const [platform, shims] of [
+      ["linux", false],
+      ["darwin", true],
+    ] as const) {
+      const root = join(folder, platform)
+      prepareBoxCloud({ ...plan, root, platform })
+      assert.equal(existsSync(join(root, "bin", "setsid")), shims)
+    }
+  }))
+
+test("[STANDIN-009|test|an-agent-asks-for-a-machine] a mock agent is told to use a new machine, from a git project of its own", () =>
+  inFolder(async (folder) => {
+    const git = (cwd: string, ...args: string[]) =>
+      spawnSync("git", ["-C", cwd, ...args], {
+        encoding: "utf8",
+        env: { ...process.env, ...outside.environment.gateway },
+      })
+    spawnSync("git", ["init", "-q", folder])
+    const outside = await outsideIn(folder)
+    try {
+      const asks = (agent: string) =>
+        outside.act({ do: "next-turn-on-a-new-machine", agent })
+      assert.equal((await asks("claude")).status, 200)
+      assert.equal((await asks("nobody")).status, 400)
+      const gateway = join(folder, "gateway")
+      assert.equal(git(join(gateway, "workspace"), "rev-parse", "HEAD").status, 0)
+      const machine = join(folder, "outside", "boxes", "vms", "one")
+      mkdirSync(machine)
+      for (const place of [join(gateway, "dev"), machine])
+        assert.notEqual(git(place, "rev-parse", "--git-dir").status, 0, place)
+    } finally {
+      await outside.close()
+    }
+  }))

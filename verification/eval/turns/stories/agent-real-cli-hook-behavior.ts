@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, realCli, story, waitFor } from "../../src/index.ts"
+import { isTurn, toolResults, withScriptedModel } from "../real-claude.ts"
 import { replyText } from "../turns.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
 
@@ -54,66 +55,81 @@ export default story(
       }),
     )
 
-    const client = await people.owner.connect()
-    try {
-      const runClaudeTurn = async (prompt: string) => {
-        const { sessionId: conversationId } = await newChat(client, {
-          agent: "claude",
-          approvalMode: "full",
-        })
-        await sendText(client, conversationId, prompt)
-        const turn = await waitFor(
-          async () => {
-            const view = await client.sessions.get({ sessionId: conversationId })
-            const match = view.messages.find((each) => each.userText === prompt)
-            if (match?.status === "failed" || match?.status === "cancelled") {
-              throw new Error(
-                `real CLI hook turn ${match.status}: ${match.error ?? "unknown error"}`,
-              )
-            }
-            return match
-          },
-          (match) => match?.status === "completed",
-          abort,
-          "real CLI hook behavior turn to complete",
-        )
-        assert.ok(turn)
-        assert.ok(replyText(turn).trim().length > 0)
-      }
+    let toolAnswers = 0
+    await withScriptedModel(
+      world,
+      (request) => {
+        toolAnswers += toolResults(request)
+        const probe = /List files for the [a-z-]+ probe/.test(request.text)
+        return !probe || !isTurn(request) || toolResults(request) > 0
+          ? { text: "done" }
+          : { text: "Looking.", tools: [{ name: "Glob", input: { pattern: "*" } }] }
+      },
+      async () => {
+        const client = await people.owner.connect()
+        try {
+          const runClaudeTurn = async (prompt: string) => {
+            const { sessionId: conversationId } = await newChat(client, {
+              agent: "claude",
+              approvalMode: "full",
+            })
+            const answersBefore = toolAnswers
+            await sendText(client, conversationId, prompt)
+            const turn = await waitFor(
+              async () => {
+                const view = await client.sessions.get({ sessionId: conversationId })
+                const match = view.messages.find((each) => each.userText === prompt)
+                if (match?.status === "failed" || match?.status === "cancelled") {
+                  throw new Error(
+                    `real CLI hook turn ${match.status}: ${match.error ?? "unknown error"}`,
+                  )
+                }
+                return match
+              },
+              (match) => match?.status === "completed",
+              abort,
+              "real CLI hook behavior turn to complete",
+            )
+            assert.ok(turn)
+            assert.ok(replyText(turn).trim().length > 0)
+            assert.ok(toolAnswers > answersBefore, "the turn ran its tool")
+          }
 
-      await runClaudeTurn("Run echo first-start-probe using bash and reply done.")
-      assert.ok(
-        readHookEvents(logPath).some((event) => event.event === "PreToolUse"),
-        "a first start, with no saved choice, runs project hooks",
-      )
+          await runClaudeTurn("List files for the first-start probe and reply done.")
+          assert.ok(
+            readHookEvents(logPath).some((event) => event.event === "PreToolUse"),
+            "a first start, with no saved choice, runs project hooks",
+          )
 
-      await client.agents.setNativeHooks(
-        { agent: "claude", enabled: false },
-        { requestId: "eval-native-hooks-off" },
-      )
-      const seenWhileOn = readHookEvents(logPath).length
-      await runClaudeTurn("Run echo suppressed-probe using bash and reply done.")
-      assert.equal(
-        readHookEvents(logPath).length,
-        seenWhileOn,
-        "with native hooks off the launch must suppress project PreToolUse hooks",
-      )
+          await client.agents.setNativeHooks(
+            { agent: "claude", enabled: false },
+            { requestId: "eval-native-hooks-off" },
+          )
+          const seenWhileOn = readHookEvents(logPath).length
+          await runClaudeTurn("List files for the suppressed probe and reply done.")
+          assert.equal(
+            readHookEvents(logPath).length,
+            seenWhileOn,
+            "with native hooks off the launch must suppress project PreToolUse hooks",
+          )
 
-      await client.agents.setNativeHooks(
-        { agent: "claude", enabled: true },
-        { requestId: "eval-native-hooks-on" },
-      )
+          await client.agents.setNativeHooks(
+            { agent: "claude", enabled: true },
+            { requestId: "eval-native-hooks-on" },
+          )
 
-      await runClaudeTurn("Run echo native-hooks-probe using bash and reply done.")
-      const events = readHookEvents(logPath).slice(seenWhileOn)
-      assert.ok(
-        events.some(
-          (event) => event.hook_source === "project" && event.event === "PreToolUse",
-        ),
-        `expected project PreToolUse hook event in ${logPath}, got ${JSON.stringify(events)}`,
-      )
-    } finally {
-      client.close()
-    }
+          await runClaudeTurn("List files for the native-hooks probe and reply done.")
+          const events = readHookEvents(logPath).slice(seenWhileOn)
+          assert.ok(
+            events.some(
+              (event) => event.hook_source === "project" && event.event === "PreToolUse",
+            ),
+            `expected project PreToolUse hook event in ${logPath}, got ${JSON.stringify(events)}`,
+          )
+        } finally {
+          client.close()
+        }
+      },
+    )
   },
 )

@@ -66,5 +66,6 @@
     }
   ],
   "usageLimitAutoContinue": false,
+  "agent": "claude",
   "model": "test"
 }

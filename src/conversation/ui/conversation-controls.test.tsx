@@ -45,6 +45,8 @@ function waiting(dueAtMs: number): Conversation {
     draft: [],
     turns: [],
     remote: {
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask first." }],
       artifacts: [],

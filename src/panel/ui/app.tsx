@@ -178,11 +178,8 @@ export function App({
     setSelection: chat.setSelection,
   })
   const selection = chat.active.selection
-  const modelValue = chat.active.remote?.runtime
-    ? {
-        agent: chat.active.remote.runtime.agent,
-        model: chat.active.remote.runtime.model,
-      }
+  const modelValue = chat.active.remote
+    ? { agent: chat.active.remote.agent, model: chat.active.remote.model }
     : selection
       ? { agent: selection.agent, model: selection.model }
       : !chat.active.serverConversationId && selectedAgent && selectedModel

@@ -100,6 +100,7 @@ async fn an_unopened_view_carries_the_conversations_model() {
         .expect("selection is enough for a wire view");
     let value = serde_json::to_value(wire).unwrap();
     assert!(value.get("runtime").is_none());
+    assert_eq!(value["agent"], "claude");
     assert_eq!(value["model"], "selected-model");
 }
 
@@ -509,6 +510,7 @@ fn open_row(causal: &str) -> ScheduledMessage {
 
 fn assert_passive(value: &serde_json::Value, model: &str) {
     assert!(value.get("runtime").is_none(), "{value}");
+    assert_eq!(value["agent"], "claude", "{value}");
     assert_eq!(value["model"], model, "{value}");
     let offered: Vec<&str> = value["approvalModes"]
         .as_array()
@@ -520,7 +522,7 @@ fn assert_passive(value: &serde_json::Value, model: &str) {
 }
 
 #[tokio::test]
-async fn a_selection_whose_model_is_not_listed_is_a_passive_view() {
+async fn spec_model_034_passive_view_says_agent() {
     let state = reading_state();
     let mut projection = reading_projection();
     projection.selection(ConversationSelectionView {

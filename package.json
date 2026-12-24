@@ -78,6 +78,7 @@
     "client:docs:check": "pnpm client:docs:json && node scripts/check-client-docs.mjs",
     "desktop:dev": "vite --host 127.0.0.1 --port 1438 --strictPort",
     "eval": "node verification/eval/src/run.ts",
+    "eval:prepare": "node verification/eval/src/prepare.ts",
     "eval:web": "node verification/eval/src/web-build.ts",
     "eval:native": "node verification/eval/src/native-build.ts",
     "eval:coherence": "node verification/eval/desktop/coherence.ts",

@@ -108,6 +108,7 @@ export default story(
       title: "Restored history",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+      agent: "claude",
       model: "claude-sonnet-5",
     }
 
@@ -135,6 +136,7 @@ export default story(
       title: "Missing source",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+      agent: "claude",
       model: "claude-sonnet-5",
     }
 

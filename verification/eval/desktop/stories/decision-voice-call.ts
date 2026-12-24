@@ -138,6 +138,7 @@ export default story(
       title,
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+      agent: "claude",
       model: "claude-sonnet-5",
     })
     const titles = new Map([

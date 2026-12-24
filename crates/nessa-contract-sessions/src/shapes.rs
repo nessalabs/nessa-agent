@@ -1013,6 +1013,7 @@ pub struct SessionView {
     pub usage_limit_auto_continue: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_change_effect: Option<ModelChangeEffect>,
+    pub agent: String,
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_of: Option<String>,

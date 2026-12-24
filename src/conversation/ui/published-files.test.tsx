@@ -112,6 +112,8 @@ function conversation(artifacts: PublishedFile[]): Conversation {
     remote: {
       artifacts,
       notes: [],
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Provider asks", description: "Asks." }],
       questions: [],

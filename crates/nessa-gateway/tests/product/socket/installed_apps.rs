@@ -3743,7 +3743,7 @@ mod admission {
         use boxes_stand_in::{boxes_over, Kept};
         use nessa_cloud_box_core::Life;
         use nessa_gateway_machines::workspaces::{
-            application::CloudBoxStore,
+            application::{CloudBoxAction, CloudBoxStore},
             domain::{
                 AccountName, Cloud, CloudBoxId, CloudBoxName, CloudBoxRecord, MadeFor, MadeFrom,
                 Power,
@@ -3787,7 +3787,7 @@ mod admission {
         assert_eq!(gone["error"]["code"], "box_in_use", "{gone}");
         let records = kept.0.lock().unwrap();
         assert_eq!(records.len(), 1);
-        assert_eq!(records[0].action, "remove_refused");
+        assert_eq!(records[0].action, CloudBoxAction::RemoveRefused);
         assert!(records[0].initiator.starts_with("app:"), "{records:?}");
     }
 

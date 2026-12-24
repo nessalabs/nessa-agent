@@ -415,6 +415,7 @@ export function view(
     title: null,
     approvalMode: "ask",
     approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+    agent: change.runtime?.agent ?? "unselected",
     model: "unselected",
     ...change,
     artifactsTotal: change.artifactsTotal ?? change.artifacts?.length ?? 0,
@@ -913,12 +914,13 @@ export function fakeGateway(
                 atMs: current.serverNowMs,
                 ...(last === undefined ? {} : { afterTurnId: last }),
                 from: {
-                  ...(current.runtime?.agent ? { agent: current.runtime.agent } : {}),
+                  agent: current.agent,
                   model: current.model ?? "",
                 },
                 to: { agent, model },
               },
             ],
+            agent,
             runtime: current.runtime && { ...current.runtime, agent, model },
           })
           return { requestId, applied: true, approvalMode: current.approvalMode }

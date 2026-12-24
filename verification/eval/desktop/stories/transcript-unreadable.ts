@@ -86,6 +86,7 @@ export default story(
       title: "Unreadable record",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
+      agent: "claude",
       model: "unselected",
     }
 

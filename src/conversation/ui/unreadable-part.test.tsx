@@ -37,6 +37,8 @@ function conversation(
       notes: [],
       unreadable,
       unreadableTruncated,
+      agent: "claude",
+      model: "claude-sonnet-5",
       approvalMode: "ask",
       approvalModes: [{ id: "ask", name: "Ask", description: "Asks." }],
       questions: [],

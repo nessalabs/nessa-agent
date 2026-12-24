@@ -19,6 +19,7 @@ pub(crate) fn blank(text: &str) -> SessionView {
         model_change: None,
         model_change_effect: None,
         usage_limit_auto_continue: None,
+        agent: "claude".into(),
         model: "model".into(),
         session_id: "conversation".into(),
         revision: "rev".into(),

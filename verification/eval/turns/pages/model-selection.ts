@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import type { SessionView } from "@nessa/client/internal"
 import type { Page } from "playwright"
 import {
-  NotReachedError,
   waitFor,
   type AgentHandle,
   type AgentKind,
@@ -43,11 +42,6 @@ export async function seedSelection(
   const target = next.models.find((model) =>
     from === to ? model.modelId !== current.modelId : model.modelId === next.defaultModel,
   )
-  if (!target && from === "opencode" && to === "opencode" && next.models.length === 1)
-    throw new NotReachedError(
-      ["agent.mock.opencode"],
-      "The gateway lists only the configured OpenCode model. A handoff needs a second model.",
-    )
   assert.ok(target, `No selectable target for ${from} to ${to}`)
   return {
     client,

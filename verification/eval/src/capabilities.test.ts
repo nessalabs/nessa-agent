@@ -47,7 +47,6 @@ function fakeEnv(
     browsers?: readonly string[]
     postgres?: string
     isRoot?: boolean
-    realCliEnabled?: boolean
     platform?: NodeJS.Platform
     display?: boolean
     tools?: Readonly<Record<string, string>>
@@ -93,7 +92,6 @@ function fakeEnv(
     hasDisplay: () => options.display === true,
     postgresUrl: () => options.postgres,
     isRoot: () => options.isRoot === true,
-    realCliEnabled: () => options.realCliEnabled === true,
     tool: (name) => {
       const found = options.tools?.[name]
       return found === undefined ? { error: `${name} is not available` } : { found }
@@ -199,7 +197,7 @@ describe("capability registry", () => {
     }
   })
 
-  test("world.cells follows world.local; world.sandbox.root requires linux, root, runner, and namespace tools; agent.realCli requires nightly flag and pinned harnesses", () => {
+  test("world.cells follows world.local; world.sandbox.root requires linux, root, runner, and namespace tools; agent.realCli requires pinned harnesses", () => {
     assert.equal(detect(fakeEnv({}, { gateway: true }))("world.cells"), true)
     assert.equal(detect(fakeEnv({}, { gateway: false }))("world.cells"), false)
 
@@ -246,22 +244,13 @@ describe("capability registry", () => {
         "",
       "/repo/crates/nessa-sdk/harnesses/codex-acp/node_modules/.bin/codex-acp": "",
     }
-    assert.equal(
-      detect(fakeEnv(harnessFiles, { gateway: true, realCliEnabled: false }))(
-        "agent.realCli",
-      ),
-      false,
-    )
-    assert.equal(
-      detect(fakeEnv({}, { gateway: true, realCliEnabled: true }))("agent.realCli"),
-      false,
-    )
-    assert.equal(
-      detect(fakeEnv(harnessFiles, { gateway: true, realCliEnabled: true }))(
-        "agent.realCli",
-      ),
-      true,
-    )
+    assert.equal(detect(fakeEnv({}, { gateway: true }))("agent.realCli"), false)
+    assert.equal(detect(fakeEnv(harnessFiles, { gateway: true }))("agent.realCli"), true)
+    const managed = {
+      ...harnessFiles,
+      "/Library/Application Support/ClaudeCode/managed-settings.json": "{}",
+    }
+    assert.equal(detect(fakeEnv(managed, { gateway: true }))("agent.realCli"), false)
   })
 
   test("agent capabilities need the mock-agents manifest and the world's agent handles", () => {

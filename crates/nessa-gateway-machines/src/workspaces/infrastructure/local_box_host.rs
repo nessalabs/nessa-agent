@@ -10,7 +10,7 @@ use std::{
     net::TcpListener,
     path::{Path, PathBuf},
     process::{ExitStatus, Stdio},
-    sync::Arc,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 use tokio::{
@@ -35,7 +35,6 @@ const BOX_DIR: &str = ".nessa-box";
 const STOPPED: &str = "stopped";
 /// Written in a VM's home while a slow stop has not taken effect.
 const STOPPING: &str = "stopping";
-/// How long a slow stop takes to take effect.
 const SLOW_STOP: Duration = Duration::from_secs(4);
 const REMOVING: &str = "removing";
 const LABELS: &str = "labels";
@@ -44,11 +43,28 @@ const SLOW_ANSWER: Duration = Duration::from_secs(2);
 #[derive(Clone)]
 pub struct LocalBoxHost {
     root: PathBuf,
+    room: Arc<Mutex<()>>,
 }
 
 impl LocalBoxHost {
     pub fn new(root: PathBuf) -> Self {
-        Self { root }
+        for vm in std::fs::read_dir(root.join("vms"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            for waiting in [STOPPING, REMOVING] {
+                let _ = std::fs::remove_file(vm.path().join(waiting));
+            }
+        }
+        Self {
+            root,
+            room: Arc::default(),
+        }
+    }
+
+    fn room(&self) -> MutexGuard<'_, ()> {
+        self.room.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn vm_dir(&self, vm: &str) -> Result<PathBuf, MachineError> {
@@ -235,6 +251,16 @@ fn not_here() -> workspace_sdk::Error {
     workspace_sdk::Error::Unsupported("the stand-in cloud only runs commands".into())
 }
 
+const TAG: &str = "NESSA_EVAL_WORLD";
+const PROGRAM: &str = "NESSA_BOX_PROGRAM";
+const CLOUD_APP: &str = "NESSA_CLOUD_APP";
+
+fn own_program() -> Option<String> {
+    let program = std::env::current_exe().ok()?.into_os_string();
+    let program = program.into_string().ok()?;
+    Some(program.trim_end_matches(" (deleted)").to_owned())
+}
+
 struct LocalConnection {
     root: PathBuf,
     home: PathBuf,
@@ -250,6 +276,9 @@ impl LocalConnection {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", &self.home)
+            .env(TAG, &self.home)
+            .envs(own_program().map(|program| (PROGRAM, program)))
+            .envs(std::env::var_os(CLOUD_APP).map(|app| (CLOUD_APP, app)))
             .envs(read_env(&self.root.join("env")))
             .envs(read_env(&self.home.join("box.env")))
             .kill_on_drop(true);
@@ -282,9 +311,30 @@ impl LocalBoxHost {
         self.root.join(trouble).exists()
     }
 
+    fn number(&self, trouble: &str, usual: u64) -> Option<u64> {
+        let text = std::fs::read_to_string(self.root.join(trouble)).ok()?;
+        Some(text.trim().parse().unwrap_or(usual))
+    }
+
+    fn wait(&self, trouble: &str, usual: Duration) -> Option<Duration> {
+        let usual = u64::try_from(usual.as_millis()).unwrap_or(u64::MAX);
+        self.number(trouble, usual).map(Duration::from_millis)
+    }
+
+    fn full(&self) -> Result<bool, MachineError> {
+        let Some(most) = self.number("most", u64::MAX) else {
+            return Ok(false);
+        };
+        let running = self.every()?;
+        let running = running
+            .iter()
+            .filter(|vm| !matches!(vm.state, MachineState::Stopped | MachineState::Removing));
+        Ok(running.count() as u64 >= most)
+    }
+
     async fn asked(&self) -> Result<(), MachineError> {
-        if self.has("slow") {
-            nessa_timer::clock::sleep(SLOW_ANSWER).await;
+        if let Some(wait) = self.wait("slow", SLOW_ANSWER) {
+            nessa_timer::clock::sleep(wait).await;
         }
         if self.has("away") {
             return Err(MachineError::Provider);
@@ -413,7 +463,14 @@ impl IMachineCloud for LocalBoxHost {
     ) -> Result<Submitted<Made>, MachineError> {
         self.asked().await?;
         let refusal = self.refusal()?;
-        let id = self.make(request, key).map_err(failed)?;
+        let id = {
+            let _room = self.room();
+            let made = self.vm_dir(&format!("vm-{key}"))?.exists();
+            if !made && self.full()? {
+                return Err(MachineError::Funds);
+            }
+            self.make(request, key).map_err(failed)?
+        };
         if std::fs::remove_file(self.root.join("lose-next-create")).is_ok() {
             self.log(&format!("create {id} lost"));
             return Ok(Submitted::Unknown);
@@ -449,9 +506,16 @@ impl IMachineCloud for LocalBoxHost {
         if let Some(refused) = self.refusal()? {
             return Err(MachineError::AdmissionRejected(refused));
         }
+        if let Some(wait) = self.wait("slow-starts", Duration::ZERO) {
+            nessa_timer::clock::sleep(wait).await;
+        }
         let dir = self.vm_dir(id)?;
         for _ in 0..END_WAIT_STEPS {
             if !dir.join(STOPPING).exists() {
+                let _room = self.room();
+                if dir.join(STOPPED).exists() && self.full()? {
+                    return Err(MachineError::Funds);
+                }
                 let _ = std::fs::remove_file(dir.join(STOPPED));
                 self.log(&format!("start {id}"));
                 return Ok(());
@@ -464,13 +528,13 @@ impl IMachineCloud for LocalBoxHost {
     async fn stop(&self, id: &str, _reason: StopReason) -> Result<(), MachineError> {
         self.asked().await?;
         let dir = self.vm_dir(id)?;
-        if self.has("slow-stops") {
+        if let Some(wait) = self.wait("slow-stops", SLOW_STOP) {
             std::fs::write(dir.join(STOPPING), b"").map_err(failed)?;
             self.log(&format!("stop {id} asked"));
             let host = self.clone();
             let id = id.to_owned();
             nessa_telemetry::spawn(async move {
-                nessa_timer::clock::sleep(SLOW_STOP).await;
+                nessa_timer::clock::sleep(wait).await;
                 Self::end_processes(&dir).await;
                 let _ = std::fs::write(dir.join(STOPPED), b"");
                 let _ = std::fs::remove_file(dir.join(STOPPING));
@@ -487,14 +551,14 @@ impl IMachineCloud for LocalBoxHost {
     async fn delete(&self, id: &str) -> Result<(), MachineError> {
         self.asked().await?;
         let dir = self.vm_dir(id)?;
-        if self.has("slow-removals") {
+        if let Some(wait) = self.wait("slow-removals", SLOW_STOP) {
             if dir.is_dir() && !dir.join(REMOVING).exists() {
                 std::fs::write(dir.join(REMOVING), b"").map_err(failed)?;
                 self.log(&format!("remove {id} asked"));
                 let host = self.clone();
                 let id = id.to_owned();
                 nessa_telemetry::spawn(async move {
-                    nessa_timer::clock::sleep(SLOW_STOP).await;
+                    nessa_timer::clock::sleep(wait).await;
                     if let Err(error) = host.away_in(&id).await {
                         tracing::warn!(%error, "the local box host did not remove a VM");
                     }
@@ -583,8 +647,6 @@ impl BoxCloud for LocalBoxCloud {
     }
 }
 
-/// The stand-in cloud's connection: always there, never saved or cleared,
-/// and its token reaches nothing but [`LocalBoxHost`].
 pub struct LocalBoxSettings;
 
 #[async_trait]

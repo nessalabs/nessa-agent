@@ -505,7 +505,7 @@ alone leaves them absent.
 | `agent.modelClient` | E2b | the mock calls a model with the launch's credential |
 | `agent.apiKeyTurn` | E2b | team turns through the egress with an API key |
 | `agent.adversarial` | E2b | the mock acts as an attacker on request |
-| `agent.realCli` | E4 | the real pinned CLIs (nightly) |
+| `agent.realCli` | E4 | the real pinned CLIs, whose models a story scripts |
 | `provider.fake` | E2a | the fake model provider |
 | `clock.real` | E0 | the real clock |
 | `clock.warp.monotonic` | E3 | warps of `now()` and every sleep |
