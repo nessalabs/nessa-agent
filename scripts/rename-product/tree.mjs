@@ -12,7 +12,11 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { errorEnumsByMethod } from "../product-protocol/method-errors.mjs"
-import { productOutputs, protocolOutputs } from "../product-protocol/outputs.mjs"
+import {
+  isGeneratedContract,
+  productOutputs,
+  protocolOutputs,
+} from "../product-protocol/outputs.mjs"
 
 const directory = "protocol/product"
 const samples = { ConversationView: "samples/conversation-read.json" }
@@ -159,11 +163,16 @@ const otherFiles = new Set([
 const ownText =
   /^(protocol\/product\/|scripts\/rename-product|scripts\/product-protocol\/names|design\/features\/gateway\/product-(names|rename)\.md$)/
 
+const generatedFiles = (root) => [
+  ...new Set([
+    ...Object.values(productOutputs),
+    ...git(root, ["ls-files", "crates"]).split("\n").filter(isGeneratedContract),
+  ]),
+]
+
 export function openTree(root) {
   const read = (file) => readFileSync(join(root, file), "utf8")
-  const outputs = Object.values(productOutputs).filter(
-    (file) => !contractPaths.includes(file),
-  )
+  const outputs = generatedFiles(root).filter((file) => !contractPaths.includes(file))
   return {
     read,
     contract: () => readContract(root),
@@ -248,7 +257,7 @@ export function generatorIn(root) {
         cwd: copy,
         stdio: ["ignore", "ignore", "pipe"],
       })
-      const files = new Set([...Object.values(productOutputs), ...contractTexts.keys()])
+      const files = new Set([...generatedFiles(root), ...contractTexts.keys()])
       return new Map(
         [...files].map((file) => [file, readFileSync(join(copy, file), "utf8")]),
       )
