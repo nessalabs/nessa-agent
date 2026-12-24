@@ -356,46 +356,23 @@ export default story(
         await window.close()
       }
 
-      const wire = (
-        owner as unknown as {
-          readonly wire: {
-            request(method: string, params: Record<string, unknown>): Promise<unknown>
-          }
-        }
-      ).wire
-      const grantsWire = {
-        request: async (
-          method: "directory.grants",
-          params: { readonly after?: string },
-        ) =>
-          (await wire.request(method, params)) as {
-            readonly grants: readonly {
-              readonly receiverId: string
-              readonly path?: string
-              readonly capabilities: readonly string[]
-            }[]
-            readonly next?: string
-          },
-      }
-
       const folder = join(root, "shared")
       mkdirSync(folder)
       writeFileSync(join(folder, "notes.txt"), `folder notes ${seed}`)
       writeFileSync(join(root, "outside.txt"), "outside")
-      const shared = (await wire.request("directory.share", {
-        requestId: `folder-${seed}`,
+      const shared = await owner.sharing.setFolderGrant({
         credentialId: enrollment.credentialId,
         path: folder,
         capabilities: ["read", "write"],
-      })) as { readonly revision?: number }
-      assert.ok((shared.revision ?? 0) > 0, "directory.share returns positive revision")
+      })
+      assert.ok(shared.revision > 0, "sharing a folder returns a positive revision")
 
       const canonicalFolder = realpathSync(folder)
       const liveGrant = await findDirectoryGrant(
-        grantsWire,
+        owner,
         (grant) => grant.path === canonicalFolder,
       )
-      assert.ok(liveGrant, "directory.grants lists the active folder grant")
+      assert.ok(liveGrant, "the grant list has the active folder grant")
 
       const folderDrive = await runPeerExample(
         binary,
@@ -414,12 +391,11 @@ export default story(
         "codex folder refusal names drive_policy_unenforceable",
       )
 
-      await wire.request("directory.revoke", {
-        requestId: `folder-revoke-${seed}`,
+      await owner.sharing.revokeFolderGrant({
         credentialId: enrollment.credentialId,
       })
       const keptGrant = await findDirectoryGrant(
-        grantsWire,
+        owner,
         (grant) => grant.receiverId === liveGrant.receiverId,
       )
       assert.ok(keptGrant, "revoked directory grant stays listed")
