@@ -8,7 +8,7 @@ summary: An immutable invitation choice adds credential-bound attribution after
   activation, without granting access.
 sourceRevision: "9a3253951826e2ae0e5666f34298a8c9093ca9d7"
 sources:
-  - crates/nessa-gateway/src/product/pairing.rs
+  - crates/nessa-gateway-machines/src/device_linking/invitations.rs
   - packages/nessa-client/src/protocol/pairing-validate.ts
   - packages/nessa-client/src/protocol/answer-rules.test.ts
   - crates/nessa-server/src/composition/local_auth.rs

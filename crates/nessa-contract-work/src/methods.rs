@@ -2869,7 +2869,7 @@ impl Method for ArtifactComments {
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactCommentsParams;
-    type Answer = shapes::ArtifactCommentsResult;
+    type Answer = nessa_product_values::shapes::ArtifactCommentsResult;
     type Error = ArtifactCommentsError;
 }
 pub struct ArtifactReplies;

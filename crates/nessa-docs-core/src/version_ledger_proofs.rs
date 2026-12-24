@@ -32,6 +32,8 @@ fn any_ledger() -> (VersionLedger, u64) {
 #[kani::unwind(6)]
 fn proof_livedoc_003_a_change_is_unversioned_until_a_version_is_owed() {
     let (ledger, head) = any_ledger();
+    kani::cover!(ledger.is_settled(head));
+    kani::cover!(ledger.has_unversioned(head));
     assert!(ledger.is_valid_at(head + 1));
     assert!(ledger.has_unversioned(head + 1) && !ledger.is_settled(head + 1));
 }

@@ -87,13 +87,6 @@ pub(super) fn uuid() -> String {
     Uuid::new_v4().to_string()
 }
 
-pub(super) struct NoAgents;
-impl crate::agents::application::AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<crate::agents::application::AgentProbeEvidence> {
-        None
-    }
-}
-
 /// A registry with one owner who may manage credentials and read and write
 /// conversations on `gateway`, and that owner's authenticated session.
 pub(super) async fn owned(
@@ -278,7 +271,9 @@ impl Peer {
                 clock: Arc::new(SystemClock),
                 policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
                 uptime_clock: RuntimeDependencies::default().clock,
-                agent_probe: Arc::new(NoAgents),
+                agents: Arc::new(
+                    nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+                ),
             },
         )
         .with_passive_read(

@@ -30,7 +30,6 @@ use nessa_gateway_work::issues::{
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_gateway_work::records::RecordsArea;
-use nessa_github_access::GithubAccess;
 use nessa_issues::application::SourceView;
 use nessa_issues::domain::{Issue, ProjectId, ThreadId};
 use nessa_issues_wire::{ProbeRefused, TrackerRefused};
@@ -44,7 +43,11 @@ pub(super) struct Work {
     pub(super) transfers: Arc<HeldTransfers>,
 }
 
-pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Work {
+pub(super) fn work(
+    product: &ProductRouteState,
+    vault: Arc<nessa_vault::application::Vault>,
+    github: Option<Github>,
+) -> Work {
     let door = Arc::new(OwnLibrary(WhoseLibrary::new(product.clone())));
     let artifacts = ArtifactsArea {
         door: door.clone(),
@@ -102,9 +105,7 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Work 
     };
     let github = GithubArea {
         github,
-        vault: product.accounts.vault.as_ref().map(|routes| {
-            Arc::new(GithubVaultAccess(routes.vault.clone())) as Arc<dyn GithubAccess>
-        }),
+        vault: Some(Arc::new(GithubVaultAccess(vault))),
         clock: product.clock.clone(),
     };
     let records = RecordsArea {
@@ -165,7 +166,7 @@ struct DefaultAgent(ProductRouteState);
 
 impl ProjectDefaults for DefaultAgent {
     fn now(&self) -> Option<StartsWith> {
-        let listing = self.0.agents_listing()?;
+        let listing = self.0.agents.listed().ok()?;
         let listed = listing
             .agents
             .iter()
@@ -174,12 +175,9 @@ impl ProjectDefaults for DefaultAgent {
             .chain(listed.models.iter().map(|model| &model.model_id))
             .find(|id| listed.models.iter().any(|model| &model.model_id == *id))?;
         let agent = AgentId::parse(&listed.agent)?;
-        self.0
-            .agents
-            .gateway_catalog
-            .current()
-            .agents()
-            .get(agent)?;
+        if !self.0.agents.knows(agent) {
+            return None;
+        }
         Some(StartsWith {
             agent,
             model: ConversationModelId::new(model.clone()).ok()?,

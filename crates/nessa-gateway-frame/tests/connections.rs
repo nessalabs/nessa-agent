@@ -30,6 +30,7 @@ impl OnConnection for Notes {
             id,
             organization,
             principal,
+            credential: _,
             tell: _,
         } = connection;
         self.heard.lock().unwrap().push((

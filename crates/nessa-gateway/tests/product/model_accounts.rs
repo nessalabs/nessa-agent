@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
-use super::super::groups::{code, registry, session};
-use super::super::state::ProductRouteState;
-use super::ModelAccountRoutes;
+use super::groups::{code, registry, session};
+use super::state::ProductRouteState;
 use crate::conversation::application::model_accounts::{
     ModelAccountApplied, ModelAccountChange, ModelAccountStore, ModelAccounts,
 };
@@ -13,6 +12,7 @@ use nessa_auth::domain::OrganizationId;
 use nessa_conversation_stores::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_deployment::application::Revision;
 use nessa_deployment::Epoch;
+use nessa_gateway_machines::{ModelAccountsArea, ModelKeys};
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_model_egress::application::KeyProbe;
 use nessa_model_egress::infrastructure::fake::FakeGateway;
@@ -33,7 +33,7 @@ async fn call(
     method: &str,
     params: Value,
 ) -> Result<Value, (String, Option<Value>)> {
-    let answer = super::super::groups::call(state, session, method, params).await;
+    let answer = super::groups::call(state, session, method, params).await;
     let shape = RESULTS.iter().find(|(name, _)| *name == method);
     if let (Ok(payload), Some((_, result))) = (&answer, shape) {
         let wire: Value =
@@ -56,7 +56,8 @@ async fn call(
             .as_array()
             .unwrap();
         assert!(
-            code == "forbidden" || codes.iter().any(|listed| listed == code),
+            ["forbidden", "request_reused"].contains(&code.as_str())
+                || codes.iter().any(|listed| listed == code),
             "{method} refused with {code}, which ModelAccountErrorCode does not list"
         );
     }
@@ -64,19 +65,14 @@ async fn call(
 }
 
 struct Fixture {
+    bare: ProductRouteState,
     state: ProductRouteState,
     session: AuthenticatedSession,
     anthropic: Arc<FakeGateway>,
     keys: std::path::PathBuf,
 }
 
-fn routes(
-    directory: &tempfile::TempDir,
-) -> (
-    Arc<ModelAccountRoutes>,
-    Arc<FakeGateway>,
-    std::path::PathBuf,
-) {
+fn routes(directory: &tempfile::TempDir) -> (ModelKeys, Arc<FakeGateway>, std::path::PathBuf) {
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let store = Arc::new(TeamProfileStore::new(
@@ -86,19 +82,30 @@ fn routes(
     let keys = directory.path().join("egress").join("model-keys.json");
     let anthropic = Arc::new(FakeGateway::new(EgressProvider::Anthropic));
     let openai = Arc::new(FakeGateway::new(EgressProvider::Openai));
-    let routes = Arc::new(ModelAccountRoutes::new(
-        store,
-        Arc::new(FileModelKeys::new(keys.clone())),
-        vec![anthropic.clone(), openai],
-    ));
+    let routes = ModelKeys {
+        accounts: store,
+        keys: Arc::new(FileModelKeys::new(keys.clone())),
+        providers: vec![anthropic.clone(), openai],
+    };
     (routes, anthropic, keys)
+}
+
+fn keeping(state: ProductRouteState, kept: Option<ModelKeys>) -> ProductRouteState {
+    let accounts = &state.accounts;
+    let area = ModelAccountsArea::new(
+        kept,
+        accounts.groups.clone(),
+        accounts.group_admission.clone(),
+    );
+    state.with_areas(area.routes())
 }
 
 async fn fixture(directory: &tempfile::TempDir, role: MembershipRole) -> Fixture {
     let (state, session) = session(role, registry(directory)).await;
     let (routes, anthropic, keys) = self::routes(directory);
     Fixture {
-        state: state.with_model_accounts(routes),
+        bare: state.clone(),
+        state: keeping(state, Some(routes)),
         session,
         anthropic,
         keys,
@@ -179,7 +186,7 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
                 .call("modelAccount.setKey", set("red-1", 0, &red, "sk-ant-other"))
                 .await
         ),
-        "invalid_request",
+        "request_reused",
         "a request id names one key"
     );
     assert_eq!(fixture.stored()[&name], KEY);
@@ -329,6 +336,7 @@ async fn spec_macc_004_members_are_refused() {
 async fn without_model_accounts_every_method_answers_unavailable() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
+    let state = keeping(state, None);
     assert_eq!(
         code(
             call(
@@ -389,14 +397,12 @@ async fn spec_macc_001_a_failed_commit_puts_the_key_back() {
         nessa_sql::SqlStore::sqlite(&private.join("team-profiles.sqlite3"), SCHEMA, Epoch::FIRST)
             .unwrap(),
     ));
-    let failing = fixture
-        .state
-        .clone()
-        .with_model_accounts(Arc::new(ModelAccountRoutes::new(
-            Arc::new(CommitFails(store)),
-            Arc::new(FileModelKeys::new(fixture.keys.clone())),
-            vec![Arc::new(FakeGateway::new(EgressProvider::Anthropic))],
-        )));
+    let kept = ModelKeys {
+        accounts: Arc::new(CommitFails(store)),
+        keys: Arc::new(FileModelKeys::new(fixture.keys.clone())),
+        providers: vec![Arc::new(FakeGateway::new(EgressProvider::Anthropic))],
+    };
+    let failing = keeping(fixture.bare.clone(), Some(kept));
     let name = format!("organization/model-key:{root}:anthropic");
     assert_eq!(
         code(

@@ -38,12 +38,15 @@ use crate::agents::application::{
     NativeHooksAgent, NativeHooksChange, RecheckCommands, StandardSignIns,
 };
 
+mod changes;
 mod describe;
+mod readings;
 mod refusals;
 mod restart;
 mod shown;
 mod told;
 
+pub use changes::ListingChanges;
 pub use describe::describe;
 pub use restart::{GatewayRestart, RestartEnded, RestartHold};
 pub use shown::{catalog_status, AgentsListing, NotListed, ShownAgents};

@@ -724,6 +724,7 @@ impl AutoPickFact {
 pub struct ThreadAccess {
     pub asked: &'static str,
     pub current: &'static str,
+    pub elsewhere: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

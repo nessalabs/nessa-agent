@@ -33,11 +33,9 @@ mod areas;
 mod artifact_access;
 pub mod catalogue_read;
 mod event_sequence;
-mod operational_limits;
+pub(crate) mod operational_limits;
 mod owner_phone;
 pub mod passive_read;
-mod phone;
-mod phone_endpoint;
 mod read_access;
 pub mod record_read;
 mod refusals;
@@ -46,6 +44,7 @@ mod send_access;
 mod session_journal;
 mod session_refresh;
 pub mod shared_chat;
+pub mod shown_agents;
 mod socket;
 mod state;
 mod subscription;
@@ -73,20 +72,23 @@ pub use state::{
 };
 pub use tracker_access::{SelectedTracker, TrackerAccess};
 
+#[cfg(test)]
+#[path = "../../tests/product/budgets.rs"]
 mod budgets;
 mod call_access;
 mod chat_access;
 mod chat_views;
-mod cloud_account;
-mod cloud_boxes;
 mod conversation;
-mod credential_shapes;
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
 mod groups;
-mod id_page;
+mod guest;
+mod guest_bridge_route;
+mod hook_chats;
 mod issue_access;
 mod issue_slots;
+#[cfg(test)]
+#[path = "../../tests/product/model_accounts.rs"]
 mod model_accounts;
 #[cfg(test)]
 #[path = "../../tests/product/owners.rs"]
@@ -94,27 +96,23 @@ mod owners;
 #[cfg(test)]
 #[path = "../../tests/product/people.rs"]
 mod people;
-pub use budgets::BudgetRoutes;
-pub use model_accounts::ModelAccountRoutes;
-mod guest;
-mod guest_bridge_route;
+#[cfg(test)]
+#[path = "../../tests/product/usage.rs"]
+mod usage;
+pub use hook_chats::{ChatClosed, ChatsForHooks};
 mod mcp_apps;
 pub(crate) mod method_list;
 #[cfg(test)]
 #[path = "../../tests/product/method_list.rs"]
 mod method_list_tests;
 mod native;
-mod nessa_cloud;
-mod nessa_cloud_hooks;
 mod org_link;
 mod pairing;
 mod pairing_waiting;
-mod peers;
 mod provider_board;
 mod provider_connection;
 mod provider_probe;
 mod provider_slots;
-mod remote;
 mod second_right;
 mod tracker_access;
 
@@ -123,33 +121,12 @@ pub use native::{DeviceCredentials, NativeSessions};
 #[cfg(any(test, feature = "test-support"))]
 pub use socket::HostProductFixture;
 
-mod usage;
-pub use usage::UsageRoutes;
-mod account_key;
-pub use account_key::AccountKeyRoutes;
 mod artifacts;
-mod cloud_params;
-mod cloud_usage;
-pub mod copied_chats;
-mod copies;
-mod docs;
 mod file_access;
 pub use file_access::FileAccess;
 mod library_door;
 pub use library_door::WhoseLibrary;
 mod following;
-mod not_available;
-mod page_builds;
-pub use page_builds::PageViews;
-mod page_building;
-pub use page_building::{PageBuilderRoutes, PageBuilding, SignedInBuilding};
-mod page_people;
-mod page_refusal;
-pub use page_refusal::PageRefusal;
-mod publish;
-pub use publish::PublishedViews;
-mod vault;
-pub use vault::VaultRoutes;
 
 #[cfg(test)]
 mod owner_surface_tests;

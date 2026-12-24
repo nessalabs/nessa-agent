@@ -9,7 +9,7 @@ const TELL_THE_CLIENT = new Set([
   "crates/nessa-server/src/composition/nessa_cloud.rs",
 ])
 const READ_THE_SETTING = new Set([
-  "crates/nessa-gateway/src/nessa_cloud/infrastructure/config.rs",
+  "crates/nessa-gateway-cloud/src/nessa_cloud/infrastructure/config.rs",
   "crates/nessa-protocol/src/nessa_cloud/defaults.rs",
 ])
 
@@ -28,7 +28,7 @@ const CALL_THROUGH_THE_CLIENT = [
   "crates/nessa-builders/src/",
   "crates/nessa-client-core/src/nessa_cloud/",
   "crates/nessa-copies/src/",
-  "crates/nessa-gateway/src/nessa_cloud/",
+  "crates/nessa-gateway-cloud/src/nessa_cloud/",
   "crates/nessa-publish/src/",
   "crates/nessa-shared-docs/src/",
 ]

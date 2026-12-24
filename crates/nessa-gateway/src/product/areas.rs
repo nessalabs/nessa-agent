@@ -28,6 +28,7 @@ use super::socket::{
 use super::state::{note_limit, ProductRouteState};
 
 mod methods {
+    pub use nessa_contract_cloud::methods::*;
     pub use nessa_contract_desk::methods::*;
     pub use nessa_contract_machines::methods::*;
     pub use nessa_contract_people::methods::*;
@@ -364,6 +365,51 @@ answered_by_areas! {
     AppsTransferWrite
     AppsTransferRead
     DevicesList
+    RemoteList
+    RemoteAdd
+    RemoteRemove
+    RemoteCredential
+    CloudBoxesList
+    CloudBoxesCreate
+    CloudBoxesEnsure
+    CloudBoxesWake
+    CloudBoxesSleep
+    CloudBoxesRename
+    CloudBoxesDelete
+    CloudBoxesRemove
+    PairingCreate
+    PairingPending
+    PairingStatus
+    PairingApprove
+    PairingDeny
+    PairingCancel
+    PairingSetLinking
+    PairingSetTunnel
+    PairingTunnel
+    PhoneEndpoint
+    PhoneAuthorize
+    PhoneStatus
+    PeerEnroll
+    PeerList
+    PeerForget
+    PeerRelay
+    PeerFollow
+    VaultStatus
+    VaultSetup
+    VaultUnlock
+    VaultChangePassphrase
+    VaultMakeRecoveryCode
+    VaultConfirmRecoveryCode
+    VaultUnlockWithRecoveryCode
+    VaultLock
+    BudgetList
+    BudgetSet
+    BudgetRemove
+    ModelUsageList
+    UsageSummary
+    ModelAccountGet
+    ModelAccountSetKey
+    ModelAccountClearKey
     AgentsList
     AgentsDescribe
     AgentsRuntimeStatus
@@ -380,6 +426,73 @@ answered_by_areas! {
     AgentAccountSetKey
     AgentAccountRemove
     AgentAccountSignInCommand
+    NessaCloudStatus
+    NessaCloudSignIn
+    NessaCloudCancelSignIn
+    NessaCloudDisconnect
+    NessaCloudHooksList
+    NessaCloudHooksCreate
+    NessaCloudHooksSetSigningSecret
+    NessaCloudHooksRevoke
+    NessaCloudHooksDeadLetters
+    NessaCloudHooksDismissDeadLetter
+    DocJoin
+    DocKeep
+    DocPersonKey
+    DocPart
+    DocChange
+    DocPresence
+    DocDone
+    DocLeave
+    PageList
+    PageFind
+    PageRead
+    PageReleases
+    PageSaves
+    PageVisits
+    PagePublish
+    PageRestore
+    PageRestoreSave
+    PageSetAccess
+    PageReplaceLink
+    PageSetOptions
+    PageSetLive
+    PageSetServerUnlock
+    PageTakeDown
+    PageDelete
+    PageInvite
+    PageSetRole
+    PageRemovePerson
+    PagePublishDraft
+    PageCloseDraft
+    PagePeople
+    PageCopy
+    PageCheckOut
+    PageStanding
+    CopiesStatus
+    CopiesSet
+    CopiesSetArtifact
+    CopiesComputers
+    CopiesList
+    CopiesFind
+    CopiesRead
+    AccountKeyStatus
+    AccountKeyCreate
+    AccountKeyRequestApproval
+    AccountKeyConfirmRequest
+    AccountKeyCancelRequest
+    AccountKeyApprovals
+    AccountKeyApprove
+    AccountKeyDeny
+    AccountKeyRecover
+    AccountKeyDevices
+    AccountKeyRemoveDevice
+    AccountKeySignOutDevice
+    AccountKeyReplaceCode
+    AccountKeyAcceptReplaced
+    AccountKeySetServerAccess
+    AccountKeyUnlocks
+    NessaCloudUsage
 }
 
 pub(super) use answered_by_an_area;

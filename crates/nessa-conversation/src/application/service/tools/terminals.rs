@@ -81,6 +81,9 @@ impl ConversationService {
         if self.inner.environment.elsewhere(id).await? {
             return Ok(ConversationFolder::Elsewhere);
         }
+        if let Some(placed) = self.placed_thread(id)? {
+            return Ok(ConversationFolder::Folder(placed.folder));
+        }
         if let Some(TerminalPlace::Here { folder }) = self.inner.tools.workplaces.get(id) {
             return Ok(ConversationFolder::Folder(folder));
         }

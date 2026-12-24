@@ -6,7 +6,7 @@ import { isAccessOver } from "./access-over"
 it.each([
   [DocErrorCode.ArtifactNotFound, true],
   ["forbidden", true],
-  [DocErrorCode.TemporarilyUnavailable, false],
+  ["temporarily_unavailable", false],
   [DocErrorCode.NotAvailableYet, false],
   ["unknown_method", false],
 ])(

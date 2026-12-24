@@ -161,7 +161,8 @@ function reply(raw: unknown, holds: "status" | "made", unknown: VaultFailure): F
     return raw[holds]
   const code = raw.ok === false && Object.hasOwn(raw, "code") ? raw.code : undefined
   throw new VaultRefusal(
-    Object.values(VaultErrorCode).some((known) => known === code)
+    code === "vault_forbidden" ||
+      Object.values(VaultErrorCode).some((known) => known === code)
       ? (code as VaultFailure)
       : unknown,
   )

@@ -521,7 +521,6 @@ impl OwnerPhonePolicyEvaluator for UnsureOfSources {
 pub(super) async fn phone_feed(
     policy: Arc<dyn OwnerPhonePolicyEvaluator>,
 ) -> PhoneFeed {
-    use nessa_gateway_machines::agents_test_support::StubAgentProbe;
     use crate::conversation::application::ConversationLimits;
     use crate::conversation_test_support::{self, EveryConversationGranted};
     use nessa_conversation_stores::owner_phone_test_support::{fixture as paired_phone, ActualHolding};
@@ -549,7 +548,7 @@ pub(super) async fn phone_feed(
             owner_phone_policy: policy,
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
     .with_passive_read(

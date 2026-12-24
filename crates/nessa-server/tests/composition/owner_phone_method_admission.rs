@@ -138,7 +138,7 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
         methods: Mutex::new(vec![]),
     });
     let health = Arc::new(HealthEffect(AtomicUsize::new(0)));
-    let mut state = product(registry.clone()).with_pairing(Arc::new(commands));
+    let mut state = paired(product(registry.clone()), Arc::new(commands));
     state.owner_phone.policy = policy.clone();
     state.reads.conversation_access = Some(crate::conversation_test_support::access_policy());
     state.owner_phone.receivers = Some(receivers.clone());

@@ -8,7 +8,7 @@ summary: A publish saves its one switch before sending it, so a lost answer, a
   restart or a second request never publishes twice or makes a second page.
 sources:
   - design/features/gateway/page-publishing.md
-  - crates/nessa-gateway/src/product/publish.rs
+  - crates/nessa-gateway-cloud/src/methods/pages/changes.rs
   - crates/nessa-publish/src/application/publishing.rs
   - crates/nessa-publish/src/application/switching.rs
   - crates/nessa-publish/src/application/first.rs

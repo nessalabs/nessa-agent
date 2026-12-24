@@ -1,0 +1,38 @@
+[package]
+name = "nessa-away"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Runs a thread's turns on another machine's gateway: its place, its files and its machine's lifetime"
+
+[dependencies]
+
+[target.'cfg(unix)'.dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-away-core = { path = "../nessa-away-core" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+async-trait = "0.1"
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["io-std", "macros", "process", "rt", "sync"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "4750690924067c6509b23cd696c2ebc0ef46cd84", features = ["portability"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
+nessa-types = { path = "../nessa-types" }
+tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

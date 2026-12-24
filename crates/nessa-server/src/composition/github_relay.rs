@@ -193,7 +193,7 @@ async fn cli_vault(
     passphrase_stdin: bool,
 ) -> Result<
     (
-        Arc<crate::product::VaultRoutes>,
+        nessa_gateway_machines::local_vault::KeptVault,
         nessa_vault::application::Session,
     ),
     RunError,
@@ -241,7 +241,7 @@ async fn cli_vault(
             .migration
             .capture()
             .map_err(|_| "existing data migration unavailable")?;
-        crate::vault::application::verify_and_retire(&opened.vault, snapshot.as_ref())
+        nessa_gateway_machines::local_vault::verify_and_retire(&opened.vault, snapshot.as_ref())
             .map_err(|_| "existing data migration unavailable")?;
         Ok::<_, &'static str>((routes, session))
     })

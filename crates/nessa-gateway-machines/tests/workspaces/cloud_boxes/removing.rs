@@ -1,5 +1,5 @@
-use super::world::{Home, World, WHO};
-use crate::workspaces::domain::{CloudBoxError, CloudBoxState};
+use super::world::{box_id, Home, World, WHO};
+use crate::workspaces::domain::{Cloud, CloudBoxError, CloudBoxName, CloudBoxState, MadeFor};
 use std::sync::{atomic::Ordering, Arc};
 use workspace_sdk::{
     domain::machines::{MachineError, MachineKey},
@@ -155,4 +155,22 @@ async fn spec_boxmachine_003_a_person_can_remove_a_box_whose_first_machine_is_go
     world.boxes.sweep().await;
     assert_eq!(world.state(&id), CloudBoxState::Removed);
     assert!(world.billed().is_empty());
+}
+
+#[tokio::test]
+async fn spec_boxmachine_002_a_threads_box_is_never_a_persons_or_a_projects() {
+    let world = World::new();
+    let id = box_id(1);
+    let name = || CloudBoxName::new("Thread box").unwrap();
+    let boxes = &world.boxes;
+    boxes
+        .create_for(MadeFor::Thread, id.clone(), name(), Cloud::Boat, WHO)
+        .await
+        .unwrap();
+    assert!(boxes.hold_for_home(&id).await.unwrap().is_none());
+    let error = boxes.create(id.clone(), name(), Cloud::Boat, WHO).await;
+    assert_eq!(error.unwrap_err(), CloudBoxError::AlreadyExists);
+    let theirs = boxes.ensure(Cloud::Boat, WHO).await.unwrap();
+    assert_ne!(theirs.summary.box_id, id);
+    assert_eq!(world.billed().len(), 2);
 }

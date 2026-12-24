@@ -83,8 +83,8 @@ export default story(
             { requestId: `${tag}-set` },
           ),
         ),
-        "invalid_request",
-        "reusing a request id with a different key is refused invalid_request",
+        "request_reused",
+        "reusing a request id with a different key is refused request_reused",
       )
 
       assert.equal(

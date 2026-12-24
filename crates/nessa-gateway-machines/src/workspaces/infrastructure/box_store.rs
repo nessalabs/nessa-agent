@@ -2,7 +2,7 @@ use crate::workspaces::{
     application::CloudBoxStore,
     domain::{
         AccountName, BoxMachine, Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
-        CloudBoxUrl, MadeFrom, Power, RefusedFor,
+        CloudBoxUrl, MadeFor, MadeFrom, Power, RefusedFor,
     },
 };
 use nessa_cloud_box_core::{Life, Phase, Why};
@@ -80,6 +80,8 @@ struct StoredBox {
     account: String,
     template: String,
     environment: String,
+    #[serde(default)]
+    for_a_thread: bool,
     attempt: u32,
     life: StoredPhase,
     url: Option<String>,
@@ -138,6 +140,7 @@ impl From<&CloudBoxRecord> for StoredBox {
             account: record.account.as_str().to_owned(),
             template: record.made_from.template.clone(),
             environment: record.made_from.environment.clone(),
+            for_a_thread: record.made_for == MadeFor::Thread,
             attempt: record.life.attempt(),
             life,
             url: record.url.as_ref().map(|url| url.as_str().to_owned()),
@@ -188,6 +191,11 @@ impl TryFrom<StoredBox> for CloudBoxRecord {
             made_from: MadeFrom {
                 template: stored.template,
                 environment: stored.environment,
+            },
+            made_for: if stored.for_a_thread {
+                MadeFor::Thread
+            } else {
+                MadeFor::Person
             },
             life: Life::restored(stored.attempt, phase)
                 .ok_or_else(|| unavailable("a box's record names no attempt"))?,

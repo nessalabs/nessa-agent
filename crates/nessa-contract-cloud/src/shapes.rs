@@ -32,8 +32,6 @@ pub enum NessaCloudErrorCode {
     VaultLocked,
     #[serde(rename = "nessa_cloud_not_configured")]
     NessaCloudNotConfigured,
-    #[serde(rename = "invalid_request")]
-    InvalidRequest,
     #[serde(rename = "nessa_cloud_storage_unavailable")]
     NessaCloudStorageUnavailable,
     #[serde(rename = "nessa_cloud_audit_unavailable")]
@@ -46,7 +44,6 @@ impl NessaCloudErrorCode {
         match self {
             Self::VaultLocked => "vault_locked",
             Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
-            Self::InvalidRequest => "invalid_request",
             Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
             Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
             Self::NessaCloudCallbackUnavailable => "nessa_cloud_callback_unavailable",
@@ -241,8 +238,6 @@ pub enum NessaCloudHooksErrorCode {
     NessaCloudNotConfigured,
     #[serde(rename = "nessa_cloud_not_connected")]
     NessaCloudNotConnected,
-    #[serde(rename = "invalid_request")]
-    InvalidRequest,
     #[serde(rename = "hook_limit_reached")]
     HookLimitReached,
     #[serde(rename = "hook_not_found")]
@@ -268,7 +263,6 @@ impl NessaCloudHooksErrorCode {
             Self::VaultLocked => "vault_locked",
             Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
             Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
-            Self::InvalidRequest => "invalid_request",
             Self::HookLimitReached => "hook_limit_reached",
             Self::HookNotFound => "hook_not_found",
             Self::DeadLetterNotFound => "dead_letter_not_found",
@@ -364,8 +358,6 @@ pub type DocLiveId = String;
 pub enum DocErrorCode {
     #[serde(rename = "not_available_yet")]
     NotAvailableYet,
-    #[serde(rename = "invalid_request")]
-    InvalidRequest,
     #[serde(rename = "artifact_not_found")]
     ArtifactNotFound,
     #[serde(rename = "not_a_document")]
@@ -384,16 +376,11 @@ pub enum DocErrorCode {
     LiveEnded,
     #[serde(rename = "version_cap")]
     VersionCap,
-    #[serde(rename = "temporarily_unavailable")]
-    TemporarilyUnavailable,
-    #[serde(rename = "audit_unavailable")]
-    AuditUnavailable,
 }
 impl DocErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NotAvailableYet => "not_available_yet",
-            Self::InvalidRequest => "invalid_request",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotADocument => "not_a_document",
             Self::ReadOnly => "read_only",
@@ -403,8 +390,6 @@ impl DocErrorCode {
             Self::LiveFull => "live_full",
             Self::LiveEnded => "live_ended",
             Self::VersionCap => "version_cap",
-            Self::TemporarilyUnavailable => "temporarily_unavailable",
-            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
@@ -574,8 +559,6 @@ pub type CloudReleaseId = String;
 pub enum PageErrorCode {
     #[serde(rename = "not_available_yet")]
     NotAvailableYet,
-    #[serde(rename = "invalid_request")]
-    InvalidRequest,
     #[serde(rename = "vault_locked")]
     VaultLocked,
     #[serde(rename = "nessa_cloud_not_configured")]
@@ -638,8 +621,6 @@ pub enum PageErrorCode {
     AlreadyPublished,
     #[serde(rename = "already_invited")]
     AlreadyInvited,
-    #[serde(rename = "not_confirmed")]
-    NotConfirmed,
     #[serde(rename = "publish_unconfirmed")]
     PublishUnconfirmed,
     #[serde(rename = "request_conflict")]
@@ -653,7 +634,6 @@ impl PageErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NotAvailableYet => "not_available_yet",
-            Self::InvalidRequest => "invalid_request",
             Self::VaultLocked => "vault_locked",
             Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
             Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
@@ -685,7 +665,6 @@ impl PageErrorCode {
             Self::NotAllowed => "not_allowed",
             Self::AlreadyPublished => "already_published",
             Self::AlreadyInvited => "already_invited",
-            Self::NotConfirmed => "not_confirmed",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::RequestConflict => "request_conflict",
             Self::PageStorageUnavailable => "page_storage_unavailable",
@@ -915,7 +894,7 @@ impl CloudLimitName {
         }
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudLimitDetails {
     pub limit: CloudLimitName,
@@ -926,12 +905,12 @@ pub struct CloudLimitDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<u64>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PublishingPausedDetails {
     pub for_everyone: bool,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageChangedDetails {
     pub seen: u64,
@@ -1314,10 +1293,6 @@ pub struct PageVisitsResult {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CopiesErrorCode {
-    #[serde(rename = "not_available_yet")]
-    NotAvailableYet,
-    #[serde(rename = "invalid_request")]
-    InvalidRequest,
     #[serde(rename = "vault_locked")]
     VaultLocked,
     #[serde(rename = "nessa_cloud_not_configured")]
@@ -1342,14 +1317,10 @@ pub enum CopiesErrorCode {
     CopyUnreadable,
     #[serde(rename = "copies_storage_unavailable")]
     CopiesStorageUnavailable,
-    #[serde(rename = "copies_audit_unavailable")]
-    CopiesAuditUnavailable,
 }
 impl CopiesErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::NotAvailableYet => "not_available_yet",
-            Self::InvalidRequest => "invalid_request",
             Self::VaultLocked => "vault_locked",
             Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
             Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
@@ -1362,7 +1333,6 @@ impl CopiesErrorCode {
             Self::RequestConflict => "request_conflict",
             Self::CopyUnreadable => "copy_unreadable",
             Self::CopiesStorageUnavailable => "copies_storage_unavailable",
-            Self::CopiesAuditUnavailable => "copies_audit_unavailable",
         }
     }
 }
@@ -1541,8 +1511,6 @@ pub struct CopiesReadParams {
 pub enum AccountKeyErrorCode {
     #[serde(rename = "not_available_yet")]
     NotAvailableYet,
-    #[serde(rename = "invalid_request")]
-    InvalidRequest,
     #[serde(rename = "vault_locked")]
     VaultLocked,
     #[serde(rename = "nessa_cloud_not_configured")]
@@ -1584,7 +1552,6 @@ impl AccountKeyErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NotAvailableYet => "not_available_yet",
-            Self::InvalidRequest => "invalid_request",
             Self::VaultLocked => "vault_locked",
             Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
             Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
@@ -1821,8 +1788,6 @@ pub struct AccountKeyUnlocksResult {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudUsageErrorCode {
-    #[serde(rename = "invalid_request")]
-    InvalidRequest,
     #[serde(rename = "vault_locked")]
     VaultLocked,
     #[serde(rename = "nessa_cloud_not_configured")]
@@ -1835,7 +1800,6 @@ pub enum CloudUsageErrorCode {
 impl CloudUsageErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::InvalidRequest => "invalid_request",
             Self::VaultLocked => "vault_locked",
             Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
             Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
