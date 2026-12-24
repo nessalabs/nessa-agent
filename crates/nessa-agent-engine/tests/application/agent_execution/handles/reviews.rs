@@ -1,6 +1,6 @@
 //! Who answers, and what a list of reviews says while turns change.
 use super::{
-    fixtures::{Asking, Reading},
+    fixtures::{Asking, Reading, Release},
     permission, question, read, text, within, Host,
 };
 use nessa_agent_domain::agent_execution::permissions::RefusalOutcome;
@@ -87,26 +87,45 @@ async fn spec_embed_026_a_review_is_listed_once_it_takes_an_answer() {
     }
 }
 
-struct Refuses;
-impl InvocationHook for Refuses {
+struct Decides(ToolVerdict);
+impl InvocationHook for Decides {
     fn before_permission_review(
         &self,
         _: &ProposedToolCall<'_>,
         _: &InvocationObservationWindow<'_>,
     ) -> Result<ToolVerdict, HookError> {
-        Ok(ToolVerdict::refuse("not here", RefusalOutcome::Continue))
+        Ok(self.0.clone())
     }
+}
+
+async fn deciding(host: &Host, program: &Asking, verdict: ToolVerdict) -> Agent {
+    let agent = Agent::open(AgentParts {
+        hooks: vec![Arc::new(Decides(verdict))],
+        ..host.parts(Arc::new(program.clone()))
+    });
+    let agent = agent.await.unwrap();
+    within(agent.start()).await.unwrap();
+    agent
+}
+
+#[tokio::test]
+async fn spec_embed_026_a_review_is_listed_once_no_rule_answers_it() {
+    let (host, program) = (Host::new(), Asking::new());
+    let agent = deciding(&host, &program, ToolVerdict::Allow).await;
+    program.rules(Release::Waits);
+    let mut turn = agent.send("permission").await.unwrap();
+    within(program.looking_up()).await;
+    assert_eq!(agent.reviews().list(), Ok(Vec::new()));
+    program.rules(Release::Works);
+    permission(&mut turn).await;
+    assert_eq!(agent.reviews().list().unwrap().len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_embed_026_a_review_that_a_hook_refuses_is_never_listed() {
     let host = Host::new();
-    let agent = Agent::open(AgentParts {
-        hooks: vec![Arc::new(Refuses)],
-        ..host.parts(Arc::new(Asking::new()))
-    });
-    let agent = agent.await.unwrap();
-    within(agent.start()).await.unwrap();
+    let refused = ToolVerdict::refuse("not here", RefusalOutcome::Continue);
+    let agent = deciding(&host, &Asking::new(), refused).await;
     for _ in 0..50 {
         host.storage
             .holding

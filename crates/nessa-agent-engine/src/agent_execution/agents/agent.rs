@@ -627,13 +627,14 @@ impl Agent {
     }
     /// The reviews the live invocation still waits on, oldest first, each
     /// with what a person is shown of it. Empty when no execution is active or
-    /// the backend exposes no review authority for it. The same owner as [`Self::pending_permission`]: a
-    /// committed review alone is never listed.
+    /// the backend exposes no review authority for it. The same owner as
+    /// [`Self::pending_permission`]: a committed review alone is never listed, and one
+    /// that a hook or a rule still decides about is.
     ///
     /// # Errors
     /// Reports a poisoned owner, or a handle for another session.
     pub fn pending_reviews(&self) -> Result<Vec<PendingReview>, PermissionAuthorityError> {
-        Ok(self.pending()?.0)
+        Ok(self.listed()?.0)
     }
     /// Every question the active execution's agent is waiting on, as its
     /// adapter lists it, oldest first. Empty as for [`Self::pending_reviews`].
@@ -641,13 +642,28 @@ impl Agent {
     /// # Errors
     /// Reports a poisoned owner, or a handle for another session.
     pub fn pending_questions(&self) -> Result<Vec<PendingQuestion>, PermissionAuthorityError> {
-        Ok(self.pending()?.1)
+        Ok(self.listed()?.1)
     }
-    /// Both of the live invocation, read of one turn. One that was not published yet
-    /// is left out: it is still being saved, or a hook or a rule decides about it. A
-    /// turn that begins or ends meanwhile is read again, and one that has ended waits
-    /// on nothing.
+    /// Both of the live invocation that people were told of. Any other is still being
+    /// saved, or a hook or a rule decides about it.
     pub(crate) fn pending(
+        &self,
+    ) -> Result<(Vec<PendingReview>, Vec<PendingQuestion>), PermissionAuthorityError> {
+        let (mut reviews, mut questions) = self.listed()?;
+        let has =
+            |turn: &ExecutionId, review| self.inner.lifecycle.published(turn).contains(&review);
+        reviews.retain(|review| {
+            has(
+                &review.execution_id,
+                Published::Permission(review.id.clone()),
+            )
+        });
+        questions.retain(|asked| has(&asked.execution_id, Published::Question(asked.id.clone())));
+        Ok((reviews, questions))
+    }
+    /// Both of the live invocation, read of one turn. A turn that begins or ends
+    /// meanwhile is read again, and one that has ended waits on nothing.
+    fn listed(
         &self,
     ) -> Result<(Vec<PendingReview>, Vec<PendingQuestion>), PermissionAuthorityError> {
         let lifecycle = &self.inner.lifecycle;
@@ -665,12 +681,7 @@ impl Agent {
                 .and_then(|authority| {
                     let live = authority.filter(|live| live.execution_id() == &execution);
                     live.map_or(Ok(Default::default()), |live| {
-                        let (mut reviews, mut questions) = (live.reviews()?, live.questions()?);
-                        let published = lifecycle.published(&execution);
-                        let has = |review| published.contains(&review);
-                        reviews.retain(|review| has(Published::Permission(review.id.clone())));
-                        questions.retain(|asked| has(Published::Question(asked.id.clone())));
-                        Ok((reviews, questions))
+                        Ok((live.reviews()?, live.questions()?))
                     })
                 });
             let unchanged = lifecycle

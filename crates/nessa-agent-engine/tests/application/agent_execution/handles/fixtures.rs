@@ -321,6 +321,8 @@ struct Session {
     refuse_first: Notify,
     preparing: Notify,
     ready: watch::Sender<Release>,
+    looking_up: Notify,
+    rules: watch::Sender<Release>,
     controller: Mutex<ExecutionController>,
     said: Mutex<Option<mpsc::UnboundedSender<ExecutionEvent>>>,
     waiting: Mutex<Option<oneshot::Sender<String>>>,
@@ -346,6 +348,8 @@ impl Asking {
             refuse_first: Notify::new(),
             preparing: Notify::new(),
             ready: watch::Sender::new(Release::Works),
+            looking_up: Notify::new(),
+            rules: watch::Sender::new(Release::Works),
             controller: Mutex::new(ExecutionController::new(id)),
             said: Mutex::default(),
             waiting: Mutex::default(),
@@ -449,6 +453,16 @@ impl Asking {
     /// Say whether the program gets ready for its next turns.
     pub fn ready(&self, ready: Release) {
         self.session.ready.send_replace(ready);
+    }
+
+    /// Say whether the program finds out if a remembered rule answers a review.
+    pub fn rules(&self, rules: Release) {
+        self.session.rules.send_replace(rules);
+    }
+
+    /// Wait until the program looks for a remembered rule.
+    pub async fn looking_up(&self) {
+        self.session.looking_up.notified().await;
     }
 
     /// Wait until the program gets ready for a turn.
@@ -730,6 +744,17 @@ impl ProviderSessionBackend for Session {
                     Err(refused(AgentError::Transport("pipe".into())))
                 }
             }
+        })
+    }
+    fn consult_remembered_allow(
+        &self,
+        _: &PermissionId,
+    ) -> ProviderOperationFuture<'_, Option<PermissionAnswer>> {
+        Box::pin(async {
+            self.looking_up.notify_one();
+            let mut rules = self.rules.subscribe();
+            let _ = rules.wait_for(|how| *how != Release::Waits).await;
+            Ok(None)
         })
     }
     fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
