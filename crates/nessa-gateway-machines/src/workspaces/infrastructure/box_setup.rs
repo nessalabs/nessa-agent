@@ -13,6 +13,7 @@ use std::{
 use workspace_sdk::ports::{IConnection, ProcessEnd};
 use zeroize::Zeroizing;
 
+pub const HELPER_IN_HOME: &str = ".nessa-box/bin/nessa-gateway-bootstrap";
 const BOX_DIR: &str = "\"$HOME/.nessa-box\"";
 const CREATE: &str = "\"$HOME/.nessa-box/bin/nessa-gateway-bootstrap\" create";
 const STATUS: &str = "\"$HOME/.nessa-box/bin/nessa-gateway-bootstrap\" status";

@@ -27,7 +27,13 @@ execution identity. A stop does not delete or close the conversation.
 
 ## Making a thread
 
-`create_thread {message, access?, agent?, model?, requestId?}` is one call
+`where` names the machine its turns run on: `here` (the default), `new`, or the id
+of a cloud box the person has. Cedar's `thread.start_elsewhere` decides whether the
+calling chat may, and a refusal is `place_refused` with the reason. The answer then
+carries `where` with the machine, branch and folder. The rules are
+[threads on other machines](../../design/features/agents/away-threads.md).
+
+`create_thread {message, access?, agent?, model?, where?, requestId?}` is one call
 with two steps, both keyed by its `requestId`:
 
 1. Admission checks the message, then asks Cedar (`owner.start_thread`, refused by `owner.start_thread_above`)

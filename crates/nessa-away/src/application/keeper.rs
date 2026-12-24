@@ -1,0 +1,148 @@
+use super::{
+    aways::{now_ms, Aways, NESSA},
+    steps::Hand,
+    ThreadStands,
+};
+use crate::domain::AwayError;
+use futures_util::StreamExt;
+use nessa_away_core::{Machine, Quiet, Seen, Step, Work};
+use nessa_timer::clock;
+use std::{sync::Arc, time::Duration};
+
+const JUST_MADE: Duration = Duration::from_secs(2 * 60);
+const STEPS: usize = 8;
+const AT_ONCE: usize = 4;
+const PATIENT: u32 = 3;
+const LONGEST_WAIT: Duration = Duration::from_secs(6 * 60 * 60);
+
+impl Aways {
+    pub async fn keep_looking(self: Arc<Self>) {
+        loop {
+            self.look().await;
+            clock::sleep(self.settings.look_every).await;
+        }
+    }
+
+    pub async fn look(&self) {
+        let list = match self.records.list() {
+            Ok(list) => list,
+            Err(error) => {
+                tracing::warn!(%error, "the threads on other machines can't be read");
+                return;
+            }
+        };
+        for file in &list.unreadable {
+            tracing::error!(
+                file,
+                "a thread's record can't be read; its machine may still run and cost money"
+            );
+        }
+        futures_util::stream::iter(list.records)
+            .for_each_concurrent(AT_ONCE, |record| async move {
+                if let Err(error) = self.look_at(&record.thread).await {
+                    tracing::warn!(%error, thread = record.thread, "a thread's machine is looked at again later");
+                }
+            })
+            .await;
+    }
+
+    fn put_off(&self, hand: &mut Hand) -> Result<(), AwayError> {
+        let record = &mut hand.record;
+        record.failures = record.failures.saturating_add(1);
+        if record.failures >= PATIENT {
+            let first = self.settings.idle.max(self.settings.look_every);
+            let wait = first
+                .saturating_mul(1 << (record.failures - PATIENT).min(12))
+                .min(LONGEST_WAIT);
+            let wait = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
+            record.waits_until_ms = now_ms().saturating_add(wait);
+        }
+        self.records.save(record)
+    }
+
+    fn quiet(&self, used_at_ms: u64) -> Quiet {
+        let since = Duration::from_millis(now_ms().saturating_sub(used_at_ms));
+        if since >= self.settings.forgotten {
+            Quiet::Forgotten
+        } else if since >= self.settings.idle {
+            Quiet::Idle
+        } else {
+            Quiet::Fresh
+        }
+    }
+
+    async fn look_at(&self, thread: &str) -> Result<(), AwayError> {
+        let lock = self.lock_of(thread);
+        let Ok(_held) = lock.try_lock() else {
+            return Ok(());
+        };
+        let Some(record) = self.records.read(thread)? else {
+            return Ok(());
+        };
+        let Some(threads) = self.threads.get() else {
+            return Ok(());
+        };
+        let age = Duration::from_millis(now_ms().saturating_sub(record.made_at_ms));
+        let stands = match threads.stands(thread).await? {
+            ThreadStands::NeverMade if age < JUST_MADE => return Ok(()),
+            ThreadStands::NeverMade if record.away.trips() == 0 && !record.machine.made => {
+                return self.take_back(&record).await;
+            }
+            ThreadStands::NeverMade => ThreadStands::Deleted,
+            stands => stands,
+        };
+        let mut hand = Hand::new(record, NESSA);
+        let mut failed = None;
+        for _ in 0..STEPS {
+            let seen = Seen {
+                turn: false,
+                done: stands != ThreadStands::Open,
+                quiet: self.quiet(hand.record.used_at_ms),
+                waits: now_ms() < hand.record.waits_until_ms,
+                machine: self.stands(&hand).await?,
+            };
+            let step = hand.record.away.next(seen);
+            if step == Step::Rest {
+                break;
+            }
+            match self.perform(&mut hand, step).await {
+                Ok(_) if step == Step::StopMachine => break,
+                Ok(_) => {}
+                Err(error) if step == Step::StopMachine || failed.is_some() => return Err(error),
+                Err(error) => {
+                    self.put_off(&mut hand)?;
+                    if now_ms() >= hand.record.waits_until_ms {
+                        return Err(error);
+                    }
+                    failed = Some(error);
+                }
+            }
+        }
+        if let Some(error) = failed {
+            return Err(error);
+        }
+        let away = hand.record.away;
+        if stands == ThreadStands::Deleted
+            && away.work() == Work::Home
+            && away.machine() != Machine::Held
+        {
+            return self.forget(&hand).await;
+        }
+        Ok(())
+    }
+
+    async fn forget(&self, hand: &Hand) -> Result<(), AwayError> {
+        let record = &hand.record;
+        let removed = self
+            .worktrees
+            .remove_when_saved(&record.project, &record.folder)
+            .await?;
+        let cause = if removed {
+            "the thread was deleted"
+        } else {
+            "the thread was deleted; its folder stays, since it has work that no commit has"
+        };
+        self.records.remove(&record.thread)?;
+        self.note(Some(record), record, "forgotten", cause, None, NESSA)
+    }
+}

@@ -9,17 +9,18 @@ summary: A thread's files go to its machine before a turn and come home after
   files are home.
 sources:
   - crates/nessa-away-core/src/lib.rs
-  - crates/nessa-away/src/application/mod.rs
+  - crates/nessa-away/src/application/keeper.rs
+  - crates/nessa-away/src/application/steps.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AwayThread.tla
   config: tla/services/gateway/AwayThread.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-24T01:41:08.350Z
+  date: 2026-12-24T02:50:02.640Z
   config: tla/services/gateway/AwayThread.cfg
-  modelDigest: f09da4b950696cb997d571d330f497d2f6c8ab95d0937daf8ad44ccf215b64a5
-  states: 864
+  modelDigest: 65a936ba1254a88fbd55fe5ca8f327937dbeaa77d54cb6dff921c86af460ecde
+  states: 1224
   held:
     - TypeOK
     - NeverMoreThanAllowed
@@ -47,6 +48,8 @@ stateDiagram-v2
     There --> There: the agent works
     There --> Returning: no turn runs there any more
     Returning --> Home: the folder here is open
+    Going --> Home: these files can't be moved
+    Returning --> There: a file changed on the way
     Going --> Home: the person deleted the machine
     There --> Home: the person deleted the machine
     Returning --> Home: the person deleted the machine
@@ -64,7 +67,7 @@ stateDiagram-v2
     [*] --> NotHeld
     NotHeld --> Held: there is room under the maximum
     Held --> Running: made for the first turn
-    Running --> Stopped: idle, and the files are home
+    Running --> Stopped: idle, or files that can't come home yet
     Stopped --> Running: a turn, or files that must come home
     Running --> Deleted: the thread is done, and the files are home
     Stopped --> Deleted: the thread is done, and the files are home
@@ -74,6 +77,9 @@ stateDiagram-v2
 `Held` is the record's word, and is what counts against the maximum. `Running`,
 `Stopped` and `Deleted` are the cloud's facts, which `CloudBoxes` owns. A machine
 that a person made has no such chart here: a thread only uses it.
+
+When the files can't come home, the machine stops between tries and wakes for the
+next one. Its disk keeps them.
 
 ## Example: the computer restarts in the middle of a turn
 

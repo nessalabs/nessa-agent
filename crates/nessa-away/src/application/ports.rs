@@ -1,0 +1,125 @@
+use crate::domain::{AwayError, AwayMachine, AwayRecord, KnownMachine};
+use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+use nessa_away_core::{Stands, Work};
+use serde_json::Value;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use workspace_sdk::moving::IFolder;
+
+#[async_trait]
+pub trait Machines: Send + Sync {
+    async fn known(&self) -> Result<Vec<KnownMachine>, AwayError>;
+    async fn can_make(&self) -> Result<(), AwayError>;
+    async fn stands(&self, machine: &AwayMachine) -> Result<Stands, AwayError>;
+    async fn make(&self, id: &str, name: &str, who: &str) -> Result<(), AwayError>;
+    async fn reach(&self, id: &str, who: &str) -> Result<Arc<dyn FarMachine>, AwayError>;
+    async fn stop(&self, id: &str, who: &str) -> Result<bool, AwayError>;
+    async fn delete(&self, id: &str, who: &str) -> Result<bool, AwayError>;
+}
+
+#[async_trait]
+pub trait FarMachine: Send + Sync {
+    async fn home(&self) -> Result<String, AwayError>;
+    async fn folder(&self, root: &str) -> Result<Arc<dyn IFolder>, AwayError>;
+    async fn call(&self, method: &str, params: Value) -> Result<Value, AwayError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MoveFailure {
+    AskAgain(String),
+    Stuck(String),
+    Occupied(String),
+    GiveUp(String),
+}
+
+#[async_trait]
+pub trait Files: Send + Sync {
+    async fn carry_out(
+        &self,
+        key: &str,
+        home: &Path,
+        far: &dyn IFolder,
+    ) -> Result<Vec<String>, MoveFailure>;
+    async fn carry_home(
+        &self,
+        key: &str,
+        arrived: &str,
+        far: &dyn IFolder,
+        home: &Path,
+    ) -> Result<Vec<String>, MoveFailure>;
+    async fn give_up_out(&self, key: &str, home: &Path, far: &dyn IFolder)
+        -> Result<(), AwayError>;
+    async fn give_up_home(
+        &self,
+        key: &str,
+        far: &dyn IFolder,
+        home: &Path,
+    ) -> Result<Option<PathBuf>, AwayError>;
+    async fn open_again(&self, key: &str, was: Work, home: &Path)
+        -> Result<Vec<String>, AwayError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Project {
+    pub root: PathBuf,
+    pub within: PathBuf,
+}
+
+#[async_trait]
+pub trait Worktrees: Send + Sync {
+    async fn is_free(&self, project: &Path, folder: &Path, branch: &str)
+        -> Result<bool, AwayError>;
+    async fn project(&self, folder: &Path) -> Result<Project, AwayError>;
+    async fn make(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError>;
+    async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError>;
+    async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<bool, AwayError>;
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AwayList {
+    pub records: Vec<AwayRecord>,
+    pub unreadable: Vec<String>,
+}
+
+pub trait AwayRecords: Send + Sync {
+    fn list(&self) -> Result<AwayList, AwayError>;
+    fn read(&self, thread: &str) -> Result<Option<AwayRecord>, AwayError>;
+    fn save(&self, record: &AwayRecord) -> Result<(), AwayError>;
+    fn remove(&self, thread: &str) -> Result<(), AwayError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AwayEvent {
+    pub thread: String,
+    pub machine: String,
+    pub action: &'static str,
+    pub before: String,
+    pub after: String,
+    pub cause: String,
+    pub failure: Option<&'static str>,
+    pub initiator: String,
+}
+
+pub trait AwayAudit: Send + Sync {
+    fn record(&self, event: &AwayEvent) -> Result<(), AwayError>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThreadStands {
+    Open,
+    Closed,
+    Deleted,
+    NeverMade,
+}
+
+#[async_trait]
+pub trait Threads: Send + Sync {
+    async fn stands(&self, thread: &str) -> Result<ThreadStands, AwayError>;
+}
+
+pub trait Told: Send + Sync {
+    fn tell(&self, update: ExecutionUpdate);
+}

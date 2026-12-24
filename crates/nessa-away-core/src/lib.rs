@@ -38,6 +38,7 @@ pub struct Seen {
     pub turn: bool,
     pub done: bool,
     pub quiet: Quiet,
+    pub waits: bool,
     pub machine: Stands,
 }
 
@@ -62,6 +63,7 @@ pub enum Event {
     Arrived,
     TurnsBack,
     CameHome,
+    StaysThere,
     GaveUp,
     LetGo,
 }
@@ -131,6 +133,12 @@ impl Away {
                 _ => Step::GiveUpFiles,
             };
         }
+        if seen.waits && !seen.turn {
+            return match (self.machine, seen.machine) {
+                (Machine::Held, Stands::MayRun) => Step::StopMachine,
+                _ => Step::Rest,
+            };
+        }
         match self.work {
             Work::Going => Step::SendFiles,
             Work::Returning => Step::BringFiles,
@@ -161,6 +169,7 @@ impl Away {
                 after.trips = self.trips.checked_add(1).ok_or(NotNow)?;
             }
             (Event::CameHome, Work::Returning, _) => after.work = Work::Home,
+            (Event::StaysThere, Work::Returning, _) => after.work = Work::There,
             (Event::GaveUp, Work::Going | Work::There | Work::Returning, _) => {
                 after.work = Work::Home;
             }

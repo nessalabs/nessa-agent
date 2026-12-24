@@ -761,6 +761,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bstr"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
+dependencies = [
+ "memchr",
+ "serde_core",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1283,6 +1293,25 @@ name = "crossbeam-channel"
 version = "0.5.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d85363c37faeca707aef026efa9f3b34d077bce547e48f770770625c6013679e"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-deque"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
+dependencies = [
+ "crossbeam-epoch",
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-epoch"
+version = "0.9.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
 dependencies = [
  "crossbeam-utils",
 ]
@@ -2601,6 +2630,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "globset"
+version = "0.4.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71217a07f20b48b4938c14203b77b610f8a7fa6762c3f75394a10c5f31e5aee0"
+dependencies = [
+ "aho-corasick",
+ "bstr",
+ "log",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
 name = "gobject-sys"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3123,6 +3165,22 @@ checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "ignore"
+version = "0.4.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df0a7d5f105e76bda602bed0a44af048542d3c9af12ec35aaf16f106c6f34270"
+dependencies = [
+ "crossbeam-deque",
+ "globset",
+ "log",
+ "memchr",
+ "regex-automata",
+ "same-file",
+ "walkdir",
+ "winapi-util",
 ]
 
 [[package]]
@@ -4279,6 +4337,32 @@ dependencies = [
 [[package]]
 name = "nessa-auth-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-away"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures-util",
+ "nessa-agent-domain",
+ "nessa-agent-ports",
+ "nessa-away-core",
+ "nessa-contract-sessions",
+ "nessa-conversation",
+ "nessa-conversation-core",
+ "nessa-local-storage",
+ "nessa-telemetry",
+ "nessa-timer",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace_sdk",
+]
 
 [[package]]
 name = "nessa-away-core"
@@ -6132,6 +6216,8 @@ dependencies = [
  "nessa-artifacts",
  "nessa-attachments",
  "nessa-auth",
+ "nessa-away",
+ "nessa-away-core",
  "nessa-aws",
  "nessa-aws-setup",
  "nessa-backup",
@@ -11446,9 +11532,11 @@ dependencies = [
  "base64 0.22.1",
  "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84)",
  "ed25519-dalek",
+ "flate2",
  "fs2",
  "futures-util",
  "getrandom 0.2.16",
+ "ignore",
  "libc",
  "pty-runtime",
  "reqwest 0.12.28",

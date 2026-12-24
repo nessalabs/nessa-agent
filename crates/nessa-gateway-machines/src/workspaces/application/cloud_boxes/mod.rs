@@ -13,7 +13,7 @@ pub use ports::{
 
 use crate::workspaces::domain::{
     AccountName, Cloud, CloudBoxError, CloudBoxId, CloudBoxList, CloudBoxName, CloudBoxRecord,
-    CloudBoxSummary, CloudBoxUrl, CloudConnection, Failure, Power, RefusedFor,
+    CloudBoxSummary, CloudBoxUrl, CloudConnection, Failure, MadeFor, Power, RefusedFor,
 };
 use nessa_timer::clock;
 use std::{
@@ -119,7 +119,7 @@ impl CloudBoxes {
         let stays = self
             .store
             .read(box_id)?
-            .is_some_and(|record| record.stays());
+            .is_some_and(|record| record.stays() && record.made_for == MadeFor::Person);
         Ok(stays.then_some(guard))
     }
 
@@ -448,6 +448,7 @@ fn summary(record: &CloudBoxRecord, listing: Option<&Listing>) -> CloudBoxSummar
         box_id: record.box_id.clone(),
         name: record.name.clone(),
         cloud: record.cloud,
+        made_for: record.made_for,
         machine: record.life.machine().map(|machine| machine.id.clone()),
         url: record.url.clone(),
         state,

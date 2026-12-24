@@ -275,6 +275,10 @@
               "current": {
                 "type": "String",
                 "required": true
+              },
+              "elsewhere": {
+                "type": "Boolean",
+                "required": true
               }
             },
             "required": false

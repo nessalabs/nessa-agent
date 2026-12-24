@@ -1,6 +1,9 @@
 //! A lifetime can seal while the current-main placement owner is awaited.
 use super::*;
-use crate::application::{ConversationPlaces, Environments, PlacementError};
+use crate::application::{
+    AskForPlace, ConversationPlaces, Environments, OtherMachines, PlaceRefused, PlacedThread,
+    PlacementError,
+};
 use crate::infrastructure::{in_process_environment, FilePlaces};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::sessions::{
@@ -606,4 +609,85 @@ async fn a_root_nonacquisition_receipt_cannot_replace_a_failed_history_read() {
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
         retire(service, storage, metadata).await;
     }
+}
+
+#[derive(Default)]
+struct Places {
+    taken: Mutex<Vec<ConversationId>>,
+    withdrawn: AtomicUsize,
+}
+impl OtherMachines for Places {
+    fn admit(&self, ask: AskForPlace) -> EnvironmentFuture<'_, Result<PlacedThread, PlaceRefused>> {
+        self.taken.lock().unwrap().push(ask.thread);
+        Box::pin(async {
+            Ok(PlacedThread {
+                machine: "new".into(),
+                branch: "nessa/one".into(),
+                folder: "/away".into(),
+            })
+        })
+    }
+    fn withdraw<'a>(&'a self, thread: &'a ConversationId) -> EnvironmentFuture<'a, ()> {
+        self.taken.lock().unwrap().retain(|taken| taken != thread);
+        self.withdrawn.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async {})
+    }
+    fn placed(&self, thread: &ConversationId) -> Result<Option<PlacedThread>, ConversationError> {
+        let taken = self.taken.lock().unwrap().contains(thread);
+        Ok(taken.then(|| PlacedThread {
+            machine: "new".into(),
+            branch: "nessa/one".into(),
+            folder: "/away".into(),
+        }))
+    }
+    fn environment(
+        &self,
+        _: &ConversationId,
+    ) -> Result<Option<Arc<dyn Environment>>, ConversationError> {
+        Ok(None)
+    }
+}
+
+#[tokio::test]
+async fn spec_away_007_a_thread_that_is_refused_gives_its_place_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let places = Arc::new(Places::default());
+    let (service, storage, metadata) = fixture_in(
+        &root,
+        provider.clone(),
+        Environments::new(in_process_environment(), Arc::new(FilePlaces::new(&root)))
+            .with_other_machines(places.clone()),
+    );
+    let _coordinator = bind_bounded(&service, &storage, &root, true, 32, Some(1)).await;
+    let parent = id();
+    opened(&service, &provider, &parent).await;
+    let work = hold_turn(&service, &provider, &parent, "parent").await;
+    let starts = |request: &'static str| {
+        let (service, parent) = (service.clone(), parent.clone());
+        async move {
+            let requested = RequestedConversation {
+                environment: Some("new".into()),
+                ..RequestedConversation::default()
+            };
+            service
+                .create_owned_thread(source(&parent, "parent", request), id(), requested)
+                .await
+        }
+    };
+    starts("first").await.unwrap();
+    assert_eq!(places.withdrawn.load(Ordering::SeqCst), 0);
+    let refused = starts("second").await;
+    assert!(
+        matches!(
+            refused,
+            Err(CreationFailure::Target(ConversationError::ThreadLimit))
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(places.withdrawn.load(Ordering::SeqCst), 1);
+    assert_eq!(places.taken.lock().unwrap().len(), 1);
+    drop(work);
+    retire(service, storage, metadata).await;
 }

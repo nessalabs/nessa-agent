@@ -46,6 +46,8 @@ nessa-eval-control = { path = "../nessa-eval-control" }
 # The request path this crate composes and starts.
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-gateway-people = { path = "../nessa-gateway-people" }
+nessa-away = { path = "../nessa-away" }
+nessa-away-core = { path = "../nessa-away-core" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-machine-keys = { path = "../nessa-machine-keys" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }

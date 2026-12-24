@@ -51,7 +51,7 @@ export const probes = [
     "Stop a machine while the turn runs",
     ["NeverStoppedAtWork"],
     [
-      `turn[t] = "idle" /\\ held[t] /\\ vm[t] = "running" /\\ work[t] = "home" /\\ ~far[t]`,
+      `turn[t] = "idle" /\\ held[t] /\\ vm[t] = "running"`,
       `held[t] /\\ vm[t] = "running"`,
     ],
   ),
@@ -64,6 +64,9 @@ export const probes = [
   control(
     "Never bring files home without a turn",
     ["DoneMachineGoes"],
-    [`work[t] = "there" /\\ ~far[t] /\\ vm`, `turn[t] = "running" /\\ work[t] = "there" /\\ ~far[t] /\\ vm`],
+    [
+      `work[t] = "there" /\\ ~far[t] /\\ vm`,
+      `turn[t] = "running" /\\ work[t] = "there" /\\ ~far[t] /\\ vm`,
+    ],
   ),
 ]

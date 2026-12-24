@@ -33,6 +33,16 @@
 #     Admits work again after a drain whose stop did not happen, and prints
 #     {"reopened":true}. A gateway that is not running has nothing to reopen.
 #
+#   nessa-gateway-bootstrap call METHOD
+#     Sends one manifest method as the box's owner, its params read as JSON
+#     from stdin, and prints the answer. Exits 75 when no gateway answers here,
+#     so that the caller can wake it and ask again.
+#
+#   nessa-gateway-bootstrap --serve-folder ROOT
+#     Hands the folder ROOT, made when missing, to a move that the gateway
+#     which made the box drives over stdio
+#     (design/features/agents/away-threads.md).
+#
 # The helper starts both processes itself, detached, so it needs neither root
 # nor any init system: a box that woke from an archive has neither running
 # until the gateway's next `status` or `create` starts them.
@@ -205,8 +215,19 @@ case "${cmd}" in
     reopen
     printf '{"reopened":true}\n'
     ;;
+  call)
+    if ! healthy; then
+      echo "no gateway answers on ${host}:${port}" >&2
+      exit 75
+    fi
+    exec "${nessa}" call "${2:?a method}" --params - --credential-file "${owner_token}"
+    ;;
+  --serve-folder)
+    mkdir -p "${2:?a folder}"
+    exec "${nessa}" serve-folder "$2"
+    ;;
   *)
-    echo "usage: $0 {create|status|drain|reopen}" >&2
+    echo "usage: $0 {create|status|drain|reopen|call METHOD|--serve-folder ROOT}" >&2
     exit 2
     ;;
 esac

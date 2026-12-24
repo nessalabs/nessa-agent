@@ -4,6 +4,7 @@ const TURN: Seen = Seen {
     turn: true,
     done: false,
     quiet: Quiet::Fresh,
+    waits: false,
     machine: Stands::MayRun,
 };
 const CLOSED: Seen = Seen {
@@ -27,6 +28,10 @@ fn a_thread_goes_there_and_back_and_leaves_no_machine() {
     assert_eq!(away.next(CLOSED), Step::BringFiles);
     away = moved(away, Event::TurnsBack);
     assert_eq!((away.next(CLOSED), away.trips()), (Step::BringFiles, 2));
+    away = moved(away, Event::StaysThere);
+    assert_eq!(away.next(CLOSED), Step::BringFiles);
+    away = moved(away, Event::TurnsBack);
+    assert_eq!(away.trips(), 3);
     away = moved(away, Event::CameHome);
     assert_eq!(away.next(CLOSED), Step::DeleteMachine);
     let gone = Seen {
@@ -59,6 +64,31 @@ fn a_quiet_machine_rests_and_a_forgotten_one_goes() {
         away.next(quiet(Quiet::Forgotten, Stands::Rests)),
         Step::DeleteMachine
     );
+}
+
+#[test]
+fn a_machine_rests_between_tries_that_fail() {
+    let waits = |machine| Seen {
+        waits: true,
+        machine,
+        ..CLOSED
+    };
+    let there = moved(
+        moved(Away::on_a_machine_of_its_own(), Event::Leaves),
+        Event::Arrived,
+    );
+    let returning = moved(there, Event::TurnsBack);
+    for away in [Away::on_a_machine_of_its_own(), there, returning] {
+        assert_eq!(away.next(waits(Stands::MayRun)), Step::StopMachine);
+        assert_eq!(away.next(waits(Stands::Rests)), Step::Rest);
+    }
+    let a_new_turn = Seen {
+        turn: true,
+        ..waits(Stands::Rests)
+    };
+    assert_eq!(there.next(a_new_turn), Step::RunTurn);
+    let theirs = moved(Away::on_their_machine(), Event::Leaves);
+    assert_eq!(theirs.next(waits(Stands::MayRun)), Step::Rest);
 }
 
 #[test]

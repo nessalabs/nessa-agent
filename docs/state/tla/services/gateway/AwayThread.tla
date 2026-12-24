@@ -72,6 +72,14 @@ SaveHome(t) ==
   /\ work[t] = "returning" /\ latest[t] = "here"
   /\ work' = [work EXCEPT ![t] = "home"]
   /\ UNCHANGED <<turn, latest, held, vm, far, done, asked, wrong>>
+SendRefused(t) ==
+  /\ work[t] = "going" /\ latest[t] = "here"
+  /\ work' = [work EXCEPT ![t] = "home"]
+  /\ UNCHANGED <<turn, latest, held, vm, far, done, asked, wrong>>
+ReturnRefused(t) ==
+  /\ work[t] = "returning" /\ latest[t] = "there" /\ vm[t] = "running"
+  /\ work' = [work EXCEPT ![t] = "there"]
+  /\ UNCHANGED <<turn, latest, held, vm, far, done, asked, wrong>>
 EndWell(t) ==
   /\ turn[t] = "running" /\ work[t] = "home"
   /\ turn' = [turn EXCEPT ![t] = "idle"]
@@ -79,10 +87,11 @@ EndWell(t) ==
   /\ UNCHANGED <<work, latest, held, vm, far, done, asked>>
 
 StopMachine(t) ==
-  /\ turn[t] = "idle" /\ held[t] /\ vm[t] = "running" /\ work[t] = "home" /\ ~far[t]
+  /\ turn[t] = "idle" /\ held[t] /\ vm[t] = "running"
   /\ vm' = [vm EXCEPT ![t] = "stopped"]
-  /\ Note(far[t] \/ turn[t] = "running", "stopped at work")
-  /\ UNCHANGED <<turn, work, latest, held, far, done, asked>>
+  /\ far' = [far EXCEPT ![t] = FALSE]
+  /\ Note(turn[t] = "running", "stopped at work")
+  /\ UNCHANGED <<turn, work, latest, held, done, asked>>
 Delete(t) ==
   /\ turn[t] = "idle" /\ done[t] /\ held[t] /\ vm[t] # "none" /\ work[t] = "home"
   /\ vm' = [vm EXCEPT ![t] = "none"]
@@ -118,7 +127,7 @@ PersonRemoves(t) ==
 Nessa(t) ==
   \/ Reserve(t) \/ Make(t) \/ Wake(t) \/ SaveGoing(t) \/ Arrive(t) \/ SaveThere(t)
   \/ Start(t) \/ StopFar(t) \/ SaveReturning(t) \/ ComeHome(t) \/ SaveHome(t)
-  \/ EndWell(t) \/ StopMachine(t) \/ Delete(t) \/ LetGo(t) \/ GiveUp(t)
+  \/ SendRefused(t) \/ ReturnRefused(t) \/ EndWell(t) \/ StopMachine(t) \/ Delete(t) \/ LetGo(t) \/ GiveUp(t)
 World(t) == Begin(t) \/ FarEnds(t) \/ Cut(t) \/ Done(t) \/ PersonRemoves(t)
 Next == \E t \in Threads : Nessa(t) \/ World(t)
 Spec == Init /\ [][Next]_vars

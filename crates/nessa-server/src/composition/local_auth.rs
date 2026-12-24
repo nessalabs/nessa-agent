@@ -444,6 +444,15 @@ pub(super) async fn product_state(
         };
         (workspaces, cloud_boxes, cloud_aws, boat_account)
     };
+    #[cfg(unix)]
+    let aways = match config.hosted_identity() {
+        None => Some(super::away::compose(
+            namespace,
+            cloud_boxes_service.clone(),
+            settings.subagents.limits(),
+        )?),
+        Some(_) => None,
+    };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
     // One receiver authority, shared by conversations' passive reads and by
@@ -752,6 +761,8 @@ pub(super) async fn product_state(
                             .subagents
                             .stop_children_on_parent_stop,
                         live_threads: settings.subagents.live_threads(),
+                        #[cfg(unix)]
+                        other_machines: aways.as_ref().map(super::away::other_machines),
                         read_work_budget: limits.read_work_budget(),
                         live_conversations: limits.live_conversations(),
                         agent_idle: limits.agent_idle(),
@@ -794,6 +805,13 @@ pub(super) async fn product_state(
                     &built.service,
                     &cloud_boxes_service,
                 );
+                #[cfg(unix)]
+                if let Some(aways) = &aways {
+                    aways.bind_threads(Arc::new(super::away::SavedThreads(built.metadata.clone())));
+                    leader
+                        .scheduler()
+                        .spawn("away_threads", Box::pin(aways.clone().keep_looking()));
+                }
                 built
                     .service
                     .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
@@ -1825,6 +1843,8 @@ struct ConversationSettings {
     host: super::host_adapter::HostLaunch,
     stop_children_on_parent_stop: bool,
     live_threads: Option<usize>,
+    #[cfg(unix)]
+    other_machines: Option<Arc<dyn crate::conversation::application::OtherMachines>>,
     /// How much work one passive read may do.
     read_work_budget: std::time::Duration,
     /// The most conversations open, each with its agent, at once.
@@ -2200,6 +2220,7 @@ async fn conversations(
         host: host_launch,
         stop_children_on_parent_stop,
         live_threads,
+        other_machines,
         read_work_budget,
         live_conversations,
         agent_idle,
@@ -2631,6 +2652,10 @@ async fn conversations(
     };
     let environment = match &sandboxes {
         Some(sandboxes) => sandboxes.environments(environment),
+        None => environment,
+    };
+    let environment = match other_machines {
+        Some(machines) => environment.with_other_machines(machines),
         None => environment,
     };
     let dependencies = ConversationDependencies {

@@ -71,6 +71,7 @@ mod process_admission;
 mod program;
 mod reports;
 pub(crate) mod session;
+mod session_line;
 #[cfg(any(test, feature = "test-support"))]
 pub mod stand_in;
 mod steering;
@@ -127,6 +128,7 @@ pub use reports::{
     ProviderOperationResult, ProviderOperationStage, ProviderSessionState, ResourceCleanup,
 };
 pub use session::ProviderSession;
+pub use session_line::{EndOfRun, Line, SessionLine};
 
 pub use steering::SteeringOutcome;
 

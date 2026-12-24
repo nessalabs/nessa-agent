@@ -144,6 +144,18 @@ fn catalogue() -> &'static [Limit] {
             meaning: "an agent's create_thread while this many of its threads are at work, or made and not yet given work, is refused thread_limit_reached; inside its turn the agent closes a thread, or waits with subscribe for a busy one to finish, then creates the next; a retry of a create_thread already made is answered, not refused. 0, the default, bounds none",
         },
         Limit {
+            id: "agent.thread_machines",
+            tier: "configured",
+            owner: "config.json subagents.maxMachines",
+            meaning: "a create_thread with where new while this many machines made for threads are not deleted yet is refused place_refused and nothing is made; closing a thread that is done deletes its machine. Stopped ones count. 0 makes none",
+        },
+        Limit {
+            id: "agent.thread_machine_idle_seconds",
+            tier: "configured",
+            owner: "config.json subagents.machineIdleSeconds",
+            meaning: "a machine made for a thread is stopped once the thread's files are home and it had no turn for this many seconds; the thread's next turn starts it again. After a day without a turn it is deleted",
+        },
+        Limit {
             id: "organization.leases",
             tier: "configured",
             owner: "config.json limits.organizationLeases",
@@ -689,12 +701,29 @@ fn count(value: usize) -> u64 {
     u64::try_from(value).unwrap_or(u64::MAX)
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct ThreadLimits {
+    pub live: Option<usize>,
+    pub machines: usize,
+    pub machine_idle: Duration,
+}
+
+impl Default for ThreadLimits {
+    fn default() -> Self {
+        Self {
+            live: None,
+            machines: 4,
+            machine_idle: Duration::from_secs(5 * 60),
+        }
+    }
+}
+
 /// Effective server values, keyed by limit id, in sorted order.
 pub fn effective_json(
     limits: &OperationalLimits,
     session: &SessionSettings,
     review_wait: Duration,
-    live_threads: Option<usize>,
+    threads: ThreadLimits,
 ) -> serde_json::Value {
     let mut values = BTreeMap::new();
     let mut put = |id: &str, value: u64| {
@@ -727,7 +756,12 @@ pub fn effective_json(
         limits.agent_idle().map_or(0, |idle| idle.as_secs()),
     );
     put("agent.review_wait_seconds", review_wait.as_secs());
-    put("agent.live_threads", live_threads.map_or(0, count));
+    put("agent.live_threads", threads.live.map_or(0, count));
+    put("agent.thread_machines", count(threads.machines));
+    put(
+        "agent.thread_machine_idle_seconds",
+        threads.machine_idle.as_secs(),
+    );
     put(
         "organization.leases",
         limits.organization_leases().map_or(0, count),
@@ -931,7 +965,7 @@ pub const REVIEW_WAIT: std::time::Duration = std::time::Duration::from_secs(5 * 
 /// The catalogue rendered as the committed `docs/limits.md`.
 #[cfg(test)]
 fn render(limits: &OperationalLimits, session: &SessionSettings) -> String {
-    let values = match effective_json(limits, session, REVIEW_WAIT, None) {
+    let values = match effective_json(limits, session, REVIEW_WAIT, ThreadLimits::default()) {
         serde_json::Value::Object(values) => values,
         _ => serde_json::Map::new(),
     };
@@ -1037,7 +1071,7 @@ mod tests {
     fn effective_values_follow_the_owners() {
         let limits = OperationalLimits::default();
         let session = SessionSettings::default();
-        let document = effective_json(&limits, &session, REVIEW_WAIT, None);
+        let document = effective_json(&limits, &session, REVIEW_WAIT, ThreadLimits::default());
         let values = document.as_object().expect("object");
         assert_eq!(
             values.get("server.requests").and_then(|v| v.as_u64()),

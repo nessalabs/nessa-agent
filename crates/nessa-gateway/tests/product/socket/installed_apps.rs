@@ -3425,7 +3425,7 @@ mod admission {
             },
             domain::{
                 AccountName, Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
-                CloudBoxUrl, MadeFrom, Power,
+                CloudBoxUrl, MadeFor, MadeFrom, Power,
             },
             infrastructure::FileCloudBoxStore,
         };
@@ -3493,6 +3493,7 @@ mod admission {
                 },
                 life: Life::begun(),
                 url: None,
+                made_for: MadeFor::Person,
                 power: Power::MayRun,
                 created_at_ms: 1,
                 updated_at_ms: 1,

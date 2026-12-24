@@ -21,6 +21,7 @@ fn seen() -> Seen {
     Seen {
         turn: kani::any(),
         done: kani::any(),
+        waits: kani::any(),
         quiet: match kani::any::<u8>() {
             0 => Quiet::Fresh,
             1 => Quiet::Idle,
@@ -41,7 +42,8 @@ fn event() -> Event {
         2 => Event::Arrived,
         3 => Event::TurnsBack,
         4 => Event::CameHome,
-        5 => Event::GaveUp,
+        5 => Event::StaysThere,
+        6 => Event::GaveUp,
         _ => Event::LetGo,
     }
 }
@@ -55,13 +57,14 @@ fn proof_away_006() {
     let own = away.machine() == Machine::Held;
 
     if step == Step::DeleteMachine {
-        assert!(home && own && !seen.turn);
+        assert!(home && own && !seen.turn && !seen.waits);
         assert!(seen.done || seen.quiet == Quiet::Forgotten);
         assert!(seen.machine != Stands::Gone);
         kani::cover!();
     }
     if step == Step::StopMachine {
-        assert!(home && own && !seen.turn && !seen.done);
+        assert!(own && !seen.turn);
+        assert!(seen.waits || (home && !seen.done));
         assert!(seen.machine == Stands::MayRun);
         kani::cover!();
     }
@@ -95,7 +98,7 @@ fn proof_away_006() {
             Step::TakeMachine | Step::StopMachine | Step::DeleteMachine | Step::LetGo
         ));
     }
-    if !seen.turn && !home {
+    if !seen.turn && !home && !seen.waits {
         assert!(matches!(
             step,
             Step::SendFiles | Step::BringFiles | Step::GiveUpFiles
@@ -103,7 +106,7 @@ fn proof_away_006() {
         kani::cover!();
     }
     if step == Step::Rest {
-        assert!(home && !seen.turn);
+        assert!(!seen.turn && (home || seen.waits));
         kani::cover!();
     }
 

@@ -9,6 +9,15 @@ const ROUNDS: u32 = 3;
 
 impl CloudBoxes {
     pub async fn delete(&self, box_id: &CloudBoxId, who: &str) -> Result<bool, CloudBoxError> {
+        self.delete_for(box_id, "person_asked", who).await
+    }
+
+    pub async fn delete_for(
+        &self,
+        box_id: &CloudBoxId,
+        cause: &str,
+        who: &str,
+    ) -> Result<bool, CloudBoxError> {
         let lock = self.box_lock(box_id).await;
         let _held = lock.lock().await;
         let Some(record) = self.store.read(box_id)? else {
@@ -32,7 +41,7 @@ impl CloudBoxes {
             let _home = self.home_lock.lock().await;
             self.not_a_home(&placed.record, who).await?;
             let life = placed.record.life.after(Event::PersonRemoves)?;
-            placed.record = self.given_up(&placed.record, life, "person_asked", who)?;
+            placed.record = self.given_up(&placed.record, life, cause, who)?;
             placed
         } else {
             placed

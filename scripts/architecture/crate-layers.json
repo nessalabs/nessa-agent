@@ -476,6 +476,9 @@
       "layer": "domain",
       "only": []
     },
+    "nessa-away": {
+      "layer": "adapters"
+    },
     "nessa-away-core": {
       "layer": "domain",
       "only": []

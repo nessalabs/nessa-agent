@@ -3175,6 +3175,8 @@ evidence through the ordinary durable audit owner. Namespace
 `composition/runtime_config.rs` owns `subagents.stopChildrenOnParentStop` and
 `subagents.maxLiveThreads` (the live thread cap `owned_threads.rs` checks under
 the thread admission lock; see [Worker pool preferences](design/worker-pool-preferences.md)).
+It also owns `subagents.maxMachines` and `subagents.machineIdleSeconds`, the limits of
+[threads on other machines](#threads-on-other-machines).
 The pool order lives in config.json (`pool`), is saved by `pool_settings.rs` and read by `application/placement.rs`.
 The real coordinator/SQLite regressions live in `tests/conversation/parent_stop.rs`;
 `tests/conversation/parent_stop/confirmed_recovery.rs` kills a process between
@@ -3589,6 +3591,23 @@ whose each machine on an account is (`whose.rs`). `workspaces/application/cloud_
 in `nessa-gateway-machines` saves and carries out what it decides: making and waking
 (`bring_up.rs`), sleeping, removing, and the sweep of each account. Its rules are
 [the machines of Cloud Boxes](../design/features/gateway/cloud-box-machines.md).
+
+## Threads on other machines
+
+[`nessa-away-core`](../crates/nessa-away-core/src/lib.rs) decides, with no I/O, the
+next step of a thread whose turns run on another machine: where its files are and
+whether its machine is held. [`nessa-away`](../crates/nessa-away/src/lib.rs) carries
+the steps out. `application/aways.rs` admits a thread and runs a turn, `steps.rs`
+performs one step, `far_turn.rs` sends the turn to the other gateway and reads it
+back, and `keeper.rs` looks at every such thread after a turn and after a restart.
+Its adapters are the thread's git worktree (`worktrees.rs`), the folder move of
+workspace-sdk (`carrier.rs`), and the lease and agent port (`environment.rs`,
+`provider.rs`), so that the conversation service runs such a thread as any other. `nessa-conversation`'s
+`application/other_machines.rs` is the port it is asked through, and
+`nessa-server/src/composition/away.rs` puts them together, with the machines of
+`CloudBoxes` (`away/box_machines.rs`). `nessa serve-folder` is
+the other end of a folder move. Its rules are
+[threads on other machines](../design/features/agents/away-threads.md).
 
 ## Cloud copies
 
