@@ -55,7 +55,7 @@ export default story(
     )
     assert.equal(await box.inputValue(), "", "pasting a screenshot types no text")
 
-    const beforeView = await client.calls.sessions.get({ conversationId: chatId })
+    const beforeView = await client.sessions.get({ conversationId: chatId })
     const seen = new Set(beforeView.messages.map((message) => message.executionId))
     const promptText = "inspect pasted screenshot"
     await agent.queueTurn({
@@ -75,7 +75,7 @@ export default story(
     )
 
     const settledView = await waitFor(
-      () => client.calls.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ conversationId: chatId }),
       (view) =>
         view.messages.some(
           (message) => !seen.has(message.executionId) && message.status === "completed",

@@ -125,7 +125,7 @@ export default story(
       await toggle.check({ timeout: STEP_MS })
       await waitFor(
         async () =>
-          (await client.calls.sessions.get({ conversationId })).usageLimitAutoContinue,
+          (await client.sessions.get({ conversationId })).usageLimitAutoContinue,
         (enabled) => enabled === true,
         abort,
         "gateway usageLimitAutoContinue to become true",
@@ -133,7 +133,7 @@ export default story(
       await toggle.uncheck({ timeout: STEP_MS })
       await waitFor(
         async () =>
-          (await client.calls.sessions.get({ conversationId })).usageLimitAutoContinue,
+          (await client.sessions.get({ conversationId })).usageLimitAutoContinue,
         (enabled) => enabled === false,
         abort,
         "gateway usageLimitAutoContinue to become false",

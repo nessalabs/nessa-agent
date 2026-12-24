@@ -102,7 +102,7 @@ export default story(
       "the ordinary thread turn to complete",
     )
     assert.equal(threadTurn.turn.status, "completed")
-    const summary = (await client.calls.sessions.list()).conversations.find(
+    const summary = (await client.sessions.list()).conversations.find(
       (each) => each.conversationId === threadId,
     )
     assert.equal(summary?.channelId, made.channelId)

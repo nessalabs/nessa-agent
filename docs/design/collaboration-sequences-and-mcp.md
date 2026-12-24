@@ -15,7 +15,7 @@ The second call goes through the same public API and access checks as other call
 
 ```mermaid
 flowchart LR
-    UI[Surface] --> C[NessaClient]
+    UI[Surface] --> C[Nessa client]
     C <--> G[Gateway]
     G --> R[nessa-sdk coordinator]
     R <-->|Run and report results with IDs| B[ACP binding]
@@ -23,7 +23,7 @@ flowchart LR
     R -->|Append| S[Event stream and local store]
     S -->|Saved record subscriptions| G
     A -->|Optional tool call| M[MCP adapter]
-    M --> AC[NessaClient with limited access]
+    M --> AC[Nessa client with limited access]
     AC <--> G
 ```
 
@@ -102,7 +102,7 @@ creation rather than starting another provider.
 
 ## 2. Record input, then assign it in a later authorized turn
 
-This is ADR 0011 phase B, which can be tested through NessaClient before MCP exists.
+This is ADR 0011 phase B, which can be tested through Nessa client before MCP exists.
 Saving a message returns a receipt immediately. A later explicit prompt chooses
 which pending messages to include; the tool does not wait for that turn.
 
@@ -110,7 +110,7 @@ which pending messages to include; the tool does not wait for that turn.
 sequenceDiagram
     participant E as Sending agent
     participant M as Optional MCP adapter
-    participant C as Sender's NessaClient
+    participant C as Sender's Nessa client
     participant G as Gateway
     participant R as Target SDK coordinator
     participant S as Target conversation stream
@@ -165,7 +165,7 @@ receipt. Reusing the same request ID finds what Nessa already accepted.
 
 ```mermaid
 sequenceDiagram
-    participant C as NessaClient
+    participant C as Nessa client
     participant G as Gateway
     participant R as SDK coordinator
     participant S as Stream runtime
@@ -201,7 +201,7 @@ does not replace transcript records the client has never applied.
 ## MCP boundary and initial tool surface
 
 Start with one local stdio adapter process per configured principal/profile.
-Startup code passes it a protected credential source and NessaClient. It must not
+Startup code passes it a protected credential source and Nessa client. It must not
 borrow the panel's owner connection or accept secrets as tool arguments.
 Explicit administrative provisioning is separate from listing or calling tools.
 
@@ -302,7 +302,7 @@ contracts for each adapter.
 ## Later CLI and deferred hosting
 
 An automation CLI makes structured API calls; an interactive terminal surface is
-a different consumer. Add the CLI when a real caller needs it. Use NessaClient
+a different consumer. Add the CLI when a real caller needs it. Use Nessa client
 directly instead of starting MCP through a shell:
 
 ```sh

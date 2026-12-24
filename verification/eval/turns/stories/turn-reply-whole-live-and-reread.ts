@@ -103,7 +103,7 @@ export default story(
     assert.equal(settled.turn.status, "completed")
     await window.page.getByText(STREAM_END).first().waitFor({ timeout: STEP_MS })
 
-    const reread = await client.calls.sessions.get({ conversationId })
+    const reread = await client.sessions.get({ conversationId })
     const answer = reread.messages.find(
       (each) => each.executionId === settled.turn.executionId,
     )

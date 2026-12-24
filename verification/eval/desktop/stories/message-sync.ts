@@ -98,7 +98,7 @@ export default story(
         )
         await waitFor(
           async () => {
-            const view = await client.calls.sessions.get({ conversationId: chatId })
+            const view = await client.sessions.get({ conversationId: chatId })
             return (
               view.messages.at(-1)?.status === "completed" &&
               JSON.stringify(view.messages).includes(marker)

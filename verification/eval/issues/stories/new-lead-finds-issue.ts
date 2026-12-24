@@ -27,7 +27,7 @@ export default story(
       await sendAndSettle(client, nextLead, "Second lead thread", new Set(), abort)
 
       const created = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title: "Handed issue found by new lead",
           startLead: { agent: LEAD_AGENT },
@@ -36,9 +36,9 @@ export default story(
       assert.ok(created.lead?.threadId, "created issue has no lead thread")
       await waitForBrief(client, created.lead.threadId, created, abort)
 
-      const beforeHand = await client.calls.issues.get({ issue: created.issueId })
+      const beforeHand = await client.issues.get({ issue: created.issueId })
       const handed = (
-        await client.calls.issues.setLead({
+        await client.issues.setLead({
           issue: created.issueId,
           version: beforeHand.issue.version,
           threadId: nextLead,

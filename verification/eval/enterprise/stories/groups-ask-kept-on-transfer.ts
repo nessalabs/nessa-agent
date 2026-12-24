@@ -41,21 +41,21 @@ export default story(
     const bea = await people.bea.client()
     const carl = await people.carl.client()
 
-    const before = await owner.calls.organization.listGroups()
+    const before = await owner.organization.listGroups()
     const root = before.groups.find((each) => each.parentId === null)
     assert.ok(root, "the organization has a root group")
     assert.ok(people.bea.membershipId && people.carl.membershipId)
-    const team = await owner.calls.organization.createGroup({
+    const team = await owner.organization.createGroup({
       revision: before.revision,
       parentId: root.id,
       name: `ask-move-${seed}`,
     })
-    const afterBea = await owner.calls.organization.addGroupMember({
+    const afterBea = await owner.organization.addGroupMember({
       revision: team.revision,
       groupId: team.groupId,
       membershipId: people.bea.membershipId,
     })
-    await owner.calls.organization.addGroupMember({
+    await owner.organization.addGroupMember({
       revision: afterBea.revision,
       groupId: team.groupId,
       membershipId: people.carl.membershipId,
@@ -87,7 +87,7 @@ export default story(
     assert.equal(await settleTurn(carl, conversationId, asking, abort), "completed")
 
     const rowOf = async (client: PersonClient) =>
-      (await client.calls.sessions.list()).conversations.find(
+      (await client.sessions.list()).conversations.find(
         (each) => each.conversationId === conversationId,
       )
 
@@ -99,7 +99,7 @@ export default story(
     )
     assert.ok(ownAsk, "a question in the person's own chat is on their row")
 
-    await carl.calls.organization.setOwner(
+    await carl.organization.setOwner(
       { conversationId, to: { kind: "group", id: team.groupId } },
       { requestId: `${conversationId}-to-group` },
     )
@@ -110,7 +110,7 @@ export default story(
       "the question stays with its asker after moving the chat to the group",
     )
     assert.equal(
-      (await carl.calls.sessions.listDecisions({ conversationId })).decisions.length,
+      (await carl.sessions.listDecisions({ conversationId })).decisions.length,
       1,
       "the asker still lists their decision after the chat moved",
     )

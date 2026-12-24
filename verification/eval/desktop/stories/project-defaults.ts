@@ -23,7 +23,7 @@ export default story(
     const { page } = window
     try {
       const made = await makeChannel(page, client, { name: PROJECT_NAME }, abort)
-      const catalogue = await client.calls.agents.list()
+      const catalogue = await client.agents.list()
       const target = catalogue.agents
         .flatMap((entry) => entry.models.map((model) => ({ agent: entry.agent, model })))
         .find(({ agent, model }) => agent !== made.agent || model.modelId !== made.model)

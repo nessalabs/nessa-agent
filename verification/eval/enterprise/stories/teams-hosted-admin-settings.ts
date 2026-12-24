@@ -26,7 +26,7 @@ export default story(
   async ({ people, seed, abort }) => {
     const ada = await people.ada.client()
     const bea = await people.bea.client()
-    const before = await ada.calls.organization.listGroups()
+    const before = await ada.organization.listGroups()
     const teamName = `hosted-admin-team-${seed}`
 
     const window = await people.ada.window("chromium")
@@ -48,7 +48,7 @@ export default story(
 
       const team = await waitFor(
         async () =>
-          (await ada.calls.organization.listGroups()).groups.find(
+          (await ada.organization.listGroups()).groups.find(
             (each) => each.name === teamName,
           ),
         (found) => found !== undefined,
@@ -61,7 +61,7 @@ export default story(
         .waitFor({ timeout: 10_000 })
 
       const beaOffered = async () =>
-        (await bea.calls.organization.listOwners()).owners.some(
+        (await bea.organization.listOwners()).owners.some(
           (each) => each.owner.id === team.id,
         )
       assert.equal(await beaOffered(), false)
@@ -98,14 +98,14 @@ export default story(
       await deleteSelectedTeam(page)
       await waitFor(
         async () =>
-          !(await ada.calls.organization.listGroups()).groups.some(
+          !(await ada.organization.listGroups()).groups.some(
             (each) => each.id === team.id,
           ),
         (gone) => gone,
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
         "hosted admin to delete the empty team",
       )
-      const after = await ada.calls.organization.listGroups()
+      const after = await ada.organization.listGroups()
       assert.deepEqual(
         after.groups.map((each) => each.id).sort(),
         before.groups.map((each) => each.id).sort(),

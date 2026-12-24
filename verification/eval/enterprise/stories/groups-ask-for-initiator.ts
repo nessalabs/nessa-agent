@@ -25,11 +25,9 @@ const ASK_ARGS = {
 async function walkedIds(client: PersonClient): Promise<Set<string>> {
   const ids = new Set<string>()
   let cursor:
-    Awaited<ReturnType<PersonClient["conversation"]["observe"]>>["cursor"] | undefined
+    Awaited<ReturnType<PersonClient["sessions"]["listAll"]>>["cursor"] | undefined
   for (let page = 0; page < 50; page += 1) {
-    const observed = await client.calls.sessions.listAll(
-      cursor === undefined ? {} : { cursor },
-    )
+    const observed = await client.sessions.listAll(cursor === undefined ? {} : { cursor })
     for (const row of observed.conversations) ids.add(row.conversationId)
     if (observed.complete || !observed.cursor) break
     cursor = observed.cursor
@@ -67,7 +65,7 @@ export default story(
       })
 
       const channel = (
-        await bea.calls.projects.create(
+        await bea.projects.create(
           {
             name: `ask-${seed}`,
             agent: agents.codex.kind,
@@ -84,7 +82,7 @@ export default story(
         agent: agents.codex.kind,
         channelId: channel.channelId,
       })
-      await bea.calls.sessions.setProfile({ conversationId, profileId: team.profileId })
+      await bea.sessions.setProfile({ conversationId, profileId: team.profileId })
 
       const asking = `ask owner in group ${seed}`
       await agents.codex.queueTurn({
@@ -107,7 +105,7 @@ export default story(
       assert.equal(await settleTurn(carl, conversationId, asking, abort), "completed")
 
       const rowOf = async (client: PersonClient) =>
-        (await client.calls.sessions.list()).conversations.find(
+        (await client.sessions.list()).conversations.find(
           (each) => each.conversationId === conversationId,
         )
 
@@ -132,12 +130,12 @@ export default story(
       assert.ok(beaRow, "the other person in the group lists the conversation")
       assert.equal(beaRow.ask, undefined, "the other person in the group sees no ask")
 
-      const carlDecisions = await carl.calls.sessions.listDecisions({ conversationId })
+      const carlDecisions = await carl.sessions.listDecisions({ conversationId })
       assert.ok(
         carlDecisions.decisions.some((each) => each.ask.askId === asked.askId),
         "the asker's decisions list the ask",
       )
-      const beaDecisions = await bea.calls.sessions.listDecisions({ conversationId })
+      const beaDecisions = await bea.sessions.listDecisions({ conversationId })
       assert.equal(
         beaDecisions.decisions.length,
         0,
@@ -146,7 +144,7 @@ export default story(
 
       assert.equal(
         (
-          await bea.calls.sessions.setDecisionAutoPick({
+          await bea.sessions.setDecisionAutoPick({
             conversationId,
             askId: asked.askId,
             paused: true,

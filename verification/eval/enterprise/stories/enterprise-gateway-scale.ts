@@ -38,7 +38,7 @@ export default story(
           await sendText(entry.client, entry.id, prompt)
           const settled = await waitFor(
             async () => {
-              const view = await entry.client.calls.sessions.get({
+              const view = await entry.client.sessions.get({
                 conversationId: entry.id,
               })
               return (
@@ -55,9 +55,7 @@ export default story(
         }
       }
 
-      const listings = await Promise.all(
-        clients.map((client) => client.calls.sessions.list()),
-      )
+      const listings = await Promise.all(clients.map((client) => client.sessions.list()))
       for (const listed of listings) {
         const ids = new Set(listed.conversations.map((each) => each.conversationId))
         for (const entry of created) {

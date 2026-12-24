@@ -1,16 +1,13 @@
 import type { ClientGroups } from "@nessa/client/internal"
 import type { MacClient, OrganizationClient } from "../application/link-mac"
 
-export interface SignedInClient {
-  readonly calls: Pick<ClientGroups, "organization" | "sharing">
+export interface SignedInClient extends Pick<ClientGroups, "organization" | "sharing"> {
   readonly productSession: OrganizationClient["productSession"]
 }
 
 export function macClient({
-  calls: { organization },
-}: {
-  readonly calls: Pick<ClientGroups, "organization">
-}): MacClient {
+  organization,
+}: Pick<ClientGroups, "organization">): MacClient {
   return {
     org: {
       linkStatus: () => organization.getLink(),
@@ -24,7 +21,7 @@ export function macClient({
 export function organizationClient<Source extends SignedInClient>(
   client: Source,
 ): OrganizationClient & { readonly source: Source } {
-  const { organization, sharing } = client.calls
+  const { organization, sharing } = client
   return {
     source: client,
     get productSession() {

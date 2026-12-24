@@ -75,7 +75,7 @@ export default story(
         wallNow,
         `eval-workspaces-${seed}`,
       )
-      stopFresh = adminSession.signIn.keepFresh(adminSession.client.auth)
+      stopFresh = adminSession.signIn.keepFresh(adminSession.client.connection)
 
       for (const engine of ["chromium", "webkit"] as const) {
         const ownerWindow = await people.owner.window(engine, {
@@ -207,7 +207,7 @@ export default story(
 
           const hostedInvites = await waitFor(
             async () => {
-              const listed = (await adminSession!.client.calls.organization.listInvites())
+              const listed = (await adminSession!.client.organization.listInvites())
                 .invites
               return listed.filter((each) => each.email === invitedEmail)
             },

@@ -36,10 +36,7 @@ export default story(
       to: typeof team | { kind: "person"; id: string },
       tag: string,
     ) =>
-      ada.calls.organization.setOwner(
-        { conversationId, to },
-        { requestId: `${tag}-${seed}` },
-      )
+      ada.organization.setOwner({ conversationId, to }, { requestId: `${tag}-${seed}` })
     assert.equal(
       await refused(move(coordinator, team, "coordinator"), channelRefusal),
       "invalid_request",
@@ -52,8 +49,8 @@ export default story(
     )
     assert.equal(
       await refused(
-        owner.calls.organization.deleteGroup({
-          revision: (await owner.calls.organization.listGroups()).revision,
+        owner.organization.deleteGroup({
+          revision: (await owner.organization.listGroups()).revision,
           groupId,
         }),
         groupRefusal,
@@ -65,12 +62,12 @@ export default story(
       { kind: "person", id: people.ada.principalId },
       "back",
     )
-    await owner.calls.organization.deleteGroup({
-      revision: (await owner.calls.organization.listGroups()).revision,
+    await owner.organization.deleteGroup({
+      revision: (await owner.organization.listGroups()).revision,
       groupId,
     })
     assert.ok(
-      !(await owner.calls.organization.listGroups()).groups.some(
+      !(await owner.organization.listGroups()).groups.some(
         (group) => group.id === groupId,
       ),
       "with the ordinary conversation back, the team owns nothing: the coordinator never moved",

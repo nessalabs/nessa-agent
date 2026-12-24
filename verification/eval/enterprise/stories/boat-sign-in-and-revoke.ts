@@ -40,12 +40,12 @@ export default story(
         const appFile = boat.app(join(dir, "boat-app.json"))
         await world.server.restart({ env: { NESSA_BOAT_APP: appFile } })
         const owner = await people.owner.client()
-        const vault = await owner.calls.account.getVaultStatus()
+        const vault = await owner.account.getVaultStatus()
         const passphrase = "eval-boat-vault-passphrase"
         if (vault.state === "unconfigured") {
-          await owner.calls.account.createVault({ passphrase })
+          await owner.account.createVault({ passphrase })
         } else if (vault.state === "locked") {
-          await owner.calls.account.unlockVault({ passphrase })
+          await owner.account.unlockVault({ passphrase })
         }
 
         const window = await people.owner.window()
@@ -69,7 +69,7 @@ export default story(
           boat.deny()
           await row.getByRole("button", { name: "Sign in with Boat" }).click()
           const deniedUrl = await waitFor(
-            async () => (await owner.calls.machines.getBoatStatus()).signIn?.url,
+            async () => (await owner.machines.getBoatStatus()).signIn?.url,
             (url) => typeof url === "string" && url.length > 0,
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
             "Boat sign-in URL to appear for cancel check",
@@ -87,7 +87,7 @@ export default story(
 
           await row.getByRole("button", { name: "Sign in with Boat" }).click()
           const approvedUrl = await waitFor(
-            async () => (await owner.calls.machines.getBoatStatus()).signIn?.url,
+            async () => (await owner.machines.getBoatStatus()).signIn?.url,
             (url) => typeof url === "string" && url.length > 0,
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
             "Boat sign-in URL to appear for approval",
@@ -120,7 +120,7 @@ export default story(
 
           const renewedBefore = boat.calls.refresh
           for (let read = 0; read < 2; read += 1) {
-            const status = await owner.calls.machines.getBoatStatus()
+            const status = await owner.machines.getBoatStatus()
             assert.equal(status.state, "connected")
             assert.equal(status.via, "signIn")
             assert.equal(status.login, FAKE_BOAT_LOGIN)
@@ -153,12 +153,12 @@ export default story(
           assert.equal(boat.live(), 0, "Disconnect leaves zero live refresh tokens")
 
           const approve = async () => {
-            const started = await owner.calls.machines.signInBoat()
+            const started = await owner.machines.signInBoat()
             const url = started.signIn?.url
             if (!url) return started
             await fetch(url).catch(() => {})
             return waitFor(
-              async () => owner.calls.machines.getBoatStatus(),
+              async () => owner.machines.getBoatStatus(),
               (status) => status.signIn?.state !== "waiting",
               AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
               "Boat sign-in attempt to settle",
@@ -183,7 +183,7 @@ export default story(
           assert.equal(boat.calls.createEnvironment, countsBefore.create)
           assert.equal(boat.calls.updateEnvironment, countsBefore.update)
 
-          const finalDisconnect = await owner.calls.machines.disconnectBoat()
+          const finalDisconnect = await owner.machines.disconnectBoat()
           assert.equal(finalDisconnect.state, "disconnected")
           assert.equal(boat.live(), 0)
 

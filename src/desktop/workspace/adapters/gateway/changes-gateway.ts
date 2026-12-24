@@ -1,6 +1,8 @@
 import {
   fromBase64,
   refusalCode,
+  refusalDetails,
+  type ChangesErrorDetails,
   type ChangesFileResult,
   type ChangesReadResult,
   type ClientGroups,
@@ -177,6 +179,14 @@ async function refused<T>(read: () => Promise<T>): Promise<T> {
       throw new Error("Git 2.44 or newer is not installed where this chat's folder is.", {
         cause: error,
       })
+    const said = saidOf(refusalDetails(error))
+    if (said !== undefined) throw new Error(said, { cause: error })
     throw error
   }
+}
+
+function saidOf(details: unknown): string | undefined {
+  if (typeof details !== "object" || details === null) return undefined
+  const { message } = details as Partial<ChangesErrorDetails>
+  return typeof message === "string" && message !== "" ? message : undefined
 }

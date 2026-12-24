@@ -34,7 +34,7 @@ export default story(
     writeFileSync(resumeFault, "")
     try {
       const framesBefore = (await codex.frames()).length
-      const before = await client.calls.sessions.get({ conversationId })
+      const before = await client.sessions.get({ conversationId })
       const seen = new Set(before.messages.map((each) => each.executionId))
       await codex.queueTurn({
         steps: [{ do: "text", chunks: ["Answered in the new session."] }, { do: "end" }],
@@ -51,7 +51,7 @@ export default story(
       )
       assert.equal(turn.status, "completed")
 
-      const view = await client.calls.sessions.get({ conversationId })
+      const view = await client.sessions.get({ conversationId })
       assert.equal(view.lifecycle.failure, undefined)
       const restarts = view.handoffs.filter((each) => each.kind === "restart")
       assert.equal(restarts.length, 1)

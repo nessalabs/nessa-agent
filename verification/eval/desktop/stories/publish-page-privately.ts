@@ -58,18 +58,18 @@ export default story(
       assert.ok(refused.includes("First try: account_key_missing"), refused)
       assert.deepEqual(cloud.pages(), [], "without a key nothing leaves this computer")
 
-      const { code } = await owner.calls.account.createVaultRecoveryCode()
-      await owner.calls.account.confirmVaultRecoveryCode({ code })
-      await owner.calls.cloud.createAccountKey({}, { requestId: "make" })
+      const { code } = await owner.account.createVaultRecoveryCode()
+      await owner.account.confirmVaultRecoveryCode({ code })
+      await owner.cloud.createAccountKey({}, { requestId: "make" })
       await waitFor(
-        () => owner.calls.cloud.getAccountKeyStatus(),
+        () => owner.cloud.getAccountKeyStatus(),
         (status) => status.state === "ready",
         abort,
         "the account key to be ready",
       )
 
       const artifact = (
-        await client.calls.sessions.get({ conversationId: chat })
+        await client.sessions.get({ conversationId: chat })
       ).artifacts?.find((each) => each.name === "surprise.html")
       assert.ok(artifact, "the chat keeps the page's artifact")
       await agent.queueTurn({

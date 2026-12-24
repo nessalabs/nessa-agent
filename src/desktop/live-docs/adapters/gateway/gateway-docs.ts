@@ -31,17 +31,16 @@ export interface GatewayDocs {
   follow(listener: DocsListener): () => void
 }
 
-export interface DocClient {
-  readonly calls: Pick<ClientGroups, "cloud">
+export interface DocClient extends Pick<ClientGroups, "cloud"> {
   readonly docs: Pick<GatewayDocs, "follow">
   readonly connectionState: ConnectionState
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
 export function gatewayDocs({
-  calls: { cloud },
+  cloud,
   docs,
-}: Pick<DocClient, "calls" | "docs">): GatewayDocs {
+}: Pick<DocClient, "cloud" | "docs">): GatewayDocs {
   return {
     keep: (artifactId, numbers) => cloud.keepDoc({ artifactId, numbers }),
     personKey: async () => fromBase64((await cloud.getDocPersonKey()).key),

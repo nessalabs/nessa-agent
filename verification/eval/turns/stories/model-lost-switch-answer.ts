@@ -37,7 +37,7 @@ export default story(
         applied: true,
         approvalMode: "ask",
       })
-      const applied = await client.calls.sessions.get({ conversationId })
+      const applied = await client.sessions.get({ conversationId })
       assert.equal(applied.handoffs.length, 1)
       assert.equal(applied.model, target.modelId)
       assert.equal(applied.messages.length, 1)

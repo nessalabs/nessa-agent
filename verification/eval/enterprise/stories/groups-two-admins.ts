@@ -15,21 +15,21 @@ export default story(
     const { groupRefusal, Refusal } = await nessaClient()
     const owner = await people.owner.client()
     const ada = await people.ada.client()
-    const before = await owner.calls.organization.listGroups()
+    const before = await owner.organization.listGroups()
     const root = before.groups.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
-    const team = await owner.calls.organization.createGroup({
+    const team = await owner.organization.createGroup({
       revision: before.revision,
       parentId: root.id,
       name: "team",
     })
     const renames = await Promise.allSettled([
-      owner.calls.organization.renameGroup({
+      owner.organization.renameGroup({
         revision: team.revision,
         groupId: team.groupId,
         name: "by owner",
       }),
-      ada.calls.organization.renameGroup({
+      ada.organization.renameGroup({
         revision: team.revision,
         groupId: team.groupId,
         name: "by ada",
@@ -54,7 +54,7 @@ export default story(
     assert.ok(conflict instanceof Refusal)
     const named = (conflict.details as { revision?: number } | undefined)?.revision
     assert.equal(named, saved[0].revision, "the refusal names the revision now")
-    const after = await ada.calls.organization.listGroups()
+    const after = await ada.organization.listGroups()
     assert.equal(after.revision, saved[0].revision)
     const renamed = after.groups.find((group) => group.id === team.groupId)
     assert.ok(

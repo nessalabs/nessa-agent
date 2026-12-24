@@ -51,7 +51,7 @@ export default story(
       seen = await sendFromDock(client, conversationId, dock, prompt)
 
       const triesOf = async () => {
-        const view = await client.calls.sessions.get({ conversationId })
+        const view = await client.sessions.get({ conversationId })
         return view.messages.filter(
           (each) => !seen.has(each.executionId) && each.userText === prompt,
         )
@@ -91,7 +91,7 @@ export default story(
     const restarted = await people.owner.app()
     const after = await waitFor(
       async () => {
-        const view = await restarted.calls.sessions.get({ conversationId })
+        const view = await restarted.sessions.get({ conversationId })
         return view.messages.filter(
           (each) => !seen.has(each.executionId) && each.userText === prompt,
         )

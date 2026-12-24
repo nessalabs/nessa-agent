@@ -23,7 +23,7 @@ export default story(
   },
   async ({ people, world, abort }) => {
     const opened = await asApp(people, (client) =>
-      client.calls.issues
+      client.issues
         .create({ projectId: "default", title: TITLE })
         .then(({ issue }) => issue),
     )
@@ -73,7 +73,7 @@ export default story(
       "the card to move again once the board is live",
     )
     const stored = await asApp(people, (client) =>
-      client.calls.issues.get({ issue: opened.issueId }),
+      client.issues.get({ issue: opened.issueId }),
     )
     assert.equal(stored.issue.status, "todo")
     assert.equal(stored.issue.version, opened.version)

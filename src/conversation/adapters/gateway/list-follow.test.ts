@@ -38,8 +38,8 @@ function panel(wait: () => Promise<void> = async () => {}) {
   const links: { archived: boolean; link: Link }[] = []
   const timing = new FakeFollowTiming()
   const client = {
-    conversationList: {
-      follow({ archived = false } = {}, options?: FollowOptions) {
+    sessions: {
+      followList({ archived = false } = {}, options?: FollowOptions) {
         const link: Link = new FakeFollowGateway()
         links.push({ archived, link })
         return following(link, timing, options)

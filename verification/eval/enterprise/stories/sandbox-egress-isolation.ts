@@ -164,7 +164,7 @@ export default story(
             const waitSettled = async (conversationId: string, userText: string) => {
               const found = await waitFor(
                 async () => {
-                  const view = await client!.calls.sessions.get({ conversationId })
+                  const view = await client!.sessions.get({ conversationId })
                   const turn = view.messages.find((each) => each.userText === userText)
                   return turn && ENDED_STATES.has(turn.status) ? turn : null
                 },

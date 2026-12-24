@@ -1,7 +1,7 @@
 # Chat through the local gateway
 
 The gateway owns one SDK Agent per conversation. The floating panel uses
-`NessaClient.conversation` over the existing authenticated `/session` connection.
+`client.sessions` and `client.chat` over the existing authenticated `/session` connection.
 Each request checks current membership and the permission the method asks for, such as
 `sessions.change`;
 conversation metadata further limits access to its organization and creator.
@@ -12,7 +12,7 @@ Opening a conversation asks `sessions.read`, not a read-only grant such as
 as an authorization action; its bounded source routes follow in #296 and #297.
 
 ```text
-Panel Send -> conversation.prepare -> conversation.submit -> authorized gateway command
+Panel Send -> prepareSubmission -> client.chat.send -> authorized gateway command
   -> shared ConversationService -> prepared Agent queue
   -> retained attachment task -> this conversation's ACP process
   <- bounded conversation.read view <- live SDK observations + saved history
@@ -257,8 +257,8 @@ attach -> SHA-256 of the original -> conversation.create (idempotent)
        -> attachment.begin -> stored { digest, mimeType, size }
                            -> upload_required -> PUT /attachments with the ticket
                                               -> 200 { digest, mimeType, size }
-send   -> conversation.prepare(id, text, [the returned references])
-       -> conversation.submit(prepared)
+send   -> prepareSubmission(id, text, [the returned references])
+       -> client.chat.send(prepared)
 ```
 
 - **The gateway normalizes; the panel does not.** Converting, scaling, and
@@ -759,7 +759,7 @@ until the same file is uploaded again or its conversation closes.
 ## Reorder waiting messages
 
 Drag a waiting message using its queue handle, or focus the handle and use
-Space, Arrow Up/Down, then Space. `NessaClient.conversation.reorder` sends the
+Space, Arrow Up/Down, then Space. `client.sessions.reorderTurns` sends the
 complete desired list of pending execution IDs. The gateway calls the SDK's
 `Agent::reorder_queued`; it never removes and resubmits messages. The SDK preserves
 IDs, content, receipts and steering priority and serializes the move with dispatch

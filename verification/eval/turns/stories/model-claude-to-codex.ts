@@ -63,7 +63,7 @@ export default story(
           await preview.evaluate((row) => row.scrollWidth - row.clientWidth),
           0,
         )
-        const before = await selection.client.calls.sessions.get({
+        const before = await selection.client.sessions.get({
           conversationId: selection.conversationId,
         })
         assert.equal(before.model, selection.current.modelId)

@@ -83,7 +83,7 @@ export default story(
     await sendText(client, conversationId, firstPrompt)
     await waitFor(
       async () => {
-        const view = await client.calls.sessions.get({ conversationId })
+        const view = await client.sessions.get({ conversationId })
         return view.messages.some((message) => message.status === "completed")
       },
       (done) => done,
@@ -91,7 +91,7 @@ export default story(
       "initial gateway conversation turn to settle",
     )
 
-    const { conversations } = await client.calls.sessions.list()
+    const { conversations } = await client.sessions.list()
     const title = conversations.find(
       (each) => each.conversationId === conversationId,
     )?.title
@@ -213,7 +213,7 @@ export default story(
 
       const secondPrompt = "live follow-up from external client"
       const secondReply = "live follow-up reply without reload"
-      const beforeLive = await client.calls.sessions.get({ conversationId })
+      const beforeLive = await client.sessions.get({ conversationId })
       const seenBeforeLive = new Set(
         beforeLive.messages.map((message) => message.executionId),
       )
@@ -223,7 +223,7 @@ export default story(
       await sendText(client, conversationId, secondPrompt)
       await waitFor(
         async () => {
-          const view = await client.calls.sessions.get({ conversationId })
+          const view = await client.sessions.get({ conversationId })
           return view.messages.some(
             (message) =>
               !seenBeforeLive.has(message.executionId) && message.status === "completed",

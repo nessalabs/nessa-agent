@@ -35,7 +35,7 @@ export default story(
       })
 
       const channel = (
-        await bea.calls.projects.create(
+        await bea.projects.create(
           {
             name: `removal-${seed}`,
             agent: agents.codex.kind,
@@ -52,7 +52,7 @@ export default story(
         agent: agents.codex.kind,
         channelId: channel.channelId,
       })
-      await bea.calls.sessions.setProfile({ conversationId, profileId: team.profileId })
+      await bea.sessions.setProfile({ conversationId, profileId: team.profileId })
 
       await replyTurn({
         client: bea,
@@ -71,7 +71,7 @@ export default story(
       const followList = async () => {
         const { heldConversationList } = await import("@nessa/client/internal")
         const held = heldConversationList()
-        for await (const step of carl.conversationList.follow({}, { signal })) {
+        for await (const step of carl.sessions.followList({}, { signal })) {
           held.take(step)
           latestIds = held.rows().map((each) => each.conversationId)
         }
@@ -95,8 +95,8 @@ export default story(
         )
 
         assert.ok(people.carl.membershipId, "carl has a membership id")
-        const current = await admin.calls.organization.listGroups()
-        await admin.calls.organization.removeGroupMember({
+        const current = await admin.organization.listGroups()
+        await admin.organization.removeGroupMember({
           revision: current.revision,
           groupId: team.groupId,
           membershipId: people.carl.membershipId,

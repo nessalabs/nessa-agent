@@ -518,7 +518,7 @@ opinion rather than the product's.
 | `adapters/lifecycle/` | React lifetime plus `supervisor.ts`: fresh connections after typed transient startup failures or exhausted SDK retries, capped backoff, stale callback disposal, explicit retry for terminal errors. No message replay. |
 | `ui/use-session.ts` | Hook the panel reads for status. |
 
-Chat adapters receive the composition-owned session handle; they do not open another socket or put `NessaClient` in Redux. The panel uses `AgentNotification` above the pill for connection recovery and explicit admission retry. Transport recovery only refreshes the conversation; uncertain message receipts retain their submission identities.
+Chat adapters receive the composition-owned session handle; they do not open another socket or put the client in Redux. The panel uses `AgentNotification` above the pill for connection recovery and explicit admission retry. Transport recovery only refreshes the conversation; uncertain message receipts retain their submission identities.
 
 **Panel vertical** (`src/panel/`) — the floating window, not the product.
 
@@ -861,7 +861,7 @@ The ordering and tests are mapped in [usage-limit continuation](design/usage-lim
 The projection also carries ordered runtime-owned declined-review notices from
 persisted invocation events, replacing selection with later local write evidence
 by identity without turning it into permission authority or provider output.
-NessaClient sends stable-ID commands over its existing authenticated socket.
+The client sends stable-ID commands over its existing authenticated socket.
 The floating panel polls current replacement views, displays streaming output and
 permission choices, distinguishes provider startup from model thinking, and queues
 follow-ups while attachment is pending. Create, read, and queue admission use the

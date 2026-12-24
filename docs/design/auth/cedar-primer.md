@@ -266,7 +266,7 @@ This sequence starts after the client has authenticated on `/session`:
 
 ```mermaid
 sequenceDiagram
-    participant Client as NessaClient
+    participant Client as Nessa client
     participant Gateway as Product gateway
     participant Auth as AuthorizeAction
     participant Store as Current local snapshot

@@ -60,7 +60,7 @@ export default story(
     await sendText(client, otherId, "prepare secondary chat")
     await waitFor(
       async () => {
-        const view = await client.calls.sessions.get({ conversationId: otherId })
+        const view = await client.sessions.get({ conversationId: otherId })
         return view.messages.at(-1)?.status === "completed"
       },
       (done) => done,
@@ -83,7 +83,7 @@ export default story(
       args: Record<string, unknown>,
       options: { readonly covered?: boolean } = {},
     ): Promise<ControlAnswer> => {
-      const before = await client.calls.sessions.get({ conversationId: mainId })
+      const before = await client.sessions.get({ conversationId: mainId })
       const seen = new Set(before.messages.map((message) => message.executionId))
       await agent.queueTurn({
         steps: [
@@ -112,7 +112,7 @@ export default story(
         await dock.getByRole("button", { name: "Send" }).first().click()
       }
       const view = await waitFor(
-        () => client.calls.sessions.get({ conversationId: mainId }),
+        () => client.sessions.get({ conversationId: mainId }),
         (current) =>
           current.messages.some(
             (message) => !seen.has(message.executionId) && message.status === "completed",

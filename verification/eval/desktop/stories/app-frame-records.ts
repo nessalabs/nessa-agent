@@ -100,14 +100,14 @@ export default story(
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()
     const pkg = labNotes()
-    const review = await owner.calls.plugins.review({
+    const review = await owner.plugins.review({
       transfer: await sentPackage(owner, pkg),
     })
-    await owner.calls.plugins.install(
+    await owner.plugins.install(
       { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
       { requestId: randomUUID() },
     )
-    await owner.calls.plugins.setPinned(
+    await owner.plugins.setPinned(
       { appId: APP, sidebar: true },
       { requestId: randomUUID() },
     )

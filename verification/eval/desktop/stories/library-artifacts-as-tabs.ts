@@ -91,13 +91,13 @@ export default story(
 
     await openCard(page, "notes.md")
     await page.getByRole("button", { name: "Show chat" }).waitFor()
-    await owner.calls.sessions.archive({ conversationId: chat })
+    await owner.sessions.archive({ conversationId: chat })
     const unlisted = page.getByRole("button", { name: "This chat isn't in your list" })
     await unlisted.waitFor()
     assert.equal(await unlisted.isDisabled(), true, "an archived chat is not deleted")
-    await owner.calls.sessions.unarchive({ conversationId: chat })
+    await owner.sessions.unarchive({ conversationId: chat })
     await page.getByRole("button", { name: "Show chat" }).waitFor()
-    await owner.calls.sessions.delete({ conversationId: chat })
+    await owner.sessions.delete({ conversationId: chat })
     const missing = page.getByRole("button", { name: "Show chat" })
     await waitFor(
       () => missing.isEnabled(),

@@ -23,7 +23,7 @@ export default story(
     const client = await people.owner.app()
     const chatId = randomUUID()
 
-    const { organizationId, gatewayId } = await owner.calls.connection.get()
+    const { organizationId, gatewayId } = await owner.connection.get()
     const principalId = `eval-webhook-${randomUUID().slice(0, 8)}`
     const request = {
       principal: { id: principalId, kind: "integration" as const },
@@ -40,16 +40,13 @@ export default story(
       ],
     }
     const requestId = randomUUID()
-    const issued = await owner.calls.organization.issueCredential(request, { requestId })
+    const issued = await owner.organization.issueCredential(request, { requestId })
     assert.ok(
       "secret" in issued && typeof issued.secret === "string" && issued.secret.length > 0,
       "a new integration credential answers its secret once",
     )
     const credentialId = issued.credential.id
-    const again = await owner.calls.organization.issueCredential(
-      { ...request },
-      { requestId },
-    )
+    const again = await owner.organization.issueCredential({ ...request }, { requestId })
     assert.equal(
       "secretUnavailable" in again && again.secretUnavailable === true,
       true,
@@ -64,7 +61,7 @@ export default story(
     await sendText(client, chatId, "webhook setup turn")
     await waitFor(
       async () => {
-        const view = await client.calls.sessions.get({ conversationId: chatId })
+        const view = await client.sessions.get({ conversationId: chatId })
         return view.messages.some(
           (msg) => msg.userText === "webhook setup turn" && msg.status === "completed",
         )
@@ -76,7 +73,7 @@ export default story(
 
     await assert.rejects(
       () =>
-        client.calls.sharing.setGrant({
+        client.sharing.setGrant({
           conversationId: chatId,
           credentialId,
           capabilities: ["read"],
@@ -85,8 +82,7 @@ export default story(
       "a credential with no webhook receiver is not a share target",
     )
     await assert.rejects(
-      () =>
-        client.calls.sessions.getWebhookCursor({ conversationId: chatId, credentialId }),
+      () => client.sessions.getWebhookCursor({ conversationId: chatId, credentialId }),
       refusedWith("conversations_not_configured"),
       "a gateway with no webhook receiver refuses webhookCursor",
     )

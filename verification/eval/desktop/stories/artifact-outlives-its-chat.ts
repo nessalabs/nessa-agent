@@ -42,12 +42,12 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     const { artifactId } = plan
-    await owner.calls.sessions.delete({ conversationId: chat })
+    await owner.sessions.delete({ conversationId: chat })
 
     const file = { digest: sha256(PLAN), mimeType: "text/markdown", size: plan.size }
     const bytes = await owner.files.read({ artifactId, ...file })
     assert.equal(await bytes.text(), PLAN, "its file is read without a chat")
-    assert.deepEqual((await owner.calls.artifacts.listSessions({ artifactId })).chats, [])
+    assert.deepEqual((await owner.artifacts.listSessions({ artifactId })).chats, [])
 
     const window = await people.owner.window("chromium", { host: "desktop" })
     const { page } = window
@@ -92,23 +92,21 @@ export default story(
       .map((frame) => JSON.stringify(frame.frame))
       .find((frame) => frame.includes("make it longer"))
     assert.ok(prompt?.includes(artifactId), "the new chat is asked about the plan")
-    const { chats } = await owner.calls.artifacts.listSessions({ artifactId })
+    const { chats } = await owner.artifacts.listSessions({ artifactId })
     assert.equal(chats.length, 1, "asking links the new chat")
     assert.equal(chats[0]?.made, false)
     await page.getByRole("button", { name: "Edit", exact: true }).waitFor()
 
     const removal = { requestId: randomUUID(), artifactId }
-    await owner.calls.artifacts.delete(...sameAsk(removal))
+    await owner.artifacts.delete(...sameAsk(removal))
     await tab.getByText("This was deleted.", { exact: true }).waitFor()
     assert.equal(
-      (await owner.calls.artifacts.delete(...sameAsk(removal))).applied,
+      (await owner.artifacts.delete(...sameAsk(removal))).applied,
       true,
       "a lost answer",
     )
     assert.equal(
-      await refusal(
-        owner.calls.artifacts.delete({ artifactId }, { requestId: randomUUID() }),
-      ),
+      await refusal(owner.artifacts.delete({ artifactId }, { requestId: randomUUID() })),
       "artifact_not_found",
     )
     await waitFor(

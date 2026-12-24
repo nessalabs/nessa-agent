@@ -51,7 +51,7 @@ async function readable(
 ): Promise<boolean> {
   const client = await cell.connect(replica)
   try {
-    return await client.calls.sessions.get({ conversationId }).then(
+    return await client.sessions.get({ conversationId }).then(
       () => true,
       () => false,
     )

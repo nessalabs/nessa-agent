@@ -101,8 +101,7 @@ const handoffs: ConversationView["handoffs"] = [
 
 async function teamChannel() {
   const ownerId = "g_design"
-  const { channelId } = await gateway.client.channels.create({
-    requestId: "team",
+  const { channelId } = await gateway.createChannel({
     name: "Design",
     owner: { kind: "group", id: ownerId },
     coordinator: false,

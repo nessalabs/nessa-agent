@@ -13,13 +13,13 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const catalog = await client.calls.agents.list()
+    const catalog = await client.agents.list()
     assert.equal(catalog.defaultAgent, "codex")
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: [REPLY] }, { do: "end" }],
     })
     const before = new Set(
-      (await client.calls.sessions.list()).conversations.map((row) => row.conversationId),
+      (await client.sessions.list()).conversations.map((row) => row.conversationId),
     )
     const window = await people.owner.window("chromium")
     const field = window.page.getByRole("textbox", { name: "Message" }).first()
@@ -31,7 +31,7 @@ export default story(
       .click({ timeout: STEP_MS })
     const settled = await waitFor(
       async () => ({
-        listed: (await client.calls.sessions.list()).conversations.filter(
+        listed: (await client.sessions.list()).conversations.filter(
           (row) => !before.has(row.conversationId),
         ),
         refused: await window.page.getByText("Agent needs setup").count(),
@@ -48,7 +48,7 @@ export default story(
     const [made] = settled.listed
     assert.equal(settled.listed.length, 1)
     const view = await waitFor(
-      () => client.calls.sessions.get({ conversationId: made.conversationId }),
+      () => client.sessions.get({ conversationId: made.conversationId }),
       (read) => read.runtime !== undefined,
       abort,
       "the chat's agent to be known",

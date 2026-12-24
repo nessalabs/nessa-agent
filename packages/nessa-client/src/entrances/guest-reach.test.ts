@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest"
 import { guestReachOutcome } from "../application/guest-reach.js"
 import { StageConfigError } from "../domain/stage.js"
-import { boundedCredential, untilAborted } from "../presentation/guest-reach.js"
-import { guestReaches, type GuestReachOptions } from "./guest-reach.js"
-import type { NessaClient } from "./nessa-client.js"
+import {
+  boundedCredential,
+  untilAborted,
+  type GuestReachOptions,
+} from "../presentation/guest-reach.js"
+import { guestReaches } from "./guest-reach.js"
+import type { WindowClient } from "./connected-client.js"
 
-const client = {} as NessaClient
+const client = {} as WindowClient
 
 describe("guestReaches", () => {
   it("refuses a browser cookie session, which has no guest route", () => {
@@ -14,7 +18,7 @@ describe("guestReaches", () => {
       laptop: client,
       connect: { url: "ws://127.0.0.1:1/browser/session", auth: { browserCookie: true } },
       changed: () => {},
-    } as unknown as GuestReachOptions
+    } as unknown as GuestReachOptions<WindowClient>
     expect(() => guestReaches(options)).toThrow(StageConfigError)
   })
 
@@ -25,7 +29,7 @@ describe("guestReaches", () => {
       connect: {
         url: "ws://127.0.0.1:1/session",
         auth: { credential: "c" },
-      } as unknown as GuestReachOptions["connect"],
+      } as unknown as GuestReachOptions<WindowClient>["connect"],
       changed: () => {},
     })
     expect(reaches.view("k")).toBeUndefined()

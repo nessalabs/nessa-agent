@@ -19,12 +19,12 @@ export default story(
       const own = randomUUID()
       await newChat(app, { conversationId: own, agent: AGENT })
       const attempts: [string, () => Promise<unknown>][] = [
-        ["apps.installed", () => app.calls.plugins.list().then(({ apps }) => apps)],
+        ["apps.installed", () => app.plugins.list().then(({ apps }) => apps)],
         [
           "conversation.rename",
-          () => app.calls.sessions.rename({ conversationId: own, title: "renamed" }),
+          () => app.sessions.rename({ conversationId: own, title: "renamed" }),
         ],
-        ["conversation.delete", () => app.calls.sessions.delete({ conversationId: own })],
+        ["conversation.delete", () => app.sessions.delete({ conversationId: own })],
       ]
       for (const [method, attempt] of attempts)
         assert.equal(

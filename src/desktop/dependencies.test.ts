@@ -6,17 +6,7 @@
  * the plugins it is given, and two under one id stop it. With a gateway,
  * real servers' apps are registered as the views name them.
  */
-import type {
-  AgentsApi,
-  AuthApi,
-  GithubApi,
-  VoiceApi,
-  CredentialApi,
-  ClientFiles,
-  ClientGroups,
-  McpServersApi,
-  PairingApi,
-} from "@nessa/client/internal"
+import type { ClientFiles, ClientGroups } from "@nessa/client/internal"
 import { answeringClient, losing } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
 import type { AgentsDescribeResult } from "@nessa/client/internal"
@@ -38,39 +28,27 @@ const undescribed = {
     throw losing()
   },
 }
+const describedCalls = answeringClient(undescribed).calls
 const settingsParts = {
-  calls: answeringClient(undescribed).calls,
+  ...describedCalls,
   files: {} as ClientFiles,
-  mcpServers: {} as McpServersApi,
-  pairing: {} as PairingApi,
-  credentials: {} as CredentialApi,
-  auth: {} as AuthApi,
-  github: {} as GithubApi,
-  voice: {} as VoiceApi,
-  vault: {} as import("@nessa/client/internal").VaultApi,
-  docs: {} as import("@nessa/client/internal").DocsApi,
-  copies: {} as import("@nessa/client/internal").CopiesApi,
-  library: {} as import("@nessa/client/internal").LibraryApi,
-  // The Devices page is not opened here.
-  devices: {} as import("@nessa/client/internal").DevicesApi,
-  boat: {} as import("@nessa/client/internal").BoatApi,
-  agent37: {} as import("@nessa/client/internal").Agent37Api,
-  compute: {} as import("@nessa/client/internal").ComputeApi,
-  cloud: {} as import("@nessa/client/internal").CloudApi,
-  remote: {} as import("@nessa/client/internal").RemoteApi,
-  replyStyle: {} as import("@nessa/client/internal").ReplyStyleApi,
-  apps: {} as import("@nessa/client/internal").AppsApi,
-  artifacts: {} as import("@nessa/client/internal").NessaClient["artifacts"],
+  docs: {} as import("@nessa/client/internal").DocEvents,
+  artifacts: {
+    ...describedCalls.artifacts,
+    follow: () => {
+      throw new Error("No artifact is followed here")
+    },
+  },
+  issues: {
+    ...describedCalls.issues,
+    follow: () => {
+      throw new Error("No issue is followed here")
+    },
+  },
   agents: {
-    list: () => Promise.resolve(fakeGateway().agentsCatalog),
-  } as unknown as AgentsApi,
-  // Settings › Teams is not opened here.
-  groups: {} as import("@nessa/client/internal").GroupApi,
-  people: {} as import("@nessa/client/internal").PeopleApi,
-  org: {} as import("@nessa/client/internal").OrgApi,
-  enterprise: {} as import("@nessa/client/internal").EnterpriseApi,
-  issues: {} as import("@nessa/client/internal").IssueApi,
-  agentAccounts: {} as import("@nessa/client/internal").AgentAccountsApi,
+    ...describedCalls.agents,
+    ...fakeGateway().client.agents,
+  },
 }
 
 describe("the window's widget plugins", () => {
@@ -392,17 +370,11 @@ function gatewayWithApp() {
     connect: () => {
       connects++
       return Promise.resolve({
-        chat: client.chat,
-        subscriptions: client.subscriptions,
-        conversationList: client.conversationList,
+        ...fixtureCalls(client),
         get connectionState() {
           return client.connectionState
         },
-        onConnectionStateChange: client.onConnectionStateChange,
-        on: client.on,
-        close: client.close,
-        ...settingsParts,
-        calls: { ...fixtureCalls(client), plugins },
+        plugins,
       })
     },
   }
@@ -410,17 +382,21 @@ function gatewayWithApp() {
 
 function fixtureCalls(
   client: ReturnType<typeof fakeGateway>["client"],
-  calls: ReturnType<typeof answeringClient>["calls"] = settingsParts.calls,
+  calls: ReturnType<typeof answeringClient>["calls"] = settingsParts,
 ) {
   return {
+    ...settingsParts,
     ...calls,
-    ...client.calls,
-    agents: { ...calls.agents, ...client.calls.agents },
-    projects: { ...calls.projects, ...client.calls.projects },
-    connection: { ...calls.connection, ...client.calls.connection },
-    organization: { ...calls.organization, ...client.calls.organization },
-    sessions: { ...calls.sessions, ...client.calls.sessions },
-    window: { ...calls.window, ...client.calls.window },
+    ...client,
+    artifacts: { ...calls.artifacts, follow: settingsParts.artifacts.follow },
+    issues: { ...calls.issues, follow: settingsParts.issues.follow },
+    files: { ...settingsParts.files, ...client.files },
+    agents: { ...calls.agents, ...client.agents },
+    projects: { ...calls.projects, ...client.projects },
+    connection: { ...calls.connection, ...client.connection },
+    organization: { ...calls.organization, ...client.organization },
+    sessions: { ...calls.sessions, ...client.sessions },
+    window: { ...calls.window, ...client.window },
   }
 }
 
@@ -438,18 +414,18 @@ describe("the window's workspace", () => {
     const first = fakeGateway()
     const replacement = fakeGateway()
     const fit = { cols: 80, rows: 24 }
-    const { terminal } = await first.client.calls.window.openTerminal(fit, {
+    const { terminal } = await first.client.window.openTerminal(fit, {
       requestId: "first-term",
     })
-    const firstAttach = vi.spyOn(first.client.calls.window, "attachTerminal")
+    const firstAttach = vi.spyOn(first.client.window, "attachTerminal")
     const replacementList = vi
-      .spyOn(replacement.client.calls.window, "listTerminals")
+      .spyOn(replacement.client.window, "listTerminals")
       .mockResolvedValue({ terminals: [terminal] })
     const replacementAttach = vi
-      .spyOn(replacement.client.calls.window, "attachTerminal")
+      .spyOn(replacement.client.window, "attachTerminal")
       .mockResolvedValue({})
     const replacementFocus = vi
-      .spyOn(replacement.client.calls.window, "focusTerminal")
+      .spyOn(replacement.client.window, "focusTerminal")
       .mockResolvedValue({})
     const connectRemote = vi
       .fn()
@@ -464,9 +440,7 @@ describe("the window's workspace", () => {
     const newId = vi.fn(() => "desktop-view")
     const { gatewayRegistry, terminals, workspace } = createDesktopDependencies({
       gateway: async () => ({
-        ...local.client,
-        ...settingsParts,
-        calls: fixtureCalls(local.client),
+        ...fixtureCalls(local.client),
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote,
@@ -528,14 +502,11 @@ describe("the window's workspace", () => {
     const remoteCalls = decisionsHeld()
     const { gatewayRegistry, decisions } = createDesktopDependencies({
       gateway: async () => ({
-        ...local.client,
-        ...settingsParts,
-        calls: localCalls.calls,
+        ...fixtureCalls(local.client, localCalls.calls),
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote: async () => ({
-        ...remote.client,
-        calls: remoteCalls.calls,
+        ...fixtureCalls(remote.client, remoteCalls.calls),
         productSession: { gatewayId: "cloud-1" },
         files: { ...settingsParts.files, read: async () => new Blob() },
       }),
@@ -581,9 +552,7 @@ describe("the window's workspace", () => {
     const remoteFetch = vi.fn(async () => remoteBytes)
     const { gatewayRegistry, heldFiles } = createDesktopDependencies({
       gateway: async () => ({
-        ...local.client,
-        ...settingsParts,
-        calls: fixtureCalls(local.client),
+        ...fixtureCalls(local.client),
         files: { ...settingsParts.files, read: localFetch },
       }),
       gatewayStore: { read: () => [], write: () => {} },
@@ -645,15 +614,11 @@ describe("the window's workspace", () => {
     const { gatewayRegistry, activeWorkspace, cloud, ownCloud } =
       createDesktopDependencies({
         gateway: async () => ({
-          ...local.client,
-          ...settingsParts,
-          calls: here.calls,
+          ...fixtureCalls(local.client, here.calls),
         }),
         gatewayStore: { read: () => [], write: () => {} },
         connectRemote: async () => ({
-          ...remote.client,
-          ...settingsParts,
-          calls: there.calls,
+          ...fixtureCalls(remote.client, there.calls),
           productSession: { gatewayId: "cloud-1" },
         }),
       })
@@ -686,9 +651,7 @@ describe("the window's workspace", () => {
       gateway: () => {
         connects++
         return Promise.resolve({
-          ...gateway.client,
-          ...settingsParts,
-          calls: fixtureCalls(gateway.client),
+          ...fixtureCalls(gateway.client),
         })
       },
     })
@@ -715,9 +678,7 @@ describe("the window's workspace", () => {
     const { workspace } = createDesktopDependencies({
       gateway: () =>
         Promise.resolve({
-          ...gateway.client,
-          ...settingsParts,
-          calls: fixtureCalls(
+          ...fixtureCalls(
             gateway.client,
             answeringClient({
               "agents.describe": () => answer as AgentsDescribeResult,
@@ -739,9 +700,7 @@ describe("the window's workspace", () => {
       gateway: () => {
         connects++
         return Promise.resolve({
-          ...gateway.client,
-          ...settingsParts,
-          calls: fixtureCalls(
+          ...fixtureCalls(
             gateway.client,
             answeringClient({
               "agents.describe": () => {
@@ -794,9 +753,7 @@ describe("the window's workspace", () => {
     const gateway = fakeGateway()
     const connect = () =>
       Promise.resolve({
-        ...gateway.client,
-        ...settingsParts,
-        calls: fixtureCalls(gateway.client),
+        ...fixtureCalls(gateway.client),
       })
     expect(
       createDesktopDependencies({ gateway: connect, mockAgents: false }).launchSources,
@@ -832,9 +789,7 @@ describe("the window's workspace", () => {
     })
     const { workspace, decisionInsights } = createDesktopDependencies({
       gateway: async () => ({
-        ...gateway.client,
-        ...settingsParts,
-        calls: fixtureCalls(
+        ...fixtureCalls(
           gateway.client,
           answeringClient({
             ...undescribed,

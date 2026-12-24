@@ -10,7 +10,6 @@ import { NessaRpcError } from "../ports/rpc-error.js"
 import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import type { SessionTransport } from "../ports/session-port.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
-import { createConversationApi } from "../presentation/conversation-api.js"
 import { longestWait } from "../domain/method-waits.js"
 import { systemClock } from "../transport/system-clock.js"
 import { systemIds } from "../transport/system-ids.js"
@@ -822,12 +821,12 @@ describe("request deadlines", () => {
     // connection's default while the gateway is still answering.
     const session = connected()
     const client = new ManagedSession(session, config, vi.fn(), timing())
-    const api = createConversationApi(client, () => "request-1")
-    await api.delete("0b8f1c2e-1111-4a4a-8b8b-000000000001").catch(() => {})
+    const waits = { atLeastMs: longestWait("conversation.delete", {}) }
+    await client.request("conversation.delete", {}, waits).catch(() => {})
     expect(session.wire.request).toHaveBeenCalledWith(
       "conversation.delete",
       expect.anything(),
-      { atLeastMs: longestWait("conversation.delete", {}) },
+      waits,
     )
   })
 })

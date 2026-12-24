@@ -24,18 +24,18 @@ export default story(
         new Set(),
         abort,
       )
-      const beforeTitle = (await client.calls.sessions.list()).conversations.find(
+      const beforeTitle = (await client.sessions.list()).conversations.find(
         (each) => each.conversationId === threadId,
       )?.title
       assert.ok(beforeTitle, "existing thread has no title before hand-off")
       const opened = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title: "Handed to existing thread",
         })
       ).issue
       const handed = (
-        await client.calls.issues.setLead({
+        await client.issues.setLead({
           issue: opened.issueId,
           version: opened.version,
           threadId,
@@ -43,7 +43,7 @@ export default story(
       ).issue
       assert.equal(handed.lead?.threadId, threadId)
       await waitForBrief(client, threadId, handed, abort)
-      const afterTitle = (await client.calls.sessions.list()).conversations.find(
+      const afterTitle = (await client.sessions.list()).conversations.find(
         (each) => each.conversationId === threadId,
       )?.title
       assert.equal(

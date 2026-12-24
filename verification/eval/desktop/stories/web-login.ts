@@ -108,7 +108,7 @@ export default story(
       const minted =
         link !== undefined
           ? { code: new URL(link).hash.replace("#login=", ""), credentialId: undefined }
-          : await client.calls.organization.createCredentialLoginCode()
+          : await client.organization.createCredentialLoginCode()
       const target = link ?? `${gatewayUrl.origin}/#login=${minted.code}`
       const page = await context.newPage()
       page.on("pageerror", (error) =>
@@ -207,7 +207,7 @@ export default story(
 
       const started = await waitFor(
         async () => {
-          const { conversations } = await client.calls.sessions.list()
+          const { conversations } = await client.sessions.list()
           return (
             conversations.find(
               (each) =>
@@ -251,7 +251,7 @@ export default story(
       assert.ok(listed.includes(first.credentialId), "first credential is listed")
       assert.ok(listed.includes(second.credentialId), "second credential is listed")
 
-      await client.calls.organization.revokeCredential({
+      await client.organization.revokeCredential({
         credentialId: first.credentialId,
       })
       await waitFor(
@@ -265,7 +265,7 @@ export default story(
         204,
         "revoking first credential leaves second browser signed in",
       )
-      await client.calls.organization.revokeCredential({
+      await client.organization.revokeCredential({
         credentialId: second.credentialId,
       })
       assert.deepEqual(pageErrors, [], "signed-in browsers logged no page errors")

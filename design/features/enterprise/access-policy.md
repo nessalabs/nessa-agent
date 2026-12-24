@@ -47,11 +47,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: granted-role-allowed, other-role-refused, inactive-refused, ungranted-refused, other-organization-refused
 - **AUTHZ-002**: An app credential is issued only for an app with a recorded owner, by an admin whose credential holds `plugins.manage` and who is that owner or holds the owner's panel.
   Required scenarios: app-owner-issues, other-admin-refused-app, ownerless-app-refused, member-cannot-issue-app, ungranted-admin-cannot-issue-app
-- **AUTHZ-003**: A credential holds only what its holder and path allow:
-  - people hold the person actions, but administration never on the product path;
-  - an app identity is held only by an integration on the app path, and the app path holds nothing else;
-  - a peer gateway holds only conversation reads and environment serving;
-  - a webhook holds only an integration's conversation reads.
+- **AUTHZ-003**: A credential holds only what its holder and path allow: people hold the person actions, but administration never on the product path; an app identity is held only by an integration on the app path, and the app path holds nothing else; a peer gateway holds only conversation reads and environment serving; a webhook holds only an integration's conversation reads.
   Required scenarios: person-holds, administration-not-product, app-identity-only, peer-holds, webhook-reads-only
 - **AUTHZ-004**: A member credential is issued to a person, agent or integration. An admin credential is issued only on bootstrap, provision, recovery, window and external sign-in. A webhook's credential goes only to an integration.
   Required scenarios: member-issued, admin-issued-on-its-paths, webhook-integration-only

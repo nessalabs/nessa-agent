@@ -52,24 +52,24 @@ export default story(
     const owner = await people.owner.app()
     const { app: maker } = await installedApp(world, owner, "maker", ["artifacts.change"])
     const { app: other } = await installedApp(world, owner, "other", ["artifacts.change"])
-    const project = (await owner.calls.plugins.list()).apps.find(
+    const project = (await owner.plugins.list()).apps.find(
       ({ appId }) => appId === "maker",
     )?.setup?.projectId
     assert.ok(project, "setup made the maker's project")
     const file = { name: PLAN, mediaType: "text/markdown" as const, content: FIRST }
-    const saved = await maker.calls.artifacts.create(
+    const saved = await maker.artifacts.create(
       { ...file, projectId: project },
       { requestId: randomUUID() },
     )
     const { conversationId, artifactId } = saved
     assert.equal(
-      await refusal(other.calls.artifacts.get({ conversationId, artifactId })),
+      await refusal(other.artifacts.get({ conversationId, artifactId })),
       "conversation_not_found",
       "APPRIGHT-008: a plugin with its own reach finds no other project's artifact",
     )
     assert.equal(
       await refusal(
-        other.calls.artifacts.create(
+        other.artifacts.create(
           { ...file, projectId: project },
           { requestId: randomUUID() },
         ),
@@ -114,12 +114,12 @@ export default story(
     )
     await press("Comment", /^commented$/, "APPRIGHT-009: the page comments on the plan")
 
-    const { artifact } = await owner.calls.artifacts.get({ conversationId, artifactId })
+    const { artifact } = await owner.artifacts.get({ conversationId, artifactId })
     const person = owner.productSession.principalId
     assert.deepEqual(artifact.source, { kind: "app", app: "editor" })
     assert.deepEqual([artifact.actor.kind, artifact.actor.person], ["person", person])
     assert.equal(artifact.size, Buffer.byteLength(REWRITTEN))
-    const { comments } = await owner.calls.artifacts.listComments({
+    const { comments } = await owner.artifacts.listComments({
       conversationId,
       artifactId,
     })
@@ -129,7 +129,7 @@ export default story(
       "APPRIGHT-009 named-with-its-person: the comment names the plugin",
     )
 
-    await owner.calls.plugins.setPermission(
+    await owner.plugins.setPermission(
       { appId: "editor", permission: "artifacts.change.everywhere", on: false },
       { requestId: randomUUID() },
     )

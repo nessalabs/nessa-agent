@@ -66,7 +66,9 @@ export function createHostedBrowserSignIn(deps: {
 
   const keepFresh = (gateway: HostedSignIn) => {
     stopFresh?.()
-    stopFresh = gateway.keepFresh({ refresh: deps.login })
+    stopFresh = gateway.keepFresh({
+      refresh: ({ identityToken }) => deps.login(identityToken),
+    })
   }
 
   return {

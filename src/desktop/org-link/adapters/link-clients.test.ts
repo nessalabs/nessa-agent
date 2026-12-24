@@ -25,7 +25,7 @@ it("asks the Mac for its link, its proof and to unlink", async () => {
       throw refusing("org_mismatch")
     },
   })
-  const { org } = macClient({ calls })
+  const { org } = macClient({ ...calls })
   expect((await org.linkStatus()).link).toEqual(linked)
   expect(await org.unlink()).toEqual({ removedShares: 2 })
   await org.gatewayProof({ organizationId: "acme", person: "owner" })
@@ -51,7 +51,7 @@ it("reads and changes the person's own offers in the organization", async () => 
     "share.candidates": () => ({ people: [], teams: [], complete: true }),
   })
   const productSession = { principalId: "owner", methods: ["org.keys"] }
-  const organization = organizationClient({ calls, productSession })
+  const organization = organizationClient({ ...calls, productSession })
   expect(organization.productSession).toBe(productSession)
   await organization.shares.sentOffers()
   const subject = { kind: "person" as const, id: "kai" }

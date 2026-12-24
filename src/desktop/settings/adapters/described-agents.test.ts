@@ -23,7 +23,7 @@ function mount(read: () => Promise<AgentsDescribeResult>) {
     },
     source: {
       followClient(listener: (client: object) => void) {
-        listener({ calls: { agents: { listDetails: read } } })
+        listener({ agents: { listDetails: read } })
         return () => undefined
       },
       followListings(listener: (stamp: DescribedStamp) => void) {

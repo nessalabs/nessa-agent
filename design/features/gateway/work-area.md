@@ -131,10 +131,10 @@ answers `unknown_method`: this gateway does not offer it. The methods of artifac
 
 `mcp_servers/service.rs` is the only file of those handlers that names the two
 owners: `McpServerSettings` for the list, its changes and an inspection, and
-`AuthorizationOwner` for signing in and out. An app's CSP and permissions and a
-server's own error have their wire form in
-`nessa-product-codecs/src/mcp_apps.rs`, because the methods of a plugin's window
-need it too. How such a window is named is there as well (`names_an_app`): the gateway
+`AuthorizationOwner` for signing in and out. An app's CSP and permissions have
+their wire form in `page_limits.rs`, which its page and an inspection share. A
+server's own error has its in `nessa-product-codecs/src/mcp_apps.rs`, because the
+methods of a plugin's window need it too. How such a window is named is there as well (`names_an_app`): the gateway
 counts the calls of each window in its socket and reads the name the same way.
 
 The `github.*` handlers share one lock for what changes the sign-in, so a sign-out

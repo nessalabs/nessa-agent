@@ -10,7 +10,7 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people }) => {
-    const accounts = (await people.owner.app()).calls.agents
+    const accounts = (await people.owner.app()).agents
     const home = await accounts.addAccount(
       { agent: "codex", label: "Home", kind: "folder" },
       { requestId: randomUUID() },

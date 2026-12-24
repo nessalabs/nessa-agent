@@ -84,7 +84,7 @@ stateDiagram-v2
 
 ## Verification
 
-`[ENTORG-028|property|one-call-at-a-time]` and `[ENTORG-029|property|join-review-before-join]`
+`[ENTORG-032|property|one-call-at-a-time]` and `[ENTORG-029|property|join-review-before-join]`
 walk every order of events up to four to five steps against these charts; each fails
 when a stale answer is applied or a start replaces a call in flight.
 `admin-sections.test.tsx` covers each screen with a fake port, including a

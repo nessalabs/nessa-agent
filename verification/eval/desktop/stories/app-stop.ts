@@ -28,7 +28,7 @@ export default story(
       assert.equal(running?.conversations, 1)
       assert.equal(
         (
-          await owner.calls.plugins.stopSessions(
+          await owner.plugins.stopSessions(
             { appId: "stoppable" },
             { requestId: randomUUID() },
           )

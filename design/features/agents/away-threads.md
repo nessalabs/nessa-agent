@@ -40,8 +40,8 @@ other machine. It is a client of the gateway there, as the desktop is.
   Model rules: gateway-away-thread#NeverStoppedAtWork
   Required scenarios: an-idle-machine-is-stopped-once-and-the-next-turn-wakes-it, a-machine-rests-between-tries-that-fail, an-idle-machine-that-was-never-ready-is-deleted
 - **AWAY-006** [provable]: From every state, the next step is one the rules above allow: files leave only during a turn, come home whenever no turn runs, and only then may the machine go. It rests when it is idle or waits for the next try. A machine that wasn't made for the thread is never stopped or deleted by it. A machine made for a thread is no person's: it is never handed out as the account's own box, and no project lives on it.
-  Proof: `proof_away_006`
   Required scenarios: a-machine-a-person-made-is-never-stopped-or-deleted
+  Proof: `proof_away_006`
 - **AWAY-007**: `create_thread` takes `where`: `here`, `new`, or a machine's id. Left out is `here`. A name Nessa doesn't know is refused, and the refusal lists the machines there are. So is a project that isn't a git repository, and `new` without a connected cloud. Nothing was made then, and when the thread itself can't be made after its place was, the place is taken back. A place that was only half made is made again. A folder or a branch that has the thread's name already is refused and left alone.
   Required scenarios: an-unknown-place-names-the-known-ones, a-folder-without-git-is-refused, no-cloud-is-refused, past-the-maximum-is-refused, a-place-left-half-made-is-made-again, a-place-whose-thread-was-not-made-is-taken-back, a-place-without-a-thread-is-taken-back-later, a-thread-that-is-refused-gives-its-place-back, a-branch-of-that-name-is-left-alone
 - **AWAY-008**: Whether a thread may start elsewhere is Cedar's decision. It needs `auto` or `full` access, since nobody sits at the other machine to answer, and never more than the calling chat has. An installed app's chat may not.

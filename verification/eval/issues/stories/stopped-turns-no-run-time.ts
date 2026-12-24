@@ -24,7 +24,7 @@ export default story(
     await asApp(people, async (client) => {
       await newChat(client, { conversationId: leadId, agent: LEAD_AGENT })
       const created = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title,
           leadThreadId: leadId,
@@ -40,7 +40,7 @@ export default story(
       await sendText(client, leadId, "Run until stopped")
       await waitFor(
         async () =>
-          (await client.calls.sessions.list()).conversations.find(
+          (await client.sessions.list()).conversations.find(
             (each) => each.conversationId === leadId,
           ),
         (found) => found?.runningSinceMs !== undefined,
@@ -65,7 +65,7 @@ export default story(
     )
 
     await asApp(people, async (client) => {
-      const view = await client.calls.sessions.get({ conversationId: leadId })
+      const view = await client.sessions.get({ conversationId: leadId })
       const running = view.messages.find((turn) => turn.status === "running")
       const target = executionTargets(view).find(
         (candidate) => candidate.executionId === running?.executionId,

@@ -22,19 +22,19 @@ export default story(
       const digest = await addApp(page, host, appId, offered, true, abort)
       assert.equal(digest, offered, "the host is told the offered package's digest")
 
-      const read = await openedPackage(client, client.calls.plugins.getPackage({ appId }))
+      const read = await openedPackage(client, client.plugins.getPackage({ appId }))
       assert.equal(read.review.server?.runtime, "node")
       assert.equal(read.review.server?.entry, "server/main.mjs")
 
-      await client.calls.plugins.uninstall({ appId }, { requestId: randomUUID() })
-      const remaining = (await client.calls.plugins.list()).apps
+      await client.plugins.uninstall({ appId }, { requestId: randomUUID() })
+      const remaining = (await client.plugins.list()).apps
       assert.equal(
         remaining.some((item) => item.appId === appId),
         false,
         "uninstalled dynamic Node app must be removed from apps.installed",
       )
     } finally {
-      await client.calls.plugins
+      await client.plugins
         .uninstall({ appId }, { requestId: randomUUID() })
         .catch(() => undefined)
     }

@@ -23,7 +23,7 @@ export default story(
     const windowHandle = await people.owner.window("chromium", { host: "desktop" })
     const { page } = windowHandle
 
-    const catalogue = await client.calls.agents.list()
+    const catalogue = await client.agents.list()
     assert.ok(
       catalogue.agents.length >= 1,
       "gateway agents.list must expose at least one agent",
@@ -74,9 +74,9 @@ export default story(
     )
     await waitFor(
       async () => {
-        const listed = await client.calls.sessions.list()
+        const listed = await client.sessions.list()
         for (const item of listed.conversations) {
-          const view = await client.calls.sessions.get({
+          const view = await client.sessions.get({
             conversationId: item.conversationId,
           })
           if (

@@ -14,19 +14,18 @@ export default story(
     await asOwner(people, (first) =>
       inAnotherWindow(people, async (second) => {
         const opened = (
-          await first.calls.issues.create({ projectId: "default", title: "Two windows" })
+          await first.issues.create({ projectId: "default", title: "Two windows" })
         ).issue
-        const seenBySecond = (await second.calls.issues.get({ issue: opened.issueId }))
-          .issue
+        const seenBySecond = (await second.issues.get({ issue: opened.issueId })).issue
         const moved = (
-          await first.calls.issues.update({
+          await first.issues.update({
             issue: opened.issueId,
             version: opened.version,
             title: "First window's title",
           })
         ).issue
         const edit = await refusal(
-          second.calls.issues
+          second.issues
             .update({
               issue: opened.issueId,
               version: seenBySecond.version,
@@ -37,7 +36,7 @@ export default story(
         assert.equal(edit?.code, "issue_stale")
         assert.equal(edit?.details, undefined, "a stale refusal carries details")
         const park = await refusal(
-          second.calls.issues
+          second.issues
             .setStatus({
               issue: opened.issueId,
               version: seenBySecond.version,
@@ -46,7 +45,7 @@ export default story(
             .then(({ issue }) => issue),
         )
         assert.equal(park?.code, "issue_stale")
-        const now = (await second.calls.issues.get({ issue: opened.issueId })).issue
+        const now = (await second.issues.get({ issue: opened.issueId })).issue
         assert.equal(now.version, moved.version)
         assert.equal(now.title, "First window's title")
         assert.equal(now.status, "todo")

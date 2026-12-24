@@ -45,8 +45,10 @@ import type {
  */
 const ENROLLEE = { enrollee: PairingEnrollee.OwnerPhone }
 
-export interface LinkedDevicesClient {
-  readonly calls: Pick<ClientGroups, "connection" | "machines" | "organization">
+export interface LinkedDevicesClient extends Pick<
+  ClientGroups,
+  "connection" | "machines" | "organization"
+> {
   readonly connectionState: ConnectionState
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
@@ -227,7 +229,7 @@ async function outcomeOf<T>(run: () => Promise<T>): Promise<Outcome<T>> {
   }
 }
 
-async function readAll({ calls }: LinkedDevicesClient): Promise<Outcome<ReadValue>> {
+async function readAll(calls: LinkedDevicesClient): Promise<Outcome<ReadValue>> {
   let pending: PairingPendingResult
   try {
     pending = await calls.machines.listPairings()
@@ -302,7 +304,7 @@ export function linkedDevicesGateway(options: {
     read: () => client().then(readAll, () => unanswered()),
     create: () =>
       client().then(
-        ({ calls }) =>
+        (calls) =>
           outcomeOf(async () => {
             const created = await calls.machines.createPairing(ENROLLEE)
             return { code: created.code, enrollment: await enrollmentOf(created.status) }
@@ -311,7 +313,7 @@ export function linkedDevicesGateway(options: {
       ),
     cancel: (invitationId) =>
       client().then(
-        ({ calls }) =>
+        (calls) =>
           outcomeOf(async () => {
             const id = bytesOf(invitationId, INVITATION_BYTES)
             if (!id) throw new Error("invitation id")
@@ -321,7 +323,7 @@ export function linkedDevicesGateway(options: {
       ),
     async refresh(invitationId) {
       const calls = await client().then(
-        (current) => current.calls,
+        (current) => current,
         () => undefined,
       )
       if (!calls) return unanswered()
@@ -344,7 +346,7 @@ export function linkedDevicesGateway(options: {
     },
     setLinking: (enabled) =>
       client().then(
-        ({ calls }) =>
+        (calls) =>
           outcomeOf(async () => {
             const changed = await calls.machines.setPairingLinking({ enabled })
             return { enabled: changed.enabled, applies: changed.applies }
@@ -353,13 +355,13 @@ export function linkedDevicesGateway(options: {
       ),
     tunnel: () =>
       client().then(
-        ({ calls }) =>
+        (calls) =>
           outcomeOf(async () => tunnelOf(await calls.machines.getPairingTunnel())),
         () => unanswered(),
       ),
     setTunnel: (change) =>
       client().then(
-        ({ calls }) =>
+        (calls) =>
           outcomeOf(async () => {
             const saved = await calls.machines.setPairingTunnel(change)
             return { enabled: saved.enabled, mode: saved.mode, applies: saved.applies }
@@ -368,7 +370,7 @@ export function linkedDevicesGateway(options: {
       ),
     approve: (invitationId, deviceKey) =>
       client().then(
-        ({ calls }) =>
+        (calls) =>
           outcomeOf(async () => {
             const id = bytesOf(invitationId, INVITATION_BYTES)
             const key = bytesOf(deviceKey, DEVICE_KEY_BYTES)
@@ -388,7 +390,7 @@ export function linkedDevicesGateway(options: {
       ),
     deny: (invitationId) =>
       client().then(
-        ({ calls }) =>
+        (calls) =>
           outcomeOf(async () => {
             const id = bytesOf(invitationId, INVITATION_BYTES)
             if (!id) throw new Error("invitation id")
@@ -398,7 +400,7 @@ export function linkedDevicesGateway(options: {
       ),
     status: (invitationId) =>
       client().then(
-        ({ calls }) =>
+        (calls) =>
           outcomeOf(async () => {
             const id = bytesOf(invitationId, INVITATION_BYTES)
             if (!id) throw new Error("invitation id")
@@ -408,7 +410,7 @@ export function linkedDevicesGateway(options: {
       ),
     revoke: (credentialId) =>
       client().then(
-        ({ calls }) =>
+        (calls) =>
           outcomeOf(async () => {
             const revoked = await calls.organization.revokeCredential({ credentialId })
             return { credentialId: revoked.credentialId }

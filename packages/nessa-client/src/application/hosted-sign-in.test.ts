@@ -349,7 +349,7 @@ describe("hosted sign-in", () => {
     const sent: string[] = []
     clock = 900_000
     const stop = signIn.keepFresh(
-      { refresh: async (token) => void sent.push(token) },
+      { refresh: async ({ identityToken }) => void sent.push(identityToken) },
       {
         setTimer: (ms, run) => {
           timers.push({ ms, run })
@@ -376,7 +376,7 @@ describe("hosted sign-in", () => {
     const sent: string[] = []
     clock = 900_000
     const stop = signIn.keepFresh(
-      { refresh: async (token) => void sent.push(token) },
+      { refresh: async ({ identityToken }) => void sent.push(identityToken) },
       {
         setTimer: (ms, run) => {
           timers.push({ ms, run })

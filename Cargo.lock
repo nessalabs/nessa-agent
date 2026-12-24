@@ -5191,7 +5191,6 @@ dependencies = [
  "nessa-github",
  "nessa-github-access",
  "nessa-host-core",
- "nessa-images",
  "nessa-installed-apps",
  "nessa-issues",
  "nessa-issues-wire",
@@ -5447,10 +5446,14 @@ name = "nessa-gateway-sessions"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
+ "image",
  "nessa-agent-domain",
  "nessa-agent-ports",
  "nessa-artifacts",
+ "nessa-attachments",
  "nessa-auth",
+ "nessa-changes",
  "nessa-contract-sessions",
  "nessa-conversation",
  "nessa-conversation-core",
@@ -5459,6 +5462,8 @@ dependencies = [
  "nessa-gateway-frame-core",
  "nessa-gateway-sessions",
  "nessa-https-archives",
+ "nessa-images",
+ "nessa-issues",
  "nessa-local-storage",
  "nessa-product-values",
  "nessa-protocol",
@@ -5544,6 +5549,7 @@ dependencies = [
  "async-trait",
  "futures-util",
  "nessa-github",
+ "nessa-github-access",
  "nessa-github-https",
  "nessa-mcp-authorization",
  "nessa-telemetry",
@@ -5991,7 +5997,6 @@ name = "nessa-product-codecs"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "nessa-agent-domain",
  "nessa-auth",
  "nessa-contract-machines",
  "nessa-contract-sessions",

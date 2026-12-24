@@ -13,7 +13,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const created = await asOwner(people, async (client) =>
-      client.calls.issues
+      client.issues
         .create({
           projectId: "default",
           title: "Brief survives a gateway kill",

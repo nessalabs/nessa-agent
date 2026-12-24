@@ -55,7 +55,7 @@ export default story(
       "published",
       abort,
     )
-    await sharer.calls.sharing.setShare(
+    await sharer.sharing.setShare(
       {
         resource: { kind: "conversation", id: conversationId },
         subject: { kind: "person", id: people.reader.principalId },
@@ -85,7 +85,7 @@ export default story(
       )
 
       await waitFor(
-        () => refusalCode(reader.calls.sessions.get({ conversationId })),
+        () => refusalCode(reader.sessions.get({ conversationId })),
         (status) => status !== "allowed",
         AbortSignal.any([abort, AbortSignal.timeout(SHARE_LASTS_MS + UI_TIMEOUT_MS)]),
         "the share to end",

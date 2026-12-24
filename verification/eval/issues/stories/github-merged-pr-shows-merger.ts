@@ -19,22 +19,22 @@ export default story(
     await withFakeGithub(world, people, abort, async () => {
       const { projectId, name } = await asApp(people, async (client) => {
         const id = await secondProject(client)
-        await client.calls.issues.setSource({
+        await client.issues.setSource({
           projectId: id,
           source: { kind: "github", repository: FAKE_REPO.fullName },
         })
         await waitFor(
-          () => client.calls.issues.getSource({ projectId: id }),
+          () => client.issues.getSource({ projectId: id }),
           (source) => source.sync.lastOutcome === "complete",
           abort,
           "GitHub project sync to complete",
         )
-        const synced = await client.calls.issues.list({ projectId: id })
+        const synced = await client.issues.list({ projectId: id })
         const merged = synced.issues.find(
           (each) => each.title === "Declare two gateways the same person",
         )
         assert.ok(merged, "synced GitHub issue #2 exists before closing")
-        await client.calls.issues.setStatus({
+        await client.issues.setStatus({
           issue: merged.issueId,
           version: merged.version,
           action: "close",

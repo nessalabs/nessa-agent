@@ -30,13 +30,13 @@ export default story(
         abort,
       )
       assert.match(asked.entryId, /^ent_[0-9a-f]{32}$/)
-      const read = await client.calls.issues.get({ issue: asked.issueId })
+      const read = await client.issues.get({ issue: asked.issueId })
       const entry = read.entries.find((each) => each.entryId === asked.entryId)
       assert.equal(entry?.intent, "question")
       assert.equal(entry?.decision?.decisionId, asked.askId)
       assert.equal(entry?.decision?.threadId, asked.leadId)
 
-      const { decisions } = await client.calls.sessions.listDecisions({
+      const { decisions } = await client.sessions.listDecisions({
         conversationId: asked.leadId,
       })
       assert.ok(

@@ -53,7 +53,7 @@ async function holdImage(client: PersonClient, conversationId: string) {
     mimeType: "image/png",
     size: TINY_PNG.length,
   }
-  const { ticket } = await client.calls.sessions.beginAttachmentUpload({
+  const { ticket } = await client.sessions.beginAttachmentUpload({
     conversationId,
     ...file,
   })
@@ -133,7 +133,7 @@ export default story(
           wallNow,
           "eval-tr",
         )
-        const keys = await ownerSession.client.calls.organization.listKeys()
+        const keys = await ownerSession.client.organization.listKeys()
         relay = await startOrgRelay(
           gatewayBin,
           { PATH: process.env.PATH ?? "" },
@@ -191,8 +191,8 @@ export default story(
         await sendText(personal.client, chatId, said, { attachments: [image] })
         await waitFor(
           async () =>
-            (await personal!.client.calls.sessions.get({ conversationId: chatId }))
-              .messages.length > 0,
+            (await personal!.client.sessions.get({ conversationId: chatId })).messages
+              .length > 0,
           (answered) => answered,
           AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
           "colleague chat to answer",
@@ -204,11 +204,11 @@ export default story(
           organizationId: keys.organizationId,
         }
         const requestId = (what: string) => `tr-${seed}-${what}`
-        await personal.client.calls.sharing.setShare(
+        await personal.client.sharing.setShare(
           { resource: { kind: "conversation", id: chatId }, subject, access: "comment" },
           { requestId: requestId("comment") },
         )
-        await ownerSession.client.calls.sharing.createShareOffer(
+        await ownerSession.client.sharing.createShareOffer(
           { gatewayKey, subject: { kind: "person", id: teammateId }, title: OWNER_MAC },
           { requestId: requestId("offer") },
         )
@@ -277,7 +277,7 @@ export default story(
         })
         await waitFor(
           async () => {
-            const view = await personal!.client.calls.sessions.get({
+            const view = await personal!.client.sessions.get({
               conversationId: chatId,
             })
             return view.notes.some((note) => note.text === remark)
@@ -308,7 +308,7 @@ export default story(
 
         const model = await defaultModelOf(localClient, agents.claude)
         const madeProject = (
-          await personal.client.calls.projects.create(
+          await personal.client.projects.create(
             {
               name: `Reached project ${seed}`,
               agent: agents.claude.kind,
@@ -335,8 +335,8 @@ export default story(
           await sendText(personal!.client, conversationId, text)
           await waitFor(
             async () =>
-              (await personal!.client.calls.sessions.get({ conversationId })).messages
-                .length > 0,
+              (await personal!.client.sessions.get({ conversationId })).messages.length >
+              0,
             (done) => done,
             AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
             `colleague ${label} chat to answer`,
@@ -349,17 +349,17 @@ export default story(
         }
         const outside = await chatIn("outside", false)
         const { issueId } = (
-          await personal.client.calls.issues.create({
+          await personal.client.issues.create({
             projectId: channelId,
             title: `Reached task ${seed}`,
             description: "What should be true: a teammate reads it over the bridge.",
           })
         ).issue
-        await personal.client.calls.sharing.setShare(
+        await personal.client.sharing.setShare(
           { resource: { kind: "channel", id: channelId }, subject, access: "read" },
           { requestId: requestId("project-read") },
         )
-        await personal.client.calls.sharing.setShare(
+        await personal.client.sharing.setShare(
           { resource: { kind: "issue", id: issueId }, subject, access: "comment" },
           { requestId: requestId("issue-comment") },
         )
@@ -396,7 +396,7 @@ export default story(
         })
         await waitFor(
           async () => {
-            const read = await personal!.client.calls.issues.get({ issue: issueId })
+            const read = await personal!.client.issues.get({ issue: issueId })
             return read.entries.some((entry) => entry.body === issueRemark)
           },
           (landed) => landed,
@@ -451,7 +451,7 @@ export default story(
         await showList()
         await projectRow.click()
 
-        await personal.client.calls.organization.unlink()
+        await personal.client.organization.unlink()
         await waitFor(
           async () =>
             (await page.locator(".shared-ended[data-shared-ended]").count()) > 0 ||
@@ -472,7 +472,7 @@ export default story(
         await showTasksView(page)
       } finally {
         try {
-          await localClient.calls.organization.unlink().catch(() => {})
+          await localClient.organization.unlink().catch(() => {})
           await forgetOrganizationGateway(ownerWindow.page, org.url, abort)
         } finally {
           await ownerWindow.close()

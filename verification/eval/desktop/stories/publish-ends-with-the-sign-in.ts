@@ -27,7 +27,7 @@ export default story(
       const [plan] = await artifactsNamed(owner, chat, "plan.md")
       assert.ok(plan)
       const publishes = () =>
-        owner.calls.cloud.publishPage(
+        owner.cloud.publishPage(
           {
             artifactId: plan.artifactId,
             version: 1,
@@ -44,10 +44,10 @@ export default story(
       const answer = cloud.holdNextPageAnswer()
       const refused = assert.rejects(publishes())
       await answer.arrived
-      const leaving = person.calls.cloud.disconnect()
+      const leaving = person.cloud.disconnect()
       await waitFor(
         () =>
-          owner.calls.cloud.listPages().then(
+          owner.cloud.listPages().then(
             () => "answered",
             () => "refused",
           ),

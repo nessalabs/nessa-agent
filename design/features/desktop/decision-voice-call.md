@@ -36,40 +36,17 @@ Sources:
 
 ## Requirements
 
-- **DVOICE-001**: A Decisions voice session is minted from `{ place: "decisions" }`
-  as one call grant over the person's waiting, already-shown (`shown_at_ms` set)
-  asks without freezing the queue at mint; every tool call re-checks the grant
-  and whether the named ask still waits (`decision_not_waiting`).
+- **DVOICE-001**: A Decisions voice session is minted from `{ place: "decisions" }` as one call grant over the person's waiting, already-shown (`shown_at_ms` set) asks without freezing the queue at mint; every tool call re-checks the grant and whether the named ask still waits (`decision_not_waiting`).
   Required scenarios: queue-brief-in-stakes-order, settled-ask-refused
-- **DVOICE-002**: Every read tool (`read_chat`, `list_changes`, `read_change`,
-  `list_files`, `read_file`, `search_files`) names its `askId` and reads only
-  through the live Decisions grant for that person while that ask waits, inside
-  the asking chat's folder, never a secret file or binary, with bounded answers.
+- **DVOICE-002**: Every read tool (`read_chat`, `list_changes`, `read_change`, `list_files`, `read_file`, `search_files`) names its `askId` and reads only through the live Decisions grant for that person while that ask waits, inside the asking chat's folder, never a secret file or binary, with bounded answers.
   Required scenarios: reads-stay-in-the-chat, reads-end-with-the-ask, file-rules
-- **DVOICE-003**: Every action tool names its `askId` (`open_decision`,
-  `pick_choice`, `decide`, `undo`, `later`, `rethink`). `decide(askId)` sends
-  only an easy-to-undo named choice after read-back, through the window's
-  4-second Undo hold and `decision.settle` with actor `voice` and the live
-  grant in Cedar context (`decision.voice_only_easy`: kind `decided`, choice
-  `undo == easy`, never own words, never an access ask, live grant for this
-  person). Costly choices, own words, and `rethink` only fill the draft;
-  `undo(askId)` cancels only a hold matching `askId` and tells the voice when
-  already sent.
+- **DVOICE-003**: Every action tool names its `askId` (`open_decision`, `pick_choice`, `decide`, `undo`, `later`, `rethink`). `decide(askId)` sends only an easy-to-undo named choice after read-back, through the window's 4-second Undo hold and `decision.settle` with actor `voice` and the live grant in Cedar context (`decision.voice_only_easy`: kind `decided`, choice `undo == easy`, never own words, never an access ask, live grant for this person). Costly choices, own words, and `rethink` only fill the draft; `undo(askId)` cancels only a hold matching `askId` and tells the voice when already sent.
   Required scenarios: voice-sends-easy-after-readback, costly-choice-only-filled, undo-in-and-after-hold, cedar-voice-only-easy
 - **DVOICE-004**: A read answer for an earlier call never reaches a later one.
   Required scenarios: stale-read-dropped
-- **DVOICE-005**: The screen follows `open_decision(askId)`; when the screen
-  moves or the queue changes mid-call, the window tells the call
-  (`Now showing: ...`, `New decision: ...`, `Answered elsewhere: ...`) and
-  never settles an ask answered elsewhere.
+- **DVOICE-005**: The screen follows `open_decision(askId)`; when the screen moves or the queue changes mid-call, the window tells the call (`Now showing: ...`, `New decision: ...`, `Answered elsewhere: ...`) and never settles an ask answered elsewhere.
   Required scenarios: screen-follows-voice, answered-elsewhere-mid-call
-- **DVOICE-006**: Starting a Decisions call acquires a 30-second call lease
-  that pauses auto-pick for every waiting ask asked of this person; the window
-  renews the lease while open. When the call ends or the lease expires without
-  renewal, the gateway writes `callPauseEndedAtMs` on each open ask and
-  restarts its auto-pick wait in full (`max(shownAtMs, callPauseEndedAtMs) + wait`).
-  No captions float over the page; the transcript opens only behind the call
-  pill's toggle.
+- **DVOICE-006**: Starting a Decisions call acquires a 30-second call lease that pauses auto-pick for every waiting ask asked of this person; the window renews the lease while open. When the call ends or the lease expires without renewal, the gateway writes `callPauseEndedAtMs` on each open ask and restarts its auto-pick wait in full (`max(shownAtMs, callPauseEndedAtMs) + wait`). No captions float over the page; the transcript opens only behind the call pill's toggle.
   Required scenarios: lease-pauses-and-restarts-auto-pick, talk-through-and-transcript
 
 ## Plan

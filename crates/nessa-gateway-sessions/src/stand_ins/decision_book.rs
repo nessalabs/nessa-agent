@@ -404,7 +404,9 @@ impl DecisionHelper for KeptDecisionBook {
                 {
                     return Err(refused(Code::InvalidRequest))
                 }
-                HelperSettingsChange::SetModel { agent, .. } if agent != "claude" => {
+                HelperSettingsChange::SetModel { agent, .. }
+                    if agent != super::offered_agent().name() =>
+                {
                     return Err(refused(Code::AgentNotConfigured))
                 }
                 _ => {}

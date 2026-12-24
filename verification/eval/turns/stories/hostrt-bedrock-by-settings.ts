@@ -76,11 +76,11 @@ export default story(
     })
 
     const client = await people.owner.app()
-    await client.calls.agents.setNativeHooks(
+    await client.agents.setNativeHooks(
       { agent: "claude", enabled: false },
       { requestId: "eval-native-hooks-off" },
     )
-    const status = JSON.stringify(await client.calls.agents.listRuntimes())
+    const status = JSON.stringify(await client.agents.listRuntimes())
     for (const value of [SHELL_PROFILE, SETTINGS_REGION, OVERRIDE])
       assert.ok(!status.includes(value), "runtime status names no provider value")
 

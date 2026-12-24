@@ -57,7 +57,7 @@ export default story(
 
     const before = world.clock.wallNow()
     assert.deepEqual(
-      await owner.calls.artifacts.markOpened({
+      await owner.artifacts.markOpened({
         conversationId: chat,
         artifactId: plan.artifactId,
       }),
@@ -71,7 +71,7 @@ export default story(
     )
     assert.ok((opened[0]?.openedAt ?? 0) >= before, "it says when the owner opened it")
     assert.deepEqual(
-      await owner.calls.artifacts.markOpened({
+      await owner.artifacts.markOpened({
         conversationId: chat,
         artifactId: plan.artifactId,
       }),
@@ -85,7 +85,7 @@ export default story(
     )
 
     await assert.rejects(
-      reader.calls.artifacts.markOpened({
+      reader.artifacts.markOpened({
         conversationId: chat,
         artifactId: plan.artifactId,
       }),
@@ -94,7 +94,7 @@ export default story(
     )
     const resource = { kind: "conversation" as const, id: chat }
     const subject = { kind: "person" as const, id: people.reader.principalId }
-    const granted = await owner.calls.sharing.setShare(
+    const granted = await owner.sharing.setShare(
       { resource, subject, access: "read" },
       { requestId: `${chat}-recents` },
     )
@@ -110,7 +110,7 @@ export default story(
       "the owner's open neither orders nor shows in the reader's Recents",
     )
     assert.deepEqual(
-      await reader.calls.artifacts.markOpened({
+      await reader.artifacts.markOpened({
         conversationId: chat,
         artifactId: plan.artifactId,
       }),
@@ -127,7 +127,7 @@ export default story(
       ],
       "the reader's own open moves plan.md first in the reader's Recents",
     )
-    await owner.calls.sharing.revokeShare(
+    await owner.sharing.revokeShare(
       { resource, subject, expectedRevision: granted.revision },
       { requestId: `${chat}-recents-stop` },
     )

@@ -124,6 +124,7 @@ pub(crate) const PAGE_BUILDERS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::PageBuilders, path, error),
 };
 
+#[cfg(unix)]
 pub(crate) const MACHINE_KEYS: SqlStoreSpec = SqlStoreSpec {
     name: "machinekeys",
     file: "machine-keys.sqlite3",
@@ -164,7 +165,7 @@ pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     },
 };
 
-const SQL_STORES: [SqlStoreSpec; 13] = [
+const SQL_STORES: &[SqlStoreSpec] = &[
     BROWSER_SESSIONS,
     SANDBOXES,
     TEAM_PROFILES,
@@ -174,6 +175,7 @@ const SQL_STORES: [SqlStoreSpec; 13] = [
     CLOUD_COPIES,
     LIVE_DOCS,
     PAGE_BUILDERS,
+    #[cfg(unix)]
     MACHINE_KEYS,
     ENTERPRISE,
     ENTERPRISE_OF_ONE,
@@ -509,7 +511,7 @@ impl Leader {
                 auth.display()
             ))
         })?;
-        for spec in &SQL_STORES {
+        for spec in SQL_STORES {
             let opened = self.open_sql_store(auth, spec)?;
             self.sql.insert(spec.name, opened);
         }

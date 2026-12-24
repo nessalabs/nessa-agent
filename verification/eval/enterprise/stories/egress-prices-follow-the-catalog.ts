@@ -51,8 +51,8 @@ export default story(
         name: `eval-prices-${seed}`,
         seed,
       })
-      const owned = await owner.calls.account.listModelKeys({ groupId: team.groupId })
-      await owner.calls.account.setModelKey(
+      const owned = await owner.account.listModelKeys({ groupId: team.groupId })
+      await owner.account.setModelKey(
         {
           revision: owned.revision,
           groupId: team.groupId,
@@ -63,7 +63,7 @@ export default story(
       )
       const channelName = `eval prices ${seed}`
       const channel = (
-        await owner.calls.projects.create(
+        await owner.projects.create(
           {
             name: channelName,
             agent: agents.codex.kind,
@@ -73,7 +73,7 @@ export default story(
           { requestId: `eval-prices-${seed}-channel` },
         )
       ).channel
-      await owner.calls.organization.setOwner(
+      await owner.organization.setOwner(
         { channelId: channel.channelId, to: team.owner, profileId: team.profileId },
         { requestId: `eval-prices-${seed}-transfer` },
       )
@@ -83,7 +83,7 @@ export default story(
         agent: agents.codex.kind,
         channelId: channel.channelId,
       })
-      await owner.calls.sessions.setProfile({
+      await owner.sessions.setProfile({
         conversationId: chat,
         profileId: team.profileId,
       })
@@ -112,7 +112,7 @@ export default story(
         }
         const settled = async (prompt: string) => {
           assert.equal(await settleTurn(owner, chat, prompt, abort), "completed")
-          const view = await owner.calls.sessions.get({ conversationId: chat })
+          const view = await owner.sessions.get({ conversationId: chat })
           return statuses(view.messages.find((each) => each.userText === prompt)?.parts)
         }
 
@@ -150,7 +150,7 @@ export default story(
         await waitFor(
           async () => {
             if (provider.seen().length <= calls) return undefined
-            const current = await owner.calls.sessions.get({ conversationId: chat })
+            const current = await owner.sessions.get({ conversationId: chat })
             return current.permissions[0]
           },
           (entry) => entry !== undefined,
@@ -165,7 +165,7 @@ export default story(
           `${ADDED_MODEL} removed while the turn runs`,
         )
         const atRemoval = provider.seen().length
-        const view = await owner.calls.sessions.get({ conversationId: chat })
+        const view = await owner.sessions.get({ conversationId: chat })
         assert.deepEqual(
           statuses(view.messages.find((each) => each.userText === across)?.parts),
           [200],

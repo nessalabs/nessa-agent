@@ -21,18 +21,18 @@ export default story(
   },
   async ({ people, agents, seed, abort }) => {
     const owner = await people.owner.app()
-    const groups = await owner.calls.organization.listGroups()
+    const groups = await owner.organization.listGroups()
     const root = groups.groups.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
     await teamChannel(owner, agents.codex, root.id, `keys-${seed}`)
-    const model = (await owner.calls.agents.list()).agents.find(
+    const model = (await owner.agents.list()).agents.find(
       (each) => each.agent === "codex",
     )?.defaultModel
     assert.ok(model)
-    const { revision } = await owner.calls.organization.listAgentProfiles({
+    const { revision } = await owner.organization.listAgentProfiles({
       ownerId: root.id,
     })
-    const profile = await owner.calls.organization.saveAgentProfile({
+    const profile = await owner.organization.saveAgentProfile({
       revision,
       ownerId: root.id,
       name: "Default",
@@ -41,10 +41,7 @@ export default story(
       approvalMode: "ask",
     })
     assert.ok(profile.profileId)
-    assert.deepEqual(
-      (await owner.calls.account.listModelKeys({ groupId: root.id })).keys,
-      [],
-    )
+    assert.deepEqual((await owner.account.listModelKeys({ groupId: root.id })).keys, [])
 
     const { page, errors } = await people.owner.window("chromium")
     await advancedMode(page, abort)
@@ -71,8 +68,8 @@ export default story(
       (await unsent.locator(".workspace-unsent-why").textContent())?.trim(),
       "No model key",
     )
-    for (const row of (await owner.calls.sessions.list()).conversations) {
-      const read = await owner.calls.sessions.get({ conversationId: row.conversationId })
+    for (const row of (await owner.sessions.list()).conversations) {
+      const read = await owner.sessions.get({ conversationId: row.conversationId })
       assert.ok(
         !read.messages.some((message) => message.userText === TEXT),
         "a message no key pays for is never saved as a turn",

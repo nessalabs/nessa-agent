@@ -39,7 +39,7 @@ async function publishPage(
     `ready for ${words}`,
     abort,
   )
-  const before = await client.calls.sessions.get({ conversationId: chatId })
+  const before = await client.sessions.get({ conversationId: chatId })
   const seen = new Set(before.messages.map((message) => message.executionId))
   await agent.queueTurn({
     steps: [
@@ -61,7 +61,7 @@ async function publishPage(
   await page.getByRole("textbox", { name: "Message" }).first().fill("publish the page")
   await page.getByRole("button", { name: "Send" }).first().click()
   await waitFor(
-    () => client.calls.sessions.get({ conversationId: chatId }),
+    () => client.sessions.get({ conversationId: chatId }),
     (view) =>
       view.messages.some(
         (message) => !seen.has(message.executionId) && message.status === "completed",
@@ -208,7 +208,7 @@ export default story(
     assert.ok(await audited(world, APP, "app_update", "updated"))
     assert.equal(
       await refusal(
-        owner.calls.plugins.issueCredential({ appId: APP }, { requestId: randomUUID() }),
+        owner.plugins.issueCredential({ appId: APP }, { requestId: randomUUID() }),
       ),
       "app_requests_nothing",
       "an updated page is handed no credential",

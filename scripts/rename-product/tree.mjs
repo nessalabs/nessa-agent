@@ -11,6 +11,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
+import { errorEnumsByMethod } from "../product-protocol/method-errors.mjs"
 import { productOutputs, protocolOutputs } from "../product-protocol/outputs.mjs"
 
 const directory = "protocol/product"
@@ -22,6 +23,7 @@ const parts = {
   hints: "surface-hints.json",
   exclusions: "surface-exclusions.json",
   facts: "method-facts.json",
+  areas: "areas.json",
 }
 
 const contractPaths = [...Object.values(parts), ...Object.values(samples)].map((file) =>
@@ -34,8 +36,14 @@ const isText = (file) =>
 
 const readJson = (root, file) => JSON.parse(readFileSync(join(root, file), "utf8"))
 
-export const readContract = (root) =>
-  contractFrom((file) => readFileSync(join(root, file), "utf8"))
+export function readContract(root) {
+  const contract = contractFrom((file) => readFileSync(join(root, file), "utf8"))
+  const methods = Object.keys(contract.manifest.methods)
+  return {
+    ...contract,
+    errorEnums: errorEnumsByMethod(methods, contract.schema.$defs),
+  }
+}
 
 export function contractFrom(read) {
   const contract = Object.fromEntries(

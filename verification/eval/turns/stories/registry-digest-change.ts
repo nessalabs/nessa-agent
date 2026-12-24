@@ -26,17 +26,15 @@ export default story(
     ])
     const client = await people.owner.app()
     const listed = async () =>
-      (await client.calls.agents.list()).agents.some((agent) => agent.agent === QUOKKA)
+      (await client.agents.list()).agents.some((agent) => agent.agent === QUOKKA)
     const described = async () =>
-      (await client.calls.agents.listDetails()).agents.find(
-        (agent) => agent.name === QUOKKA,
-      )
+      (await client.agents.listDetails()).agents.find((agent) => agent.name === QUOKKA)
     const enabled = async () => (await described())?.enabled
     const launchDigest = async () => (await described())?.launch?.launchDigest ?? ""
 
     await waitFor(enabled, (value) => value === false, abort, "quokka to be offered")
     const first = await launchDigest()
-    await client.calls.agents.setEnabled(
+    await client.agents.setEnabled(
       { agent: QUOKKA, enabled: true, launchDigest: first },
       { requestId: "enable-first" },
     )
@@ -66,7 +64,7 @@ export default story(
     await sendText(client, conversationId, "a turn after the launch changed")
 
     await assert.rejects(
-      client.calls.agents.setEnabled(
+      client.agents.setEnabled(
         { agent: QUOKKA, enabled: true, launchDigest: first },
         { requestId: "enable-stale" },
       ),
@@ -79,7 +77,7 @@ export default story(
     )
     const changed = await launchDigest()
     assert.notEqual(changed, first, "a changed program keeps its digest")
-    await client.calls.agents.setEnabled(
+    await client.agents.setEnabled(
       { agent: QUOKKA, enabled: true, launchDigest: changed },
       { requestId: "enable-next" },
     )
@@ -118,8 +116,8 @@ export default story(
     }
     await waitFor(
       async () =>
-        (await client.calls.sessions.get({ conversationId })).lifecycle.phase ===
-          "absent" || nextLaunches() >= 2,
+        (await client.sessions.get({ conversationId })).lifecycle.phase === "absent" ||
+        nextLaunches() >= 2,
       (ended) => ended,
       abort,
       "the harness of the launch nobody enabled to be ended",
@@ -142,9 +140,7 @@ export default story(
     publishCatalogAgents(world.controlDir, [])
     await waitFor(
       async () =>
-        (await client.calls.agents.listDetails()).agents.some(
-          (agent) => agent.name === QUOKKA,
-        ),
+        (await client.agents.listDetails()).agents.some((agent) => agent.name === QUOKKA),
       (value) => !value,
       abort,
       "a retired catalog agent to leave the description",
