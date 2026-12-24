@@ -1,12 +1,12 @@
 //! What an agent does now.
 
-use super::Agent;
-use crate::agent_execution::agents::{Phase, Stage};
+use crate::agent_execution::agents::{Agent, Phase, Stage};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use std::fmt;
 use tokio::sync::watch;
 
-/// One reading of an agent. From [`Agent::state`].
+/// One reading of an agent. From
+/// [`Agent::state`](super::Agent::state).
 ///
 /// All of it held at one moment, and any of it can have changed since.
 #[derive(Clone)]
@@ -47,8 +47,8 @@ impl fmt::Debug for State {
 }
 
 impl State {
-    pub(super) fn of(agent: &Agent) -> Self {
-        let reading = agent.engine().reading();
+    pub(super) fn of(engine: &Agent) -> Self {
+        let reading = engine.reading();
         let unfinished = reading.unfinished.into_iter();
         Self {
             phase: reading.phase,

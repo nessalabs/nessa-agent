@@ -340,7 +340,7 @@ impl Agent {
 
     /// What it does now, in one reading.
     pub fn state(&self) -> State {
-        State::of(self)
+        State::of(self.engine())
     }
 
     /// What it is and can do.
