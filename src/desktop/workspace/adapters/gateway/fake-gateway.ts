@@ -149,7 +149,6 @@ export const fakeCallMethods = {
   answerQuestion: "conversation.answerQuestion",
   permissionReview: "conversation.permissionReview",
   questionReview: "conversation.questionReview",
-  // `stopThread`: the peek names the turn, then it is stopped.
   stop: "conversation.stop",
   withdraw: "conversation.stop",
   peek: "conversation.peek",

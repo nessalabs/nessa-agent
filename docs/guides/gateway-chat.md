@@ -12,7 +12,7 @@ Opening a conversation asks `sessions.read`, not a read-only grant such as
 as an authorization action; its bounded source routes follow in #296 and #297.
 
 ```text
-Panel Send -> conversation.prepare -> conversation.submit -> authorized gateway command
+Panel Send -> prepareSubmission -> client.chat.send -> authorized gateway command
   -> shared ConversationService -> prepared Agent queue
   -> retained attachment task -> this conversation's ACP process
   <- bounded conversation.read view <- live SDK observations + saved history
@@ -257,8 +257,8 @@ attach -> SHA-256 of the original -> conversation.create (idempotent)
        -> attachment.begin -> stored { digest, mimeType, size }
                            -> upload_required -> PUT /attachments with the ticket
                                               -> 200 { digest, mimeType, size }
-send   -> conversation.prepare(id, text, [the returned references])
-       -> conversation.submit(prepared)
+send   -> prepareSubmission(id, text, [the returned references])
+       -> client.chat.send(prepared)
 ```
 
 - **The gateway normalizes; the panel does not.** Converting, scaling, and

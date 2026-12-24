@@ -46,7 +46,7 @@ export function guestReaches<
   return new GuestReaches(guestReachPorts(options, connect), options.changed)
 }
 
-export function guestReachPorts<
+function guestReachPorts<
   Client extends { close(): void; onClose(handler: (error: Error) => void): () => void },
 >(options: GuestReachOptions<Client>, connect: Connect<Client>): GuestReachPorts<Client> {
   const bridged = new NessaClientConfig({

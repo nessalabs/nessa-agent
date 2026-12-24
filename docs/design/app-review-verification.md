@@ -3,7 +3,7 @@
 The app-review browser fixture owns its simulated pending app request. The
 production gateway adapter supplies the SDK's `answer(target, optionId)` call.
 `FakeGateway.calls` narrows answer arguments to
-`Parameters<ConversationApi["answer"]>`; `onceAnswer` delivers that captured call
+`Parameters<ClientChat["answerReview"]>`; `onceAnswer` delivers that captured call
 and a normal SDK result directly. Other fake controls keep their existing shape.
 The fixture's snapshot projects named diagnostic fields, not an obsolete tuple.
 
