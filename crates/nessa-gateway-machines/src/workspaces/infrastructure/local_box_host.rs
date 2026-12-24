@@ -35,7 +35,6 @@ const BOX_DIR: &str = ".nessa-box";
 const STOPPED: &str = "stopped";
 /// Written in a VM's home while a slow stop has not taken effect.
 const STOPPING: &str = "stopping";
-/// How long a slow stop takes to take effect, unless its file says.
 const SLOW_STOP: Duration = Duration::from_secs(4);
 const REMOVING: &str = "removing";
 const LABELS: &str = "labels";
@@ -47,8 +46,6 @@ pub struct LocalBoxHost {
 }
 
 impl LocalBoxHost {
-    /// A stop or a removal that had not taken effect ended with the gateway
-    /// that waited for it, so its VM runs on until it is asked for again.
     pub fn new(root: PathBuf) -> Self {
         for vm in std::fs::read_dir(root.join("vms"))
             .into_iter()
@@ -246,15 +243,10 @@ fn not_here() -> workspace_sdk::Error {
     workspace_sdk::Error::Unsupported("the stand-in cloud only runs commands".into())
 }
 
-/// Marks what a VM runs, whatever session it runs in, so that all of it can
-/// be ended with the VM.
 const TAG: &str = "NESSA_EVAL_WORLD";
-/// The gateway's own program, which a VM's stand-in bundle runs.
 const PROGRAM: &str = "NESSA_BOX_PROGRAM";
-/// The Nessa Cloud the gateway uses; a VM's gateway uses the same one.
 const CLOUD_APP: &str = "NESSA_CLOUD_APP";
 
-/// Linux adds ` (deleted)` to it once a new build took its place.
 fn own_program() -> Option<String> {
     let program = std::env::current_exe().ok()?.into_os_string();
     let program = program.into_string().ok()?;
@@ -311,7 +303,6 @@ impl LocalBoxHost {
         self.root.join(trouble).exists()
     }
 
-    /// What the file `trouble` says as a number; `usual` when it says none.
     fn number(&self, trouble: &str, usual: u64) -> Option<u64> {
         let text = std::fs::read_to_string(self.root.join(trouble)).ok()?;
         Some(text.trim().parse().unwrap_or(usual))
@@ -322,7 +313,6 @@ impl LocalBoxHost {
         self.number(trouble, usual).map(Duration::from_millis)
     }
 
-    /// Whether as many VMs run as the file `most` allows.
     fn full(&self) -> Result<bool, MachineError> {
         let Some(most) = self.number("most", u64::MAX) else {
             return Ok(false);
@@ -645,8 +635,6 @@ impl BoxCloud for LocalBoxCloud {
     }
 }
 
-/// The stand-in cloud's connection where no stand-in for Boat's sign-in runs
-/// (`NESSA_BOAT_APP`): always there, never saved or cleared,
 /// and its token reaches nothing but [`LocalBoxHost`].
 pub struct LocalBoxSettings;
 

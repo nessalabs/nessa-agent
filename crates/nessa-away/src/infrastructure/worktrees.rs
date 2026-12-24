@@ -31,8 +31,6 @@ fn words<const N: usize>(words: [&str; N]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
 }
 
-/// Says where git stops looking for a project around a folder. It only ever
-/// narrows the search, so it is kept.
 const SEARCH_ENDS: &str = "GIT_CEILING_DIRECTORIES";
 
 impl GitWorktrees {
