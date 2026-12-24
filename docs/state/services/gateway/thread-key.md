@@ -1,0 +1,72 @@
+---
+id: gateway-thread-key
+title: The key of a thread's machine
+kind: statechart
+status: proposed
+parent: gateway
+summary: A key that the person picked is read when a message starts and lent to
+  the thread's own machine, which keeps it in memory only.
+sources:
+  - design/features/agents/thread-keys.md
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/ThreadKey.tla
+  config: tla/services/gateway/ThreadKey.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-24T04:44:48.234Z
+  config: tla/services/gateway/ThreadKey.cfg
+  modelDigest: 08e8fc51eef58de5709285ba8b88b225933c76ca82fed6264ffc160d1eedaf16
+  states: 165
+  held:
+    - TypeOK
+    - NothingWithoutAKey
+    - ThePickedKeyRuns
+    - GoneWithTheMachine
+  broke: []
+  unchecked: []
+---
+# The key of a thread's machine
+
+A machine that Nessa makes for a thread has no sign-in for its agent. This page
+follows the key that the person picked in Settings from the vault to that machine
+and to its end. The rules are in
+[the sign-in of a thread's own machine](../../../../design/features/agents/thread-keys.md).
+
+## The key there
+
+```mermaid
+stateDiagram-v2
+    [*] --> NotThere: the machine is made or woken
+    NotThere --> Lent: a message starts and a key is saved
+    Lent --> Lent: the next message lends it again
+    Lent --> NotThere: that Nessa stops, the machine rests or is deleted
+```
+
+A message without a saved key never gets this far: nothing is made, moved or sent.
+
+The key is lent for each message, also when the machine had it already. So a key
+that was changed in between is the one that runs, and nobody has to remember which
+machine holds which key. A key that is removed while a message runs stays until
+that machine rests.
+
+## Rules
+
+| Rule | Meaning |
+| --- | --- |
+| `NothingWithoutAKey` | No machine is made for a message that has no key. |
+| `ThePickedKeyRuns` | A message runs on the key that was saved when it started, or fails without one. |
+| `GoneWithTheMachine` | A machine that rests or is gone holds no key. |
+
+## Scenario
+
+One thread and two keys. The person can save another key or remove it at any
+moment. The machine can stop, rest or be deleted at any moment.
+
+## Negative controls
+
+| Control | Breaks |
+| --- | --- |
+| Start a message without a key | `NothingWithoutAKey` |
+| Lend a key only to a machine that has none | `ThePickedKeyRuns` |
+| Keep the key on a machine that rests | `GoneWithTheMachine` |

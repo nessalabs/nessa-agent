@@ -210,6 +210,7 @@ import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
 import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
 import { probes as menuBarPanelApp } from "./probes/menu-bar-panel-app.mjs"
+import { probes as threadKey } from "./probes/thread-key.mjs"
 
 const probes = [
   ...desktop,
@@ -295,6 +296,7 @@ const probes = [
   ...cloudBoxMachine,
   ...awayPlace,
   ...awayThread,
+  ...threadKey,
   ...browserTabPreview,
   ...browserPageCover,
   ...projectTabPlaces,
