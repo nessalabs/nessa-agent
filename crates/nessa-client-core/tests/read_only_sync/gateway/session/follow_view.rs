@@ -155,7 +155,7 @@ fn head(session: &mut Session) -> Result<serde_json::Value, GatewayError> {
 }
 fn followed(session: &mut Session) {
     session.begin().unwrap();
-    session.follow_view("conversation".into(), false).unwrap();
+    session.follow_view("conversation".into(), None).unwrap();
     assert_eq!(session.finish().unwrap().failure, None);
 }
 fn next(session: &mut Session) -> Result<ViewDelivery, GatewayError> {
@@ -281,6 +281,7 @@ fn a_refused_follow_keeps_the_connection() {
         ("forbidden", FollowRefusal::Forbidden),
         ("unauthorized", FollowRefusal::Unauthorized),
         ("follow_limit_reached", FollowRefusal::LimitReached),
+        ("response_too_large", FollowRefusal::TooLarge),
         (
             "conversation_not_found",
             FollowRefusal::Conversation(ConversationErrorCode::ConversationNotFound),
@@ -300,7 +301,7 @@ fn a_refused_follow_keeps_the_connection() {
     for (_, refusal) in cases {
         session.begin().unwrap();
         assert_eq!(
-            session.follow_view("conversation".into(), false),
+            session.follow_view("conversation".into(), None),
             Err(GatewayError::Follow(refusal))
         );
         session.finish().unwrap();
@@ -409,7 +410,7 @@ fn a_forbidden_stop_closes_the_socket_and_asks_status() {
                 client_id: "example",
             },
             &conversation,
-            false,
+            None,
             &stop,
             Duration::from_secs(2),
         )
@@ -474,7 +475,7 @@ fn a_failed_open_releases_the_stop_socket() {
             client_id: "example",
         },
         &conversation,
-        false,
+        None,
         &stop,
         Duration::from_millis(800),
     ) {

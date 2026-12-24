@@ -60,7 +60,7 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 | --- | --- | --- |
 | `crates/nessa-client-core/src/read_only_sync/mod.rs` | module docs | Example client and the core the retained peer reader reuses. |
 | `crates/nessa-client-core/src/read_only_sync/application/driver.rs` | `run_records`, `run_catalogue` | Finite loops over `begin_pass` / `step` and `begin_or_resume` / `apply_next_page`. |
-| `crates/nessa-client-core/src/read_only_sync/application/follow.rs` | `follow`, `discover`, `PREPARING_ATTEMPTS` | Subscribe, recheck, and copy when the cursor changes. |
+| `crates/nessa-client-core/src/read_only_sync/application/follow.rs` | `follow`, `discover`, `PREPARING_ATTEMPTS` | Follow, recheck, and copy when the cursor changes. |
 | `crates/nessa-client-core/src/read_only_sync/entrypoint/arguments.rs` | `HELP` | `sync-records`, `check-records`, `follow`, `sync-catalogue`, `reset-records`, `reset-catalogue`. |
 | `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs` | `GatewayAuthorizer`, `RecordGatewaySource`, `CatalogueGatewaySource` | Port methods become product RPCs. |
 | `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs` | `GatewayConnection::run`, `keeps_connection` | One deadline per operation. Preparing and wrong-owner keep the socket. |

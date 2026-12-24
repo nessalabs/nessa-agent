@@ -593,12 +593,6 @@ async fn answer(
                 let access = caller(params.request_id.clone());
                 let command = session_caller(params.request_id.clone());
                 let execution_id = params.execution_id.clone();
-                // The clock is this moment, before the agent is asked, so the
-                // wait includes getting the turn under way. It is registered
-                // when the turn is freshly queued, before the runner can
-                // publish, because a subscription can read the reply while
-                // the mutation save is still finishing. A steer is not timed.
-                // A retry does not register again.
                 let started_ms = state.clock.unix_milliseconds();
                 let on_admission = (frame.method == "conversation.send").then(|| {
                     Arc::new(FirstTokenNotice {
@@ -1100,11 +1094,9 @@ pub(super) struct ReadView {
     pub(super) view: WireConversationView,
     pub(super) cursor: Option<CommittedCursor>,
     pub(super) live_route: Option<PeerLiveRecordSelection>,
+    pub(super) copied: bool,
 }
 
-/// The view `conversation.read` answers, with where in the committed history
-/// it was folded through. A subscription's frame is this same read
-/// (`docs/design/record-subscriptions.md`), so there is one read path.
 pub(super) async fn read_view(
     state: &ProductRouteState,
     service: &ConversationService,
@@ -1137,6 +1129,7 @@ pub(super) async fn read_view(
             view,
             cursor: Some(opened.cursor),
             live_route: opened.live_route,
+            copied: true,
         });
     }
     let read = match granted {
@@ -1167,6 +1160,7 @@ pub(super) async fn read_view(
         view,
         cursor,
         live_route: None,
+        copied: false,
     })
 }
 
@@ -1924,14 +1918,6 @@ pub(super) fn requested_agent(value: Option<&str>) -> Option<RequestedAgent> {
     value.map(|name| AgentId::parse(name).map_or(RequestedAgent::Unknown, RequestedAgent::Known))
 }
 
-/// The list cut, newest first, to what fits one response frame, and marked
-/// incomplete when anything was cut: the caller walks `conversation.observe`
-/// for the rest, as for any incomplete list. Five hundred rows are more than
-/// one frame holds, and a response past the frame closes the socket, so an
-/// uncut list of a few hundred conversations would take the caller's socket
-/// with it (`a_list_longer_than_a_frame_is_cut_and_says_so`). A list
-/// subscription's frame is cut the same way (`subscription::target::fitted`).
-/// Compact JSON is the sum of its parts, so each row is measured once.
 fn fitted_list(mut list: ConversationListResult, request_id: &str) -> ConversationListResult {
     let empty = ConversationListResult {
         conversations: Vec::new(),

@@ -350,6 +350,19 @@ async fn share_with_kai_to(
     fixture: &SubscriptionFixture,
     conversation: &ConversationId,
 ) {
+    let transition = ResourceShareTransition::Grant {
+        role,
+        ends_at_ms: None,
+    };
+    change_kais_share(transition, None, fixture, conversation).await;
+}
+
+async fn change_kais_share(
+    transition: ResourceShareTransition,
+    expected_revision: Option<u64>,
+    fixture: &SubscriptionFixture,
+    conversation: &ConversationId,
+) {
     let now = fixture.state.clock.unix_milliseconds();
     let receipt = fixture
         .metadata
@@ -360,11 +373,8 @@ async fn share_with_kai_to(
                 id: conversation.to_string(),
             },
             subject: OwnerRef::Person(PrincipalId::new("org:acme/kai").unwrap()),
-            transition: ResourceShareTransition::Grant {
-                role,
-                ends_at_ms: None,
-            },
-            expected_revision: None,
+            transition,
+            expected_revision,
             initiator: PrincipalId::new("principal").unwrap(),
             request: Uuid::new_v4().to_string(),
             at_ms: now,
@@ -517,6 +527,42 @@ async fn spec_artstore_029_a_guest_follows_through_the_shared_chat() {
     let anywhere = json!({"followId": "anywhere", "artifactId": artifact});
     let told = guest.first_told("artifact.follow", anywhere).await;
     assert_eq!(refusal(&told), "invalid_request");
+}
+
+#[tokio::test]
+async fn spec_follow_033_a_quiet_view_ends_within_a_minute_of_its_share() {
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    share_with_kai(&fixture, &fixture.id).await;
+    let key = identity(43).device_key();
+    let mut guest = Guest::open(state.clone(), key);
+    let statement = org.session(&key, state.clock.unix_milliseconds(), 1);
+    assert_eq!(guest.authenticate(&statement).await["ok"], true);
+    let told = guest.view_told("view", &fixture.id).await;
+    assert_eq!(told["event"], "follows.changed", "{told}");
+    change_kais_share(
+        ResourceShareTransition::Revoke,
+        Some(1),
+        &fixture,
+        &fixture.id,
+    )
+    .await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(61)).await;
+    tokio::time::resume();
+    let ended = loop {
+        let frame = guest.frame().await.unwrap();
+        if frame["event"] == "follows.ended" {
+            break frame;
+        }
+    };
+    assert_eq!(ended["payload"]["again"], false, "{ended}");
+    assert_eq!(refusal(&ended), "conversation_not_found");
 }
 
 #[tokio::test]

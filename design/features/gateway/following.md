@@ -375,8 +375,8 @@ retires the page and its model, or cuts them down to what is left.
   What one read tells is shown at once, so no chat leaves the window or comes back halfway through it. Chats shared from elsewhere stay when they can't be read.
   Required scenarios: read-in-the-client, held-in-the-client, one-read-is-one-step
   Tier: pr
-- **FOLLOW-033**: Whoever may read a chat can follow its view, also through a grant on a paired device or gateway. Each view is whole. A save, a live fact such as a waiting approval, a new title or a closed agent leads to another one, and many of them while a frame is written lead to one. Following opens no agent. Access that ended, a deleted chat and a chat that never was end the follow for good, and nothing is read after it. A client that has shown the whole chat is not taken back to part of it.
-  Required scenarios: a-chats-view-keeps-what-every-source-promises
+- **FOLLOW-033**: Whoever may read a chat can follow its view, also through a grant on a paired device or gateway. Each view is whole. A save, a live fact such as a waiting approval, a new title or a closed agent leads to another one, and many of them while a frame is written lead to one. Following opens no agent. Access that ended, a deleted chat and a chat that never was end the follow for good, and nothing is read after it. A client that has shown the whole chat is not taken back to part of it, nor to an older view, also when a copy of another gateway's chat starts over. Access is asked for again at least once a minute while nothing changes. A read that got no further waits for the next change.
+  Required scenarios: a-chats-view-keeps-what-every-source-promises, never-taken-back, a-quiet-view-ends-within-a-minute-of-its-share, a-read-that-got-no-further-rests
   Model rules: gateway-follow-view#NeverBack, gateway-follow-view#Settles
   Tier: pr
 - **FOLLOW-034**: A view that differs only in what no person sees, its revision and the time it was read, is not told again.

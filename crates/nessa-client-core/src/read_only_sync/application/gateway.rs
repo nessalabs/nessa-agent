@@ -118,6 +118,7 @@ pub(crate) enum FollowRefusal {
     Forbidden,
     Unauthorized,
     LimitReached,
+    TooLarge,
     Conversation(ConversationErrorCode),
 }
 

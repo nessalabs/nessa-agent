@@ -7,15 +7,18 @@ use crate::conversation::application::{
     WindowFocus,
 };
 use crate::product::{
-    conversation::{read_view, ReadView},
+    conversation::{caller, read_view, ReadView},
     read_access::admit_conversation,
+    shared_chat,
     socket::admit_now,
     state::ProductRouteState,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_contract_sessions::shapes::ConversationViewFollowed;
+use nessa_contract_sessions::{
+    methods::names::CONVERSATION_FOLLOW_VIEW, shapes::ConversationViewFollowed,
+};
 use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Refusal, Then, Woken};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_product_values::shapes::ConversationErrorCode;
@@ -43,15 +46,51 @@ impl Access for ViewAccess {
 
     async fn admit(&self) -> Result<Viewer, NotRead> {
         let _turn = request_turn(&self.state).await?;
-        let method = nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW;
-        let session = admit_now(&self.state, &self.session, method)
+        let session = admit_now(&self.state, &self.session, CONVERSATION_FOLLOW_VIEW)
             .await
             .map_err(not_admitted)?;
         let granted = admit_conversation(&self.state, &session, &self.conversation)
             .await
             .map_err(not_admitted)?;
+        if granted.is_none() {
+            let service = service(&self.state)?;
+            may_see(&self.state, service, &session, &self.conversation)
+                .await
+                .map_err(|error| not_read(&error))?;
+        }
         Ok(Viewer { session, granted })
     }
+}
+
+async fn may_see(
+    state: &ProductRouteState,
+    service: &ConversationService,
+    session: &AuthenticatedSession,
+    conversation: &ConversationId,
+) -> Result<(), ConversationError> {
+    if shared_chat::may_be_copied(state, session, conversation).await? {
+        return Ok(());
+    }
+    let caller = caller(session, CONVERSATION_FOLLOW_VIEW.to_owned());
+    service.authorize_read(conversation, &caller).await
+}
+
+#[derive(Default)]
+struct HowFar(Option<(String, u64)>);
+
+impl HowFar {
+    fn reads_on(&mut self, unfinished: bool, incarnation: &str, read_through: u64) -> bool {
+        let now = Some((incarnation.to_owned(), read_through));
+        let further = self.0 != now;
+        self.0 = now;
+        unfinished && further
+    }
+}
+
+pub(super) fn service(state: &ProductRouteState) -> Result<&Arc<ConversationService>, NotRead> {
+    let not_offered =
+        || NotRead::Refused(refusal(ConversationErrorCode::ConversationsNotConfigured));
+    state.conversation.service.as_ref().ok_or_else(not_offered)
 }
 
 struct Kept {
@@ -71,7 +110,7 @@ pub(in crate::product) struct ChatView {
     conversation: ConversationId,
     kept: Result<Kept, NotRead>,
     route: Option<watch::Sender<Option<PeerLiveRecordSelection>>>,
-    got_to: Option<(String, u64)>,
+    got_to: HowFar,
     shown: Option<Shown>,
 }
 
@@ -85,7 +124,7 @@ impl ChatView {
             state: state.clone(),
             kept: kept(state, &conversation),
             route: focus.and_then(|focus| route_while_visible(state, &conversation, focus)),
-            got_to: None,
+            got_to: HowFar::default(),
             shown: None,
             conversation,
         }
@@ -129,9 +168,7 @@ pub(super) fn watched(
 }
 
 fn kept(state: &ProductRouteState, conversation: &ConversationId) -> Result<Kept, NotRead> {
-    let not_offered =
-        || NotRead::Refused(refusal(ConversationErrorCode::ConversationsNotConfigured));
-    let service = state.conversation.service.clone().ok_or_else(not_offered)?;
+    let service = service(state)?.clone();
     let peers = state.linking.peers.as_ref();
     Ok(Kept {
         records: watched(state, conversation)?,
@@ -194,27 +231,30 @@ impl Followed for ChatView {
 
     async fn read(&mut self, viewer: &Viewer, _: Option<&Place>) -> Result<Read<Value>, NotRead> {
         let kept = self.kept.as_ref().map_err(Clone::clone)?;
-        let turn = request_turn(&self.state).await?;
-        let read = patiently(|| {
+        let read = patiently(|| async {
+            let _turn = request_turn(&self.state)
+                .await
+                .map_err(|_| ConversationError::Unavailable)?;
             read_view(
                 &self.state,
                 &kept.service,
                 &viewer.session,
                 &self.conversation,
-                nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW,
+                CONVERSATION_FOLLOW_VIEW,
                 ReadOpening::LiveOnly,
                 viewer.granted.as_ref(),
             )
+            .await
         });
         let ReadView {
             view,
             cursor,
             live_route,
+            copied,
         } = read.await.map_err(|error| not_read(&error))?;
         if let Some(granted) = &viewer.granted {
             self.still_granted(&viewer.session, granted).await?;
         }
-        drop(turn);
         let cursor = cursor.ok_or_else(|| not_read(&ConversationError::Unavailable))?;
         if let Some(route) = &self.route {
             route.send_if_modified(|now| {
@@ -223,10 +263,11 @@ impl Followed for ChatView {
                 moved
             });
         }
-        let got_to = Some((cursor.incarnation.clone(), cursor.read_through));
-        let further = self.got_to != got_to;
-        self.got_to = got_to;
-        let reads_on = view.transcript_state == "stale" && further;
+        let unfinished = view.transcript_state == "stale" && !copied;
+        let got_to = cursor.read_through;
+        let reads_on = self
+            .got_to
+            .reads_on(unfinished, &cursor.incarnation, got_to);
         let told = self.told(ConversationViewFollowed {
             cursor: ConversationViewCursor {
                 incarnation: cursor.incarnation,
@@ -278,6 +319,16 @@ fn what_is_seen(told: &Value) -> Value {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn spec_follow_033_a_read_that_got_no_further_rests() {
+        let mut got_to = HowFar::default();
+        assert!(got_to.reads_on(true, "i", 256));
+        assert!(got_to.reads_on(true, "i", 512));
+        assert!(!got_to.reads_on(true, "i", 512));
+        assert!(got_to.reads_on(true, "j", 512));
+        assert!(!got_to.reads_on(false, "j", 1108));
+    }
 
     #[test]
     fn spec_follow_034_the_same_view_is_told_once() {

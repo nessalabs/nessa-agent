@@ -66,6 +66,7 @@ export default story(
         }))
           latest = changes.at(-1)?.view ?? latest
       })()
+      following.catch(() => undefined)
 
       try {
         await codex.queueTurn({

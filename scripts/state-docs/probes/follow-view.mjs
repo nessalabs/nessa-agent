@@ -11,14 +11,20 @@ export const probes = [
     name: "A view that is not whole yet replaces a whole one",
     expectedRules: ["NeverBack"],
     mutate: (spec) =>
-      replaceExactlyOnce(spec, "HeldBack == whole /\\ read.more", "HeldBack == FALSE"),
+      replaceExactlyOnce(spec, "(read.more \\/ read.at < shown.at)", "FALSE"),
+  },
+  {
+    document: "gateway-follow-view",
+    name: "A copy that starts over replaces a longer view",
+    expectedRules: ["NeverBack"],
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, "(read.more \\/ read.at < shown.at)", "read.more"),
   },
   {
     document: "gateway-follow-view",
     name: "A read of part of the history rests",
     expectedRules: ["Settles"],
-    mutate: (spec) =>
-      replaceExactlyOnce(spec, "woken' = (at < head)", "woken' = FALSE"),
+    mutate: (spec) => replaceExactlyOnce(spec, "woken' = (at < head)", "woken' = FALSE"),
   },
   {
     document: "gateway-follow-view",

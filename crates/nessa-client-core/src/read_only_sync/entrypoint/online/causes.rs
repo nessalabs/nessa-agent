@@ -50,6 +50,7 @@ pub(crate) fn gateway_failure(error: GatewayError) -> Value {
                 FollowRefusal::Forbidden => "forbidden",
                 FollowRefusal::Unauthorized => "unauthorized",
                 FollowRefusal::LimitReached => FollowErrorCode::FollowLimitReached.as_str(),
+                FollowRefusal::TooLarge => "response_too_large",
                 FollowRefusal::Conversation(code) => code.as_str(),
             }),
         ),

@@ -1,4 +1,5 @@
 use super::delivery::{Deadline, Deliveries, Outgoing};
+use crate::product::state::note_limit;
 use async_trait::async_trait;
 use nessa_contract_desk::shapes::{FollowRefusal, FollowsChanged, FollowsEnded};
 use nessa_gateway_follows::{Ended, Outlet, Refusal, Told, Writer, Written};
@@ -67,6 +68,7 @@ impl Outlet for SocketOutlet {
             Ok(Ok(())) => Written::Yes,
             Ok(Err(_)) => Written::No,
             Err(_) => {
+                note_limit("socket.follow_write_deadline");
                 self.deliveries.withdraw(slot);
                 Written::No
             }

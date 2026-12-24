@@ -16,6 +16,7 @@ import {
   reviewDetails,
   type ConversationErrorCode,
   type ConversationView as GatewayConversationView,
+  type ConversationViewCursor,
   type FollowState,
   type NessaClient,
   type QuestionDetail,
@@ -487,12 +488,6 @@ function controlFailure(error: unknown, outcomeOf = controlOutcome): unknown {
   return failed
 }
 
-/**
- * How long a follow waits before subscribing again after it could not have a
- * view: the connection down, the gateway refusing, or a subscription that
- * ended for any reason but `lagging`. The idle pace the panel used to read at,
- * so a gateway that cannot answer is asked no more often than before.
- */
 export const FOLLOW_RETRY_MS = 2000
 
 /** One application-scoped adapter; a disconnected transport never becomes a fake conversation. */
@@ -644,7 +639,13 @@ export function gatewayEffects(
     follow(conversationId, follower) {
       let stopped = false
       let running: AbortController | undefined
-      let last: { view: GatewayConversationView; receivedAtMs: number } | undefined
+      let last:
+        | {
+            view: GatewayConversationView
+            cursor: ConversationViewCursor
+            receivedAtMs: number
+          }
+        | undefined
       const refreshes = new Set<{ resolve(): void; reject(error: unknown): void }>()
       const settleRefreshes = (error?: unknown) => {
         const pending = [...refreshes]
@@ -685,13 +686,12 @@ export function gatewayEffects(
         const onState = (state: FollowState, code?: string) => {
           if (state === "waiting") failed(notFollowedNow("conversation", code))
         }
-        const shown = last !== undefined
-        const options = { shown, signal, onState }
+        const options = { shown: last?.cursor, signal, onState }
         const steps = connected().conversationView.follow(conversationId, options)
         for await (const step of steps) {
           const newest = step.changes.at(-1)
           if (!newest) continue
-          last = { view: newest.view, receivedAtMs: now() }
+          last = { ...newest, receivedAtMs: now() }
           reviews.follow(newest.view.permissions)
           questions.follow(newest.view.questions)
           show()

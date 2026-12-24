@@ -19,7 +19,7 @@ use nessa_contract_people::shapes::GrantsFollowParams;
 use nessa_contract_sessions::shapes::{
     CatalogueReadErrorCode, ConversationFollowViewParams, RecordReadErrorCode,
 };
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::{ConversationErrorCode, ConversationViewCursor};
 use nessa_product_values::{
     limits::{
         MAX_AUTH_CREDENTIAL_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
@@ -543,7 +543,7 @@ impl Session {
     pub(crate) fn follow_view(
         &mut self,
         conversation: String,
-        shown: bool,
+        shown: Option<ConversationViewCursor>,
     ) -> Result<(), GatewayError> {
         if self.events.view.is_some() {
             return Err(self.fail(GatewayError::Busy));
@@ -839,6 +839,7 @@ pub(super) fn follow_refusal(code: String) -> GatewayError {
     let refusal = match code.as_str() {
         "forbidden" => FollowRefusal::Forbidden,
         "unauthorized" => FollowRefusal::Unauthorized,
+        "response_too_large" => FollowRefusal::TooLarge,
         code if code == FollowErrorCode::FollowLimitReached.as_str() => FollowRefusal::LimitReached,
         _ => match serde_json::from_value::<ConversationErrorCode>(Value::String(code)) {
             Ok(code) => FollowRefusal::Conversation(code),

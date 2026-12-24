@@ -1448,8 +1448,7 @@ Named record-read owners: `conversation/application/record_read/read.rs` owns pa
 
 Usage-limit preference commands in the workspace source and classic panel's
 `src/conversation/adapters/gateway/effects.ts` complete after their existing
-follow owners apply fresh snapshots, with old subscription closes acknowledged
-before reopening. Workspace ordering regressions live in
+follow owners apply fresh snapshots, each from a view told after the command. Workspace ordering regressions live in
 `gateway-source-usage-limit.test.ts`; panel regressions stay in `effects.test.ts`.
 
 `product/following/events.rs` is the source of a chat's saved events. `conversation/application/service/reading/event_read.rs` owns target admission, shared `EventProgress` correlation of reader outputs with their start/prior checkpoint, and the metadata-only projection from the SDK reader; it never opens an Agent. Event consumers share that continuity validator before publishing data or retaining checkpoints. Socket regressions are `tests/product/socket/following/events.rs`; shared continuity and projection regressions are `tests/conversation/event_read.rs`.
@@ -2871,12 +2870,12 @@ record/metadata stores. Its `semantic/storage.rs` child delegates the real write
 and captures only successfully confirmed producer candidates. Public fold replay
 and checkpoint continuation compare with those independent snapshots; cached
 committed reads separately check incremental/full parity. The public core follow
-command resumes the rich prefix through passes woken by subscription views. Independent native
+command resumes the rich prefix through passes woken by followed views. Independent native
 core processes compare retained views,
 progress, live suffixes and deletion after restart. Pure parser
 and JSON presentation evidence lives under `crates/nessa-client-core/tests/read_only_sync/entrypoint/`,
 the status decision's and the follow loop's under `crates/nessa-client-core/tests/read_only_sync/application/`,
-the session's subscription and follow-wait evidence in `crates/nessa-client-core/tests/read_only_sync/gateway/session/subscribe.rs`, and the
+the session's follow evidence in `crates/nessa-client-core/tests/read_only_sync/gateway/session/follow_view.rs`, and the
 code-line reader's in `crates/nessa-client-core/tests/composition/read_only_device.rs`.
 The five-mode saved-output race is in the client's
 `tests/read_only_sync/infrastructure/saved_output.rs`, beside the private cache
@@ -3342,8 +3341,7 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-gateway-follows`: the one engine that tells a caller what changes, and
   `Followed`, the port a thing implements to be followed. `contract_tests.rs` holds the
   tests every such thing passes. Rules: [following.md](../design/features/gateway/following.md).
-- `crates/nessa-gateway/src/product/following`: what puts the engine on a socket. `live_reads.rs`
-  holds a connection's follows beside its older subscriptions and admits an unsubscribe. `access.rs`
+- `crates/nessa-gateway/src/product/following`: what puts the engine on a socket. `access.rs`
   asks for permission, `outlet.rs` writes, `connection.rs` answers `*.follow` and
   `follows.stop`, and each thing followed is one file, such as `agents.rs`.
 - `packages/nessa-client/src/application/following.ts` is the loop a caller reads, and

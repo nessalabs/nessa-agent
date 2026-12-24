@@ -43,6 +43,7 @@ export default story(
         publishedRevisions.push(...changes.map(({ view }) => view.revision))
       }
     })()
+    following.catch(() => undefined)
 
     const window = await people.owner.window("chromium")
     try {
@@ -121,8 +122,8 @@ export default story(
       assert.deepEqual(window.errors(), [])
     } finally {
       stop.abort()
-      await following
       await window.close()
+      await following
     }
   },
 )

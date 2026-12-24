@@ -61,8 +61,6 @@ impl Admission {
         }
     }
 
-    /// Ordinary requests' pool: subscriptions and the browser session's HTTP
-    /// routes take it themselves.
     pub fn requests(&self) -> &Arc<Semaphore> {
         self.0.requests()
     }

@@ -2,7 +2,8 @@ use super::session::{follow_refusal, strict_decode};
 use crate::read_only_sync::application::GatewayError;
 use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded};
 use nessa_contract_sessions::{limits::TRANSCRIPT_STATES, shapes::ConversationViewFollowed};
-use nessa_protocol::product::passive_read::conforming_view_cursor;
+use nessa_product_values::shapes::ConversationViewCursor;
+use nessa_protocol::product::passive_read::{conforming_view_cursor, view_cursor_behind};
 
 pub(super) const VIEW_FOLLOW_ID: &str = "view";
 
@@ -19,13 +20,13 @@ pub(crate) enum ViewDelivery {
 
 pub(super) struct ViewFollow {
     conversation: String,
-    shown: bool,
+    shown: Option<ConversationViewCursor>,
     waiting: Option<FollowedView>,
     ended: Option<FollowsEnded>,
 }
 
 impl ViewFollow {
-    pub fn new(conversation: String, shown: bool) -> Self {
+    pub fn new(conversation: String, shown: Option<ConversationViewCursor>) -> Self {
         Self {
             conversation,
             shown,
@@ -48,10 +49,17 @@ impl ViewFollow {
             return Err(GatewayError::Protocol);
         }
         let more = told.more == Some(true);
-        if more && self.shown {
-            return Ok(());
+        if let Some(shown) = &self.shown {
+            if more || view_cursor_behind(&followed.cursor, shown) {
+                return Ok(());
+            }
         }
-        self.shown |= !more;
+        if !more {
+            self.shown = Some(ConversationViewCursor {
+                incarnation: followed.cursor.incarnation.clone(),
+                position: followed.cursor.position.clone(),
+            });
+        }
         self.waiting = Some(FollowedView { followed, more });
         Ok(())
     }

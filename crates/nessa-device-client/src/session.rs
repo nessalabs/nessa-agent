@@ -34,6 +34,7 @@ use nessa_client_core::{
         ThreadPause, HANDSHAKE,
     },
 };
+use nessa_product_values::shapes::ConversationViewCursor;
 use nessa_protocol::{
     clock::Clock,
     nessa_cloud::fingerprint::short_fingerprint_of,
@@ -333,14 +334,43 @@ impl SessionRefresh {
         self.recheck.as_ref()
     }
 }
+/// How far a followed view goes in the chat's saved history.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct ViewPlace {
+    /// Which history the position counts in.
+    pub incarnation: String,
+    /// The last saved position the view holds, as a decimal number.
+    pub position: String,
+}
+impl From<ConversationViewCursor> for ViewPlace {
+    fn from(cursor: ConversationViewCursor) -> Self {
+        Self {
+            incarnation: cursor.incarnation,
+            position: cursor.position,
+        }
+    }
+}
+impl From<ViewPlace> for ConversationViewCursor {
+    fn from(place: ViewPlace) -> Self {
+        Self {
+            incarnation: place.incarnation,
+            position: place.position,
+        }
+    }
+}
 
 /// The live view one follow ended with. It does not advance a physical
 /// checkpoint; [`SessionRefresh`] still does that.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FollowedConversation {
+    place: ViewPlace,
     view_json: String,
 }
 impl FollowedConversation {
+    /// How far the view goes. Give it as `shown` when following again.
+    pub fn place(&self) -> &ViewPlace {
+        &self.place
+    }
     /// The product view JSON. The caller replaces what it shows with this.
     pub fn view_json(&self) -> &str {
         &self.view_json
@@ -811,7 +841,7 @@ impl Driver {
     fn follow(
         &mut self,
         conversation: &ConversationId,
-        shown: bool,
+        shown: Option<ViewPlace>,
         stop: &Arc<ReadStop>,
     ) -> SessionFollow {
         let initial = self.status();
@@ -853,7 +883,7 @@ impl Driver {
                 .reader
                 .access_with_relay(selected.address, relay.as_ref(), "nessa-ios"),
             conversation,
-            shown,
+            shown.map(Into::into),
             stop,
             Duration::from_secs(5),
         ) {
@@ -911,7 +941,10 @@ fn take_settled(
         let Ok(view_json) = serde_json::to_string(&told.view) else {
             return settled_or_error(latest, ReadFailure::Protocol, close_asks_status(feed));
         };
-        latest = Some(FollowedConversation { view_json });
+        latest = Some(FollowedConversation {
+            place: told.cursor.into(),
+            view_json,
+        });
         if !told.more {
             break;
         }
@@ -1326,13 +1359,13 @@ impl NativeSession {
         Ok(operation.driver().refresh(&stop))
     }
     /// One admitted live read of `conversation` through `conversation.followView`.
-    /// `shown` says that the caller already shows a whole view of it, so an
-    /// unfinished one is not returned. Views are read until one is whole, then
+    /// `shown` is the place of the whole view the caller already shows, so
+    /// neither an unfinished one nor one behind it is returned. Views are read until one is whole, then
     /// the follow is stopped. A physical checkpoint is not advanced.
     pub fn follow(
         &self,
         conversation: &ConversationId,
-        shown: bool,
+        shown: Option<ViewPlace>,
         stop: Arc<ReadStop>,
     ) -> Result<SessionFollow, SessionFailure> {
         let mut operation = self.enter(Some(stop.clone()))?;

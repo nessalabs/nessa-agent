@@ -54,7 +54,7 @@ impl Access for EventsAccess {
             .map_err(not_admitted)?;
         let caller = caller(&session, self.follow_id.clone());
         service(&self.state)?
-            .authorize_events(&self.conversation, &caller)
+            .authorize_read(&self.conversation, &caller)
             .await
             .map_err(|error| not_read(&error))?;
         Ok(caller)
@@ -350,5 +350,30 @@ fn not_told(error: &ConversationEventError) -> NotRead {
         | EventReadError::IdentityChanged
         | EventReadError::Closed
         | EventReadError::Storage(_) => NotRead::Again(Some(SharedRefusal::Unavailable.into())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::conversation::application::event_error_code;
+
+    #[test]
+    fn a_refused_follow_says_what_an_agents_read_says() {
+        for error in [
+            ConversationEventError::Gap,
+            ConversationEventError::Events(EventReadError::Unsupported),
+            ConversationEventError::Events(EventReadError::NotFound),
+            ConversationEventError::Events(EventReadError::HistoryPruned),
+            ConversationEventError::Events(EventReadError::ItemTooLarge),
+            ConversationEventError::Events(EventReadError::Storage(StorageError::Corrupt(
+                "a gap".into(),
+            ))),
+        ] {
+            let NotRead::Refused(refusal) = not_told(&error) else {
+                panic!("refused for good: {error:?}");
+            };
+            assert_eq!(refusal.code, event_error_code(&error));
+        }
     }
 }

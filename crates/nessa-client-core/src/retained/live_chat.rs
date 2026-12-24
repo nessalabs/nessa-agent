@@ -14,7 +14,7 @@ use crate::read_only_sync::application::device::asks_status;
 use crate::read_only_sync::application::{FollowRefusal, GatewayError};
 use crate::read_only_sync::infrastructure::gateway::{Session, ViewDelivery};
 use nessa_contract_sessions::shapes::ConversationView;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::{ConversationErrorCode, ConversationViewCursor};
 use nessa_session_view::domain::ConversationId;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -42,6 +42,8 @@ impl FeedError {
 
 /// The view that replaces what the device shows for this conversation.
 pub struct FeedView {
+    /// How far this view goes. Give it as `shown` when following again.
+    pub cursor: ConversationViewCursor,
     /// What `conversation.read` would return for a follower that opens no
     /// agent.
     pub view: Box<ConversationView>,
@@ -86,6 +88,7 @@ impl ConversationFeed {
         let _ = self.session.finish();
         match delivery {
             Ok(ViewDelivery::View(told)) => Ok(FeedView {
+                cursor: told.followed.cursor,
                 view: Box::new(told.followed.view),
                 more: told.more,
             }),
@@ -145,9 +148,10 @@ impl ConversationFeed {
 
 impl RetainedCache {
     /// Follow `conversation` on a new pinned session until `budget` or
-    /// `stop`. `shown` says that the caller already shows a whole view of it.
-    /// Then unfinished views, which the gateway sends while it reads the
-    /// history, are held back, so what the caller shows never goes backwards.
+    /// `stop`. `shown` is the cursor of the whole view the caller already
+    /// shows. Then unfinished views, which the gateway sends while it reads
+    /// the history, and views behind that cursor are held back, so what the
+    /// caller shows never goes backwards.
     /// This is the live read beside [`RetainedCache::read`], and it does not
     /// advance a physical checkpoint.
     ///
@@ -160,7 +164,7 @@ impl RetainedCache {
         &self,
         access: ReaderAccess<'_>,
         conversation: &ConversationId,
-        shown: bool,
+        shown: Option<ConversationViewCursor>,
         stop: &Arc<ReadStop>,
         budget: Duration,
     ) -> Result<ConversationFeed, FeedError> {
@@ -234,7 +238,7 @@ fn follow_failure(error: GatewayError) -> ReadFailure {
         FollowRefusal::Conversation(ConversationErrorCode::TemporarilyUnavailable) => {
             ReadFailure::Unreachable
         }
-        FollowRefusal::Conversation(_) => ReadFailure::Protocol,
+        FollowRefusal::TooLarge | FollowRefusal::Conversation(_) => ReadFailure::Protocol,
     }
 }
 

@@ -31,13 +31,12 @@ Sources, each quoted where a rule below rests on it:
   by there; the artifact store owns them. Markdown is a document, HTML is a
   page, anything else is a plain output; the rules for documents and pages
   apply whenever the name's newest version is markdown or HTML.
-- One stream follows a chat's artifacts: `artifact.changed` rides the
-  conversation subscription, which the desktop's gateway source owns and
-  feeds into the workspace store; `ArtifactSource` only asks and writes.
+- A chat's artifacts come with its followed view, and an open one is followed
+  with `artifact.follow` (ARTIFACT-023); `ArtifactSource` only asks and writes.
   The chat view's artifact rows carry no change number: a row says only which
   version it is, versions are dense and only grow, and a removal is final, so
   the higher version wins. The change number on `artifact.get`,
-  `artifact.versions`, comment answers and `artifact.changed` orders what the
+  `artifact.versions`, comment answers and `artifact.follow` orders what the
   view does not carry: comment changes and the removal.
 - Checks run on a local world with mock agents; window checks run in Chromium.
   Each story names the capability of the phase that ships it and reports "not

@@ -14,7 +14,7 @@ impl SeesChats for ReadableChats {
         let chats = self.0.as_ref().ok_or(MayNotSee::Unavailable)?;
         let asks = ConversationCaller::signed_in(caller.session(), "reference-open".into());
         chats
-            .authorize_events(chat, &asks)
+            .authorize_read(chat, &asks)
             .await
             .map_err(|error| match error {
                 ConversationError::NotFound | ConversationError::Deleted => MayNotSee::NoSuchChat,

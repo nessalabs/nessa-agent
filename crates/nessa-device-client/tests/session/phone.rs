@@ -758,7 +758,7 @@ fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offl
 
     let conversation = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
     let followed = session
-        .follow(&conversation, false, ReadStop::new())
+        .follow(&conversation, None, ReadStop::new())
         .unwrap();
     assert_eq!(followed.followed(), Some(&Err(ReadFailure::Away)));
 

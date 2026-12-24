@@ -1007,8 +1007,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AppsTransferRead => {
             Box::pin(async move { super::installed_apps::dispatch(state, session, frame).await })
         }
-        // Every other `conversation.` method. On a socket the record reads and
-        // the subscriptions are served before this stage and never reach it.
         ProductMethod::ConversationCreate
         | ProductMethod::ConversationRead
         | ProductMethod::ConversationRecordsHead

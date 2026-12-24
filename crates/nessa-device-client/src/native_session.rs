@@ -12,7 +12,7 @@ use crate::{
     session::{
         LocalEnrollment, LocalIssuedEnrollment, NativeSession, SessionArtifact,
         SessionCloseObservation, SessionFailure, SessionFollow, SessionRead, SessionRefresh,
-        SessionStatus,
+        SessionStatus, ViewPlace,
     },
 };
 use nessa_auth::{
@@ -517,6 +517,11 @@ impl NativeFollow {
         self.value
             .selection_failure()
             .map(|value| Arc::new(NativeEnrollmentFailure { value }))
+    }
+    /// How far that view goes. Give it as `shown` when following again.
+    pub fn place(&self) -> Option<ViewPlace> {
+        let followed = self.value.followed()?.as_ref().ok()?;
+        Some(followed.place().clone())
     }
     /// Product view JSON when a view arrived.
     pub fn view_json(&self) -> Option<String> {
@@ -1188,7 +1193,7 @@ impl NativeDeviceSession {
     pub fn follow(
         &self,
         conversation: String,
-        shown: bool,
+        shown: Option<ViewPlace>,
         stop: Arc<NativeReadStop>,
     ) -> Result<Arc<NativeFollow>, NativeCallError> {
         let conversation =

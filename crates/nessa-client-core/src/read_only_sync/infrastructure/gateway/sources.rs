@@ -140,7 +140,7 @@ impl GatewayConnection {
     ) -> Result<Following, GatewayError> {
         let attempt = self.run(|| {
             let mut session = self.0.try_borrow_mut().map_err(|_| GatewayError::Busy)?;
-            session.follow_view(conversation.to_string(), false)?;
+            session.follow_view(conversation.to_string(), None)?;
             match waited(session.wait_view()?, true) {
                 Wait::Ended(Ended::Refused(cause)) => Err(cause),
                 first => Ok(first),

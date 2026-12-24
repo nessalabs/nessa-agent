@@ -6,7 +6,7 @@ status: implemented
 parent: gateway
 summary: A follow of a chat tells its whole view each time it differs. While a
   long history is still being read in, a client that showed a whole view keeps
-  it.
+  it, and it never goes back to an older one.
 sources:
   - docs/state/tla/services/gateway/ChatView.tla
   - design/features/gateway/following.md
@@ -19,10 +19,10 @@ model:
   config: tla/services/gateway/ChatView.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-24T01:59:33.917Z
+  date: 2026-12-24T03:30:21.619Z
   config: tla/services/gateway/ChatView.cfg
-  modelDigest: 61fedc7459bffb6bf1ac766800e9f693333846b359298348576c773e218b22a0
-  states: 961
+  modelDigest: a626de9b038604fb1e1c33290a403b6034bd0c0e45e9a998859164487995b007
+  states: 1241
   held:
     - TypeOK
     - NeverBack
@@ -43,9 +43,9 @@ differs, all of it is told again, and it has no place. What a view holds is in
 |---|---|
 | The saved history, and its fold into a view | the conversation service |
 | What runs, which approvals wait, the title | the conversation service, as live facts beside the fold |
-| Whether the caller may read this chat | the access policy, asked before and after every read |
+| Whether the caller may read this chat | the access policy, asked before and after every read, and at least once a minute while nothing changes |
 | Whether a view is of the whole history | the read, told as `more` on the frame |
-| Whether the screen shows a whole view already | the client, which says so when it opens a follow |
+| How far the whole view on the screen goes | the client, as the cursor of that view: an incarnation and a position. It is not sent |
 
 ## One read
 
@@ -63,8 +63,10 @@ stateDiagram-v2
 The gateway folds a history into a view a bounded piece at a time. A gateway that just
 started has to fold it all again. Each piece is told with `more`, so a chat opened for
 the first time fills from its beginning. A client that already shows the whole chat
-waits for the first view without `more`, so a restart never takes it back to an
-older one.
+waits for the first view without `more`, and passes over one whose position is behind
+the one it shows in the same incarnation. So a restart never takes it back to an older
+one, nor does a copy of another gateway's chat that starts over, which says of each part
+that it is whole. A view of another incarnation replaces the one shown.
 
 The gateway watches before it reads. A save or a live change during a read leaves the
 watch set, and the next read finds it. Many of them while a frame is being written lead to
@@ -74,12 +76,13 @@ A view that differs only in its `revision` or `serverNowMs` is not told again. B
 with every fold and show nothing.
 
 A read that goes on without getting further rests instead, so a history that can't be read
-to its end makes no loop.
+to its end makes no loop. A view of a copy never leads to another read by itself: the
+copy's next page does.
 
 ## What the model checks
 
 `ChatView.tla` has one chat with saves, live changes, a fold that starts over at any
-moment and a connection that breaks between any two steps.
+moment, a copy that is read page by page and a connection that breaks between any two steps.
 
 | Rule | Meaning |
 |---|---|

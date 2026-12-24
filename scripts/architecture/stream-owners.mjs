@@ -27,7 +27,6 @@ export const streamOwners = [
       /\b(?:createConversationReadTools)\b/,
       /["'`]conversation\.(?:readEarlier|followView|followList|followEvents|observe)["'`]/,
       /\bmethod\s*:\s*["'`]conversation\.read["'`]/,
-      /["'`]artifact\.changed["'`]/,
       ...groupedCalls(["conversation.read", "conversation.readEarlier"]),
     ],
   },

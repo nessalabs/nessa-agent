@@ -51,7 +51,7 @@ in that area's feature file.
   `artifact.unpublish` is gone: `artifact.delete` deletes everywhere, and
   `artifact.unlink` takes it out of one chat. `conversation.delete` takes the
   choice to delete its artifacts. G6 adds `place` to the rows, a rename and a
-  move to `artifact.changed`, following an artifact in no chat, and an upload
+  move to what `artifact.follow` tells, following an artifact in no chat, and an upload
   without a chat.
 - **Bringing a page here (G8).** `page.copy` and `page.checkOut` are admitted as
   `pages.publish` and also make an artifact, so their handler asks Cedar

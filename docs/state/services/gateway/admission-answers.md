@@ -94,7 +94,7 @@ stateDiagram-v2
 ## What each surface does with the answer
 
 The desktop treats `unauthorized` as an authentication failure and signs the
-window out. Subscriptions (`subscription::target`, `subscription::events`) and
+window out. Follows (`following::access`) and
 the owner's `pairing.waiting` forwarder retry only `temporarily_unavailable`,
 with a growing wait ([pairing waiting](pairing-waiting.md)). Before #2295 a
 store that could not answer was answered `unauthorized` at request time, so a

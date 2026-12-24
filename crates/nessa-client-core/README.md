@@ -38,7 +38,7 @@ change retained-cache authority.
 
 The public enrollment/retained API is `pairing::{NativeEnrollmentClient, NativeClientError,
 NativeRetryOutcome}`, `retained::{RetainedCache, ReaderAccess, ReaderRole, ReadStop,
-ReadReport, ReadFailure, ConversationFeed, FeedEvent, SubscribeError}` and its typed saved catalogue/transcript/progress values,
+ReadReport, ReadFailure, ConversationFeed, FeedView, FeedError}` and its typed saved catalogue/transcript/progress values,
 `outbox::{PhoneOutbox, PhoneIntent, PhoneOutcome, IntentStore, IntentEvent, StoreError, open}`,
 and, with `cli`, `composition::{execute, run_read_only_example}`.
 Gateway enrollment tests use the former; gateway online tests/child fixtures use
@@ -76,7 +76,7 @@ borrowed accessors; its compile-fail example checks that the view cannot be muta
 | `src/outbox/infrastructure/` | One private SQLite file for the command and its audit row, and the product frames for those two calls. |
 | `src/pairing/client.rs` | Native enrollment, strict pinned status and retry, pending-state publication and one retained physical worker. Shared framing and enrollment socket policy come from `nessa-protocol::pairing`. |
 | `src/retained/device.rs` | Library composition of that physical worker and the existing purge policy; immutable admission-scoped status/purge results and durable purge receipt lookup. No CLI or second worker. |
-| `src/retained.rs`, `src/retained/saved.rs`, `src/retained/follow.rs` | Public bounded owner/granted checkpoint read over the existing driver, plus typed saved scope/page/transcript/progress projections delegating to the same SQLite and passive-view owners. `follow` follows one conversation with `conversation.followView` on a new pinned session to the same gateway and does not write a checkpoint. No CLI or additional receiver. |
+| `src/retained.rs`, `src/retained/saved.rs`, `src/retained/live_chat.rs` | Public bounded owner/granted checkpoint read over the existing driver, plus typed saved scope/page/transcript/progress projections delegating to the same SQLite and passive-view owners. `follow` follows one conversation with `conversation.followView` on a new pinned session to the same gateway and does not write a checkpoint. No CLI or additional receiver. |
 | `src/retained/phone.rs` | Publication lease and catalogue presence. A stamp reads only the lease instance, receiver, and generation it was bound under. A later session does not accept an earlier stamp. Presence is one stored row or fence; a missing row is not a tombstone. |
 | `src/retained/artifact.rs` | One held-file fetch through the existing range owner. A file already at the output is a local match and is not asked. Gateway freshness is a digest-matched part. Busy retries wait on an injected `Pause`; `ThreadPause` is the operating-system wait. |
 | `src/read_only_sync/domain/` | Immutable attributed cache reset requests; a held file named as the view names it, and its ranges. |

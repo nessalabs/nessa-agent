@@ -153,12 +153,8 @@ pub struct ConversationRoutes {
     pub fence_capture: Option<Arc<dyn FenceCapture>>,
 }
 
-/// What a passive read or a subscription reads without opening an Agent,
-/// and what decides a paired party's access to it.
 #[derive(Clone, Default)]
 pub struct ReadRoutes {
-    /// What wakes a subscription: committed record changes and changes to
-    /// an owner's catalogue.
     pub record_watches: Option<Arc<dyn WatchRecords>>,
     pub catalogue_watches: Option<Arc<dyn WatchCatalogue>>,
     /// Passive reads use these independent authorities without opening an Agent.
@@ -977,8 +973,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Compose the local producers of committed record and catalogue
-    /// changes that wake subscriptions.
     pub fn with_change_watches(
         mut self,
         records: Arc<dyn WatchRecords>,

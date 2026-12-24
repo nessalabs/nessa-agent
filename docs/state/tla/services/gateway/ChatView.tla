@@ -38,9 +38,17 @@ Read == /\ NoRead /\ woken
               /\ woken' = (at < head)
         /\ UNCHANGED <<head, live, told, shown, whole, back>>
 
-\* A view that is not of the whole history yet is shown only as long as the
-\* client never showed a whole one.
-HeldBack == whole /\ read.more
+\* A copy of a chat from another gateway starts over page by page, and says of
+\* each page that it is all there is. The next page wakes the next read.
+ReadCopy == /\ NoRead /\ woken /\ folded < head
+            /\ folded' = folded + 1
+            /\ read' = [at |-> folded + 1, live |-> live, more |-> FALSE]
+            /\ woken' = (folded + 1 < head)
+            /\ UNCHANGED <<head, live, told, shown, whole, back>>
+
+\* A client that showed a whole view passes over one that is not whole yet,
+\* and one of less history than it shows, whatever that one says of itself.
+HeldBack == whole /\ (read.more \/ read.at < shown.at)
 Tell == /\ ~NoRead /\ read' = Nothing /\ told' = read
         /\ IF read = told \/ HeldBack
              THEN UNCHANGED <<shown, whole, back>>
@@ -53,7 +61,7 @@ Cut == /\ told # Nothing
        /\ read' = Nothing /\ told' = Nothing /\ woken' = TRUE
        /\ UNCHANGED <<head, folded, live, shown, whole, back>>
 
-Next == Save \/ Run \/ StartOver \/ Read \/ Tell \/ Cut
+Next == Save \/ Run \/ StartOver \/ Read \/ ReadCopy \/ Tell \/ Cut
 Spec == Init /\ [][Next]_vars
 
 TypeOK == /\ folded <= head /\ woken \in BOOLEAN /\ whole \in BOOLEAN

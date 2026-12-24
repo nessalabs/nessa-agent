@@ -504,6 +504,7 @@ type TeamProfile = ProfileListResult["profiles"][number]
 type ViewEnd =
   | { readonly again: true; readonly code?: string }
   | { readonly again: false; readonly code: string }
+  | { readonly again: false; readonly error: unknown }
 
 const refusedForGood = new Set([
   "conversation_deleted",
@@ -660,8 +661,10 @@ export function fakeGateway(
         },
       })
     })
-  const viewEnding = ({ again, code }: ViewEnd): Ending<unknown> =>
-    again
+  const viewEnding = (end: ViewEnd): Ending<unknown> => {
+    if ("error" in end) return { again: false, refusal: end.error }
+    const { again, code } = end
+    return again
       ? { again, ...(code !== undefined && { code }) }
       : {
           again,
@@ -670,9 +673,11 @@ export function fakeGateway(
             listed: true,
           }),
         }
+  }
   const viewLink = (conversationId: string): ViewLink => {
     const link: ViewLink = new FakeFollowGateway(state.status === "connected")
-    if (state.status === "closed") link.giveUp(state.error)
+    if (state.status === "closed")
+      link.giveUp(new CallFailed("follow", "not_connected", "no"))
     link.whenOpened = () => {
       const open = link.newest()
       answer("followView", [conversationId], () => {
@@ -714,7 +719,8 @@ export function fakeGateway(
     told: (link: FakeFollowGateway<Change, unknown>) => void,
   ): FakeFollowGateway<Change, unknown> => {
     const link = new FakeFollowGateway<Change, unknown>(state.status === "connected")
-    if (state.status === "closed") link.giveUp(state.error)
+    if (state.status === "closed")
+      link.giveUp(new CallFailed("follow", "not_connected", "no"))
     link.whenOpened = () => {
       const open = link.newest()
       answer(method, args, () => told(link)).catch((refusal: unknown) => {
@@ -1235,7 +1241,10 @@ export function fakeGateway(
     },
     conversationView: {
       follow: (conversationId, options) =>
-        following(viewLink(conversationId), followTiming, options),
+        following(viewLink(conversationId), followTiming, {
+          ...options,
+          shown: options?.shown !== undefined,
+        }),
     },
     conversationList: {
       follow: (what = {}, options) =>
@@ -1263,7 +1272,8 @@ export function fakeGateway(
     close() {
       closed = true
       const error = new Error("The client was closed")
-      for (const link of everyLink()) link.giveUp(error)
+      for (const link of everyLink())
+        link.giveUp(new CallFailed("follow", "not_connected", "no"))
     },
   }
   return Object.assign(fake, {
@@ -1321,7 +1331,8 @@ export function fakeGateway(
     setState(next: ConnectionState) {
       state = next
       for (const link of everyLink())
-        if (next.status === "closed") link.giveUp(next.error)
+        if (next.status === "closed")
+          link.giveUp(new CallFailed("follow", "not_connected", "no"))
         else link.connect(next.status === "connected")
       for (const observer of [...observers]) observer(next)
     },

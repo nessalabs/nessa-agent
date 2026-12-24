@@ -1478,23 +1478,31 @@ describe("conversations", () => {
     expect(kinds(updates)).toEqual(["session-removed"])
   })
 
-  it("D10: a view refused for good while it is shown is let go: no retry, no gap; asked again it is followed again", async () => {
-    const warn = quiet()
-    const { gateway, source, updates, follow, advance } = started()
-    gateway.views.set(conversationA, view(conversationA))
-    follow()
-    await source.transcript(conversationA)
-    gateway.endView(conversationA, { again: false, code: "invalid_request" })
-    await advance(timing.retryMs * 3)
-    expect(gateway.count("followView")).toBe(1)
-    expect(kinds(updates)).not.toContain("resync")
-    expect(warn).toHaveBeenCalled()
-    await expect(source.transcript(conversationA)).resolves.toMatchObject({
-      sessionId: conversationA,
-    })
-    expect(gateway.count("followView")).toBe(2)
-    warn.mockRestore()
-  })
+  it.each<unknown>(["invalid_request", "response_too_large", new Error("no view")])(
+    "D10: a view refused for good while it is shown is let go: no retry, no gap; asked again it is followed again (%s)",
+    async (end) => {
+      const warn = quiet()
+      const { gateway, source, updates, follow, advance } = started()
+      gateway.views.set(conversationA, view(conversationA))
+      follow()
+      await source.transcript(conversationA)
+      gateway.endView(
+        conversationA,
+        typeof end === "string"
+          ? { again: false, code: end }
+          : { again: false, error: end },
+      )
+      await advance(timing.retryMs * 3)
+      expect(gateway.count("followView")).toBe(1)
+      expect(kinds(updates)).not.toContain("resync")
+      expect(warn).toHaveBeenCalled()
+      await expect(source.transcript(conversationA)).resolves.toMatchObject({
+        sessionId: conversationA,
+      })
+      expect(gateway.count("followView")).toBe(2)
+      warn.mockRestore()
+    },
+  )
 
   it("R11: a subscription refused for good is not followed, is no gap, and Try Again follows it again", async () => {
     const warn = quiet()
@@ -4743,7 +4751,6 @@ describe("refusals are typed (F)", () => {
       rpc("temporarily_unavailable"),
       rpc("conversation_capacity"),
       rpc("submission_unresolved"),
-      rpc("subscription_capacity"),
       rpc("a_code_nobody_taught_this_build"),
       new NessaConnectionClosedError(1006, ""),
       new CallFailed("conversation.answer", "lost", "unknown"),

@@ -137,7 +137,11 @@ it("carries a refused creation's reason through the control that asked for it", 
       },
     }),
     // The read the control runs before reporting has nothing to read.
-    subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
+    conversationView: {
+      follow: () => {
+        throw new Error("no conversation")
+      },
+    },
   } as unknown as ChatConnection
   const store = makeStore(
     createDependencies({
@@ -181,7 +185,11 @@ it.each([
           throw refusing(code, { details: { selectionState: "pending" } })
         },
       }),
-      subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
+      conversationView: {
+        follow: () => {
+          throw new Error("no conversation")
+        },
+      },
     } as unknown as ChatConnection
     const store = makeStore(
       createDependencies({

@@ -260,6 +260,16 @@ pub(super) async fn open_replica(
     chats.open(id).await
 }
 
+pub(super) async fn may_be_copied(
+    state: &ProductRouteState,
+    session: &nessa_auth::application::session::AuthenticatedSession,
+    id: &ConversationId,
+) -> Result<bool, ConversationError> {
+    Ok(source(state).is_some()
+        && !local_conversation(state, id).await?
+        && catalogue_admitted(state, session, false).await?)
+}
+
 /// Turns before `before` when `id` is a granted chat the caller may read.
 /// `Ok(None)` when it is not one, so the local history answers instead.
 pub(super) async fn read_earlier(

@@ -22,7 +22,8 @@ import {
   following,
   type ConversationView,
   type ConversationViewFollowed,
-  type FollowOptions,
+  type ConversationViewApi,
+  type ConversationViewCursor,
 } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import {
@@ -281,17 +282,27 @@ const showing = (view: ConversationView): ConversationViewFollowed => ({
 })
 
 function followedGateway(refusals: Record<number, unknown> = {}) {
-  const follows: { conversationId: string; shown?: boolean; link: ViewLink }[] = []
+  const follows: {
+    conversationId: string
+    shown?: ConversationViewCursor
+    link: ViewLink
+  }[] = []
   const timing = new FakeFollowTiming()
   const client = {
     conversationView: {
-      follow(conversationId: string, options?: FollowOptions) {
+      follow(
+        conversationId: string,
+        options?: Parameters<ConversationViewApi["follow"]>[1],
+      ) {
         const link: ViewLink = new FakeFollowGateway()
         const turn = follows.length
         if (Object.hasOwn(refusals, turn))
           link.whenOpened = () => link.end({ again: false, refusal: refusals[turn] })
         follows.push({ conversationId, shown: options?.shown, link })
-        return following(link, timing, options)
+        return following(link, timing, {
+          signal: options?.signal,
+          onState: options?.onState,
+        })
       },
     },
   } as unknown as ChatConnection
@@ -343,7 +354,10 @@ it.each([true, false])(
     rpc.resolve({ enabled: true })
     await settle()
     expect(done).toBe(false)
-    expect(gateway.follows.map((one) => one.shown)).toEqual([false, true])
+    expect(gateway.follows.map((one) => one.shown)).toEqual([
+      undefined,
+      { incarnation: "i", position: expect.any(String) },
+    ])
     expect(gateway.live()).toEqual([1])
     await gateway.tell(0, { ...gatewayView(), usageLimitAutoContinue: true })
     expect(applied).toEqual([false])

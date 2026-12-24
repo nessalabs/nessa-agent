@@ -1105,7 +1105,7 @@ fn retained_refresh_and_follow_preserve_authentication_outcomes() {
                     .follow(
                         access,
                         &conversation,
-                        false,
+                        None,
                         &ReadStop::new(),
                         Duration::from_secs(2),
                     )

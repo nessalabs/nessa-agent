@@ -110,7 +110,7 @@ The library moves data only while a host calls it. `begin_pass` captures one hea
 
 Catalogue copying is `begin_or_resume` followed by `apply_next_page`, again under a page budget in `run_catalogue`. An unchanged catalogue head starts no payload read.
 
-`follow` subscribes to one conversation, runs one recheck pass, then runs another pass when a newer view reports a different cursor. `check-records` is the records command with a page budget of zero: it captures the head and saves no page. The peer poller starts a read when the interval is due, when a peer is new, or when the previous read was incomplete, stopped, or failed. A failure waits on a backoff that doubles up to a cap.
+`follow` follows one conversation, runs one recheck pass, then runs another pass when a newer view reports a different cursor. `check-records` is the records command with a page budget of zero: it captures the head and saves no page. The peer poller starts a read when the interval is due, when a peer is new, or when the previous read was incomplete, stopped, or failed. A failure waits on a backoff that doubles up to a cap.
 
 A person using the desktop does not wait for these passes. The panel reads conversation views and list updates. See [How the paths relate](#how-the-paths-relate).
 

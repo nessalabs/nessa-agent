@@ -330,7 +330,6 @@ function waitsOnPerson(transcript: Transcript | undefined): boolean {
   )
 }
 
-/** A caller waiting for a subscription's first frame. */
 interface Waiter<T> {
   readonly snapshot?: "selection" | "preference"
   resolve(value: T): void
@@ -1435,12 +1434,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (takenOut(sessionId)) throw new WorkspaceSourceError("unknown-session")
   }
 
-  /**
-   * A refusal of a conversation's subscription: gone takes the session out
-   * (and a deletion its apps' calls with it); refused for good lets the
-   * subscription go until asked again (R11, D10); anything else is a gap, and
-   * the subscription is opened again on the retry clock.
-   */
   const refused = (
     sessionId: string,
     follow: FollowedView,
@@ -1478,7 +1471,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       return
     }
     if (refusedForGood(refusal)) {
-      console.warn("[nessa] conversation subscription let go", { sessionId })
+      console.warn("[nessa] conversation follow let go", { sessionId })
       unfollow(sessionId, refusal)
       return
     }
@@ -1502,10 +1495,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const current = () => follow.stop === stop && !disposed
     const trace: ReadTrace = { subject: "conversation", sessionId }
     noteReadAsked(trace)
+    let asked = false
     try {
       const { conversationView } = await client(who)
+      asked = true
       const steps = conversationView.follow(sessionId, {
-        shown: reads.has(sessionId),
+        shown: reads.get(sessionId)?.cursor,
         signal: stop.signal,
         onState: (state, code) => {
           if (!current() || state !== "waiting") return
@@ -1527,7 +1522,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       letGo(follow)
       if (error instanceof CallFailed && error.reason === "not_connected")
         return scheduleRetry()
-      const refusal = followRefusal(error)
+      const said = followRefusal(error)
+      const unreadable = asked && !(said instanceof WorkspaceSourceError)
+      const refusal = unreadable ? new WorkspaceSourceError("not-supported") : said
       noteTraced(trace, refusal, error)
       refused(sessionId, follow, refusal, deletedConversation(error))
     }
@@ -1590,7 +1587,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const creating = new Set<string>()
   const notCreated = new Set<string>()
 
-  /** The conversation as its subscription last said it, waiting for the first frame when none is held (D20). */
   const transcriptOf = (
     sessionId: string,
     who: Caller,
@@ -2455,6 +2451,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
 function noop() {}
 
 function refusedWith(code: string): WorkspaceSourceError {
+  if (code === "response_too_large") return new WorkspaceSourceError("not-supported")
   const known = conversationErrorCode(code)
   return new WorkspaceSourceError(
     known === undefined ? "unavailable" : reasonFor(known, false),

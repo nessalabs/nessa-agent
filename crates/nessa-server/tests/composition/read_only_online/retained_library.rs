@@ -400,7 +400,7 @@ fn paired_owner_subscription_feed_matches_the_retained_records_view() {
         .follow(
             access(),
             &conversation,
-            false,
+            None,
             &ReadStop::new(),
             Duration::from_secs(5),
         )
@@ -416,7 +416,7 @@ fn paired_owner_subscription_feed_matches_the_retained_records_view() {
         .follow(
             access(),
             &conversation,
-            true,
+            Some(told.cursor),
             &ReadStop::new(),
             Duration::from_secs(5),
         )
@@ -433,7 +433,7 @@ fn paired_owner_subscription_feed_matches_the_retained_records_view() {
         .follow(
             access(),
             &missing,
-            false,
+            None,
             &ReadStop::new(),
             Duration::from_secs(5),
         )
@@ -448,9 +448,6 @@ fn paired_owner_subscription_feed_matches_the_retained_records_view() {
     runtime.block_on(device.shutdown());
 }
 
-/// Activity the retained records fold and the followed view both own. The live
-/// overlay (title, capabilities, approval mode, revision, gateway time) is
-/// not part of the retained records.
 fn activity(view: &Value) -> Value {
     let field = |value: &Value, name: &str| value.get(name).cloned().unwrap_or(Value::Null);
     let messages = view["messages"]

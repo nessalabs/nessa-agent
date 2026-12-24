@@ -211,8 +211,6 @@ async fn unpaired_may_see_review(
     })
 }
 
-/// Admit a paired credential's peek, earlier-turns or subscription read through
-/// pairing's grant.
 pub(super) async fn admit_paired_read(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -496,8 +494,6 @@ pub(super) async fn admit_request(
     {
         return as_owner().await;
     }
-    // Ordinary reads and subscription tasks ask the same paired-read owner
-    // before the manifest's owner-surface fallback.
     if admit_paired_read(state, session, method).await? {
         return Ok(Initiation::owner());
     }

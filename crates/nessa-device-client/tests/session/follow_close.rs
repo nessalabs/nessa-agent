@@ -344,7 +344,7 @@ fn a_refused_stop_after_a_whole_view_still_asks_status() {
                 client_id: "nessa-ios",
             },
             &conversation,
-            false,
+            None,
             &stop,
             Duration::from_secs(2),
         )
