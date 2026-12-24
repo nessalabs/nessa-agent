@@ -1,18 +1,18 @@
 //! One old error, read as each operation's own. Every variant of both is reached.
 use super::{
-    aftermath, close_failure, question_failure, queue_failure, review_failure, send_failure,
-    start_failure, stop_failure, Refused,
+    aftermath, close_failure, question_failure, queue_failure, recovery_failure, review_failure,
+    send_failure, settle_failure, start_failure, steer_failure, stop_failure, Lost, Refused,
 };
 use crate::agent_execution::{
     agents::{
         AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
-        AttachmentFailureCode, AttachmentPhase, MessageRecord, ProviderDiagnostic, StopFailure,
-        Stopped, UsageLimit as SavedLimit, UsageLimitKind, UsageLimitProvider,
+        AttachmentFailureCode, AttachmentPhase, MessageRecord, ProviderDiagnostic, RecoveryFailure,
+        StopFailure, Stopped, UsageLimit as SavedLimit, UsageLimitKind, UsageLimitProvider,
     },
     hooks::{HookError, HookFailure},
     permissions::PermissionSelectionState,
     providers::{CloseOutcome, ImageInputRefusal, UserFileError, UserImageError},
-    sessions::{StorageError, UnknownApp},
+    sessions::{SteeringFailure, StorageError, UnknownApp},
 };
 use crate::handles::*;
 use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, SchedulingError};
@@ -272,7 +272,14 @@ fn spec_embed_005_every_failure_has_a_name_in_each_operation() {
             Named::Turn(why) => {
                 assert_eq!(turn.why(), why, "{error:?}");
                 let left = matches!(error, AgentError::CleanupUncertain);
-                assert_eq!(matches!(send, SendError::Unresolved), !left, "{error:?}");
+                let unknown = matches!(
+                    send,
+                    SendError::Unresolved
+                        | SendError::HostRefused
+                        | SendError::HostUnavailable
+                        | SendError::Unanswered
+                );
+                assert_eq!(unknown, !left, "{error:?}");
             }
         }
         let interrupted = turn.why() == &TurnFault::Interrupted;
@@ -607,15 +614,130 @@ fn spec_embed_023_a_stop_says_whether_it_may_have_reached_the_turn() {
         (StopFailure::Closing, Applied::No, "closing"),
         (StopFailure::Asked(lost()), Applied::Unknown, "pipe"),
         (
-            StopFailure::Removed(AgentError::Storage(io())),
+            StopFailure::Unsaved(AgentError::Storage(io())),
             Applied::Unknown,
-            "queue",
+            "is stopped",
         ),
     ] {
         let failure = stop_failure(failure);
         assert_eq!(failure.applied(), applied, "{failure}");
         assert!(failure.to_string().contains(named), "{failure}");
     }
+}
+
+#[test]
+fn spec_embed_027_a_steer_says_whether_the_agent_may_have_it() {
+    use SteeringFailure::{NotDelivered, Unconfirmed};
+    let steer = |error: AgentError, lost: Option<(SteeringFailure, bool)>| {
+        let refused = Refused {
+            start: None,
+            held: true,
+            stopped: Some(Stopped::ByCaller),
+        };
+        let lost = lost.map(|(failure, cut)| Lost { failure, cut });
+        steer_failure(&error, refused, lost)
+    };
+    let not = |cut| Some((NotDelivered, cut));
+    let pipe = || AgentError::Transport("pipe".into());
+
+    let busy = steer(AgentError::Busy, not(false));
+    assert!(matches!(&busy, SendError::NotHandedOver(why) if why.iter().count() == 1));
+    assert_eq!(busy.applied(), Applied::No);
+    let gone = steer(pipe(), not(false));
+    assert!(gone.to_string().ends_with("pipe"));
+    let cut = steer(AgentError::Closed, not(true));
+    assert!(matches!(cut, SendError::CutOff));
+    assert_eq!(cut.applied(), Applied::Unknown);
+    let silent = steer(pipe(), Some((Unconfirmed, true)));
+    assert!(matches!(silent, SendError::Unanswered));
+    assert_eq!(silent.applied(), Applied::Unknown);
+    let refused = steer(AgentError::RefusedAfterSave, not(false));
+    assert!(matches!(refused, SendError::HostRefused));
+    assert_eq!(refused.applied(), Applied::No);
+    let unable = steer(AgentError::AfterSaveUnavailable, not(false));
+    assert!(matches!(unable, SendError::HostUnavailable));
+    assert_eq!(unable.applied(), Applied::No);
+    let mode = steer(AgentError::ApprovalModeChanged, not(false));
+    assert!(matches!(
+        mode,
+        SendError::Refused(InputRefusal::AccessChanged)
+    ));
+    let taken = steer(AgentError::SubmissionConflict, not(false));
+    assert!(matches!(taken, SendError::IdTaken));
+    let unsaved = steer(AgentError::Storage(io()), None);
+    assert!(matches!(unsaved, SendError::NotSaved { .. }));
+}
+
+#[test]
+fn spec_embed_029_a_failed_recovery_says_whether_the_message_is_as_it_was() {
+    use RecoveryFailure::{Exhausted, Failed, HeldBack, NotOwed};
+    let absent = AgentError::AttachmentUnavailable(AttachmentPhase::Absent);
+    for (failure, stopped, applied, named) in [
+        (NotOwed, None, Applied::No, "not owed"),
+        (HeldBack, None, Applied::No, "holds the message back"),
+        (Exhausted, None, Applied::Unknown, "too often"),
+        (
+            Failed(AgentError::Closed),
+            Some(Stopped::ByCaller),
+            Applied::No,
+            "is closed",
+        ),
+        (
+            Failed(AgentError::Closed),
+            Some(Stopped::Recovering),
+            Applied::No,
+            "",
+        ),
+        (Failed(absent), None, Applied::No, ""),
+        (
+            Failed(AgentError::Scheduling(SchedulingError::Full)),
+            None,
+            Applied::No,
+            "wait already",
+        ),
+        (
+            Failed(AgentError::ApprovalModeChanged),
+            None,
+            Applied::No,
+            "",
+        ),
+        (
+            Failed(AgentError::Storage(io())),
+            None,
+            Applied::Unknown,
+            "disk",
+        ),
+        (
+            Failed(AgentError::SubmissionConflict),
+            None,
+            Applied::Unknown,
+            "next run",
+        ),
+        (
+            Failed(AgentError::Deadline),
+            None,
+            Applied::Unknown,
+            "audit",
+        ),
+    ] {
+        let recovering = stopped == Some(Stopped::Recovering);
+        let failure = recovery_failure(failure, stopped);
+        assert_eq!(failure.applied(), applied, "{failure}");
+        assert!(failure.to_string().contains(named), "{failure}");
+        assert!(
+            !recovering || matches!(&failure, RecoveryError::NotReady(StartFault::Interrupted))
+        );
+    }
+    let unsaved = settle_failure(&AgentError::Storage(io()));
+    assert!(matches!(unsaved, RecoveryError::NotSaved(why) if why == io()));
+    let audit = settle_failure(&AgentError::AuditFailure);
+    assert!(matches!(
+        audit,
+        RecoveryError::Unrecorded {
+            turn: None,
+            missing: EvidenceFault::Audit
+        }
+    ));
 }
 
 #[test]

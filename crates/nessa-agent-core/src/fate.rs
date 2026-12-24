@@ -140,6 +140,18 @@ pub enum Step {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Contradiction;
 
+/// Where a message is, from its own turns alone. Whether a later message holds it
+/// back says nothing about that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Stands {
+    /// A process holds its newest turn, which waits, runs or is being ended.
+    Held,
+    /// Nobody holds it, and something is still to be done about it.
+    Owed(Owing),
+    /// It is over for good.
+    Over,
+}
+
 /// What an owed message still needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Owing {
@@ -356,7 +368,6 @@ impl Fate {
             Some(cause @ (Cause::Failed | Cause::RunnerStopped)) => retry(cause),
             Some(Cause::Stopped | Cause::Final) => None,
             None if live => None,
-            None if turn.result.is_some() && !turn.dispatched => None,
             None => match (turn.stop, turn.result) {
                 (Some(Cause::Failed | Cause::Final), _) => None,
                 (Some(Cause::Stopped), _) => ending,
@@ -366,6 +377,21 @@ impl Fate {
                 (None | Some(Cause::Restart), _) => resume.or(ending),
             },
         }
+    }
+
+    /// Where it is. `live` is whether this process holds its newest turn.
+    pub fn stands(&self, live: bool) -> Stands {
+        match self.owing(false, live) {
+            _ if live => Stands::Held,
+            Some(owing) => Stands::Owed(owing),
+            None => Stands::Over,
+        }
+    }
+
+    /// Whether its newest turn only waited, and nothing says that it was stopped.
+    pub(crate) fn waited(&self) -> bool {
+        let turn = &self.turn;
+        !turn.dispatched && turn.stop.is_none() && turn.result.is_none() && turn.end.is_none()
     }
 
     /// Whether its words were steered at a running turn, were not taken, and wait
@@ -449,7 +475,7 @@ impl Fate {
             Sent::Queued => true,
             Sent::IntoRunningTurn => turn.not_taken,
         };
-        let unended = turn.end.is_none() && (turn.result.is_none() || turn.dispatched);
+        let unended = turn.end.is_none();
         let stoppable = !matches!(turn.stop, Some(Cause::Failed | Cause::Final));
         waited_or_ran && unended && stoppable && !turn.joined
     }

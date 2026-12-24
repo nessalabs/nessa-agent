@@ -2,8 +2,10 @@
 mod dropping;
 mod fixtures;
 mod reading;
+mod recovery;
 mod reviews;
 mod settings;
+mod steering;
 mod waiting;
 
 use self::fixtures::{Asking, Audit, Broken, NeverOpens, Release, Stopping, Storage};
@@ -422,10 +424,11 @@ async fn spec_embed_006_a_turn_owed_after_a_restart_says_so() {
     working(&mut turn).await;
     let waiting = agent.send("behind").await.unwrap();
     within(agent.close(Close::ForRestart)).await.unwrap();
-    assert_eq!(within(turn.result()).await, Ok(ExecutionOutcome::Cancelled));
-    let error = within(waiting.result()).await.unwrap_err();
-    assert_eq!(error.why(), &TurnFault::Closed);
-    assert_eq!((error.applied(), error.owed()), (Applied::Unknown, true));
+    for turn in [turn, waiting] {
+        let error = within(turn.result()).await.unwrap_err();
+        assert_eq!(error.why(), &TurnFault::Closed);
+        assert_eq!((error.applied(), error.owed()), (Applied::Unknown, true));
+    }
 }
 
 #[tokio::test]
@@ -540,7 +543,8 @@ async fn spec_embed_022_a_permission_is_answered_once() {
             panic!("{waiting:?}");
         };
         assert_eq!(found.id(), review.id());
-        assert_eq!(review.id().to_string(), "permission:review");
+        assert!(review.id().to_string().starts_with("permission:"));
+        assert!(review.id().to_string().ends_with(":review"));
         if listed {
             review = found.clone();
         }
@@ -626,7 +630,8 @@ async fn spec_embed_022_a_question_is_answered_or_declined() {
             panic!("{waiting:?}");
         };
         assert_eq!(found.id(), asked.id());
-        assert_eq!(asked.id().to_string(), "question:ask");
+        assert!(asked.id().to_string().starts_with("question:"));
+        assert!(asked.id().to_string().ends_with(":ask"));
         let reviews = agent.reviews();
         let refused = within(reviews.answer(&asked, choose("red"))).await;
         assert!(

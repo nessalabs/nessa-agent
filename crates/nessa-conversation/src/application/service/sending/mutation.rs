@@ -939,11 +939,13 @@ impl MutationTarget for StopTarget {
                         .map_err(|error| {
                             CreationInitializationFailure::Target(ConversationError::Agent(error))
                         })?;
-                    service.turns_ended(&id);
-                    return Ok(match declined {
+                    let outcome = match declined {
                         Declined::LeftUndone => MutationOutcome::Withdrawn,
                         Declined::AlreadyFinished => MutationOutcome::AlreadyFinal,
-                    });
+                        Declined::GoesOn => continue,
+                    };
+                    service.turns_ended(&id);
+                    return Ok(outcome);
                 }
                 if live
                     .agent

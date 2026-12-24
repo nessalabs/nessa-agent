@@ -1,4 +1,4 @@
-use super::fate::{Applied, Cause, Fate, Fault, Faults, Outcome, Owing, Sent, Step};
+use super::fate::{Applied, Cause, Fate, Fault, Faults, Outcome, Owing, Sent, Stands, Step};
 
 fn sent() -> Sent {
     match kani::any::<u8>() % 3 {
@@ -182,4 +182,21 @@ fn proof_embed_019_a_message_left_unsent_never_reaches_the_agent() {
     kani::cover!(after.was_left_unsent() && after != before);
     kani::cover!(!after.was_left_unsent());
     kani::cover!(before.applied() == Applied::No);
+}
+
+#[kani::proof]
+fn proof_embed_033_a_message_is_in_one_place() {
+    let fate = valid();
+    let live = kani::any();
+    let owing = fate.owing(false, false);
+    match fate.stands(live) {
+        Stands::Held => assert!(live),
+        Stands::Owed(needs) => assert!(!live && owing == Some(needs)),
+        Stands::Over => {
+            assert!(!live && !fate.never_settled());
+            assert!(fate.owing(kani::any(), false).is_none());
+        }
+    }
+    kani::cover!(fate.stands(false) == Stands::Over);
+    kani::cover!(!live && owing.is_some() && fate.owing(true, false).is_none());
 }

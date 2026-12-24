@@ -90,6 +90,50 @@ async fn leave(program: &str, records: &Arc<RecordStorage>) -> Result<(), Box<dy
     }
 }
 
+async fn go_on(program: &str, records: &Arc<RecordStorage>) -> Result<(), Box<dyn Error>> {
+    let session = "outside-example-cut";
+    let cut = agent(program, records, session)?.start().await?;
+    let mut turn = cut.send("Write it down").await?;
+    let asked = loop {
+        match turn.next().await {
+            Some(TurnEvent::Review(Review::Permission(wish))) => break wish,
+            Some(_) => {}
+            None => return Err("it asked for nothing".into()),
+        }
+    };
+    cut.close(Close::ForRestart).await?;
+    drop(cut);
+    if let Err(error) = turn.result().await {
+        println!("cut, and owed: {}", error.owed());
+    }
+
+    let agent = agent(program, records, session)?.start().await?;
+    let recovery = agent.recovery();
+    recovery.settle().await?;
+    for owed in recovery.list().await {
+        println!("goes on under its id: {}", owed.id() == turn.id());
+        let mut again = recovery.resume(owed.id()).await?;
+        while let Some(event) = again.next().await {
+            match event {
+                TurnEvent::Text(text) => println!("{text}"),
+                TurnEvent::Review(Review::Permission(wish)) => {
+                    let late = agent.reviews().allow_once(&asked).await;
+                    println!("the old review: {late:?}");
+                    agent.reviews().allow_once(&wish).await?;
+                }
+                _ => {}
+            }
+        }
+        println!("it ended: {:?}", again.result().await?);
+    }
+    let left = recovery.list().await.len();
+    if let Some(turn) = agent.turn(turn.id()).await {
+        println!("owed now: {left}, and its stop: {:?}", turn.stop().await);
+    }
+    agent.close(Close::WhenIdle).await?;
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let mut arguments = env::args().skip(1);
@@ -100,7 +144,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     records.initialize().await?;
     let talked = async {
         converse(&program, &records).await?;
-        leave(&program, &records).await
+        leave(&program, &records).await?;
+        go_on(&program, &records).await
     }
     .await;
     records.shutdown().await?;

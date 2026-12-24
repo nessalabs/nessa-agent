@@ -142,6 +142,11 @@ test("a run that skips a part of the conversation fails", () => {
     "waits for an answer: 1",
     "left alone: Denied.",
     "open again, nothing left: true",
+    "cut, and owed: true",
+    "goes on under its id: true",
+    "the old review: Err(NotWaiting)",
+    "it ended: Completed",
+    "owed now: 0, and its stop: Err(Ended)",
   ]
   const whole = parts.join("\n")
   assert.deepEqual(conversationFailures(whole), [])

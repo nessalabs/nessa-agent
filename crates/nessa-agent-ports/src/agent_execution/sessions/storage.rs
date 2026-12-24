@@ -560,6 +560,13 @@ pub enum SessionChange {
         /// Stop evidence.
         event: InvocationCancellationEvent,
     },
+    /// A stop of one turn that has not ended, accepted for its cause and caller.
+    StopAsked {
+        /// Invocation identity.
+        execution_id: ExecutionId,
+        /// Stop evidence.
+        event: InvocationCancellationEvent,
+    },
     /// Provider settlement and the first dispatched local stop, if any.
     ProviderReport {
         /// Invocation identity.
@@ -644,6 +651,15 @@ pub enum SubmissionEffect<'a> {
 }
 
 impl SessionSnapshot {
+    /// Whether the saved queue holds `execution`. A restored owner starts with an
+    /// empty one. Linear in the saved queue history.
+    pub fn holds_queued(&self, execution: &ExecutionId) -> bool {
+        let last = self.queue_history.iter().rev().find(|entry| {
+            entry.mutation == QueueMutation::Restored || entry.mutation.id() == Some(execution)
+        });
+        last.is_some_and(|entry| matches!(entry.mutation, QueueMutation::Admitted { .. }))
+    }
+
     /// Read the input and effect for `execution` from a validated snapshot.
     /// Only a complete history establishes absence from a `None` result.
     /// This grants no authority to retry the original command.
@@ -870,6 +886,10 @@ pub struct InvocationRecord {
     /// the cause and caller independently of physical cleanup confirmation. A missing
     /// provider reply alone does not establish local cancellation.
     pub local_cancellation: Option<InvocationCancellationEvent>,
+    /// First stop of this turn alone that was accepted before the turn ended. It says
+    /// how the turn ends when no process is left to say it, and nothing else: the
+    /// turn may still finish first.
+    pub stop_asked: Option<InvocationCancellationEvent>,
     /// Earlier successful local outcome, retained if a later local failure replaces it.
     /// When the current result is successful, that result also supplies this fact.
     pub local_outcome: Option<ExecutionOutcome>,
@@ -923,6 +943,15 @@ pub struct InvocationCancellationEvent {
     pub actor: Option<ActionContext>,
 }
 impl InvocationCancellationEvent {
+    /// Validate this as the stop of one turn alone.
+    pub(super) fn turn_stop(&self) -> Result<(), StorageError> {
+        if self.cause != SchedulingCause::TurnStopped {
+            return Err(StorageError::Corrupt(
+                "the stop of one turn has another cause".into(),
+            ));
+        }
+        self.cancellation().map(drop)
+    }
     /// Validate this cause and caller presence without performing effects.
     /// Returns corruption when the pair cannot describe a supported local stop.
     pub fn cancellation(&self) -> Result<InvocationCancellation, StorageError> {
@@ -1489,6 +1518,7 @@ mod committed_tests {
                 scheduling: Vec::new(),
                 cancellation: None,
                 local_cancellation: None,
+                stop_asked: None,
                 provider_report: None,
                 result: None,
                 local_outcome: None,

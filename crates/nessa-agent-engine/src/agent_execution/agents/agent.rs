@@ -567,10 +567,13 @@ impl Agent {
     }
     async fn cancel_active_turn(&self, id: ExecutionId) -> ProviderOperationResult<()> {
         match self.inner.lifecycle.stop_turn(&id, None) {
-            TurnStop::Stopped => Ok(()),
+            TurnStop::Stopped { .. } => Ok(()),
             TurnStop::Ask {
-                session, permit, ..
-            } => self.ask_to_stop(&session, &permit, id).await,
+                run,
+                session,
+                permit,
+                ..
+            } => self.ask_to_stop(&session, &permit, run).await,
             TurnStop::Closing => Err(ProviderOperationFailure::new(
                 AgentError::Closed,
                 ProviderSessionState::CleanupRequired,
@@ -1673,7 +1676,10 @@ impl Agent {
                 .try_lock_owned()
                 .map_err(|_| AgentError::Busy)?;
             let work = self.inner.lifecycle.accept_work()?;
-            work.takes(input.execution_id.clone());
+            work.takes(super::lifecycle::Named {
+                message: input.execution_id.clone(),
+                run: input.execution_id.clone(),
+            });
             let scheduler = self.inner.scheduler.lock().await;
             validate_configured_input(&self.capabilities(), &input)?;
             drop(scheduler);

@@ -1,9 +1,10 @@
 //! What a program holds of an agent: the agent, its turns and its reviews.
 //!
 //! ```text
-//! caller ──▶ Agent ──send──▶ Turn ──next, result──▶ TurnEvent, TurnError
-//!              │                     └─stop
+//! caller ──▶ Agent ──send, steer, turn──▶ Turn ──next, result──▶ TurnEvent, TurnError
+//!              │                                  └─stop
 //!              ├──queue────▶ Queue ──▶ list, reorder, remove
+//!              ├──recovery─▶ Recovery ─▶ list, resume, decline, settle
 //!              ├──reviews──▶ Reviews ──▶ allow, deny, answer
 //!              ├──settings─▶ Settings ─▶ model, approval mode, effort
 //!              ├──state────▶ State, and about ──▶ About
@@ -22,23 +23,25 @@ mod closing;
 mod dropping;
 mod errors;
 mod queue;
+mod recovery;
 mod reviews;
 mod settings;
 mod state;
 mod turn;
 
-pub use crate::agent_execution::agents::{Close, Phase, Stage};
+pub use crate::agent_execution::agents::{Close, Phase, Stage, StoppedTurn as Stopped};
 pub use about::About;
 pub use actor::{Actor, InvalidActor};
-pub use agent::{Agent, AgentParts, Models};
+pub use agent::{Agent, AgentParts, Models, Steered};
 pub use closing::CloseReport;
 pub use errors::{
     Aftermath, Applied, CloseError, EvidenceFault, InputRefusal, Leftover, ProviderFault,
-    QueueError, ReviewError, SendError, SettingsError, StartError, StartFault, StopError,
-    TurnError, TurnFault, UsageLimit,
+    QueueError, RecoveryError, ReviewError, SendError, SettingsError, StartError, StartFault,
+    StopError, TurnError, TurnFault, UsageLimit,
 };
 pub use queue::Queue;
+pub use recovery::{Owed, Recovery, Resume};
 pub use reviews::{Permission, Question, Review, ReviewId, Reviews};
 pub use settings::{Holds, Settings};
 pub use state::{State, Unfinished};
-pub use turn::{NewTurn, Turn, TurnEvent};
+pub use turn::{HostTurn, NewTurn, Turn, TurnEvent};

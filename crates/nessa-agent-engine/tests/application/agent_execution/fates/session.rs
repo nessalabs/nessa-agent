@@ -227,6 +227,7 @@ fn record(id: ExecutionId, text: String, mode: Mode) -> InvocationRecord {
         scheduling: Vec::new(),
         provider_report: None,
         local_cancellation: None,
+        stop_asked: None,
         local_outcome: None,
         cancellation: None,
         result: None,
