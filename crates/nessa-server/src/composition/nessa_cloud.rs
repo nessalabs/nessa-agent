@@ -7,7 +7,7 @@ use nessa_auth::{
 };
 use nessa_cloud_client::{CloudClient, HttpTransport, ServiceAddress};
 use nessa_device_pairing::infrastructure::{HostMachineName, IntroductionWiring};
-use nessa_gateway::nessa_cloud::{
+use nessa_gateway_cloud::nessa_cloud::{
     application::{
         CloudConnectionWatcher, CloudSignIns, ConnectionParts, HeldConnections,
         NessaCloudConnections,

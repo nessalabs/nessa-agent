@@ -29,7 +29,7 @@ fn fact(record: &AuditRecord) -> Option<Fact> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::told_facts::told_in;
+    use nessa_telemetry::testing::told_in;
     use nessa_vault::{application::Caller, domain::Status};
 
     struct Answers(Result<(), Failure>);

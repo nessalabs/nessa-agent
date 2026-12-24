@@ -16,7 +16,7 @@ use nessa_conversation::application::{
 use nessa_device_pairing::tunnel::application::{DeviceTunnelSecrets, SecretRevocation};
 use nessa_gateway::browser_session::entrypoint::new_login_code;
 use nessa_gateway::guest_bridge::application::{DialRefusal, GuestBridges};
-use nessa_gateway::live_docs::DocHub;
+use nessa_gateway_cloud::live_docs::DocHub;
 use nessa_gateway::product::visitor::VisitorRuntime;
 use nessa_gateway::product::{bridge_path, wire_summary, ProductRouteState, ServiceLinks};
 use nessa_gateway::webhooks::application::{AdmitDelivery, ShareWebhookConversation};

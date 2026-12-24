@@ -14,7 +14,7 @@ use nessa_auth::{
 };
 use nessa_session_view::domain::ConversationId;
 
-use crate::conversation::application::{
+use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, EVENT_SURFACE_PREFIX,
 };
 use crate::external_events::{

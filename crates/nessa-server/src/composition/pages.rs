@@ -7,7 +7,7 @@ use nessa_builders::{
     infrastructure::{DurableBuildersAudit, SqlReleaseRecords, UnixMilliseconds, WirePages},
 };
 use nessa_conversation::application::ConversationService;
-use nessa_gateway::nessa_cloud::{
+use nessa_gateway_cloud::nessa_cloud::{
     builders::{ArtifactShelf, BuildersGate, PageKeysNotReady, PublishedReleases},
     publish::{
         AccountPageKeys, Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents,

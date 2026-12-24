@@ -24,7 +24,7 @@ use nessa_docs_core::admission::is_live_document;
 use nessa_publish::application::{Pages, TakeIn};
 
 use super::{not_done, person};
-use crate::conversation::application::{
+use nessa_conversation::application::{
     library_place, ArtifactAdmission, ConversationCaller, ConversationError, ConversationService,
     LibraryRefusal, NewArtifact,
 };

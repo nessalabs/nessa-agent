@@ -119,7 +119,7 @@ mod tests {
         };
         let added = record("op1", RemoteChange::Added(gateway.clone()));
         let audit = DurableRemoteAudit::new(directory.path().join("remote"), Arc::new(Fixed));
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_in(async {
             audit.record(&added).unwrap();
             assert_eq!(audit.record(&added), Err(AuditUnavailable));
             audit

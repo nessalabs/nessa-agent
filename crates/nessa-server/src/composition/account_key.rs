@@ -8,7 +8,7 @@ use nessa_account_key::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_device_pairing::infrastructure::HostMachineName;
-use nessa_gateway::nessa_cloud::{
+use nessa_gateway_cloud::nessa_cloud::{
     account_key::{
         application::KnownDevices,
         infrastructure::{DurableAccountKeyAudit, KeyClock, ReadersOnceKnown},

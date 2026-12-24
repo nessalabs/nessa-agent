@@ -30,7 +30,7 @@ use nessa_cloud_sealing::{
     SigningSecret,
 };
 use nessa_device_pairing::infrastructure::{IntroductionWiring, NativeEnrollmentConnections};
-use nessa_gateway::nessa_cloud::{
+use nessa_gateway_cloud::nessa_cloud::{
     directory::application::{AccountDevices, NewDescription},
     infrastructure::{CloudIntroductionAudit, CloudIntroductionVerifier, DurableNessaCloudAudit},
 };

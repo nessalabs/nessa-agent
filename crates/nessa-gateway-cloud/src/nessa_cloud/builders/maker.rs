@@ -20,7 +20,7 @@ impl PublishedReleases {
     }
 }
 
-pub(crate) fn person(caller: &Caller) -> PagesCaller {
+pub fn person(caller: &Caller) -> PagesCaller {
     PagesCaller {
         organization: caller.organization_id.clone(),
         principal: caller.principal_id.clone(),
@@ -29,7 +29,7 @@ pub(crate) fn person(caller: &Caller) -> PagesCaller {
     }
 }
 
-pub(crate) fn not_done(problem: PageProblem) -> BuildersProblem {
+pub fn not_done(problem: PageProblem) -> BuildersProblem {
     match problem {
         PageProblem::Locked => BuildersProblem::VaultLocked,
         PageProblem::NotConnected => PagesProblem::NotConnected.into(),

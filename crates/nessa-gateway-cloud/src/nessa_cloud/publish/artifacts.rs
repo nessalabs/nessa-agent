@@ -5,7 +5,7 @@ use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_publish::application::{ArtifactProblem, ArtifactVersion, ArtifactVersions, Caller};
 
-use crate::conversation::application::{
+use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService,
 };
 

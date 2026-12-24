@@ -108,7 +108,7 @@ use nessa_conversation_stores::infrastructure::{
     LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
     NessaRecordReadSource,
 };
-use nessa_gateway::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
+use nessa_gateway_cloud::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
 use nessa_local_database::OpenError;
 #[cfg(unix)]
 use nessa_product_values::shapes::{
@@ -1463,7 +1463,7 @@ pub(super) async fn product_state(
             (shared_service.artifact_store(), shared_service.live_docs())
         {
             let people = product.accounts.people.clone();
-            let mut hub = nessa_gateway::live_docs::DocHub::new(docs.clone(), people);
+            let mut hub = nessa_gateway_cloud::live_docs::DocHub::new(docs.clone(), people);
             if let Some(secrets) = &deployment_secrets {
                 hub = hub.with_person_keys(secrets.doc_person_keys().await?);
             }
@@ -1503,7 +1503,7 @@ pub(super) async fn product_state(
                     {
                         return super::pages::Shared {
                             keys: Arc::new(
-                                nessa_gateway::nessa_cloud::shared_docs::BuilderKeys::new(
+                                nessa_gateway_cloud::nessa_cloud::shared_docs::BuilderKeys::new(
                                     shared.documents.keeper.clone(),
                                 ),
                             ),

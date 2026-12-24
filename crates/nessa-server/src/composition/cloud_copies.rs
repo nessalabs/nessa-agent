@@ -5,7 +5,7 @@ use nessa_copies::{
     application::CopyPorts,
     infrastructure::{CloudCopies, SqlCopies, WallClock},
 };
-use nessa_gateway::nessa_cloud::{
+use nessa_gateway_cloud::nessa_cloud::{
     application::{CloudConnectionWatcher, CloudDeparture, NessaCloudConnections},
     copies::{
         application::CopyKeeper,

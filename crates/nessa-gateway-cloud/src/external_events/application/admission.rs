@@ -1,5 +1,5 @@
 use super::super::domain::EventId;
-use crate::conversation::application::{
+use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, SubmissionMode, SubmittedMessage,
     EVENT_SURFACE_PREFIX,
 };

@@ -23,13 +23,12 @@ use nessa_session_view::view::{
 use tokio::sync::watch;
 use url::Url;
 
-use crate::{
-    conversation::application::{
-        AgentPages, AgentPublish, AgentPublished, ConversationCaller, NotPublished, PageAccessAsk,
-        ReadyToPublish, ReviewAnswerer,
-    },
-    nessa_cloud::infrastructure::KnownCredential,
+use nessa_conversation::application::{
+    AgentPages, AgentPublish, AgentPublished, ConversationCaller, NotPublished, PageAccessAsk,
+    ReadyToPublish, ReviewAnswerer,
 };
+
+use crate::nessa_cloud::infrastructure::KnownCredential;
 
 const PUBLISH: &str = "pages.publish";
 
