@@ -476,6 +476,10 @@
       "layer": "domain",
       "only": []
     },
+    "nessa-away-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-machine-keys": {
       "layer": "adapters",
       "only": ["nessa-sql", "nessa-telemetry"]

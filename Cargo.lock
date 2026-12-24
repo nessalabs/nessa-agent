@@ -675,7 +675,7 @@ dependencies = [
 [[package]]
 name = "boat_client"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0#8c9968e07bf6b168fcdd3fedee890e09057821f0"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84#4750690924067c6509b23cd696c2ebc0ef46cd84"
 dependencies = [
  "base64 0.22.1",
  "fastrand",
@@ -4281,6 +4281,10 @@ name = "nessa-auth-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-away-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-aws"
 version = "0.1.0"
 dependencies = [
@@ -6010,7 +6014,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
- "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0)",
+ "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84)",
  "futures-util",
  "getrandom 0.3.4",
  "nessa-agent-launch",
@@ -11436,11 +11440,11 @@ dependencies = [
 [[package]]
 name = "workspace_sdk"
 version = "0.2.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0#8c9968e07bf6b168fcdd3fedee890e09057821f0"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84#4750690924067c6509b23cd696c2ebc0ef46cd84"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
- "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0)",
+ "boat_client 0.1.0 (git+https://github.com/nessalabs/workspace-sdk?rev=4750690924067c6509b23cd696c2ebc0ef46cd84)",
  "ed25519-dalek",
  "fs2",
  "futures-util",

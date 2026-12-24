@@ -139,7 +139,7 @@ url = "2"
 jsonschema = { version = "0.60.2", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", features = ["testing"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "4750690924067c6509b23cd696c2ebc0ef46cd84", features = ["testing"] }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 
