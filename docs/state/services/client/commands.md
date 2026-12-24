@@ -4,7 +4,7 @@ title: "Wire requests and command uncertainty"
 kind: "statechart"
 status: "implemented"
 summary: "The client sends a request and waits for a reply."
-sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
+sourceRevision: "f93192aa34eccda9663a44d048e95ecbe2f87fb7"
 parent: "client"
 sources:
   - "packages/nessa-client/src/transport/wire-session.ts"

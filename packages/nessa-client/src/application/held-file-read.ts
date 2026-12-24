@@ -1,10 +1,3 @@
-/**
- * The most bytes `attachments.fetch` asks `artifact.read` for at once: the
- * maximum of `ArtifactReadParams.maxBytes` in the published schema. Not a
- * generated bound, so it is written here once, and
- * `client-files.test.ts` reads the
- * schema and fails when the two differ.
- */
 export const HELD_FILE_RANGE_BYTES = 32_768
 
 /**
