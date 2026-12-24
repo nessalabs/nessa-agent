@@ -295,6 +295,45 @@ impl ConversationService {
         })
     }
 
+    pub async fn read_folder_file(
+        &self,
+        source: &AgentToolSource,
+        path: &str,
+        most: usize,
+    ) -> Result<Vec<u8>, PublishFileError> {
+        let files = self
+            .inner
+            .folder_files
+            .get()
+            .cloned()
+            .ok_or(PublishFileError::Unavailable)?;
+        let folder = match self
+            .conversation_folder(&source.source)
+            .await
+            .map_err(PublishFileError::Conversation)?
+        {
+            ConversationFolder::Folder(folder) => folder,
+            ConversationFolder::Elsewhere => return Err(PublishFileError::Elsewhere),
+            ConversationFolder::Missing => return Err(PublishFileError::NoFolder),
+        };
+        let too_large = || PublishFileError::Folder(FolderFileRefusal::TooLarge);
+        let mut file = files
+            .open(&folder, path)
+            .await
+            .map_err(PublishFileError::Folder)?;
+        if file.size > most as u64 {
+            return Err(too_large());
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = file.chunks.next().await.map_err(PublishFileError::Folder)? {
+            if bytes.len() + chunk.len() > most {
+                return Err(too_large());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
+    }
+
     pub async fn publish_file(
         &self,
         source: AgentToolSource,

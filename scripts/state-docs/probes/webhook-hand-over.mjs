@@ -31,11 +31,15 @@ export const probes = [
   without("OneTurnForOneWebhook", "Start a turn each time a webhook is handed over", [
     "OneTurnEach",
   ]),
-  without("StartAgainInANewInbox", "Keep the old place in a new inbox", ["ThePlaceIsTrue"]),
+  without("StartAgainInANewInbox", "Keep the old place in a new inbox", [
+    "ThePlaceIsTrue",
+  ]),
   without("ConfirmationsNameTheirInbox", "Let a late confirmation empty a new inbox", [
     "NothingGoesMissing",
   ]),
-  without("TellWhatWasGivenUp", "Pass over webhooks that were given up on", ["ThePlaceIsTrue"]),
+  without("TellWhatWasGivenUp", "Pass over webhooks that were given up on", [
+    "ThePlaceIsTrue",
+  ]),
   reaches("NeverAllDoneInTheNewInbox", "Everything in a new inbox can be dealt with"),
   reaches("NeverTold", "The person can hear that webhooks are missing"),
 ]

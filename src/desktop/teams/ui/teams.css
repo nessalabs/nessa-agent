@@ -510,12 +510,13 @@ button.teams-item,
 @media (hover: hover) and (not (any-pointer: coarse)) {
   .teams-row-side:has(> .teams-person-actions) {
     position: relative;
+    min-width: 28px;
   }
 
   .teams-row-side > .teams-person-actions {
     position: absolute;
     top: 50%;
-    right: -4px;
+    right: 0;
     translate: 0 -50%;
   }
 

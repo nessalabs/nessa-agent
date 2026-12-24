@@ -8,7 +8,7 @@ use nessa_compute::{
     application::Compute,
     domain::{
         Command, CommandEnd, ComputeCloud, ComputeError, Group, GroupName, GroupRequest, Job,
-        JobName, JobRead, Machine, Offer, Refusal, LARGEST_GROUP,
+        JobName, JobRead, Machine, Offer, PriceList, Refusal, LARGEST_GROUP,
     },
 };
 use nessa_timer::clock;
@@ -29,6 +29,34 @@ pub struct OfferedKey {
 #[async_trait]
 pub trait AccountMaker: Send + Sync {
     async fn make(&self, offered: OfferedKey) -> Result<Zeroizing<Vec<u8>>, ComputeError>;
+}
+
+#[async_trait]
+pub trait SignIn: Send + Sync {
+    async fn held(&self) -> Result<bool, SecretUnavailable>;
+}
+
+#[async_trait]
+pub trait Prices: Send + Sync {
+    async fn read(&self) -> Option<PriceList>;
+}
+
+pub struct NoPrices;
+
+#[async_trait]
+impl Prices for NoPrices {
+    async fn read(&self) -> Option<PriceList> {
+        None
+    }
+}
+
+#[derive(Clone)]
+pub enum AccountKey {
+    Saved {
+        entry: Arc<dyn SecretStore>,
+        maker: Arc<dyn AccountMaker>,
+    },
+    SignedIn(Arc<dyn SignIn>),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -91,6 +119,10 @@ pub async fn on_entry<T: Send + 'static>(
         .unwrap_or(Err(SecretUnavailable::Unavailable))
 }
 
+async fn forget(entry: &Arc<dyn SecretStore>) -> Result<(), SecretUnavailable> {
+    on_entry(entry, |entry| entry.delete()).await
+}
+
 async fn sweep_problem(compute: &Compute) -> Option<String> {
     let ended = match compute.stop_expired(clock::wall_now()).await {
         Ok(ended) => ended,
@@ -119,8 +151,7 @@ pub struct ComputeAccount {
     pub cloud: ComputeCloud,
     pub ends_machines_itself: bool,
     pub compute: Compute,
-    pub entry: Arc<dyn SecretStore>,
-    pub maker: Arc<dyn AccountMaker>,
+    pub key: AccountKey,
 }
 
 struct Desk {
@@ -129,15 +160,26 @@ struct Desk {
     sweep_problem: Mutex<Option<String>>,
 }
 
+type OwnKey<'a> = (&'a Arc<dyn SecretStore>, &'a Arc<dyn AccountMaker>);
+
 impl Desk {
     async fn saved(&self) -> Result<bool, DeskError> {
-        Ok(on_entry(&self.account.entry, |entry| entry.read())
-            .await?
-            .is_some())
+        Ok(match &self.account.key {
+            AccountKey::Saved { entry, .. } => {
+                on_entry(entry, |entry| entry.read()).await?.is_some()
+            }
+            AccountKey::SignedIn(sign_in) => sign_in.held().await?,
+        })
     }
 
-    async fn forget(&self) -> Result<(), SecretUnavailable> {
-        on_entry(&self.account.entry, |entry| entry.delete()).await
+    fn own_key(&self) -> Result<OwnKey<'_>, DeskError> {
+        match &self.account.key {
+            AccountKey::Saved { entry, maker } => Ok((entry, maker)),
+            AccountKey::SignedIn(_) => Err(ComputeError::from(Refusal::Rejected(
+                "this account is signed in and out under cloud boxes".to_owned(),
+            ))
+            .into()),
+        }
     }
 
     async fn connected(&self) -> Result<&Compute, DeskError> {
@@ -172,6 +214,7 @@ pub struct ComputeDesk {
     desks: Vec<Desk>,
     connected: Notify,
     audit: Arc<dyn AccountAudit>,
+    prices: Arc<dyn Prices>,
 }
 
 impl ComputeDesk {
@@ -185,7 +228,17 @@ impl ComputeDesk {
             desks: accounts.into_iter().map(desk).collect(),
             connected: Notify::new(),
             audit,
+            prices: Arc::new(NoPrices),
         }
+    }
+
+    pub fn with_prices(mut self, prices: Arc<dyn Prices>) -> Self {
+        self.prices = prices;
+        self
+    }
+
+    pub async fn prices(&self) -> Option<PriceList> {
+        self.prices.read().await
     }
 
     fn desk(&self, cloud: ComputeCloud) -> Result<&Desk, DeskError> {
@@ -216,13 +269,14 @@ impl ComputeDesk {
     ) -> Result<(), DeskError> {
         let by = Initiator::Person(by.to_owned());
         let desk = self.desk(cloud)?;
+        let (entry, maker) = desk.own_key()?;
         let _held = desk.door.try_write().map_err(|_| DeskError::InUse)?;
         if desk.saved().await? {
             return Err(DeskError::AlreadyConnected);
         }
         self.record(cloud, AccountAction::ConnectAsked, &by).await?;
-        let kept = match desk.account.maker.make(offered).await {
-            Ok(made) => self.keep(desk, made, &by).await,
+        let kept = match maker.make(offered).await {
+            Ok(made) => self.keep(cloud, entry, made, &by).await,
             Err(error) => Err(error.into()),
         };
         if let Err(error) = kept {
@@ -236,20 +290,18 @@ impl ComputeDesk {
 
     async fn keep(
         &self,
-        desk: &Desk,
+        cloud: ComputeCloud,
+        entry: &Arc<dyn SecretStore>,
         made: Zeroizing<Vec<u8>>,
         by: &Initiator,
     ) -> Result<(), DeskError> {
-        let written = on_entry(&desk.account.entry, move |entry| entry.write(&made)).await;
+        let written = on_entry(entry, move |entry| entry.write(&made)).await;
         let kept = match written {
-            Ok(()) => {
-                self.record(desk.account.cloud, AccountAction::Connected, by)
-                    .await
-            }
+            Ok(()) => self.record(cloud, AccountAction::Connected, by).await,
             Err(problem) => Err(problem.into()),
         };
         if kept.is_err() {
-            desk.forget().await?;
+            forget(entry).await?;
         }
         kept
     }
@@ -262,6 +314,7 @@ impl ComputeDesk {
     ) -> Result<(), DeskError> {
         let by = Initiator::Person(by.to_owned());
         let desk = self.desk(cloud)?;
+        let (entry, _) = desk.own_key()?;
         let _held = desk.door.try_write().map_err(|_| DeskError::InUse)?;
         let compute = match desk.connected().await {
             Err(DeskError::NotConnected) => return Ok(()),
@@ -283,7 +336,7 @@ impl ComputeDesk {
             &by,
         )
         .await?;
-        if let Err(problem) = desk.forget().await {
+        if let Err(problem) = forget(entry).await {
             let failed = AccountAction::DisconnectFailed(format!("{problem:?}"));
             self.record_after(cloud, failed, &by).await;
             return Err(problem.into());

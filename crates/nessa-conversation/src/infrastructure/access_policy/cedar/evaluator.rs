@@ -16,7 +16,9 @@ use nessa_auth::application::{
     ports::AccessError,
     resource_shares::{ShareRow, ShareRows, SharedKind, SharedResource},
 };
-use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth::domain::{
+    org_statement::is_org_qualified, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId,
+};
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use nessa_types::app_rights::AppRight;
 use std::{
@@ -799,6 +801,11 @@ fn request_shape(request: &RequestShape<'_>) -> Result<RestrictedExpression, Una
             record([
                 ("kind", string(grantee.kind())),
                 ("id", string(grantee.id())),
+                ("owner", reference(owner_uid(grantee)?)),
+                (
+                    "outside",
+                    RestrictedExpression::new_bool(is_org_qualified(grantee.id())),
+                ),
             ])?,
         ));
     }

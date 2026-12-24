@@ -14,7 +14,6 @@ const without = (rule, name, expectedRules) => ({
   mutate: (spec) => replaceOnce(spec, `${rule} == TRUE`, `${rule} == FALSE`),
 })
 
-// Two sign-ins finishing for two people would pass the checker's limit.
 const forOnePerson = (probe) => ({
   ...probe,
   mutate: (spec) =>

@@ -4238,6 +4238,14 @@ export const AppRight = {
   WorkspaceChangeEverywhere: "workspace.change.everywhere",
   DevicesReadEverywhere: "devices.read.everywhere",
   DevicesChangeEverywhere: "devices.change.everywhere",
+  TerminalsReadEverywhere: "terminals.read.everywhere",
+  TerminalsChangeEverywhere: "terminals.change.everywhere",
+  SharingRead: "sharing.read",
+  SharingChange: "sharing.change",
+  SharingReadEverywhere: "sharing.read.everywhere",
+  SharingChangeEverywhere: "sharing.change.everywhere",
+  VoiceReadEverywhere: "voice.read.everywhere",
+  VoiceChangeEverywhere: "voice.change.everywhere",
   UsageReadEverywhere: "usage.read.everywhere",
   UsageChangeEverywhere: "usage.change.everywhere",
   AgentsRead: "agents.read",
@@ -4246,6 +4254,8 @@ export const AppRight = {
   ProjectsChange: "projects.change",
   ProjectsReadEverywhere: "projects.read.everywhere",
   ProjectsChangeEverywhere: "projects.change.everywhere",
+  ComputeReadEverywhere: "compute.read.everywhere",
+  ComputeChangeEverywhere: "compute.change.everywhere",
   Everything: "everything",
 } as const
 export type AppRight = (typeof AppRight)[keyof typeof AppRight]
@@ -4384,7 +4394,7 @@ export interface AppsInstallParams {
   transfer?: string
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
-  /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off. */
+  /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts, and what is not listed is on. Absent leaves off everything it requests that reaches everywhere. */
   turnedOff?: AppRight[]
   /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package with a view that asks for the sidebar. Absent pins nothing. */
   mountedSidebar?: boolean
@@ -4481,16 +4491,16 @@ export interface AppsUpdateParams {
   transfer?: string
   /** The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale. */
   reviewedDigest?: string
-  /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
+  /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts, and what is not listed is on. Absent keeps what was off, and leaves off what the version newly requests that reaches everywhere, unless a right that stays on already gives it. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
   turnedOff?: AppRight[]
 }
-/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off, and added names what it asks for the first time. */
+/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what is off unless the person says otherwise, so the setup sheet opens with them off, and added names what it asks for the first time. */
 export interface AppsUpdateResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   review: AppReview
   app?: InstalledApp
-  /** When the version asks again, what the person has turned off now that it still requests. */
+  /** When the version asks again, what is off unless the person says otherwise: what they turned off that it still requests, and what it newly requests that reaches everywhere, unless a right that stays on already gives it. */
   turnedOff?: AppRight[]
   /** When the version asks again, what it requests that the installed version did not. */
   added?: AppRight[]
@@ -8519,6 +8529,24 @@ export interface TerminalHistoryParams {
   /** How many rows to read. */
   count: number
 }
+/** Read a terminal's lines as text (terminal.read), without showing it anywhere. Nothing about the terminal changes. */
+export interface TerminalReadParams {
+  /** The terminal. */
+  terminalId: TerminalId
+  /** The first line to read, counted from the oldest kept. Omitted, the newest lines are read, ending at the last one with text. */
+  start?: number
+  /** How many lines to read. */
+  count: number
+}
+/** A terminal's lines as text, without colours or trailing spaces. Fewer lines than asked for come back when they do not fit one message: read on from start plus the lines received. A terminal printing fast may drop its oldest lines while it is read. */
+export interface TerminalReadResult {
+  /** The first line answered, counted from the oldest kept. */
+  start: number
+  /** The lines, oldest first, one per row of the terminal: a long line wraps into several. */
+  lines: string[]
+  /** How many lines the terminal keeps now, its screen included. */
+  total: number
+}
 /** End a terminal and remove it from the list (terminal.close): its program is hung up, then killed after 5 s. */
 export interface TerminalCloseParams {
   /** The terminal. */
@@ -12330,8 +12358,8 @@ export const TabErrorCode = {
   TemporarilyUnavailable: "temporarily_unavailable",
 } as const
 export type TabErrorCode = (typeof TabErrorCode)[keyof typeof TabErrorCode]
-/** A provider that rents GPU machines. */
-export const ComputeCloud = { Modal: "modal", Lambda: "lambda" } as const
+/** A provider that rents machines. boat is the account signed in for cloud boxes and has no GPUs. */
+export const ComputeCloud = { Boat: "boat", Modal: "modal", Lambda: "lambda" } as const
 export type ComputeCloud = (typeof ComputeCloud)[keyof typeof ComputeCloud]
 /** Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept. Nothing new was started; what was asked to end may have ended. compute_storage_unavailable: the vault could not save or delete the account; compute.accounts says whether it is saved. vault_locked: unlock Nessa first. */
 export const ComputeErrorCode = {
@@ -12361,7 +12389,7 @@ export type ComputeErrorCode = (typeof ComputeErrorCode)[keyof typeof ComputeErr
 export interface ComputeAccount {
   /** The provider. */
   cloud: ComputeCloud
-  /** Whether an account is saved in the gateway's vault. */
+  /** Whether an account is saved in the gateway's vault. For boat, whether the person is signed in to Boat. */
   connected: boolean
   /** Why Nessa could not end machines whose time is up when it last tried, a minute ago or less. They may still run and cost money. Left out when it could, and when the provider does it itself. */
   sweepProblem?: string
@@ -12413,6 +12441,32 @@ export interface ComputeOffer {
 export interface ComputeOffers {
   /** The shapes. */
   offers: ComputeOffer[]
+  /** False when some were left out because the answer would not fit one frame. */
+  complete: boolean
+}
+/** What a provider publicly asks for one machine of a shape. An estimate: it leaves out taxes, plans and, at modal, the CPU and memory beside a GPU. */
+export interface ComputePrice {
+  /** The provider. */
+  cloud: ComputeCloud
+  /** The name compute.start takes. */
+  shape: string
+  /** The GPU. Left out for a machine without one. */
+  gpu?: string
+  /** How many GPUs one machine has. */
+  gpus: number
+  /** Its virtual CPUs, when the provider says. */
+  cpus?: number
+  /** Its memory in GiB, when the provider says. */
+  memoryGib?: number
+  /** Millionths of a US dollar an hour for the whole machine. */
+  microsPerHour: number
+}
+/** The public prices Nessa last downloaded, for an estimate before an account is connected (compute.prices). */
+export interface ComputePrices {
+  /** The day someone last compared the list with the providers' pages, as YYYY-MM-DD. Left out when there is no list yet. */
+  checkedOn?: string
+  /** One for each shape. Empty when there is no list yet. */
+  prices: ComputePrice[]
   /** False when some were left out because the answer would not fit one frame. */
   complete: boolean
 }
@@ -12490,7 +12544,7 @@ export interface ComputeStartParams {
   region?: string
   /** What the machine starts with: a container image at Modal, an image family at Lambda. Left out, the provider's usual one. */
   image?: string
-  /** How long the machines may run. Modal allows a day, Lambda 30 days. */
+  /** How long the machines may run. Modal allows a day, Boat and Lambda 30 days. */
   seconds: number
 }
 /** A stopped group (compute.stop). */
@@ -12671,7 +12725,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 460,
+  maxReadyMethods: 462,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -13186,6 +13240,7 @@ export const ProductMethod = {
   TerminalDetach: "terminal.detach",
   TerminalInput: "terminal.input",
   TerminalHistory: "terminal.history",
+  TerminalRead: "terminal.read",
   TerminalClose: "terminal.close",
   TerminalRename: "terminal.rename",
   TerminalResumeSettings: "terminal.resumeSettings",
@@ -13363,6 +13418,7 @@ export const ProductMethod = {
   ComputeAccounts: "compute.accounts",
   ComputeConnect: "compute.connect",
   ComputeDisconnect: "compute.disconnect",
+  ComputePrices: "compute.prices",
   ComputeOffers: "compute.offers",
   ComputeGroups: "compute.groups",
   ComputeGroup: "compute.group",
@@ -13440,6 +13496,22 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
   ],
   "devices.read.everywhere": ["devices.read.everywhere"],
   "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
+  "terminals.read.everywhere": ["terminals.read.everywhere"],
+  "terminals.change.everywhere": [
+    "terminals.read.everywhere",
+    "terminals.change.everywhere",
+  ],
+  "sharing.read": ["sharing.read"],
+  "sharing.change": ["sharing.read", "sharing.change"],
+  "sharing.read.everywhere": ["sharing.read", "sharing.read.everywhere"],
+  "sharing.change.everywhere": [
+    "sharing.read",
+    "sharing.change",
+    "sharing.read.everywhere",
+    "sharing.change.everywhere",
+  ],
+  "voice.read.everywhere": ["voice.read.everywhere"],
+  "voice.change.everywhere": ["voice.read.everywhere", "voice.change.everywhere"],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],
@@ -13453,6 +13525,8 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
     "projects.read.everywhere",
     "projects.change.everywhere",
   ],
+  "compute.read.everywhere": ["compute.read.everywhere"],
+  "compute.change.everywhere": ["compute.read.everywhere", "compute.change.everywhere"],
   everything: [
     "chats.read",
     "chats.change",
@@ -13473,6 +13547,14 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
     "workspace.change.everywhere",
     "devices.read.everywhere",
     "devices.change.everywhere",
+    "terminals.read.everywhere",
+    "terminals.change.everywhere",
+    "sharing.read",
+    "sharing.change",
+    "sharing.read.everywhere",
+    "sharing.change.everywhere",
+    "voice.read.everywhere",
+    "voice.change.everywhere",
     "usage.read.everywhere",
     "usage.change.everywhere",
     "agents.read",
@@ -13481,9 +13563,38 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
     "projects.change",
     "projects.read.everywhere",
     "projects.change.everywhere",
+    "compute.read.everywhere",
+    "compute.change.everywhere",
     "everything",
   ],
 }
+/** The rights that are off until the person turns them on. */
+export const appRightsStartOff: readonly AppRight[] = [
+  "chats.read.everywhere",
+  "chats.change.everywhere",
+  "issues.read.everywhere",
+  "issues.change.everywhere",
+  "artifacts.read.everywhere",
+  "artifacts.change.everywhere",
+  "workspace.read.everywhere",
+  "workspace.change.everywhere",
+  "devices.read.everywhere",
+  "devices.change.everywhere",
+  "terminals.read.everywhere",
+  "terminals.change.everywhere",
+  "sharing.read.everywhere",
+  "sharing.change.everywhere",
+  "voice.read.everywhere",
+  "voice.change.everywhere",
+  "usage.read.everywhere",
+  "usage.change.everywhere",
+  "agents.change.everywhere",
+  "projects.read.everywhere",
+  "projects.change.everywhere",
+  "compute.read.everywhere",
+  "compute.change.everywhere",
+  "everything",
+]
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
   "auth.session",
@@ -13759,6 +13870,7 @@ export const productReadyMethods = [
   "terminal.detach",
   "terminal.input",
   "terminal.history",
+  "terminal.read",
   "terminal.close",
   "terminal.rename",
   "terminal.resumeSettings",
@@ -13936,6 +14048,7 @@ export const productReadyMethods = [
   "compute.accounts",
   "compute.connect",
   "compute.disconnect",
+  "compute.prices",
   "compute.offers",
   "compute.groups",
   "compute.group",
@@ -14223,6 +14336,7 @@ export const productMethodGrants = {
   "terminal.detach": "credential.manage",
   "terminal.input": "credential.manage",
   "terminal.history": "credential.manage",
+  "terminal.read": "credential.manage",
   "terminal.close": "credential.manage",
   "terminal.rename": "credential.manage",
   "terminal.resumeSettings": "credential.manage",
@@ -14400,6 +14514,7 @@ export const productMethodGrants = {
   "compute.accounts": "credential.manage",
   "compute.connect": "credential.manage",
   "compute.disconnect": "credential.manage",
+  "compute.prices": "credential.manage",
   "compute.offers": "credential.manage",
   "compute.groups": "credential.manage",
   "compute.group": "credential.manage",

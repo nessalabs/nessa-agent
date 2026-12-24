@@ -63,7 +63,7 @@ export async function installPackage(
     change,
     runtime,
   )
-  await owner.apps.install(pkg, review.digest, randomUUID())
+  await owner.apps.install(pkg, review.digest, randomUUID(), { turnedOff: [] })
   return review
 }
 
@@ -147,7 +147,7 @@ export async function openPagePlugin(
     assets: [{ path: "index.html", bytes: Buffer.from(html).toString("base64") }],
   }
   const review = await owner.apps.review(pkg)
-  await owner.apps.install(pkg, review.digest, randomUUID())
+  await owner.apps.install(pkg, review.digest, randomUUID(), { turnedOff: [] })
   await owner.apps.setMounted(appId, true, randomUUID())
   await page.locator(".sidebar-mounted-app").filter({ hasText: title }).click()
   return page

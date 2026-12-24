@@ -265,6 +265,9 @@ fn owner_reach(
     organization: &OrganizationId,
     principal: &PrincipalId,
 ) -> Result<OwnerReach, AccessError> {
+    if is_app_principal(principal) {
+        return Err(AccessError::Denied);
+    }
     let caller = membership_of(registry, organization, principal).ok_or(AccessError::Denied)?;
     if caller.state != MembershipStateDto::Active {
         return Err(AccessError::InactiveMembership);
