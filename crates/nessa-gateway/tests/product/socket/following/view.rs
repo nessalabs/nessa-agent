@@ -731,7 +731,7 @@ async fn spec_follow_033_a_restored_chat_is_another_one() {
     let first = nessa_deployment::infrastructure::fresh_incarnation().unwrap();
     let restored = nessa_deployment::infrastructure::fresh_incarnation().unwrap();
     let mut seen = Vec::new();
-    for name in [first.clone(), first, restored] {
+    for name in [first, first, restored] {
         let mut client = connect(stores(name), &fixture.session);
         client.follow_view("view", &fixture.id).await;
         let told = client.next().await;
