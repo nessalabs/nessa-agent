@@ -3244,7 +3244,7 @@ mod admission {
             CloudAccountsArea, ThisComputerArea,
         };
         use workspace_sdk::testing::MemoryRetiredKeys;
-        use crate::remote_gateways::{
+        use nessa_gateway_machines::remote_gateways::{
             application::{
                 AuditUnavailable, RemoteAudit, RemoteCaller, RemoteGateways, RemotePorts,
                 RemoteRecord, RemoteStore, StoreFailure,

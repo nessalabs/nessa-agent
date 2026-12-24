@@ -10,6 +10,7 @@ pub mod cloud_boxes;
 pub mod compute;
 pub mod devices;
 mod refusing;
+pub mod remote_gateways;
 mod rented_machines;
 mod team_setup;
 mod this_computer;

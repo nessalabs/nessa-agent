@@ -21,8 +21,10 @@ nessa-catalog = { path = "../nessa-catalog" }
 nessa-compute = { path = "../nessa-compute" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-host-core = { path = "../nessa-host-core" }
 nessa-login-shell = { path = "../nessa-login-shell" }
 nessa-processes = { path = "../nessa-processes" }
+nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-types = { path = "../nessa-types" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-vault = { path = "../nessa-vault" }

@@ -247,7 +247,8 @@ pub struct LinkingRoutes {
 pub struct MachineRoutes {
     #[cfg(unix)]
     pub cloud_boxes: Option<Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>>,
-    pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
+    pub remote_gateways:
+        Option<Arc<nessa_gateway_machines::remote_gateways::application::RemoteGateways>>,
 }
 
 #[derive(Clone, Default)]
@@ -792,7 +793,7 @@ impl ProductRouteState {
     }
     pub fn with_remote_gateways(
         mut self,
-        remotes: Arc<crate::remote_gateways::application::RemoteGateways>,
+        remotes: Arc<nessa_gateway_machines::remote_gateways::application::RemoteGateways>,
     ) -> Self {
         self.machines.remote_gateways = Some(remotes);
         self

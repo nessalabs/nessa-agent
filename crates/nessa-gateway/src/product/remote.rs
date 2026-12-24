@@ -2,12 +2,12 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::remote_gateways::application::RemoteCaller;
-use crate::remote_gateways::domain::{NewRemote, RemoteGateway as Entry};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_machines::shapes::{
     RemoteAddParams, RemoteCredentialResult, RemoteGateway, RemoteIdParams, RemoteListResult,
 };
+use nessa_gateway_machines::remote_gateways::application::RemoteCaller;
+use nessa_gateway_machines::remote_gateways::domain::{NewRemote, RemoteGateway as Entry};
 use nessa_host_core::client::GatewayId;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_ssh_forward::domain::SshAlias;

@@ -27,7 +27,6 @@ pub mod nessa_cloud;
 pub mod product;
 pub mod providers;
 pub mod relay;
-pub mod remote_gateways;
 pub mod sandbox_runner;
 pub mod server;
 pub use nessa_conversation::timer;
