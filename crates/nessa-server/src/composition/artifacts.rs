@@ -7,6 +7,7 @@ use nessa_artifacts::{
 use nessa_auth::application::group_admin::WorkStore;
 use std::{path::Path, sync::Arc};
 
+#[cfg(unix)]
 pub(super) fn open(leader: &Leader, directory: &Path) -> Result<Option<ArtifactStore>, RunError> {
     let Some(records) = records(leader) else {
         return Ok(None);
