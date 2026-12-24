@@ -2633,8 +2633,6 @@ impl SessionManager {
         self.validate_observation_owner(&event)
             .map_err(|error| StorageError::Corrupt(error.to_string()))?;
         let mut evidence = self.evidence.lock().await;
-        // The Agent saves its own hook's withdrawal before the provider's
-        // stream repeats it.
         if matches!(event.update(), ExecutionUpdate::PermissionCancelled(_))
             && evidence
                 .invocation(event.execution_id())

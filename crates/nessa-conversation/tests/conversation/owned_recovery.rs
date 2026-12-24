@@ -671,8 +671,6 @@ async fn detaching(service: &ConversationService, target: &ConversationId) {
     .unwrap();
 }
 
-/// A child nobody opened again is stopped with its cut-off turn still owed.
-/// Declining that turn ends it, and the parent waiting for it hears so.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_parent_hears_that_a_child_ended_when_it_is_cleaned_up_without_opening() {
     let directory = tempfile::tempdir().unwrap();

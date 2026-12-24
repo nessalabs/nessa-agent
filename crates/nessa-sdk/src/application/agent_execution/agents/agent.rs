@@ -2914,7 +2914,6 @@ impl Agent {
                 actor: attribution.actor().clone(),
             })
             .await?;
-        // Saved here, because a session closed for this refusal delivers no more.
         self.inner
             .manager
             .event(self.inner.manager.observed(ExecutionEvent::new(
