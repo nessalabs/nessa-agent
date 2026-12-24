@@ -8817,6 +8817,7 @@ impl ConversationService {
                                 }
                             }
                         }
+                        self.turns_ended(id);
                         // Physical cleanup continues despite a historical settlement failure.
                         // Neither a successful close nor an empty owed list acknowledges it.
                         let closed = match (decline_failure, closed) {

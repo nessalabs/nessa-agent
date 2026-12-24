@@ -360,6 +360,9 @@ The SDK never replays a turn by itself; the host decides what to continue.
   failed turn is not sent again. A successor and a steering message do not
   count as moving past it.
 
+A turn a policy stopped by refusing a tool is not owed once that refusal is
+saved, whatever ending or failure came with it. The messages queued behind it still are.
+
 `suspend(actor)` is the host's own shutdown: it stops the Agent like `close`,
 but records the stopped turns as `Cancelled(Suspended)` instead of
 `SessionClosed`, so they are owed. A person's close and a withdrawal stay final;

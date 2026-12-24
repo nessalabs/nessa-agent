@@ -3,6 +3,8 @@
 use super::*;
 use crate::application::environment::{LeaseHold, LeaseRelease};
 use crate::infrastructure::DurableOwnershipAudit;
+use nessa_protocol::conversation::view::ConversationMessageStatus;
+use nessa_sdk::application::agent_execution::agents::AttachmentPhase;
 use nessa_sdk::application::agent_execution::commands::{
     CreationBinding, CreationFuture, CreationReceipt, CreationStage, CreationStorage,
     CreationStorageLease, MutationReceipt,
@@ -652,5 +654,123 @@ async fn closing_recovery_after_rebind(withheld: bool) {
         "settled ownership does not replay physical cleanup"
     );
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
+    retire(service, storage, metadata).await;
+}
+
+async fn detaching(service: &ConversationService, target: &ConversationId) {
+    let slot = service.inner.conversations.lock().await[target].clone();
+    let Some(Ok(live)) = slot.value.get() else {
+        panic!("the conversation is open");
+    };
+    tokio::time::timeout(TURN_HOLD_HANG, async {
+        while live.agent.attachment_status().phase() == AttachmentPhase::Attached {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_parent_hears_that_a_child_ended_when_it_is_cleaned_up_without_opening() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let environment = crate::infrastructure::in_process_environment;
+    let (service, storage, metadata) = fixture_in(&root, provider.clone(), environment().into());
+    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+    let parent = id();
+    opened(&service, &provider, &parent).await;
+    let spawning = hold_turn(&service, &provider, &parent, "parent").await;
+    let child_id = child(&service, &parent, "parent", "child").await;
+    let lifetime = coordinator
+        .active_lifetime_for_session(&conversation_session(&child_id))
+        .unwrap();
+    drop(spawning);
+    tokio::time::timeout(TURN_HOLD_HANG, async {
+        while service
+            .read(parent.clone(), caller("read"))
+            .await
+            .unwrap()
+            .messages[0]
+            .status
+            != ConversationMessageStatus::Completed
+        {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+    *provider.execution_updates.lock().unwrap() =
+        vec![ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)];
+    *provider.execution_reply.lock().unwrap() = Some(ProviderExecutionReply::Finished(
+        ExecutionReport::cancelled_locally(CleanupReport::confirmed(CloseOutcome {
+            forced: false,
+        })),
+    ));
+    let work = hold_turn(&service, &provider, &child_id, "work").await;
+    let stopping = {
+        let service = service.clone();
+        tokio::spawn(async move { service.shutdown().await })
+    };
+    detaching(&service, &child_id).await;
+    work.send(()).unwrap();
+    tokio::time::timeout(TURN_HOLD_HANG, stopping)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    drop((service, coordinator));
+    storage.shutdown().await.unwrap();
+    drop((storage, metadata));
+
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture_in(&root, provider.clone(), environment().into());
+    let reports = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+    let listener = id();
+    opened(&service, &provider, &listener).await;
+    reports
+        .save(&PendingReport {
+            child: child_id.clone(),
+            execution: "work".into(),
+            report: ThreadReport {
+                parent: listener,
+                caller: caller("report"),
+                execution: "work-report".into(),
+            },
+        })
+        .await
+        .unwrap();
+    service.bind_thread_reports(reports);
+    service.resume_thread_reports().await.unwrap();
+    let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(provider.messages.lock().unwrap().is_empty());
+
+    coordinator
+        .end_lifetime(CloseCommand {
+            lifetime,
+            cause: LifetimeCause::HostClose,
+            initiator: Initiator::Host(HostActor::new("person", "panel", "host-close").unwrap()),
+            external_attachment: false,
+            timeout: Some(TURN_HOLD_HANG),
+        })
+        .await
+        .unwrap();
+    assert!(!service
+        .inner
+        .conversations
+        .lock()
+        .await
+        .contains_key(&child_id));
+    tokio::time::timeout(TURN_HOLD_HANG, async {
+        while provider.messages.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the parent was told");
+    let told = provider.messages.lock().unwrap()[0].text_str().to_owned();
+    assert!(told.contains(": cancelled."), "{told}");
     retire(service, storage, metadata).await;
 }

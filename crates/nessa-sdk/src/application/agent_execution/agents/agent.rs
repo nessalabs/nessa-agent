@@ -2905,15 +2905,23 @@ impl Agent {
             explanation,
         )
         .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
-        self.cancel_permission(PermissionCancellationRequest {
-            key: None,
-            execution_id: event.execution_id().clone(),
-            id,
-            reason: PermissionCancellationReason::custom(custom),
-            actor: attribution.actor().clone(),
-        })
-        .await
-        .map(|_| ())
+        let withdrawn = self
+            .cancel_permission(PermissionCancellationRequest {
+                key: None,
+                execution_id: event.execution_id().clone(),
+                id,
+                reason: PermissionCancellationReason::custom(custom),
+                actor: attribution.actor().clone(),
+            })
+            .await?;
+        self.inner
+            .manager
+            .event(self.inner.manager.observed(ExecutionEvent::new(
+                event.execution_id().clone(),
+                ExecutionUpdate::PermissionCancelled(withdrawn),
+            )))
+            .await
+            .map_err(AgentError::Storage)
     }
     // Confirmed teardown must settle admitted execution work, including audit-only
     // cleanup errors. Uncertain teardown cannot promise settlement: the caller

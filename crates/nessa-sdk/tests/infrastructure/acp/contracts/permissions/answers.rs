@@ -1279,7 +1279,7 @@ async fn a_settled_rule_is_not_withdrawn_when_the_answer_audit_fails() {
 }
 
 /// A permission-review hook is the per-turn tool policy. It refuses this call.
-struct RefusingReview;
+struct RefusingReview(RefusalOutcome);
 impl InvocationHook for RefusingReview {
     fn before_permission_review(
         &self,
@@ -1288,7 +1288,7 @@ impl InvocationHook for RefusingReview {
     ) -> Result<ToolVerdict, HookError> {
         Ok(ToolVerdict::refuse(
             "the grant does not allow this tool",
-            RefusalOutcome::Continue,
+            self.0,
         ))
     }
 }
@@ -1358,7 +1358,8 @@ async fn finish_turn(
 #[tokio::test]
 async fn a_review_hook_refusal_stops_a_remembered_allow_before_the_tool_starts() {
     let _slot = process_test_slot().await;
-    let (root, agent) = agent_with_live_allow(Arc::new(RefusingReview)).await;
+    let (root, agent) =
+        agent_with_live_allow(Arc::new(RefusingReview(RefusalOutcome::Continue))).await;
     let finished = finish_turn(&agent).await;
     let wrote = root.path().join("fixture.txt").exists();
     let _ = agent.close(close_action()).await;
@@ -1384,4 +1385,32 @@ async fn a_review_hook_allow_sends_the_remembered_allow() {
     let finished = finished.expect("the turn did not finish");
     assert!(finished.is_ok(), "{finished:?}");
     assert!(wrote);
+}
+
+/// The review stream repeats the refusal that was already saved when the turn
+/// was withdrawn. It is saved once, and the turn ends as one that was stopped.
+#[tokio::test]
+async fn a_review_hook_refusal_that_ends_the_turn_is_saved_once() {
+    let _slot = process_test_slot().await;
+    let (root, agent) =
+        agent_with_live_allow(Arc::new(RefusingReview(RefusalOutcome::EndTurn))).await;
+    let finished = finish_turn(&agent).await;
+    let snapshot = agent.session_manager().snapshot().await.unwrap();
+    let refused = snapshot.invocations[0]
+        .events
+        .iter()
+        .filter(|event| matches!(event.update(), ExecutionUpdate::PermissionCancelled(_)))
+        .count();
+    let owed = agent.owed_turns().await;
+    let next = timeout(
+        Duration::from_secs(20),
+        agent.invoke(prompt("next"), Submitter::owner(close_action())),
+    )
+    .await;
+    let _ = agent.close(close_action()).await;
+    assert_gone(&root, "pid");
+    assert_eq!(finished.unwrap(), Ok(ExecutionOutcome::Cancelled));
+    assert_eq!(refused, 1);
+    assert!(owed.is_empty());
+    assert!(next.unwrap().is_ok());
 }

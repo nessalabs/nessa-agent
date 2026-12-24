@@ -1,5 +1,6 @@
 use super::super::agents::MemoryStorage;
 use super::super::support::*;
+use nessa_sdk::application::agent_execution::agents::owed_turn_ids;
 use nessa_sdk::application::agent_execution::hooks::{
     AfterInvocation, AfterInvocationEvent, BeforeInvocation, BeforePermissionReview, HookError,
     HookRegistration, InvocationContext, InvocationHook, InvocationObservationWindow,
@@ -1171,6 +1172,40 @@ async fn close_session_is_a_policy_refusal() {
         matches!(second, Err(AgentError::AttachmentUnavailable(_))),
         "closing the session left it usable: {second:?}"
     );
+}
+
+#[tokio::test]
+async fn a_turn_a_hook_stopped_is_not_owed_once_the_refusal_is_saved() {
+    let mut owed = Vec::new();
+    for outcome in [RefusalOutcome::EndTurn, RefusalOutcome::CloseSession] {
+        let fixture = agent_with(
+            script(),
+            vec![Arc::new(ReviewHook {
+                seen: Arc::new(Mutex::new(Vec::new())),
+                verdict: ToolVerdict::refuse("stop", outcome),
+            })],
+        )
+        .await;
+        let _ = fixture
+            .agent
+            .enqueue(request(), Submitter::owner(close_action()))
+            .await
+            .unwrap()
+            .wait()
+            .await;
+        assert_eq!(fixture.cancelled.load(Ordering::SeqCst), 1);
+        let mut history = fixture.storage.snapshot().invocations;
+        owed.push((outcome, "ended", owed_turn_ids(&history).len()));
+        history[0].scheduling.pop();
+        owed.push((outcome, "no ending", owed_turn_ids(&history).len()));
+        history[0].result = None;
+        history[0].local_outcome = None;
+        owed.push((outcome, "no result", owed_turn_ids(&history).len()));
+        history[0].provider_report = None;
+        history[0].local_cancellation = None;
+        owed.push((outcome, "no report", owed_turn_ids(&history).len()));
+    }
+    assert!(owed.iter().all(|(_, _, owed)| *owed == 0), "{owed:?}");
 }
 
 struct SlowToolHook {
