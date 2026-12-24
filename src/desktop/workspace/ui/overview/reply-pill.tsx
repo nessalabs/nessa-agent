@@ -13,6 +13,9 @@ import { tooltip } from "../../../ui/tooltip"
 import { sendMessage, setComposerText } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectComposerDraft, selectSending } from "../../adapters/store/selectors"
+import { said } from "../../../ui/composer"
+import { ComposerSpoken } from "../../../ui/composer-spoken"
+import { useUnsendable } from "../panes/composer-unsendable"
 import { composing } from "../../../ui/composing"
 
 /**
@@ -91,9 +94,11 @@ export function ReplyPill({
     sizeReplyPill(textarea, draft)
   }, [draft, field])
 
+  const unsendable = useUnsendable(selection)
+
   // Sent, the text goes by the workspace's own rule (`sendMessage`), as from the pane.
   const send = () => {
-    if (draft.trim() === "") return
+    if (draft.trim() === "" || unsendable) return
     void dispatch(
       sendMessage({ sessionId, initiator: "person", selection: { draft: selection } }),
     )
@@ -102,6 +107,7 @@ export function ReplyPill({
   return (
     <div className="agents-reply" data-reply-for={sessionId}>
       <WorkspaceSendFailure sessionId={sessionId} />
+      <ComposerSpoken notes={[unsendable]} />
       <form
         className="desktop-composer agents-reply-pill"
         data-size="compact"
@@ -142,8 +148,9 @@ export function ReplyPill({
           type="submit"
           className="desktop-send agents-reply-send"
           aria-label="Send"
-          disabled={draft.trim() === ""}
-          {...tooltip("Send", { shortcut: "↩" })}
+          disabled={draft.trim() === "" || unsendable !== undefined}
+          {...said(unsendable)}
+          {...tooltip(unsendable?.text ?? "Send", unsendable ? {} : { shortcut: "↩" })}
         >
           <DesktopIcon name="send" />
         </button>

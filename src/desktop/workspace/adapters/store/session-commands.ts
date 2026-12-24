@@ -53,6 +53,7 @@ import {
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_FILES,
   MAX_MESSAGE_IMAGES,
+  MAX_MESSAGE_TEXT_BYTES,
   MAX_UPLOAD_BYTES,
   uploadedFileName,
   uploadMediaType,
@@ -272,7 +273,11 @@ function deliver(
  * or draft to send it to.
  */
 export type SendOutcome =
-  "sent" | "refused" | "unknown" | "not-asked" | "waiting" | "stale"
+  "sent" | "refused" | "unknown" | "not-asked" | "waiting" | "stale" | "too-long"
+
+export const messageTooLong = (text: string): boolean =>
+  text.length > MAX_MESSAGE_TEXT_BYTES ||
+  new TextEncoder().encode(text).length > MAX_MESSAGE_TEXT_BYTES
 
 function messageOutcome(reason: WorkspaceFailureReason, uncertain?: boolean) {
   if (uncertain) return "unknown"
@@ -346,6 +351,7 @@ export function sendMessage({
       ? quotedMessageText(quoted, selection.draft?.text ?? "")
       : (text ?? "").trim()
     if (!content && !selection?.imageIds?.length) return "not-asked"
+    if (messageTooLong(content)) return "too-long"
     const before = getState().workspace
     if (entry(before.modelChoices, sessionId)?.state === "refresh-required") {
       const pick = entry(before.stagedModels, sessionId)
@@ -395,6 +401,16 @@ export function sendMessage({
     if (!admitted) return "not-asked"
     return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
   }
+}
+
+export function sendOrKeep(sessionId: string, text: string): WorkspaceCommand {
+  return (dispatch) =>
+    void dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
+      (outcome) => {
+        if (outcome === "not-asked" || outcome === "too-long")
+          dispatch(workspaceActions.setComposerText({ sessionId, text }))
+      },
+    )
 }
 
 /** A message's attachment bounds, as the message contract sets them. */

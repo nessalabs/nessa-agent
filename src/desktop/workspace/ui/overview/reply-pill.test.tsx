@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { setComposerText } from "../../adapters/store/commands"
 import { outboxOf, ready } from "../../testing"
+import { messageTooLongCopy } from "../failure-copy"
 import { ReplyPill, sizeReplyPill } from "./reply-pill"
 
 function field(): HTMLTextAreaElement {
@@ -85,6 +87,17 @@ describe("sending", () => {
     const kept = () => store.getState().workspace.composerText[sessionId]?.text
     return { press, kept, sent: () => outboxOf(store, sessionId)?.length ?? 0 }
   }
+
+  it("[SENDFAIL-003|unit|too-long-kept] keeps a reply too long to send, and Send says so", async () => {
+    const text = "x".repeat(MAX_MESSAGE_TEXT_BYTES + 1)
+    const { press, kept, sent } = await pill(text)
+    await press(13)
+    expect(sent()).toBe(0)
+    expect(kept()).toBe(text)
+    const send = host.querySelector<HTMLButtonElement>("[aria-label='Send']")
+    expect(send?.disabled).toBe(true)
+    expect(send?.dataset.tooltip).toBe(messageTooLongCopy)
+  })
 
   it("[COMPPILL-003|unit|word-confirmed] does not send on the Return that confirms an input method's word", async () => {
     const { press, kept, sent } = await pill("日本")

@@ -6,6 +6,7 @@ import {
   Composer,
   type ComposerAccess,
   type ComposerImages,
+  type ComposerNote,
   type ComposerVoice,
 } from "./composer"
 import type { ComposerQuotes } from "./composer-quotes"
@@ -31,6 +32,7 @@ import { useNow } from "../../clock"
  */
 export function Home({
   onSend,
+  unsendable,
   model,
   models,
   onModelChange,
@@ -47,6 +49,7 @@ export function Home({
 }: {
   /** Sends the first message; without it the composer says chat is not connected. */
   onSend?: (text: string) => void
+  unsendable?: ComposerNote
   /** The model the first message is sent with, held by the caller, as the text is. */
   model: { provider: string; modelId: string } | undefined
   models: readonly ComposerModel[]
@@ -98,6 +101,7 @@ export function Home({
               page={page}
               onPageChange={setPage}
               onSend={onSend}
+              unsendable={unsendable}
               model={model}
               models={models}
               onModelChange={onModelChange}

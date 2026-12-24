@@ -350,6 +350,36 @@ it("shows Stop in place of Send while given one, and holds it while a stop is as
   await act(async () => root.unmount())
 })
 
+it("[SENDFAIL-003|unit|too-long-kept] says on Stop why the draft cannot be sent, and Return leaves it", async () => {
+  const sent: string[] = []
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <Composer
+        page={false}
+        onSend={(text) => sent.push(text)}
+        unsendable={{ tone: "warning", text: "Too long" }}
+        onStop={{ stop: () => {} }}
+        text="ship it"
+        onTextChange={() => {}}
+        model={undefined}
+        models={listedModels()}
+      />,
+    ),
+  )
+  const stop = host.querySelector<HTMLButtonElement>("[aria-label='Stop']")
+  expect(stop?.disabled).toBe(false)
+  expect(stop?.dataset.tooltip).toBe("Too long")
+  expect(stop?.dataset.attention).toBe("warning")
+  await act(async () => {
+    host
+      .querySelector("textarea")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  expect(sent).toEqual([])
+  await act(async () => root.unmount())
+})
+
 it("shows the model it is given, and only that", async () => {
   const root = createRoot(host)
   const render = (model: { provider: string; modelId: string } | undefined) =>

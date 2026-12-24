@@ -38,6 +38,7 @@ import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerAccess } from "./composer-access"
 import { useComposerImages } from "./composer-images"
 import { useComposerQuotes } from "./composer-quotes"
+import { useUnsendable } from "./composer-unsendable"
 import { useComposerProfile } from "./composer-profile"
 import { ChatTray } from "../tray/chat-tray"
 import { PlanSightingProvider } from "../transcript/plan-in-chat"
@@ -129,6 +130,7 @@ export const PaneHome = memo(function PaneHome({
   const images = useComposerImages(sessionId)
   const voice = useComposerVoice(sessionId)
   const quotes = useComposerQuotes(sessionId)
+  const unsendable = useUnsendable(draft, quotes.quotes)
   const sendHome = () =>
     onSend(sessionId, {
       draft,
@@ -144,6 +146,7 @@ export const PaneHome = memo(function PaneHome({
       models={models}
       profile={profile}
       onSend={sendHome}
+      unsendable={unsendable}
       onModelChange={changeModel}
       access={access}
       images={images}
@@ -269,6 +272,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   )
   const modelBusy = useRememberedValue(sessionId, modelBusyLive)
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy, models)
+  const unsendable = useUnsendable(draft, quotes.quotes)
   const sendDraft = () =>
     send({
       draft,
@@ -289,6 +293,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         modelDisabled={modelRequest}
         modelNote={modelNote}
         onSend={modelBusy ? undefined : sendDraft}
+        unsendable={unsendable}
         profile={profile}
         onStop={stop}
         voice={voice}
@@ -319,6 +324,7 @@ function GuestFoot({
   const given = offers("conversation", viewer)
   const { send } = useComposerActions(sessionId)
   const { draft, onTextChange } = useComposerText(sessionId)
+  const unsendable = useUnsendable(draft)
   const [refused, setRefused] = useState(false)
   const away = useAway(sessionId)
   const ownerName = useOwnerName(sessionId)
@@ -357,6 +363,7 @@ function GuestFoot({
         model={undefined}
         models={noModels}
         settings={false}
+        unsendable={unsendable}
         onSend={() => {
           setRefused(false)
           if (given.send) send({ draft, imageIds: [] })
