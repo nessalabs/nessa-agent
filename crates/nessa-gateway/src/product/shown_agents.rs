@@ -23,6 +23,7 @@ pub struct AgentReading {
 
 #[async_trait]
 pub trait ShownAgents: Send + Sync {
+    fn knows(&self, agent: AgentId) -> bool;
     fn listed(&self) -> Result<AgentsListResult, NotListed>;
     fn described(&self) -> AgentsDescribeResult;
     async fn readings(&self) -> Result<Vec<AgentReading>, NoReadings>;
@@ -37,6 +38,7 @@ pub trait AgentChanges: Send {
 #[cfg(any(test, feature = "test-support"))]
 pub mod stand_in {
     use super::*;
+    use nessa_types::agents::AgentRegistry;
 
     #[derive(Default)]
     pub struct ListedAgents(Option<AgentsListResult>);
@@ -49,6 +51,10 @@ pub mod stand_in {
 
     #[async_trait]
     impl ShownAgents for ListedAgents {
+        fn knows(&self, agent: AgentId) -> bool {
+            AgentRegistry::compiled().get(agent).is_some()
+        }
+
         fn listed(&self) -> Result<AgentsListResult, NotListed> {
             let listed = self.0.as_ref().ok_or(NotListed::NoneConfigured)?;
             let copied = serde_json::to_value(listed).and_then(serde_json::from_value);
