@@ -136,11 +136,12 @@ export function boxesIn(root: string): readonly Box[] {
     const made = statSync(join(root, "vms", id), { throwIfNoEntry: false })
     if (made === undefined) return []
     const has = (name: string) => existsSync(join(root, "vms", id, name))
-    const state =
-      has("removing") || has("stopping")
-        ? "stopping"
-        : has("stopped")
-          ? "stopped"
+    const state = has("removing")
+      ? "stopping"
+      : has("stopped")
+        ? "stopped"
+        : has("stopping")
+          ? "stopping"
           : "ready"
     return [{ id, state, madeAtMs: made.birthtimeMs }]
   })

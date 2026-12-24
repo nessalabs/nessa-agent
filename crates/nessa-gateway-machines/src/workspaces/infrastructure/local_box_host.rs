@@ -254,6 +254,13 @@ const PROGRAM: &str = "NESSA_BOX_PROGRAM";
 /// The Nessa Cloud the gateway uses; a VM's gateway uses the same one.
 const CLOUD_APP: &str = "NESSA_CLOUD_APP";
 
+/// Linux adds ` (deleted)` to it once a new build took its place.
+fn own_program() -> Option<String> {
+    let program = std::env::current_exe().ok()?.into_os_string();
+    let program = program.into_string().ok()?;
+    Some(program.trim_end_matches(" (deleted)").to_owned())
+}
+
 struct LocalConnection {
     root: PathBuf,
     home: PathBuf,
@@ -270,7 +277,7 @@ impl LocalConnection {
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", &self.home)
             .env(TAG, &self.home)
-            .envs(std::env::current_exe().map(|program| (PROGRAM, program)))
+            .envs(own_program().map(|program| (PROGRAM, program)))
             .envs(std::env::var_os(CLOUD_APP).map(|app| (CLOUD_APP, app)))
             .envs(read_env(&self.root.join("env")))
             .envs(read_env(&self.home.join("box.env")))

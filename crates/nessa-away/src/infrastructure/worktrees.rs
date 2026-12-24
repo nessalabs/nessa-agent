@@ -31,6 +31,10 @@ fn words<const N: usize>(words: [&str; N]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
 }
 
+/// Says where git stops looking for a project around a folder. It only ever
+/// narrows the search, so it is kept.
+const SEARCH_ENDS: &str = "GIT_CEILING_DIRECTORIES";
+
 impl GitWorktrees {
     async fn run(
         &self,
@@ -40,7 +44,7 @@ impl GitWorktrees {
     ) -> Result<String, AwayError> {
         let mut command = tokio::process::Command::new(&self.program);
         for (name, _) in std::env::vars_os() {
-            if name.as_encoded_bytes().starts_with(b"GIT_") {
+            if name != SEARCH_ENDS && name.as_encoded_bytes().starts_with(b"GIT_") {
                 command.env_remove(name);
             }
         }

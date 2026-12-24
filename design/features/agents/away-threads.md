@@ -43,7 +43,7 @@ other machine. It is a client of the gateway there, as the desktop is.
   Required scenarios: a-machine-a-person-made-is-never-stopped-or-deleted
   Proof: `proof_away_006`
 - **AWAY-007**: `create_thread` takes `where`: `here`, `new`, or a machine's id. Left out is `here`. A name Nessa doesn't know is refused, and the refusal lists the machines there are. So is a project that isn't a git repository, and `new` without a connected cloud. Nothing was made then. A place that was only half made is made again. A folder or a branch that has the thread's name already is refused and left alone.
-  Required scenarios: an-unknown-place-names-the-known-ones, a-folder-without-git-is-refused, no-cloud-is-refused, past-the-maximum-is-refused, a-place-left-half-made-is-made-again, a-branch-of-that-name-is-left-alone
+  Required scenarios: an-unknown-place-names-the-known-ones, a-folder-without-git-is-refused, a-project-around-the-folder-is-not-looked-for-past-the-ceiling, no-cloud-is-refused, past-the-maximum-is-refused, a-place-left-half-made-is-made-again, a-branch-of-that-name-is-left-alone
 - **AWAY-008**: Whether a thread may start elsewhere is Cedar's decision. It needs `auto` or `full` access, since nobody sits at the other machine to answer, and never more than the calling chat has. An installed app's chat may not.
   Required scenarios: only-a-chat-that-may-act-alone-starts-a-thread-elsewhere
 - **AWAY-009**: The thread starts from the project as it is: the commit checked out, what isn't committed and new files that git doesn't ignore. The project's own folder, branch and staged changes stay as they are. Files named like secrets stay here. A file attached to a message is put into the thread's folder first, so it travels with the rest. Pictures are refused.
