@@ -11,9 +11,11 @@
 
 use super::faults::outcome;
 use super::saved_resumption::canonical_successors;
+use super::AgentError;
 use crate::agent_execution::{
     executions::ExecutionUpdate,
     permissions::ActionContext,
+    providers::ExecutionReportSource,
     sessions::{InvocationRecord, InvocationSchedulingEvent, SessionSnapshot},
 };
 use nessa_agent_core::{
@@ -101,9 +103,33 @@ fn believed_result(record: &InvocationRecord) -> Option<Outcome> {
     }
     match record.agent_outcome() {
         Some(ExecutionOutcome::Cancelled) if said_finished(record) => Some(Outcome::Finished),
-        None | Some(ExecutionOutcome::Cancelled) => left,
+        None => left.or_else(|| reported_failure(record).map(|error| outcome(&Err(error)))),
+        Some(ExecutionOutcome::Cancelled) => left,
         Some(_) => Some(Outcome::Finished),
     }
+}
+
+/// The failure `record` ended in, from its report while the result is still to
+/// be saved. A report that only says the turn was cut is none: what cut it
+/// decides then.
+pub fn known_failure(record: &InvocationRecord) -> Option<AgentError> {
+    match &record.result {
+        Some(result) => result.as_ref().err().cloned(),
+        None => reported_failure(record),
+    }
+}
+
+fn reported_failure(record: &InvocationRecord) -> Option<AgentError> {
+    let report = record.provider_report.as_ref()?;
+    let cut = report.source() == ExecutionReportSource::LocalCancellation
+        || matches!(
+            report.provider_result(),
+            Some(Ok(ExecutionOutcome::Cancelled) | Err(AgentError::Closed))
+        );
+    if cut || captured_stop(record).is_some() {
+        return None;
+    }
+    report.clone().into_result().err()
 }
 
 fn said_finished(record: &InvocationRecord) -> bool {

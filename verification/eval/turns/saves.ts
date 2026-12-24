@@ -59,7 +59,7 @@ export function savesFrom(directory: string): Saves {
 
 export const AGENT_FINISHED = '"Finished"'
 export const RESULT_SAVED = '"LocalSettlement"'
-const ENDING = /"stage":"(Settled|Cancelled)"/
+export const ENDING = /"stage":"(Settled|Cancelled)"/
 
 export function timesAsked(frames: readonly AgentFrame[], prompt: string): number {
   return frames.filter(({ frame }) => {

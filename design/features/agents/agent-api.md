@@ -308,15 +308,16 @@ step at a time through the crate, and compares the answers after every step, wit
 - **Left out:** the generator writes a steer's fallback before it runs and never
   replays a cancellation prepared before a restart for a message that is not owed.
   The caller of `release` keeps such a message until that step is saved.
-- **Liveness and an unsaved decline** cannot be given to `owed_turn_ids`, so the test
-  hands production the record it reads the same way. The test file says which.
+- **An unsaved decline** cannot be given to production, so the test hands it the record
+  with the decline's ending, which it reads the same way.
 - **The old code's answers** are in `fates.fixture.txt`, written before it went, and
-  changed since only for EMBED-017, EMBED-018 and records production cannot write. The
+  changed since only for EMBED-017, EMBED-018, failures without an ending and records
+  production cannot write. The
   two wide runs take minutes and are run by hand when either side changes.
 - **Named cases** are tests in
   [`tests/messages.rs`](../../../crates/nessa-agent-core/tests/messages.rs).
 
-Two of the old answers were wrong and have changed since:
+Three of the old answers were wrong and have changed since:
 
 - A steered message that the agent did not take, and that waited in the queue when
   the host stopped, was never sent. It is owed now ([EMBED-017](#requirements)). The
@@ -336,6 +337,11 @@ Two of the old answers were wrong and have changed since:
   down and nothing is sent ([EMBED-018](#requirements)). What the agent said is read
   in one place, the domain's `InvocationHistory::agent_outcome`. The turn stays
   listed until both are saved, so a second crash loses nothing.
+- A turn that failed, in a process that died before its ending was saved, was lost, or
+  sent again although no retry could fix it. It is owed now what its ending would have
+  left: another turn when a retry can fix the failure and nothing came after it, and
+  otherwise only the result and ending. The failure is read from the agent's report
+  while the result is still missing.
 
 Ports get their own answers and never see an operation's error. An audit sink
 answers `EvidenceFault::Audit`. The store answers `StorageError`, and its save
