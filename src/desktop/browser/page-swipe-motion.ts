@@ -2,8 +2,9 @@ import { useLayoutEffect, useRef, type RefObject } from "react"
 import { reducedMotion } from "../adapters/motion-preference"
 import { dropLean, dropShape } from "./model/drop-shape"
 import {
-  pullDepth,
+  isQuick,
   restedFor,
+  shownDepth,
   swipeFeel,
   type PageSwipe,
   type PageSwipeEvent,
@@ -42,6 +43,7 @@ interface Drawing {
   readonly first: number
   readonly shown: number
   readonly alone: boolean
+  readonly behind: boolean
   readonly was: PageSwipe["kind"]
   readonly at: number
 }
@@ -61,6 +63,7 @@ function begin(now: number): Drawing {
     first: 0,
     shown: 1,
     alone: false,
+    behind: false,
     was: "rest",
     at: now,
   }
@@ -75,9 +78,15 @@ function draw(was: Drawing, swipe: PageSwipe, now: number, height: number): Draw
   const direction = swipe.kind === "rest" ? was.direction : swipe.direction
   const turned = direction !== was.direction
   const can = pulling ? swipe.can[swipe.direction] : was.can
-  const ready = pulling && swipe.full !== null
+  const quick = pulling && isQuick(swipe, now)
+  const ready = pulling && !quick && swipe.full !== null
+  const depth = pulling ? shownDepth(swipe, now) : 0
+  const behind =
+    pulling && !calm && (quick || (was.behind && Math.abs(was.pull.at - depth) > 0.01))
   const pull = pulling
-    ? still(pullDepth(swipe))
+    ? behind && depth >= swipeFeel.hint
+      ? stepSpring(was.pull, depth, seconds, 0.24, 0.72)
+      : still(depth)
     : stepSpring(was.pull, listing ? 1 : 0, seconds, listing ? 0.3 : 0.2)
   const alone = listing
     ? was.alone || was.open.at > 0.7
@@ -122,6 +131,7 @@ function draw(was: Drawing, swipe: PageSwipe, now: number, height: number): Draw
     first,
     shown,
     alone,
+    behind,
     was: swipe.kind,
     at: now,
   }

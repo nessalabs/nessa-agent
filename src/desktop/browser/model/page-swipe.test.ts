@@ -5,6 +5,7 @@ import {
   pullDepth,
   pullOf,
   restedFor,
+  shownDepth,
   stepSwipe,
   swipeFeel,
   type PageSwipe,
@@ -60,7 +61,7 @@ const trail = (direction: "back" | "forward", rows = pages): PageSwipeEvent => (
   pages: rows,
 })
 const openList: readonly PageSwipeEvent[] = [
-  began(0),
+  began(-swipeFeel.quickMs),
   trail("back"),
   moved(10, 75),
   moved(400, 30),
@@ -78,6 +79,21 @@ describe("the arrow", () => {
       taps: [],
       gone: [],
     })
+  })
+
+  it("[PAGESWIPE-003|test] a quick swipe shows only a hint, and the whole of it once it lasts", () => {
+    const { swipe, taps } = play([began(0), moved(40, 90)])
+    if (swipe.kind !== "pull") throw new Error("no arrow")
+    expect(shownDepth(swipe, 100)).toBe(swipeFeel.hint)
+    expect(shownDepth(swipe, swipeFeel.quickMs)).toBe(pullDepth(swipe))
+    expect(taps).toEqual(["full"])
+    expect(play([lifted(100)], swipe).gone).toEqual([
+      { direction: "back", steps: 1, page: null },
+    ])
+    const slow = play([began(0), moved(100, 10)]).swipe
+    expect(slow.kind === "pull" && shownDepth(slow, 100)).toBe(
+      slow.kind === "pull" && pullDepth(slow),
+    )
   })
 
   it("[PAGESWIPE-003|test] goes one page on letting go with it full, however long it was held", () => {
@@ -134,6 +150,8 @@ describe("the list", () => {
     expect(fast.swipe.kind).toBe("pull")
     const held = play([began(0), trail("back"), moved(8, 75), moved(3_000, 0)])
     expect(held.swipe.kind).toBe("pull")
+    const unseen = play([began(0), ...openList.slice(1)])
+    expect(unseen.swipe.kind).toBe("pull")
     const opened = play(openList)
     expect(opened.swipe).toMatchObject({ kind: "list", at: 0, down: true, pages })
     expect(opened.taps).toEqual(["full", "list"])
@@ -262,7 +280,11 @@ it("[PAGESWIPE-003|test] [PAGESWIPE-005|test] in every reachable state a page op
   const key = ({ swipe, now, down, last, went, was }: World) =>
     JSON.stringify([
       swipe.kind === "pull"
-        ? { ...swipe, full: swipe.full === null ? null : Math.min(now - swipe.full, 300) }
+        ? {
+            ...swipe,
+            since: Math.min(now - swipe.since, 600),
+            full: swipe.full === null ? null : Math.min(now - swipe.full, 300),
+          }
         : swipe.kind === "list"
           ? {
               ...swipe,

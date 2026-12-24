@@ -12,6 +12,7 @@ export type PageSwipe =
   | { readonly kind: "rest" }
   | {
       readonly kind: "pull"
+      readonly since: number
       readonly x: number
       readonly direction: SwipeDirection
       readonly can: Ways
@@ -80,6 +81,8 @@ export interface PageSwipeStep {
 export const swipeFeel = {
   pull: 70,
   slack: 56,
+  quickMs: 220,
+  hint: 0.45,
   most: 105,
   growMs: 280,
   further: 50,
@@ -110,6 +113,7 @@ export function stepSwipe(now: PageSwipe, event: PageSwipeEvent): PageSwipeStep 
     return pulled(
       {
         kind: "pull",
+        since: event.now,
         x,
         direction: x + event.dx < 0 ? "forward" : "back",
         can: event.can,
@@ -170,7 +174,8 @@ function pulled(
     return Math.abs(x) < swipeFeel.pull
       ? step(fresh)
       : step({ ...fresh, full: now }, { tap: "full" })
-  if (now - was.full <= swipeFeel.growMs) return step(next)
+  const shown = Math.max(was.full, was.since + swipeFeel.quickMs)
+  if (now - shown <= swipeFeel.growMs) return step(next)
   const further = within(was.further + dx * sign(direction), 0, swipeFeel.further)
   const pages = was.trails[direction]
   if (further < swipeFeel.further || !pages?.length) return step({ ...next, further })
@@ -269,6 +274,14 @@ export function pullDepth(swipe: Pull): number {
   const far = Math.abs(swipe.x) / swipeFeel.pull
   if (!swipe.can[swipe.direction]) return 0.8 * (1 - Math.exp(-far * 1.1))
   return far <= 1 ? 1 - (1 - far) ** 2.2 : 1 + (far - 1) * 0.3
+}
+
+export const isQuick = (swipe: Pull, now: number): boolean =>
+  now - swipe.since < swipeFeel.quickMs
+
+export function shownDepth(swipe: Pull, now: number): number {
+  const depth = pullDepth(swipe)
+  return isQuick(swipe, now) ? Math.min(depth, swipeFeel.hint) : depth
 }
 
 export function pullOf(depth: number, direction: SwipeDirection): number {
