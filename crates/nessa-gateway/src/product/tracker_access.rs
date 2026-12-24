@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn a_code_no_provider_path_gives_is_only_unavailable() {
-        assert_eq!(shared("else").code(), "busy");
+        assert_eq!(shared("else").code(), "unavailable");
         assert_eq!(close_code("else"), SharedRefusal::Unavailable.into());
         assert_eq!(source_code("else"), Code::Unavailable);
     }

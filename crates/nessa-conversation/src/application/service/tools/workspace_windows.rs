@@ -96,7 +96,7 @@ impl WindowControlError {
     pub fn code(&self) -> String {
         match self {
             Self::Conversation(error) => crate::application::error_code(error).as_str().to_owned(),
-            Self::ConversationNotFound => "conversation_not_found".into(),
+            Self::ConversationNotFound => "session_not_found".into(),
             Self::NoWindow => "window_unavailable".into(),
             Self::Busy => "window_busy".into(),
             Self::NotAnswering => "window_not_answering".into(),

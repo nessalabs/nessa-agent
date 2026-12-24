@@ -71,10 +71,10 @@ fn spec_appright_001_the_persons_nessa_cloud_and_folders_are_open_to_no_app() {
     let closed = [
         "accountKey.",
         "copies.",
-        "doc.",
-        "folder.",
-        "nessaCloud.",
-        "page.",
+        "docs.",
+        "folders.",
+        "cloud.",
+        "pages.",
     ];
     let methods: Vec<_> = ProductMethod::ALL
         .iter()
@@ -108,23 +108,21 @@ fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &
 fn spec_appright_015_what_takes_or_answers_a_credential_has_no_right() {
     let closed = [
         "agent37.",
-        "apps.",
-        "auth.",
+        "plugins.",
         "boat.",
-        "browser.",
-        "cloud.aws.",
+        "awsSetup.",
         "boxes.create",
         "boxes.ensure",
         "computeAccounts.connect",
         "computeAccounts.disconnect",
-        "credential.",
-        "pairing.",
-        "phone.",
+        "connection.",
+        "credentials.",
+        "pairings.",
+        "phones.",
         "remoteGateways.add",
         "remoteGateways.getCredential",
         "gateway.drain",
         "gateway.reopen",
-        "session.",
         "vault.",
     ];
     for name in closed {

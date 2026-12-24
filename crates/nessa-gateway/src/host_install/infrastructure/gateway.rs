@@ -233,7 +233,7 @@ mod tests {
         let pages = [
             (
                 None,
-                json!({"credentials":[
+                json!({"items":[
                     row("browser-1","surface:nessa-panel",None),
                     row("host-client:laptop-2:1","surface:nessa-panel",None),
                     row("host-client:laptop:1","surface:nessa-panel",None),
@@ -242,7 +242,7 @@ mod tests {
             ),
             (
                 Some("host-client:laptop:2"),
-                json!({"credentials":[
+                json!({"items":[
                     row("host-client:laptop:3","surface:nessa-panel",None),
                     row("legacy-1","host-client:laptop",None),
                     row("panel-1","surface:nessa-panel",None),
@@ -261,8 +261,8 @@ mod tests {
             ["host-client:laptop:1", "host-client:laptop:3", "legacy-1"]
         );
         let mut bad = [
-            json!({"credentials":[row("host-client:laptop:b","surface:nessa-panel",None)], "next":"host-client:laptop:b"}),
-            json!({"credentials":[row("host-client:laptop:a","surface:nessa-panel",None),row("host-client:laptop:b","surface:nessa-panel",None)]}),
+            json!({"items":[row("host-client:laptop:b","surface:nessa-panel",None)], "next":"host-client:laptop:b"}),
+            json!({"items":[row("host-client:laptop:a","surface:nessa-panel",None),row("host-client:laptop:b","surface:nessa-panel",None)]}),
         ]
         .into_iter();
         assert!(client_credential_ids("laptop", |_| {
@@ -271,7 +271,7 @@ mod tests {
         .is_err());
         let unicode = client_credential_ids("laptop", |_| {
             Ok(serde_json::from_value(
-                json!({"credentials":[row("host-client:laptop:\u{e000}", "surface:nessa-panel", None), row("host-client:laptop:😀","surface:nessa-panel",None)]}),
+                json!({"items":[row("host-client:laptop:\u{e000}", "surface:nessa-panel", None), row("host-client:laptop:😀","surface:nessa-panel",None)]}),
             )
             .unwrap())
         })
@@ -282,7 +282,7 @@ mod tests {
         );
         assert!(client_credential_ids("laptop", |_| {
             Ok(
-                serde_json::from_value(json!({"credentials":[row("host-client:laptop:a","surface:nessa-panel",None)], "next":"host-client:laptop:a"}))
+                serde_json::from_value(json!({"items":[row("host-client:laptop:a","surface:nessa-panel",None)], "next":"host-client:laptop:a"}))
                     .unwrap(),
             )
         })

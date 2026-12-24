@@ -75,9 +75,9 @@ fn an_observation_page_keeps_complete_and_its_cursor_on_the_wire() {
         }),
     }))
     .unwrap();
-    assert_eq!(page["cursor"]["boundary"], "10");
-    assert_eq!(page["cursor"]["creation"], "9");
-    assert_eq!(page["cursor"]["id"], "00000000-0000-4000-8000-000000000001");
+    assert_eq!(page["next"]["boundary"], "10");
+    assert_eq!(page["next"]["creation"], "9");
+    assert_eq!(page["next"]["id"], "00000000-0000-4000-8000-000000000001");
 }
 
 #[test]

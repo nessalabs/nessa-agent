@@ -304,7 +304,7 @@ async fn spec_budget_002_live_team_or_active_person() {
     let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
     assert_eq!(
         code(
             call(

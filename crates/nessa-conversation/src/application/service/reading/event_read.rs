@@ -36,7 +36,7 @@ pub fn event_error_code(error: &ConversationEventError) -> &'static str {
         ConversationEventError::Conversation(error) => error_code(error).as_str(),
         ConversationEventError::Events(error) => match error {
             EventReadError::Unsupported => "events_unsupported",
-            EventReadError::NotFound => "conversation_not_found",
+            EventReadError::NotFound => "session_not_found",
             EventReadError::InvalidCursor => "event_cursor_invalid",
             EventReadError::IdentityChanged => "event_history_changed",
             EventReadError::HistoryPruned => "event_history_pruned",

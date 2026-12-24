@@ -10,7 +10,7 @@ fn a_mount_is_counted_only_as_dispatch_accepts_it() {
         "requestId": "r",
         "server": "s",
         "tool": "t",
-        "app": { "turnId": "e", "toolId": "t", "instanceId": MOUNT },
+        "mountId": { "turnId": "e", "toolId": "t", "instanceId": MOUNT },
         "argumentsJson": "{\"id\":2}"
     });
     let counted = counted_mount(&params).expect("schema-valid mount");

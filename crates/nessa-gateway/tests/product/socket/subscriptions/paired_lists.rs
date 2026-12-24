@@ -504,7 +504,7 @@ async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
     assert_eq!(preview, "durable-after-fault");
     let ended = client.list_ends(&list).await;
     assert_eq!(ended["again"], true, "{ended}");
-    assert_eq!(ended["refusal"]["code"], "busy", "{ended}");
+    assert_eq!(ended["refusal"]["code"], "unavailable", "{ended}");
     wait_for_watches(&fixture, watch_baseline).await;
     let health = client.ask("gateway.getHealth", json!({})).await;
     assert_eq!(health["type"], "res", "the connection stays");

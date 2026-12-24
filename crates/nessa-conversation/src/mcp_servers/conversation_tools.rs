@@ -1132,7 +1132,7 @@ fn first_unsent(unsent: FirstUnsent, thread: &ConversationId, request: &str) -> 
             on_record(first)
         ),
         FirstUnsent::Gone => format!(
-            "first_message_not_sent: conversation_not_found; threadId {thread} made under \
+            "first_message_not_sent: session_not_found; threadId {thread} made under \
              requestId {request} is gone, and nothing was sent to it"
         ),
         FirstUnsent::Unconfirmed(cause) => format!(

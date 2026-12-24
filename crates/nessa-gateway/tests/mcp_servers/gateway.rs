@@ -279,7 +279,7 @@ mod mcp_app_lane {
         let view = response(&mut peer).await;
         let permissions = view["payload"]["permissions"].as_array().unwrap();
         assert_eq!(permissions.len(), 4);
-        assert!(permissions.iter().all(|entry| entry["origin"] == "app"));
+        assert!(permissions.iter().all(|entry| entry["origin"] == "mcpApp"));
         send_command(
             &peer,
             "detail",
@@ -695,7 +695,7 @@ mod mcp_app_lane {
                 .iter()
                 .any(|message| {
                     message["turnId"] == execution.as_str()
-                        && message["app"]
+                        && message["mcpApp"]
                             == json!({
                                 "turnId": fixture.execution_id,
                                 "toolId": fixture.tool_id,

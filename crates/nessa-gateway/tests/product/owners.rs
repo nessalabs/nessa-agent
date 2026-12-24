@@ -65,7 +65,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
         &session,
         "groups.addMember",
         json!({
-            "ifRevision": design["ifRevision"],
+            "ifRevision": design["revision"],
             "groupId": design["groupId"],
             "membershipId": "reader-membership",
         }),
@@ -164,7 +164,7 @@ async fn who_reaches_an_owner_is_the_access_policys_to_show() {
     let (mut state, session) = session(registry(&directory)).await;
     let root = call(&state, &session, "groups.list", json!({}))
         .await
-        .unwrap()["items"][0]["id"]
+        .unwrap()["items"][0]["groupId"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -198,6 +198,6 @@ async fn who_reaches_an_owner_is_the_access_policys_to_show() {
             )
             .await
         ),
-        "busy"
+        "unavailable"
     );
 }

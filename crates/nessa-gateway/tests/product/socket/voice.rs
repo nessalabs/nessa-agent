@@ -295,7 +295,7 @@ async fn a_decision_read_needs_voice_read_and_a_live_grant() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["voice.callTool"],
+        &["voice.read"],
     );
     for (id, params) in [
         (
@@ -402,7 +402,7 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["voice.callTool"],
+        &["voice.read"],
     );
     let session = authenticate(&state).await;
     let context = session.context();
@@ -429,7 +429,7 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
     });
     assert_eq!(
         code_of(dispatch(&state, &session, with("1", "voice.callTool", asked.clone())).await),
-        "busy"
+        "unavailable"
     );
     let recorded = kept
         .0

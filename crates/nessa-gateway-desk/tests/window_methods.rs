@@ -581,13 +581,7 @@ async fn each_refused_change_says_whether_the_window_may_have_made_it() {
         WindowCannot::NoRoom,
         WindowCannot::Covered,
     ]
-    .map(|cannot| {
-        let code = match cannot {
-            WindowCannot::ConversationNotListed => "session_not_listed",
-            _ => cannot.code(),
-        };
-        (WhyNot::Window(cannot), code)
-    });
+    .map(|cannot| (WhyNot::Window(cannot), cannot.code()));
     for (why, code) in own.into_iter().chain(the_windows) {
         for (error, happened) in [
             (NotChanged::No(why), Happened::No),

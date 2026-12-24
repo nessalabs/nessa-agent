@@ -9,7 +9,7 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_issues::application::provider::ProviderAction;
 use nessa_issues::application::{SourceKind, SourceState};
 use nessa_issues::domain::ProjectId;
-use nessa_product_values::{ErrorCode, SharedRefusal};
+use nessa_product_values::SharedRefusal;
 
 async fn admitted(
     state: &ProductRouteState,

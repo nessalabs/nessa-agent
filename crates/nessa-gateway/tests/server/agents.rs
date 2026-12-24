@@ -72,7 +72,7 @@ async fn says_each_agent_and_what_it_still_needs() {
     let told: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(
         told,
-        json!({"items": [{"id": "claude", "readiness": "ready"}]})
+        json!({"agents": [{"id": "claude", "readiness": "ready"}]})
     );
 }
 

@@ -279,7 +279,7 @@ async fn spec_provider_012_source_selection() {
         );
     }
     let mut missing = selection(0);
-    missing.as_object_mut().unwrap().remove("sourceVersion");
+    missing.as_object_mut().unwrap().remove("ifSourceRevision");
     assert_eq!(
         select(&mut client, missing).await["error"]["code"],
         "invalid_request"
@@ -313,7 +313,7 @@ async fn spec_provider_012_source_selection() {
     );
     let release = json!({"projectId":"default","source":{"kind":"nessa"},"ifSourceRevision":1});
     assert_eq!(
-        select(&mut client, release).await["payload"]["sync"]["sourceVersion"],
+        select(&mut client, release).await["payload"]["sync"]["sourceRevision"],
         2
     );
     client.close().await;
@@ -497,7 +497,7 @@ async fn a_provider_must_be_released_under_fresh_authority_before_github_resolut
     let (_root, state, session, authority) = setup("read", "default").await;
     let mut client = connect(state.clone(), &session);
     assert_eq!(
-        select(&mut client, selection(0)).await["payload"]["sync"]["sourceVersion"],
+        select(&mut client, selection(0)).await["payload"]["sync"]["sourceRevision"],
         1
     );
     let unversioned = json!({"projectId":"default","source":{"kind":"nessa"}});

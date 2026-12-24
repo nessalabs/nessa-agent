@@ -1051,7 +1051,7 @@ mod note_names {
         let mut artifacts = vec![
             artifact(
                 "person",
-                serde_json::json!({"kind": "app", "app": "notes"}),
+                serde_json::json!({"kind": "plugin", "plugin": "notes"}),
                 "kai",
             ),
             artifact("person", serde_json::json!({"kind": "person"}), "gone"),

@@ -2792,7 +2792,8 @@ async fn message_status_finds_the_callers_own_note_by_its_request() {
         .await;
     let found = fixture.call("sessions.getNote", status("note")).await;
     assert_eq!(found["payload"]["found"], true, "{found}");
-    for key in ["requestId", "messageId", "acceptedAtMs", "deliveryState"] {
+    assert_eq!(found["payload"]["ofRequestId"], "note");
+    for key in ["messageId", "acceptedAtMs", "deliveryState"] {
         assert_eq!(found["payload"][key], receipt["payload"][key], "{key}");
     }
     assert_eq!(fixture.notes().await.len(), 1);

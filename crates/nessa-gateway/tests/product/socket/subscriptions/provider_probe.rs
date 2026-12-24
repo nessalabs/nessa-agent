@@ -155,7 +155,7 @@ async fn an_unconfigured_probe_is_unavailable() {
     );
     let session = authenticate(&state).await;
     let mut client = connect(state, &session);
-    assert_eq!(call(&mut client).await["error"]["code"], "busy");
+    assert_eq!(call(&mut client).await["error"]["code"], "unavailable");
     client.close().await;
 }
 
@@ -175,7 +175,7 @@ async fn spec_provider_007_admin_must_match_both_registration_identifiers() {
     for (organization, principal) in [("other", "principal"), ("organization", "other")] {
         let (root, mut client, _) =
             bound(MembershipRole::Admin, "read", organization, principal).await;
-        assert_eq!(call(&mut client).await["error"]["code"], "busy");
+        assert_eq!(call(&mut client).await["error"]["code"], "unavailable");
         assert!(!root.path().join("started").exists());
         client.close().await;
     }

@@ -164,8 +164,8 @@ impl Client {
                 shown.place = Some(payload["place"].clone());
             }
             let change = &payload["change"];
-            if !change["issueId"].is_null() {
-                let issue = change["issueId"].clone();
+            if !change["issue"].is_null() {
+                let issue = change["issue"].clone();
                 shown
                     .titles
                     .push(issue["title"].as_str().unwrap().to_owned());
@@ -761,7 +761,7 @@ async fn spec_follow_026_a_shared_project_tells_its_tasks_but_not_its_source_or_
     ended.store(true, Ordering::SeqCst);
     client.nothing_told("tasks").await;
     a_minute_later().await;
-    assert_eq!(refusal(&client.told("tasks").await), "not_allowed");
+    assert_eq!(refusal(&client.told("tasks").await), "issue_not_permitted");
     client.close().await;
 }
 

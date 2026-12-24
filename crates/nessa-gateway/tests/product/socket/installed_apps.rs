@@ -272,7 +272,7 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
     );
     assert_eq!(pinned["plugin"]["mountedSidebar"], json!(true));
     let listed = payload(dispatch(&state, &session, request("7", "plugins.list")).await);
-    assert_eq!(listed["apps"][0]["mountedSidebar"], json!(true));
+    assert_eq!(listed["items"][0]["mountedSidebar"], json!(true));
     let unpinned = payload(
         dispatch(
             &state,
@@ -568,7 +568,7 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
     for (step, listed) in [(SetupStep::Project, json!([])), (SetupStep::Live, commands)] {
         store.record_step(&app, &install_id, step, None).unwrap();
         let answer = payload(dispatch(&state, &session, request("4", "plugins.list")).await);
-        assert_eq!(answer["apps"][0]["commands"], listed, "{answer}");
+        assert_eq!(answer["items"][0]["commands"], listed, "{answer}");
     }
 }
 
@@ -634,7 +634,7 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
             .unwrap();
         let answer =
             payload(dispatch(&state, &session, with("4", "plugins.list", json!({}))).await);
-        let entry = &answer["apps"][0];
+        let entry = &answer["items"][0];
         assert_eq!(entry["setup"]["step"], listed, "{answer}");
         assert_eq!(entry["mountedSidebar"], sidebar, "{answer}");
         let offered = entry["views"].as_array().unwrap().len();
@@ -1773,8 +1773,8 @@ mod credentials {
             "request_reused"
         );
         let listed = payload(fixture.call("plugins.list", json!({})).await);
-        assert_eq!(listed["apps"].as_array().unwrap().len(), 1);
-        assert_eq!(listed["apps"][0]["pluginId"], json!("calendar"));
+        assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+        assert_eq!(listed["items"][0]["pluginId"], json!("calendar"));
         assert!(fixture.kept.0.lock().unwrap().iter().any(|record| {
             record.app_id == "notes"
                 && record.event == AppsEvent::Uninstalled
@@ -2013,7 +2013,7 @@ mod credentials {
         assert_eq!(updated["plugin"]["packageVersion"], json!("1.1.0"));
         assert_eq!(updated.get("turnedOff"), None);
         assert_eq!(
-            payload(fixture.call("plugins.list", json!({})).await)["apps"][0]["digest"],
+            payload(fixture.call("plugins.list", json!({})).await)["items"][0]["digest"],
             digest
         );
         let events: Vec<AppsEvent> = fixture
@@ -2112,7 +2112,7 @@ mod catalogue {
     }
 
     async fn catalogue(state: &Window, session: &AuthenticatedSession) -> Vec<Value> {
-        payload(call(state, session, "plugins.listCatalog", json!({})).await)["entries"]
+        payload(call(state, session, "plugins.listCatalog", json!({})).await)["items"]
             .as_array()
             .unwrap()
             .clone()
@@ -2533,14 +2533,14 @@ mod catalogue {
             nessa_app_package::MAX_PACKAGE_VERSION_BYTES
         );
         let another =
-            bound("appId") + bound("name") + bound("description") + bound("packageVersion");
+            bound("pluginId") + bound("name") + bound("description") + bound("packageVersion");
         assert!(
             text.len() + (MAX_SHIPPED_VERSIONS - SHIPPED.len()) * another
                 <= MAX_PAYLOAD_BYTES as usize,
             "a full store leaves no room for the versions a later Nessa ships"
         );
         assert_eq!(
-            payload(answer)["entries"].as_array().unwrap().len(),
+            payload(answer)["items"].as_array().unwrap().len(),
             approved + SHIPPED.len()
         );
         let last = kept.0.lock().unwrap().last().unwrap().event.clone();
@@ -2982,7 +2982,7 @@ mod admission {
                 && record.credential == Some(CredentialId::new("app-notes").unwrap())
                 && record.principal.is_some()
         }));
-        assert_eq!(denials(&records), ["sessions.list", "session.recheck"]);
+        assert_eq!(denials(&records), ["session.recheck", "sessions.list"]);
         assert_eq!(refusals(&records), ["plugin_blocked"]);
 
         gateway.rule("b2", false);
@@ -3440,7 +3440,7 @@ mod admission {
                 let mut gone = limit.clone();
                 gone.as_object_mut().unwrap().remove("limitMicros");
                 gone["requestId"] = json!("limit-2");
-                gone["revision"] = json!(1);
+                gone["ifRevision"] = json!(1);
                 let removed = asked_of(&mut peer, "gone", "budgets.delete", gone).await;
                 assert_eq!(removed["payload"], json!({ "revision": 2 }), "{removed}");
             } else {
@@ -3680,7 +3680,7 @@ mod admission {
                 assert_eq!(read["ok"], true, "{read}");
             }
             let far = asked_of(&mut peer, "far", "remoteGateways.list", json!({})).await;
-            assert_eq!(far["payload"]["items"][0]["id"], "box-1", "{far}");
+            assert_eq!(far["payload"]["items"][0]["remoteGatewayId"], "box-1", "{far}");
             assert!(!far.to_string().contains("far-secret"), "{far}");
             let key = asked_of(
                 &mut peer,
@@ -3856,7 +3856,7 @@ mod admission {
         methods.sort();
         assert_eq!(
             methods,
-            ["terminals.close", "terminals.write", "terminals.rename"]
+            ["terminals.close", "terminals.rename", "terminals.write"]
         );
         let changes = |id: &str| {
             [
@@ -4262,7 +4262,7 @@ mod admission {
         let records = gateway.journal.settled(3).await;
         assert_eq!(
             denials(&records),
-            ["projects.setCoordinator", "projects.listRules"]
+            ["projects.listRules", "projects.setCoordinator"]
         );
         let denied = records.last().unwrap().app.as_ref().unwrap();
         assert_eq!(denied.target.as_deref(), Some(board.own.as_str()));
@@ -4297,7 +4297,7 @@ mod admission {
         team["owner"] = json!({ "kind": "group", "id": "team" });
         let mut tracked = new;
         tracked["requestId"] = json!("n3");
-        tracked["items"] = json!({ "kind": "github", "repository": "a/b" });
+        tracked["issues"] = json!({ "kind": "github", "repository": "a/b" });
         let mut full = tracked.clone();
         full.as_object_mut().unwrap().remove("issues");
         full["requestId"] = json!("n4");
@@ -4470,7 +4470,7 @@ mod admission {
             let answered = tab_asked(&mut peer, params).await;
             assert_eq!(
                 answered["payload"],
-                json!({ "opens": ["page", "chat"] }),
+                json!({ "opens": ["page", "session"] }),
                 "{answered}"
             );
         }
@@ -4543,7 +4543,7 @@ mod admission {
         let answered = tab_asked(&mut peer, page()).await;
         assert_eq!(
             answered["payload"],
-            json!({ "opens": ["page", "chat"] }),
+            json!({ "opens": ["page", "session"] }),
             "{answered}"
         );
     }

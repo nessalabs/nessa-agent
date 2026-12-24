@@ -693,12 +693,7 @@ fn asked(
         | "projects.readFolderPack"
         | "projects.getIcon"
         | "projects.listRules" => {
-            let key = if frame.method == "projects.listRules" {
-                "projectId"
-            } else {
-                "projectId"
-            };
-            let named = frame.params.get(key).and_then(Value::as_str);
+            let named = frame.params.get("projectId").and_then(Value::as_str);
             asked.reach = if own_project.is_some() && named == own_project {
                 AppRightReach::Own
             } else {

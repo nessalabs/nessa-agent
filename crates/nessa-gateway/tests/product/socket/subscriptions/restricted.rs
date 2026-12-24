@@ -27,7 +27,7 @@ async fn spec_provider_010_board_isolation() {
         let (list, events) = client.reply("list").await;
         assert!(events.is_empty());
         assert_eq!(list["payload"]["head"]["changeSeq"], 0);
-        assert_eq!(list["payload"]["issues"], json!([]));
+        assert_eq!(list["payload"]["items"], json!([]));
     }
     assert!(root.path().join("started").exists());
     board.open("Public control").await;

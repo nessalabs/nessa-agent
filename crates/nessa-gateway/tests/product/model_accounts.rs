@@ -128,7 +128,7 @@ impl Fixture {
         let made = self
             .call(
                 "groups.create",
-                json!({"ifRevision": listed["ifRevision"], "parentId": root, "name": name}),
+                json!({"ifRevision": listed["revision"], "parentId": root, "name": name}),
             )
             .await
             .unwrap();
@@ -448,7 +448,7 @@ async fn spec_macc_004_an_orphaned_key_of_a_deleted_team_is_cleared() {
     fixture
         .call(
             "groups.delete",
-            json!({"revision": listed["revision"], "groupId": gone}),
+            json!({"ifRevision": listed["revision"], "groupId": gone}),
         )
         .await
         .unwrap();

@@ -30,7 +30,7 @@ pub enum WindowCannot {
 impl WindowCannot {
     pub fn code(self) -> &'static str {
         match self {
-            Self::ConversationNotListed => "conversation_not_listed",
+            Self::ConversationNotListed => "session_not_listed",
             Self::NotOnScreen => "not_on_screen",
             Self::TabNotFound => "tab_not_found",
             Self::NoSessionList => "no_session_list",

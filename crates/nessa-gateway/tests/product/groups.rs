@@ -226,8 +226,8 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["groupId"].as_str().unwrap().to_owned();
-    assert_eq!(listed["groups"][0]["parentId"], Value::Null);
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
+    assert_eq!(listed["items"][0]["parentId"], Value::Null);
     let revision = listed["revision"].as_u64().unwrap();
 
     let made = call(
@@ -268,7 +268,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
                 &state,
                 &session,
                 "groups.delete",
-                json!({"revision": revision, "groupId": design})
+                json!({"ifRevision": revision, "groupId": design})
             )
             .await
         ),
@@ -292,7 +292,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
                 &state,
                 &session,
                 "groups.delete",
-                json!({"revision": revision, "groupId": root})
+                json!({"ifRevision": revision, "groupId": root})
             )
             .await
         ),
@@ -325,7 +325,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         &state,
         &session,
         "groups.addMember",
-        json!({"ifRevision": joined["ifRevision"], "groupId": web, "membershipId": "reader-membership"}),
+        json!({"ifRevision": joined["revision"], "groupId": web, "membershipId": "reader-membership"}),
     )
     .await
     .unwrap();
@@ -333,7 +333,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         .await
         .unwrap();
     assert_eq!(listed["revision"], added["revision"]);
-    let web_view = listed["groups"]
+    let web_view = listed["items"]
         .as_array()
         .unwrap()
         .iter()
