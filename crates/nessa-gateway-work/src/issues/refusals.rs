@@ -155,12 +155,10 @@ mod tests {
         ] {
             assert_eq!(unchanged::<IssuesUpdateError>(error), Refused::Shared(told));
         }
-        for (error, told) in [(
-            IssueError::SourcedElsewhere,
-            IssuesUpdateError::ProjectIssuesExternal,
-        )] {
-            assert_eq!(unchanged(error), Refused::Because(told));
-        }
+        assert_eq!(
+            unchanged(IssueError::SourcedElsewhere),
+            Refused::Because(IssuesUpdateError::ProjectIssuesExternal)
+        );
         assert_eq!(
             unread::<IssuesGetTextError>(IssueError::Unavailable),
             Refused::Shared(SharedRefusal::Unavailable)

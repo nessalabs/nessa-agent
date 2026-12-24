@@ -250,12 +250,7 @@ fn spec_appright_012_a_call_names_its_own_project_or_asks_for_everywhere() {
         "projects.getIcon",
         "projects.listRules",
     ] {
-        let key = if method == "projects.listRules" {
-            "projectId"
-        } else {
-            "projectId"
-        };
-        let naming = |project: &str| frame(method, json!({ key: project }));
+        let naming = |project: &str| frame(method, json!({ "projectId": project }));
         assert_eq!(
             asked(&mut naming("ch_aaaaaaaaaa"), Some("ch_aaaaaaaaaa")),
             own(&[]),
