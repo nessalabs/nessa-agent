@@ -33,7 +33,7 @@ room when there is none, or a switch that claims a change that did not happen.
 
 - **CLOUDPLAN-001**: The line under Nessa Cloud names the account and the plan the usage source answered. While publishing is paused it says so in place of the plan. Until usage is read, and when it could not be read, it names no plan. The plan of the sign-in is never named.
   Required scenarios: plan-line, paused, no-usage-source
-- **CLOUDPLAN-002** [property]: Published pages, live time and synced data each show what is used and the limit in one unit. A figure is rounded down, and never reads as the limit's own text before the limit is reached, even when the limit is no whole tenth, and use below a tenth shows as "<0.1". No limit shows the figure alone. A figure at or past its limit is marked.
+- **CLOUDPLAN-002** [property]: Published pages, live time and storage each show what is used and the limit in one unit. A figure is rounded down, and never reads as the limit's own text before the limit is reached, even when the limit is no whole tenth, and use below a tenth shows as "<0.1". No limit shows the figure alone. A figure at or past its limit is marked.
   Required scenarios: units, tenths, never-full-early, no-limit, at-the-limit
 - **CLOUDPLAN-003**: The numbers belong to the connected account, and are asked from the environment whose account is shown. They are gone once it disconnects or the vault locks, and an answer that was asked for another account is never shown. A read refused because the vault is locked or the session ended, or answered for another account, takes them away and asks again who is connected, every time. A new sign-in reads them again, for the same account too.
   Required scenarios: disconnected, another-account, another-environment, vault-locked
@@ -41,13 +41,13 @@ room when there is none, or a switch that claims a change that did not happen.
   Required scenarios: reading, failed-read, session-ended, failed-reread, said-once
 - **CLOUDPLAN-005**: No switch is drawn until it is known whether artifacts are synced. The switch, and Try again on a change, ask for the vault first and send one change, however often they are pressed. It rests until a read made after the change is answered, and the keyboard stays on the row's control meanwhile. A refusal says why and shows the real state, until something newer is heard. An answer that was lost says it may have changed, whatever a later try was refused for, and offers to send the same change again.
   Required scenarios: unread, turn-off, vault-asked, vault-declined, refused, lost-answer, keeps-focus, cloud-full
-- **CLOUDPLAN-006**: The preview of Settings shows the account's plan, three figures and the sync switch, turning syncing off takes the synced figure to 0, and the figures stand in one row at the normal width and stay inside a narrow one.
+- **CLOUDPLAN-006**: The preview of Settings shows the account's plan, three figures and the sync switch, turning syncing off takes the storage figure to 0, and the figures stand in one row at the normal width and stay inside a narrow one.
   Required scenarios: preview-window, preview-window-webkit
   Tier: full
 
 - **CLOUDPLAN-007**: A window on a gateway shows what Nessa Cloud answered through the gateway, and each of the gateway's refusals as its own reason. It asks again when the window is returned to.
   Required scenarios: gateway-answer, gateway-refusals, read-again-on-return, real-window
-- **CLOUDPLAN-008**: Published and Synced close Settings and open the Library's Artifacts showing only those. A figure is no link in a window whose Library can't tell which artifacts it counts.
+- **CLOUDPLAN-008**: Published and Storage close Settings and open the Library's Artifacts showing only those. A figure is no link in a window whose Library can't tell which artifacts it counts.
   Required scenarios: counted-artifacts, nothing-to-filter-by
 
 ## Alternatives
@@ -69,6 +69,6 @@ room when there is none, or a switch that claims a change that did not happen.
 
 - [x] `model` Units, rounding, words and the switch in `cloud-usage.ts`, `cloud-sync.ts` and `account-cloud.ts` in `src/desktop/settings/model`.
 - [x] `accounts` The figures and the switch in `src/desktop/settings/ui/cloud-usage.tsx`, on the stand-ins.
-- [x] `library` Published and Synced open the Library's Artifacts with its Where filter set.
+- [x] `library` Published and Storage open the Library's Artifacts with its Where filter set.
 - [x] `gateway` `nessaCloud.usage` answered from Nessa Cloud, its desktop adapter, and an end-to-end story through a real gateway against a stand-in cloud.
 - [ ] `unlock` "Who can unlock my things" from the vault, under the sync switch.

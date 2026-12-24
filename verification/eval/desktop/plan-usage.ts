@@ -90,7 +90,7 @@ export async function planUsageInWindow(
           [
             ["published", "Published7 of 10"],
             ["live", "Live time12 of 20 hours"],
-            ["synced", "Synced140 of 250 MB"],
+            ["stored", "Storage140 of 250 MB"],
           ],
         )
         assert.equal(new Set(wide.map(({ top }) => top)).size, 1, "one row when wide")
@@ -100,15 +100,15 @@ export async function planUsageInWindow(
         await page.keyboard.press("Space")
         await waitFor(
           async () => ({
-            synced: (await figures(page))[2]?.text,
+            stored: (await figures(page))[2]?.text,
             on: await sync.isChecked(),
             rests: (await sync.getAttribute("aria-disabled")) === "true",
             focused: await sync.evaluate((each) => each === document.activeElement),
           }),
           (now) =>
-            now.synced === "Synced0 of 250 MB" && !now.on && !now.rests && now.focused,
+            now.stored === "Storage0 of 250 MB" && !now.on && !now.rests && now.focused,
           within(abort),
-          "syncing off and nothing synced",
+          "syncing off and nothing stored",
         )
 
         await page.setViewportSize({ width: NARROW_PX, height: 900 })
