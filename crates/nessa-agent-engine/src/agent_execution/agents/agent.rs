@@ -1,12 +1,13 @@
 #![deny(missing_docs)]
 
+use super::reading::Reading;
 use super::{
     attachment::{AttachmentAuthorization, AttachmentRequest, AttachmentWait},
     attachment_evidence::{
         AttachmentAttemptFailure, AttachmentEvidenceTransition, AttachmentFailureSource,
     },
     audit_observation::AuditObserver,
-    lifecycle::{SessionLifecycle, Stopped, TurnStop, WorkPermit},
+    lifecycle::{Published, SessionLifecycle, Stopped, TurnStop, WorkPermit},
     live_events::{LiveEvents, TurnFeed},
     scheduling::{ActiveInvocation, Scheduler},
 };
@@ -532,6 +533,20 @@ impl Agent {
     pub(crate) fn downgrade(&self) -> WeakAgent {
         WeakAgent(Arc::downgrade(&self.inner))
     }
+    /// Tell everybody of a saved `event`. A review takes an answer from here on.
+    fn publish(&self, event: ExecutionEvent) {
+        self.inner.lifecycle.publish(&event);
+        self.inner.updates.send(event);
+    }
+    /// Whether the turn that runs goes on with another model than the next one gets.
+    pub(crate) fn runs_another_model(&self) -> bool {
+        let active = self.inner.lifecycle.active_configuration();
+        active.is_some_and(|active| active.configured.identity() != self.provider_identity())
+    }
+    /// What this agent does now, in one reading.
+    pub(crate) fn reading(&self) -> Reading {
+        self.inner.lifecycle.reading()
+    }
     /// Whether the attached provider can cancel one turn without closing the session.
     /// False when nothing is attached. This reads no provider I/O.
     pub fn supports_turn_cancel(&self) -> bool {
@@ -611,69 +626,76 @@ impl Agent {
         pending
     }
     /// The reviews the live invocation still waits on, oldest first, each
-    /// with what a person is shown of it. Empty when no execution is active,
-    /// the backend exposes no review authority, or the lifecycle changed
-    /// while reading. The same owner as [`Self::pending_permission`]: a
-    /// committed review alone is never listed.
+    /// with what a person is shown of it. Empty when no execution is active or
+    /// the backend exposes no review authority for it. The same owner as
+    /// [`Self::pending_permission`]: a committed review alone is never listed, and one
+    /// that a hook or a rule still decides about is.
     ///
     /// # Errors
-    /// Refuses foreign handles and reports typed owner/carrier faults.
+    /// Reports a poisoned owner, or a handle for another session.
     pub fn pending_reviews(&self) -> Result<Vec<PendingReview>, PermissionAuthorityError> {
-        let Some(execution) = self.inner.lifecycle.active() else {
-            return Ok(Vec::new());
-        };
-        let Some((origin, attached)) = self.inner.lifecycle.permission_read_context(&execution)
-        else {
-            return Ok(Vec::new());
-        };
-        let Some(authority) = attached.session.permission_authority()? else {
-            return Ok(Vec::new());
-        };
-        if authority.execution_id() != &execution {
-            return Err(PermissionAuthorityError::IdentityMismatch);
-        }
-        let reviews = authority.reviews();
-        if self
-            .inner
-            .lifecycle
-            .permission_read_context(&execution)
-            .is_none_or(|(current, _)| current != origin)
-        {
-            return Ok(Vec::new());
-        }
-        reviews
+        Ok(self.listed()?.0)
     }
     /// Every question the active execution's agent is waiting on, as its
-    /// adapter lists it, oldest first. Empty when nothing runs, when the
-    /// backend exposes no live authority, or when the execution changed while
-    /// this was read.
+    /// adapter lists it, oldest first. Empty as for [`Self::pending_reviews`].
     ///
     /// # Errors
-    /// Reports a dropped or poisoned owner, or a handle for another execution.
+    /// Reports a poisoned owner, or a handle for another session.
     pub fn pending_questions(&self) -> Result<Vec<PendingQuestion>, PermissionAuthorityError> {
-        let Some(execution) = self.inner.lifecycle.active() else {
-            return Ok(Vec::new());
-        };
-        let Some((origin, attached)) = self.inner.lifecycle.permission_read_context(&execution)
-        else {
-            return Ok(Vec::new());
-        };
-        let Some(authority) = attached.session.permission_authority()? else {
-            return Ok(Vec::new());
-        };
-        if authority.execution_id() != &execution {
-            return Err(PermissionAuthorityError::IdentityMismatch);
+        Ok(self.listed()?.1)
+    }
+    /// Both of the live invocation that people were told of. Any other is still being
+    /// saved, or a hook or a rule decides about it.
+    pub(crate) fn pending(
+        &self,
+    ) -> Result<(Vec<PendingReview>, Vec<PendingQuestion>), PermissionAuthorityError> {
+        let (mut reviews, mut questions) = self.listed()?;
+        let has =
+            |turn: &ExecutionId, review| self.inner.lifecycle.published(turn).contains(&review);
+        reviews.retain(|review| {
+            has(
+                &review.execution_id,
+                Published::Permission(review.id.clone()),
+            )
+        });
+        questions.retain(|asked| has(&asked.execution_id, Published::Question(asked.id.clone())));
+        Ok((reviews, questions))
+    }
+    /// Both of the live invocation, read of one turn. A turn that begins or ends
+    /// meanwhile is read again, and one that has ended waits on nothing.
+    fn listed(
+        &self,
+    ) -> Result<(Vec<PendingReview>, Vec<PendingQuestion>), PermissionAuthorityError> {
+        let lifecycle = &self.inner.lifecycle;
+        loop {
+            let read = lifecycle.active().and_then(|execution| {
+                let (origin, attached) = lifecycle.permission_read_context(&execution)?;
+                Some((execution, origin, attached))
+            });
+            let Some((execution, origin, attached)) = read else {
+                return Ok(Default::default());
+            };
+            let waiting = attached
+                .session
+                .permission_authority()
+                .and_then(|authority| {
+                    let live = authority.filter(|live| live.execution_id() == &execution);
+                    live.map_or(Ok(Default::default()), |live| {
+                        Ok((live.reviews()?, live.questions()?))
+                    })
+                });
+            let unchanged = lifecycle
+                .permission_read_context(&execution)
+                .is_some_and(|(current, _)| current == origin);
+            match waiting {
+                Ok(waiting) if unchanged => return Ok(waiting),
+                Err(PermissionAuthorityError::Unavailable) if unchanged => {
+                    return Ok(Default::default())
+                }
+                Err(error) if unchanged => return Err(error),
+                _ => {}
+            }
         }
-        let questions = authority.questions();
-        if self
-            .inner
-            .lifecycle
-            .permission_read_context(&execution)
-            .is_none_or(|(current, _)| current != origin)
-        {
-            return Ok(Vec::new());
-        }
-        questions
     }
     /// Whether this Agent currently has no running or queued work. This
     /// snapshot does not reserve admission; a host must serialize subsequent
@@ -974,7 +996,8 @@ impl Agent {
             return Err(ProviderOperationFailure::new(
                 AgentError::Busy,
                 ProviderSessionState::Usable,
-            ));
+            )
+            .unsent());
         }
         // Nothing attached is nothing to clean up: this attempt revoked no
         // admission. Any other refusal here is the agent closing.
@@ -984,7 +1007,7 @@ impl Agent {
             } else {
                 ProviderSessionState::CleanupRequired
             };
-            ProviderOperationFailure::new(error, state)
+            ProviderOperationFailure::new(error, state).unsent()
         };
         let permit = self.inner.lifecycle.accept_setting().map_err(unavailable)?;
         let attached = self
@@ -998,7 +1021,8 @@ impl Agent {
             return Err(ProviderOperationFailure::new(
                 AgentError::AttachmentUnavailable(AttachmentPhase::Starting),
                 ProviderSessionState::Usable,
-            ));
+            )
+            .unsent());
         }
         if !self
             .effort_levels()
@@ -1010,7 +1034,8 @@ impl Agent {
                     level.as_str()
                 )),
                 ProviderSessionState::Usable,
-            ));
+            )
+            .unsent());
         }
         self.configured_provider(&ModelConfiguration::new(
             self.approval_mode(),
@@ -1035,7 +1060,7 @@ impl Agent {
         };
         record(change.requested())
             .await
-            .map_err(|error| ProviderOperationFailure::new(error, ProviderSessionState::Usable))?;
+            .map_err(ProviderOperationFailure::before_effect)?;
         // Native verification survives later local failures; all callbacks after
         // Requested share this owner and its single terminal audit attempt.
         let mut outcome = EffortChangeOutcome::Failed;
@@ -1224,6 +1249,15 @@ impl Agent {
             .prepare(provider.as_ref())
             .await
             .map_err(|cause| AgentInitializationError::new(cause, None))?;
+        Self::prepared(provider, session_manager, context, audit).await
+    }
+    /// The rest of [`Self::prepare`], for a session that was prepared for `provider`.
+    pub(crate) async fn prepared(
+        provider: Arc<dyn AgentProvider>,
+        session_manager: SessionManager,
+        context: ProviderContext,
+        audit: Arc<dyn ExecutionAudit>,
+    ) -> Result<Self, AgentInitializationError> {
         let traces = provider.traces();
         // A switch leaves the earlier provider's settings behind: they name
         // that provider, which the new native session never had.
@@ -1289,7 +1323,7 @@ impl Agent {
     pub fn capabilities(&self) -> EffectiveCapabilities {
         self.current_provider().capabilities().clone()
     }
-    pub(super) fn current_provider(&self) -> Arc<dyn AgentProvider> {
+    pub(crate) fn current_provider(&self) -> Arc<dyn AgentProvider> {
         self.inner
             .provider
             .read()
@@ -1639,6 +1673,7 @@ impl Agent {
                 .try_lock_owned()
                 .map_err(|_| AgentError::Busy)?;
             let work = self.inner.lifecycle.accept_work()?;
+            work.takes(input.execution_id.clone());
             let scheduler = self.inner.scheduler.lock().await;
             validate_configured_input(&self.capabilities(), &input)?;
             drop(scheduler);
@@ -1815,7 +1850,7 @@ impl Agent {
                 .await
                 .map_err(AgentError::Storage)
                 .map_err(lost)?;
-            self.inner.updates.send(event);
+            self.publish(event);
         }
         Err(failed(AgentError::Protocol(
             "ready observation drain limit exceeded".into(),
@@ -2639,7 +2674,7 @@ impl Agent {
                                             }
                                         }
                                         if released {
-                                            self.inner.updates.send(event);
+                                            self.publish(event);
                                         }
                                     }
                                 }

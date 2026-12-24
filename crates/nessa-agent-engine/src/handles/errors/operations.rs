@@ -476,6 +476,11 @@ pub(in crate::handles) fn review_failure(
     }
 }
 
+/// Nothing says how far a withdrawal came that failed on its way.
+pub(in crate::handles) fn withdrawal_failure(error: &AgentError) -> ReviewError {
+    review_failure(error, PermissionSelectionState::Unknown)
+}
+
 /// The choices were checked before, which leaves one reason to refuse the input.
 pub(in crate::handles) fn question_failure(
     error: &AgentError,

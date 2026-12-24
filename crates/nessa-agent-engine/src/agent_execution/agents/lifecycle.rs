@@ -6,6 +6,7 @@
 #![deny(missing_docs)]
 pub(super) use super::attachment_evidence::CloseAttempt;
 use super::audit_observation::{AuditObservationFailure, AuditObserver};
+use super::reading::{Phase, Reading, Stage};
 use super::OwnedLifetime;
 use super::{
     attachment_evidence::{
@@ -17,6 +18,7 @@ use super::{
 use crate::agent_execution::{
     executions::{
         AttachmentAuditCause, AttachmentAuditRecord, AttachmentAuditStage, ExecutionAuditRecord,
+        ExecutionEvent, ExecutionUpdate,
     },
     permissions::ActionContext,
     providers::{
@@ -30,6 +32,8 @@ use crate::agent_execution::{
 };
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, SchedulingCause},
+    permissions::PermissionId,
+    questions::QuestionId,
     sessions::{AttachmentCause, SessionId},
 };
 use nessa_agent_ports::runner::{
@@ -100,7 +104,11 @@ enum WorkPhase {
 struct OwnedWork {
     work_generation: WorkGeneration,
     phase: WorkPhase,
+    /// The message this is the work of. A control is of none.
+    message: Option<ExecutionId>,
     execution: Option<ExecutionId>,
+    /// Its outcome is known.
+    retired: bool,
     asks: StopAsks,
     // The first stop affecting this owner; later cleanup/close cannot replace its cause.
     cancellation: watch::Sender<Option<InvocationCancellationEvent>>,
@@ -128,6 +136,17 @@ impl StopAsks {
     }
 }
 impl OwnedWork {
+    fn stage(&self) -> Stage {
+        let stopped = self.cancellation.borrow().is_some();
+        match self.phase {
+            _ if self.retired => Stage::Ends,
+            WorkPhase::Settling => Stage::Ends,
+            WorkPhase::Waiting if stopped => Stage::Ends,
+            WorkPhase::Waiting => Stage::Waits,
+            WorkPhase::Active => Stage::Starts,
+            WorkPhase::Executing => Stage::Runs,
+        }
+    }
     fn stopped_before_handoff(&self) -> bool {
         let first = self.cancellation.borrow();
         let stopped = first
@@ -141,6 +160,14 @@ pub(super) struct ActiveExecution {
     work_generation: WorkGeneration,
     pub(super) id: ExecutionId,
     pub(super) configured: Arc<dyn AgentProvider>,
+    /// The reviews of the turn that people were told of.
+    published: Vec<Published>,
+}
+/// A review of the running turn that people were told of.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum Published {
+    Permission(PermissionId),
+    Question(QuestionId),
 }
 fn turn_stopped(actor: Option<ActionContext>) -> InvocationCancellationEvent {
     InvocationCancellationEvent {
@@ -398,6 +425,12 @@ impl WorkPermit {
     fn generations(&self) -> (WorkGeneration, ProviderGeneration) {
         *self.binding.lock().expect("work binding")
     }
+    /// The message `id` is taken, and this is its work until it has ended.
+    pub(super) fn takes(&self, id: ExecutionId) {
+        let mut state = self.owner.state.lock().expect("session lifecycle");
+        let work = state.work.get_mut(&self.id).expect("owned work permit");
+        work.message = Some(id);
+    }
     pub(super) fn activate(&self) -> Result<(), AgentError> {
         self.owner.activate_waiting(self, None)
     }
@@ -482,6 +515,7 @@ impl WorkPermit {
         let mut state = self.owner.state.lock().expect("session lifecycle");
         let work = state.work.get_mut(&self.id).expect("owned work permit");
         work.execution = None;
+        work.retired = true;
         work.stopped_before_handoff()
     }
     /// The first stop that reached the turn, or else the one that the agent program
@@ -491,6 +525,7 @@ impl WorkPermit {
         let mut state = self.owner.state.lock().expect("session lifecycle");
         let work = state.work.get_mut(&self.id).expect("owned work permit");
         work.execution = None;
+        work.retired = true;
         let first = work.cancellation.borrow().clone();
         let asked = || work.asks.first().cloned();
         first.or_else(|| asked().map(|actor| turn_stopped(Some(actor))))
@@ -626,10 +661,9 @@ impl SessionLifecycle {
     /// answer or withdrawal only fences, and leaves the agent for its owner's
     /// close (`provider_controls_latch_every_uncertain_cleanup_wrapper_until_explicit_recovery`).
     pub(super) fn awaits_close(&self) -> bool {
-        if self.lifetime_sealed() {
-            return false;
-        }
-        let state = self.state.lock().expect("session lifecycle");
+        !self.lifetime_sealed() && Self::needs_close(&self.state.lock().expect("session lifecycle"))
+    }
+    fn needs_close(state: &State) -> bool {
         let stop = match &state.work_status {
             WorkStatus::Open => return false,
             WorkStatus::Stopping(stop) | WorkStatus::Blocked(stop) => stop,
@@ -667,23 +701,57 @@ impl SessionLifecycle {
     }
     /// Why the agent takes no new work, or `None` when it does.
     pub(super) fn stopped(&self) -> Option<Stopped> {
-        let closing = {
-            let state = self.state.lock().expect("session lifecycle");
-            if state.draining.is_some() || Self::closing_explicitly(&state) {
-                true
-            } else if matches!(state.work_status, WorkStatus::Open) {
-                return None;
-            } else {
-                false
-            }
-        };
+        self.stopped_in(&self.state.lock().expect("session lifecycle"))
+    }
+    fn stopped_in(&self, state: &State) -> Option<Stopped> {
+        let closing = state.draining.is_some() || Self::closing_explicitly(state);
+        if !closing && matches!(state.work_status, WorkStatus::Open) {
+            return None;
+        }
         Some(if closing || self.lifetime_sealed() {
             Stopped::ByCaller
-        } else if self.awaits_close() {
+        } else if Self::needs_close(state) {
             Stopped::NeedsClose
         } else {
             Stopped::Recovering
         })
+    }
+    /// What the agent does now, from one look. The program counts as there from the
+    /// moment its start begins until a close has released it.
+    pub(super) fn reading(&self) -> Reading {
+        let state = self.state.lock().expect("session lifecycle");
+        let phase = match self.stopped_in(&state) {
+            Some(Stopped::ByCaller) if state.closers == 0 => Phase::Closed,
+            Some(Stopped::ByCaller) => Phase::Closing,
+            Some(Stopped::NeedsClose) => Phase::NeedsClose,
+            Some(Stopped::Recovering) => Phase::Recovering,
+            None => match Self::phase(&state) {
+                AttachmentPhase::Absent if state.automatic_recovery_ready => Phase::Recovering,
+                AttachmentPhase::Absent => Phase::NotStarted,
+                AttachmentPhase::Waiting | AttachmentPhase::Starting => Phase::Starting,
+                AttachmentPhase::Attached => Phase::Ready,
+                AttachmentPhase::Failed(_) => Phase::NeedsClose,
+            },
+        };
+        let (starts, program_group) = match &state.attachment {
+            AttachmentState::Starting { .. } => (true, None),
+            AttachmentState::Attached { provider, .. } if state.provider_ready => {
+                (false, provider.session.preview_group())
+            }
+            _ => (false, None),
+        };
+        let mut unfinished: Vec<_> = state
+            .work
+            .iter()
+            .filter_map(|(id, work)| Some((*id, (work.message.clone()?, work.stage()))))
+            .collect();
+        unfinished.sort_unstable_by_key(|(id, _)| *id);
+        Reading {
+            phase,
+            unfinished: unfinished.into_iter().map(|(_, found)| found).collect(),
+            may_hold_program: starts || self.attachment.may_hold_resources(),
+            program_group,
+        }
     }
     pub(super) fn close_for_good(&self) {
         self.state
@@ -1405,7 +1473,9 @@ impl SessionLifecycle {
             OwnedWork {
                 work_generation,
                 phase,
+                message: None,
                 execution: None,
+                retired: false,
                 asks: StopAsks::default(),
                 cancellation,
             },
@@ -1519,6 +1589,23 @@ impl SessionLifecycle {
             .as_ref()
             .map(|active| active.id.clone())
     }
+    pub(super) fn publish(&self, event: &ExecutionEvent) {
+        let review = match event.update() {
+            ExecutionUpdate::PermissionRequested { id, .. } => Published::Permission(id.clone()),
+            ExecutionUpdate::QuestionAsked { id, .. } => Published::Question(id.clone()),
+            _ => return,
+        };
+        let mut state = self.state.lock().expect("session lifecycle");
+        let active = state.active.as_mut();
+        if let Some(active) = active.filter(|active| &active.id == event.execution_id()) {
+            active.published.push(review);
+        }
+    }
+    pub(super) fn published(&self, turn: &ExecutionId) -> Vec<Published> {
+        let state = self.state.lock().expect("session lifecycle");
+        let active = state.active.as_ref().filter(|active| &active.id == turn);
+        active.map_or_else(Vec::new, |active| active.published.clone())
+    }
     pub(super) fn active_configuration(&self) -> Option<ActiveExecution> {
         self.state.lock().expect("session lifecycle").active.clone()
     }
@@ -1548,6 +1635,7 @@ impl SessionLifecycle {
             work_generation,
             id,
             configured,
+            published: Vec::new(),
         });
         Ok(work_generation)
     }

@@ -5,7 +5,7 @@ use nessa_agent_domain::agent_execution::{
     prompts::{PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder},
     sessions::SessionId,
 };
-use nessa_agent_engine::handles::{Aftermath, Agent, AgentParts, StartError, StartFault};
+use nessa_agent_engine::handles::{Actor, Aftermath, Agent, AgentParts, StartError, StartFault};
 use nessa_agent_ports::agent_execution::{
     agents::AgentFuture,
     executions::{ExecutionAudit, ExecutionAuditRecord},
@@ -20,7 +20,7 @@ use std::{fmt, path::PathBuf, sync::Arc};
 /// | --- | --- |
 /// | [`audit`](Self::audit) | **none: every record is dropped** |
 /// | [`model`](Self::model) | the one Nessa runs this agent with |
-/// | [`access`](Self::access) | the agent asks before it changes anything |
+/// | [`approval_mode`](Self::approval_mode) | the agent asks before it changes anything |
 /// | [`instructions`](Self::instructions) | the agent's own |
 /// | [`sessions`](Self::sessions) | in memory, gone with this process |
 /// | [`session`](Self::session) | a new one |
@@ -50,13 +50,12 @@ pub struct AgentBuilder {
     agent: Box<dyn AgentProgram>,
     workspace: PathBuf,
     model: Option<String>,
-    access: ApprovalMode,
+    approval_mode: ApprovalMode,
     instructions: Option<String>,
     sessions: Option<Arc<dyn SessionStorage>>,
     session: Option<String>,
     audit: Arc<dyn ExecutionAudit>,
-    principal: String,
-    surface: String,
+    actor: Actor,
 }
 
 impl AgentBuilder {
@@ -66,27 +65,31 @@ impl AgentBuilder {
             agent: Box::new(agent),
             workspace: workspace.into(),
             model: None,
-            access: ApprovalMode::Ask,
+            approval_mode: ApprovalMode::Ask,
             instructions: None,
             sessions: None,
             session: None,
             audit: Arc::new(NoAudit),
-            principal: "owner".into(),
-            surface: "nessa-sdk".into(),
+            actor: Actor::new("owner", "nessa-sdk").expect("valid names"),
         }
     }
 
     /// Run the model with this exact id. It is not checked here, and an agent may
     /// start with one it doesn't have: then the first turn fails.
+    ///
+    /// This is for a new session. One that was opened before keeps its model:
+    /// [`Settings::set_model`](crate::Settings::set_model) changes it.
     pub fn model(mut self, id: impl Into<String>) -> Self {
         self.model = Some(id.into());
         self
     }
 
     /// What the agent may do before it asks. Not every model offers every
-    /// choice on every system; one that is not offered fails the opening.
-    pub fn access(mut self, access: ApprovalMode) -> Self {
-        self.access = access;
+    /// choice on every system; one that is not offered fails the opening. Once any
+    /// setting of a session was changed, the session keeps the mode it had then, and
+    /// only [`Settings::set_approval_mode`](crate::Settings::set_approval_mode) changes it.
+    pub fn approval_mode(mut self, mode: ApprovalMode) -> Self {
+        self.approval_mode = mode;
         self
     }
 
@@ -116,11 +119,10 @@ impl AgentBuilder {
         self
     }
 
-    /// Who acts through the agent's handles, and through which program, as the
-    /// records name them.
-    pub fn acting_as(mut self, principal: impl Into<String>, surface: impl Into<String>) -> Self {
-        self.principal = principal.into();
-        self.surface = surface.into();
+    /// Who acts through the agent's handles, as the records name them.
+    /// [`Agent::acting_as`] gives a handle for somebody else.
+    pub fn acting_as(mut self, actor: Actor) -> Self {
+        self.actor = actor;
         self
     }
 
@@ -153,18 +155,29 @@ impl AgentBuilder {
         let wanted = Wanted {
             workspace: self.workspace,
             model: self.model,
-            access: self.access,
+            approval_mode: self.approval_mode,
             instructions: self.instructions.map(prompt).transpose()?,
             audit: self.audit.clone(),
         };
+        let agent = self.agent;
+        let provider = agent.provider(wanted.clone())?;
+        let models = move |id: &str| {
+            agent.provider(Wanted {
+                model: Some(id.to_owned()),
+                approval_mode: ApprovalMode::Ask,
+                ..wanted.clone()
+            })
+        };
         Ok(AgentParts {
-            provider: self.agent.provider(wanted)?,
+            provider,
             storage: self.sessions.unwrap_or_else(adapters::sessions_in_memory),
             session: session.map_err(setting)?,
             commit_clock: adapters::commit_clock(),
             audit: self.audit,
-            principal: self.principal,
-            surface: self.surface,
+            actor: self.actor,
+            models: Some(Arc::new(models)),
+            hooks: Vec::new(),
+            host_context: None,
         })
     }
 }

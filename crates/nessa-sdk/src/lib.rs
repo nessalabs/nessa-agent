@@ -37,6 +37,7 @@ pub use adapters::{vendors::*, AgentProgram};
 #[cfg(all(feature = "acp", feature = "sessions"))]
 pub use builder::AgentBuilder;
 pub use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+pub use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, EffortLevels};
 pub use nessa_agent_engine::handles::*;
 pub use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 

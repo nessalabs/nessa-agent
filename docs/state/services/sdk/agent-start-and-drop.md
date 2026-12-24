@@ -2,7 +2,7 @@
 id: sdk-agent-start-and-drop
 title: Start an agent and let its handles go
 kind: statechart
-status: mixed
+status: implemented
 parent: sdk
 summary: Opening gives an agent that takes messages before its program runs.
   Start answers with a usable agent or with one that can still be closed.
@@ -13,6 +13,7 @@ sources:
   - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
   - crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs
   - crates/nessa-agent-engine/src/handles/agent.rs
+  - crates/nessa-agent-engine/src/handles/dropping.rs
   - crates/nessa-sdk/src/builder.rs
 diagramLinks: {}
 model:
@@ -20,7 +21,7 @@ model:
   config: tla/services/sdk/AgentStartAndDrop.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:43:32.313Z
+  date: 2026-12-24T20:31:25.225Z
   config: tla/services/sdk/AgentStartAndDrop.cfg
   modelDigest: dad300340efe607a420cad09d31c5a287d6baaaa4a2b1447996ea2e3d92dc4f0
   states: 151
@@ -51,10 +52,9 @@ Dropping is not closing: it never blocks, never cuts a turn, and reports to
 nobody. See the
 [agent API plan](../../../../design/features/agents/agent-api.md).
 
-Opening and starting work this way now. Letting the last handle go does not yet
-(EMBED-008): the program of an agent that nobody closed is stopped once its running
-turn has ended, and a turn whose review nobody can answer does not end. So close
-an agent you are done with.
+Nothing says how the end of a dropped agent went, except a line in the log when it
+failed, and it needs the runtime that opened the agent. So a program that ends, or
+that wants to know, has to close.
 
 ## Who owns what
 
@@ -102,10 +102,16 @@ stateDiagram-v2
 | a review arrives | after the last handle was dropped | the same |
 
 Declining is needed because a review may have no deadline, and after the last
-handle is gone nobody can answer it. The decline is recorded with that reason.
+handle is gone nobody can answer it. The decline is recorded with that reason. A
+permission that offers no answer for no is ended without one, with the same reason.
+A review is declined once people were told of it: before that no record has it, or a
+hook or a rule still decides about it.
 
-The message left owed is recorded as stopped by the end of its host, the cause
-that today already leaves a turn owed. A second `agent.start()` joins the first
+A view from `reviews()`, `queue()` or `settings()` counts as a handle, and so does
+one from `acting_as()`.
+
+The message left owed keeps the record of its sending and no ending, as after the end
+of a process, so recovery finds it. A second `agent.start()` joins the first
 and gets its answer; once the agent was closed, it answers that. After a failed start it gets that failure again; a new try
 is a new `Agent`. A start that failed with nothing left, and a close that released
 everything, answer only when no task of the agent is left. A failed start

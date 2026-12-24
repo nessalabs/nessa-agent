@@ -15,7 +15,7 @@ use nessa_agent_engine::agent_execution::providers::NativeExecutionHandoff;
 pub(super) use nessa_agent_engine::agent_execution::providers::*;
 pub(super) use nessa_agent_engine::agent_execution::sessions::*;
 pub(super) use nessa_agent_engine::agent_execution::tools::*;
-pub(super) use nessa_agent_engine::dto::{ModalitiesDto, ModelMetadataDto};
+pub(super) use nessa_agent_engine::dto::{ModalitiesDto, ModelMetadataDto, ReasoningDto};
 pub(super) use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc, Mutex,
@@ -183,6 +183,21 @@ pub(super) fn capabilities() -> EffectiveCapabilities {
     capabilities_within(TokenLimits::new(1000, 100).unwrap())
 }
 pub(super) fn capabilities_within(limits: TokenLimits) -> EffectiveCapabilities {
+    capabilities_of("fixture", limits, None)
+}
+/// A model that can think hard or not.
+pub(super) fn capabilities_thinking(model: &str) -> EffectiveCapabilities {
+    let efforts = ReasoningDto {
+        effort_levels: vec!["low".into(), "high".into()],
+    };
+    capabilities_of(model, TokenLimits::new(1000, 100).unwrap(), Some(efforts))
+}
+fn capabilities_of(
+    model: &str,
+    limits: TokenLimits,
+    reasoning: Option<ReasoningDto>,
+) -> EffectiveCapabilities {
+    let thinks = reasoning.is_some();
     let text = ModalitiesDto {
         text: true,
         image: false,
@@ -191,13 +206,13 @@ pub(super) fn capabilities_within(limits: TokenLimits) -> EffectiveCapabilities 
     let model = ModelMetadataDto::into_metadata(
         ModelMetadataDto {
             provider: "anthropic".into(),
-            model_id: "fixture".into(),
-            display_name: "Fixture".into(),
+            model_id: model.into(),
+            display_name: model.into(),
             input: text,
             image_input: None,
             output: text,
             tool_use: true,
-            reasoning: None,
+            reasoning,
             fast_mode: false,
             max_context_window_tokens: limits.max_context_window(),
             max_output_tokens: limits.max_output(),
@@ -212,7 +227,7 @@ pub(super) fn capabilities_within(limits: TokenLimits) -> EffectiveCapabilities 
     EffectiveCapabilities::new(
         &model,
         BindingRestrictions::new(
-            ModelFeatures::new(text, text, true, false, false),
+            ModelFeatures::new(text, text, true, thinks, false),
             model.limits(),
         ),
         model.limits(),

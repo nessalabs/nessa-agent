@@ -133,14 +133,19 @@ test("the crates that are built are counted once, without the example and test c
 })
 
 test("a run that skips a part of the conversation fails", () => {
-  const whole = "Hello there.\n[allowed: Write hello.txt]\nAllowed.\nreleased: true\n"
-  assert.deepEqual(conversationFailures(whole), [])
-  for (const part of [
+  const parts = [
     "Hello there.",
+    "claude-sonnet-5 holds FromNow",
     "[allowed: Write hello.txt]",
     "Allowed.",
     "released: true",
-  ]) {
+    "waits for an answer: 1",
+    "left alone: Denied.",
+    "open again, nothing left: true",
+  ]
+  const whole = parts.join("\n")
+  assert.deepEqual(conversationFailures(whole), [])
+  for (const part of parts) {
     const [failure, ...more] = conversationFailures(whole.replace(part, ""))
     assert.match(failure, /the conversation has no/)
     assert.deepEqual(more, [])

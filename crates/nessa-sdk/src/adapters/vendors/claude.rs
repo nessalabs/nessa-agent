@@ -73,15 +73,19 @@ impl Claude {
 impl AgentProgram for Claude {}
 
 impl Provides for Claude {
-    fn provider(self: Box<Self>, wanted: Wanted) -> Result<Arc<dyn AgentProvider>, StartFault> {
+    fn provider(&self, wanted: Wanted) -> Result<Arc<dyn AgentProvider>, StartFault> {
         let id = wanted
             .model
             .or_else(|| Binding::default_model().map(str::to_owned));
         let limits = bundled_limits();
         let model = Binding::model_named(id.unwrap_or_default(), limits).map_err(setting)?;
-        let config = config(&program(&self.program)?, self.arguments, &wanted.workspace)?;
+        let config = config(
+            &program(&self.program)?,
+            self.arguments.clone(),
+            &wanted.workspace,
+        )?;
         let mut binding = Binding::new(config, &model, limits, wanted.audit)
-            .and_then(|binding| binding.with_approval_mode(wanted.access))
+            .and_then(|binding| binding.with_approval_mode(wanted.approval_mode))
             .map_err(|error| StartFault::from(&error))?;
         if let Some(prompt) = wanted.instructions {
             binding = binding

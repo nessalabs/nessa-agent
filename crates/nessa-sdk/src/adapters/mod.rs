@@ -17,22 +17,23 @@ use std::{path::PathBuf, sync::Arc};
 pub trait AgentProgram: Provides {}
 
 /// How an [`AgentProgram`] becomes a provider.
-pub trait Provides: Send + 'static {
+pub trait Provides: Send + Sync + 'static {
     /// Nothing is started or read from the agent here.
     ///
     /// # Errors
     /// A setting is wrong, or the agent does not offer it.
-    fn provider(self: Box<Self>, wanted: Wanted) -> Result<Arc<dyn AgentProvider>, StartFault>;
+    fn provider(&self, wanted: Wanted) -> Result<Arc<dyn AgentProvider>, StartFault>;
 }
 
 /// What was asked of an agent program.
+#[derive(Clone)]
 pub struct Wanted {
     /// The folder it works in.
     pub workspace: PathBuf,
     /// The model's id, or `None` for the agent's default.
     pub model: Option<String>,
     /// What it may do before it asks.
-    pub access: ApprovalMode,
+    pub approval_mode: ApprovalMode,
     /// What replaces its own instructions.
     pub instructions: Option<SystemPrompt>,
     /// Who is told of permissions.

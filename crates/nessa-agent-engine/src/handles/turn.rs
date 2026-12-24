@@ -1,7 +1,7 @@
 //! One message, and what the agent does with it.
 
 use super::{
-    agent::Actor,
+    actor::Actor,
     errors::{ended_by, stop_failure, StopError, TurnError},
     reviews::{Permission, Question, Review, ReviewId},
 };

@@ -244,6 +244,12 @@ impl ProviderOperationFailure {
         failure.stage = ProviderOperationStage::BeforeEffect;
         failure
     }
+    /// This failure, of a request that was never sent.
+    #[doc(hidden)]
+    pub fn unsent(mut self) -> Self {
+        self.stage = ProviderOperationStage::BeforeEffect;
+        self
+    }
     /// Record a pre-send model-change refusal proven to have stopped before any
     /// native control was written to the provider transport.
     ///

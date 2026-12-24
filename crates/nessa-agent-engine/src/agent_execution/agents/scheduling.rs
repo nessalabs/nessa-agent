@@ -1117,6 +1117,7 @@ impl Agent {
     ) -> QueuedInvocation {
         let (reply, result) = watch::channel(None);
         let id = input.execution_id.clone();
+        work.takes(id.clone());
         scheduler.receipts.insert(
             id.clone(),
             SubmissionReceipt::Queued {
@@ -2810,6 +2811,25 @@ impl Agent {
         )
         .await
         .map_err(|_| AgentError::Closed)?
+    }
+
+    /// [`Close::WhenIdle`] for an agent that nobody else holds.
+    pub(crate) fn close_when_idle(
+        self,
+        actor: ActionContext,
+    ) -> impl Future<Output = Result<CloseOutcome, AgentError>> + Send + 'static {
+        let manager = self.inner.manager.clone();
+        let closing = manager.start(async move {
+            let (agent, closer, attempt) = self.stop_when_idle(actor).await?;
+            let report = agent.finish_stop(attempt).await;
+            closer.leave().await;
+            report?.into_result()
+        });
+        async move {
+            closing
+                .await
+                .unwrap_or(Err(AgentError::SubmissionUnresolved))
+        }
     }
 
     /// Wait until the taken work has ended, and stop. The wait does not keep an
