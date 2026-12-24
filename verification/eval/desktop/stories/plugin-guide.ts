@@ -1,11 +1,10 @@
 import assert from "node:assert/strict"
-import { execFile } from "node:child_process"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { promisify } from "node:util"
 import type { Page } from "playwright"
 import { story, waitFor } from "../../src/index.ts"
+import { systemProcesses } from "../../src/process.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { activity, AGENT, appWorld } from "../apps.ts"
 import { answerSetup, hostWindow, openAppsSettings, settledApps } from "../pages/apps.ts"
@@ -34,7 +33,14 @@ async function guide() {
 async function packed(folder: string, command: string) {
   const [program, ...args] = command.trim().split(" ")
   assert.equal(program, "node")
-  await promisify(execFile)(process.execPath, args, { cwd: folder })
+  const { code } = await systemProcesses().spawn({
+    command: process.execPath,
+    args,
+    env: {},
+    cwd: folder,
+    tag: "plugin-guide",
+  }).exited
+  assert.equal(code, 0, `${command} works`)
   const manifest = await readFile(join(folder, "manifest.json"))
   const { assets } = JSON.parse(manifest.toString()) as { assets: { path: string }[] }
   return {
