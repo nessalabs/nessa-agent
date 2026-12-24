@@ -103,7 +103,7 @@ export async function openScreenedProject(
   client: PersonClient,
   options: { readonly notes?: string; readonly coordinator: boolean },
 ) {
-  const { agents } = await client.calls.agents.list()
+  const { agents } = await client.agents.list()
   const modelOf = (name: string) => {
     const agent = agents.find((each) => each.agent === name)
     const model = agent?.defaultModel ?? agent?.models[0]?.modelId
@@ -111,26 +111,26 @@ export async function openScreenedProject(
     return model
   }
   const created = (
-    await client.calls.projects.create(
+    await client.projects.create(
       { name: PROJECT, agent: "codex", model: modelOf("codex"), ...options },
       { requestId: randomUUID() },
     )
   ).channel
   const projectId = created.channelId
-  let { rev } = (await client.calls.sessions.getDecisionOverview({ projectId })).helper
+  let { rev } = (await client.sessions.getDecisionOverview({ projectId })).helper
   for (const change of [
     { kind: "own" },
     { kind: "set", key: "screen", value: true },
     { kind: "setModel", agent: "claude", model: modelOf("claude") },
   ] as const) {
-    const saved = await client.calls.sessions.setDecisionHelper({
+    const saved = await client.sessions.setDecisionHelper({
       projectId,
       change,
       baseRev: rev,
     })
     rev = saved.helper.rev
   }
-  const { own } = (await client.calls.sessions.getDecisionOverview({ projectId })).helper
+  const { own } = (await client.sessions.getDecisionOverview({ projectId })).helper
   assert.equal(own?.screen, true, "the project screens its asks")
   assert.equal(own?.sendBack, false, "sending asks back is off until it is turned on")
   return {
@@ -233,7 +233,7 @@ export async function closeDecisions(view: Locator): Promise<void> {
 }
 
 export async function askOf(client: PersonClient, conversationId: string) {
-  return (await client.calls.sessions.list()).conversations.find(
+  return (await client.sessions.list()).conversations.find(
     (each) => each.conversationId === conversationId,
   )?.ask
 }
@@ -258,7 +258,7 @@ export async function outcomeOf(
   conversationId: string,
   askId: string,
 ) {
-  return (await client.calls.sessions.listDecisions({ conversationId })).decisions.find(
+  return (await client.sessions.listDecisions({ conversationId })).decisions.find(
     (each) => each.ask.askId === askId,
   )?.outcome
 }

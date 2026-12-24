@@ -24,7 +24,7 @@ export default story(
     })
     await sendText(owner, conversationId, "Ship on Friday")
     const sums = async () => {
-      const { messages, pending } = await owner.calls.sessions.get({ conversationId })
+      const { messages, pending } = await owner.sessions.get({ conversationId })
       return [
         ...messages.map((message) => message.userText),
         ...pending.map((message) => message.text),
@@ -69,7 +69,7 @@ export default story(
         `the switch to show the gateway's answer, ${!from}`,
       )
       assert.deepEqual(
-        (await owner.calls.plugins.getPermissions({ appId: WEEK_HELPER })).turnedOff,
+        (await owner.plugins.getPermissions({ appId: WEEK_HELPER })).turnedOff,
         from ? ["chats.change.everywhere"] : [],
       )
       await closeSettings(page, abort)

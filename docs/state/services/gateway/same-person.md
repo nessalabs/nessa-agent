@@ -10,7 +10,7 @@ sourceRevision: "9a3253951826e2ae0e5666f34298a8c9093ca9d7"
 sources:
   - crates/nessa-gateway/src/product/pairing.rs
   - packages/nessa-client/src/protocol/pairing-validate.ts
-  - packages/nessa-client/src/presentation/pairing-api.test.ts
+  - packages/nessa-client/src/protocol/answer-rules.test.ts
   - crates/nessa-server/src/composition/local_auth.rs
   - protocol/product/v1.json
   - crates/nessa-server/src/composition/auth_command.rs

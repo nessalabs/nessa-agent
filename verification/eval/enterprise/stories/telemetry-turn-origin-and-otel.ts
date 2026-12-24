@@ -83,9 +83,9 @@ export default story(
 
         const conversationId = await waitFor(
           async () => {
-            const listed = await owner.calls.sessions.list()
+            const listed = await owner.sessions.list()
             for (const each of listed.conversations) {
-              const view = await owner.calls.sessions
+              const view = await owner.sessions
                 .get({ conversationId: each.conversationId })
                 .catch(() => null)
               if (view?.messages.some((message) => message.userText === promptText)) {
@@ -105,7 +105,7 @@ export default story(
           "completed",
           "typed turn completes",
         )
-        const view = await owner.calls.sessions.get({ conversationId })
+        const view = await owner.sessions.get({ conversationId })
         const turn = view.messages.find((each) => each.userText === promptText)
         assert.ok(turn?.executionId, "completed turn has an executionId")
 

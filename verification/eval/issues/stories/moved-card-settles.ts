@@ -20,7 +20,7 @@ export default story(
   },
   async ({ people }) => {
     const opened = await asApp(people, (client) =>
-      client.calls.issues
+      client.issues
         .create({ projectId: "default", title: "Moved to the backlog" })
         .then(({ issue }) => issue),
     )
@@ -35,7 +35,7 @@ export default story(
     await page.keyboard.press("Space")
     await settledIn(page, "Moved to the backlog", "backlog")
     const stored = await asApp(people, (client) =>
-      client.calls.issues.get({ issue: opened.issueId }),
+      client.issues.get({ issue: opened.issueId }),
     )
     assert.equal(stored.issue.status, "backlog")
     assert.equal(stored.issue.version, opened.version + 1)

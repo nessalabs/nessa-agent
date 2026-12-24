@@ -17,7 +17,7 @@ export default story(
   },
   async ({ people, abort }) => {
     const app = await people.ada.app()
-    const session = await app.calls.connection.get()
+    const session = await app.connection.get()
     assert.equal(session.principalId, people.ada.principalId)
 
     const window = await people.ada.window("chromium")

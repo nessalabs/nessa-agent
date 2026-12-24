@@ -13,14 +13,14 @@ export default story(
   async ({ people, seed }) => {
     await asOwner(people, async (client) => {
       const issue = (
-        await client.calls.issues.create({ projectId: "default", title: "Timeline" })
+        await client.issues.create({ projectId: "default", title: "Timeline" })
       ).issue
       const written: string[] = []
       const sizes = [40, 2048, 9000]
       for (let index = 0; index < 40 + (seed % 7); index += 1)
         written.push(
           (
-            await client.calls.issues.addComment({
+            await client.issues.addComment({
               issue: issue.issueId,
               body: `${index} ${"x".repeat(sizes[(seed + index) % sizes.length])}`,
             })
@@ -29,7 +29,7 @@ export default story(
       const pages: string[][] = []
       let before: string | undefined
       for (;;) {
-        const page = await client.calls.issues.get({
+        const page = await client.issues.get({
           issue: issue.issueId,
           ...(before === undefined ? {} : { before }),
         })

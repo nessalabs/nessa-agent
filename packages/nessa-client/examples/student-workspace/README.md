@@ -56,8 +56,8 @@ const pkg = {
   assets: [{ path: "index.html", bytes: htmlBytes.toString("base64") }],
 }
 
-const review = await client.apps.review(pkg)
-await client.apps.install(pkg, review.digest, crypto.randomUUID())
+const review = await client.plugins.review({ package: pkg })
+await client.plugins.install({ package: pkg, reviewedDigest: review.digest })
 ```
 
 Once installed, pin `student-workspace` to the desktop sidebar from Settings or via `apps.setMounted({ requestId, appId: "student-workspace", sidebar: true })`. When mounted, `SandboxedDocumentFrame` injects Nessa's active theme tokens and `nessa.onTheme` tells the page of each light/dark change.

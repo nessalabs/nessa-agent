@@ -147,9 +147,7 @@ describe("connectBrowserSession", () => {
   it("connects over this origin's browser session, as the surface it names", async () => {
     const connect = vi.fn().mockResolvedValue({
       productSession: { version: 1 },
-      calls: {
-        connection: { getGatewayHealth: vi.fn().mockResolvedValue({ ok: true }) },
-      },
+      connection: { getGatewayHealth: vi.fn().mockResolvedValue({ ok: true }) },
       close: vi.fn(),
     })
     await connectBrowserSession({

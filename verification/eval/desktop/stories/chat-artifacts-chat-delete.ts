@@ -40,10 +40,10 @@ export default story(
       version: 1,
       text: "stays with the artifact",
     }
-    await owner.calls.artifacts.addComment(...sameAsk(comment))
+    await owner.artifacts.addComment(...sameAsk(comment))
 
-    await owner.calls.sessions.delete({ conversationId: kept.chat })
-    await owner.calls.sessions.delete({
+    await owner.sessions.delete({ conversationId: kept.chat })
+    await owner.sessions.delete({
       conversationId: taken.chat,
       deleteArtifacts: true,
     })
@@ -57,7 +57,7 @@ export default story(
     )
     assert.equal(
       await refusal(
-        owner.calls.artifacts.addComment({ ...comment }, { requestId: randomUUID() }),
+        owner.artifacts.addComment({ ...comment }, { requestId: randomUUID() }),
       ),
       "conversation_deleted",
       "no comment is written through a deleted chat",

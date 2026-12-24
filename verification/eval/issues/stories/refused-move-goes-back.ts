@@ -49,7 +49,7 @@ export default story(
   },
   async ({ people }) => {
     const opened = await asApp(people, (client) =>
-      client.calls.issues
+      client.issues
         .create({ projectId: "default", title: TITLE })
         .then(({ issue }) => issue),
     )
@@ -70,7 +70,7 @@ export default story(
     await codex.waitFor()
     feed.hold()
     const renamed = await asApp(people, (client) =>
-      client.calls.issues
+      client.issues
         .update({ issue: opened.issueId, version: opened.version, title: RENAMED })
         .then(({ issue }) => issue),
     )
@@ -86,7 +86,7 @@ export default story(
       "It changed since you moved it. It is back where it is now.",
     )
     const stored = await asApp(people, (client) =>
-      client.calls.issues.get({ issue: opened.issueId }),
+      client.issues.get({ issue: opened.issueId }),
     )
     assert.equal(stored.issue.status, "todo")
     assert.equal(stored.issue.version, renamed.version)

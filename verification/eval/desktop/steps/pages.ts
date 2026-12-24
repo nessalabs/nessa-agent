@@ -23,7 +23,7 @@ export async function askToPublish({
   readonly abort: AbortSignal
 }): Promise<string> {
   const before = new Set(
-    (await client.calls.sessions.get({ conversationId: chat })).messages.map(
+    (await client.sessions.get({ conversationId: chat })).messages.map(
       (each) => each.executionId,
     ),
   )
@@ -33,8 +33,7 @@ export async function askToPublish({
   await page.getByRole("button", { name: "Send" }).first().click()
   await waitFor(
     async () =>
-      (await client.calls.sessions.get({ conversationId: chat })).permissions?.length ??
-      0,
+      (await client.sessions.get({ conversationId: chat })).permissions?.length ?? 0,
     (open) => open === 1,
     abort,
     "the publish card to open",
@@ -42,7 +41,7 @@ export async function askToPublish({
   assert.equal(cloud.switches.length, switches, "nothing goes live before the answer")
   await answerReviewCard(client, page, chat, answer, abort)
   const settled = await waitFor(
-    () => client.calls.sessions.get({ conversationId: chat }),
+    () => client.sessions.get({ conversationId: chat }),
     (view) =>
       view.messages.some(
         (each) => !before.has(each.executionId) && each.status === "completed",

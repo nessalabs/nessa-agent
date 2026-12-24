@@ -43,7 +43,7 @@ export default story(
       "seed failed model control chat",
       abort,
     )
-    const before = await client.calls.sessions.get({ conversationId })
+    const before = await client.sessions.get({ conversationId })
     const listed = await listedModels(client)
     const current = listed.find(
       (row) => row.agent === "codex" && row.modelId === before.runtime?.model,
@@ -94,7 +94,7 @@ export default story(
         writeFileSync(modelFault, "")
         let answer: string
         try {
-          answer = await client.calls.sessions
+          answer = await client.sessions
             .setModel({ conversationId, model: target.modelId })
             .then(
               () => "applied",
@@ -161,7 +161,7 @@ export default story(
       writeFileSync(modelFault, "")
       writeFileSync(resumeFault, "")
       try {
-        const answer = await client.calls.sessions
+        const answer = await client.sessions
           .setModel({ conversationId, model: target.modelId })
           .then(
             () => "applied",
@@ -173,9 +173,7 @@ export default story(
 
         const settled = await waitFor(
           async () => {
-            const view = await client.calls.sessions
-              .get({ conversationId })
-              .catch(() => null)
+            const view = await client.sessions.get({ conversationId }).catch(() => null)
             return view !== null &&
               view.modelChange === undefined &&
               view.messages.every((each) => isEnded(each.status)) &&

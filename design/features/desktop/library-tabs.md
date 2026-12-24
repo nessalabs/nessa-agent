@@ -64,7 +64,7 @@ stands (tab, folder, filter) belongs to [library actions](library-actions.md).
 - **LIBTAB-011** [test]: Something elsewhere in the app that opens the Library at one of its tabs or filters shows the Library page there, once, and leaves the tabs beside it open.
 - **LIBTAB-012** [test]: The chat beside an artifact is one pane. Whatever is opened beside it opens in its own place instead, as it would from an artifact whose chat is hidden, and the artifact keeps its chat. A chat dropped at its edge changes nothing, and changing workspace leaves the artifact in front with that one pane. A hidden chat is in no pane, so its news stays unread.
 
-Required scenarios:
+Where each rule is checked:
 
 - LIBTAB-001, LIBTAB-002, LIBTAB-004, LIBTAB-008, LIBTAB-010: `library-artifacts-as-tabs`, in a real window on a real gateway.
 - LIBTAB-005, LIBTAB-006, LIBTAB-007: `library-new-tab-by-keyboard`, the same way.

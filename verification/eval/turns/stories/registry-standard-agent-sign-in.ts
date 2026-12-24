@@ -50,14 +50,12 @@ export default story(
     const client = await people.owner.app()
     const offered = await waitFor(
       async () =>
-        (await client.calls.agents.listDetails()).agents.find(
-          (agent) => agent.name === QUOKKA,
-        ),
+        (await client.agents.listDetails()).agents.find((agent) => agent.name === QUOKKA),
       (agent) => agent !== undefined,
       abort,
       "the catalog's quokka to be described",
     )
-    await client.calls.agents.setEnabled(
+    await client.agents.setEnabled(
       { agent: QUOKKA, enabled: true, launchDigest: offered?.launch?.launchDigest ?? "" },
       { requestId: "enable-quokka" },
     )
@@ -73,10 +71,7 @@ export default story(
       await waitFor(
         async () => {
           try {
-            return await client.calls.agents.checkRuntimes(
-              { agent: QUOKKA },
-              { requestId },
-            )
+            return await client.agents.checkRuntimes({ agent: QUOKKA }, { requestId })
           } catch {
             return undefined
           }
@@ -122,8 +117,8 @@ export default story(
     )
 
     const settled = launches()
-    await client.calls.agents.listRuntimes()
-    await client.calls.agents.listRuntimes()
+    await client.agents.listRuntimes()
+    await client.agents.listRuntimes()
     await new Promise((resolve) => setTimeout(resolve, 2_000))
     assert.equal(
       launches(),

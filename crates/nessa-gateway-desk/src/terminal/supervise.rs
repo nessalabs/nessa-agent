@@ -2266,9 +2266,12 @@ mod delivery {
         gate.1.notify_all();
 
         let (mut stream, _) = listener.accept().unwrap();
-        stream
+        if stream
             .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
+            .is_err()
+        {
+            stream.set_nonblocking(true).unwrap();
+        }
         let mut rest = Vec::new();
         let read = std::io::Read::read_to_end(&mut stream, &mut rest);
         assert!(

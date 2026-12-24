@@ -24,7 +24,7 @@ export default story(
         const switched = async (page: Page) => {
           await page.locator(NEW_CODE).waitFor({ state: "detached", timeout: STEP_MS })
           const status = await waitFor(
-            () => owner().calls.cloud.getAccountKeyStatus(),
+            () => owner().cloud.getAccountKeyStatus(),
             ({ state }) => state === "ready",
             abort,
             "the new code to be in place",
@@ -54,9 +54,9 @@ export default story(
         const saysTheyCanNot = (page: Page) =>
           rowSays(page, "Nessa can’t read them", abort)
         await forgets(before)
-        assert.equal((await owner().calls.cloud.getAccountKeyStatus()).state, "replaced")
+        assert.equal((await owner().cloud.getAccountKeyStatus()).state, "replaced")
         await inSettings(saysTheyCanNot, (page) => press(page, "Yes, it was me"))
-        assert.equal((await owner().calls.cloud.getAccountKeyStatus()).state, "ready")
+        assert.equal((await owner().cloud.getAccountKeyStatus()).state, "ready")
 
         await forgets(before)
         await inSettings(saysTheyCanNot, async (page) => {
@@ -67,7 +67,7 @@ export default story(
             .locator("[data-account-key-replaced]")
             .waitFor({ state: "detached", timeout: STEP_MS })
         })
-        assert.equal((await owner().calls.cloud.getAccountKeyStatus()).state, "ready")
+        assert.equal((await owner().cloud.getAccountKeyStatus()).state, "ready")
       },
     ),
 )

@@ -3,7 +3,7 @@ import type {
   IssueCard,
   IssueFollowed,
   IssuesFollowed,
-  NessaClient,
+  WindowClient,
 } from "@nessa/client/internal"
 import { waitFor } from "../src/index.ts"
 import { CLOSED } from "./invariants/cards.ts"
@@ -22,7 +22,7 @@ export interface Feed {
 }
 
 export function follow(
-  client: NessaClient,
+  client: WindowClient,
   what: IssuesFollowed,
   abort: AbortSignal,
 ): Feed {

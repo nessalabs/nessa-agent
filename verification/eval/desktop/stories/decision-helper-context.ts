@@ -207,8 +207,8 @@ export default story(
       notes: INSTRUCTIONS_FACT,
     })
     assert.ok(coordinatorId, "the project has a project chat")
-    const { helper } = await client.calls.sessions.getDecisionOverview({ projectId })
-    await client.calls.sessions.setDecisionHelper({
+    const { helper } = await client.sessions.getDecisionOverview({ projectId })
+    await client.sessions.setDecisionHelper({
       projectId,
       change: { kind: "set", key: "sendBack", value: true },
       baseRev: helper.rev,
@@ -253,7 +253,7 @@ export default story(
       "the turn that publishes the spec",
     )
     const artifactsOf = async () =>
-      (await client.calls.sessions.get({ conversationId })).artifacts ?? []
+      (await client.sessions.get({ conversationId })).artifacts ?? []
     const published = await artifactsOf()
     assert.equal(published.length, 1)
 
@@ -273,7 +273,7 @@ export default story(
       assert.deepEqual(filesIn(folder), knowing, "the first screening wrote no file")
 
       const first = (
-        await client.calls.sessions.listDecisions({ conversationId })
+        await client.sessions.listDecisions({ conversationId })
       ).decisions.find((each) => each.ask.question === ASK.question)
       assert.ok(first)
       assert.equal(first.outcome?.state, "returned")
@@ -292,7 +292,7 @@ export default story(
 
       await waitFor(
         async () =>
-          (await client.calls.sessions.get({ conversationId })).messages.find((each) =>
+          (await client.sessions.get({ conversationId })).messages.find((each) =>
             each.userText.includes(`[Decision helper] ${RETURN_REASON}`),
           )?.status,
         isEnded,
@@ -338,9 +338,9 @@ export default story(
       )
 
       for (const read of [
-        client.calls.sessions.getDecisionOverview({ projectId }),
-        client.calls.sessions.listSettledDecisions({ projectId }),
-        client.calls.sessions.listDecisions({ conversationId }),
+        client.sessions.getDecisionOverview({ projectId }),
+        client.sessions.listSettledDecisions({ projectId }),
+        client.sessions.listDecisions({ conversationId }),
       ])
         assert.equal(
           JSON.stringify(await read).includes('"prediction"'),
@@ -349,7 +349,7 @@ export default story(
         )
       const expected = new Set([coordinatorId, conversationId])
       assert.deepEqual(
-        (await client.calls.sessions.list()).conversations
+        (await client.sessions.list()).conversations
           .map((each) => each.conversationId)
           .filter((each) => !expected.has(each)),
         [],

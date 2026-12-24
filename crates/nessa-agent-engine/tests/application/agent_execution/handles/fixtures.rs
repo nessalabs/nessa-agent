@@ -507,8 +507,10 @@ impl ProviderSessionBackend for Session {
         Box::pin(async move {
             let input = input.await;
             if let Some(gate) = self.handing_over.lock().unwrap().take() {
-                gate.wait();
-                gate.wait();
+                tokio::task::block_in_place(|| {
+                    gate.wait();
+                    gate.wait();
+                });
             }
             let input = match input.and_then(|input| handoff().map(|()| input)) {
                 Ok(input) => input,

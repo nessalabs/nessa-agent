@@ -38,7 +38,7 @@ import type { ShownItem, ShownPanel, ShownWindow } from "../../model/shown-windo
 
 /** What publishing asks of the window's gateway client. */
 export interface WindowPublishClient {
-  readonly calls: { readonly window: Pick<ClientGroups["window"], "publish"> }
+  readonly window: Pick<ClientGroups["window"], "publish">
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
@@ -116,7 +116,7 @@ export function windowPublisher(options: {
         const window: ShownWindow | null | undefined = latest
         revision += 1
         try {
-          const published = await client.calls.window.publish({
+          const published = await client.window.publish({
             windowId,
             revision,
             ...(window ? { window: wire(window) } : {}),

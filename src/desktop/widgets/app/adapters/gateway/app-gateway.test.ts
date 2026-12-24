@@ -20,7 +20,7 @@ it("asks on the connection of the moment, and shows the chat only for what a per
   })
   const readAppResource = vi.fn(async () => new Uint8Array(1))
   const connected = vi.fn(async () => ({
-    calls: client.calls,
+    ...client.calls,
     files: { readAppResource },
   }))
   const reviewed: string[] = []

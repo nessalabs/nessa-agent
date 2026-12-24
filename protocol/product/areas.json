@@ -27,6 +27,7 @@
       "VmLifetimeSeconds"
     ],
     "sessions": [
+      "ChangesErrorDetails",
       "ConversationPermission",
       "ConversationPermissionAnswerErrorDetails",
       "ConversationQuestion",

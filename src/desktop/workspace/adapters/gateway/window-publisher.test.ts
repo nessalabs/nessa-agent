@@ -47,17 +47,15 @@ function fakeClient() {
   const pending: { resolve: () => void; reject: (error: unknown) => void }[] = []
   let handler: ((state: ConnectionState) => void) | undefined
   const client: WindowPublishClient = {
-    calls: {
-      window: {
-        publish: (published) => {
-          sent.push(published)
-          return new Promise((resolve, reject) =>
-            pending.push({
-              resolve: () => resolve({ revision: published.revision, applied: true }),
-              reject,
-            }),
-          )
-        },
+    window: {
+      publish: (published) => {
+        sent.push(published)
+        return new Promise((resolve, reject) =>
+          pending.push({
+            resolve: () => resolve({ revision: published.revision, applied: true }),
+            reject,
+          }),
+        )
       },
     },
     onConnectionStateChange: (next) => {

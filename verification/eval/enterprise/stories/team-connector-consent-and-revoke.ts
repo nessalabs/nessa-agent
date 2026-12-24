@@ -27,18 +27,17 @@ export default story(
       await world.server.restart({ env: provider.environment })
 
       const admin = await people.owner.client()
-      const listed = await admin.calls.organization.listGroups()
+      const listed = await admin.organization.listGroups()
       const root = listed.groups.find((each) => each.parentId === null)
       assert.ok(root, "organization has a root group")
-      const group = await admin.calls.organization.createGroup({
+      const group = await admin.organization.createGroup({
         revision: listed.revision,
         parentId: root.id,
         name: `cr-${seed}`,
       })
 
-      const revision = async () =>
-        (await admin.calls.organization.listConnectors()).revision
-      const created = await admin.calls.organization.createConnector({
+      const revision = async () => (await admin.organization.listConnectors()).revision
+      const created = await admin.organization.createConnector({
         revision: await revision(),
         ownerId: group.groupId,
         kind: "remote_mcp",
@@ -48,7 +47,7 @@ export default story(
       const connectorId = created.connectorId
 
       const status = async () => {
-        const { connectors } = await admin.calls.organization.listConnectors({
+        const { connectors } = await admin.organization.listConnectors({
           ownerId: group.groupId,
         })
         const found = connectors.find((each) => each.connectorId === connectorId)
@@ -56,7 +55,7 @@ export default story(
       }
 
       const openAttempt = async (account: string, browser: FormBrowser) => {
-        const authorized = await admin.calls.organization.authorizeConnector({
+        const authorized = await admin.organization.authorizeConnector({
           revision: await revision(),
           connectorId,
         })
@@ -147,7 +146,7 @@ export default story(
         assert.ok(browser, "chromium window has a browser instance")
         const context = await browser.newContext({ ignoreHTTPSErrors: true })
         try {
-          const authorized = await admin.calls.organization.authorizeConnector({
+          const authorized = await admin.organization.authorizeConnector({
             revision: await revision(),
             connectorId,
           })
@@ -181,7 +180,7 @@ export default story(
       assert.equal(await status(), "ready:1")
       assert.ok(provider.codes().length > 0, "provider saw code exchange")
 
-      const revoked = await admin.calls.organization.revokeConnector({
+      const revoked = await admin.organization.revokeConnector({
         revision: await revision(),
         connectorId,
       })
@@ -197,7 +196,7 @@ export default story(
 
       assert.equal(
         await refusalCode(
-          admin.calls.organization.authorizeConnector({
+          admin.organization.authorizeConnector({
             revision: (await revision()) + 1,
             connectorId,
           }),

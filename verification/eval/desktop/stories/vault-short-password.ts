@@ -92,10 +92,10 @@ export default story(
       "Settings to say since when the recovery code is set",
     )
 
-    const owner = (await people.owner.client()).calls.account
+    const owner = (await people.owner.client()).account
     await owner.lockVault().catch(() => undefined)
     await world.server.restart()
-    const relocked = (await people.owner.client()).calls.account
+    const relocked = (await people.owner.client()).account
     assert.equal((await relocked.getVaultStatus()).state, "locked")
     await page.reload()
     await openSettings(page, abort, "Security")
@@ -127,7 +127,7 @@ export default story(
     await closed()
 
     await world.server.restart()
-    const after = (await people.owner.client()).calls.account
+    const after = (await people.owner.client()).account
     assert.equal(
       (await after.unlockVault({ passphrase: NEW_FOUR_DIGITS })).state,
       "unlocked",

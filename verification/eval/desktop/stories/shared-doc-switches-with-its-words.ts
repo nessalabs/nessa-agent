@@ -21,11 +21,11 @@ export default story(
       await world.server.restart({ env })
       const person = await people.owner.client()
       await signInToPages(person, abort)
-      const { code } = await person.calls.account.createVaultRecoveryCode()
-      await person.calls.account.confirmVaultRecoveryCode({ code })
-      await person.calls.cloud.createAccountKey({}, { requestId: "make" })
+      const { code } = await person.account.createVaultRecoveryCode()
+      await person.account.confirmVaultRecoveryCode({ code })
+      await person.cloud.createAccountKey({}, { requestId: "make" })
       await waitFor(
-        () => person.calls.cloud.getAccountKeyStatus(),
+        () => person.cloud.getAccountKeyStatus(),
         (status) => status.state === "ready",
         abort,
         "the account key to be ready",
@@ -40,7 +40,7 @@ export default story(
       await runTurn(owner, agent, chat, "write the plan", steps, "written", abort)
       const [plan] = await artifactsNamed(owner, chat, "plan.md")
       assert.ok(plan)
-      const { page } = await owner.calls.cloud.publishPage(
+      const { page } = await owner.cloud.publishPage(
         {
           artifactId: plan.artifactId,
           version: 1,
@@ -62,13 +62,13 @@ export default story(
           "the words to be in the page's room",
         )
       const first = cloud.roomOf(pageId)
-      const shared = await owner.calls.cloud.setPageLive(
+      const shared = await owner.cloud.setPageLive(
         { pageId, expectedLiveChange: page.live.change, together: true },
         { requestId: "together" },
       )
       await wordsArrive(first)
 
-      const hidden = await owner.calls.cloud.setPageAccess(
+      const hidden = await owner.cloud.setPageAccess(
         { pageId, expectedChange: shared.page.summary.change, access: "private" },
         { requestId: "hide" },
       )
@@ -79,7 +79,7 @@ export default story(
       assert.equal(cloud.live(pageId)?.mode, "private")
       assert.ok(!cloud.served(pageId, "index.html")?.includes(WORDS))
 
-      await owner.calls.cloud.setPageAccess(
+      await owner.cloud.setPageAccess(
         {
           pageId,
           expectedChange: hidden.page.summary.change,

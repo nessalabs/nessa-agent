@@ -98,7 +98,7 @@ export default story(
     )
     assert.ok(reply.includes("Mock reply."), `subscribe did not take the reply: ${reply}`)
 
-    const child = await client.calls.sessions.get({ conversationId: childId })
+    const child = await client.sessions.get({ conversationId: childId })
     const firsts = child.messages.filter(
       (each) => each.userText === "first work for the child",
     )

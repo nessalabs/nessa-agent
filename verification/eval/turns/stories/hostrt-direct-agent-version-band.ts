@@ -106,7 +106,7 @@ async function runs(
   await sendText(client, conversationId, prompt)
   const turn = await waitFor(
     async () =>
-      (await client.calls.sessions.get({ conversationId })).messages.find(
+      (await client.sessions.get({ conversationId })).messages.find(
         (each) => each.userText === prompt,
       ),
     (turn) => turn?.status === "completed" || turn?.status === "failed",
@@ -173,7 +173,7 @@ export default story(
     report("opencode", tested)
     writeOverride(namespace, { runtimes: { opencode: { blockedCliVersions: [tested] } } })
     await waitFor(
-      () => client.calls.agents.list(),
+      () => client.agents.list(),
       (listed) => listed.catalog.overrideState === "applied",
       abort,
       "the override blocking the tested version to apply",

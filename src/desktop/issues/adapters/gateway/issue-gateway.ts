@@ -2,7 +2,7 @@ import {
   issueBounds,
   openIssueSlot,
   type ClientGroups,
-  type IssueApi,
+  type ClientFollows,
   type IssueSlotCall,
 } from "@nessa/client/internal"
 import {
@@ -18,10 +18,8 @@ import {
 import { sharedBoardOf, type BoardOwner } from "../../model/board-key"
 import { isEveryProject } from "../../model/feed-key"
 
-export interface IssueClient {
-  readonly issues: Pick<IssueApi, "follow">
-  readonly calls: Pick<ClientGroups, "issues" | "plugins">
-}
+export type IssueClient = Pick<ClientGroups, "issues" | "plugins"> &
+  Pick<ClientFollows, "issues">
 
 export function gatewayProjectId(project: string): string {
   const shared = sharedBoardOf(project)?.project
@@ -33,7 +31,7 @@ export function issueGateway(
   gatewayId: string,
   owner?: BoardOwner,
 ): IssuesGateway {
-  const issues = async () => (await connected()).calls.issues
+  const issues = async () => (await connected()).issues
   const whose = owner === undefined ? {} : { owner }
   return {
     bounds: issueBounds,
@@ -71,7 +69,7 @@ export function issueGateway(
       ? {}
       : {
           slot: async (issueId: string) => {
-            const { issues, plugins } = (await connected()).calls
+            const { issues, plugins } = await connected()
             return openIssueSlot(
               {
                 openSlot: issues.openSlot,
@@ -125,6 +123,6 @@ export function issueGateway(
             return providerBoard
           },
         }),
-    repositories: async () => (await connected()).calls.issues.listGithubRepositories(),
+    repositories: async () => (await connected()).issues.listGithubRepositories(),
   }
 }

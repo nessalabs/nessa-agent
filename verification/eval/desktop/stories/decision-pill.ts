@@ -82,7 +82,7 @@ export default story(
         ],
       })
       const before = new Set(
-        (await client.calls.sessions.get({ conversationId })).messages.map(
+        (await client.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
@@ -97,7 +97,7 @@ export default story(
         "ask_owner turn to complete",
       )
       const rowAsk = async () =>
-        (await client.calls.sessions.list()).conversations.find(
+        (await client.sessions.list()).conversations.find(
           (each) => each.conversationId === conversationId,
         )?.ask
       const ask = await waitFor(

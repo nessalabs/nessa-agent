@@ -18,16 +18,16 @@ export default story(
     const { app: reader } = await installedApp(world, owner, "reader", ["chats.read"])
     const { app: writer } = await installedApp(world, owner, "writer", ["chats.change"])
     try {
-      await reader.calls.sessions.list()
+      await reader.sessions.list()
       assert.equal(await refusal(newChat(reader, chat())), "forbidden")
 
       const own = chat()
       await newChat(writer, own)
-      const read = await writer.calls.sessions.get({ conversationId: own.conversationId })
+      const read = await writer.sessions.get({ conversationId: own.conversationId })
       assert.equal(read.conversationId, own.conversationId, "changing includes reading")
-      assert.equal(await refusal(writer.calls.issues.list()), "forbidden")
+      assert.equal(await refusal(writer.issues.list()), "forbidden")
 
-      const project = (await owner.calls.plugins.list()).apps.find(
+      const project = (await owner.plugins.list()).apps.find(
         (app) => app.appId === "reader",
       )?.setup?.projectId
       assert.ok(project, "setup made the other plugin's project")

@@ -59,7 +59,7 @@ export default story(
       await sendText(client, conversationId, opener)
       await waitFor(
         async () =>
-          (await client.calls.sessions.get({ conversationId })).messages.some(
+          (await client.sessions.get({ conversationId })).messages.some(
             (each) => each.status === "completed",
           ),
         (done) => done,

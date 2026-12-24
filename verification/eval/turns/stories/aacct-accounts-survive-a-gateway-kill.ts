@@ -21,7 +21,7 @@ export default story(
     },
   },
   async ({ world, people }) => {
-    const accounts = (await people.owner.app()).calls.agents
+    const accounts = (await people.owner.app()).agents
     const work = await accounts.addAccount(
       { agent: "codex", label: "Work", kind: "folder" },
       { requestId: randomUUID() },
@@ -47,7 +47,7 @@ export default story(
     await world.faults.restart("gateway")
 
     const after = await people.owner.app()
-    const listed = (await after.calls.agents.listAccounts()).accounts
+    const listed = (await after.agents.listAccounts()).accounts
     const mine = listed.filter((row) => row.id === work.id || row.id === home.id)
     assert.equal(mine.length, 2, "the accounts did not survive the kill")
     assert.equal(listed.find((row) => row.id === work.id)?.isDefault, true)

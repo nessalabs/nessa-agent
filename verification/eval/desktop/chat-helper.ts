@@ -72,10 +72,10 @@ export async function chatsAndHelper(
     chats.push(chat)
   }
   const pkg = chatHelperPackage()
-  const review = await owner.calls.plugins.review({
+  const review = await owner.plugins.review({
     transfer: await sentPackage(owner, pkg),
   })
-  await owner.calls.plugins.install(
+  await owner.plugins.install(
     {
       transfer: await sentPackage(owner, pkg),
       reviewedDigest: review.digest,

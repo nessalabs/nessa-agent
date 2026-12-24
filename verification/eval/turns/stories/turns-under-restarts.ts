@@ -71,9 +71,7 @@ const sendTurn: Action = {
       conversationId = created.conversationId
       ids.push(conversationId)
     } else {
-      const reachable = await client.calls.sessions
-        .get({ conversationId })
-        .catch(() => null)
+      const reachable = await client.sessions.get({ conversationId }).catch(() => null)
       if (!reachable) return
     }
     const token = `chaos-${random.int(1_000_000)}`
@@ -108,8 +106,7 @@ const sendTurn: Action = {
     if (!submitted) {
       await waitFor(
         async () =>
-          (await client.calls.sessions.get({ conversationId }).catch(() => null)) !==
-          null,
+          (await client.sessions.get({ conversationId }).catch(() => null)) !== null,
         (up) => up,
         context.abort,
         "gateway to recover before retrying queued chaos turn",
@@ -127,7 +124,7 @@ const steerTurn: Action = {
     const client = await context.people.owner.app()
     const conversationId = random.pick(ids)
     const token = `steer-${random.int(1_000_000)}`
-    const view = await client.calls.sessions.get({ conversationId }).catch(() => null)
+    const view = await client.sessions.get({ conversationId }).catch(() => null)
     if (!view) return
     const resuming = view.messages.some(
       (message) => message.status === "unresolved" && !cutOffInsideTurn(message),
@@ -151,7 +148,7 @@ const stopTurn: Action = {
     const client = await context.people.owner.app()
     const { executionTargets } = await nessaClient()
     const conversationId = random.pick(ids)
-    const view = await client.calls.sessions.get({ conversationId }).catch(() => null)
+    const view = await client.sessions.get({ conversationId }).catch(() => null)
     if (!view) return
     const [running] = executionTargets(view)
     if (!running) return
@@ -167,7 +164,7 @@ const answerReview: Action = {
     const client = await context.people.owner.app()
     const { permissionTargets } = await nessaClient()
     for (const conversationId of ids) {
-      const view = await client.calls.sessions.get({ conversationId }).catch(() => null)
+      const view = await client.sessions.get({ conversationId }).catch(() => null)
       const entry = view?.permissions[0]
       if (!entry) continue
       const detail = await client.chat
@@ -217,7 +214,7 @@ async function settleAtRest(context: CheckContext): Promise<void> {
   await waitFor(
     async () => {
       for (const conversationId of ids) {
-        const view = await client.calls.sessions.get({ conversationId }).catch(() => null)
+        const view = await client.sessions.get({ conversationId }).catch(() => null)
         if (!view) return false
         for (const entry of view.permissions) {
           const detail = await client.chat

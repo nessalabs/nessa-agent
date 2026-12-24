@@ -2,14 +2,14 @@ import {
   ownerPhonePermissions,
   pairedReaderPermissions,
   type ClientGroups,
-  type CredentialMetadata,
+  type ProductCredentialMetadata,
 } from "@nessa/client/internal"
 import { isOutsidePrincipal } from "../installed-apps/model/outside-keys"
 import type { LinkedDevice } from "../model/linked-device"
 
 /** `credential` as a linked device, or nothing. The session's own is never one. */
 export function linkedDeviceOf(
-  credential: CredentialMetadata,
+  credential: ProductCredentialMetadata,
   sessionId: string,
   outdated: ReadonlySet<string>,
 ): LinkedDevice | undefined {
@@ -35,10 +35,10 @@ function accessOf(actions: readonly string[]): LinkedDevice["access"] | undefine
 export async function everyCredential({
   organization,
 }: Pick<ClientGroups, "organization">): Promise<{
-  readonly credentials: readonly CredentialMetadata[]
+  readonly credentials: readonly ProductCredentialMetadata[]
   readonly outdated: ReadonlySet<string>
 }> {
-  const credentials: CredentialMetadata[] = []
+  const credentials: ProductCredentialMetadata[] = []
   const outdated = new Set<string>()
   let after: string | undefined
   do {

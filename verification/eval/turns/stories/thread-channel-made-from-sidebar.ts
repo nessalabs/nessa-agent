@@ -183,20 +183,18 @@ export default story(
       const childMatch = /child=([0-9a-f-]{36})/.exec(madeReply)
       assert.ok(childMatch, `expected child thread id in ${madeReply}`)
       const childId = childMatch[1]
-      const listedChild = (await client.calls.sessions.list()).conversations.find(
+      const listedChild = (await client.sessions.list()).conversations.find(
         (each) => each.conversationId === childId,
       )
       assert.equal(listedChild?.channelId, made.channelId)
 
       const beforeFork = new Set(
-        (await client.calls.sessions.list()).conversations.map(
-          (each) => each.conversationId,
-        ),
+        (await client.sessions.list()).conversations.map((each) => each.conversationId),
       )
       await chooseRowAction(window.page, made.coordinatorConversationId, "Fork", abort)
       const fork = await waitFor(
         async () => {
-          const { conversations } = await client.calls.sessions.list()
+          const { conversations } = await client.sessions.list()
           return conversations.find((each) => !beforeFork.has(each.conversationId))
         },
         (found) => found !== undefined,

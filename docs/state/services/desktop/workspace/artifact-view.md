@@ -14,7 +14,7 @@ sources:
   - src/desktop/workspace/adapters/gateway/artifact-comment-pages.ts
   - src/desktop/workspace/model/artifact-comment-pending.ts
   - src/desktop/workspace/adapters/gateway/artifacts-gateway.ts
-  - packages/nessa-client/src/presentation/artifacts-api.ts
+  - packages/nessa-client/src/presentation/client-follows.ts
 sourceRevision: "a046ad43880975379a8beac407a9d285dc70e03a"
 diagramLinks: {}
 model:

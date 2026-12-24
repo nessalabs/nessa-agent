@@ -42,7 +42,7 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     for (let n = 0; n < 12; n += 1)
-      await owner.calls.artifacts.addComment(
+      await owner.artifacts.addComment(
         {
           conversationId: chat,
           artifactId: plan.artifactId,
@@ -51,7 +51,7 @@ export default story(
         },
         { requestId: randomUUID() },
       )
-    const { comment } = await owner.calls.artifacts.addComment(
+    const { comment } = await owner.artifacts.addComment(
       {
         conversationId: chat,
         artifactId: plan.artifactId,
@@ -105,7 +105,7 @@ export default story(
       artifactId: plan.artifactId,
     })
     assert.equal(versions.versions.at(-1)?.commentId, thread, "the edit names the thread")
-    const sent = (await owner.calls.sessions.get({ conversationId: chat })).messages.find(
+    const sent = (await owner.sessions.get({ conversationId: chat })).messages.find(
       (message) => message.userText?.includes("expand the first line"),
     )
     assert.equal(sent?.artifact?.commentId, thread, "the send names the thread")
@@ -113,7 +113,7 @@ export default story(
     await waitFor(
       async () =>
         (
-          await owner.calls.artifacts.listComments({
+          await owner.artifacts.listComments({
             conversationId: chat,
             artifactId: plan.artifactId,
           })

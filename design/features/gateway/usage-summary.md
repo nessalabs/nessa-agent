@@ -33,7 +33,7 @@ feature adds reads only: no state, no writer, no cache. The contract is
 - [x] `issue-activity` `IssueStore::activity`: opened and closed counts per owner and actor.
 - [x] `chat-creations` `ConversationCreations::creations`: counts per creation owner and creator.
 - [x] `handler` `usage.summary` joins the three by subject in a pure function and pages by subject key.
-- [x] `wire` Move `usage.summary` out of `pending-wire.json` with its dispatch arm; `client.usage.summary`.
+- [x] `wire` Move `usage.summary` out of `pending-wire.json` with its dispatch arm; `client.billing.getUsageSummary`.
 - [x] `reconcile` `reconciledThrough` and `unattributedMicros` ([usage-reconcile.md](usage-reconcile.md)).
 - [ ] `limit-steps` Stress steps `costLimitHard`, `costLimitLowered`, `costLimitLateUsage`, once team turns go through the egress (P2-5a PR 2c).
 

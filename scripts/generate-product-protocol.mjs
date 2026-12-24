@@ -14,7 +14,12 @@ import {
 } from "./product-protocol/pairing-values.mjs"
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
 import { validateRefusedNulls } from "./product-protocol/rust-types.mjs"
-import { eventAreas, placedByHand, shapeAreas } from "./product-protocol/areas.mjs"
+import {
+  byEitherName,
+  eventAreas,
+  placedByHand,
+  shapeAreas,
+} from "./product-protocol/areas.mjs"
 import { gatewayMethodsRust } from "./product-protocol/gateway-methods.mjs"
 import { rustContract } from "./product-protocol/rust-contract.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
@@ -104,8 +109,8 @@ const manifest = JSON.parse(
 // `grant: null` is a declaration that another owner admits the method.
 const productMethods = methodCatalog(manifest.methods)
 const rights = appRights(manifest)
-const names = JSON.parse(
-  readFileSync(resolve(root, "protocol/product/names.json"), "utf8"),
+const names = byEitherName(
+  JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
 )
 const permissions = {
   ...heldPermissions(names, manifest.methods),
@@ -1523,6 +1528,10 @@ for (const [path, contents] of outputs) {
   }
 }
 
+function endsAFollow(method) {
+  return ["follows.stop", "conversation.unsubscribe"].includes(method)
+}
+
 function methodCatalog(methods) {
   if (!methods || typeof methods !== "object" || Array.isArray(methods))
     throw new Error("Product manifest methods must be an object")
@@ -1560,7 +1569,7 @@ function methodCatalog(methods) {
       throw new Error(`Product method ${method} has no declared grant`)
     const follows =
       Object.hasOwn(schema.$defs[spec.params]?.properties ?? {}, "followId") &&
-      method !== "follows.stop"
+      !endsAFollow(method)
     if (Object.hasOwn(spec, "change") !== follows)
       throw new Error(
         `Product method ${method}: a follow, and only one, names its change`,

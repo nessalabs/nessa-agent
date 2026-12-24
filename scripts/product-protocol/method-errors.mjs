@@ -97,6 +97,8 @@ export const methodErrorEnums = {
     "conversation.remove",
     "conversation.close",
     "conversation.resetSandbox",
+    "attachment.begin",
+    "attachment.write",
     ...voiceMethodsOfChats,
   ],
   CopiesErrorCode: ["copies."],

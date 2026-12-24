@@ -45,7 +45,7 @@ export default story(
     const one = listed.rows.find((row) => row.name === "one.md")
     assert.ok(one, "one.md is listed")
     assert.deepEqual(
-      await owner.calls.artifacts.markOpened({
+      await owner.artifacts.markOpened({
         conversationId: chat,
         artifactId: one.artifactId,
       }),
@@ -59,11 +59,11 @@ export default story(
     } as const
     for (const sort of ["newest", "recent"] as const) {
       const walked: LibraryRow[] = []
-      let cursor: Parameters<typeof owner.calls.artifacts.list>[0]["cursor"]
+      let cursor: Parameters<typeof owner.artifacts.list>[0]["cursor"]
       let pages = 0
       do {
         const started = world.clock.wallNow()
-        const page = await owner.calls.artifacts.list({ sort, limit: 50, cursor })
+        const page = await owner.artifacts.list({ sort, limit: 50, cursor })
         const took = world.clock.wallNow() - started
         assert.ok(
           took < PAGE_BUDGET_MS,

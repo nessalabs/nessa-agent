@@ -135,7 +135,7 @@ it("carries a refused creation's reason through the control that asked for it", 
       "conversation.create": () => {
         throw refusing(ConversationErrorCode.AgentStartupDeadline)
       },
-    }),
+    }).client,
     // The read the control runs before reporting has nothing to read.
     subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
   } as unknown as ChatConnection
@@ -180,7 +180,7 @@ it.each([
         "conversation.answer": () => {
           throw refusing(code, { details: { selectionState: "pending" } })
         },
-      }),
+      }).client,
       subscriptions: { view: () => Promise.reject(new Error("no conversation")) },
     } as unknown as ChatConnection
     const store = makeStore(

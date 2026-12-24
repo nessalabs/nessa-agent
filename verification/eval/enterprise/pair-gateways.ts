@@ -25,8 +25,8 @@ export async function pairGateway(
   grantorAddress: string,
   abort: AbortSignal,
 ): Promise<PairedGateway> {
-  const created = await grantor.calls.machines.createPairing({ enrollee: "gateway" })
-  const joined = await follower.calls.machines.addPeerGateway({
+  const created = await grantor.machines.createPairing({ enrollee: "gateway" })
+  const joined = await follower.machines.addPeerGateway({
     address: grantorAddress,
     code: created.code,
   })
@@ -34,7 +34,7 @@ export async function pairGateway(
   const claimed = await waitFor(
     async () =>
       (
-        await grantor.calls.machines.getPairing({
+        await grantor.machines.getPairing({
           invitationId: created.status.invitationId,
         })
       ).claimedDeviceKey ?? null,
@@ -43,7 +43,7 @@ export async function pairGateway(
     "follower to claim grantor invitation",
   )
   assert.ok(claimed)
-  const approved = await grantor.calls.machines.approvePairing({
+  const approved = await grantor.machines.approvePairing({
     invitationId: created.status.invitationId,
     deviceKey: claimed,
   })
@@ -51,8 +51,8 @@ export async function pairGateway(
 
   const peer = await waitFor(
     async () => {
-      const found = (await follower.calls.machines.listPeerGateways()).items.find(
-        (item) => samePeerKey(item.peerKey, peerKey),
+      const found = (await follower.machines.listPeerGateways()).items.find((item) =>
+        samePeerKey(item.peerKey, peerKey),
       )
       return found?.phase === "active" && found.credentialId ? found : null
     },

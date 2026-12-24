@@ -83,12 +83,12 @@ describe("nessaCloudWebhooksGateway", () => {
 
   it("delegates list, create, setSigningSecret, revoke, deadLetters, and dismissDeadLetter to client.nessaCloudHooks", async () => {
     const api = {
-      list: vi.fn(async () => ({
+      listWebhooks: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Live,
         hooks: [],
       })),
-      create: vi.fn(async () => ({
+      createWebhook: vi.fn(async () => ({
         hook: {
           hookId: "hook_abc12",
           label: "Alerts",
@@ -102,20 +102,20 @@ describe("nessaCloudWebhooksGateway", () => {
         signingSecret: "a".repeat(64),
         signatureHeader: "x-hub-signature-256",
       })),
-      setSigningSecret: vi.fn(async () => ({
+      setWebhookSigningSecret: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Live,
         hooks: [],
       })),
-      revoke: vi.fn(async () => ({
+      revokeWebhook: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Idle,
         hooks: [],
       })),
-      deadLetters: vi.fn(async () => ({ items: [] })),
-      dismissDeadLetter: vi.fn(async () => ({ items: [] })),
+      listWebhookDeadLetters: vi.fn(async () => ({ items: [] })),
+      removeWebhookDeadLetter: vi.fn(async () => ({ items: [] })),
     }
-    const gw = nessaCloudWebhooksGateway(async () => ({ nessaCloudHooks: api }))
+    const gw = nessaCloudWebhooksGateway(async () => ({ cloud: api }) as never)
     await gw.list()
     await gw.create({
       label: "Alerts",
@@ -127,18 +127,18 @@ describe("nessaCloudWebhooksGateway", () => {
     await gw.deadLetters()
     await gw.dismissDeadLetter("dl_1")
 
-    expect(api.list).toHaveBeenCalledOnce()
-    expect(api.create).toHaveBeenCalledWith({
+    expect(api.listWebhooks).toHaveBeenCalledOnce()
+    expect(api.createWebhook).toHaveBeenCalledWith({
       label: "Alerts",
       provider: NessaCloudHookProvider.Github,
       conversationId: CONVERSATION_ID,
     })
-    expect(api.setSigningSecret).toHaveBeenCalledWith({
+    expect(api.setWebhookSigningSecret).toHaveBeenCalledWith({
       hookId: "hook_1",
       signingSecret: "whsec_1234",
     })
-    expect(api.revoke).toHaveBeenCalledWith({ hookId: "hook_abc12" })
-    expect(api.deadLetters).toHaveBeenCalledOnce()
-    expect(api.dismissDeadLetter).toHaveBeenCalledWith({ id: "dl_1" })
+    expect(api.revokeWebhook).toHaveBeenCalledWith({ hookId: "hook_abc12" })
+    expect(api.listWebhookDeadLetters).toHaveBeenCalledOnce()
+    expect(api.removeWebhookDeadLetter).toHaveBeenCalledWith({ id: "dl_1" })
   })
 })

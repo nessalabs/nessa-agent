@@ -40,17 +40,15 @@ export default story(
     const client = await people.owner.app()
     const offered = await waitFor(
       async () =>
-        (await client.calls.agents.listDetails()).agents.find(
-          (agent) => agent.name === QUOKKA,
-        ),
+        (await client.agents.listDetails()).agents.find((agent) => agent.name === QUOKKA),
       (agent) => agent?.launch !== undefined,
       abort,
       "the catalog's quokka to be described",
     )
     const launchDigest = offered?.launch?.launchDigest ?? ""
     const listedForChats = async () =>
-      (await client.calls.agents.list()).agents.some((agent) => agent.agent === QUOKKA)
-    await client.calls.agents.setEnabled(
+      (await client.agents.list()).agents.some((agent) => agent.agent === QUOKKA)
+    await client.agents.setEnabled(
       { agent: QUOKKA, enabled: true, launchDigest },
       { requestId: "enable-1" },
     )
@@ -65,7 +63,7 @@ export default story(
     )
     assert.equal(firstTurn.status, "completed", JSON.stringify(firstTurn))
 
-    await client.calls.agents.setEnabled(
+    await client.agents.setEnabled(
       { agent: QUOKKA, enabled: false },
       { requestId: "disable-1" },
     )
@@ -77,19 +75,19 @@ export default story(
       "quokka to leave the listing",
     )
     await assert.rejects(
-      client.calls.sessions.delete({ conversationId }),
+      client.sessions.delete({ conversationId }),
       coded("conversation_erasure_incomplete"),
       "a chat of an agent this gateway does not offer is deleted with its erasure owed",
     )
 
     assert.equal(launches(), beforeDelete, "nothing is started for an agent not offered")
-    await client.calls.agents.setEnabled(
+    await client.agents.setEnabled(
       { agent: QUOKKA, enabled: true, launchDigest },
       { requestId: "enable-2" },
     )
     await waitFor(listedForChats, (listed) => listed, abort, "quokka to be listed again")
     const beforeErasing = launches()
-    await client.calls.sessions.delete({ conversationId })
+    await client.sessions.delete({ conversationId })
     assert.ok(
       launches() > beforeErasing,
       "the owed erasure finished by asking the catalog agent itself",

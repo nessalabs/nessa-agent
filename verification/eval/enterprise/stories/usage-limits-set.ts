@@ -48,11 +48,11 @@ export default story(
   },
   async ({ world, people, seed, abort }) => {
     const admin = await people.owner.client()
-    const listed = await admin.calls.organization.listGroups()
+    const listed = await admin.organization.listGroups()
     const root = listed.groups.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
     const teamName = `Usage ${seed}`
-    const made = await admin.calls.organization.createGroup({
+    const made = await admin.organization.createGroup({
       revision: listed.revision,
       parentId: root.id,
       name: teamName,
@@ -60,7 +60,7 @@ export default story(
     const organization: Scope = { kind: "organization" }
     const team: Scope = { kind: "team", id: made.groupId }
     const limitOf = (scope: Scope, period: string) => async () =>
-      held((await admin.calls.account.listBudgets()).limits, scope, period)
+      held((await admin.account.listBudgets()).limits, scope, period)
     const shown = (locator: Locator) =>
       within(locator.textContent({ timeout: LOOK_MS }), null).then((text) =>
         (text ?? "").trim(),
@@ -79,7 +79,7 @@ export default story(
     const total = page.locator("[data-usage-total]")
     await waitFor(
       async () => {
-        const answer = await admin.calls.account.getUsageSummary({
+        const answer = await admin.account.getUsageSummary({
           from,
           to,
           by: "organization",

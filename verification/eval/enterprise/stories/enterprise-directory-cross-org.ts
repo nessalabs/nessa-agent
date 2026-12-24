@@ -19,7 +19,7 @@ export default story(
       const ownerB = await harness.secondOrg.owner()
 
       const statusA = await waitFor(
-        () => ownerA.calls.organization.getEnterprise(),
+        () => ownerA.organization.getEnterprise(),
         (status) =>
           status.organizations.filter((org) => org.state === "joined").length >= 2,
         abort,
@@ -29,7 +29,7 @@ export default story(
       assert.ok(orgA, "org A identifies itself")
 
       const statusB = await waitFor(
-        () => ownerB.calls.organization.getEnterprise(),
+        () => ownerB.organization.getEnterprise(),
         (status) =>
           status.organizations.filter((org) => org.state === "joined").length >= 2,
         abort,
@@ -38,18 +38,18 @@ export default story(
       const orgB = statusB.organizations.find((org) => org.yours)
       assert.ok(orgB, "org B identifies itself")
 
-      const groupsBefore = await ownerB.calls.organization.listGroups()
+      const groupsBefore = await ownerB.organization.listGroups()
       const root = groupsBefore.groups.find((group) => group.parentId === null)
       assert.ok(root, "org B groups have a root")
       const teamName = "sibling-team"
-      const createdTeam = await ownerB.calls.organization.createGroup({
+      const createdTeam = await ownerB.organization.createGroup({
         revision: groupsBefore.revision,
         parentId: root.id,
         name: teamName,
       })
 
       const listedDirectory = await waitFor(
-        () => ownerA.calls.organization.searchEnterprisePeople({ query: "" }),
+        () => ownerA.organization.searchEnterprisePeople({ query: "" }),
         (page) =>
           page.people.some((entry) =>
             entry.organizations.some((org) => org.organization === orgB.organizationId),
@@ -62,7 +62,7 @@ export default story(
       )
       assert.ok(personB, "org B person appears in org A directory")
 
-      const targeted = await ownerA.calls.organization.searchEnterprisePeople({
+      const targeted = await ownerA.organization.searchEnterprisePeople({
         query: ` ${personB.name.toUpperCase()} `,
       })
       assert.ok(
@@ -76,7 +76,7 @@ export default story(
 
       const listedTeams = await waitFor(
         () =>
-          ownerA.calls.organization.listEnterpriseTeams({
+          ownerA.organization.listEnterpriseTeams({
             organization: orgB.organizationId,
           }),
         (answer) =>
@@ -91,14 +91,14 @@ export default story(
       )
       assert.equal(listedTeams.complete, true)
 
-      const policyBefore = await ownerB.calls.organization.getPolicy()
-      const hiddenSaved = await ownerB.calls.organization.setPolicy({
+      const policyBefore = await ownerB.organization.getPolicy()
+      const hiddenSaved = await ownerB.organization.setPolicy({
         revision: policyBefore.revision,
         rule: { directory: "hidden", sharingOut: true, sharingIn: true },
       })
 
       await waitFor(
-        () => ownerA.calls.organization.searchEnterprisePeople({ query: "" }),
+        () => ownerA.organization.searchEnterprisePeople({ query: "" }),
         (page) =>
           !page.people.some((entry) =>
             entry.organizations.some((org) => org.organization === orgB.organizationId),
@@ -107,7 +107,7 @@ export default story(
         "org B people disappear from org A directory once org B is hidden",
       )
 
-      const hiddenSearch = await ownerA.calls.organization.searchEnterprisePeople({
+      const hiddenSearch = await ownerA.organization.searchEnterprisePeople({
         query: personB.name,
       })
       assert.equal(
@@ -118,7 +118,7 @@ export default story(
 
       await waitFor(
         () =>
-          ownerA.calls.organization.listEnterpriseTeams({
+          ownerA.organization.listEnterpriseTeams({
             organization: orgB.organizationId,
           }),
         (answer) => answer.teams.length === 0 && answer.complete === true,
@@ -126,13 +126,13 @@ export default story(
         "org B teams disappear from org A once org B is hidden",
       )
 
-      await ownerB.calls.organization.setPolicy({
+      await ownerB.organization.setPolicy({
         revision: hiddenSaved.revision,
         rule: { directory: "listed", sharingOut: true, sharingIn: true },
       })
 
       await waitFor(
-        () => ownerA.calls.organization.searchEnterprisePeople({ query: "" }),
+        () => ownerA.organization.searchEnterprisePeople({ query: "" }),
         (page) =>
           page.people.some(
             (entry) =>
@@ -145,7 +145,7 @@ export default story(
 
       const relistedTeams = await waitFor(
         () =>
-          ownerA.calls.organization.listEnterpriseTeams({
+          ownerA.organization.listEnterpriseTeams({
             organization: orgB.organizationId,
           }),
         (answer) =>

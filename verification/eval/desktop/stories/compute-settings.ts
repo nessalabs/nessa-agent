@@ -58,7 +58,7 @@ export default story(
       assert.equal(await dialog.count(), 0)
       await says("cost money")
 
-      await owner.calls.machines.startComputeGroup({
+      await owner.machines.startComputeGroup({
         cloud: "lambda",
         group: "sweep",
         size: 2,
@@ -100,7 +100,7 @@ export default story(
 
       await row.getByRole("button", { name: "Disconnect", exact: true }).click()
       await state("disconnected")
-      const { accounts } = await owner.calls.machines.listComputeAccounts()
+      const { accounts } = await owner.machines.listComputeAccounts()
       assert.equal(
         accounts.some((account) => account.connected),
         false,

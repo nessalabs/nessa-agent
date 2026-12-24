@@ -13,7 +13,7 @@ export default story(
   },
   async ({ people }) => {
     await asApp(people, (client) =>
-      client.calls.issues
+      client.issues
         .create({ projectId: "default", title: "In a quiet view" })
         .then(({ issue }) => issue),
     )

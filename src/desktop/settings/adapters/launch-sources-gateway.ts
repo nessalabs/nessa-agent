@@ -7,8 +7,7 @@ import {
 } from "@nessa/client/internal"
 import { agentChoices, type AgentId } from "../../../onboarding/model/onboarding"
 
-export interface LaunchSourcesClient {
-  readonly calls: Pick<ClientGroups, "agents">
+export interface LaunchSourcesClient extends Pick<ClientGroups, "agents"> {
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
@@ -89,7 +88,7 @@ export function launchSourcesGateway(options: {
   const agents = () =>
     options.connected().then((client) => {
       watch(client)
-      return client.calls.agents
+      return client.agents
     })
   return {
     onReconnected: (listener) => {

@@ -179,6 +179,12 @@ test("an untitled pull request may not touch what only a phase creates", () => {
     untitledViolations(table(), ["crates/nessa-deployment/src/application/lease.rs"])[0],
     /adds files only P2-2 creates; start its title with "P2-2: "/,
   )
+  const finished = table()
+  finished.phases["P2-2"].done = true
+  assert.deepEqual(
+    untitledViolations(finished, ["crates/nessa-deployment/src/application/lease.rs"]),
+    [],
+  )
 })
 
 test("check 5: a store, boot loop or process-local map needs an outcome row", () => {

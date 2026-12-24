@@ -9,7 +9,10 @@ import {
 
 function over(answers: Answers) {
   const { calls, asked } = answeringClient(answers)
-  const client: LaunchSourcesClient = { calls, onConnectionStateChange: () => () => {} }
+  const client: LaunchSourcesClient = {
+    ...calls,
+    onConnectionStateChange: () => () => {},
+  }
   return { gateway: launchSourcesGateway({ connected: async () => client }), asked }
 }
 
@@ -115,7 +118,7 @@ describe("launchSourcesGateway", () => {
   it("tells listeners each time the connection it used comes back", async () => {
     const handlers: ((state: ConnectionState) => void)[] = []
     const used: LaunchSourcesClient = {
-      calls: answeringClient({ "agents.list": () => catalog }).calls,
+      ...answeringClient({ "agents.list": () => catalog }).calls,
       onConnectionStateChange: (handler) => {
         handlers.push(handler)
         return () => handlers.splice(handlers.indexOf(handler), 1)

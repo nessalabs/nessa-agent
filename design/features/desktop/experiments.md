@@ -33,14 +33,9 @@ Sources:
 
 ## Requirements
 
-- **EXPERIMENTS-001**: Experiments is listed under Made by Nessa. A goal makes a
-  chat whose agent is told it. The agent's questions are shown to answer, its plan
-  is shown to approve, and nothing is asked to be measured before that. Then
-  what the agents write shows as it is written: who works, each run and why it was
-  kept, and before and after. The lead's chat opens from the page.
+- **EXPERIMENTS-001**: Experiments is listed under Made by Nessa. A goal makes a chat whose agent is told it. The agent's questions are shown to answer, its plan is shown to approve, and nothing is asked to be measured before that. Then what the agents write shows as it is written: who works, each run and why it was kept, and before and after. The lead's chat opens from the page.
   Required scenarios: ships-with-nessa, goal-to-stopped-experiment
-- **EXPERIMENTS-002**: Stopping an experiment stops the lead and every helper that
-  has a chat, and says it is over. A run under way then has no score.
+- **EXPERIMENTS-002**: Stopping an experiment stops the lead and every helper that has a chat, and says it is over. A run under way then has no score.
   Required scenarios: stops-every-agent
 
 ## Verification

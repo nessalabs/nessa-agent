@@ -14,13 +14,10 @@ export function foundProgramsFolder(): string {
 }
 
 export async function settledOpencode(client: PersonClient, abort: AbortSignal) {
-  await client.calls.agents.checkRuntimes(
-    { agent: "opencode" },
-    { requestId: randomUUID() },
-  )
+  await client.agents.checkRuntimes({ agent: "opencode" }, { requestId: randomUUID() })
   const status = await waitFor(
     async () =>
-      (await client.calls.agents.listRuntimes()).agents.find(
+      (await client.agents.listRuntimes()).agents.find(
         (each) => each.agent === "opencode",
       ),
     (each) => each !== undefined && each.state !== "resolving" && !each.provisional,

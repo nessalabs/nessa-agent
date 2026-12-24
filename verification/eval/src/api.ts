@@ -1,4 +1,4 @@
-import type { NessaClient } from "@nessa/client/internal"
+import type { WindowClient } from "@nessa/client/internal"
 import type { Page } from "playwright"
 import type { LegacyKind, LegacySuite } from "./layout.ts"
 
@@ -182,7 +182,7 @@ export type PersonSpec = {
   readonly role: PersonRole
 }
 
-export type PersonClient = NessaClient
+export type PersonClient = WindowClient
 
 export type WindowEngine = "chromium" | "webkit"
 

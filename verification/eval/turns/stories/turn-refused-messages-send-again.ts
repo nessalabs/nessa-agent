@@ -98,7 +98,7 @@ export default story(
       )
 
       const seenBeforeRetry = new Set(
-        (await client.calls.sessions.get({ conversationId })).messages.map(
+        (await client.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
@@ -128,7 +128,7 @@ export default story(
       assert.equal(await olderRetry.isDisabled(), false)
 
       const seenBeforeOlderRetry = new Set(
-        (await client.calls.sessions.get({ conversationId })).messages.map(
+        (await client.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
@@ -181,7 +181,7 @@ export default story(
         "refused image message to render an unsent row",
       )
       const seenBeforeImageRetry = new Set(
-        (await client.calls.sessions.get({ conversationId })).messages.map(
+        (await client.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )

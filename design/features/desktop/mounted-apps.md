@@ -25,29 +25,13 @@ Sources:
 
 ## Requirements
 
-- **MNTAPP-001**: `nextSidebarView` handles `showApp`, `closeApp`, and
-  `appRemoved`, clears `appId` on every non-`app` transition, returns the same
-  state when `showApp` targets the already-open `appId`, and never calls
-  `dockPanel()` on `closeApp` or `appRemoved`.
+- **MNTAPP-001**: `nextSidebarView` handles `showApp`, `closeApp`, and `appRemoved`, clears `appId` on every non-`app` transition, returns the same state when `showApp` targets the already-open `appId`, and never calls `dockPanel()` on `closeApp` or `appRemoved`.
   Required scenarios: show-close-remove-app
-- **MNTAPP-002**: `InstalledAppStore` migrates v1 → v2 preserving installed
-  packages, persists `mounted_sidebar` via `apps.setMounted`, and removes mount
-  state atomically on uninstall.
+- **MNTAPP-002**: `InstalledAppStore` migrates v1 → v2 preserving installed packages, persists `mounted_sidebar` via `apps.setMounted`, and removes mount state atomically on uninstall.
   Required scenarios: store-v1-to-v2-upgrade, set-mounted-and-uninstall
-- **MNTAPP-003**: `MountedAppPage` verifies manifest and asset SHA-256 digests,
-  inlines relative stylesheets/scripts and `data:` images, refuses dynamic apps
-  and unresolvable/font/module assets cleanly, treats transient `apps.read`
-  errors as retryable without pruning the pin, and renders via
-  `SandboxedDocumentFrame` with `proxyReady` timeout and Nessa theme token
-  injection.
+- **MNTAPP-003**: `MountedAppPage` verifies manifest and asset SHA-256 digests, inlines relative stylesheets/scripts and `data:` images, refuses dynamic apps and unresolvable/font/module assets cleanly, treats transient `apps.read` errors as retryable without pruning the pin, and renders via `SandboxedDocumentFrame` with `proxyReady` timeout and Nessa theme token injection.
   Required scenarios: static-mount-ready, dynamic-refusal, digest-mismatch-refused, transient-error-keeps-pin
-- **MNTAPP-004**: The official `student-workspace` sample app in
-  `packages/nessa-client/examples/student-workspace/` separates planned Do-Date
-  from immutable Hard Due-Date, splits compound brain dumps by course/professor,
-  spoiler-blurs cited sources during active recall, and packages cleanly as a
-  static `AppPackage`. Its page folds carried work into one Today list, and
-  its focus timer stays bound to the task it was started on and reads the
-  clock.
+- **MNTAPP-004**: The official `student-workspace` sample app in `packages/nessa-client/examples/student-workspace/` separates planned Do-Date from immutable Hard Due-Date, splits compound brain dumps by course/professor, spoiler-blurs cited sources during active recall, and packages cleanly as a static `AppPackage`. Its page folds carried work into one Today list, and its focus timer stays bound to the task it was started on and reads the clock.
   Required scenarios: student-workspace-core, student-workspace-package, student-workspace-today, student-workspace-focus
 
 ## Verification
@@ -57,7 +41,7 @@ Sources:
 - `crates/nessa-gateway/tests/installed_apps/mod.rs`
 - `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
 - `src/desktop/installed-apps/ui/mounted-app-page.test.tsx`
-- `packages/nessa-client/src/presentation/apps-api.test.ts`
+- `packages/nessa-client/src/protocol/answer-rules.test.ts`
 - `packages/nessa-client/examples/student-workspace/workspace.test.ts`
 - `packages/nessa-client/examples/student-workspace/app/model.test.ts`
 - `packages/nessa-client/examples/student-workspace/app/focus.test.ts`

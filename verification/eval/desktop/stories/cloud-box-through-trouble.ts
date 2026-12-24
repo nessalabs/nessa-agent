@@ -42,7 +42,7 @@ export default story(
       const windowHandle = await people.owner.window("chromium", { host: "desktop" })
       const { page } = windowHandle
       await createNewProject(page, { name: PROJECT }, BOX_MS)
-      const { channels } = await client.channels.list()
+      const { channels } = await client.projects.list()
       const project = channels.find((each) => each.name === PROJECT)
       assert.ok(project)
       const places = await openWhereItRuns(page, project.channelId)
@@ -71,7 +71,7 @@ export default story(
       cloud.trouble("lose-next-create", true)
       await places.again()
       const { boxes, otherMachines } = await waitFor(
-        () => client.cloud.boxes.list(),
+        () => client.machines.listBoxes(),
         (listed) => listed.boxes[0]?.state === "running",
         AbortSignal.any([abort, AbortSignal.timeout(2 * BOX_MS)]),
         "the box to run",

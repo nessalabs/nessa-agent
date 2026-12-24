@@ -30,7 +30,7 @@ import {
   NessaCredentialUnavailableError,
   type CredentialSource,
 } from "../ports/credential-source.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
+import { refusalCode } from "./refusal-code.js"
 
 /** The tokens one gateway's sign-in holds. `expiresAt` is the presented token's `exp`, in seconds. */
 export type HostedTokens = {
@@ -740,7 +740,7 @@ export class HostedSignIn {
    * expires, and `onSignedOut` hears at that moment, not before.
    */
   keepFresh(
-    session: { refresh(identityToken: string): Promise<unknown> },
+    session: { refresh(params: { identityToken: string }): Promise<unknown> },
     options: {
       onSignedOut?: (error: Error) => void
       setTimer?: (ms: number, run: () => void) => () => void
@@ -768,7 +768,7 @@ export class HostedSignIn {
       try {
         const tokens = await this.refresh()
         if (stopped) return
-        await session.refresh(tokens.token)
+        await session.refresh({ identityToken: tokens.token })
         await arm()
       } catch (error) {
         if (
@@ -778,8 +778,8 @@ export class HostedSignIn {
           options.onSignedOut?.(error)
           return
         }
-        if (error instanceof NessaRpcError && error.code === "unauthorized") {
-          options.onSignedOut?.(error)
+        if (refusalCode(error) === "unauthorized") {
+          options.onSignedOut?.(error as Error)
           return
         }
         const held = await this.tokens()

@@ -18,14 +18,14 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.client()
-    const catalogue = (await owner.calls.plugins.listCatalog()).entries
+    const catalogue = (await owner.plugins.listCatalog()).entries
     const shipped = catalogue.find((each) => each.appId === STUDENT)
     assert.ok(shipped, "the gateway offers Student workspace")
     const bundled = await openedPackage(
       owner,
-      owner.calls.plugins.getCatalogPackage({ appId: STUDENT, digest: shipped.digest }),
+      owner.plugins.getCatalogPackage({ appId: STUDENT, digest: shipped.digest }),
     )
-    await owner.calls.plugins.install(
+    await owner.plugins.install(
       {
         transfer: await sentPackage(owner, bundled.package),
         reviewedDigest: shipped.digest,
@@ -50,10 +50,10 @@ export default story(
         JSON.stringify({ ...manifest, packageVersion: "0.0.1" }),
       ).toString("base64"),
     }
-    const reviewed = await owner.calls.plugins.review({
+    const reviewed = await owner.plugins.review({
       transfer: await sentPackage(owner, other),
     })
-    await owner.calls.plugins.update({
+    await owner.plugins.update({
       transfer: await sentPackage(owner, other),
       reviewedDigest: reviewed.digest,
       turnedOff: [],

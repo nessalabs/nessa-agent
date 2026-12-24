@@ -25,7 +25,7 @@ const explored = reachableStates<AdminCallState, AdminCallEvent>({
   maxDepth: 5,
 })
 
-describe("[ENTORG-028|property|one-call-at-a-time] admin call", () => {
+describe("[ENTORG-032|property|one-call-at-a-time] admin call", () => {
   it("keeps one call in flight and numbers each start above every earlier one", () => {
     for (const { state, path } of explored.states) {
       const starts = path.filter((event) => event.kind === "start").length

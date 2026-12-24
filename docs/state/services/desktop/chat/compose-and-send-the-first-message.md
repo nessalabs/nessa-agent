@@ -12,7 +12,7 @@ sources:
   - "src/conversation/adapters/store/slice.ts"
   - "src/conversation/application/usecases/send-draft.ts"
   - "src/conversation/adapters/gateway/effects.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.ts"
+  - "packages/nessa-client/src/application/client-chat.ts"
   - "crates/nessa-gateway/src/product/conversation.rs"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation/src/application/service/creating/create.rs"
@@ -24,7 +24,7 @@ sources:
   - "src/conversation/adapters/store/unsent.test.ts"
   - "docs/guides/gateway-chat.md"
   - "src/conversation/application/usecases/usecases.test.ts"
-  - "packages/nessa-client/src/presentation/conversation-api.test.ts"
+  - "packages/nessa-client/src/application/client-chat.test.ts"
   - "crates/nessa-conversation/tests/conversation/application.rs"
 diagramLinks: {}
 diagramDetails:
