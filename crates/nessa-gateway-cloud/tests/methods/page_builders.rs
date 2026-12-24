@@ -534,11 +534,8 @@ async fn a_page_whose_artifact_is_gone_is_not_opened_to_more_people() {
     service.join(&page, "user_maya", "Maya", CloudPageRole::View);
     let listed = dana.ask("page.people", json!({"pageId": page})).await;
     let listed = listed.unwrap()["people"].take();
-    let maya = listed.as_array().unwrap().iter();
-    let maya = maya
-        .filter(|person| person["name"] == "Maya")
-        .next()
-        .unwrap();
+    let mut people = listed.as_array().unwrap().iter();
+    let maya = people.find(|person| person["name"] == "Maya").unwrap();
     let live = Pages::live_page(dana.pages.as_ref(), &page).await.unwrap();
     dana.shelf.close_to_everyone();
     for (method, params) in [
