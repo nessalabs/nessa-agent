@@ -1,5 +1,5 @@
 use super::{
-    access::{not_admitted, patiently, request_turn},
+    access::{not_admitted, request_turn, Patience},
     visible_route::follow_visible_route,
 };
 use crate::conversation::application::{
@@ -111,6 +111,7 @@ pub(in crate::product) struct ChatView {
     kept: Result<Kept, NotRead>,
     route: Option<watch::Sender<Option<PeerLiveRecordSelection>>>,
     got_to: HowFar,
+    patience: Patience,
     shown: Option<Shown>,
 }
 
@@ -125,6 +126,7 @@ impl ChatView {
             kept: kept(state, &conversation),
             route: focus.and_then(|focus| route_while_visible(state, &conversation, focus)),
             got_to: HowFar::default(),
+            patience: Patience::default(),
             shown: None,
             conversation,
         }
@@ -232,7 +234,7 @@ impl Followed for ChatView {
 
     async fn read(&mut self, viewer: &Viewer, _: Option<&Place>) -> Result<Read<Value>, NotRead> {
         let kept = self.kept.as_ref().map_err(Clone::clone)?;
-        let read = patiently(|| async {
+        let read = async {
             let _turn = request_turn(&self.state)
                 .await
                 .map_err(|_| ConversationError::Unavailable)?;
@@ -246,13 +248,22 @@ impl Followed for ChatView {
                 viewer.granted.as_ref(),
             )
             .await
-        });
+        };
         let ReadView {
             view,
             cursor,
             live_route,
             copied,
-        } = read.await.map_err(|error| not_read(&error))?;
+        } = match read.await {
+            Ok(read) => read,
+            Err(error) => {
+                return Err(self
+                    .patience
+                    .later(&error)
+                    .unwrap_or_else(|| not_read(&error)))
+            }
+        };
+        self.patience.over();
         if let Some(granted) = &viewer.granted {
             self.still_granted(&viewer.session, granted).await?;
         }

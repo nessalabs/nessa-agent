@@ -1,5 +1,5 @@
 use super::{
-    access::{not_admitted, patiently, request_turn},
+    access::{not_admitted, request_turn, Patience},
     list_place::{Places, Position, Reach},
     parts::in_parts,
 };
@@ -52,6 +52,7 @@ pub(in crate::product) struct ConversationList {
     live: Vec<Live>,
     shared: Vec<Value>,
     shared_is_old: bool,
+    patience: Patience,
     sees_shared: bool,
 }
 
@@ -104,6 +105,7 @@ impl ConversationList {
             live: Vec::new(),
             shared: Vec::new(),
             shared_is_old: true,
+            patience: Patience::default(),
             sees_shared: false,
         }
     }
@@ -251,10 +253,17 @@ impl Followed for ConversationList {
         let reach = reading.reach(&owners).await?;
         let at = after.and_then(|place| self.places.read(&reach, owners.len(), place));
         let since = at.as_ref();
-        let mut found = patiently(|| reading.found(&owners, since))
-            .await
-            .map_err(not_read)?;
-        let live = patiently(|| reading.live()).await.map_err(not_read)?;
+        let read = async { Ok((reading.found(&owners, since).await?, reading.live().await?)) };
+        let (mut found, live) = match read.await {
+            Ok(read) => read,
+            Err(error) => {
+                return Err(self
+                    .patience
+                    .later(&error)
+                    .unwrap_or_else(|| not_read(error)))
+            }
+        };
+        self.patience.over();
         let mut ids = row_ids(&found.told);
         ids.extend(live.iter().map(|chat| chat.conversation_id.clone()));
         admit_index_rows(&state, session, ids.iter().map(String::as_str))
