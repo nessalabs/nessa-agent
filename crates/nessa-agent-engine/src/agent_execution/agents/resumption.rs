@@ -839,11 +839,11 @@ impl Agent {
                     .get(turn.index)
                     .filter(|record| record.request.execution_id == turn.execution_id)
                     .and_then(|record| {
-                        let mut owed = saved_turns::owed(snapshot, live).into_iter();
-                        let owing = owed.find(|owed| owed.index == turn.index);
-                        let owing = match owing.map(|owed| owed.owing) {
-                            None if !resuming => turn.stands_owed(snapshot, live)?,
-                            owing => owing?,
+                        let owing = if resuming {
+                            let mut owed = saved_turns::owed(snapshot, live).into_iter();
+                            owed.find(|owed| owed.index == turn.index)?.owing
+                        } else {
+                            turn.stands_owed(snapshot, live)?
                         };
                         Some((record.clone(), owing))
                     });

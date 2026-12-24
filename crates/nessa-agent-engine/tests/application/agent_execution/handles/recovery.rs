@@ -475,6 +475,29 @@ async fn spec_embed_029_what_waited_is_settled_wherever_the_process_ends() {
     }
 }
 
+#[tokio::test]
+async fn spec_embed_033_a_stop_before_anything_is_settled_is_saved() {
+    let host = Host::new();
+    let agent = host.open(Asking::new()).await;
+    let first = named(&agent, "limit").await;
+    let behind = named(&agent, "behind").await;
+    within(agent.start()).await.unwrap();
+    assert!(within(first.result()).await.is_err());
+    assert!(within(behind.result()).await.is_err());
+    within(agent.close(Close::ForRestart)).await.unwrap();
+    for left in left_behind(&host, 1).await {
+        let agent = left.open(Asking::new()).await;
+        let Some(turn) = agent.turn("behind").await else {
+            continue;
+        };
+        assert_eq!(within(turn.stop()).await, Ok(Stopped::Withdrawn));
+        assert_eq!(left.audit.naming(&["TurnResumed", "Declined"]), 1);
+        assert_eq!(within(turn.stop()).await, Err(StopError::Ended));
+        drop(agent);
+        is_over(&left, "behind").await;
+    }
+}
+
 /// Every session that a process can leave which ends after one of the saves that `host`
 /// kept from the save `from` on.
 async fn left_behind(host: &Host, from: usize) -> Vec<Host> {

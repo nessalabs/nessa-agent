@@ -83,7 +83,7 @@ depends on what came first.
 | the turn waits | a stop, while the queue selects it | one of the two wins; the stop then finds it as selected |
 | the turn is selected | a stop, before it reaches the agent | the agent never gets it, and hooks that did not run yet do not |
 | the agent gets the turn | a stop | the agent is asked, or the call says it cannot stop one turn |
-| the turn is just ending | a stop | the call waits for that. It says that the turn has ended, or, when the turn would go on, declines it |
+| the turn is just ending | a stop | the call waits for that. It says that the turn has ended, or, when the turn would go on, declines it. An agent that refuses the stop just before its turn ends makes the call say so |
 | a stop was asked | the turn finishes first | it ends as it finished |
 | a close cuts the turn | a stop | the call says that the agent is closing, and a close for a restart leaves the turn owed |
 | a stop reached the turn | a close, or the agent dies | the turn is recorded as stopped, and is not owed |

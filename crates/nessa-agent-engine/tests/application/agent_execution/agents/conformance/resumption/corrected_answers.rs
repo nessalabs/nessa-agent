@@ -448,7 +448,7 @@ async fn spec_embed_019_a_message_sent_after_a_restart_is_no_longer_unsent() {
 }
 
 #[tokio::test]
-async fn spec_embed_019_a_stop_after_a_message_was_left_behind_changes_nothing() {
+async fn spec_embed_019_a_stop_after_a_message_was_left_behind_is_saved() {
     let (agent, storage, _hold) = a_steer_waiting_in_the_queue().await;
     let saved = storage.snapshot();
     bounded(agent.close(actor())).await.unwrap();
@@ -457,8 +457,13 @@ async fn spec_embed_019_a_stop_after_a_message_was_left_behind_changes_nothing()
     assert_eq!(later.unwrap(), Ok(ExecutionOutcome::Completed));
     let owed = agent.owed_turns().await.pop().unwrap();
     bounded(agent.decline_turn(&owed, actor())).await.unwrap();
-    let left = ended_turns(&storage.snapshot());
-    assert_eq!(left.unsent, [owed.execution_id().clone()]);
+    let saved = storage.snapshot();
+    assert!(ended_turns(&saved).unsent.is_empty());
+    let stopped = saved
+        .invocations
+        .iter()
+        .find(|record| record.decline.is_some());
+    assert_eq!(&stopped.unwrap().request.execution_id, owed.execution_id());
     bounded(agent.close(actor())).await.unwrap();
 }
 

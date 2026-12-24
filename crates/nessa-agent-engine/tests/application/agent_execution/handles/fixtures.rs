@@ -25,6 +25,7 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, EffortLevels};
 use nessa_agent_engine::agent_execution::{
+    agents::{UsageLimit, UsageLimitKind, UsageLimitProvider},
     executions::ExecutionEvent,
     permissions::{REMEMBER_ALLOW, REMEMBER_DENY},
     providers::NativeExecutionHandoff,
@@ -35,6 +36,7 @@ use nessa_agent_engine::agent_execution::{
     traces::LocalTraceStore,
 };
 use nessa_session_store::InMemoryStorage;
+use nessa_types::agents::AgentId;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Barrier, Mutex,
@@ -656,15 +658,21 @@ impl Session {
     }
 
     fn lost(&self, turn: &ExecutionId) -> ProviderExecutionReply {
+        let pipe = AgentError::Transport("pipe".into());
+        self.fails(turn, pipe, ProviderSessionState::CleanupRequired)
+    }
+
+    fn fails(
+        &self,
+        turn: &ExecutionId,
+        why: AgentError,
+        left: ProviderSessionState,
+    ) -> ProviderExecutionReply {
         self.said.lock().unwrap().take();
         let failed = Err(PermissionCancellationReason::execution_failed());
         let mut controller = self.controller.lock().unwrap();
         controller.finish_execution(turn, failed).unwrap();
-        ProviderExecutionReply::Finished(ExecutionReport::new(
-            None,
-            Some(AgentError::Transport("pipe".into())),
-            ProviderSessionState::CleanupRequired,
-        ))
+        ProviderExecutionReply::Finished(ExecutionReport::new(None, Some(why), left))
     }
 
     fn say(&self, event: ExecutionEvent) {
@@ -885,6 +893,15 @@ impl ProviderSessionBackend for Session {
                 .unwrap()
                 .begin_execution(turn.clone());
             begun.unwrap();
+            if input.user_message.text_str() == "limit" {
+                let limit = UsageLimit::unknown(
+                    UsageLimitProvider::of(AgentId::CLAUDE),
+                    UsageLimitKind::SevenDay,
+                    None,
+                );
+                let limit = AgentError::UsageLimitReached(limit);
+                return self.fails(&turn, limit, ProviderSessionState::Usable);
+            }
             if input.user_message.text_str() == "break" {
                 return self.lost(&turn);
             }
