@@ -1,5 +1,4 @@
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-use nessa_conversation::application::ConversationService;
 use nessa_conversation::domain::ChannelId;
 use nessa_issues::application::{SourceKind, SourceState};
 use nessa_issues::domain::GithubRepo;
@@ -25,6 +24,14 @@ fn repository(name: &str) -> GithubRepo {
     GithubRepo::parse(name).expect("a repository")
 }
 
+fn a_projects_id(request: &str) -> ChannelId {
+    let mut bytes = [0; 10];
+    for (byte, given) in bytes.iter_mut().zip(request.bytes().rev()) {
+        *byte = given;
+    }
+    ChannelId::from_random(bytes)
+}
+
 impl<'a> Origin<'a> {
     fn new(origins: &'a dyn IssueOrigins, request: &str) -> Self {
         let organization = OrganizationId::new("org").expect("an organization");
@@ -32,7 +39,7 @@ impl<'a> Origin<'a> {
         let owner = Owner::person(organization, person);
         Self {
             origins,
-            project: ConversationService::channel_id(&owner, request),
+            project: a_projects_id(request),
             owner,
         }
     }

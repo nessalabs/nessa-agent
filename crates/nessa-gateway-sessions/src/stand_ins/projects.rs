@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use nessa_auth::domain::{Owner, OwnerRef};
+use nessa_auth::application::app_credential::APP_PRINCIPAL_PREFIX;
+use nessa_auth::domain::{Owner, OwnerRef, PrincipalId};
 use nessa_contract_sessions::shapes::ChannelIcon;
 use nessa_conversation::application::{
     ChannelError, ChannelListing, ConversationCaller, ConversationService, CopyRefusal,
@@ -53,6 +54,7 @@ struct Kept {
     fault: Option<BookFault>,
     place_is_lost: bool,
     changed_by: Vec<ConversationCaller>,
+    offers_no_agent: bool,
 }
 
 #[derive(Debug, Default)]
@@ -73,10 +75,21 @@ fn digest(bytes: &[u8]) -> String {
 }
 
 fn whose(by: &ConversationCaller) -> Owner {
-    Owner::person(by.organization_id.clone(), by.answerer().clone())
+    let caller = by.answerer();
+    let app = caller.as_str().strip_prefix(APP_PRINCIPAL_PREFIX);
+    let person = app.and_then(|app| app.split(':').next());
+    let person = person.and_then(|person| PrincipalId::new(person).ok());
+    Owner::person(
+        by.organization_id.clone(),
+        person.unwrap_or_else(|| caller.clone()),
+    )
 }
 
 impl Kept {
+    fn offers(&self, agent: AgentId) -> bool {
+        !self.offers_no_agent && agent == offered_agent()
+    }
+
     fn fails(&mut self) -> Result<(), ChannelError> {
         if let Some(why) = self.refuses.take() {
             return Err(why);
@@ -184,6 +197,10 @@ impl StandInProjects {
         self.kept().fault = Some(fault);
     }
 
+    pub fn stop_offering_agents(&self) {
+        self.kept().offers_no_agent = true;
+    }
+
     pub fn lose_the_place(&self) {
         self.kept().place_is_lost = true;
     }
@@ -266,7 +283,7 @@ impl KeptProjects for StandInProjects {
         let mut kept = self.kept();
         kept.fails()?;
         let at = kept.mine(by, project)?;
-        if agent != offered_agent() {
+        if !kept.offers(agent) {
             return Err(ChannelError::InvalidInput.into());
         }
         let project = kept.projects[at].clone();
@@ -331,16 +348,21 @@ impl KeptProjects for StandInProjects {
 
 #[async_trait]
 impl MadeProjects for StandInProjects {
-    fn id(&self, owner: &Owner, request_id: &str) -> ChannelId {
-        ConversationService::channel_id(owner, request_id)
+    fn id(&self, by: &ConversationCaller, owner: &Owner, request_id: &str) -> ChannelId {
+        ConversationService::channel_id(by, owner, request_id)
     }
 
     fn offers(&self, agent: AgentId) -> bool {
-        agent == offered_agent()
+        self.kept().offers(agent)
     }
 
-    async fn made_before(&self, owner: &Owner, request_id: &str) -> Result<bool, NotDone> {
-        let id = ConversationService::channel_id(owner, request_id);
+    async fn made_before(
+        &self,
+        by: &ConversationCaller,
+        owner: &Owner,
+        request_id: &str,
+    ) -> Result<bool, NotDone> {
+        let id = ConversationService::channel_id(by, owner, request_id);
         let kept = self.kept();
         Ok(kept.projects.iter().any(|project| project.id() == &id))
     }
@@ -357,14 +379,14 @@ impl MadeProjects for StandInProjects {
         if matches!(owner.subject(), OwnerRef::Person(_)) && owner != whose(&by) {
             return Err(ChannelError::Forbidden.into());
         }
-        let id = ConversationService::channel_id(&owner, &request_id);
+        let id = ConversationService::channel_id(&by, &owner, &request_id);
         if let Some(made) = kept.projects.iter().find(|project| project.id() == &id) {
             return match made.made_of(&asked) {
                 true => Ok(made.clone()),
                 false => Err(ChannelError::RequestConflict.into()),
             };
         }
-        if asked.defaults.agent != offered_agent() {
+        if !kept.offers(asked.defaults.agent) {
             return Err(ChannelError::InvalidInput.into());
         }
         let folder = match asked.folder {

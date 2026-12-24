@@ -127,18 +127,22 @@ impl KeptProjects for ServiceProjects {
 
 #[async_trait]
 impl MadeProjects for ServiceProjects {
-    fn id(&self, owner: &Owner, request_id: &str) -> ChannelId {
-        ConversationService::channel_id(owner, request_id)
+    fn id(&self, by: &ConversationCaller, owner: &Owner, request_id: &str) -> ChannelId {
+        ConversationService::channel_id(by, owner, request_id)
     }
 
     fn offers(&self, agent: AgentId) -> bool {
         self.0.offers_agent(agent)
     }
 
-    async fn made_before(&self, owner: &Owner, request_id: &str) -> Result<bool, NotDone> {
-        let made = self.0.channel_by_request(owner, request_id).await;
-        made.map(|made| made.is_some())
-            .map_err(not_done(names::CHANNEL_CREATE))
+    async fn made_before(
+        &self,
+        by: &ConversationCaller,
+        owner: &Owner,
+        request_id: &str,
+    ) -> Result<bool, NotDone> {
+        let made = self.0.made_channel(by, owner, request_id).await;
+        made.map_err(not_done(names::CHANNEL_CREATE))
     }
 
     async fn make(

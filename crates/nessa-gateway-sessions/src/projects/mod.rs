@@ -98,11 +98,16 @@ pub trait KeptProjects: Send + Sync {
 
 #[async_trait]
 pub trait MadeProjects: Send + Sync {
-    fn id(&self, owner: &Owner, request_id: &str) -> ChannelId;
+    fn id(&self, by: &ConversationCaller, owner: &Owner, request_id: &str) -> ChannelId;
 
     fn offers(&self, agent: AgentId) -> bool;
 
-    async fn made_before(&self, owner: &Owner, request_id: &str) -> Result<bool, NotDone>;
+    async fn made_before(
+        &self,
+        by: &ConversationCaller,
+        owner: &Owner,
+        request_id: &str,
+    ) -> Result<bool, NotDone>;
 
     async fn make(
         &self,

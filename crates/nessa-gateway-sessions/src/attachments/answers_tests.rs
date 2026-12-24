@@ -123,10 +123,15 @@ fn spec_sessarea_069_a_refused_piece_kept_nothing_unless_its_record_is_missing()
             PieceError::TicketInvalid,
             (Code::UploadTicketInvalid, Applied::No),
         ),
-        (PieceError::OutOfOrder, (Code::UploadFailed, unknown)),
         (
-            PieceError::Busy,
-            (Code::TemporarilyUnavailable, Applied::No),
+            PieceError::Upload(UploadError::TicketInvalid),
+            (Code::UploadTicketInvalid, unknown),
+        ),
+        (PieceError::OutOfOrder, (Code::UploadFailed, unknown)),
+        (PieceError::Busy, (Code::TemporarilyUnavailable, unknown)),
+        (
+            PieceError::Upload(UploadError::Busy),
+            (Code::TemporarilyUnavailable, unknown),
         ),
         (
             PieceError::Upload(UploadError::AuditUnavailable),

@@ -72,17 +72,15 @@ impl ProjectsArea {
             project,
             repository,
         } = wanted;
-        let id = self.made.id(&owner, &request_id);
+        let id = self.made.id(&by, &owner, &request_id);
         let _turn = match &self.issues {
             Some(issues) => issues.turn(&owner, &id).await,
             None => None,
         };
-        let made_before = self.made.made_before(&owner, &request_id).await;
+        let made_before = self.made.made_before(&by, &owner, &request_id).await;
         let made_before = made_before.map_err(NotDone::before_the_work)?;
-        if !made_before && !self.made.offers(project.defaults.agent) {
-            return Err(ChannelError::InvalidInput.into());
-        }
-        let set_aside = match repository.filter(|_| !made_before) {
+        let may_be_made = !made_before && self.made.offers(project.defaults.agent);
+        let set_aside = match repository.filter(|_| may_be_made) {
             Some(repository) => Some(self.set_aside(&owner, &id, &repository).await?),
             None => None,
         };

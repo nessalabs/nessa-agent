@@ -102,6 +102,7 @@ impl<'a> By<'a> {
 
 pub async fn projects_contract(harness: &dyn ProjectsHarness) {
     a_project_is_made_once(harness).await;
+    an_apps_request_is_its_own(harness).await;
     a_project_that_cannot_be_is_refused(harness).await;
     settings_are_changed_by_its_owner(harness).await;
     the_default_project_has_its_own_coordinator(harness).await;
@@ -121,13 +122,19 @@ async fn a_project_is_made_once(harness: &dyn ProjectsHarness) {
         )
     );
     let made = harness.made();
-    assert_eq!(made.made_before(&owner, "first").await, Ok(false));
+    assert_eq!(
+        made.made_before(&keeper.who, &owner, "first").await,
+        Ok(false)
+    );
     let project = keeper.a_project("first").await;
-    assert_eq!(project.id(), &made.id(&owner, "first"));
+    assert_eq!(project.id(), &made.id(&keeper.who, &owner, "first"));
     assert_eq!(project.name().as_str(), "Notes");
     assert!(project.folder().made);
     assert!(project.coordinator_on());
-    assert_eq!(made.made_before(&owner, "first").await, Ok(true));
+    assert_eq!(
+        made.made_before(&keeper.who, &owner, "first").await,
+        Ok(true)
+    );
     assert_eq!(made.place_of(&project).await, Ok(ChannelPlace::here()));
 
     let again = keeper.make("first", a_project("Notes")).await;
@@ -144,10 +151,35 @@ async fn a_project_is_made_once(harness: &dyn ProjectsHarness) {
     assert!(By::new(harness, "passer").list().await.channels.is_empty());
 }
 
+async fn an_apps_request_is_its_own(harness: &dyn ProjectsHarness) {
+    let person = By::new(harness, "with-an-app");
+    let owner = person.owner();
+    let app = harness.person("app:with-an-app:notes", "request");
+    assert_eq!(harness.kept().whose(&app), Ok(owner.clone()));
+    let made = harness.made();
+    let by_the_person = person.a_project("same").await;
+    assert_eq!(made.made_before(&app, &owner, "same").await, Ok(false));
+    let make = || {
+        made.make(
+            app.clone(),
+            owner.clone(),
+            "same".into(),
+            a_project("Notes"),
+        )
+    };
+    let by_the_app = make().await.expect("makes");
+    assert_ne!(by_the_app.id(), by_the_person.id());
+    assert_eq!(by_the_app.id(), &made.id(&app, &owner, "same"));
+    assert_eq!(made.made_before(&app, &owner, "same").await, Ok(true));
+    assert_eq!(make().await, Ok(by_the_app));
+}
+
 async fn a_project_that_cannot_be_is_refused(harness: &dyn ProjectsHarness) {
+    assert!(harness.made().offers(offered_agent()));
     let maker = By::new(harness, "wrong");
     let mut unknown_agent = a_project("Notes");
     unknown_agent.defaults.agent = nessa_types::agents::AgentId::parse("nobody").expect("a name");
+    assert!(!harness.made().offers(unknown_agent.defaults.agent));
     let made = maker.make("unknown", unknown_agent).await;
     assert_eq!(made, refused(Code::InvalidRequest));
     let someone = By::new(harness, "someone").owner();

@@ -232,15 +232,13 @@ async fn spec_sessarea_061_a_repository_is_let_go_when_no_project_was_made() {
         }
         let told = create(&setup, with(a_create("first"), issues.clone())).await;
         assert_eq!(told, Err(("channel_limit_reached", applied)));
-        let owner = nessa_gateway_sessions::KeptProjects::whose(
-            setup.kept.as_ref(),
-            &nessa_conversation::application::ConversationCaller::signed_in(
-                &person("person", "org"),
-                "first".to_owned(),
-            ),
+        let who = nessa_conversation::application::ConversationCaller::signed_in(
+            &person("person", "org"),
+            "first".to_owned(),
         );
-        let id =
-            nessa_gateway_sessions::MadeProjects::id(setup.kept.as_ref(), &owner.unwrap(), "first");
+        let kept = setup.kept.as_ref();
+        let owner = nessa_gateway_sessions::KeptProjects::whose(kept, &who).unwrap();
+        let id = nessa_gateway_sessions::MadeProjects::id(kept, &who, &owner, "first");
         assert_eq!(setup.issues.state(&id), state);
     }
 }
@@ -389,17 +387,22 @@ impl SeesWhatIsHeld {
 
 #[async_trait]
 impl MadeProjects for SeesWhatIsHeld {
-    fn id(&self, owner: &Owner, request_id: &str) -> ChannelId {
-        self.projects.id(owner, request_id)
+    fn id(&self, by: &ConversationCaller, owner: &Owner, request_id: &str) -> ChannelId {
+        self.projects.id(by, owner, request_id)
     }
 
     fn offers(&self, agent: AgentId) -> bool {
         self.projects.offers(agent)
     }
 
-    async fn made_before(&self, owner: &Owner, request_id: &str) -> Result<bool, NotDone> {
+    async fn made_before(
+        &self,
+        by: &ConversationCaller,
+        owner: &Owner,
+        request_id: &str,
+    ) -> Result<bool, NotDone> {
         self.look("asked");
-        self.projects.made_before(owner, request_id).await
+        self.projects.made_before(by, owner, request_id).await
     }
 
     async fn make(
@@ -456,16 +459,35 @@ async fn spec_sessarea_062_no_project_for_a_group_that_cannot_be_held() {
     assert!(setup.kept.projects().is_empty());
 }
 
-#[tokio::test]
-async fn spec_sessarea_062_an_app_cannot_choose_where_issues_come_from() {
-    let setup = setup();
-    let app = person("app", "org");
+fn an_app() -> Caller {
     let admitted_as = AdmittedAs::App {
         app: nessa_types::app_identity::ExtensionAppId::new("notes").unwrap(),
         person: person("person", "org").context().principal_id().clone(),
         project: None,
     };
-    let app = admitted(app, admitted_as);
+    admitted(person("app:person:notes", "org"), admitted_as)
+}
+
+#[tokio::test]
+async fn spec_sessarea_062_a_project_made_before_its_agent_left_is_told_again() {
+    for caller in [someone(), an_app()] {
+        let setup = setup();
+        let made = by::<ChannelCreate>(&setup.area, &caller, a_create("first")).await;
+        setup.kept.stop_offering_agents();
+        let again = by::<ChannelCreate>(&setup.area, &caller, a_create("first")).await;
+        assert_eq!(again.unwrap()["channel"], made.unwrap()["channel"]);
+        let new = by::<ChannelCreate>(&setup.area, &caller, a_create("second")).await;
+        assert_eq!(new, Err(("invalid_request", Applied::No)));
+        setup.kept.refuse(ChannelError::Forbidden);
+        let not_theirs = by::<ChannelCreate>(&setup.area, &caller, a_create("second")).await;
+        assert_eq!(not_theirs, Err(("forbidden", Applied::No)));
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_062_an_app_cannot_choose_where_issues_come_from() {
+    let setup = setup();
+    let app = an_app();
     let issues = with(a_create("first"), json!({ "issues": { "kind": "nessa" } }));
     let told = by::<ChannelCreate>(&setup.area, &app, issues).await;
     assert_eq!(told, Err(("forbidden", Applied::No)));
