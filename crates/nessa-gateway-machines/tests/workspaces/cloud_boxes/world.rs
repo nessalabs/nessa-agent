@@ -20,7 +20,8 @@ use std::{
 };
 use workspace_sdk::{
     domain::machines::{
-        Limits, MachineError, MachineKey, MachineRequest, MachineState, Made, Proven, StopReason,
+        Lifetime, Limits, MachineError, MachineKey, MachineRequest, MachineState, Made, Proven,
+        StopReason,
     },
     ports::{IConnection, IMachineCloud, IMachines, Seen, SocketForward, Submitted},
     providers::CloudMachines,
@@ -69,7 +70,7 @@ pub(crate) struct Audit {
 
 impl CloudBoxAudit for Audit {
     fn record(&self, event: &CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
-        if *self.refuses.lock().unwrap() == Some(event.action) {
+        if *self.refuses.lock().unwrap() == Some(event.action.as_str()) {
             return Err(CloudBoxError::RecordUnavailable("audit full".into()));
         }
         self.events.lock().unwrap().push(event.clone());
@@ -152,6 +153,7 @@ pub(crate) struct Boat {
     pub(crate) limits: Arc<Mutex<Option<Limits>>>,
     pub(crate) unlabelled: Arc<Mutex<BTreeSet<String>>>,
     pub(crate) deletes_later: Arc<AtomicBool>,
+    pub(crate) ends: Arc<Mutex<Vec<Lifetime>>>,
 }
 
 impl Boat {
@@ -195,6 +197,7 @@ impl IMachineCloud for Boat {
         request: &MachineRequest,
         key: &MachineKey,
     ) -> Result<Submitted<Made>, MachineError> {
+        self.ends.lock().unwrap().push(request.lifetime());
         self.inner.submit(request, key).await
     }
     async fn adopt(
@@ -211,6 +214,7 @@ impl IMachineCloud for Boat {
         id: &str,
         proven: &Proven,
     ) -> Result<(), MachineError> {
+        self.ends.lock().unwrap().push(request.lifetime());
         self.inner.ready(request, id, proven).await
     }
     async fn stop(&self, id: &str, reason: StopReason) -> Result<(), MachineError> {
@@ -306,6 +310,7 @@ pub(crate) struct World {
     pub(crate) probe: Arc<Opens>,
     pub(crate) clouds: Arc<Clouds>,
     pub(crate) vault: Arc<Vault>,
+    pub(crate) machine_stops_after: Lifetime,
 }
 
 impl World {
@@ -318,6 +323,7 @@ impl World {
                 limits: Arc::default(),
                 unlabelled: Arc::default(),
                 deletes_later: Arc::default(),
+                ends: Arc::default(),
             },
             retired: Arc::default(),
             address: Mutex::default(),
@@ -339,6 +345,7 @@ impl World {
             probe,
             clouds,
             vault,
+            machine_stops_after: Lifetime::Unlimited,
         };
         world.restart();
         world
@@ -368,6 +375,7 @@ impl World {
                 ask_again: Duration::from_millis(1),
                 after_removal: Duration::from_millis(20),
                 between_sweeps,
+                machine_stops_after: self.machine_stops_after,
             }),
         );
     }
@@ -437,14 +445,14 @@ impl World {
 
     pub(crate) fn actions(&self) -> Vec<&'static str> {
         let events = self.audit.events.lock().unwrap();
-        events.iter().map(|event| event.action).collect()
+        events.iter().map(|event| event.action.as_str()).collect()
     }
 
     pub(crate) fn event(&self, action: &str) -> CloudBoxAuditEvent {
         let events = self.audit.events.lock().unwrap();
         events
             .iter()
-            .rfind(|event| event.action == action)
+            .rfind(|event| event.action.as_str() == action)
             .cloned()
             .unwrap_or_else(|| panic!("nothing said {action}"))
     }

@@ -6,7 +6,8 @@ use crate::workspaces::application::BoxFuture;
 use crate::workspaces::domain::CloudBoxError;
 use nessa_host_release::{checked_host_release, host_manifest_url, release_identity};
 use serde::Deserialize;
-use std::time::Duration;
+use std::{ffi::OsStr, num::NonZeroU32, path::Path, time::Duration};
+use workspace_sdk::domain::machines::Lifetime;
 
 /// The pinned `cloudflared` the box's app tunnel runs.
 const TUNNEL_PINS: &str =
@@ -109,6 +110,42 @@ fn checked_release(
         cloudflared_url: tunnel.url,
         cloudflared_sha256: tunnel.program_digest,
     })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TestBoxes {
+    release: BoxRelease,
+    machine_stops_after_seconds: NonZeroU32,
+}
+
+impl TestBoxes {
+    pub fn of(development: bool, at: Option<&OsStr>) -> Result<Option<Self>, String> {
+        match at {
+            Some(at) if development => Self::read(at.as_ref()).map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    fn read(at: &Path) -> Result<Self, String> {
+        let bytes = std::fs::read(at).map_err(|error| error.to_string())?;
+        let boxes: Self = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+        if let Some(bundle) = boxes.release.bundle_url.strip_prefix("file://") {
+            std::fs::File::open(bundle).map_err(|error| format!("{bundle}: {error}"))?;
+        }
+        Ok(boxes)
+    }
+
+    pub fn machine_stops_after(&self) -> Lifetime {
+        let seconds = self.machine_stops_after_seconds.get();
+        Lifetime::Hard(Duration::from_secs(seconds.into()))
+    }
+}
+
+impl BoxReleases for TestBoxes {
+    fn release(&self) -> BoxFuture<'_, Result<BoxRelease, CloudBoxError>> {
+        Box::pin(async { Ok(self.release.clone()) })
+    }
 }
 
 /// This build's release on GitHub.
@@ -308,5 +345,52 @@ mod tests {
         .unwrap();
         release.bundle_url.push_str(" ; rm -rf ~");
         assert!(release.install_command("installer").is_err());
+    }
+
+    fn test_file(ends: &str) -> (tempfile::NamedTempFile, tempfile::NamedTempFile) {
+        let (bundle, file) = (
+            tempfile::NamedTempFile::new().unwrap(),
+            tempfile::NamedTempFile::new().unwrap(),
+        );
+        let release = serde_json::json!({
+            "version": "0",
+            "bundleUrl": format!("file://{}", bundle.path().display()),
+            "bundleSha256": "a",
+            "cloudflaredUrl": "https://c",
+            "cloudflaredSha256": "d",
+        });
+        let content = format!(r#"{{"release":{release}{ends}}}"#);
+        std::fs::write(file.path(), content).unwrap();
+        (bundle, file)
+    }
+
+    #[test]
+    fn spec_boxmachine_015_a_test_file_names_the_release_and_the_age() {
+        let written = |ends: &str| {
+            let (_bundle, file) = test_file(ends);
+            TestBoxes::read(file.path())
+        };
+        let boxes = written(r#","machineStopsAfterSeconds":3600"#).unwrap();
+        let hour = Lifetime::Hard(Duration::from_secs(3600));
+        assert_eq!(boxes.machine_stops_after(), hour);
+        for without_an_age in ["", r#","machineStopsAfterSeconds":0"#] {
+            assert!(written(without_an_age).is_err());
+        }
+        let (bundle, file) = test_file(r#","machineStopsAfterSeconds":3600"#);
+        drop(bundle);
+        assert!(TestBoxes::read(file.path()).is_err());
+    }
+
+    #[test]
+    fn spec_boxmachine_015_only_a_development_build_reads_the_test_file() {
+        let (_bundle, file) = test_file(r#","machineStopsAfterSeconds":3600"#);
+        let good = Some(file.path().as_os_str());
+        let missing = Some(OsStr::new("/no/such/file"));
+        assert!(TestBoxes::of(true, good).unwrap().is_some());
+        assert!(TestBoxes::of(true, missing).is_err());
+        assert_eq!(TestBoxes::of(true, None), Ok(None));
+        for named in [good, missing, None] {
+            assert_eq!(TestBoxes::of(false, named), Ok(None));
+        }
     }
 }

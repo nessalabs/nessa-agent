@@ -1,6 +1,6 @@
 use super::{
     seen::{power_of, seen_in, Seen},
-    CloudBoxAuditEvent, CloudBoxes, Placed, NESSA,
+    CloudBoxAction, CloudBoxAuditEvent, CloudBoxes, Placed, NESSA,
 };
 use crate::workspaces::domain::{
     AccountName, Cloud, CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState, OtherMachine,
@@ -248,16 +248,16 @@ impl CloudBoxes {
             failure: None,
             initiator: NESSA.to_owned(),
         };
-        self.record(told("sweep_requested", "key_given_up".into()))?;
+        self.record(told(CloudBoxAction::SweepRequested, "key_given_up".into()))?;
         let answer = machines.remove(&view.machine).await;
         drop(held);
         match answer {
             Ok(removal) => {
                 let action = match removal {
-                    Removal::Removed => "swept",
-                    Removal::NotFound => "sweep_found_nothing",
-                    Removal::Pending => "sweep_pending",
-                    Removal::Unkeyed => "sweep_lost_its_label",
+                    Removal::Removed => CloudBoxAction::Swept,
+                    Removal::NotFound => CloudBoxAction::SweepFoundNothing,
+                    Removal::Pending => CloudBoxAction::SweepPending,
+                    Removal::Unkeyed => CloudBoxAction::SweepLostItsLabel,
                 };
                 self.record(told(action, "cloud_answered".into()))?;
                 Ok(matches!(removal, Removal::Removed | Removal::NotFound))
@@ -267,7 +267,7 @@ impl CloudBoxes {
                 let error = CloudBoxError::Machine(error);
                 self.record(CloudBoxAuditEvent {
                     failure: Some(error.word()),
-                    ..told("sweep_failed", cause)
+                    ..told(CloudBoxAction::SweepFailed, cause)
                 })?;
                 Err(error)
             }
@@ -300,8 +300,8 @@ impl CloudBoxes {
             (kept, seen) if kept == seen => return Ok(true),
             (_, Power::Stopping) | (Power::Stopping, Power::MayRun) => return Ok(false),
             (_, Power::Rests) if self.may_still_start(record) => return Ok(false),
-            (_, Power::Rests) => (Power::Rests, "found_at_rest"),
-            (_, Power::MayRun) => (Power::MayRun, "found_running"),
+            (_, Power::Rests) => (Power::Rests, CloudBoxAction::FoundAtRest),
+            (_, Power::MayRun) => (Power::MayRun, CloudBoxAction::FoundRunning),
         };
         self.powered(record, power, action, "listed", NESSA)?;
         Ok(true)
@@ -324,7 +324,7 @@ impl CloudBoxes {
             self.stop_refused(placed).await;
         }
         if after != *record {
-            self.change(record, after, "refused_seen", "listed", NESSA)?;
+            self.change(record, after, CloudBoxAction::RefusedSeen, "listed", NESSA)?;
         }
         Ok(true)
     }

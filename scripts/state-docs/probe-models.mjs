@@ -28,6 +28,7 @@ import { probes as outsideServer } from "./probes/outside-server.mjs"
 import { probes as agentSend } from "./probes/agent-send.mjs"
 import { probes as turnEvents } from "./probes/turn-events.mjs"
 import { probes as turnStop } from "./probes/turn-stop.mjs"
+import { probes as turnGoesOn } from "./probes/turn-goes-on.mjs"
 import { probes as agentStartStderr } from "./probes/agent-start-stderr.mjs"
 import { probes as sdkPrivateStart } from "./probes/sdk-private-start.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
@@ -239,6 +240,7 @@ const probes = [
   ...agentSend,
   ...turnEvents,
   ...turnStop,
+  ...turnGoesOn,
   ...agentStartStderr,
   ...sdkPrivateStart,
   ...midTurnInput,

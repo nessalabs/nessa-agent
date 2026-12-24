@@ -88,12 +88,52 @@ fn spec_embed_014_a_known_result_beside_a_fault_is_not_owed() {
     assert!(owed(&messages, &[]).is_empty());
 }
 
-#[test]
-fn spec_embed_014_a_result_saved_without_its_ending_is_not_owed_and_not_no() {
-    let steps = [Step::Dispatched, failed(&[RETRYABLE])];
-    let messages = session(&[("a", Sent::Queued, &steps)]);
-    assert!(owed(&messages, &[]).is_empty());
+fn owing_of_a(result: Step, stop: Option<Cause>, later: bool) -> Option<Owing> {
+    let steps: Vec<_> = [Step::Dispatched]
+        .into_iter()
+        .chain(stop.map(Step::StopAsked))
+        .chain([result])
+        .collect();
+    let mut turns = vec![("a", Sent::Queued, &steps[..])];
+    if later {
+        turns.push(("b", Sent::Queued, &DONE));
+    }
+    let messages = session(&turns);
     assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+    assert!(owed(&messages, &["a"]).is_empty());
+    let owing = messages.owed(|_| false).first().map(|owed| owed.owing);
+    owing
+}
+
+#[test]
+fn spec_embed_014_a_result_saved_without_its_ending_is_owed_what_the_ending_would_leave() {
+    let again = Some(Owing::Resume {
+        behind_a_failure: false,
+    });
+    let cut = Step::Result(Outcome::Cancelled);
+    let finish = Some(Owing::Finish);
+    for (result, stop, later, owing) in [
+        (failed(&[RETRYABLE]), None, false, again),
+        (failed(&[RETRYABLE]), None, true, finish),
+        (failed(&[REFUSED]), None, false, finish),
+        (failed(&[LIMIT]), None, false, finish),
+        (failed(&[RETRYABLE]), Some(Cause::Restart), false, finish),
+        (
+            failed(&[RETRYABLE]),
+            Some(Cause::Stopped),
+            false,
+            Some(Owing::Ending),
+        ),
+        (cut, None, false, finish),
+        (cut, Some(Cause::Restart), false, again),
+        (cut, Some(Cause::Stopped), false, Some(Owing::Ending)),
+    ] {
+        assert_eq!(
+            owing_of_a(result, stop, later),
+            owing,
+            "{result:?} {stop:?} {later}"
+        );
+    }
 }
 
 #[test]

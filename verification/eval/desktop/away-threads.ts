@@ -41,7 +41,18 @@ export async function withOtherMachines(
   }
 }
 
-async function chatOn(cloud: PretendBoxCloud, { world, people, abort }: CheckContext) {
+async function chatOn(cloud: PretendBoxCloud, context: CheckContext) {
+  return {
+    ...(await chatWith(context, cloud.environment, { machineIdleSeconds: 2 })),
+    cloud,
+  }
+}
+
+export async function chatWith(
+  { world, people, abort }: CheckContext,
+  environment: Readonly<Record<string, string>>,
+  subagents: { readonly machineIdleSeconds: number; readonly maxMachines?: number },
+) {
   assert.ok(world.gateway)
   const project = join(world.gateway.directory, "workspace")
   const git = (...args: string[]) => {
@@ -65,10 +76,10 @@ async function chatOn(cloud: PretendBoxCloud, { world, people, abort }: CheckCon
     configPath,
     JSON.stringify({
       ...JSON.parse(readFileSync(configPath, "utf8")),
-      subagents: { machineIdleSeconds: 2 },
+      subagents,
     }),
   )
-  await world.server.restart({ env: cloud.environment })
+  await world.server.restart({ env: environment })
   const client = await people.owner.app()
   await client.account.createVault({ passphrase: "eval pass phrase" })
   const codex = world.agent("codex")
@@ -97,5 +108,5 @@ async function chatOn(cloud: PretendBoxCloud, { world, people, abort }: CheckCon
     assert.ok(said.includes(TOLD), said)
     return said.slice(said.indexOf(TOLD) + TOLD.length).split(" | ")
   }
-  return { ask, claude, client, cloud, git, project }
+  return { ask, claude, client, git, project }
 }

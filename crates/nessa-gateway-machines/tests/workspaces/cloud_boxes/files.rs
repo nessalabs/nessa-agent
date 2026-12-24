@@ -1,6 +1,6 @@
 use super::world::{box_id, World, WHO};
 use crate::workspaces::{
-    application::{CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore},
+    application::{CloudBoxAction, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore},
     domain::{Cloud, CloudBoxError, CloudBoxState},
     infrastructure::{FileCloudBoxAudit, FileCloudBoxStore},
 };
@@ -57,7 +57,7 @@ fn the_audit_keeps_who_did_what_to_which_key() {
         machine: Some("vm-1".into()),
         before: Some(CloudBoxState::Running),
         after: Some(CloudBoxState::Removing),
-        action: "remove_requested",
+        action: CloudBoxAction::RemoveRequested,
         cause: "person_asked".into(),
         failure: None,
         initiator: WHO.into(),

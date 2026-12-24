@@ -151,7 +151,8 @@ pub enum Owing {
     /// Only its ending written down: a person had already stopped it, or it is
     /// too late to send it.
     Ending,
-    /// Only its result and ending written down: the agent had finished it.
+    /// Only its result and ending written down: how it ended is known, and it does
+    /// not go on.
     Finish,
 }
 
@@ -349,17 +350,20 @@ impl Fate {
             behind_a_failure: false,
         });
         let ending = Some(Owing::Ending);
+        let settled = Some(Owing::Finish);
         match turn.end {
             Some(Cause::Restart) => resume,
             Some(cause @ (Cause::Failed | Cause::RunnerStopped)) => retry(cause),
             Some(Cause::Stopped | Cause::Final) => None,
             None if live => None,
-            None if turn.result.is_some() => None,
-            None => match turn.stop {
-                None | Some(Cause::Restart) => resume.or(ending),
-                Some(Cause::RunnerStopped) => retry(Cause::RunnerStopped).or(ending),
-                Some(Cause::Stopped) => ending,
-                Some(Cause::Failed | Cause::Final) => None,
+            None if turn.result.is_some() && !turn.dispatched => None,
+            None => match (turn.stop, turn.result) {
+                (Some(Cause::Failed | Cause::Final), _) => None,
+                (Some(Cause::Stopped), _) => ending,
+                (_, Some(Outcome::Failed(_))) => retry(Cause::Failed).or(settled),
+                (None, Some(Outcome::Cancelled)) => settled,
+                (Some(Cause::RunnerStopped), _) => retry(Cause::RunnerStopped).or(ending),
+                (None | Some(Cause::Restart), _) => resume.or(ending),
             },
         }
     }
@@ -445,9 +449,9 @@ impl Fate {
             Sent::Queued => true,
             Sent::IntoRunningTurn => turn.not_taken,
         };
-        let nothing_known = turn.result.is_none() && turn.end.is_none();
+        let unended = turn.end.is_none() && (turn.result.is_none() || turn.dispatched);
         let stoppable = !matches!(turn.stop, Some(Cause::Failed | Cause::Final));
-        waited_or_ran && nothing_known && stoppable && !turn.joined
+        waited_or_ran && unended && stoppable && !turn.joined
     }
 
     pub(crate) fn is_finished(&self) -> bool {

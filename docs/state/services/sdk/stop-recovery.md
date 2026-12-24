@@ -8,7 +8,7 @@ summary: "A restarted source with no ending and no live process is given the
   without successors; owed work admits a successor only if no persisted decline
   won first."
 parent: sdk
-sourceRevision: "e17dc47844787e458a47c071f75db00c390a2ed0"
+sourceRevision: "7f28685acb5e04b9fdf64e3adae6639814b73cea"
 sources:
   - crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs
   - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
@@ -24,9 +24,9 @@ model:
   config: tla/services/sdk/StopRecovery.cfg
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "e17dc47844787e458a47c071f75db00c390a2ed0"
+  sourceRevision: "7f28685acb5e04b9fdf64e3adae6639814b73cea"
   checker: tlc-1.7.4
-  date: 2026-12-24T09:14:08.253Z
+  date: 2026-12-24T18:09:32.531Z
   config: tla/services/sdk/StopRecovery.cfg
   modelDigest: aa346b2f31c5b9af7beceda338862967b15c037214ff5f15fadf561a81937d23
   states: 165
@@ -48,13 +48,18 @@ A turn's outcome is saved in steps: the agent's report and last event, the resul
 | What was saved | Ending | Goes on |
 | --- | --- | --- |
 | A policy's refusal of a tool that stopped the turn | The one the rows below give | No, whatever else was saved |
-| A captured stop | Cancelled, with that stop's cause and caller | No for a person's Stop or a session close; yes for the host's shutdown; for a runner stop as for a failure |
-| The agent's outcome, other than cancelled, a refusal, or a result that says how the turn ended | Settled, `ExecutionSettled` | No |
-| A failed report or result, and no outcome | Settled, `ExecutionFailed` | When a retry can fix the failure and nothing came after it |
+| A captured stop, and no failed result unless a person's Stop or a session close was captured | Cancelled, with that stop's cause and caller | No for a person's Stop or a session close; yes for the host's shutdown; for a runner stop as for a failure |
+| The agent's outcome, other than cancelled, a refusal, a result that says how the turn ended, or a failed result after the agent said cancelled | Settled, `ExecutionSettled` | No |
+| A failed report or result, and no outcome, not even cancelled | Settled, `ExecutionFailed` | When a retry can fix the failure, nothing came after it, and the host's shutdown had not stopped it |
+| A cancelled result, and no captured stop: the agent's own answer | Settled, `ExecutionSettled` | No |
 | Only that the turn was cut, by a cancelled or closed report or a cancelled last event, which does not say who asked for it | Cancelled, `Interrupted` | Yes |
 | None of these | Cancelled, `Interrupted` | Yes |
 
-The host calls `Agent::settle_finished_turns` each time it opens a session, before it asks what is owed. It saves the missing result that the report and last event give, then the ending, of each turn the agent had finished or a policy had stopped. `owed_turns` answers the turns that go on, and `resume_turn` saves their ending before a successor is admitted. A captured person's Stop or session close whose ending is missing is answered too, and resume or decline saves that ending and admits nothing. They do not append NotResumed after a final captured stop. A second restart finds the source settled. Failures are not covered yet. A failed or cancelled result that was saved without its ending is not answered, so that turn keeps no ending and is not sent again. A failed report that was saved without its result is read as a turn that was cut, so it goes on even when a retry cannot fix the failure. For those two the table and the model's `NoTurnIsLeftWithoutAnEnding` say what is meant to happen, not what the code does. A host that reads the history before it is opened sees such a turn as not ended yet, so a report waiting on it waits for the opening.
+The host calls `Agent::settle_finished_turns` each time it opens a session, before it asks what is owed. It saves the missing result that the report and last event give, then the ending, of each turn that does not go on: one the agent had finished, one a policy had stopped, and one whose failure no retry can fix or that a later message left behind. `owed_turns` answers the turns that go on, and `resume_turn` saves what is missing, the failed result and its ending too, before a successor is admitted. A captured person's Stop or session close whose ending is missing is answered too, and resume or decline saves that ending and admits nothing. They do not append NotResumed after a final captured stop. A second restart finds the source settled.
+
+Two things the running agent does are not repeated. When a turn hit a usage limit and the process died before it stopped the turns waiting behind it, those read as interrupted and are sent at the next opening instead of being held. And a turn whose start failed before it was dispatched, with that result saved and no ending, is not sent again and gets no ending. Rule EMBED-033 of the [agent API plan](../../../../design/features/agents/agent-api.md) covers both.
+
+A host that reads the history before it is opened sees such a turn as not ended yet, so a report waiting on it waits for the opening.
 
 Interrupted or retryable-failure work is different: settlement can precede successor admission. After that save releases the scheduler, a waiting decline can persist NotResumed first. Successor admission reacquires the same scheduler and checks that durable decision before saving anything. If decline won, resume returns NotOwed; it cannot undo the decline. Ordinary input that happens to choose the derived successor ID does not acquire resumption provenance.
 
@@ -79,4 +84,4 @@ Cause classifications are fixed inputs, and an outcome of which nothing was save
 
 ## Source reconciliation
 
-Reviewed the owning source and regression assertions at `e17dc47844787e458a47c071f75db00c390a2ed0`. The engine and conversation tests ran at that commit, and TURN-020's two stories killed a real gateway between the saves. The checkpoint covers this page's narrow complete owner narrative; it does not recertify other SDK pages.
+Reviewed the owning source and regression assertions at `7f28685acb5e04b9fdf64e3adae6639814b73cea`. The engine and conversation tests ran at that commit, and TURN-020's three stories killed a real gateway between the saves. The checkpoint covers this page's narrow complete owner narrative; it does not recertify other SDK pages.

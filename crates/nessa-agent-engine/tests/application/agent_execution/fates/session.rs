@@ -11,7 +11,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::{ExecutionSessionId, ProviderContext, SessionId},
 };
 use nessa_agent_engine::agent_execution::{
-    agents::{ended_turns, owed_turn_ids, resumed_turn_id, AgentError},
+    agents::{ended_turns, resumed_turn_id, AgentError},
     executions::ExecutionRequest,
     permissions::ActionContext,
     providers::{ExecutionReport, ProviderIdentity, ProviderSessionState},
@@ -20,7 +20,7 @@ use nessa_agent_engine::agent_execution::{
         QueueHistoryRecord, SessionSnapshot, SubmissionAcknowledgement,
     },
 };
-use nessa_agent_ports::agent_execution::agents::saved_turns::message_record;
+use nessa_agent_ports::agent_execution::agents::saved_turns::{self, message_record};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Mode {
@@ -323,10 +323,6 @@ impl Turn {
 
     fn as_a_saved_record(&self) -> InvocationRecord {
         let mut record = self.record.clone();
-        if self.live && !self.ended() && !matches!(record.result, Some(Err(_))) {
-            record.provider_report = None;
-            record.result = Some(Err(AgentError::Closed));
-        }
         if self.declined && record.scheduling.last().unwrap().cause != SchedulingCause::NotResumed {
             let target = record.scheduling[0].target.clone();
             assert!(append(
@@ -402,23 +398,19 @@ impl Session {
     }
 
     pub(super) fn owed(&self) -> Vec<ExecutionId> {
-        self.found_by(&self.everything, |_| true)
+        let found = self.found_by(&self.everything);
+        found.into_iter().map(|(id, _)| id).collect()
     }
 
-    fn found_by(
-        &self,
-        messages: &Messages<u8>,
-        wanted: impl Fn(Owing) -> bool,
-    ) -> Vec<ExecutionId> {
+    fn found_by(&self, messages: &Messages<u8>) -> Vec<(ExecutionId, Owing)> {
         let live = self.live();
         messages
             .owed(|root| live.contains(root))
             .into_iter()
-            .filter(|owed| wanted(owed.owing))
             .map(|owed| {
                 let turn = &self.turns[usize::try_from(owed.position).unwrap()];
                 assert_eq!(turn.root, *owed.id);
-                turn.record.request.execution_id.clone()
+                (turn.record.request.execution_id.clone(), owed.owing)
             })
             .collect()
     }
@@ -684,11 +676,26 @@ impl Session {
 
     pub(super) fn agrees(&self) {
         let saved = self.saved();
-        let (owed, resumable) = (owed_turn_ids(&saved), ended_turns(&saved).resumable);
+        let live = self.live();
+        let held = |id: &ExecutionId| {
+            let mut turns = self.turns.iter();
+            let turn = turns.find(|turn| turn.record.request.execution_id == *id);
+            turn.is_some_and(|turn| live.contains(&turn.root))
+        };
+        let read: Vec<_> = saved_turns::owed(&saved, held)
+            .into_iter()
+            .map(|owed| {
+                let turn = &saved.invocations[owed.index];
+                (turn.request.execution_id.clone(), owed.owing)
+            })
+            .collect();
         for messages in [&self.everything, &self.released] {
-            assert_eq!(self.found_by(messages, |_| true), owed, "{}", self.told());
-            let again = |owing| matches!(owing, Owing::Resume { .. });
-            assert_eq!(self.found_by(messages, again), resumable, "{}", self.told());
+            assert_eq!(self.found_by(messages), read, "{}", self.told());
+        }
+        if live.is_empty() {
+            let again = |(id, owing): (_, _)| matches!(owing, Owing::Resume { .. }).then_some(id);
+            let resumable: Vec<_> = read.into_iter().filter_map(again).collect();
+            assert_eq!(ended_turns(&saved).resumable, resumable, "{}", self.told());
         }
         self.each_message_is_told_as_it_is(&saved);
     }

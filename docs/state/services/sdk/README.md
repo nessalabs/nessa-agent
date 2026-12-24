@@ -170,3 +170,4 @@ Proposed for the [agent API others embed](../../../../design/features/agents/age
 - [Send one message and know what became of it](agent-send.md)
 - [Read what a turn does](turn-events.md)
 - [Stop one turn, wherever it is](turn-stop.md)
+- [One message through every run of its turn](turn-goes-on.md)

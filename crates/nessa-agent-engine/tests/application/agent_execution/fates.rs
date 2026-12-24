@@ -2,19 +2,15 @@
 //! against `nessa-agent-core` fed the same steps as they happen.
 //!
 //! ```text
-//! every history the domain accepts -> owed_turn_ids (whole records)
+//! every history the domain accepts -> saved_turns::owed (whole records)
 //!                                  -> Messages::owed (step by step), with and without release
 //! ```
 //!
 //! Both answer after every step. `fates.fixture.txt` keeps the answers of the
-//! code that decided this before `nessa-agent-core`: one line for each error and
+//! code that decided this before `nessa-agent-core`, changed only where that
+//! answer was a fault: one line for each error and
 //! each single message, one digest for each longer session. `UPDATE_FATES=1`
 //! writes it again.
-//!
-//! `owed_turn_ids` takes no liveness. It reads a turn this process
-//! holds exactly as it reads one with a failed result and no ending, so
-//! `Turn::as_a_saved_record` gives it one. A decline whose edge is not
-//! saved yet is read as one whose edge is.
 
 mod faults;
 mod session;

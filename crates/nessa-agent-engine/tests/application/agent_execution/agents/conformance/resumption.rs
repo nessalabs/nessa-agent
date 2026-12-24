@@ -169,7 +169,11 @@ fn capture_stop(snapshot: &mut SessionSnapshot, id: &str, cause: SchedulingCause
     assert!(record.result.is_none());
     record.local_cancellation = Some(InvocationCancellationEvent {
         cause,
-        actor: matches!(cause, SchedulingCause::SessionClosed).then(actor),
+        actor: matches!(
+            cause,
+            SchedulingCause::SessionClosed | SchedulingCause::Suspended
+        )
+        .then(actor),
     });
     record.provider_report = Some(ExecutionReport::cancelled_locally(
         CleanupReport::confirmed(CloseOutcome { forced: false }),
@@ -2513,6 +2517,59 @@ async fn endings_after(
 }
 
 #[tokio::test]
+async fn a_failure_after_the_agent_said_cancelled_ends_the_turn_once_it_is_the_result() {
+    let report = ExecutionReport::new(
+        None,
+        Some(AgentError::Transport("connection lost".into())),
+        ProviderSessionState::Usable,
+    );
+    let told = vec![ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)];
+    let endings = endings_after(told, report, false).await;
+    for has in [false, true] {
+        assert!(endings.iter().any(|(has_result, _, _)| *has_result == has));
+    }
+    for (has_result, ending, continued) in endings {
+        let (cause, successors) = if has_result {
+            (SchedulingCause::ExecutionSettled, 0)
+        } else {
+            (SchedulingCause::Interrupted, 1)
+        };
+        assert_eq!((ending.cause, continued), (cause, successors));
+    }
+}
+
+#[tokio::test]
+async fn a_saved_failure_of_a_cancelled_turn_gets_one_ending_for_each_stop() {
+    for (cause, ending) in [
+        (
+            SchedulingCause::RunnerStopped,
+            SchedulingCause::ExecutionSettled,
+        ),
+        (
+            SchedulingCause::Suspended,
+            SchedulingCause::ExecutionSettled,
+        ),
+        (SchedulingCause::TurnStopped, SchedulingCause::TurnStopped),
+        (
+            SchedulingCause::SessionClosed,
+            SchedulingCause::SessionClosed,
+        ),
+    ] {
+        let mut snapshot = cut_off_while_running("ended").await.snapshot();
+        capture_stop(&mut snapshot, "ended", cause);
+        let turn = &mut snapshot.invocations[0];
+        turn.events.push(ExecutionEvent::new(
+            request("ended").execution_id,
+            ExecutionUpdate::Finished(ExecutionOutcome::Cancelled),
+        ));
+        turn.result = Some(Err(AgentError::Storage(StorageError::Io("full".into()))));
+        let (turn, continued) = recovered(snapshot).await;
+        assert_eq!(continued, 0, "{cause:?}");
+        assert_eq!(turn.ending().map(|edge| edge.cause), Some(ending));
+    }
+}
+
+#[tokio::test]
 async fn a_shutdown_the_agent_acknowledged_is_saved_with_the_result() {
     let report = ExecutionReport::new(
         Some(Ok(ExecutionOutcome::Cancelled)),
@@ -2684,4 +2741,86 @@ async fn a_close_while_a_turn_is_prepared_never_leaves_it_owed_with_its_result()
         assert_eq!(turn.ending().unwrap().cause, SchedulingCause::SessionClosed);
     }
     assert!(ended > 0);
+}
+
+#[tokio::test]
+async fn a_turn_a_passing_failure_ends_is_owed_wherever_the_process_dies() {
+    let (agent, backend, storage) = workflow().await;
+    *backend.execution_fault.lock().unwrap() = Some(ProviderOperationFailure::new(
+        AgentError::Transport("pipe".into()),
+        ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
+            forced: false,
+        })),
+    ));
+    let (release, gate) = oneshot::channel();
+    *backend.execution_gate.lock().unwrap() = Some(gate);
+    let failed = Mode::Queued.start(agent.clone(), request("failed"));
+    bounded(backend.dispatched.notified()).await;
+    let saved = bounded(saved_prefixes(&storage, async move {
+        release.send(()).unwrap();
+        let _ = failed.await;
+    }))
+    .await;
+    assert!(saved.len() > 1);
+    let lost = lost_after(&saved, "failed");
+    assert!(lost.is_empty(), "nothing goes on with it after: {lost:#?}");
+    let told = |snapshot: &SessionSnapshot| snapshot.invocations[0].provider_report.is_some();
+    for snapshot in saved.into_iter().filter(told) {
+        let (turn, continued) = recovered(snapshot).await;
+        assert_eq!(continued, 1);
+        assert_eq!(turn.result, Some(Err(AgentError::Transport("pipe".into()))));
+        assert_eq!(
+            turn.ending().map(|edge| (edge.stage, edge.cause)),
+            Some((InvocationStage::Settled, SchedulingCause::ExecutionFailed))
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_turn_a_final_failure_ends_gets_its_ending_and_does_not_go_on() {
+    let (agent, backend, storage) = workflow().await;
+    *backend.execution_fault.lock().unwrap() = Some(ProviderOperationFailure::new(
+        AgentError::InvalidInput("refused".into()),
+        ProviderSessionState::Usable,
+    ));
+    let (release, gate) = oneshot::channel();
+    *backend.execution_gate.lock().unwrap() = Some(gate);
+    let failed = Mode::Queued.start(agent.clone(), request("refused"));
+    bounded(backend.dispatched.notified()).await;
+    let saved = bounded(saved_prefixes(&storage, async move {
+        release.send(()).unwrap();
+        let _ = failed.await;
+    }))
+    .await;
+    let mut without_ending = 0;
+    for snapshot in saved {
+        if snapshot.invocations[0].provider_report.is_none() {
+            continue;
+        }
+        without_ending += usize::from(snapshot.invocations[0].ending().is_none());
+        let (turn, continued) = recovered(snapshot).await;
+        assert_eq!(continued, 0);
+        assert_eq!(
+            turn.ending().map(|edge| (edge.stage, edge.cause)),
+            Some((InvocationStage::Settled, SchedulingCause::ExecutionFailed))
+        );
+    }
+    assert!(without_ending > 0);
+}
+
+#[tokio::test]
+async fn a_turn_the_agent_cancelled_itself_does_not_go_on_once_its_result_is_saved() {
+    let report = ExecutionReport::new(
+        Some(Ok(ExecutionOutcome::Cancelled)),
+        None,
+        ProviderSessionState::Usable,
+    );
+    let endings = endings_after(Vec::new(), report, false).await;
+    assert!(endings.iter().any(|(has_result, _, _)| *has_result));
+    for (has_result, ending, continued) in endings {
+        if has_result {
+            assert_eq!(continued, 0);
+            assert_eq!(ending.cause, SchedulingCause::ExecutionSettled);
+        }
+    }
 }

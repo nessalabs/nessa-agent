@@ -7,8 +7,8 @@ mod sweep;
 mod telling;
 
 pub use ports::{
-    BoxFuture, BoxHomes, BoxSetup, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxBackend,
-    CloudBoxStore, GatewayProbe, SetUp,
+    BoxFuture, BoxHomes, BoxSetup, CloudBoxAction, CloudBoxAudit, CloudBoxAuditEvent,
+    CloudBoxBackend, CloudBoxStore, GatewayProbe, SetUp,
 };
 
 use crate::workspaces::domain::{
@@ -39,6 +39,7 @@ pub struct BoxTiming {
     pub ask_again: Duration,
     pub after_removal: Duration,
     pub between_sweeps: Duration,
+    pub machine_stops_after: Lifetime,
 }
 
 impl Default for BoxTiming {
@@ -49,6 +50,7 @@ impl Default for BoxTiming {
             ask_again: Duration::from_secs(3),
             after_removal: Duration::from_secs(120),
             between_sweeps: Duration::from_secs(30 * 60),
+            machine_stops_after: Lifetime::Unlimited,
         }
     }
 }
@@ -202,7 +204,7 @@ impl CloudBoxes {
             name,
             ..record.clone()
         };
-        let renamed = self.change(&record, renamed, "renamed", &cause, who)?;
+        let renamed = self.change(&record, renamed, CloudBoxAction::Renamed, &cause, who)?;
         Ok(self.summary(&renamed))
     }
 
@@ -291,7 +293,13 @@ impl CloudBoxes {
             account,
             ..record.clone()
         };
-        self.change(&record, moved, "account_recognised", &cause, NESSA)
+        self.change(
+            &record,
+            moved,
+            CloudBoxAction::AccountRecognised,
+            &cause,
+            NESSA,
+        )
     }
 
     async fn address(&self, placed: &Placed<'_>, id: &str, tunnel: CloudBoxUrl) -> CloudBoxUrl {
@@ -328,7 +336,7 @@ impl CloudBoxes {
         &self,
         before: &CloudBoxRecord,
         after: CloudBoxRecord,
-        action: &'static str,
+        action: CloudBoxAction,
         cause: &str,
         who: &str,
     ) -> Result<CloudBoxRecord, CloudBoxError> {
@@ -341,7 +349,7 @@ impl CloudBoxes {
         &self,
         before: &CloudBoxRecord,
         after: CloudBoxRecord,
-        action: &'static str,
+        action: CloudBoxAction,
         cause: &str,
         who: &str,
     ) -> Result<CloudBoxRecord, CloudBoxError> {
@@ -353,8 +361,8 @@ impl CloudBoxes {
         match self.store.save(&after) {
             Ok(()) => Ok(after),
             Err(error) => {
-                let cause = format!("{action}: {error}");
-                Err(self.failed(before, "remove_not_saved", cause, error, who))
+                let cause = format!("{}: {error}", action.as_str());
+                Err(self.failed(before, CloudBoxAction::RemoveNotSaved, cause, error, who))
             }
         }
     }
@@ -363,7 +371,7 @@ impl CloudBoxes {
         &self,
         before: &CloudBoxRecord,
         after: CloudBoxRecord,
-        action: &'static str,
+        action: CloudBoxAction,
         who: &str,
     ) -> Result<CloudBoxRecord, CloudBoxError> {
         let after = CloudBoxRecord {
@@ -374,8 +382,8 @@ impl CloudBoxes {
             Ok(()) => Ok(after),
             Err(error) => Err(self.failed(
                 before,
-                "not_saved",
-                format!("{action}: {error}"),
+                CloudBoxAction::NotSaved,
+                format!("{}: {error}", action.as_str()),
                 error,
                 who,
             )),
@@ -400,7 +408,7 @@ impl CloudBoxes {
     fn failed(
         &self,
         record: &CloudBoxRecord,
-        action: &'static str,
+        action: CloudBoxAction,
         cause: String,
         error: CloudBoxError,
         who: &str,
@@ -424,7 +432,7 @@ impl CloudBoxes {
 fn event(
     before: Option<&CloudBoxRecord>,
     after: &CloudBoxRecord,
-    action: &'static str,
+    action: CloudBoxAction,
     cause: String,
     who: &str,
 ) -> CloudBoxAuditEvent {
@@ -463,11 +471,11 @@ fn summary(record: &CloudBoxRecord, listing: Option<&Listing>) -> CloudBoxSummar
     }
 }
 
-fn request(record: &CloudBoxRecord) -> Result<MachineRequest, CloudBoxError> {
+fn request(record: &CloudBoxRecord, ends: Lifetime) -> Result<MachineRequest, CloudBoxError> {
     let labels = BTreeMap::from([(BOX_LABEL.to_owned(), record.box_id.as_str().to_owned())]);
     Labels::new(labels)
         .and_then(|labels| {
-            MachineRequest::builder(&record.made_from.template, Lifetime::Unlimited)
+            MachineRequest::builder(&record.made_from.template, ends)
                 .labels(labels)
                 .build()
         })

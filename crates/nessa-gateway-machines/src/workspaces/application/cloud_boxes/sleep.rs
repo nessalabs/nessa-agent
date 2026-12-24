@@ -1,4 +1,4 @@
-use super::{bring_up::about_the_box, now_ms, CloudBoxes, Placed};
+use super::{bring_up::about_the_box, now_ms, CloudBoxAction, CloudBoxes, Placed};
 use crate::workspaces::domain::{
     CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState, CloudBoxSummary, Power,
 };
@@ -27,7 +27,7 @@ impl CloudBoxes {
         if rests && self.may_still_start(&placed.record) {
             return Err(self.failed(
                 &placed.record,
-                "sleep_unsettled",
+                CloudBoxAction::SleepUnsettled,
                 "a_start_may_still_take_effect".into(),
                 CloudBoxError::StopUnsettled,
                 who,
@@ -37,26 +37,37 @@ impl CloudBoxes {
             placed.record = self.powered(
                 &placed.record,
                 Power::Rests,
-                "sleep_completed",
+                CloudBoxAction::SleepCompleted,
                 "found",
                 who,
             )?;
             return Ok(self.summary(&placed.record));
         }
         if placed.record.power == Power::Rests {
-            placed.record =
-                self.powered(&placed.record, Power::MayRun, "found_running", "read", who)?;
+            placed.record = self.powered(
+                &placed.record,
+                Power::MayRun,
+                CloudBoxAction::FoundRunning,
+                "read",
+                who,
+            )?;
         }
         self.record(super::event(
             Some(&placed.record),
             &placed.record,
-            "sleep_requested",
+            CloudBoxAction::SleepRequested,
             "idle_or_user_request".into(),
             who,
         ))?;
         self.drained(&placed, who).await?;
         let running = placed.record.clone();
-        placed.record = match self.powered(&running, Power::Stopping, "stopping", "drained", who) {
+        placed.record = match self.powered(
+            &running,
+            Power::Stopping,
+            CloudBoxAction::Stopping,
+            "drained",
+            who,
+        ) {
             Ok(stopping) => stopping,
             Err(
                 error @ CloudBoxError::AuditDeliveryFailed {
@@ -109,7 +120,7 @@ impl CloudBoxes {
         self.reopen(placed).await;
         Err(self.failed(
             &placed.record,
-            "sleep_refused",
+            CloudBoxAction::SleepRefused,
             error.to_string(),
             error,
             who,
@@ -127,9 +138,15 @@ impl CloudBoxes {
             let standing = self.standing(&placed).await;
             let past = clock::now() >= deadline;
             match standing {
-                Ok(Power::Rests) => break (Power::Rests, "sleep_completed", "stopped"),
+                Ok(Power::Rests) => {
+                    break (Power::Rests, CloudBoxAction::SleepCompleted, "stopped")
+                }
                 Ok(Power::MayRun) if past => {
-                    break (Power::MayRun, "sleep_not_taken", "stop_did_not_take_effect")
+                    break (
+                        Power::MayRun,
+                        CloudBoxAction::SleepNotTaken,
+                        "stop_did_not_take_effect",
+                    )
                 }
                 _ if !past => clock::sleep(self.timing.settle_poll).await,
                 Ok(_) | Err(_) => {
@@ -139,7 +156,7 @@ impl CloudBoxes {
                     };
                     return Err(self.failed(
                         &placed.record,
-                        "sleep_unsettled",
+                        CloudBoxAction::SleepUnsettled,
                         cause,
                         CloudBoxError::StopUnsettled,
                         who,
@@ -164,7 +181,7 @@ impl CloudBoxes {
         &self,
         record: &CloudBoxRecord,
         power: Power,
-        action: &'static str,
+        action: CloudBoxAction,
         cause: &str,
         who: &str,
     ) -> Result<CloudBoxRecord, CloudBoxError> {

@@ -4,7 +4,7 @@ use crate::workspaces::domain::{
 };
 use std::sync::atomic::Ordering;
 use workspace_sdk::{
-    domain::machines::{Backstop, Idempotency, Limits, MachineError, Need},
+    domain::machines::{Backstop, Idempotency, Lifetime, Limits, MachineError, Need},
     ports::IRetiredKeys,
     testing::{IContractCloud, Step, Trouble},
 };
@@ -393,4 +393,20 @@ fn nessa_first_key(
     id: &crate::workspaces::domain::CloudBoxId,
 ) -> workspace_sdk::domain::machines::MachineKey {
     workspace_sdk::domain::machines::MachineKey::new(format!("box-{id}-1")).unwrap()
+}
+
+#[tokio::test]
+async fn spec_boxmachine_015_the_cloud_is_asked_to_stop_a_test_machine() {
+    let hour = Lifetime::Hard(std::time::Duration::from_secs(3600));
+    for ends in [Lifetime::Unlimited, hour] {
+        let mut world = World::new();
+        world.machine_stops_after = ends;
+        world.restart();
+        world.create(&box_id(1)).await.unwrap();
+        let asked = world.clouds.boat.ends.lock().unwrap().clone();
+        assert!(
+            asked.len() > 1 && asked.iter().all(|asked| *asked == ends),
+            "{asked:?}"
+        );
+    }
 }
