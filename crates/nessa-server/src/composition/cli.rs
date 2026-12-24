@@ -17,14 +17,27 @@ use nessa_client_core::local_product::{HostedAddress, ProductCaller};
 use nessa_gateway_endpoint::{
     application::DiscoverGatewayEndpoint, infrastructure::FileEndpointDiscovery,
 };
-use serde_json::json;
+use serde_json::{json, Value};
 use std::{
-    io::{self, Write},
+    io::{self, Read, Write},
     net::SocketAddr,
     path::PathBuf,
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
+
+fn call_params(given: &str) -> Result<Value, RunError> {
+    let mut read = String::new();
+    let text = if given == "-" {
+        std::io::stdin()
+            .read_to_string(&mut read)
+            .map_err(|error| failure(error.to_string()))?;
+        &read
+    } else {
+        given
+    };
+    serde_json::from_str(text).map_err(|_| failure("call --params must be one JSON value"))
+}
 
 /// Send one catalog method and print the handler's JSON.
 pub(super) fn call(
@@ -32,8 +45,7 @@ pub(super) fn call(
     params: &str,
     credential_file: Option<PathBuf>,
 ) -> Result<(), RunError> {
-    let params = serde_json::from_str(params)
-        .map_err(|_| failure("call --params must be one JSON value"))?;
+    let params = call_params(params)?;
     let mut gateway = connect(credential_file, ProductCaller::CLI)?;
     finish(invoke(&mut gateway, method, params))
 }
@@ -41,8 +53,7 @@ pub(super) fn call(
 /// Send one catalog method to the hosted organization gateway at `gateway`,
 /// signed in with the tokens `login` kept for it.
 pub(super) fn hosted_call(method: &str, params: &str, gateway: &str) -> Result<(), RunError> {
-    let params = serde_json::from_str(params)
-        .map_err(|_| failure("call --params must be one JSON value"))?;
+    let params = call_params(params)?;
     let (origin, store) = hosted_store(gateway)?;
     let address = HostedAddress::parse(&origin)
         .ok_or_else(|| failure(HostedError::InvalidAddress.to_string()))?;

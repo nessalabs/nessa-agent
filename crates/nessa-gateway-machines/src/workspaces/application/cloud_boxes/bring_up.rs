@@ -1,7 +1,7 @@
 use super::{meets, now_ms, request, seen::Seen, CloudBoxes, Placed, ENSURED_BOX_NAME, NESSA};
 use crate::workspaces::domain::{
     BoxMachine, Cloud, CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId,
-    CloudBoxName, CloudBoxRecord, Power, RefusedFor,
+    CloudBoxName, CloudBoxRecord, MadeFor, Power, RefusedFor,
 };
 use nessa_cloud_box_core::{Answer, Event, Life, Phase, Why};
 use nessa_timer::clock;
@@ -25,7 +25,10 @@ impl CloudBoxes {
         let account = connection.account_name();
         let mut known: Vec<_> = self.store.list()?;
         known.retain(|record| {
-            record.cloud == cloud && record.stays() && account.could_be(&record.account)
+            record.cloud == cloud
+                && record.made_for == MadeFor::Person
+                && record.stays()
+                && account.could_be(&record.account)
         });
         known.sort_by_key(|record| {
             (
@@ -57,11 +60,25 @@ impl CloudBoxes {
         cloud: Cloud,
         who: &str,
     ) -> Result<CloudBoxEnrollment, CloudBoxError> {
+        self.create_for(MadeFor::Person, box_id, name, cloud, who)
+            .await
+    }
+
+    pub async fn create_for(
+        &self,
+        made_for: MadeFor,
+        box_id: CloudBoxId,
+        name: CloudBoxName,
+        cloud: Cloud,
+        who: &str,
+    ) -> Result<CloudBoxEnrollment, CloudBoxError> {
         let lock = self.box_lock(&box_id).await;
         let _held = lock.lock().await;
         let placed = match self.store.read(&box_id)? {
-            None => self.begin(box_id, name, cloud, who).await?,
-            Some(record) if record.cloud != cloud => return Err(CloudBoxError::AlreadyExists),
+            None => self.begin(made_for, box_id, name, cloud, who).await?,
+            Some(record) if record.cloud != cloud || record.made_for != made_for => {
+                return Err(CloudBoxError::AlreadyExists)
+            }
             Some(record) => match record.life.phase() {
                 Phase::Removed => return Err(CloudBoxError::NotFound),
                 Phase::Removing {
@@ -98,11 +115,44 @@ impl CloudBoxes {
         self.enrolled(placed, who).await
     }
 
+    pub async fn connected(&self) -> Result<Cloud, CloudBoxError> {
+        self.setup.check().await?;
+        let mut first = None;
+        for cloud in [Cloud::Boat, Cloud::Agent37] {
+            match self.load_connection(cloud).await {
+                Ok(_) => return Ok(cloud),
+                Err(error) => first = first.or(Some(error)),
+            }
+        }
+        Err(first.unwrap_or(CloudBoxError::AccountDisconnected))
+    }
+
     pub async fn wake(
         &self,
         box_id: &CloudBoxId,
         who: &str,
     ) -> Result<CloudBoxEndpoint, CloudBoxError> {
+        self.woken(box_id, "client_wake", who)
+            .await
+            .map(|(endpoint, _)| endpoint)
+    }
+
+    pub async fn reach(
+        &self,
+        box_id: &CloudBoxId,
+        who: &str,
+    ) -> Result<Arc<dyn IConnection>, CloudBoxError> {
+        self.woken(box_id, "thread_needs_it", who)
+            .await
+            .map(|(_, connection)| connection)
+    }
+
+    async fn woken(
+        &self,
+        box_id: &CloudBoxId,
+        cause: &str,
+        who: &str,
+    ) -> Result<(CloudBoxEndpoint, Arc<dyn IConnection>), CloudBoxError> {
         let lock = self.box_lock(box_id).await;
         let _held = lock.lock().await;
         let record = self.known(box_id)?;
@@ -118,7 +168,7 @@ impl CloudBoxes {
             Some(&placed.record),
             &placed.record,
             "wake_requested",
-            "client_wake".into(),
+            cause.into(),
             who,
         ))?;
         let (placed, connection) = self.reached(placed, who).await?;
@@ -137,12 +187,13 @@ impl CloudBoxes {
         let (own, _) = placed.record.owned()?;
         let url = self.address(&placed, &own.id, started).await;
         let ready = placed.record.ready_at(url.clone())?;
-        self.change(&placed.record, ready, "woken", "client_wake", who)?;
-        Ok(CloudBoxEndpoint { url })
+        self.change(&placed.record, ready, "woken", cause, who)?;
+        Ok((CloudBoxEndpoint { url }, connection))
     }
 
     async fn begin(
         &self,
+        made_for: MadeFor,
         box_id: CloudBoxId,
         name: CloudBoxName,
         cloud: Cloud,
@@ -158,6 +209,7 @@ impl CloudBoxes {
             cloud,
             account: connection.account_name(),
             made_from,
+            made_for,
             life: Life::begun(),
             url: None,
             power: Power::MayRun,
@@ -170,7 +222,10 @@ impl CloudBoxes {
             None,
             &placed.record,
             "create_requested",
-            "user_request".into(),
+            match made_for {
+                MadeFor::Person => "user_request".into(),
+                MadeFor::Thread => "thread_needs_it".into(),
+            },
             who,
         ))?;
         Ok(placed)

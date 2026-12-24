@@ -75,6 +75,11 @@ policy runs. The decision is in the admission's audit record; a refusal's
 reason is `access_above_caller`. For more, the agent asks the person with
 `request_access`, whose Approve raises its own chat first.
 
+When the thread is to run on another machine, `thread.start_elsewhere` in the same
+decision also refuses `ask`, since nobody can answer a review there, and an installed
+app's chat. That refusal's reason is `place_refused`; see
+[a thread on another machine](away-thread.md).
+
 A thread made under the request already holds the access its first
 admission allowed. A retry finds it through the SDK's record of the spawn,
 the owner `close_thread` asks too, and asks the policy nothing, so lowering

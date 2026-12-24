@@ -274,7 +274,7 @@ impl ConversationService {
                         logical: task.as_str().into(),
                         command: format!("background-start-{}", task.as_str()),
                     },
-                    None,
+                    super::super::ThreadStart::default(),
                     stop.clone(),
                     physical,
                     &_admission,

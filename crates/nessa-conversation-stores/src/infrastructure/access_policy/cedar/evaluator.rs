@@ -911,6 +911,10 @@ fn context(
             record([
                 ("asked", string(access.asked)),
                 ("current", string(access.current)),
+                (
+                    "elsewhere",
+                    RestrictedExpression::new_bool(access.elsewhere),
+                ),
             ])?,
         ));
     }

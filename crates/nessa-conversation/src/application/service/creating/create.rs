@@ -151,14 +151,11 @@ impl ConversationService {
         let channel = service
             .channel_for_creation(&caller, requested.channel.as_ref())
             .await?;
-        // Every conversation runs here (ADR 1417). A person names a place
-        // only outside a channel, and a fork names none; the only name
-        // there is is `here`.
         if let Some(asked) = requested.environment.as_deref() {
             if requested.fork || (!new_only && channel.is_some()) {
                 return Err(ConversationError::InvalidInput);
             }
-            if asked != "here" {
+            if asked != "here" && !new_only {
                 return Err(ConversationError::EnvironmentNotConfigured);
             }
         }
@@ -262,6 +259,13 @@ impl ConversationService {
         // and a fence, find this one by its record (`principals`). A repeat of a create
         // that already took effect was answered above, from its record.
         let _principal = service.admit_principal(&caller, None).await?;
+        let elsewhere = requested.environment.as_deref();
+        if new_only
+            && elsewhere.is_some_and(|place| place != "here")
+            && service.placed_thread(&id)?.is_none()
+        {
+            return Err(ConversationError::Unavailable);
+        }
         // A conversation in a channel is the channel owner's, a group's
         // included, read and written with no owner move in between: a
         // transfer waits, then finds it in the channel and moves it too.

@@ -195,6 +195,7 @@ pub enum ConversationError {
     /// at work as the configuration lets one agent have
     /// (`subagents.maxLiveThreads`). Its next report frees a place.
     ThreadLimit,
+    PlaceRefused(super::PlaceRefused),
     AccessAboveCaller,
     /// A governed principal (an installed app) already keeps or runs as
     /// much as it may (`PrincipalAdmission`): nothing was created or sent.

@@ -3569,7 +3569,8 @@ mod admission {
         use nessa_gateway_machines::workspaces::{
             application::CloudBoxStore,
             domain::{
-                AccountName, Cloud, CloudBoxId, CloudBoxName, CloudBoxRecord, MadeFrom, Power,
+                AccountName, Cloud, CloudBoxId, CloudBoxName, CloudBoxRecord, MadeFor, MadeFrom,
+                Power,
             },
             infrastructure::FileCloudBoxStore,
         };
@@ -3590,6 +3591,7 @@ mod admission {
                 },
                 life: Life::begun(),
                 url: None,
+                made_for: MadeFor::Person,
                 power: Power::MayRun,
                 created_at_ms: 1,
                 updated_at_ms: 1,

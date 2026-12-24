@@ -14,7 +14,7 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
 - **BOXMACHINE-001**: A box saves its key before it asks the cloud, and is on the list from then on. A new key is taken only after the old one was given up. A second machine under a box's key, made by a request that arrived late, is told on that box.
   Model rules: gateway-cloud-box-machine#NothingCostsUnseen, gateway-cloud-box-machine#ExtraIsTold
   Proof: `proof_boxmachine_001`
-- **BOXMACHINE-002**: The cloud's good answer is saved before the machine is used. A machine that was used is deleted only when the person asks for it. One that never had a good answer saved is given up only after a refusal that doesn't pass, or when several machines carry its key. Only the machine whose id was saved is used as the box, never another one with its key.
+- **BOXMACHINE-002**: The cloud's good answer is saved before the machine is used. A machine that was used is deleted only when the person asks for it. A machine that Nessa made for a thread is the exception: it goes with the thread, by [AWAY-003](../agents/away-threads.md#requirements). One that never had a good answer saved is given up only after a refusal that doesn't pass, or when several machines carry its key. Only the machine whose id was saved is used as the box, never another one with its key.
   Model rules: gateway-cloud-box-machine#UsedOnlyAfterSaved, gateway-cloud-box-machine#SameMachine, gateway-cloud-box-machine#WorkGoesOnlyWhenAsked
   Proof: `proof_boxmachine_002`
 - **BOXMACHINE-003**: A box says that it is being removed before its key is given up, and goes on with the removal after a restart. It is said to be gone only when its own account answered that nothing has the key.

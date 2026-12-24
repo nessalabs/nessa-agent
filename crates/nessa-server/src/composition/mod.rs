@@ -60,6 +60,8 @@ pub use eval_control::eval_control;
 
 mod app_credentials;
 mod auth_command;
+#[cfg(unix)]
+mod away;
 mod aws;
 #[cfg(unix)]
 mod cloud_aws;
