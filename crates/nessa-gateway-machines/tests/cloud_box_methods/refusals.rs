@@ -163,7 +163,7 @@ fn spec_boxmachine_009_each_answer_of_a_cloud_has_a_code_and_says_what_changed()
 #[test]
 fn spec_boxmachine_009_each_method_tells_the_codes_it_can_meet() {
     let methods: [(Vec<&str>, &[&str]); 8] = [
-        (told_by::<BoxesListError>(), &["unavailable"]),
+        (told_by::<BoxesListError>(), &[]),
         (
             told_by::<BoxesCreateError>(),
             &[

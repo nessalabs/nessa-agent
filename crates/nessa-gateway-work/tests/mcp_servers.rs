@@ -271,7 +271,7 @@ async fn spec_workarea_008_each_method_answers_what_its_owner_says() {
     }
     assert_eq!(
         answers[0]["items"][1],
-        json!({"kind": "remote", "name": "far", "enabled": true, "managed": false, "id": REMOTE,
+        json!({"kind": "remote", "name": "far", "enabled": true, "managed": false, "mcpServerId": REMOTE,
             "url": "https://mcp.example/mcp",
             "authorization": {"phase": "ready", "generation": 2, "tokenExpired": false,
                 "refreshFailing": true, "scopeRequired": false}})

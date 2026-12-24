@@ -34,7 +34,7 @@ impl WindowCannot {
             Self::NotOnScreen => "not_on_screen",
             Self::TabNotFound => "tab_not_found",
             Self::NoSessionList => "no_session_list",
-            Self::NoChatFocused => "no_chat_focused",
+            Self::NoChatFocused => "no_session_focused",
             Self::NoRoom => "no_room",
             Self::Covered => "covered",
         }

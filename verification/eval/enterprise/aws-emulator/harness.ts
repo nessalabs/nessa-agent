@@ -126,7 +126,7 @@ export type TeamProject = {
   readonly rootId: string
   readonly groupId: string
   readonly profileId: string
-  readonly channelId: string
+  readonly projectId: string
   readonly model: string
   readonly account: string
 }
@@ -1560,7 +1560,7 @@ export async function openAwsEmulator(
             rootId: root.groupId,
             groupId: team.groupId,
             profileId: savedProfile.profileId,
-            channelId: channel.projectId,
+            projectId: channel.projectId,
             model,
             account: projectOptions.account,
           }

@@ -309,11 +309,11 @@ export default story(
             data: string | ArrayBufferLike | Blob | ArrayBufferView,
           ) {
             let frame:
-              { method?: string; params?: { conversationId?: string } } | undefined
+              { method?: string; params?: { sessionId?: string } } | undefined
             try {
               frame = JSON.parse(String(data)) as {
                 method?: string
-                params?: { conversationId?: string }
+                params?: { sessionId?: string }
               }
             } catch {
               return originalSend.call(this, data)
@@ -326,7 +326,7 @@ export default story(
               globalThis as unknown as Record<string, (id: string) => Promise<void>>
             )[place]
             const sessionId = frame.params?.sessionId ?? ""
-            void hook?.(conversationId).then(() => originalSend.call(this, data))
+            void hook?.(sessionId).then(() => originalSend.call(this, data))
           }
           return restoreSend
         }, hookName)

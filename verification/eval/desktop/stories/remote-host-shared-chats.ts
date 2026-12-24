@@ -28,7 +28,7 @@ const PANE_HOME = ".workspace-pane-home"
 const SESSION_LIST = ".workspace-list"
 
 type RemoteRow = {
-  readonly id: string
+  readonly remoteGatewayId: string
   readonly sshAlias: string
   readonly gatewayId: string
 }
