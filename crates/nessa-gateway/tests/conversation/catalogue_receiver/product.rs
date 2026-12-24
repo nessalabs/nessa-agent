@@ -346,9 +346,6 @@ async fn gateway_child() {
         None,
     )
     .unwrap();
-    // sessions.send on this socket admits through the shared command
-    // store. The gateway root outlives the child, so the receipt database
-    // stays beside the seeded metadata.
     let commands = Arc::new(
         nessa_session_store::RecordStorage::new(root.join("records")).expect("command store"),
     );

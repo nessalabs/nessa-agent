@@ -226,12 +226,6 @@ export interface SessionSummary {
    * have not written in it since: the session waits on them.
    */
   readonly ask?: OwnerAsk
-  /**
-   * The questions its agent asked with its own question tool and waits on,
-   * oldest first. The row lists each by key; all it asks is read from the
-   * live agent (`questions.read`), and until then it is
-   * `loading` and offers no answer. Present only while some wait.
-   */
   readonly questions?: readonly TranscriptQuestion[]
   /**
    * When its running turn started, on this window's clock: present exactly

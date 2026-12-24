@@ -1,23 +1,3 @@
-//! The gateway's connection to each configured MCP server for each harness
-//! session (ADR 344), composed before any agent is built.
-//!
-//! ```text
-//! AgentsConfig.mcpServers ──LaunchSettings::launch_set──▶ McpServers: the live set (each started by the gateway)
-//!                                 │ configured(), read at each provider open and each hello
-//!                                 ├──▶ StandIns: <this executable> mcp-relay <socket> <name> <keyed digest>
-//!                                 │             ──▶ every agent's session/new (AcpConfig.mcp_servers)
-//!                                 ├──▶ Relay: admits a stand-in against the digests now
-//!                                 ├◀── McpServerSettings::edit replaces it after each publish (`settings`)
-//!                                 └──▶ McpServerInspector: open_once for mcpServers.check (`settings`)
-//! ```
-//!
-//! Arrows are what each is built from. The digest is keyed with a secret
-//! minted for this process ([`ConfigurationKey`]), which the stand-ins and
-//! the relay share, and the stored servers' revision with it. On Unix the relay is composed even
-//! with no server configured, so a set replaced later reaches the next open.
-//! A relay socket that cannot be bound leaves MCP servers off for this run,
-//! logged: an agent is never handed a server directly instead, because then
-//! its calls and an app's would reach different sessions.
 use super::agent::{agent_search_path, AgentsConfig};
 use super::mcp_transport_authorization::TransportAuthorization;
 use super::runtime_config::{RuntimeConfig, MAX_CONFIG_BYTES};

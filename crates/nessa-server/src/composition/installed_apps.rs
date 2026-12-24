@@ -9,9 +9,6 @@ use nessa_gateway_work::installed_apps::{
 };
 use nessa_installed_apps::application::InstalledApps;
 
-/// The installed apps kept under `namespace`, or `None` — logged — when the
-/// store cannot be opened. Without them the apps methods answer
-/// `not_supported`, and nothing installed is lost.
 pub(super) fn compose(namespace: &Path) -> Option<InstalledApps> {
     let root = conversation_root(namespace);
     if let Err(error) = nessa_local_storage::create_directory(&root) {

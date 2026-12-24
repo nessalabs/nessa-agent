@@ -1,29 +1,3 @@
-//! Native enrollment over TLS and PAKE: the gateway listener and runtime, the
-//! bounded blocking workers they run on. The device client is owned by
-//! `nessa_client_core::pairing`, which a peer gateway's side and the gateway
-//! tests consume. A connection
-//! whose first envelope is `openProduct` becomes a protected product session,
-//! moving to the product session pool and returning its connection permit.
-//! Framing, the envelope codec, the enrollment channel and the deadline socket
-//! both ends run on are `nessa_protocol::pairing`.
-//!
-//! ```text
-//! listener --> connection --> runtime --> application (owner, read_status) --> Auth
-//! connection --> nessa_protocol::pairing (enrollment_channel, wire, socket)
-//! connection --> protected (framed tls_stream) --> ProtectedSessions (product)
-//! runtime  --> registration (one code registration at a time)
-//! linking_audit --> application's LinkingAudit (pairings.setLinking's records)
-//! announcer --> application's LinkingAnnouncer (multicast DNS-SD while listening on the network)
-//! announcer_macos --> application's LinkingAnnouncer (the system Bonjour responder, on macOS)
-//! owner_commands --> runtime (owner side only; the product socket's handle)
-//! runtime --> FenceCapture (after pairings.cancel commits; a failure leaves it)
-//! receivers --> conversation receiver authority (application's PairingReceivers)
-//! runtime  --> owner_admission (every owner command's lease; drained at shutdown)
-//! ```
-//! Arrows are compile-time dependencies. Auth owns every enrollment phase; the
-//! runtime holds only the volatile PAKE setup of the one open invitation.
-//! Framing offsets are IO progress, not enrollment state. `shutdown` on each
-//! owner stops admission, wakes blocked sockets, and waits for its workers.
 mod announcer;
 #[cfg(target_os = "macos")]
 mod announcer_macos;

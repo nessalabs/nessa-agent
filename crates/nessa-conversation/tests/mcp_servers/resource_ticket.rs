@@ -3,7 +3,6 @@
 use super::*;
 use serde_json::Value;
 
-/// The schema's `McpAppsGetResourceResult.ticket`, as published.
 fn schema_ticket() -> Value {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),

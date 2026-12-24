@@ -581,10 +581,6 @@ impl Shared {
     fn stopping(&self) -> bool {
         *self.stopped.borrow()
     }
-    /// Take a read place if this wave does not already hold one. `false` once
-    /// the poller is stopping, this peer's cycle is stopped, or the semaphore
-    /// is closed. The wait does not outlive `peerGateways.remove`, `peerGateways.setCopied`, or
-    /// `peerGateways.setRelay` for this peer.
     async fn hold_place(
         &self,
         place: &ReadPlace,
@@ -1601,9 +1597,6 @@ fn spawn_read(
     (work, withdrawn)
 }
 
-/// One range of a file the peer holds. The bytes come from that peer's
-/// `artifacts.read`. Nothing is written to the retained cache. The peer is
-/// dialed for this one range.
 pub fn read_granted_artifact(
     records: &Arc<PeerRecords>,
     record: &PeerRecord,

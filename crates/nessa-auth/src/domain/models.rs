@@ -136,9 +136,7 @@ pub(crate) struct AppCall {
 }
 
 impl AppCall {
-    /// The method `app_use.limits` counts an app's conversations for.
     pub(crate) const CREATES: &str = "sessions.create";
-    /// The method that may start a run in a conversation the app has.
     pub(crate) const SENDS: &str = "sessions.send";
 }
 

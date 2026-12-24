@@ -1,24 +1,3 @@
-//! Channels: named places a person's conversations live in. A channel says
-//! which folder its conversations' agents work in, the model a new one starts
-//! on, and the notes and files every agent in it is told.
-//!
-//! ```text
-//! projects.create ──▶ projects.create on the caller's catalogue (Cedar) ── Deny ──▶ forbidden
-//!   ──▶ same requestId kept? ── same channel ──▶ it ; another ──▶ request conflict
-//!   ──▶ folder chosen? ── ChannelFolders::accept_folder (exists, a directory, not refused)
-//!                    └─ none ──▶ ChannelFolders::make(id) ──▶ <data>/channels/<id>
-//!   ──▶ each resource ──▶ ChannelFolders::accept_resource (exists)
-//!   ──▶ ChannelStore::create
-//! sessions.create { channelId } ──▶ channel.use (Cedar) ──▶ ChannelStore::place
-//! opening ──▶ ChannelStore::channel_of ──▶ AgentPlace { folder, instructions }
-//!   ──▶ AgentBrief { place, style, account } ──▶ SessionAgentSource::resolve_briefed
-//! ```
-//!
-//! The folder is the one path a request may name, and only here: a
-//! conversation names its channel, never a folder, so what a request selects
-//! stays a choice between places its owner already made. A conversation in
-//! no stored channel is in the default one, whose folder is the gateway's
-//! configured workspace.
 use super::super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
@@ -420,9 +399,6 @@ fn request_kept_for(caller: &ConversationCaller, request_id: &str) -> String {
 }
 
 impl ConversationService {
-    /// The id `projects.create` gives the channel `caller` asks for under
-    /// `request_id`, before it is made: a project's issue source is kept
-    /// under it first (nessa-agent#1540).
     pub fn channel_id(caller: &ConversationCaller, owner: &Owner, request_id: &str) -> ChannelId {
         channel_id_for(owner, &request_kept_for(caller, request_id))
     }

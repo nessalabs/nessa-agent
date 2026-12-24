@@ -1333,9 +1333,6 @@ mod tests {
         }
     }
 
-    /// The removed change-watch methods are not part of the product: on an
-    /// authenticated socket each is refused `not_supported` by the ordinary
-    /// dispatch path, and the socket stays open for the next request.
     #[tokio::test]
     async fn a_removed_watch_method_is_refused_as_unknown() {
         let (state, _) = fixture(MembershipRole::Member);

@@ -883,9 +883,6 @@ impl TerminalHub {
             .collect()
     }
 
-    /// How many terminals are open on this gateway, whoever opened them:
-    /// one still starting counts, one whose program ended does not. Read by
-    /// `gateway.getActivity`, which answers for the whole gateway.
     pub fn open_count(&self) -> usize {
         self.lock()
             .terminals
@@ -894,8 +891,6 @@ impl TerminalHub {
             .count()
     }
 
-    /// Close to new terminals when none is open, in the same step that
-    /// counts them, for a cloud box going to sleep (`gateway.drain`).
     pub fn close_if_idle(&self) -> bool {
         let mut hub = self.lock();
         if hub.terminals.iter().any(|live| live.entry.ended.is_none()) {
@@ -905,7 +900,6 @@ impl TerminalHub {
         true
     }
 
-    /// Take new terminals again (`gateway.reopen`).
     pub fn reopen(&self) {
         self.lock().closed = false;
     }

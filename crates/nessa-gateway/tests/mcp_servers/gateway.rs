@@ -972,9 +972,6 @@ mod mcp_app_lane {
         task.await.unwrap();
     }
 
-    /// `mcpApps.release` is a control, so it fences a call still in admission
-    /// and that call opens no review. A later call of the mount is cancelled
-    /// too; another mount is not.
     #[tokio::test]
     async fn a_release_on_the_control_lane_fences_a_call_still_in_admission() {
         let fixture = owners_fixture().await;

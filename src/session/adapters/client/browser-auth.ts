@@ -120,12 +120,6 @@ export function takeLoginCode(
   return code || undefined
 }
 
-/**
- * Connects a surface running in a browser, over the gateway session this
- * origin signed in to: the one way a browser surface connects, whichever it
- * is. An origin that is not signed in is refused as `not_signed_in` before
- * anything is opened, as an expired session is.
- */
 export async function connectBrowserSession(deps: {
   auth: { restore(): Promise<boolean> }
   stage: Stage

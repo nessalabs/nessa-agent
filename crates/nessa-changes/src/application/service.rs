@@ -52,14 +52,12 @@ pub enum ChangesRead {
     FolderMissing,
 }
 
-/// Which side of a file `changes.readFile` reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileSide {
     Old,
     New,
 }
 
-/// One range of one side of a listed file, as `changes.readFile` asks for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileRequest {
     pub version: String,
@@ -71,7 +69,6 @@ pub struct FileRequest {
     pub max_bytes: u64,
 }
 
-/// The most bytes one `changes.readFile` answer carries.
 pub const MAX_FILE_RANGE_BYTES: u64 = 32 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

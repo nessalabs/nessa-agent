@@ -1,10 +1,3 @@
-//! `connection.refresh`: renew a hosted sign-in on the open socket with a newer
-//! identity token, without reconnecting (`docs/state/services/auth/auth-hosted-sign-in.md`).
-//!
-//! The token must verify to the credential the socket signed in with. The
-//! socket's deadline, shared by every read the socket has open, becomes the
-//! new token's expiry; the socket's expiry wait reads it again when it wakes.
-//! A refused token changes nothing: the socket still ends at its old deadline.
 use super::refusals::nothing_done;
 use super::socket::{bounded_success, failure, is_guest, session_ready, Standing};
 use super::state::ProductRouteState;

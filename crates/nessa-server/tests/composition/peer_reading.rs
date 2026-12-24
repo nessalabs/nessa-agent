@@ -1160,9 +1160,6 @@ async fn reads(refuse: bool) {
     b.poll_until(revoked).await;
     b.peers.forget(key, &b.owner).await.unwrap();
 
-    // R14: B enrolls once more and is approved. Forgetting A while a read of
-    // it is held stops that read and goes ahead, rather than answering
-    // `busy`: the record and the cache are gone.
     let (_, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
     follow_granted(&b, key, std::slice::from_ref(&y)).await;
@@ -1339,12 +1336,6 @@ async fn records_land_in_turn_order() {
     stop(a).await;
 }
 
-/// R18: a store that stalls holds an owner command no longer than its own
-/// audit deadline. The cycle's record is queued under the turn and the
-/// writer stalls on it; the forget's intent waits behind it, in order, and is
-/// answered `audit_unavailable` once B's clock passes the deadline, with
-/// nothing removed. Once the store answers, every record lands in sequence
-/// and the forget goes ahead.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stalled_audit_never_holds_an_owner_command() {
     stalled_audit(None, false, None).await;
@@ -1417,8 +1408,6 @@ async fn stalled_audit(
     let (key, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
     let conversation = a.conversation().await;
-    // Store the rule directly. `peerGateways.setCopied` would take the stalled audit's
-    // next sequence and never return.
     b.peers
         .records()
         .apply_follow(
@@ -1580,10 +1569,6 @@ fn filler() -> PeerAuditRecord {
     }
 }
 
-/// R21: a full audit queue answers at once, on a clock that never moves. An
-/// owner command is refused `audit_unavailable` before it dials or
-/// removes anything; a poller change still lands, and its record, refused,
-/// is logged and never written.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_full_queue_refuses_the_owner_and_drops_the_poller_record() {
     let directory = tempfile::tempdir().unwrap();

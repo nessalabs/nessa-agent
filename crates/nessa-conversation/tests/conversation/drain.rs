@@ -1,7 +1,3 @@
-//! A cloud box's gateway drained before its stop (`gateway.drain`,
-//! docs/state/services/gateway/cloud-box-sleep.md): admission closes only
-//! when nothing runs, in the step that counts, and opens again on reopen or
-//! when the gateway retires.
 use super::*;
 use crate::conversation_test_support::fixture;
 

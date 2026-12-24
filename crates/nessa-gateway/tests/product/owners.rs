@@ -1,6 +1,3 @@
-//! `owners.list` and `owners.listPeople` against a real registry: the caller
-//! first, then each group their closure reaches, and people only for an
-//! owner listed.
 use super::groups::{call, code, registry, with_people_area};
 use super::socket::route_fixture::{fixture, snapshot_with};
 use super::state::ProductRouteState;

@@ -139,7 +139,6 @@ pub const WITHDRAWN_PER_RECORD: usize = 64;
 /// owner's principal, or the system.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PeerAuditRecord {
-    /// `peerGateways.add` asked: nothing has been checked or dialed yet.
     EnrollRequested {
         operation: Uuid,
         initiator: PrincipalId,
@@ -158,7 +157,6 @@ pub enum PeerAuditRecord {
         after: PeerState,
         outcome: Result<(), &'static str>,
     },
-    /// `peerGateways.remove` asked: nothing has been checked or removed yet.
     ForgetRequested {
         operation: Uuid,
         initiator: PrincipalId,
@@ -173,8 +171,6 @@ pub enum PeerAuditRecord {
         after: PeerState,
         outcome: Result<(), &'static str>,
     },
-    /// `peerGateways.setRelay` asked to set (or, `None`, clear) `peer`'s relay:
-    /// nothing has been checked or written yet.
     RelayRequested {
         operation: Uuid,
         initiator: PrincipalId,
@@ -191,8 +187,6 @@ pub enum PeerAuditRecord {
         after: PeerState,
         outcome: Result<(), &'static str>,
     },
-    /// `peerGateways.setCopied` asked to store which conversations to replicate.
-    /// Nothing has been checked or written yet.
     FollowRequested {
         operation: Uuid,
         initiator: PrincipalId,

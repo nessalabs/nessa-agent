@@ -1,27 +1,3 @@
-//! What runs on this gateway now, whoever started it (`gateway.getActivity`).
-//!
-//! Every other read is scoped to its caller's own conversations, so a list
-//! asked with one credential misses work started with another. This one
-//! answers for the whole gateway, so a cloud box is never put to sleep under
-//! a turn somebody else started (#1427).
-//!
-//! ```text
-//! each conversation slot:
-//!   still opening ──▶ running (an opening is work under way)
-//!   open, agent busy or an app call waiting on a review ──▶ running
-//!   open and idle ──▶ not counted
-//! background commands ──▶ counted by their owner (any conversation)
-//! MCP App tool calls ──▶ counted while each holds its permit
-//! ```
-//!
-//! A cloud box goes to sleep only once its gateway is drained
-//! (`gateway.drain`, docs/state/services/gateway/cloud-box-sleep.md):
-//!
-//! ```text
-//! open ──drain, idle──▶ drained (admission held; nothing new is admitted)
-//! open ──drain, busy──▶ open (nothing changed)
-//! drained ──reopen, or the gateway retiring──▶ open
-//! ```
 use super::super::ConversationService;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::oneshot;
@@ -95,12 +71,6 @@ impl ConversationService {
         }
     }
 
-    /// Close admission if nothing runs, in one step: admitted commands are
-    /// joined first, for at most `wait`, and the count is taken while
-    /// nothing new can be admitted. Drained again, it answers drained.
-    /// A caller serializes it with [`Self::reopen`], as the gateway's
-    /// `gateway.drain` and `gateway.reopen` do, so a reopen never runs while
-    /// a drain is still taking admission.
     pub async fn drain(&self, wait: Duration) -> Drain {
         if self.inner.retirement.get().is_some() {
             return Drain::Retired;

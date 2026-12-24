@@ -49,7 +49,6 @@ export interface TerminalClient {
   onConnectionStateChange(handler: (state: { status: string }) => void): () => void
 }
 
-/** Every refusal `terminals.open` may answer, as the window says it. */
 const openFailures: Readonly<Record<string, TerminalOpenFailure>> = {
   unavailable: "unavailable",
   terminal_limit_reached: "limit",

@@ -180,11 +180,6 @@ export type RefusalCode =
   | "discoveryFailed"
   | "authorizationIncomplete"
 
-/**
- * How a request failed. `not_allowed`: this credential may not manage servers.
- * `unanswered`: no answer this window can read — lost, timed out, or not a
- * refusal it knows — so a write may or may not have been applied.
- */
 export type Failure =
   | { readonly kind: "not_allowed" }
   | { readonly kind: "unanswered" }
@@ -370,12 +365,6 @@ export interface Confirming {
 
 export interface McpServersState {
   readonly limits: McpServersLimits
-  /**
-   * Whether this credential may manage servers, as the gateway last answered:
-   * a list it gave, or refused as too large to show, says yes; a `not_allowed`
-   * refusal says no. Which grant that takes is the gateway's; the window
-   * never reads grants.
-   */
   readonly access: "unknown" | "admin" | "notAdmin"
   readonly connection: "connecting" | "connected" | "unreachable"
   readonly list: ListState

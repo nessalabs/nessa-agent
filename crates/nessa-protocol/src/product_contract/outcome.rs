@@ -1,9 +1,6 @@
 //! The one projection of a close reason into what the client does next.
 use nessa_product_values::shapes::ConnectionCloseReason;
 
-/// What the client does next after a close. The wire reason stays
-/// [`ConnectionCloseReason`]; this is the only projection of that reason, or of
-/// a close that carried none. `retryable()` is not copied here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectionOutcome {
     /// Try the same authorization again.

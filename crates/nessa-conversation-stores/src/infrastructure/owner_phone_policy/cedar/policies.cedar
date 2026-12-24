@@ -53,9 +53,6 @@ when {
     ["attachments.beginUpload", "attachments.writeUpload"].contains(context.method)
 };
 
-// The phone's sidebar lists the owner's channels. Listing reads only the
-// catalogue; making a channel names a folder on the owner's machine, which
-// stays the desktop's to do, so projects.create is not this purpose.
 @id("owner-phone.channel-list")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
 when {

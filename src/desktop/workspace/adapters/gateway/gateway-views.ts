@@ -145,7 +145,6 @@ export function channelIdFrom(gatewayId: string | undefined): string {
     : gatewayId
 }
 
-/** The gateway's id for a channel the index names, for `sessions.create`; none for its default. */
 export function gatewayChannelId(channelId: string): string | undefined {
   return channelId === gatewayChannel.id ? undefined : channelId
 }

@@ -34,8 +34,6 @@ use super::cedar::CedarPermissionRuleEvaluator;
 use super::store::{LoadError, RememberWrite, RuleStore, WriteError};
 
 const MAX_ARMS: usize = 1024;
-/// How many rules `permissionRules.list` may return. The wire schema
-/// states the same bound. A new key past it is not stored; replacing a key is.
 const MAX_RULES: usize = 256;
 
 /// Why the rules file was not opened.

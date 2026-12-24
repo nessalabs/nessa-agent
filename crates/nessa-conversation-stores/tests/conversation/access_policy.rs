@@ -1874,10 +1874,6 @@ fn drive_text_only_answers_its_truth_table() {
     }
 }
 
-/// The share rule as its truth table: the conversation is the caller's and
-/// not deleted, the target's binding is in the caller's organization and
-/// names the caller, and its credential holds `sessions.get` on
-/// exactly this gateway.
 #[test]
 fn owner_share_answers_its_truth_table() {
     let policy = policy();

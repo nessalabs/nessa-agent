@@ -1,28 +1,3 @@
-/**
- * Sign in to a hosted organization gateway with its identity provider
- * (`docs/state/services/auth/auth-hosted-sign-in.md`).
- *
- * ```text
- *   GET <gateway>/.well-known/nessa-identity   which provider, client id, audience
- *   GET <issuer>/.well-known/openid-configuration
- *   browser → authorization endpoint (PKCE S256, state) → redirect with code
- *   POST token endpoint (code + verifier)       the presented token + refresh token
- *   connection.authenticate(token)                 on this gateway only
- *   before expiry: POST token endpoint (refresh) → connection.refresh(new token)
- * ```
- *
- * Plain OpenID Connect: nothing here names a vendor. The tokens are held for
- * one gateway, keyed by its origin and audience, and are only ever handed to
- * a connection to that origin: a credential source asked for another host
- * refuses. The presented token is the one the gateway's discovery names: the
- * ID token for plain OIDC, the access token for a provider that names the
- * organization only there.
- *
- * A gateway's tokens have one holder at a time in this realm
- * (`docs/state/services/auth/auth-hosted-token-holder.md`): a refresh holds
- * them from its read through the provider's answer to its write, and a
- * sign-in or sign-out waits for it rather than being undone by it.
- */
 import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json" with { type: "json" }
 import { parseUniqueJson } from "../domain/unique-json.js"
 import type { IdentityProviderDiscovery } from "../generated/product.js"
@@ -731,14 +706,6 @@ export class HostedSignIn {
     }
   }
 
-  /**
-   * Keep a connected session signed in: shortly before the token
-   * expires, get a new one from the provider and hand it to the gateway with
-   * connection.refresh. Returns a stop function. `onSignedOut` hears when the
-   * provider refuses, so the host can show sign-in again. A provider that
-   * issued no refresh token has nothing to trade: the token is used until it
-   * expires, and `onSignedOut` hears at that moment, not before.
-   */
   keepFresh(
     session: { refresh(params: { identityToken: string }): Promise<unknown> },
     options: {

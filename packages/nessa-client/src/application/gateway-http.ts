@@ -13,11 +13,6 @@
  */
 export type RequestTimer = (ms: number, elapsed: () => void) => () => void
 
-/**
- * Where a session's HTTP routes are: the gateway's own origin. Same host and
- * port as the WebSocket, `ws` to `http` and `wss` to `https`, and no path —
- * `/connection` and `/browser/session` are socket routes.
- */
 export function gatewayHttpOrigin(sessionUrl: string): string {
   const url = new URL(sessionUrl)
   if (url.protocol !== "ws:" && url.protocol !== "wss:")

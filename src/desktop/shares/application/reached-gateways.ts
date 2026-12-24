@@ -73,7 +73,6 @@ export interface ReachedPorts<S, W extends GuestSource> {
   organization(): Promise<ReachOrganization<S> | "unlinked" | "unreachable">
   /** What a gateway shares with the person, read over its live session, at most `pages` pages. */
   received(session: S, pages: number): Promise<SharesRead>
-  /** The chats of one project the gateway shares with the person (`shares.listSessions`). */
   chats(
     session: S,
     channelId: string,

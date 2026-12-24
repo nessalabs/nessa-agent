@@ -11,17 +11,9 @@ import { wellFormedText } from "./unicode.js"
  * Bounds the protocol schema puts on an MCP App's calls, named here for what
  * they mean and generated from the schema, so no number is copied.
  */
-/** `McpAppsCallToolParams.argumentsJson` maximum, in UTF-8 bytes: the most a review shows. */
 export const MAX_MCP_ARGUMENTS_BYTES = bounds.maxMcpArgumentsBytes
-/** `McpAppsGetResourceResult.size` maximum: the most one app resource holds. */
 export const MAX_MCP_RESOURCE_BYTES = bounds.maxMcpResourceBytes
-/** `McpAppsSendMessageParams.text` maximum, in UTF-8 bytes: the most a message an app sends may take. */
 export const MAX_MCP_MESSAGE_BYTES = bounds.maxMcpMessageBytes
-/**
- * `McpAppsSetModelContextParams.text` and `.structuredContentJson` maximum,
- * each, in UTF-8 bytes. Whether the two fit together is the gateway's to judge
- * (`mcp_request_too_large`).
- */
 export const MAX_MCP_CONTEXT_BYTES = bounds.maxMcpContextBytes
 
 const utf8 = new TextEncoder()
@@ -160,13 +152,6 @@ export function validResourceSize(value: unknown): value is number {
   )
 }
 
-/**
- * The answer to `mcpApps.callTool`: the server's `CallToolResult`, encoded as one
- * JSON object within the schema's byte bound (its two-character minimum is the
- * shortest object, so being one is the whole check). A result that is not one is no
- * answer this gateway could have given, and is refused rather than handed to
- * the app.
- */
 export function mcpCallToolResult(value: unknown): McpAppsCallToolResult {
   const { resultJson } = value as McpAppsCallToolResult
   let result: unknown
@@ -180,12 +165,6 @@ export function mcpCallToolResult(value: unknown): McpAppsCallToolResult {
   return { resultJson }
 }
 
-/**
- * The answer to `mcpApps.getResource`. Its shape, constants included, is checked
- * against the product schema where it arrives; it must also name the resource
- * that was asked for, since the gateway answers the URI as it was given.
- * Messages here never include the ticket.
- */
 export function mcpReadResourceResult(
   value: unknown,
   uri: string,

@@ -1,12 +1,3 @@
-//! Whether a Cloud Box's gateway answers at an address (#1427): a client's
-//! own WebSocket upgrade to the gateway's product socket, the one Desktop
-//! opens, and the gateway's first frame on it, its `connection.challenged`. A
-//! cloud's hosted route can answer plain HTTP and still drop an upgrade,
-//! and something else could upgrade there, so nothing short of the
-//! gateway's own challenge is taken as "it opens".
-//!
-//! The challenge comes before any credential is asked, so this opens
-//! nothing it could use: it closes as soon as the challenge arrives.
 use crate::workspaces::{
     application::{BoxFuture, GatewayProbe},
     domain::CloudBoxUrl,
@@ -65,7 +56,6 @@ impl GatewayProbe for WebSocketGatewayProbe {
     }
 }
 
-/// Whether `text` is a gateway's `connection.challenged` event frame.
 fn is_challenge(text: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(text).is_ok_and(|frame| {
         frame["type"] == "event"

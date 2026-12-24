@@ -1,17 +1,3 @@
-//! How agents talk (issue #1382): the person's Nessa-level and per-channel
-//! choice for each role, and the style each conversation starts with.
-//!
-//! ```text
-//! replyStyles.get/set ──▶ channel? ── channel.settings (Cedar) ──▶ ReplyStyleStore
-//!                         └─ none: the Nessa level, admitted by the method's grant
-//! sessions.create ──▶ role (coordinator or thread) ──▶ effective style ──▶ pin
-//! opening ──▶ pinned style ──▶ AgentBrief.style ──▶ Nessa's launch prompt
-//! ```
-//!
-//! A conversation's style is fixed when it is created. Its prompt is part of
-//! its saved session's identity, so changing it later would start a fresh
-//! session that has forgotten the conversation. A change reaches the
-//! conversations created after it.
 use super::super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     ConversationFuture, SettingsAuditRecord, SettingsChange, SettingsOutcome,

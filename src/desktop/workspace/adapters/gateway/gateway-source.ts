@@ -231,13 +231,6 @@ export interface GatewaySource<
   /** Reports each adopted client, including the one already held. */
   followClient(listener: (client: C) => void): () => void
   followListings(listener: (stamp: DescribedStamp) => void): () => void
-  /**
-   * Makes one of an app's calls in conversation `sessionId`, following
-   * that conversation (a conversation taken out is not followed, P9). The
-   * call may wait on a review the gateway opens for it, which changes nothing
-   * a list row says: without the conversation's own subscription its review
-   * is not drawn (#436). The call settles as `call` does.
-   */
   appCall<T>(conversationId: string, call: () => Promise<T>): Promise<T>
   /**
    * The chats shared with the person, each a session carrying its `access`,
@@ -2273,12 +2266,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         })
         await turn
       }),
-    // The gateway lists the fork as it lists the conversation it was made
-    // from, under its title and last words, not running and not archived
-    // (`SessionSummary::after_forking`), so the row is said at once, in
-    // the list's turn (W6); the list frames after it say it again with the
-    // gateway's own times. The fork itself is asked outside that turn: it
-    // opens an agent, and a rename or archive meanwhile does not wait on it.
     fork: (sessionId) =>
       within(async (live) => {
         const conversationId = crypto.randomUUID()
@@ -2714,11 +2701,6 @@ function readTrace(subject: "index" | "conversation", sessionId?: string) {
   }
 }
 
-/**
- * A delete refused with one of the two codes that say it happened anyway
- * (`sessions.delete`): its stored data, or the record of it, did not
- * finish.
- */
 function deletedAnyway(error: unknown): boolean {
   const { code } = readHint(error)
   return (
@@ -2846,7 +2828,7 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.ModelNotOfferedByProvider:
     case SessionErrorCode.ImageInputUnsupported:
     case SessionErrorCode.ApprovalModeUnavailable:
-    case SessionErrorCode.AgentSignInRequired: // no retry differs until someone signs it in where it runs
+    case SessionErrorCode.AgentSignInRequired:
     case SessionErrorCode.InvalidRequest:
     case SessionErrorCode.RequestReused:
     case SessionErrorCode.SessionUnreadable:

@@ -803,7 +803,6 @@ struct HeldFile {
     bytes: Vec<u8>,
 }
 
-/// Held files as `artifacts.read` reads them back.
 #[derive(Default)]
 pub struct HeldFiles {
     files: Mutex<Vec<HeldFile>>,

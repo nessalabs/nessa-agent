@@ -85,7 +85,6 @@ pub enum AppsError {
     PackageTooLarge,
     ReviewStale,
     AlreadyInstalled,
-    /// As many apps are installed as `plugins.list` can list.
     LimitReached,
     NotInstalled,
     StorageUnavailable,
@@ -107,9 +106,6 @@ pub enum AppsError {
     PermissionNotRequested,
 }
 
-/// The most apps one gateway keeps: as many as `plugins.list` answers
-/// (`maxItems` in the protocol). An install past it is refused, so the list
-/// always fits.
 pub const MAX_INSTALLED_APPS: usize = 256;
 
 pub type ListingFits = fn(&[Installed]) -> bool;

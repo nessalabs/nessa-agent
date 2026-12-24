@@ -5,16 +5,9 @@ use nessa_contract_sessions::shapes::{
     ChangesErrorCode, ChangesListResult, ChangesReadFileResult, ChangesRepository, ChangesTotals,
 };
 
-/// The most bytes of JSON one `changes.list` page takes.
 pub const MAX_PAGE_BYTES: usize = 61_440;
-/// The most rows one `changes.list` page holds.
 pub const MAX_PAGE_ROWS: usize = 256;
 
-/// `changes.list`'s answer for `read` from row `offset`; `None` read is a
-/// folder on another machine. A page ends before its JSON would pass
-/// [`MAX_PAGE_BYTES`], holds at most [`MAX_PAGE_ROWS`] rows and at least
-/// one unless the listing is empty. `None` when `offset` is past the last
-/// row of a listing that has rows.
 pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesListResult> {
     let state = |state: &str| ChangesListResult {
         state: state.to_owned(),

@@ -1,20 +1,3 @@
-//! `attachments.writeUpload`: an upload's bytes in pieces over the product session,
-//! for a surface that cannot reach `PUT /attachments`. A phone over its native
-//! link is one: the link carries product messages and nothing else.
-//!
-//! ```text
-//! piece at 0     -> SocketUploads (new entry) -> spawn AttachmentService::receive(PieceBody)
-//! each piece     -> SocketUploads (entry) -> PieceBody channel -> receive reads it
-//! piece `last`   -> close the channel -> receive's answer -> the stored file
-//! ```
-//!
-//! An arrow is a call or a message. As on the HTTP route, the ticket is the
-//! whole authority and this module learns nothing else: the service decides
-//! what the ticket admits, how long the transfer may take, and what is kept.
-//! An entry is keyed by a hash of the ticket, so the secret is not kept here.
-//! A refused piece ends its upload, and so does a piece out of order: the
-//! body then ends interrupted, never complete, so nothing is kept from it.
-//! Only the last piece ends the body as complete.
 use crate::{
     application::{
         AttachmentService, PortFuture, TicketSecret, UploadBody, UploadError, UploadInterrupted,

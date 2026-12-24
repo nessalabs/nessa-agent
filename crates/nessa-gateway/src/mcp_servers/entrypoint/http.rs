@@ -1,6 +1,3 @@
-//! `GET /mcp-resources` (#348): an MCP App resource's held bytes, for the
-//! ticket `mcpApps.getResource` answered with. The protocol's contract is
-//! `protocol/README.md`, "An MCP App's calls".
 use crate::conversation::application::McpAppAudit;
 use crate::core::served_origin::{BearerOrigin, ServedOrigin};
 use crate::mcp_servers::infrastructure::ResourceTicketStore;

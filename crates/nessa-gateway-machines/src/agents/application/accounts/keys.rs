@@ -1,20 +1,3 @@
-//! An `apiKey` account's key (docs/design/agent-accounts.md, state page
-//! docs/state/services/gateway/agent-account-keys.md).
-//!
-//! ```text
-//! agentAccounts.setKey ──▶ AgentAccounts::set_key ──▶ change lock
-//!   ──▶ retry? answer its first result
-//!   ──▶ active, at the revision read? ──▶ key written ──▶ change recorded
-//!                                       (not recorded: the key found is put back)
-//! each start on the account ──▶ AccountKey::read ─[change lock]─▶ the key now in its keychain item
-//! ```
-//!
-//! The registry is the only writer of an account's key. The key is written
-//! before the change is recorded (`SecretFirst`), under the same lock a
-//! removal takes for its steps (`Locking`), and only while the account is
-//! active (`ActiveOnly`), so an answered change is the key in use and no key
-//! outlives its account.
-
 use std::sync::{Arc, Mutex, PoisonError};
 
 use sha2::{Digest, Sha256};

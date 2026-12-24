@@ -1,6 +1,3 @@
-//! `groups.*` against a real registry: Cedar admits only an organization
-//! admin, the registry decides every rule, and each refusal reaches the wire
-//! as its own code.
 use super::socket::{
     dispatch as socket_dispatch,
     route_fixture::{fixture, snapshot_with},

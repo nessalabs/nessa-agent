@@ -356,8 +356,6 @@ async fn every_refusal_has_its_status_and_code() {
         assert!(fixture.store.held().is_empty());
     }
     for (error, status, code) in [
-        // The words `sessions.send` uses for the same fact: this model is
-        // offered no images. Nothing is wrong with the image.
         (
             NormalizeError::NotOffered,
             StatusCode::UNSUPPORTED_MEDIA_TYPE,

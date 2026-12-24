@@ -126,8 +126,6 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
     )
     .await;
     assert!(created.ok, "{created:?}");
-    // A Read-allowed target still asks the current command-target policy before
-    // peeking at live execution state, just as sessions.get does.
     let restricted = state.clone().with_passive_read(
         phone.receivers.clone(),
         repository,

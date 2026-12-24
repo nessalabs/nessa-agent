@@ -427,7 +427,6 @@ export interface FakeGateway {
   readonly calls: Call[]
   /** Each window the client was told, newest last, with its revision; `undefined` withdrew it. */
   readonly windows: { revision: number; window: WorkspaceWindow | undefined }[]
-  /** Every `window.answer` the window gave a command, in order. */
   readonly windowAnswers: WindowAnswerParams[]
   readonly rows: Map<string, SessionSummary>
   readonly views: Map<string, SessionView>
@@ -447,11 +446,6 @@ export interface FakeGateway {
    * `permissionReview` answers with, as the review's live owner holds it.
    */
   readonly reviews: Map<string, Unkeyed<SessionPermission>>
-  /**
-   * The person's channels past the default one, oldest first, each with what
-   * made it, as `projects.list` answers them; `projects.create` adds to it, once
-   * per request id as the gateway does.
-   */
   readonly channels: {
     readonly requestId: string
     readonly params: ProjectsCreateParams

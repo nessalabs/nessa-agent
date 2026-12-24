@@ -425,12 +425,6 @@ impl Clock for RuntimeClock {
     }
 }
 
-/// Rows E1, A9, S7, D5, O1, S3, S12, S17: the composed gateway issues a device
-/// a credential the gateway accepts, scoped to `sessions.get`, delivers it
-/// on the device's pinned status, and refuses it once the owner revokes it.
-/// The revoked credential's receiver is fenced before serving after a killed
-/// process, and by an ordinary stop's reconciliation. A SIGTERM with a native
-/// peer still connected stops it cleanly.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     let mut gateway = Gateway::new(true);
@@ -1107,11 +1101,6 @@ fn native_key(gateway: &Gateway) -> ([u8; 44], [u8; 32]) {
     (identity.public_spki(), seed)
 }
 
-/// Rows P1, P2 and P5 between two composed processes: gateway B's owner
-/// enrolls B into gateway A's peer invitation with `peerGateways.add`. A device
-/// invitation is refused first and leaves nothing. A sees B's own native key
-/// claim; B's record pins A's key and holds no copy of B's private key; B
-/// lists the peer and forgets it locally.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_composed_gateway_enrolls_into_another_with_its_own_key() {
     let mut a = Gateway::new(true);

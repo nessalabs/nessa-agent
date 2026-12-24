@@ -1119,13 +1119,6 @@ impl LocalConversationStore {
                 let id = change.conversation_id.to_string();
                 let conversation = read(&transaction, &change.conversation_id)?
                     .ok_or(ConversationError::NotFound)?;
-                // Asked inside the transaction that writes the grant, so a delete
-                // cannot land between the question and the write (row G8). A
-                // grant acts on the conversation: the policy wants it the
-                // initiator's and not deleted. The party it grants to was
-                // admitted before this transaction, by the caller. A revoke is
-                // `grants.revoke`, which a deleted conversation's owner
-                // may still do.
                 let (organization, principal) = (
                     &change.initiator.organization_id,
                     &change.initiator.principal_id,

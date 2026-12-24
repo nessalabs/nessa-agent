@@ -1,5 +1,3 @@
-//! Managing the stored MCP servers: `mcpServers.list`, `mcpServers.save`,
-//! `mcpServers.delete` and `mcpServers.check` (#391).
 mod ports;
 mod settings;
 mod team;

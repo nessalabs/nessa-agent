@@ -35,10 +35,6 @@ pub struct ConversationView {
     pub revision: String,
     pub messages: Vec<ConversationMessage>,
     pub pending: Vec<ConversationPending>,
-    /// Every review waiting on a person now, as the live review owners hold
-    /// them, oldest first: a small entry of fixed size each, never given up
-    /// for the view's size. What each shows is read with
-    /// `reviews.read`.
     pub permissions: Vec<ConversationReviewEntry>,
     /// Questions the agent is waiting on, oldest first.
     pub questions: Vec<ConversationQuestionEntry>,
@@ -51,8 +47,6 @@ pub struct ConversationView {
     /// turns listed, a tool's output, a note. Older turns that are only
     /// before the first one listed are [`Self::earlier`] instead.
     pub truncated: bool,
-    /// Turns, or the start of the first turn listed, came before what this
-    /// view lists and are read with `sessions.getEarlier`. Always sent.
     pub earlier: bool,
     /// Whether the bounded view contains every currently waiting identity.
     pub queue_complete: bool,
@@ -61,9 +55,6 @@ pub struct ConversationView {
     /// Why whole pending interactions were omitted from the bounded display.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interaction_view_error: Option<String>,
-    /// The name the gateway gave the conversation from its first message —
-    /// the same title `sessions.list` shows, from the same summary — or
-    /// `None` before anything was said. Always on the wire, as `null` then.
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<ConversationSandboxView>,
@@ -250,11 +241,6 @@ pub struct ConversationMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required_work_failed: Option<bool>,
     pub parts: Vec<ConversationPart>,
-    /// Where the turn's first listed part starts in the whole turn, when the
-    /// view begins partway through it. What comes before — the person's
-    /// message and the parts ahead of it — is read with
-    /// `sessions.getEarlier`. Absent when the turn is listed from its
-    /// start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starts_at: Option<ConversationPartPosition>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -403,13 +389,6 @@ pub enum ConversationBound {
     Turn(usize),
 }
 
-/// What came before a point in a conversation, as `sessions.getEarlier`
-/// answers. `messages` end where the point is, oldest first; the first one
-/// starts partway through its turn when it carries `starts_at`. `tools` are
-/// the calls those messages made. `handoffs` holds the fork the conversation
-/// began as, with its copied turns, once the page reaches the start. `more`
-/// says whether anything is before the first message's start. `truncated`
-/// says the page left out something no read gives back, as a view's does.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationEarlier {
@@ -552,8 +531,6 @@ pub enum ConversationReviewKind {
     #[serde(rename = "mcpApp")]
     App,
 }
-/// A pending review with all it shows: what `reviews.read`
-/// reads for one entry of the view.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationPermission {
@@ -1776,10 +1753,6 @@ pub const MAX_DECISION_OUTCOME_JSON_BYTES: usize = 8192;
 
 pub const MAX_DECISIONS_LISTED: usize = 100;
 
-/// One question an agent asked the owner, and what became of it: still
-/// waiting, answered by the owner's next message, or replaced by a newer ask
-/// before anyone answered. The history a conversation's decisions list
-/// shows (`sessions.listDecisions`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OwnerDecision {

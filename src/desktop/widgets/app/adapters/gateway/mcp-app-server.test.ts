@@ -318,8 +318,6 @@ describe("tools/call", () => {
       refusal(SessionErrorCode.McpTimedOut),
       refusal(SessionErrorCode.McpResultTooLarge),
       refusal(SessionErrorCode.AuditUnavailable),
-      // A code this build does not know, and one that names a prototype's
-      // key (unreachable: no SessionErrorCode).
       refusal("mcp_something_new"),
       refusal("constructor"),
       callLost(),

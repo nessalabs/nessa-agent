@@ -354,8 +354,6 @@ async fn releasing_one_mount_cancels_only_its_own_calls_and_lets_go_of_its_resou
         .await
         .unwrap();
     assert_eq!(refused(mine.await.unwrap()), McpAppError::Cancelled);
-    // The release is the releaser's: the caller of `mcpApps.release`, by its
-    // own request.
     let releaser = person_by("release");
     assert_eq!(
         fixture.tickets.released_apps.lock().unwrap().clone(),

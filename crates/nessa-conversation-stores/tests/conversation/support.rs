@@ -3493,9 +3493,6 @@ impl crate::application::ShareGrants for EveryConversationGranted {
     }
 }
 
-/// Grant `receiver` Read on `id` in a real grant table, as the owner's
-/// `grants.set` would, for tests whose subject is a paired device's
-/// reads rather than sharing.
 pub async fn grant_read(
     store: &crate::infrastructure::LocalConversationStore,
     id: &ConversationId,
@@ -3504,8 +3501,6 @@ pub async fn grant_read(
     grant_as(store, id, receiver, crate::domain::ShareAccess::read()).await;
 }
 
-/// Grant `receiver` `access` on `id` in a real grant table, as the owner's
-/// `grants.set` would.
 pub async fn grant_as(
     store: &crate::infrastructure::LocalConversationStore,
     id: &ConversationId,

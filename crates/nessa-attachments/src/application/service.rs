@@ -75,7 +75,6 @@ pub struct AttachmentCaller {
     pub surface_id: String,
 }
 
-/// One `attachments.beginUpload`, exactly as submitted. Nothing here has been checked.
 #[derive(Clone, Debug)]
 pub struct BeginUpload {
     pub conversation_id: String,
@@ -548,13 +547,6 @@ impl AttachmentService {
         unacknowledged
     }
 
-    /// Answer `attachments.beginUpload`: either the conversation already has this
-    /// file, or here is a single-use ticket to upload it.
-    ///
-    /// Repeating the same request (caller, action identifier, conversation and
-    /// file) does not add a ticket. It replaces the earlier one, which stops
-    /// working; only a fingerprint of a secret is kept, so the earlier ticket
-    /// could not be handed out again.
     pub async fn begin(
         &self,
         caller: AttachmentCaller,
@@ -1240,8 +1232,6 @@ enum TakenBack {
     Stranded,
 }
 
-/// One `attachments.beginUpload` as this context understands it: a conversation, the
-/// file, and the verified caller every later record of it will name.
 struct DescribedUpload {
     conversation_id: ConversationId,
     uploaded: Attachment,

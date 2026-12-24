@@ -1,6 +1,3 @@
-//! A refused `sessions.get` is a warning on the gateway's tracing
-//! subscriber, with the conversation and why. The ask is the debug event on
-//! the same span. Neither carries the error's own text.
 use super::{
     trace_conversation_index, trace_conversation_read, AgentError, ConversationError,
     ConversationId,

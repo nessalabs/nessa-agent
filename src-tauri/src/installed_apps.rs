@@ -1,35 +1,3 @@
-//! ```text
-//! desktop page ──installed_app_place (package, digest)──▶ verify again
-//!     ──▶ launcher (app_launchers.rs): its own .app / folder, icon, menu entry
-//! desktop page ──installed_app_open──▶ place, then run it: its own process
-//!     (nessa-app-host), its own Dock or taskbar entry, no network
-//! desktop page ──installed_app_stop──▶ that process ended
-//! desktop page ──installed_app_remove──▶ launcher and menu entry gone
-//! desktop page ──installed_app_set_grant──▶ grants.json, read by the app's
-//!     own host within a quarter second: what goes is taken back at once.
-//!     Running its own program is turned on only after its own dialog, and
-//!     the app is stopped first either way
-//! every grants change ──▶ GrantAudit (installed-apps-grants.jsonl) before
-//!     it is reported done; what those grants allow is Cedar's
-//!     (`AppDesktopPolicyEvaluator`)
-//! desktop page ──installed_app_keep_only (the gateway's list)──▶ any other
-//!     launcher stopped and removed: one left by an uninstall that failed
-//!     halfway, or made from another client
-//! desktop page ──installed_app_credential (a dynamic app's, from
-//!     plugins.issueCredential)──▶ kept in its launcher, this user's alone, with
-//!     where the gateway publishes its endpoint
-//! watcher ──running set changed──▶ `nessa://installed-apps-changed`
-//! ```
-//!
-//! The gateway is the authority on what is installed; the desktop page reads
-//! a package from it (`plugins.getPackage`) and hands it here. The host verifies those
-//! bytes itself before writing a launcher, so a page cannot place bytes other
-//! than a package whose digest it named. An app's page has no gateway
-//! credential and no command to call, and keeps running with Nessa's main
-//! window, or Nessa itself, closed. A dynamic app's own server, which its app
-//! host runs, signs in with the app's credential (`nessa_app_package::
-//! start_server`).
-
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;

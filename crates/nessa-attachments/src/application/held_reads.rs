@@ -1,27 +1,3 @@
-//! Reading a file a conversation holds back to a surface, one bounded range
-//! at a time (`artifacts.read`, slice D2 of #701).
-//!
-//! ```text
-//! product socket --artifacts.read--> HeldReads --owns--> ConversationOwnership
-//!   (conversation admitted first)        └--read_held--> AttachmentArtifacts --> bytes
-//!                                             the hold for exactly that file, now
-//! ```
-//!
-//! The socket admits the caller to the conversation before it asks (a paired
-//! device reads only what it was shared). Here the conversation must still
-//! be the caller's, asked as an upload asks it, and what it may read is then
-//! decided by the one authority on which bytes a conversation keeps: its
-//! hold for exactly that file (digest, media type and size together). A file
-//! the conversation never held, or has let go of, reads nothing, whatever
-//! else names its digest. Every range asks again, in the same step that
-//! opens the bytes, so a hold released between two ranges stops the read
-//! there (`not held`), and no range of other bytes is ever served under its
-//! name. A file released and kept again between two ranges reads on: it is
-//! held, and its bytes are the ones its digest names.
-//!
-//! Nothing here verifies the whole file: a range is a range. The receiver
-//! checks the size and the digest of what it assembled, which is the only
-//! check that holds for what arrived.
 use super::{
     ArtifactBytes, ArtifactReadError, AttachmentArtifacts, ConversationOwnership, Ownership,
 };
@@ -70,9 +46,6 @@ impl HeldReads {
     /// source's one read slot before it answers busy. The slot is held for
     /// one record read and one range's disk read.
     pub const BUSY_WAIT: Duration = Duration::from_secs(2);
-    /// How many ranges the gateway reads, or waits to read, at once, across
-    /// every surface; one more is answered `busy` at once.
-    /// A surface reads its ranges one after another.
     pub const CONCURRENT_READS: usize = 4;
 
     pub fn new(
@@ -107,9 +80,6 @@ impl HeldReads {
             .await
     }
 
-    /// The range `read` returns, after the caller has already admitted
-    /// `artifacts.read`. A peer gateway is not the conversation's owner, so
-    /// the owner check would refuse a file its grant allows.
     pub async fn read_admitted(
         &self,
         organization: &OrganizationId,
