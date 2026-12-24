@@ -13,7 +13,6 @@
 //! | Live resize | AppKit notifications | size-allocate + button mask | none |
 //! | Lifecycle | accessory app, stays open when focus moves away | taskbar window, shown on launch | default window |
 //! | Provider login | Terminal CLI login | unavailable | unavailable |
-//! | Trackpad tap | `NSHapticFeedbackManager` | none | none |
 //! | Clicked link | `/usr/bin/open` | `xdg-open` | Windows registered handler, otherwise refused |
 
 use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};

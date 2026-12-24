@@ -87,7 +87,7 @@ struct Trip {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Going {
-    View { from: u64, to: u64 },
+    View { through: BTreeSet<u64>, to: u64 },
     Kept(Vec<Trip>),
 }
 
@@ -144,8 +144,10 @@ impl Trail {
         };
         match self.going.take() {
             Some(Going::Kept(trips)) => self.land(trips, view),
-            Some(Going::View { from, to }) if from == shown.id && to != from && view.loading => {
-                self.going = Some(Going::View { from, to });
+            Some(Going::View { through, to })
+                if view.loading && to != shown.id && through.contains(&shown.id) =>
+            {
+                self.going = Some(Going::View { through, to });
             }
             _ => {}
         }
@@ -184,8 +186,15 @@ impl Trail {
             .checked_sub(1)
             .and_then(|at| self.rows(view, way).into_iter().nth(at))?;
         if let TrailPlace::View(id) = page.place {
-            let from = view.entries.get(view.at)?.id;
-            self.going = Some(Going::View { from, to: id });
+            let mut through = match self.going.take() {
+                Some(Going::View { mut through, to }) => {
+                    through.insert(to);
+                    through
+                }
+                _ => BTreeSet::new(),
+            };
+            through.insert(view.entries.get(view.at)?.id);
+            self.going = Some(Going::View { through, to: id });
             return Some(page);
         }
         let (pages, from) = self.line(view);

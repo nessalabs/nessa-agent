@@ -179,11 +179,7 @@ impl Tab {
                     url: page.url,
                     to,
                     pages,
-                    earlier: self
-                        .trip
-                        .clone()
-                        .filter(|trip| trip.place == TrailPlace::Kept)
-                        .map(Box::new),
+                    earlier: self.trip.clone().map(Box::new),
                 });
             }
             Act::Arrive | Act::Redirect(_) => {
@@ -213,24 +209,24 @@ impl Tab {
                 next.pages[trip.to] = url;
             }
             Act::Pass => {
-                let trip = next.trip.as_mut()?.earlier.take()?;
-                let repeats = next.trip.as_ref().is_some_and(|trip| {
-                    trip.url
-                        == self
-                            .trip
-                            .as_ref()
-                            .expect("a trip")
-                            .earlier
-                            .as_ref()
-                            .expect("an earlier one")
-                            .url
-                });
-                if repeats || trip.url == self.pages[self.at] {
+                let later = next.trip.as_mut()?;
+                let trip = later.earlier.take()?;
+                let repeats = later.place == TrailPlace::Kept && later.url == trip.url;
+                match trip.place {
+                    TrailPlace::View(id) => {
+                        let at = self.view.entries.iter().position(|entry| entry.id == id);
+                        next.view.at = at.expect("the entry is there");
+                    }
+                    TrailPlace::Kept if trip.url == self.pages[self.at] => return None,
+                    TrailPlace::Kept => {
+                        next.push(trip.url.clone(), trip.url);
+                        next.reloaded = true;
+                    }
+                }
+                if repeats {
                     return None;
                 }
-                next.push(trip.url.clone(), trip.url);
                 (next.pages, next.at) = (trip.pages, trip.to);
-                next.reloaded = true;
             }
             Act::Skip => {
                 let trip = next.trip.take()?;
@@ -238,7 +234,7 @@ impl Tab {
                     return None;
                 };
                 let to = self.view.entries.iter().position(|entry| entry.id == id)?;
-                if self.reloaded || to == 0 || to > self.view.at {
+                if trip.earlier.is_some() || self.reloaded || to == 0 || to > self.view.at {
                     return None;
                 }
                 next.view.at = to - 1;
