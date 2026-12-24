@@ -5,11 +5,11 @@ import { agentName } from "../../workspace/model/workspace-index"
 import type { AwayKeysGateway } from "../adapters/away-keys-gateway"
 import {
   awayKeyWords,
-  keyPage,
   type AwayKeyRefusal,
   type AwayKeysTold,
   type AwayKeyStanding,
 } from "../model/away-keys"
+import { keyPage } from "../../../agents/vendors/key-pages"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
 import { AwayKeysContext } from "./settings-wiring"

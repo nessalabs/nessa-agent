@@ -52,10 +52,10 @@ export const accountsPage = {
         },
         {
           id: "away-keys",
-          label: "Claude on new machines",
+          label: "Agents on new machines",
           detail: "The key an agent signs in with on a machine Nessa makes for a thread.",
           keywords:
-            "claude anthropic api key thread subagent cloud vm new machine sign in vault",
+            "api key anthropic thread subagent cloud vm new machine sign in vault",
           localOnly: true,
         },
         {
