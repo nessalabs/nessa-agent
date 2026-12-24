@@ -1,6 +1,7 @@
 use super::super::{ConversationCaller, ConversationError, ConversationId, ConversationService};
 use crate::application::{AskForPlace, PlaceRefused, PlacedThread};
 use crate::domain::Channel;
+use nessa_types::agents::AgentId;
 use std::path::PathBuf;
 
 impl ConversationService {
@@ -9,6 +10,7 @@ impl ConversationService {
         id: &ConversationId,
         place: &str,
         channel: Option<&Channel>,
+        agent: AgentId,
         caller: &ConversationCaller,
     ) -> Result<PlacedThread, ConversationError> {
         let machines = self.inner.environment.other_machines().ok_or_else(|| {
@@ -25,10 +27,20 @@ impl ConversationService {
                 thread: id.clone(),
                 place: place.to_owned(),
                 folder,
+                agent: agent.name().to_owned(),
                 initiator: caller.principal_id.as_str().to_owned(),
             })
             .await
             .map_err(ConversationError::PlaceRefused)
+    }
+
+    pub(super) fn agent_to_start(
+        &self,
+        asked: Option<AgentId>,
+        channel: Option<&Channel>,
+    ) -> Result<AgentId, ConversationError> {
+        let usual = || channel.map(|channel| channel.defaults().agent);
+        self.inner.agents.select(asked.or_else(usual))
     }
 
     pub fn placed_thread(

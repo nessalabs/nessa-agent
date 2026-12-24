@@ -3,6 +3,7 @@ mod agent_accounts;
 pub mod agent_programs;
 pub mod agent_warm_up;
 pub mod agents;
+pub mod away_keys;
 mod budgets;
 #[cfg(unix)]
 mod cloud_accounts;
@@ -28,6 +29,7 @@ pub mod workspaces;
 
 pub use agent_accounts::AgentAccountsArea;
 pub use agent_programs::{AgentProgramsArea, AgentProgramsParts};
+pub use away_keys::AwayKeysArea;
 pub use budgets::{BudgetsArea, Ledger};
 #[cfg(unix)]
 pub use cloud_accounts::CloudAccountsArea;

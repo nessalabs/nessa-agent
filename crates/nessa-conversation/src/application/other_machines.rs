@@ -7,6 +7,7 @@ pub struct AskForPlace {
     pub thread: ConversationId,
     pub place: String,
     pub folder: Option<PathBuf>,
+    pub agent: String,
     pub initiator: String,
 }
 

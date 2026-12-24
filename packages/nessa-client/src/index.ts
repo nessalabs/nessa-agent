@@ -246,6 +246,7 @@ export {
   ComputeJobState,
   ComputeMachineState,
   type ComputeAccount,
+  type AwayKeys,
   type ComputeAccounts,
   type ComputeAddress,
   type ComputeAddresses,

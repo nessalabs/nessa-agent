@@ -21,6 +21,7 @@ export const methodErrorEnums = {
   AccountKeyErrorCode: ["accountKey."],
   Agent37ErrorCode: ["agent37."],
   AgentAccountErrorCode: ["agentAccount."],
+  AwayKeyErrorCode: ["awayKey."],
   AgentRuntimeCommandErrorCode: [
     "agents.list",
     "agents.applyLaunchSources",

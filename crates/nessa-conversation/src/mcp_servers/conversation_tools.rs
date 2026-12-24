@@ -1201,6 +1201,7 @@ fn access_above_caller() -> String {
 }
 
 fn place_refused(why: &PlaceRefused) -> String {
+    let why = why.0.trim_end_matches('.');
     format!("{PLACE_REFUSED}: {why}; nothing was made")
 }
 

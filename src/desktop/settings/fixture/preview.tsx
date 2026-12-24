@@ -18,6 +18,7 @@ import {
 } from "../../workspace"
 import { initialWorkspace } from "../../workspace/application/workspace-state"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
+import type { AwayKeysGateway } from "../adapters/away-keys-gateway"
 import type { RentedMachinesGateway } from "../adapters/rented-machines-gateway"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import type { BoatGateway } from "../adapters/boat-gateway"
@@ -660,6 +661,16 @@ const rentedMachinesPreviews: Readonly<Record<string, RentedMachinesGateway>> = 
   "accounts-clouds": rentedMachinesFixture(true),
 }
 
+const awayKeysFixture = (saved: boolean): AwayKeysGateway => ({
+  read: async () => ({ ok: true, keys: [{ agent: "claude", saved }] }),
+  save: pending,
+  remove: pending,
+})
+const awayKeysPreviews: Readonly<Record<string, AwayKeysGateway>> = {
+  accounts: awayKeysFixture(false),
+  "accounts-clouds": awayKeysFixture(true),
+}
+
 const permissionRulesFixture: PermissionRulesGateway = {
   read: async () => ({
     ok: true,
@@ -702,7 +713,8 @@ const pluginsAppsFixture = pluginsPreview
   : undefined
 if (pluginsAppsFixture && params.get("apps") === "unread")
   pluginsAppsFixture.permissions = async () => Promise.reject(new Error("unread"))
-if (pluginsPreview) learnAgents(describedAgents as AgentsDescribeResult)
+if (pluginsPreview || view?.startsWith("accounts"))
+  learnAgents(describedAgents as AgentsDescribeResult)
 const pluginsMcpFixture: McpServersGateway = {
   ...mcpLoadedFixture,
   list: async () => ({
@@ -942,6 +954,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                           >
                                             <RentedMachinesProvider
                                               gateway={rentedMachinesPreviews[view ?? ""]}
+                                              awayKeys={awayKeysPreviews[view ?? ""]}
                                             >
                                               <CloudProvider
                                                 sources={cloudPreview}

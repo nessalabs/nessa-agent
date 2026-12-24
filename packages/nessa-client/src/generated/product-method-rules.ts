@@ -1239,6 +1239,40 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "agent_unavailable",
     ],
   },
+  "awayKey.list": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["away_key_storage_unavailable", "vault_locked"],
+  },
+  "awayKey.save": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "away_key_audit_unavailable",
+      "away_key_not_taken",
+      "away_key_storage_unavailable",
+      "vault_locked",
+    ],
+  },
+  "awayKey.forget": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "away_key_audit_unavailable",
+      "away_key_not_taken",
+      "away_key_storage_unavailable",
+      "vault_locked",
+    ],
+  },
+  "awayKey.lend": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["away_key_audit_unavailable", "away_key_not_taken"],
+  },
   "agents.list": {
     changes: false,
     repeat: "safe",

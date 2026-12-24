@@ -41,6 +41,10 @@ import type {
   WorkspaceSettingsGateways,
 } from "./settings/ui/environments-provider"
 import {
+  awayKeysGateway,
+  type AwayKeysGateway,
+} from "./settings/adapters/away-keys-gateway"
+import {
   rentedMachinesGateway,
   type RentedMachinesGateway,
 } from "./settings/adapters/rented-machines-gateway"
@@ -315,6 +319,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
   readonly rentedMachines: RentedMachinesGateway | undefined
+  readonly awayKeys: AwayKeysGateway | undefined
   readonly github: GithubGateway | undefined
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
@@ -800,6 +805,7 @@ export function createDesktopDependencies(
       enterprise: enterpriseGateway({ connected: calls }),
       agent37: agent37Gateway(calls),
       rentedMachines: rentedMachinesGateway(calls),
+      awayKeys: awayKeysGateway(calls),
       github: githubGateway({ connected: calls }),
     }
   }
@@ -1019,6 +1025,7 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   enterprise: undefined,
   agent37: undefined,
   rentedMachines: undefined,
+  awayKeys: undefined,
   github: undefined,
 }
 

@@ -1279,6 +1279,9 @@ mod tests {
         include!("../../tests/product/socket/session_journal.rs");
     }
 
+    mod away_key_tests {
+        include!("../../tests/product/socket/away_keys.rs");
+    }
     mod compute_tests {
         include!("../../tests/product/socket/compute.rs");
     }

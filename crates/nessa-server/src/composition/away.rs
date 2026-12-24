@@ -1,6 +1,7 @@
 mod box_machines;
+mod key_sign_ins;
 
-use self::box_machines::BoxMachines;
+use self::{box_machines::BoxMachines, key_sign_ins::KeySignIns};
 use crate::{
     conversation::application::{ConversationRepository, OtherMachines},
     core::RunError,
@@ -12,7 +13,9 @@ use nessa_away::{
     domain::AwayError,
     infrastructure::{AwayThreads, Carrier, FileAwayAudit, FileAwayRecords, GitWorktrees},
 };
-use nessa_gateway_machines::workspaces::application::CloudBoxes;
+use nessa_gateway_machines::{
+    away_keys::application::AwayKeys, workspaces::application::CloudBoxes,
+};
 use nessa_session_view::domain::ConversationId;
 use std::{path::Path, sync::Arc, time::Duration};
 
@@ -21,6 +24,7 @@ const LONGEST_LOOK: Duration = Duration::from_secs(30);
 pub(super) fn compose(
     namespace: &Path,
     boxes: Arc<CloudBoxes>,
+    keys: Arc<AwayKeys>,
     limits: ThreadLimits,
 ) -> Result<Arc<Aways>, RunError> {
     let root = namespace.join("away-threads");
@@ -33,6 +37,7 @@ pub(super) fn compose(
         Carrier::new(root.join("moves")).map_err(|error| RunError::Agent(error.to_string()))?;
     Ok(Arc::new(Aways::new(
         Arc::new(BoxMachines::new(boxes)),
+        Arc::new(KeySignIns::new(keys)),
         Arc::new(carrier),
         Arc::new(GitWorktrees::default()),
         Arc::new(FileAwayRecords::new(root.join("records"))),

@@ -62,6 +62,7 @@ mod app_credentials;
 mod auth_command;
 #[cfg(unix)]
 mod away;
+mod away_keys;
 mod aws;
 #[cfg(unix)]
 mod cloud_aws;
