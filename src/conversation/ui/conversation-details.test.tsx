@@ -161,6 +161,7 @@ it("writes a context window that is not a round million as a plain count", () =>
 it("names no agent for an id setup does not list", () => {
   show(
     attached({
+      agent: "constructor",
       runtime: {
         model: "m",
         modelName: "Model M",

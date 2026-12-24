@@ -10,7 +10,7 @@ use std::{
     net::TcpListener,
     path::{Path, PathBuf},
     process::{ExitStatus, Stdio},
-    sync::Arc,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 use tokio::{
@@ -43,6 +43,7 @@ const SLOW_ANSWER: Duration = Duration::from_secs(2);
 #[derive(Clone)]
 pub struct LocalBoxHost {
     root: PathBuf,
+    room: Arc<Mutex<()>>,
 }
 
 impl LocalBoxHost {
@@ -56,7 +57,14 @@ impl LocalBoxHost {
                 let _ = std::fs::remove_file(vm.path().join(waiting));
             }
         }
-        Self { root }
+        Self {
+            root,
+            room: Arc::default(),
+        }
+    }
+
+    fn room(&self) -> MutexGuard<'_, ()> {
+        self.room.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn vm_dir(&self, vm: &str) -> Result<PathBuf, MachineError> {
@@ -455,11 +463,14 @@ impl IMachineCloud for LocalBoxHost {
     ) -> Result<Submitted<Made>, MachineError> {
         self.asked().await?;
         let refusal = self.refusal()?;
-        let made = self.vm_dir(&format!("vm-{key}"))?.exists();
-        if !made && self.full()? {
-            return Err(MachineError::Funds);
-        }
-        let id = self.make(request, key).map_err(failed)?;
+        let id = {
+            let _room = self.room();
+            let made = self.vm_dir(&format!("vm-{key}"))?.exists();
+            if !made && self.full()? {
+                return Err(MachineError::Funds);
+            }
+            self.make(request, key).map_err(failed)?
+        };
         if std::fs::remove_file(self.root.join("lose-next-create")).is_ok() {
             self.log(&format!("create {id} lost"));
             return Ok(Submitted::Unknown);
@@ -499,11 +510,12 @@ impl IMachineCloud for LocalBoxHost {
             nessa_timer::clock::sleep(wait).await;
         }
         let dir = self.vm_dir(id)?;
-        if dir.join(STOPPED).exists() && self.full()? {
-            return Err(MachineError::Funds);
-        }
         for _ in 0..END_WAIT_STEPS {
             if !dir.join(STOPPING).exists() {
+                let _room = self.room();
+                if dir.join(STOPPED).exists() && self.full()? {
+                    return Err(MachineError::Funds);
+                }
                 let _ = std::fs::remove_file(dir.join(STOPPED));
                 self.log(&format!("start {id}"));
                 return Ok(());

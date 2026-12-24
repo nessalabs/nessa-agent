@@ -5,7 +5,7 @@ use std::{path::Path, time::Duration};
 use nessa_gateway_machines::workspaces::infrastructure::LocalBoxHost;
 use workspace_sdk::{
     domain::machines::{
-        Lifetime, MachineError, MachineKey, MachineRequest, MachineState, StopReason,
+        Lifetime, MachineError, MachineKey, MachineRequest, MachineState, Proven, StopReason,
     },
     ports::{IMachineCloud, Submitted},
 };
@@ -26,6 +26,11 @@ async fn made(host: &LocalBoxHost, key: &str) -> Result<String, MachineError> {
         Submitted::Named(made) => Ok(made.machine().id().unwrap().to_owned()),
         Submitted::Unknown => panic!("a machine without a name"),
     }
+}
+
+async fn woken(host: &LocalBoxHost, id: &str) -> Result<(), MachineError> {
+    let proven = Proven::new("local:1".into(), None).unwrap();
+    host.ready(&request(), id, &proven).await
 }
 
 async fn state(host: &LocalBoxHost, id: &str) -> Option<MachineState> {
@@ -50,7 +55,23 @@ async fn as_many_machines_run_as_the_folder_allows() {
         Err(MachineError::Funds)
     ));
     host.stop(&one, StopReason::Closed).await.unwrap();
-    made(&host, "machine-two").await.unwrap();
+    let two = made(&host, "machine-two").await.unwrap();
+    assert!(matches!(woken(&host, &one).await, Err(MachineError::Funds)));
+    host.stop(&two, StopReason::Closed).await.unwrap();
+    woken(&host, &one).await.unwrap();
+    assert_eq!(state(&host, &one).await, Some(MachineState::Running));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_machine_still_stopping_is_woken_only_when_there_is_room_then() {
+    let folder = tempfile::tempdir().unwrap();
+    let host = host_in(folder.path());
+    let one = made(&host, "machine-one").await.unwrap();
+    write(folder.path(), "slow-stops", "700");
+    host.stop(&one, StopReason::Closed).await.unwrap();
+    write(folder.path(), "most", "0");
+    assert!(matches!(woken(&host, &one).await, Err(MachineError::Funds)));
+    assert_eq!(state(&host, &one).await, Some(MachineState::Stopped));
 }
 
 #[tokio::test(start_paused = true)]
