@@ -56,6 +56,12 @@ fn read<T: DeserializeOwned>(value: Value) -> Result<T, AwayError> {
     serde_json::from_value(value).map_err(|error| AwayError::Unreadable(error.to_string()))
 }
 
+async fn asked_to_stop(stop: &mut watch::Receiver<bool>) {
+    if stop.wait_for(|stop| *stop).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+}
+
 fn read_params(conversation: &str) -> Value {
     json!({ "conversationId": conversation })
 }
@@ -274,7 +280,11 @@ impl Aways {
         stop: &mut watch::Receiver<bool>,
     ) -> Result<ExecutionOutcome, AwayError> {
         self.lend(hand, &turn.agent).await?;
-        let (conversation, starts_over) = self.session_there(hand, turn).await?;
+        let (conversation, starts_over) = tokio::select! {
+            biased;
+            () = asked_to_stop(stop) => return Ok(ExecutionOutcome::Cancelled),
+            session = self.session_there(hand, turn) => session?,
+        };
         let text = if starts_over {
             format!(
                 "(You go on with a thread in a new session. Its earlier messages aren't here, but its files are, on the branch {}.)\n\n{}",
@@ -426,9 +436,13 @@ impl Aways {
                 return self.records.save(&hand.record);
             }
             if !asked {
-                self.stop_there(hand, &session.conversation, &execution)
-                    .await?;
-                asked = true;
+                match self
+                    .stop_there(hand, &session.conversation, &execution)
+                    .await
+                {
+                    Ok(()) | Err(AwayError::NoSession) => asked = true,
+                    Err(error) => return Err(error),
+                }
             }
             clock::sleep(self.settings.read_every).await;
         }

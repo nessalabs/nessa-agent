@@ -45,6 +45,8 @@ pub struct Far {
     pub always: Mutex<Option<Does>>,
     pub calls: Mutex<Vec<(String, Value)>>,
     pub lost: Mutex<u32>,
+    pub loses: Mutex<Vec<&'static str>>,
+    pub never_stops: Mutex<bool>,
     pub refuses: Mutex<BTreeMap<&'static str, AwayError>>,
     pub folders_lost: Mutex<bool>,
     pub writes: Mutex<Vec<(String, &'static str)>>,
@@ -138,6 +140,11 @@ impl Far {
                 json!({})
             }
             "conversation.read" => {
+                if *self.never_stops.lock().unwrap() {
+                    if let Some(turn) = turn.as_mut().filter(|turn| turn.2 == "still stopping") {
+                        turn.2 = "stopping";
+                    }
+                }
                 let view = view(&mut turn, &self.text.lock().unwrap());
                 let ends = ["completed", "failed", "cancelled"];
                 if ends.iter().any(|end| view["messages"][0]["status"] == *end) {
@@ -297,8 +304,18 @@ impl FarMachine for Reached {
                 return Err(AwayError::Lost("no answer".into()));
             }
         }
+        let mut loses = far.loses.lock().unwrap();
+        if let Some(at) = loses.iter().position(|lost| *lost == method) {
+            loses.remove(at);
+            return Err(AwayError::Lost("no answer".into()));
+        }
+        drop(loses);
         let refused = far.refuses.lock().unwrap().remove(method);
         if let Some(refused) = refused {
+            if refused == AwayError::NoSession {
+                *far.turn.lock().unwrap() = None;
+                *far.at_work.lock().unwrap() = None;
+            }
             return Err(refused);
         }
         assert_eq!(asked_as_agreed(method, &params), Ok(()), "{method}");

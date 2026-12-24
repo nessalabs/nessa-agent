@@ -162,7 +162,7 @@ async fn spec_threadkey_002_no_message_is_sent_beside_an_earlier_one() {
     world.aways.admit(place).await.unwrap();
     cut_off(&mut world, "one").await;
 
-    *world.cloud.far.lost.lock().unwrap() = 2;
+    *world.cloud.far.loses.lock().unwrap() = vec!["conversation.read", "conversation.stop"];
     world.turn("two").await.0.unwrap();
     let stopped = world.cloud.far.asked("conversation.stop");
     let stopped: Vec<_> = stopped.iter().map(|stop| &stop["executionId"]).collect();
@@ -174,6 +174,47 @@ async fn spec_threadkey_002_no_message_is_sent_beside_an_earlier_one() {
         .unwrap()
         .contains("in a new session"));
     assert_eq!(world.record().running, None);
+}
+
+#[tokio::test]
+async fn spec_threadkey_002_a_message_stopped_before_it_was_sent_is_never_sent() {
+    let mut world = World::new();
+    keeps(&world, KEY);
+    let place = world.ask(THREAD, Place::New);
+    world.aways.admit(place).await.unwrap();
+    cut_off(&mut world, "one").await;
+
+    *world.cloud.far.never_stops.lock().unwrap() = true;
+    let heard = Heard::default();
+    let (stop, stopped) = watch::channel(false);
+    let (message, far) = (turn("two"), world.cloud.far.clone());
+    let running = world.aways.turn(&message, &heard, stopped);
+    let person = async {
+        while far.asked("conversation.stop").is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        stop.send(true).unwrap();
+        *far.never_stops.lock().unwrap() = false;
+    };
+    let (ended, ()) = tokio::join!(running, person);
+    assert_eq!(format!("{:?}", ended.unwrap()), "Cancelled");
+    assert_eq!(world.cloud.far.asked("conversation.send").len(), 1);
+    assert_eq!(world.record().away.work(), Work::Home);
+    assert_eq!(world.record().running, None);
+}
+
+#[tokio::test]
+async fn spec_threadkey_002_a_session_that_goes_while_it_is_stopped_is_settled() {
+    let mut world = World::new();
+    keeps(&world, KEY);
+    let place = world.ask(THREAD, Place::New);
+    world.aways.admit(place).await.unwrap();
+    cut_off(&mut world, "one").await;
+
+    refuses(&world, "conversation.stop", AwayError::NoSession);
+    world.turn("two").await.0.unwrap();
+    let sent = world.cloud.far.asked("conversation.send");
+    assert_ne!(sent[0]["conversationId"], sent[1]["conversationId"]);
 }
 
 #[tokio::test]
