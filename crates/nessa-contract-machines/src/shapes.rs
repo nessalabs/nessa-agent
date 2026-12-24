@@ -117,7 +117,7 @@ pub struct AgentsSetNativeHooksResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsListResult {
-    pub agents: Vec<AgentOption>,
+    pub items: Vec<AgentOption>,
     pub default_agent: String,
     pub native_hooks: AgentsNativeHooks,
     pub launch_sources: Vec<AgentLaunchSourceChoice>,
@@ -251,14 +251,14 @@ pub struct AgentRuntimeStatus {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentsRuntimeStatusResult {
-    pub agents: Vec<AgentRuntimeStatus>,
+pub struct AgentsListRuntimesResult {
+    pub items: Vec<AgentRuntimeStatus>,
     pub snapshot_id: CatalogSnapshotId,
     pub gateway_epoch: GatewayEpoch,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentsRecheckRuntimesParams {
+pub struct AgentsCheckRuntimesParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -275,7 +275,7 @@ pub struct AgentRuntimeGeneration {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentsRecheckRuntimesResult {
+pub struct AgentsCheckRuntimesResult {
     pub generations: Vec<AgentRuntimeGeneration>,
     pub gateway_epoch: GatewayEpoch,
 }
@@ -300,7 +300,7 @@ pub struct AgentsSetEnabledParams {
     pub agent: String,
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub launch_digest: Option<String>,
+    pub if_launch_digest: Option<String>,
     pub request_id: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -325,10 +325,10 @@ pub enum AgentRuntimeCommandErrorCode {
     AgentRuntimeStorageFailed,
     #[serde(rename = "agent_runtime_audit_failed")]
     AgentRuntimeAuditFailed,
-    #[serde(rename = "conversations_not_configured")]
-    ConversationsNotConfigured,
-    #[serde(rename = "temporarily_unavailable")]
-    TemporarilyUnavailable,
+    #[serde(rename = "not_supported")]
+    NotSupported,
+    #[serde(rename = "busy")]
+    Busy,
     #[serde(rename = "not_a_catalog_agent")]
     NotACatalogAgent,
     #[serde(rename = "launch_changed")]
@@ -345,8 +345,8 @@ impl AgentRuntimeCommandErrorCode {
             Self::AgentRuntimeManaged => "agent_runtime_managed",
             Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
             Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
-            Self::ConversationsNotConfigured => "conversations_not_configured",
-            Self::TemporarilyUnavailable => "temporarily_unavailable",
+            Self::NotSupported => "not_supported",
+            Self::Busy => "busy",
             Self::NotACatalogAgent => "not_a_catalog_agent",
             Self::LaunchChanged => "launch_changed",
             Self::GatewayCannotRestart => "gateway_cannot_restart",
@@ -376,8 +376,8 @@ pub struct AgentsNativeHooks {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentsDescribeResult {
-    pub agents: Vec<AgentDescription>,
+pub struct AgentsListDetailsResult {
+    pub items: Vec<AgentDescription>,
     pub snapshot_id: CatalogSnapshotId,
     pub gateway_epoch: GatewayEpoch,
 }
@@ -480,22 +480,22 @@ impl AgentAccountSignIn {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentAccount {
-    pub id: AgentAccountId,
+    pub account_id: AgentAccountId,
     pub agent: String,
     pub label: String,
     pub kind: AgentAccountKind,
     pub state: AgentAccountState,
     pub sign_in: AgentAccountSignIn,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub login_expires_at: Option<u64>,
+    pub login_expires_at_ms: Option<u64>,
     pub is_default: bool,
     pub revision: u64,
     pub key_set: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentAccountErrorCode {
-    #[serde(rename = "account_store_unavailable")]
-    AccountStoreUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "account_not_found")]
     AccountNotFound,
     #[serde(rename = "account_not_active")]
@@ -514,7 +514,7 @@ pub enum AgentAccountErrorCode {
 impl AgentAccountErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::Unavailable => "unavailable",
             Self::AccountNotFound => "account_not_found",
             Self::AccountNotActive => "account_not_active",
             Self::AccountLimitReached => "account_limit_reached",
@@ -539,19 +539,19 @@ pub struct AwayKey {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AwayKeys {
-    pub keys: Vec<AwayKey>,
+    pub items: Vec<AwayKey>,
     pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AwayKeySaveParams {
+pub struct AwayKeySetParams {
     pub request_id: String,
     pub agent: String,
     pub key: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AwayKeyForgetParams {
+pub struct AwayKeyDeleteParams {
     pub request_id: String,
     pub agent: String,
 }
@@ -566,10 +566,10 @@ pub struct AwayKeyLendParams {
 pub enum AwayKeyErrorCode {
     #[serde(rename = "away_key_not_taken")]
     AwayKeyNotTaken,
-    #[serde(rename = "away_key_storage_unavailable")]
-    AwayKeyStorageUnavailable,
-    #[serde(rename = "away_key_audit_unavailable")]
-    AwayKeyAuditUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
     #[serde(rename = "vault_locked")]
     VaultLocked,
 }
@@ -577,8 +577,8 @@ impl AwayKeyErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::AwayKeyNotTaken => "away_key_not_taken",
-            Self::AwayKeyStorageUnavailable => "away_key_storage_unavailable",
-            Self::AwayKeyAuditUnavailable => "away_key_audit_unavailable",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
             Self::VaultLocked => "vault_locked",
         }
     }
@@ -590,12 +590,12 @@ impl nessa_product_values::ErrorCode for AwayKeyErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentAccountListResult {
-    pub accounts: Vec<AgentAccount>,
+pub struct AgentAccountsListResult {
+    pub items: Vec<AgentAccount>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentAccountAddParams {
+pub struct AgentAccountsAddParams {
     pub request_id: String,
     pub agent: String,
     pub label: String,
@@ -603,28 +603,28 @@ pub struct AgentAccountAddParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentAccountRenameParams {
-    pub id: AgentAccountId,
+pub struct AgentAccountsRenameParams {
+    pub account_id: AgentAccountId,
     pub agent: String,
     pub label: String,
-    pub expected_revision: u64,
+    pub if_revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentAccountRemoveParams {
-    pub id: AgentAccountId,
+pub struct AgentAccountsDeleteParams {
+    pub account_id: AgentAccountId,
     pub agent: String,
-    pub expected_revision: u64,
+    pub if_revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentAccountSignInCommandParams {
-    pub id: AgentAccountId,
+pub struct AgentAccountsGetSignInCommandParams {
+    pub account_id: AgentAccountId,
     pub agent: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentAccountSignInCommandResult {
+pub struct AgentAccountsGetSignInCommandResult {
     pub program: String,
     pub args: Vec<String>,
     pub environment: Vec<AgentAccountVariable>,
@@ -637,17 +637,17 @@ pub struct AgentAccountVariable {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentAccountSetKeyParams {
+pub struct AgentAccountsSetKeyParams {
     pub request_id: String,
-    pub id: AgentAccountId,
+    pub account_id: AgentAccountId,
     pub agent: String,
     pub key: String,
-    pub expected_revision: u64,
+    pub if_revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AgentAccountSetDefaultParams {
-    pub id: AgentAccountId,
+pub struct AgentAccountsSetDefaultParams {
+    pub account_id: AgentAccountId,
     pub agent: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -657,7 +657,7 @@ pub struct AgentsFollowParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PhoneEndpointParams {}
+pub struct PhonesGetEndpointParams {}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PhoneOwnerSource {
@@ -691,14 +691,14 @@ pub struct PhoneOriginal {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PhoneAuthorizeParams {
+pub struct PhonesAuthorizeParams {
     pub original: PhoneOriginal,
     pub signature: Vec<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PhoneStatusParams {
-    pub request_id: Vec<u64>,
+pub struct PhonesGetAuthorizationParams {
+    pub of_request_id: Vec<u64>,
     pub original_digest: Vec<u64>,
 }
 #[derive(Deserialize, Serialize)]
@@ -742,7 +742,7 @@ impl PairingEnrollee {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PairingCreateParams {
+pub struct PairingsCreateParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub same_person: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -755,7 +755,7 @@ pub struct PairingInvitationParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PairingApproveParams {
+pub struct PairingsApproveParams {
     pub invitation_id: [u8; 16],
     pub device_key: [u8; 32],
 }
@@ -907,26 +907,26 @@ impl PairingActivationStop {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PairingApproveResult {
+pub struct PairingsApproveResult {
     pub status: PairingOwnerStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activation_stopped: Option<PairingActivationStop>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PairingCreateResult {
+pub struct PairingsCreateResult {
     pub code: String,
     pub status: PairingOwnerStatus,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PairingPendingResult {
+pub struct PairingsListResult {
     pub complete: bool,
     pub items: Vec<PairingOwnerStatus>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PairingSetLinkingParams {
+pub struct PairingsSetLinkingParams {
     pub enabled: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -946,7 +946,7 @@ impl PairingLinkingApply {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PairingSetLinkingResult {
+pub struct PairingsSetLinkingResult {
     pub enabled: bool,
     pub applies: PairingLinkingApply,
 }
@@ -967,7 +967,7 @@ impl PairingTunnelMode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PairingSetTunnelParams {
+pub struct PairingsSetTunnelParams {
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<PairingTunnelMode>,
@@ -978,7 +978,7 @@ pub struct PairingSetTunnelParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PairingSetTunnelResult {
+pub struct PairingsSetTunnelResult {
     pub enabled: bool,
     pub mode: PairingTunnelMode,
     pub applies: PairingLinkingApply,
@@ -1006,7 +1006,7 @@ impl PairingTunnelStatus {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PairingTunnelResult {
+pub struct PairingsGetTunnelResult {
     pub enabled: bool,
     pub mode: PairingTunnelMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1046,7 +1046,7 @@ pub struct DeviceDisk {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DevicesListResult {
+pub struct MachinesGetOverviewResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hub: Option<DeviceMachine>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1054,26 +1054,26 @@ pub struct DevicesListResult {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PairingErrorCode {
-    #[serde(rename = "pairing_not_configured")]
-    PairingNotConfigured,
+    #[serde(rename = "not_supported")]
+    NotSupported,
     #[serde(rename = "pairing_not_found")]
     PairingNotFound,
     #[serde(rename = "pairing_slot_occupied")]
     PairingSlotOccupied,
-    #[serde(rename = "pairing_capacity")]
-    PairingCapacity,
+    #[serde(rename = "pairing_limit_reached")]
+    PairingLimitReached,
     #[serde(rename = "pairing_conflict")]
     PairingConflict,
     #[serde(rename = "pairing_ineligible")]
     PairingIneligible,
-    #[serde(rename = "pairing_busy")]
-    PairingBusy,
-    #[serde(rename = "pairing_unavailable")]
-    PairingUnavailable,
+    #[serde(rename = "busy")]
+    Busy,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "pairing_address_in_use")]
     PairingAddressInUse,
-    #[serde(rename = "pairing_audit_unavailable")]
-    PairingAuditUnavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
     #[serde(rename = "pairing_linking_off")]
     PairingLinkingOff,
     #[serde(rename = "pairing_tunnel_incomplete")]
@@ -1082,16 +1082,16 @@ pub enum PairingErrorCode {
 impl PairingErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::PairingNotConfigured => "pairing_not_configured",
+            Self::NotSupported => "not_supported",
             Self::PairingNotFound => "pairing_not_found",
             Self::PairingSlotOccupied => "pairing_slot_occupied",
-            Self::PairingCapacity => "pairing_capacity",
+            Self::PairingLimitReached => "pairing_limit_reached",
             Self::PairingConflict => "pairing_conflict",
             Self::PairingIneligible => "pairing_ineligible",
-            Self::PairingBusy => "pairing_busy",
-            Self::PairingUnavailable => "pairing_unavailable",
+            Self::Busy => "busy",
+            Self::Unavailable => "unavailable",
             Self::PairingAddressInUse => "pairing_address_in_use",
-            Self::PairingAuditUnavailable => "pairing_audit_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
             Self::PairingLinkingOff => "pairing_linking_off",
             Self::PairingTunnelIncomplete => "pairing_tunnel_incomplete",
         }
@@ -1104,7 +1104,7 @@ impl nessa_product_values::ErrorCode for PairingErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PeerEnrollParams {
+pub struct PeerGatewaysAddParams {
     pub address: String,
     pub code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1112,28 +1112,28 @@ pub struct PeerEnrollParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PeerForgetParams {
+pub struct PeerGatewaysRemoveParams {
     pub peer_key: [u8; 32],
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PeerRelayParams {
+pub struct PeerGatewaysSetRelayParams {
     pub peer_key: [u8; 32],
     #[serde(deserialize_with = "Option::deserialize")]
     pub relay: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PeerFollowParams {
+pub struct PeerGatewaysSetCopiedParams {
     pub peer_key: [u8; 32],
-    pub conversations: Vec<String>,
+    pub sessions: Vec<String>,
     pub keep_bytes: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PeerFollowResult {
+pub struct PeerGatewaysSetCopiedResult {
     pub peer_key: [u8; 32],
-    pub conversations: Vec<String>,
+    pub sessions: Vec<String>,
     pub keep_bytes: u64,
     pub replica_reset: bool,
 }
@@ -1211,25 +1211,25 @@ pub struct PeerSync {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_synced_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversations: Option<u64>,
+    pub sessions: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PeerListResult {
+pub struct PeerGatewaysListResult {
     pub items: Vec<PeerGateway>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PeerErrorCode {
-    #[serde(rename = "peer_not_configured")]
-    PeerNotConfigured,
+    #[serde(rename = "not_supported")]
+    NotSupported,
     #[serde(rename = "peer_not_found")]
     PeerNotFound,
     #[serde(rename = "peer_exists")]
     PeerExists,
-    #[serde(rename = "peer_capacity")]
-    PeerCapacity,
-    #[serde(rename = "peer_busy")]
-    PeerBusy,
+    #[serde(rename = "peer_limit_reached")]
+    PeerLimitReached,
+    #[serde(rename = "busy")]
+    Busy,
     #[serde(rename = "peer_unreachable")]
     PeerUnreachable,
     #[serde(rename = "peer_invitation_refused")]
@@ -1238,25 +1238,25 @@ pub enum PeerErrorCode {
     PeerWrongInvitation,
     #[serde(rename = "peer_own_gateway")]
     PeerOwnGateway,
-    #[serde(rename = "peer_unavailable")]
-    PeerUnavailable,
-    #[serde(rename = "peer_audit_unavailable")]
-    PeerAuditUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
 }
 impl PeerErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::PeerNotConfigured => "peer_not_configured",
+            Self::NotSupported => "not_supported",
             Self::PeerNotFound => "peer_not_found",
             Self::PeerExists => "peer_exists",
-            Self::PeerCapacity => "peer_capacity",
-            Self::PeerBusy => "peer_busy",
+            Self::PeerLimitReached => "peer_limit_reached",
+            Self::Busy => "busy",
             Self::PeerUnreachable => "peer_unreachable",
             Self::PeerInvitationRefused => "peer_invitation_refused",
             Self::PeerWrongInvitation => "peer_wrong_invitation",
             Self::PeerOwnGateway => "peer_own_gateway",
-            Self::PeerUnavailable => "peer_unavailable",
-            Self::PeerAuditUnavailable => "peer_audit_unavailable",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
@@ -1290,7 +1290,7 @@ pub struct VaultStatus {
     pub short_password: bool,
     pub retry_after_seconds: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recovery_code_set_at: Option<u64>,
+    pub recovery_code_set_at_ms: Option<u64>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VaultPassphraseChangeState {
@@ -1326,40 +1326,38 @@ pub struct VaultRecoveryCodeParams {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VaultErrorCode {
-    #[serde(rename = "vault_unavailable")]
-    VaultUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "vault_locked")]
     VaultLocked,
     #[serde(rename = "vault_passphrase_policy")]
     VaultPassphrasePolicy,
     #[serde(rename = "vault_wrong_passphrase")]
     VaultWrongPassphrase,
-    #[serde(rename = "vault_busy")]
-    VaultBusy,
+    #[serde(rename = "busy")]
+    Busy,
     #[serde(rename = "vault_cooldown")]
     VaultCooldown,
-    #[serde(rename = "vault_session_closed")]
-    VaultSessionClosed,
-    #[serde(rename = "vault_session_owned")]
-    VaultSessionOwned,
+    #[serde(rename = "vault_connection_closed")]
+    VaultConnectionClosed,
+    #[serde(rename = "vault_held_elsewhere")]
+    VaultHeldElsewhere,
     #[serde(rename = "vault_already_configured")]
     VaultAlreadyConfigured,
-    #[serde(rename = "vault_capacity")]
-    VaultCapacity,
-    #[serde(rename = "vault_audit_unavailable")]
-    VaultAuditUnavailable,
-    #[serde(rename = "vault_migration_unavailable")]
-    VaultMigrationUnavailable,
-    #[serde(rename = "vault_change_unchanged")]
-    VaultChangeUnchanged,
-    #[serde(rename = "vault_change_unchanged_audit_unavailable")]
-    VaultChangeUnchangedAuditUnavailable,
-    #[serde(rename = "vault_change_not_confirmed")]
-    VaultChangeNotConfirmed,
-    #[serde(rename = "vault_change_not_confirmed_audit_unavailable")]
-    VaultChangeNotConfirmedAuditUnavailable,
-    #[serde(rename = "vault_changed_audit_unavailable")]
-    VaultChangedAuditUnavailable,
+    #[serde(rename = "vault_limit_reached")]
+    VaultLimitReached,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+    #[serde(rename = "vault_unchanged")]
+    VaultUnchanged,
+    #[serde(rename = "vault_unchanged_unrecorded")]
+    VaultUnchangedUnrecorded,
+    #[serde(rename = "vault_change_unconfirmed")]
+    VaultChangeUnconfirmed,
+    #[serde(rename = "vault_change_unconfirmed_unrecorded")]
+    VaultChangeUnconfirmedUnrecorded,
+    #[serde(rename = "vault_changed_unrecorded")]
+    VaultChangedUnrecorded,
     #[serde(rename = "vault_device_key_missing")]
     VaultDeviceKeyMissing,
     #[serde(rename = "vault_device_key_unavailable")]
@@ -1378,27 +1376,22 @@ pub enum VaultErrorCode {
 impl VaultErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::VaultUnavailable => "vault_unavailable",
+            Self::Unavailable => "unavailable",
             Self::VaultLocked => "vault_locked",
             Self::VaultPassphrasePolicy => "vault_passphrase_policy",
             Self::VaultWrongPassphrase => "vault_wrong_passphrase",
-            Self::VaultBusy => "vault_busy",
+            Self::Busy => "busy",
             Self::VaultCooldown => "vault_cooldown",
-            Self::VaultSessionClosed => "vault_session_closed",
-            Self::VaultSessionOwned => "vault_session_owned",
+            Self::VaultConnectionClosed => "vault_connection_closed",
+            Self::VaultHeldElsewhere => "vault_held_elsewhere",
             Self::VaultAlreadyConfigured => "vault_already_configured",
-            Self::VaultCapacity => "vault_capacity",
-            Self::VaultAuditUnavailable => "vault_audit_unavailable",
-            Self::VaultMigrationUnavailable => "vault_migration_unavailable",
-            Self::VaultChangeUnchanged => "vault_change_unchanged",
-            Self::VaultChangeUnchangedAuditUnavailable => {
-                "vault_change_unchanged_audit_unavailable"
-            }
-            Self::VaultChangeNotConfirmed => "vault_change_not_confirmed",
-            Self::VaultChangeNotConfirmedAuditUnavailable => {
-                "vault_change_not_confirmed_audit_unavailable"
-            }
-            Self::VaultChangedAuditUnavailable => "vault_changed_audit_unavailable",
+            Self::VaultLimitReached => "vault_limit_reached",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::VaultUnchanged => "vault_unchanged",
+            Self::VaultUnchangedUnrecorded => "vault_unchanged_unrecorded",
+            Self::VaultChangeUnconfirmed => "vault_change_unconfirmed",
+            Self::VaultChangeUnconfirmedUnrecorded => "vault_change_unconfirmed_unrecorded",
+            Self::VaultChangedUnrecorded => "vault_changed_unrecorded",
             Self::VaultDeviceKeyMissing => "vault_device_key_missing",
             Self::VaultDeviceKeyUnavailable => "vault_device_key_unavailable",
             Self::VaultRecoveryCodeNeeded => "vault_recovery_code_needed",
@@ -1416,7 +1409,7 @@ impl nessa_product_values::ErrorCode for VaultErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BoatSaveParams {
+pub struct BoatConnectParams {
     pub token: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -1425,14 +1418,12 @@ pub enum BoatErrorCode {
     VaultLocked,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "boat_storage_unavailable")]
-    BoatStorageUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "boat_resource_missing")]
     BoatResourceMissing,
     #[serde(rename = "boat_unreachable")]
     BoatUnreachable,
-    #[serde(rename = "boat_worker_unavailable")]
-    BoatWorkerUnavailable,
     #[serde(rename = "boat_environment_blocks_credentials")]
     BoatEnvironmentBlocksCredentials,
     #[serde(rename = "boat_sign_in_unavailable")]
@@ -1443,10 +1434,9 @@ impl BoatErrorCode {
         match self {
             Self::VaultLocked => "vault_locked",
             Self::InvalidRequest => "invalid_request",
-            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::Unavailable => "unavailable",
             Self::BoatResourceMissing => "boat_resource_missing",
             Self::BoatUnreachable => "boat_unreachable",
-            Self::BoatWorkerUnavailable => "boat_worker_unavailable",
             Self::BoatEnvironmentBlocksCredentials => "boat_environment_blocks_credentials",
             Self::BoatSignInUnavailable => "boat_sign_in_unavailable",
         }
@@ -1485,19 +1475,19 @@ pub struct BoatSignInState {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Agent37SaveParams {
+pub struct Agent37ConnectParams {
     pub key: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Agent37ErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "agent37_not_configured")]
-    Agent37NotConfigured,
+    #[serde(rename = "agent37_not_connected")]
+    Agent37NotConnected,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "agent37_storage_unavailable")]
-    Agent37StorageUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "agent37_resource_missing")]
     Agent37ResourceMissing,
     #[serde(rename = "agent37_unreachable")]
@@ -1509,9 +1499,9 @@ impl Agent37ErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
-            Self::Agent37NotConfigured => "agent37_not_configured",
+            Self::Agent37NotConnected => "agent37_not_connected",
             Self::InvalidRequest => "invalid_request",
-            Self::Agent37StorageUnavailable => "agent37_storage_unavailable",
+            Self::Unavailable => "unavailable",
             Self::Agent37ResourceMissing => "agent37_resource_missing",
             Self::Agent37Unreachable => "agent37_unreachable",
             Self::Agent37Unavailable => "agent37_unavailable",
@@ -1547,27 +1537,27 @@ impl Cloud {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CloudChooseParams {
+pub struct BoxesSetProviderParams {
     pub cloud: Cloud,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "cloud_not_configured")]
-    CloudNotConfigured,
+    #[serde(rename = "box_provider_not_connected")]
+    BoxProviderNotConnected,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "cloud_storage_unavailable")]
-    CloudStorageUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
 impl CloudErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
-            Self::CloudNotConfigured => "cloud_not_configured",
+            Self::BoxProviderNotConnected => "box_provider_not_connected",
             Self::InvalidRequest => "invalid_request",
-            Self::CloudStorageUnavailable => "cloud_storage_unavailable",
+            Self::Unavailable => "unavailable",
         }
     }
 }
@@ -1585,8 +1575,8 @@ pub struct CloudChoice {
 pub enum AwsSetupErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "aws_setup_unavailable")]
-    AwsSetupUnavailable,
+    #[serde(rename = "not_supported")]
+    NotSupported,
     #[serde(rename = "aws_setup_not_open")]
     AwsSetupNotOpen,
     #[serde(rename = "aws_setup_moved_on")]
@@ -1601,14 +1591,14 @@ pub enum AwsSetupErrorCode {
     AwsUnavailable,
     #[serde(rename = "aws_stack_stuck")]
     AwsStackStuck,
-    #[serde(rename = "aws_audit_unavailable")]
-    AwsAuditUnavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
 }
 impl AwsSetupErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::NotSupported => "not_supported",
             Self::AwsSetupNotOpen => "aws_setup_not_open",
             Self::AwsSetupMovedOn => "aws_setup_moved_on",
             Self::AwsProfileUnknown => "aws_profile_unknown",
@@ -1616,7 +1606,7 @@ impl AwsSetupErrorCode {
             Self::AwsDenied => "aws_denied",
             Self::AwsUnavailable => "aws_unavailable",
             Self::AwsStackStuck => "aws_stack_stuck",
-            Self::AwsAuditUnavailable => "aws_audit_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
@@ -1659,8 +1649,8 @@ pub struct AwsProfile {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AwsProfilesResult {
-    pub profiles: Vec<AwsProfile>,
+pub struct AwsSetupListProfilesResult {
+    pub items: Vec<AwsProfile>,
     pub truncated: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -1784,7 +1774,7 @@ pub struct AwsSetupResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AwsSetupReadResult {
+pub struct AwsSetupGetResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<AwsSetupView>,
 }
@@ -1822,12 +1812,12 @@ pub struct AwsSetupCloseParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AwsSetupGatewayParams {
+pub struct AwsSetupGetGatewayParams {
     pub setup: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AwsSetupGatewayResult {
+pub struct AwsSetupGetGatewayResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1916,14 +1906,14 @@ pub struct CloudMachine {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CloudBoxCreateParams {
+pub struct BoxesCreateParams {
     pub box_id: String,
     pub name: String,
     pub cloud: Cloud,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CloudBoxEnsureParams {
+pub struct BoxesEnsureParams {
     pub cloud: Cloud,
 }
 #[derive(Deserialize, Serialize)]
@@ -1933,15 +1923,15 @@ pub struct CloudBoxIdParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CloudBoxRenameParams {
+pub struct BoxesRenameParams {
     pub box_id: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CloudBoxesListResult {
+pub struct BoxesListResult {
     pub complete: bool,
-    pub boxes: Vec<CloudBoxSummary>,
+    pub items: Vec<CloudBoxSummary>,
     pub other_machines: Vec<CloudMachine>,
     pub unread: Vec<Cloud>,
 }
@@ -1953,7 +1943,7 @@ pub struct CloudBoxCreateResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CloudBoxWakeResult {
+pub struct BoxesWakeResult {
     pub box_id: String,
     pub url: String,
 }
@@ -1964,19 +1954,19 @@ pub struct CloudBoxResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CloudBoxDeleteResult {
+pub struct BoxesDeleteResult {
     pub box_id: String,
     pub deleted: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CloudBoxRemoveParams {
+pub struct BoxesRemoveParams {
     pub request_id: String,
     pub box_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CloudBoxRemoveResult {
+pub struct BoxesRemoveResult {
     pub request_id: String,
     pub box_id: String,
 }
@@ -1986,93 +1976,93 @@ pub enum CloudBoxErrorCode {
     InvalidRequest,
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "cloud_not_configured")]
-    CloudNotConfigured,
-    #[serde(rename = "cloud_box_not_found")]
-    CloudBoxNotFound,
-    #[serde(rename = "cloud_box_already_exists")]
-    CloudBoxAlreadyExists,
-    #[serde(rename = "cloud_box_not_active")]
-    CloudBoxNotActive,
-    #[serde(rename = "cloud_box_active_work")]
-    CloudBoxActiveWork,
-    #[serde(rename = "cloud_box_in_use")]
-    CloudBoxInUse,
-    #[serde(rename = "cloud_box_stopping")]
-    CloudBoxStopping,
-    #[serde(rename = "cloud_box_still_running")]
-    CloudBoxStillRunning,
-    #[serde(rename = "cloud_box_being_removed")]
-    CloudBoxBeingRemoved,
-    #[serde(rename = "cloud_box_on_another_account")]
-    CloudBoxOnAnotherAccount,
-    #[serde(rename = "cloud_box_on_this_account")]
-    CloudBoxOnThisAccount,
-    #[serde(rename = "cloud_box_not_offered")]
-    CloudBoxNotOffered,
-    #[serde(rename = "cloud_box_not_running")]
-    CloudBoxNotRunning,
-    #[serde(rename = "cloud_box_held")]
-    CloudBoxHeld,
-    #[serde(rename = "cloud_box_sign_in_refused")]
-    CloudBoxSignInRefused,
-    #[serde(rename = "cloud_box_no_funds")]
-    CloudBoxNoFunds,
-    #[serde(rename = "cloud_box_account_not_ready")]
-    CloudBoxAccountNotReady,
-    #[serde(rename = "cloud_box_no_clear_answer")]
-    CloudBoxNoClearAnswer,
-    #[serde(rename = "cloud_box_several_machines")]
-    CloudBoxSeveralMachines,
-    #[serde(rename = "cloud_box_still_being_set_up")]
-    CloudBoxStillBeingSetUp,
-    #[serde(rename = "cloud_box_admission_refused")]
-    CloudBoxAdmissionRefused,
-    #[serde(rename = "cloud_box_machine_gone")]
-    CloudBoxMachineGone,
-    #[serde(rename = "cloud_box_another_machine")]
-    CloudBoxAnotherMachine,
-    #[serde(rename = "cloud_box_lost_its_label")]
-    CloudBoxLostItsLabel,
-    #[serde(rename = "cloud_box_image_missing")]
-    CloudBoxImageMissing,
-    #[serde(rename = "cloud_box_bootstrap_failed")]
-    CloudBoxBootstrapFailed,
-    #[serde(rename = "cloud_box_storage_unavailable")]
-    CloudBoxStorageUnavailable,
+    #[serde(rename = "box_provider_not_connected")]
+    BoxProviderNotConnected,
+    #[serde(rename = "box_not_found")]
+    BoxNotFound,
+    #[serde(rename = "box_exists")]
+    BoxExists,
+    #[serde(rename = "box_not_active")]
+    BoxNotActive,
+    #[serde(rename = "box_active_work")]
+    BoxActiveWork,
+    #[serde(rename = "box_in_use")]
+    BoxInUse,
+    #[serde(rename = "box_stopping")]
+    BoxStopping,
+    #[serde(rename = "box_still_running")]
+    BoxStillRunning,
+    #[serde(rename = "box_being_removed")]
+    BoxBeingRemoved,
+    #[serde(rename = "box_on_another_account")]
+    BoxOnAnotherAccount,
+    #[serde(rename = "box_on_this_account")]
+    BoxOnThisAccount,
+    #[serde(rename = "box_not_offered")]
+    BoxNotOffered,
+    #[serde(rename = "box_not_running")]
+    BoxNotRunning,
+    #[serde(rename = "box_held")]
+    BoxHeld,
+    #[serde(rename = "box_sign_in_refused")]
+    BoxSignInRefused,
+    #[serde(rename = "box_no_funds")]
+    BoxNoFunds,
+    #[serde(rename = "box_account_not_ready")]
+    BoxAccountNotReady,
+    #[serde(rename = "box_no_clear_answer")]
+    BoxNoClearAnswer,
+    #[serde(rename = "box_several_machines")]
+    BoxSeveralMachines,
+    #[serde(rename = "box_still_being_set_up")]
+    BoxStillBeingSetUp,
+    #[serde(rename = "box_admission_refused")]
+    BoxAdmissionRefused,
+    #[serde(rename = "box_machine_gone")]
+    BoxMachineGone,
+    #[serde(rename = "box_another_machine")]
+    BoxAnotherMachine,
+    #[serde(rename = "box_lost_its_label")]
+    BoxLostItsLabel,
+    #[serde(rename = "box_image_missing")]
+    BoxImageMissing,
+    #[serde(rename = "box_bootstrap_failed")]
+    BoxBootstrapFailed,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
 impl CloudBoxErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
             Self::VaultLocked => "vault_locked",
-            Self::CloudNotConfigured => "cloud_not_configured",
-            Self::CloudBoxNotFound => "cloud_box_not_found",
-            Self::CloudBoxAlreadyExists => "cloud_box_already_exists",
-            Self::CloudBoxNotActive => "cloud_box_not_active",
-            Self::CloudBoxActiveWork => "cloud_box_active_work",
-            Self::CloudBoxInUse => "cloud_box_in_use",
-            Self::CloudBoxStopping => "cloud_box_stopping",
-            Self::CloudBoxStillRunning => "cloud_box_still_running",
-            Self::CloudBoxBeingRemoved => "cloud_box_being_removed",
-            Self::CloudBoxOnAnotherAccount => "cloud_box_on_another_account",
-            Self::CloudBoxOnThisAccount => "cloud_box_on_this_account",
-            Self::CloudBoxNotOffered => "cloud_box_not_offered",
-            Self::CloudBoxNotRunning => "cloud_box_not_running",
-            Self::CloudBoxHeld => "cloud_box_held",
-            Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
-            Self::CloudBoxNoFunds => "cloud_box_no_funds",
-            Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
-            Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
-            Self::CloudBoxSeveralMachines => "cloud_box_several_machines",
-            Self::CloudBoxStillBeingSetUp => "cloud_box_still_being_set_up",
-            Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
-            Self::CloudBoxMachineGone => "cloud_box_machine_gone",
-            Self::CloudBoxAnotherMachine => "cloud_box_another_machine",
-            Self::CloudBoxLostItsLabel => "cloud_box_lost_its_label",
-            Self::CloudBoxImageMissing => "cloud_box_image_missing",
-            Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
-            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+            Self::BoxProviderNotConnected => "box_provider_not_connected",
+            Self::BoxNotFound => "box_not_found",
+            Self::BoxExists => "box_exists",
+            Self::BoxNotActive => "box_not_active",
+            Self::BoxActiveWork => "box_active_work",
+            Self::BoxInUse => "box_in_use",
+            Self::BoxStopping => "box_stopping",
+            Self::BoxStillRunning => "box_still_running",
+            Self::BoxBeingRemoved => "box_being_removed",
+            Self::BoxOnAnotherAccount => "box_on_another_account",
+            Self::BoxOnThisAccount => "box_on_this_account",
+            Self::BoxNotOffered => "box_not_offered",
+            Self::BoxNotRunning => "box_not_running",
+            Self::BoxHeld => "box_held",
+            Self::BoxSignInRefused => "box_sign_in_refused",
+            Self::BoxNoFunds => "box_no_funds",
+            Self::BoxAccountNotReady => "box_account_not_ready",
+            Self::BoxNoClearAnswer => "box_no_clear_answer",
+            Self::BoxSeveralMachines => "box_several_machines",
+            Self::BoxStillBeingSetUp => "box_still_being_set_up",
+            Self::BoxAdmissionRefused => "box_admission_refused",
+            Self::BoxMachineGone => "box_machine_gone",
+            Self::BoxAnotherMachine => "box_another_machine",
+            Self::BoxLostItsLabel => "box_lost_its_label",
+            Self::BoxImageMissing => "box_image_missing",
+            Self::BoxBootstrapFailed => "box_bootstrap_failed",
+            Self::Unavailable => "unavailable",
         }
     }
 }
@@ -2118,30 +2108,30 @@ impl BoatRuntimeSelection {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RemoteGateway {
-    pub id: String,
+    pub remote_gateway_id: String,
     pub ssh_alias: String,
     pub gateway_id: String,
     pub build_version: String,
     pub local_port: u64,
-    pub added_at: u64,
+    pub added_at_seconds: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RemoteListResult {
+pub struct RemoteGatewaysListResult {
     pub items: Vec<RemoteGateway>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum RemoteErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "wrongGateway")]
+    #[serde(rename = "wrong_gateway")]
     WrongGateway,
-    #[serde(rename = "remote_already_added")]
-    RemoteAlreadyAdded,
+    #[serde(rename = "remote_exists")]
+    RemoteExists,
     #[serde(rename = "remote_not_found")]
     RemoteNotFound,
-    #[serde(rename = "remote_limit")]
-    RemoteLimit,
+    #[serde(rename = "remote_limit_reached")]
+    RemoteLimitReached,
     #[serde(rename = "remote_no_port")]
     RemoteNoPort,
     #[serde(rename = "audit_unavailable")]
@@ -2151,10 +2141,10 @@ impl RemoteErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
-            Self::WrongGateway => "wrongGateway",
-            Self::RemoteAlreadyAdded => "remote_already_added",
+            Self::WrongGateway => "wrong_gateway",
+            Self::RemoteExists => "remote_exists",
             Self::RemoteNotFound => "remote_not_found",
-            Self::RemoteLimit => "remote_limit",
+            Self::RemoteLimitReached => "remote_limit_reached",
             Self::RemoteNoPort => "remote_no_port",
             Self::AuditUnavailable => "audit_unavailable",
         }
@@ -2167,7 +2157,7 @@ impl nessa_product_values::ErrorCode for RemoteErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RemoteAddParams {
+pub struct RemoteGatewaysAddParams {
     pub ssh_alias: String,
     pub gateway_id: String,
     pub build_version: String,
@@ -2176,12 +2166,12 @@ pub struct RemoteAddParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RemoteIdParams {
-    pub id: String,
+    pub remote_gateway_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RemoteCredentialResult {
-    pub id: String,
+pub struct RemoteGatewaysGetCredentialResult {
+    pub remote_gateway_id: String,
     pub credential: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -2193,14 +2183,14 @@ pub struct BudgetChangeResult {
 pub enum BudgetErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "revision_conflict")]
-    RevisionConflict,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "budget_subject_not_found")]
     BudgetSubjectNotFound,
-    #[serde(rename = "budget_capacity")]
-    BudgetCapacity,
-    #[serde(rename = "budget_store_unavailable")]
-    BudgetStoreUnavailable,
+    #[serde(rename = "budget_limit_reached")]
+    BudgetLimitReached,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "usage_window_too_long")]
     UsageWindowTooLong,
 }
@@ -2208,10 +2198,10 @@ impl BudgetErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::RevisionConflict => "revision_conflict",
+            Self::RevisionMoved => "revision_moved",
             Self::BudgetSubjectNotFound => "budget_subject_not_found",
-            Self::BudgetCapacity => "budget_capacity",
-            Self::BudgetStoreUnavailable => "budget_store_unavailable",
+            Self::BudgetLimitReached => "budget_limit_reached",
+            Self::Unavailable => "unavailable",
             Self::UsageWindowTooLong => "usage_window_too_long",
         }
     }
@@ -2238,15 +2228,15 @@ pub struct BudgetLimitView {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BudgetListResult {
+pub struct BudgetsListResult {
     pub revision: u64,
-    pub limits: Vec<BudgetLimitView>,
+    pub items: Vec<BudgetLimitView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BudgetRemoveParams {
+pub struct BudgetsDeleteParams {
     pub request_id: String,
-    pub revision: u64,
+    pub if_revision: u64,
     pub scope: BudgetScopeRef,
     pub period: BudgetPeriod,
 }
@@ -2264,9 +2254,9 @@ pub struct BudgetScopeRef {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BudgetSetParams {
+pub struct BudgetsSetParams {
     pub request_id: String,
-    pub revision: u64,
+    pub if_revision: u64,
     pub scope: BudgetScopeRef,
     pub period: BudgetPeriod,
     pub limit_micros: CostMicros,
@@ -2281,9 +2271,9 @@ pub struct ModelAccountChangeResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ModelAccountClearKeyParams {
+pub struct ModelKeysDeleteParams {
     pub request_id: String,
-    pub revision: u64,
+    pub if_revision: u64,
     pub group_id: String,
     pub provider: ModelProviderName,
 }
@@ -2291,26 +2281,26 @@ pub struct ModelAccountClearKeyParams {
 pub enum ModelAccountErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "revision_conflict")]
-    RevisionConflict,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "group_not_found")]
     GroupNotFound,
     #[serde(rename = "model_key_rejected")]
     ModelKeyRejected,
     #[serde(rename = "model_provider_unanswered")]
     ModelProviderUnanswered,
-    #[serde(rename = "model_account_store_unavailable")]
-    ModelAccountStoreUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
 impl ModelAccountErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::RevisionConflict => "revision_conflict",
+            Self::RevisionMoved => "revision_moved",
             Self::GroupNotFound => "group_not_found",
             Self::ModelKeyRejected => "model_key_rejected",
             Self::ModelProviderUnanswered => "model_provider_unanswered",
-            Self::ModelAccountStoreUnavailable => "model_account_store_unavailable",
+            Self::Unavailable => "unavailable",
         }
     }
 }
@@ -2321,7 +2311,7 @@ impl nessa_product_values::ErrorCode for ModelAccountErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ModelAccountParams {
+pub struct ModelKeysListParams {
     pub group_id: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -2331,9 +2321,9 @@ pub struct ModelAccountRevisionConflictDetails {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ModelAccountSetKeyParams {
+pub struct ModelKeysSetParams {
     pub request_id: String,
-    pub revision: u64,
+    pub if_revision: u64,
     pub group_id: String,
     pub provider: ModelProviderName,
     pub api_key: String,
@@ -2343,7 +2333,7 @@ pub struct ModelAccountSetKeyParams {
 pub struct ModelAccountView {
     pub group_id: String,
     pub revision: u64,
-    pub keys: Vec<ModelProviderName>,
+    pub items: Vec<ModelProviderName>,
     pub falls_back_to_organization: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -2363,24 +2353,24 @@ impl ModelProviderName {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ModelUsageListParams {
+pub struct UsageListModelRequestsParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<String>,
+    pub after: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ModelUsageListResult {
-    pub rows: Vec<ModelUsageRow>,
+pub struct UsageListModelRequestsResult {
+    pub items: Vec<ModelUsageRow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<String>,
+    pub next: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ModelUsageOutcome {
@@ -2410,8 +2400,8 @@ impl ModelUsageOutcome {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ModelUsageRow {
     pub request_id: String,
-    pub conversation_id: String,
-    pub execution_id: String,
+    pub session_id: String,
+    pub turn_id: String,
     pub run_epoch: u64,
     pub store_incarnation: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2458,25 +2448,25 @@ pub struct UsageRow {
     pub cost_micros: CostMicros,
     pub requests: u64,
     pub turns: u64,
-    pub chats_active: u64,
-    pub chats_created: u64,
+    pub sessions_active: u64,
+    pub sessions_created: u64,
     pub issues_created: u64,
     pub issues_closed: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct UsageSummaryParams {
+pub struct UsageGetSummaryParams {
     pub from: String,
     pub to: String,
     pub by: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub team_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<String>,
+    pub after: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct UsageSummaryResult {
+pub struct UsageGetSummaryResult {
     pub from: String,
     pub to: String,
     pub as_of_ms: u64,
@@ -2598,7 +2588,7 @@ pub struct ComputeAccount {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputeAccounts {
-    pub accounts: Vec<ComputeAccount>,
+    pub items: Vec<ComputeAccount>,
     pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -2636,7 +2626,7 @@ pub struct ComputeOffer {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputeOffers {
-    pub offers: Vec<ComputeOffer>,
+    pub items: Vec<ComputeOffer>,
     pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -2658,7 +2648,7 @@ pub struct ComputePrice {
 pub struct ComputePrices {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checked_on: Option<String>,
-    pub prices: Vec<ComputePrice>,
+    pub items: Vec<ComputePrice>,
     pub complete: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -2691,7 +2681,7 @@ pub struct ComputeMachine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub region: Option<String>,
     pub state: ComputeMachineState,
-    pub ends_at: u64,
+    pub ends_at_seconds: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2707,12 +2697,12 @@ pub struct ComputeGroupSummary {
     pub group: String,
     pub machines: u64,
     pub ready: bool,
-    pub ends_at: u64,
+    pub ends_at_seconds: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputeGroups {
-    pub groups: Vec<ComputeGroupSummary>,
+    pub items: Vec<ComputeGroupSummary>,
     pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -2742,7 +2732,7 @@ pub struct ComputeStopResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputeAddresses {
-    pub addresses: Vec<ComputeAddress>,
+    pub items: Vec<ComputeAddress>,
     pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]

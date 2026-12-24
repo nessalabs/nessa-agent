@@ -20,8 +20,8 @@ const approval = (approvalId: string): AccountApproval => ({
   deviceName: "MacBook Air",
   kind: "computer",
   number: "418207",
-  askedAt: 1,
-  expiresAt: 2,
+  askedAtMs: 1,
+  expiresAtMs: 2,
 })
 
 function pageAt<T>(pages: readonly T[][], cursor: string | undefined) {
@@ -49,23 +49,23 @@ function gateway(first: AccountKeyStatus) {
     return { requestId: params.requestId, status: first }
   }
   const { calls } = answeringClient({
-    "accountKey.status": async () => {
+    "accountKey.getStatus": async () => {
       world.reads += 1
       if (world.refusal) throw world.refusal
       return world.status()
     },
-    "accountKey.approvals": ({ cursor }) => {
+    "accountKey.listApprovals": ({ after: cursor }) => {
       const { rows, ...next } = pageAt(world.pages, cursor)
       return {
-        approvals: rows,
+        items: rows,
         ...next,
         ...(world.numberPending ? { numberPending: true } : {}),
       }
     },
-    "accountKey.devices": ({ cursor }) => {
+    "accountKey.listDevices": ({ after: cursor }) => {
       if (world.refusal) throw world.refusal
       const { rows, ...next } = pageAt(world.devices, cursor)
-      return { devices: rows, ...next }
+      return { items: rows, ...next }
     },
     "accountKey.create": takes("create"),
     "accountKey.requestApproval": takes("requestApproval"),
@@ -123,7 +123,7 @@ describe("the account key through the gateway", () => {
       {
         state: "waiting",
         serverAccess: false,
-        request: { approvalId: "a", number: "418207", confirmed: true, expiresAt: 9 },
+        request: { approvalId: "a", number: "418207", confirmed: true, expiresAtMs: 9 },
       },
       {
         kind: "waiting",
@@ -264,9 +264,9 @@ describe("the account key through the gateway", () => {
       if (mayHaveHappened(said)) maybe.push(code)
     }
     expect(maybe.sort()).toEqual([
-      "account_key_audit_unavailable",
-      "account_key_storage_unavailable",
-      "nessa_cloud_upstream_unavailable",
+      "audit_unavailable",
+      "cloud_unreachable",
+      "unavailable",
     ])
     world.refusal = refusal("invalid_request")
     for (const change of [
@@ -276,7 +276,7 @@ describe("the account key through the gateway", () => {
     ] as const)
       expect(await refused(source.change("id", change))).toEqual({ kind: "wrong_code" })
     expect(await refused(source.standing())).toEqual({ kind: "malformed" })
-    world.refusal = refusal("temporarily_unavailable")
+    world.refusal = refusal("busy")
     expect(await refused(source.standing())).toEqual({ kind: "unavailable" })
     world.refusal = losing()
     expect(await refused(source.standing())).toEqual({ kind: "unanswered" })
@@ -318,7 +318,7 @@ describe("the account key through the gateway", () => {
     const told = vi.fn()
     source.follow(told)
     await source.standing()
-    const request = { approvalId: "a", confirmed: false, expiresAt: 9 }
+    const request = { approvalId: "a", confirmed: false, expiresAtMs: 9 }
     world.status = async () => ({ state: "waiting", serverAccess: false, request })
     await source.standing()
     world.status = async () => ({
@@ -336,7 +336,7 @@ describe("the account key through the gateway", () => {
     const told = vi.fn()
     source.follow(told)
     await source.standing()
-    world.refusal = refusal("nessa_cloud_not_connected")
+    world.refusal = refusal("cloud_not_connected")
     await pass(3 * quietPollMs)
     expect(told).toHaveBeenCalledTimes(1)
     world.refusal = undefined
@@ -349,10 +349,10 @@ describe("the account key through the gateway", () => {
     const told = vi.fn()
     source.follow(told)
     await source.standing()
-    world.refusal = refusal("nessa_cloud_upstream_unavailable", "R1")
+    world.refusal = refusal("cloud_unreachable", "R1")
     await pass(quietPollMs)
     expect(told).toHaveBeenCalledTimes(1)
-    world.refusal = refusal("nessa_cloud_upstream_unavailable", "R2")
+    world.refusal = refusal("cloud_unreachable", "R2")
     await pass(4 * quietPollMs)
     expect(told).toHaveBeenCalledTimes(1)
     expect(await refused(source.standing())).toEqual({ kind: "unavailable", runId: "R2" })
@@ -433,7 +433,7 @@ describe("the account key through the gateway", () => {
   })
 
   it("[ACCOUNTKEY-009|test|failing-reads] keeps looking for the number after one failure, and less often while failing", async () => {
-    const request = { approvalId: "a", confirmed: false, expiresAt: 9 }
+    const request = { approvalId: "a", confirmed: false, expiresAtMs: 9 }
     const { world, source, pass } = gateway({
       state: "waiting",
       serverAccess: false,
@@ -442,13 +442,13 @@ describe("the account key through the gateway", () => {
     const told = vi.fn()
     source.follow(told)
     await source.standing()
-    world.refusal = refusal("nessa_cloud_upstream_unavailable")
+    world.refusal = refusal("cloud_unreachable")
     await pass(askedPollMs)
     world.refusal = undefined
     told.mockClear()
     await pass(askedPollMs * 2)
     expect(told).toHaveBeenCalledTimes(1)
-    world.refusal = refusal("nessa_cloud_upstream_unavailable")
+    world.refusal = refusal("cloud_unreachable")
     await pass(3_600_000)
     const before = world.reads
     await pass(3_600_000)

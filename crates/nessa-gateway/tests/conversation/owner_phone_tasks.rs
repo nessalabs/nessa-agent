@@ -82,7 +82,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
     let created = request(
         &state,
         session,
-        "issue.create",
+        "issues.create",
         json!({"projectId": "default", "title": "Answer from the phone"}),
     )
     .await
@@ -98,33 +98,33 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         .unwrap();
     assert_eq!(stored.title.as_str(), "Answer from the phone");
 
-    let read = request(&state, session, "issue.read", json!({"issue": id}))
+    let read = request(&state, session, "issues.get", json!({"issueId": id}))
         .await
         .unwrap();
-    let version = read["issue"]["version"].as_u64().unwrap();
+    let version = read["issue"]["revision"].as_u64().unwrap();
     let updated = request(
         &state,
         session,
-        "issue.update",
-        json!({"issue": id, "version": version, "title": "Answered from the phone"}),
+        "issues.update",
+        json!({"issueId": id, "ifRevision": version, "title": "Answered from the phone"}),
     )
     .await
     .unwrap();
-    let version = updated["issue"]["version"].as_u64().unwrap();
+    let version = updated["issue"]["revision"].as_u64().unwrap();
     let parked = request(
         &state,
         session,
-        "issue.setStatus",
-        json!({"issue": id, "version": version, "action": "park"}),
+        "issues.setStatus",
+        json!({"issueId": id, "ifRevision": version, "action": "park"}),
     )
     .await
     .unwrap();
-    let version = parked["issue"]["version"].as_u64().unwrap();
+    let version = parked["issue"]["revision"].as_u64().unwrap();
     request(
         &state,
         session,
-        "issue.comment",
-        json!({"issue": id, "body": "Looked at it on the train"}),
+        "issues.addComment",
+        json!({"issueId": id, "body": "Looked at it on the train"}),
     )
     .await
     .unwrap();
@@ -132,11 +132,11 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         request(
             &state,
             session,
-            "issue.handOff",
-            json!({"issue": id, "version": version, "threadId": null}),
+            "issues.setLead",
+            json!({"issueId": id, "ifRevision": version, "sessionId": null}),
         )
         .await,
-        Err("issue_not_there".to_owned())
+        Err("not_linked".to_owned())
     );
     let stored = issues
         .issue(board.clone(), IssueRef::Id(IssueId::new(&id).unwrap()))
@@ -149,7 +149,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         request(
             &state,
             session,
-            "issue.create",
+            "issues.create",
             json!({
                 "owner": {"kind": "person", "id": "someone-else"},
                 "projectId": "default",
@@ -157,10 +157,10 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
             }),
         )
         .await,
-        Err("issue_not_permitted".to_owned())
+        Err("not_allowed".to_owned())
     );
 
-    for method in ["issue.follow", "issue.children"] {
+    for method in ["issues.follow", "issues.listChildren"] {
         assert!(
             crate::product::socket::admit_now(&state, session, method)
                 .await
@@ -170,33 +170,33 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
     }
     for (method, params) in [
         (
-            "issue.setSource",
+            "issues.setSource",
             json!({"projectId": "default", "source": {"kind": "nessa"}}),
         ),
-        ("issue.sync", json!({"projectId": "default"})),
+        ("issues.syncSource", json!({"projectId": "default"})),
         (
-            "issue.setHelper",
-            json!({"issue": id, "version": version, "threadId": "t", "helping": true}),
+            "issues.setHelper",
+            json!({"issueId": id, "ifRevision": version, "sessionId": "t", "helping": true}),
         ),
-        ("issue.list", json!({})),
+        ("issues.list", json!({})),
         (
-            "issue.linkExternal",
-            json!({"issue": id, "version": version}),
+            "issues.setExternalLink",
+            json!({"issueId": id, "ifRevision": version}),
         ),
-        ("issue.readSource", json!({"projectId": "default"})),
-        ("issue.readText", json!({"issue": id})),
+        ("issues.getSource", json!({"projectId": "default"})),
+        ("issues.getText", json!({"issueId": id})),
     ] {
         assert_eq!(
             request(&state, session, method, params).await,
-            Err("forbidden".to_owned()),
+            Err("not_allowed".to_owned()),
             "{method}"
         );
     }
     assert_eq!(
-        crate::product::socket::admit_now(&state, session, "issue.readGithub")
+        crate::product::socket::admit_now(&state, session, "issues.getGithub")
             .await
             .err(),
-        Some("forbidden")
+        Some("not_allowed")
     );
 }
 
@@ -339,8 +339,8 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         session,
         RequestFrame::new(
             "mine",
-            "conversation.create",
-            &json!({"conversationId": mine, "requestId": "mine"}),
+            "sessions.create",
+            &json!({"sessionId": mine, "requestId": "mine"}),
         )
         .unwrap(),
         Initiation::owner(),
@@ -353,12 +353,12 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     assert!(made.ok, "{made:?}");
 
     let named =
-        |lead: &str| json!({"projectId": "default", "title": "Named lead", "leadThreadId": lead});
+        |lead: &str| json!({"projectId": "default", "title": "Named lead", "leadSessionId": lead});
     assert_eq!(
-        request(&state, session, "issue.create", named(theirs_id)).await,
-        Err("issue_thread_not_found".to_owned())
+        request(&state, session, "issues.create", named(theirs_id)).await,
+        Err("session_not_found".to_owned())
     );
-    let created = request(&state, session, "issue.create", named(mine))
+    let created = request(&state, session, "issues.create", named(mine))
         .await
         .unwrap();
     let id = created["issue"]["issueId"].as_str().unwrap().to_owned();
@@ -372,17 +372,17 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         request(
             &state,
             session,
-            "issue.handOff",
-            json!({"issue": id, "version": version, "threadId": theirs_id}),
+            "issues.setLead",
+            json!({"issueId": id, "ifRevision": version, "sessionId": theirs_id}),
         )
         .await,
-        Err("issue_thread_not_found".to_owned())
+        Err("session_not_found".to_owned())
     );
     request(
         &state,
         session,
-        "issue.handOff",
-        json!({"issue": id, "version": version, "threadId": null}),
+        "issues.setLead",
+        json!({"issueId": id, "ifRevision": version, "sessionId": null}),
     )
     .await
     .unwrap();
@@ -391,8 +391,8 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     request(
         &state,
         session,
-        "issue.handOff",
-        json!({"issue": id, "version": released.version, "threadId": mine}),
+        "issues.setLead",
+        json!({"issueId": id, "ifRevision": released.version, "sessionId": mine}),
     )
     .await
     .unwrap();
@@ -403,10 +403,10 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
 
     let start = |project: &str| json!({"projectId": project, "title": "Started from the phone", "startLead": {}});
     assert_eq!(
-        request(&state, session, "issue.create", start(auto.id().as_str())).await,
-        Err("issue_not_permitted".to_owned())
+        request(&state, session, "issues.create", start(auto.id().as_str())).await,
+        Err("not_allowed".to_owned())
     );
-    let started = request(&state, session, "issue.create", start("default"))
+    let started = request(&state, session, "issues.create", start("default"))
         .await
         .unwrap();
     let started = stored(
@@ -420,7 +420,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     let in_auto = request(
         &state,
         session,
-        "issue.create",
+        "issues.create",
         json!({"projectId": auto.id().as_str(), "title": "Hand it on later"}),
     )
     .await
@@ -435,16 +435,16 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         request(
             &state,
             session,
-            "issue.handOff",
-            json!({"issue": in_auto.id.as_str(), "version": in_auto.version, "startLead": {}}),
+            "issues.setLead",
+            json!({"issueId": in_auto.id.as_str(), "ifRevision": in_auto.version, "startLead": {}}),
         )
         .await,
-        Err("issue_not_permitted".to_owned())
+        Err("not_allowed".to_owned())
     );
     let fresh = request(
         &state,
         session,
-        "issue.create",
+        "issues.create",
         json!({"projectId": "default", "title": "Hand it a new thread"}),
     )
     .await
@@ -453,8 +453,8 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     request(
         &state,
         session,
-        "issue.handOff",
-        json!({"issue": fresh.id.as_str(), "version": fresh.version, "startLead": {}}),
+        "issues.setLead",
+        json!({"issueId": fresh.id.as_str(), "ifRevision": fresh.version, "startLead": {}}),
     )
     .await
     .unwrap();

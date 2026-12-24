@@ -5,17 +5,19 @@ use nessa_auth::application::ports::{AccessReader, Clock};
 use nessa_auth::application::session::ReadCurrentSession;
 use nessa_auth::domain::MembershipRole;
 use nessa_contract_machines::methods::{
-    AgentAccountAdd, AgentAccountList, AgentAccountRemove, AgentAccountRename,
-    AgentAccountSetDefault, AgentAccountSetKey, AgentAccountSignInCommand,
+    AgentAccountsAdd, AgentAccountsDelete, AgentAccountsGetSignInCommand, AgentAccountsList,
+    AgentAccountsRename, AgentAccountsSetDefault, AgentAccountsSetKey,
 };
 use nessa_contract_machines::methods::{
-    AgentAccountAddError, AgentAccountListError, AgentAccountRemoveError, AgentAccountRenameError,
-    AgentAccountSetDefaultError, AgentAccountSetKeyError, AgentAccountSignInCommandError,
+    AgentAccountsAddError, AgentAccountsDeleteError, AgentAccountsGetSignInCommandError,
+    AgentAccountsListError, AgentAccountsRenameError, AgentAccountsSetDefaultError,
+    AgentAccountsSetKeyError,
 };
 use nessa_contract_machines::shapes::{
-    AgentAccount as Told, AgentAccountAddParams, AgentAccountListResult, AgentAccountRemoveParams,
-    AgentAccountRenameParams, AgentAccountSetDefaultParams, AgentAccountSetKeyParams,
-    AgentAccountSignInCommandParams, AgentAccountSignInCommandResult, AgentAccountVariable,
+    AgentAccount as Told, AgentAccountVariable, AgentAccountsAddParams, AgentAccountsDeleteParams,
+    AgentAccountsGetSignInCommandParams, AgentAccountsGetSignInCommandResult,
+    AgentAccountsListResult, AgentAccountsRenameParams, AgentAccountsSetDefaultParams,
+    AgentAccountsSetKeyParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::shapes::EmptyResult;
@@ -33,8 +35,6 @@ use crate::refusing::already_changed;
 mod refusals;
 mod told;
 
-use refusals::OfAccounts;
-
 pub struct AgentAccountsArea {
     pub accounts: Option<Arc<AgentAccounts>>,
     pub access: Arc<dyn AccessReader>,
@@ -45,23 +45,20 @@ impl AgentAccountsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<AgentAccountList, _>(&area)
-            .on::<AgentAccountAdd, _>(&area)
-            .on::<AgentAccountRename, _>(&area)
-            .on::<AgentAccountSetDefault, _>(&area)
-            .on::<AgentAccountSetKey, _>(&area)
-            .on::<AgentAccountRemove, _>(&area)
-            .on::<AgentAccountSignInCommand, _>(&area)
+            .on::<AgentAccountsList, _>(&area)
+            .on::<AgentAccountsAdd, _>(&area)
+            .on::<AgentAccountsRename, _>(&area)
+            .on::<AgentAccountsSetDefault, _>(&area)
+            .on::<AgentAccountsSetKey, _>(&area)
+            .on::<AgentAccountsDelete, _>(&area)
+            .on::<AgentAccountsGetSignInCommand, _>(&area)
     }
 
-    async fn asked_by<E: OfAccounts>(
-        &self,
-        caller: &Caller,
-    ) -> Result<(Registry, AccountCaller), Refused<E>> {
+    async fn asked_by<E>(&self, caller: &Caller) -> Result<(Registry, AccountCaller), Refused<E>> {
         let accounts = self
             .accounts
             .clone()
-            .ok_or(Refused::Because(E::NONE_KEPT))?;
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         let read = ReadCurrentSession {
             access: self.access.as_ref(),
             clock: self.clock.as_ref(),
@@ -125,28 +122,28 @@ fn target<E>(name: &str, id: &str) -> Result<(AgentId, AgentAccountId), Refused<
 }
 
 #[async_trait]
-impl Handle<AgentAccountList> for AgentAccountsArea {
+impl Handle<AgentAccountsList> for AgentAccountsArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<AgentAccountListResult, Refused<AgentAccountListError>> {
+    ) -> Result<AgentAccountsListResult, Refused<AgentAccountsListError>> {
         let (registry, caller) = self.asked_by(caller).await?;
         let listed = registry
             .asking(move |accounts| accounts.list(&caller))
             .await?;
-        let accounts = listed.iter().map(told::account).collect();
-        Ok(AgentAccountListResult { accounts })
+        let items = listed.iter().map(told::account).collect();
+        Ok(AgentAccountsListResult { items })
     }
 }
 
 #[async_trait]
-impl Handle<AgentAccountAdd> for AgentAccountsArea {
+impl Handle<AgentAccountsAdd> for AgentAccountsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AgentAccountAddParams,
-    ) -> Result<Told, Refused<AgentAccountAddError>> {
+        params: AgentAccountsAddParams,
+    ) -> Result<Told, Refused<AgentAccountsAddError>> {
         let (registry, caller) = self.asked_by(caller).await?;
         let add = AddAccount {
             caller: caller.clone(),
@@ -161,31 +158,31 @@ impl Handle<AgentAccountAdd> for AgentAccountsArea {
 }
 
 #[async_trait]
-impl Handle<AgentAccountRename> for AgentAccountsArea {
+impl Handle<AgentAccountsRename> for AgentAccountsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AgentAccountRenameParams,
-    ) -> Result<Told, Refused<AgentAccountRenameError>> {
+        params: AgentAccountsRenameParams,
+    ) -> Result<Told, Refused<AgentAccountsRenameError>> {
         let (registry, caller) = self.asked_by(caller).await?;
-        let (agent, id) = target(&params.agent, &params.id)?;
+        let (agent, id) = target(&params.agent, &params.account_id)?;
         let by = caller.clone();
         let renamed = registry.asking(move |accounts| {
-            accounts.rename(&by, agent, &id, &params.label, params.expected_revision)
+            accounts.rename(&by, agent, &id, &params.label, params.if_revision)
         });
         registry.changed(caller, renamed.await?).await
     }
 }
 
 #[async_trait]
-impl Handle<AgentAccountSetDefault> for AgentAccountsArea {
+impl Handle<AgentAccountsSetDefault> for AgentAccountsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AgentAccountSetDefaultParams,
-    ) -> Result<EmptyResult, Refused<AgentAccountSetDefaultError>> {
+        params: AgentAccountsSetDefaultParams,
+    ) -> Result<EmptyResult, Refused<AgentAccountsSetDefaultError>> {
         let (registry, caller) = self.asked_by(caller).await?;
-        let (agent, id) = target(&params.agent, &params.id)?;
+        let (agent, id) = target(&params.agent, &params.account_id)?;
         registry
             .asking(move |accounts| accounts.set_default(&caller, agent, &id))
             .await?;
@@ -194,15 +191,15 @@ impl Handle<AgentAccountSetDefault> for AgentAccountsArea {
 }
 
 #[async_trait]
-impl Handle<AgentAccountSetKey> for AgentAccountsArea {
+impl Handle<AgentAccountsSetKey> for AgentAccountsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AgentAccountSetKeyParams,
-    ) -> Result<Told, Refused<AgentAccountSetKeyError>> {
+        params: AgentAccountsSetKeyParams,
+    ) -> Result<Told, Refused<AgentAccountsSetKeyError>> {
         let key = Zeroizing::new(params.key);
         let (registry, caller) = self.asked_by(caller).await?;
-        let (agent, id) = target(&params.agent, &params.id)?;
+        let (agent, id) = target(&params.agent, &params.account_id)?;
         let by = caller.clone();
         let keyed = registry.asking(move |accounts| {
             accounts.set_key(SetKey {
@@ -210,7 +207,7 @@ impl Handle<AgentAccountSetKey> for AgentAccountsArea {
                 agent,
                 id: &id,
                 key: &key,
-                expected_revision: params.expected_revision,
+                expected_revision: params.if_revision,
                 request_id: &params.request_id,
             })
         });
@@ -219,17 +216,17 @@ impl Handle<AgentAccountSetKey> for AgentAccountsArea {
 }
 
 #[async_trait]
-impl Handle<AgentAccountRemove> for AgentAccountsArea {
+impl Handle<AgentAccountsDelete> for AgentAccountsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AgentAccountRemoveParams,
-    ) -> Result<Told, Refused<AgentAccountRemoveError>> {
+        params: AgentAccountsDeleteParams,
+    ) -> Result<Told, Refused<AgentAccountsDeleteError>> {
         let (registry, caller) = self.asked_by(caller).await?;
-        let (agent, id) = target(&params.agent, &params.id)?;
+        let (agent, id) = target(&params.agent, &params.account_id)?;
         let by = caller.clone();
         let marked = registry.asking(move |accounts| {
-            let marked = accounts.remove(&by, agent, &id, params.expected_revision)?;
+            let marked = accounts.remove(&by, agent, &id, params.if_revision)?;
             finish_in_the_background(accounts.clone(), agent, id);
             Ok(marked)
         });
@@ -250,26 +247,27 @@ fn finish_in_the_background(accounts: Arc<AgentAccounts>, agent: AgentId, id: Ag
 }
 
 #[async_trait]
-impl Handle<AgentAccountSignInCommand> for AgentAccountsArea {
+impl Handle<AgentAccountsGetSignInCommand> for AgentAccountsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AgentAccountSignInCommandParams,
-    ) -> Result<AgentAccountSignInCommandResult, Refused<AgentAccountSignInCommandError>> {
+        params: AgentAccountsGetSignInCommandParams,
+    ) -> Result<AgentAccountsGetSignInCommandResult, Refused<AgentAccountsGetSignInCommandError>>
+    {
         let (registry, caller) = self.asked_by(caller).await?;
-        let (agent, id) = target(&params.agent, &params.id)?;
+        let (agent, id) = target(&params.agent, &params.account_id)?;
         let command =
             registry.asking(move |accounts| accounts.sign_in_command(&caller, agent, &id));
         Ok(in_words(command.await?).ok_or(AccountCommandError::Unavailable)?)
     }
 }
 
-fn in_words(command: SignInCommand) -> Option<AgentAccountSignInCommandResult> {
+fn in_words(command: SignInCommand) -> Option<AgentAccountsGetSignInCommandResult> {
     let environment = command.environment.into_iter().map(|(name, value)| {
         let value = value.to_str()?.to_owned();
         Some(AgentAccountVariable { name, value })
     });
-    Some(AgentAccountSignInCommandResult {
+    Some(AgentAccountsGetSignInCommandResult {
         program: command.program.to_str()?.to_owned(),
         args: command.args,
         environment: environment.collect::<Option<_>>()?,

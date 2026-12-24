@@ -49,7 +49,7 @@ export interface ArtifactVersion {
   readonly name: string
   readonly title?: string
   readonly digest: string
-  readonly mimeType: string
+  readonly mediaType: string
   readonly size: number
   readonly author: ArtifactAuthor
   readonly recordedAt: number
@@ -161,10 +161,10 @@ export class ArtifactRefused extends Error {
 }
 
 export function artifactKindOf(file: {
-  readonly mimeType: string
+  readonly mediaType: string
   readonly name: string
 }): ArtifactKind {
-  const type = file.mimeType.split(";")[0]?.trim().toLowerCase()
+  const type = file.mediaType.split(";")[0]?.trim().toLowerCase()
   if (type === "text/markdown") return "document"
   if (type === "text/html" || type === "application/xhtml+xml") return "page"
   if (type === "application/vnd.nessa.dashboard+json") return "dashboard"

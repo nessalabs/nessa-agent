@@ -1,5 +1,5 @@
 //! The phone's link to a hosted organization gateway: one WebSocket to the
-//! gateway's `/session`, joined to one end of a loopback TCP pair. Each text
+//! gateway's `/connection`, joined to one end of a loopback TCP pair. Each text
 //! message the gateway sends is written to the pair as one length-prefixed
 //! frame, and each frame the phone writes leaves as one text message. So the
 //! other end carries the same framing a native gateway's product channel
@@ -41,7 +41,7 @@ fn websocket_config() -> WebSocketConfig {
         .write_buffer_size(0)
 }
 
-/// Open `address`'s `/session` within `timeout` and return the loopback
+/// Open `address`'s `/connection` within `timeout` and return the loopback
 /// socket bridged to it. Over `https://` the gateway's certificate is checked
 /// against the platform's trust store; `http://` is only for a loopback
 /// host, checked on every address the name resolves to. The bridge runs on

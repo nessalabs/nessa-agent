@@ -1,29 +1,3 @@
-//! The account registry: the one owner of which agent accounts exist, their
-//! labels, each person's default, and every account folder on disk
-//! (docs/design/agent-accounts.md, state page
-//! docs/state/services/gateway/agent-accounts.md).
-//!
-//! ```text
-//! agentAccount.add ──▶ AgentAccounts::add ──▶ folder made ──▶ row committed
-//! gateway start   ──▶ AgentAccounts::start ──▶ older runs' processes ended
-//!                 ──▶ folders with no row deleted ──▶ serve
-//! each process    ──▶ AgentAccounts::admit ──▶ record + lease ──▶ runs ──▶ lease dropped
-//! ```
-//!
-//! An added account's folder is made before its row commits (`FolderFirst`),
-//! so an active account always has its folder: a folder account keeps its
-//! login there, and an API key account runs with it as an empty home. A crash between the two leaves a
-//! folder with no row, which the start sweep deletes before the gateway
-//! serves (`SweepAtStart`). A failed add deletes only its own folder: ids are
-//! never reused, so nothing else can own that path (`SweepOwnPath`).
-//!
-//! Every add, rename and default chosen writes one [`AccountEvidence`] in the
-//! same store transaction as the change: who asked, on which surface, what it
-//! was before and after. A record that cannot be written rolls the change
-//! back, so no change answers success without its record. An add's record is
-//! also what a retry is checked against: it keeps the request as it was asked,
-//! whatever has happened to the account since.
-
 use super::account_policy::{
     AccountCaller, AccountManagement, AccountUseDecision, AccountUseFacts,
     AgentAccountManagementPolicyEvaluator,

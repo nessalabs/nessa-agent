@@ -24,7 +24,7 @@ export default story(
       "the app was installed from another of the owner's sign-ins",
     )
     const read = await owner.artifacts.get({
-      conversationId: sheet.conversationId,
+      sessionId: sheet.sessionId,
       artifactId: sheet.artifactId,
     })
     assert.equal(
@@ -35,20 +35,20 @@ export default story(
     await openLibrary(opened.page)
     await opened.page.locator(`[data-library-card="${sheet.name}"]`).waitFor()
 
-    const project = (await terminal.plugins.list()).apps.find(
-      (app) => app.appId === "student-workspace",
+    const project = (await terminal.plugins.list()).items.find(
+      (app) => app.pluginId === "student-workspace",
     )?.setup?.projectId
     assert.ok(project)
     await terminal.plugins.uninstall(
-      { appId: "student-workspace" },
+      { pluginId: "student-workspace" },
       { requestId: randomUUID() },
     )
     assert.ok(
-      !(await everyProject(owner)).channels.some((each) => each.channelId === project),
+      !(await everyProject(owner)).channels.some((each) => each.projectId === project),
       "PLUGIN-021: uninstalled from the other sign-in, its project is gone",
     )
     assert.notEqual(
-      await refusal(owner.sessions.get({ conversationId: sheet.conversationId })),
+      await refusal(owner.sessions.get({ sessionId: sheet.sessionId })),
       "allowed",
       "PLUGIN-021: and so is the chat that held the sheet",
     )

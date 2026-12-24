@@ -27,13 +27,13 @@ function row(id: string, recordedAt: number, recentAt?: number): LibraryWireRow 
     conversationId: `c-${id}`,
     artifactId: id,
     name: `${id}.md`,
-    mimeType: "text/markdown",
+    mediaType: "text/markdown",
     kind: "document",
     size: 1,
     version: 1,
     digest: `d-${id}`,
-    recordedAt,
-    change: 1,
+    recordedAtMs: recordedAt,
+    revision: 1,
     publisher: "agent",
     reach: "own",
     ...(recentAt === undefined ? {} : { recentAt }),
@@ -90,7 +90,7 @@ function listOf(question: LibraryQuestion, gatewayId: string) {
 }
 
 function keyOf(row: LibraryWireRow, question: LibraryQuestion): number {
-  return question.sort === "recent" ? (row.recentAt as number) : row.recordedAt
+  return question.sort === "recent" ? (row.recentAt as number) : row.recordedAtMs
 }
 
 function merged(question: LibraryQuestion): readonly string[] {

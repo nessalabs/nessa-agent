@@ -84,12 +84,12 @@ export default story(
         const conversationId = await waitFor(
           async () => {
             const listed = await owner.sessions.list()
-            for (const each of listed.conversations) {
+            for (const each of listed.items) {
               const view = await owner.sessions
-                .get({ conversationId: each.conversationId })
+                .get({ sessionId: each.sessionId })
                 .catch(() => null)
               if (view?.messages.some((message) => message.userText === promptText)) {
-                return each.conversationId
+                return each.sessionId
               }
             }
             return undefined
@@ -105,14 +105,14 @@ export default story(
           "completed",
           "typed turn completes",
         )
-        const view = await owner.sessions.get({ conversationId })
+        const view = await owner.sessions.get({ sessionId: conversationId })
         const turn = view.messages.find((each) => each.userText === promptText)
-        assert.ok(turn?.executionId, "completed turn has an executionId")
+        assert.ok(turn?.turnId, "completed turn has an turnId")
 
         const origin = readTurnOrigins(world.gateway.namespace).find(
           (record) =>
             record.target?.conversationId === conversationId &&
-            record.target?.executionId === turn.executionId,
+            record.target?.executionId === turn.turnId,
         )
         assert.equal(origin?.kind, "conversation_turn_origin")
         assert.equal(origin?.origin?.kind, "person")
@@ -123,17 +123,17 @@ export default story(
           async () =>
             collector.holds(
               conversationId,
-              turn.executionId,
+              turn.turnId,
               "nessa.turn",
               "nessa.turn.admitted",
               "completed",
             ),
           (exported) => exported,
           AbortSignal.any([abort, AbortSignal.timeout(EXPORT_TIMEOUT_MS)]),
-          `collector to receive nessa.turn span for ${turn.executionId}`,
+          `collector to receive nessa.turn span for ${turn.turnId}`,
         )
 
-        const turnIds = otelIds(`${conversationId}/${turn.executionId}`, "turn")
+        const turnIds = otelIds(`${conversationId}/${turn.turnId}`, "turn")
         await waitFor(
           async () =>
             collector

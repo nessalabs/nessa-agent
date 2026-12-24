@@ -30,7 +30,7 @@ impl<'a> FollowLines<'a> {
             EndReason::PassesExhausted => "passesExhausted",
             EndReason::Idle => "idle",
             EndReason::FollowRefused => "followRefused",
-            EndReason::Unauthorized => "unauthorized",
+            EndReason::Unauthorized => "not_signed_in",
             EndReason::Unavailable => "unavailable",
             EndReason::PassFailed => "passFailed",
             EndReason::FollowEnded => "followEnded",

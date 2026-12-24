@@ -1,57 +1,47 @@
 use nessa_auth::application::group_admin::GroupAdminError;
 use nessa_auth::domain::GroupRefusal;
 use nessa_contract_people::methods::{
-    GroupAddMemberError, GroupCreateError, GroupDeleteError, GroupListError, GroupMembersError,
-    GroupMoveError, GroupRemoveMemberError, GroupRenameError,
+    GroupsAddMemberError, GroupsCreateError, GroupsDeleteError, GroupsMoveError,
+    GroupsRemoveMemberError, GroupsRenameError,
 };
-use nessa_gateway_frame::Refused;
+use nessa_gateway_frame::{reason, Reason, Refused};
 use nessa_product_values::SharedRefusal;
 
-pub(super) trait Unread: Sized {
-    const STORE_UNAVAILABLE: Self;
-}
-
-pub(super) trait Unchanged: Unread {
+pub(super) trait Unchanged: Sized {
     const CAPACITY: Self;
 
-    fn rule(refusal: GroupRefusal) -> Option<Self>;
+    fn rule(refusal: GroupRefusal) -> Option<Reason<Self>>;
 }
 
-pub(super) fn unread<E: Unread>(_: GroupAdminError) -> Refused<E> {
-    Refused::Because(E::STORE_UNAVAILABLE)
+pub(super) fn unread<E>(_: GroupAdminError) -> Refused<E> {
+    Refused::Shared(SharedRefusal::Unavailable)
 }
 
 pub(super) fn unchanged<E: Unchanged>(error: GroupAdminError) -> Refused<E> {
     match error {
-        GroupAdminError::Unavailable => Refused::Unknown(E::STORE_UNAVAILABLE),
+        GroupAdminError::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
         GroupAdminError::RevisionConflict { revision } => {
-            Refused::Shared(SharedRefusal::RevisionMoved { revision })
+            Refused::Shared(SharedRefusal::RevisionMoved {
+                revision: Some(revision),
+            })
         }
         GroupAdminError::Capacity => Refused::Because(E::CAPACITY),
-        GroupAdminError::Refused(refusal) => {
-            Refused::Because(E::rule(refusal).unwrap_or(E::STORE_UNAVAILABLE))
-        }
+        GroupAdminError::Refused(refusal) => E::rule(refusal).map_or(
+            Refused::Shared(SharedRefusal::Unavailable),
+            Refused::nothing_done,
+        ),
     }
-}
-
-macro_rules! reads {
-    ($($error:ident)*) => {$(
-        impl Unread for $error {
-            const STORE_UNAVAILABLE: Self = Self::GroupStoreUnavailable;
-        }
-    )*};
 }
 
 macro_rules! changes {
     ($($error:ident { $($rule:ident => $code:ident,)* } never { $($never:ident)* })*) => {
-        reads! { $($error)* }
         $(
             impl Unchanged for $error {
-                const CAPACITY: Self = Self::GroupCapacity;
+                const CAPACITY: Self = Self::GroupLimitReached;
 
-                fn rule(refusal: GroupRefusal) -> Option<Self> {
+                fn rule(refusal: GroupRefusal) -> Option<Reason<Self>> {
                     match refusal {
-                        $(GroupRefusal::$rule => Some(Self::$code),)*
+                        $(GroupRefusal::$rule => Some(reason!(Self, $code)),)*
                         $(GroupRefusal::$never => None,)*
                     }
                 }
@@ -60,19 +50,17 @@ macro_rules! changes {
     };
 }
 
-reads! { GroupListError GroupMembersError }
-
 changes! {
-    GroupCreateError {
+    GroupsCreateError {
         ParentNotFound => GroupParentNotFound,
         TooDeep => GroupTooDeep,
         MemberNotFound => GroupMemberNotFound,
     } never { NotFound RootFixed Cycle HasChildren OwnsResources Shared AlreadyMember NotMember IdTaken }
-    GroupRenameError {
+    GroupsRenameError {
         NotFound => GroupNotFound,
         MemberNotFound => GroupMemberNotFound,
     } never { ParentNotFound RootFixed Cycle TooDeep HasChildren OwnsResources Shared AlreadyMember NotMember IdTaken }
-    GroupMoveError {
+    GroupsMoveError {
         NotFound => GroupNotFound,
         ParentNotFound => GroupParentNotFound,
         RootFixed => GroupRootFixed,
@@ -80,7 +68,7 @@ changes! {
         TooDeep => GroupTooDeep,
         MemberNotFound => GroupMemberNotFound,
     } never { HasChildren OwnsResources Shared AlreadyMember NotMember IdTaken }
-    GroupDeleteError {
+    GroupsDeleteError {
         NotFound => GroupNotFound,
         RootFixed => GroupRootFixed,
         HasChildren => GroupHasChildren,
@@ -88,13 +76,13 @@ changes! {
         Shared => GroupHasShares,
         MemberNotFound => GroupMemberNotFound,
     } never { ParentNotFound Cycle TooDeep AlreadyMember NotMember IdTaken }
-    GroupAddMemberError {
+    GroupsAddMemberError {
         NotFound => GroupNotFound,
         RootFixed => GroupRootFixed,
-        AlreadyMember => GroupAlreadyMember,
+        AlreadyMember => GroupMemberExists,
         MemberNotFound => GroupMemberNotFound,
     } never { ParentNotFound Cycle TooDeep HasChildren OwnsResources Shared NotMember IdTaken }
-    GroupRemoveMemberError {
+    GroupsRemoveMemberError {
         NotFound => GroupNotFound,
         RootFixed => GroupRootFixed,
         NotMember => GroupNotMember,

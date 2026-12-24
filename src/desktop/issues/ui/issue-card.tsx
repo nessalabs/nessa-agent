@@ -9,7 +9,7 @@ import { ThreadAvatar } from "./thread-avatar"
 export type LeadState = "working" | "waiting" | "idle" | "unknown"
 
 export function useLead(project: string, card: Card) {
-  const threadId = card.lead?.threadId
+  const threadId = card.lead?.sessionId
   const gatewayId = boardGateway(project)
   const qualified = threadId ? qualifyEntityId(gatewayId, threadId) : undefined
   const session = useThread(qualified)
@@ -26,7 +26,7 @@ export function useLead(project: string, card: Card) {
 }
 
 export function leadWaits(threadOf: ThreadOf, gatewayId: string, card: Card): boolean {
-  const threadId = card.lead?.threadId
+  const threadId = card.lead?.sessionId
   if (!threadId) return false
   return threadOf(qualifyEntityId(gatewayId, threadId))?.status === "needs-you"
 }
@@ -71,7 +71,7 @@ export function IssueCardFace({
   card: Card
   pending?: boolean
 }) {
-  const age = useAge(card.updatedAt)
+  const age = useAge(card.updatedAtMs)
   return (
     <div className="issue-card-face" data-pending={pending || undefined}>
       <div className="issue-card-title">

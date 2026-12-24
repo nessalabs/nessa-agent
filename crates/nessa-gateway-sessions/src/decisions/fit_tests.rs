@@ -1,8 +1,8 @@
 use nessa_contract_sessions::shapes::{
     DecisionDayBucket, DecisionHelperAnswered, DecisionHelperFlags, DecisionHelperNote,
-    DecisionHelperQueueResult, DecisionHelperReturn, DecisionHelperSettingsState,
-    DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
-    DecisionRecentRow,
+    DecisionHelperReturn, DecisionHelperSettingsState, DecisionOverviewTotals,
+    DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow, DecisionsGetHelperQueueResult,
+    DecisionsGetOverviewResult,
 };
 use nessa_conversation::application::{
     DecisionLogEntry, DecisionLogPageResult, StoredDecisionLogRow,
@@ -103,12 +103,13 @@ fn spec_sessarea_029_decision_log_fits_wide_rows_within_frame_and_emits_last_kep
         next_cursor: Some("950".into()),
     };
 
-    let fitted = log("req-decision-log", page).expect("decision.log should fit a non-empty prefix");
-    assert!(!fitted.rows.is_empty());
-    assert!(fitted.rows.len() < 50);
-    let expected_last_rowid = 1000 - (fitted.rows.len() as i64) + 1;
+    let fitted =
+        log("req-decision-log", page).expect("decisions.listSettled should fit a non-empty prefix");
+    assert!(!fitted.items.is_empty());
+    assert!(fitted.items.len() < 50);
+    let expected_last_rowid = 1000 - (fitted.items.len() as i64) + 1;
     assert_eq!(
-        fitted.cursor.as_deref(),
+        fitted.next.as_deref(),
         Some(expected_last_rowid.to_string().as_str())
     );
     let wire = success("req-decision-log", &fitted).to_wire_text().unwrap();
@@ -152,8 +153,8 @@ fn spec_sessarea_029_decision_log_exact_max_payload_bytes_and_final_row_without_
         },
     )
     .expect("single row at exact MAX_PAYLOAD_BYTES should fit");
-    assert_eq!(exact_fit.rows.len(), 1);
-    assert_eq!(exact_fit.cursor, None);
+    assert_eq!(exact_fit.items.len(), 1);
+    assert_eq!(exact_fit.next, None);
     assert_eq!(
         success("req-exact", &exact_fit)
             .to_wire_text()
@@ -196,8 +197,8 @@ fn spec_sessarea_029_decision_log_exact_max_payload_bytes_and_final_row_without_
         },
     )
     .expect("final row without next_cursor should fit at exact MAX_PAYLOAD_BYTES");
-    assert_eq!(fitted_final.rows.len(), 2);
-    assert_eq!(fitted_final.cursor, None);
+    assert_eq!(fitted_final.items.len(), 2);
+    assert_eq!(fitted_final.next, None);
     assert_eq!(
         success("req-final", &fitted_final)
             .to_wire_text()
@@ -214,11 +215,11 @@ fn spec_sessarea_029_decision_log_exact_max_payload_bytes_and_final_row_without_
         },
     )
     .expect("first row should fit with cursor when final row plus cursor exceeds limit");
-    assert_eq!(fitted_with_cursor.rows.len(), 1);
-    assert_eq!(fitted_with_cursor.cursor.as_deref(), Some("42"));
+    assert_eq!(fitted_with_cursor.items.len(), 1);
+    assert_eq!(fitted_with_cursor.next.as_deref(), Some("42"));
 }
 
-fn wide_overview(project_id: Option<&str>) -> DecisionOverviewResult {
+fn wide_overview(project_id: Option<&str>) -> DecisionsGetOverviewResult {
     let days: Vec<DecisionDayBucket> = (0..14_u64)
         .map(|index| DecisionDayBucket {
             day_ms: 1_700_000_000_000 + index * 86_400_000,
@@ -256,7 +257,7 @@ fn wide_overview(project_id: Option<&str>) -> DecisionOverviewResult {
     let recent: Vec<DecisionRecentRow> = (0..20_usize)
         .map(|index| DecisionRecentRow {
             ask_id: format!("{index:032x}"),
-            conversation_id: Some("00000000-0000-4000-8000-000000000001".into()),
+            session_id: Some("00000000-0000-4000-8000-000000000001".into()),
             can_show_anyway: false,
             question: "q".repeat(500),
             answer: "a".repeat(500),
@@ -265,7 +266,7 @@ fn wide_overview(project_id: Option<&str>) -> DecisionOverviewResult {
             taught: Some("t".repeat(500)),
         })
         .collect();
-    DecisionOverviewResult {
+    DecisionsGetOverviewResult {
         project_id: project_id.map(ToOwned::to_owned),
         days,
         totals,
@@ -286,7 +287,7 @@ fn wide_overview(project_id: Option<&str>) -> DecisionOverviewResult {
                 model: None,
             },
             own: None,
-            rev: 1,
+            revision: 1,
         },
         notes: Vec::new(),
         truncated: false,
@@ -298,7 +299,7 @@ fn wide_overview(project_id: Option<&str>) -> DecisionOverviewResult {
 fn spec_sessarea_029_helper_queue_and_overview_notes_fit_within_max_payload_bytes() {
     let wide_returns: Vec<DecisionHelperReturn> = (0..64_usize)
         .map(|i| DecisionHelperReturn {
-            conversation_id: "00000000-0000-4000-8000-000000000001".into(),
+            session_id: "00000000-0000-4000-8000-000000000001".into(),
             ask_id: format!("{i:032x}"),
             question: "q".repeat(160),
             why: "w".repeat(1024),
@@ -307,7 +308,7 @@ fn spec_sessarea_029_helper_queue_and_overview_notes_fit_within_max_payload_byte
         .collect();
     let fitted = queue(
         "req-queue",
-        DecisionHelperQueueResult {
+        DecisionsGetHelperQueueResult {
             screening: 3,
             returned: wide_returns,
             answered: Vec::new(),
@@ -324,7 +325,7 @@ fn spec_sessarea_029_helper_queue_and_overview_notes_fit_within_max_payload_byte
 
     let already_cut = queue(
         "req-queue",
-        DecisionHelperQueueResult {
+        DecisionsGetHelperQueueResult {
             screening: 0,
             returned: fitted.returned.into_iter().take(1).collect(),
             answered: Vec::new(),
@@ -336,11 +337,11 @@ fn spec_sessarea_029_helper_queue_and_overview_notes_fit_within_max_payload_byte
 
     let both = queue(
         "req-queue",
-        DecisionHelperQueueResult {
+        DecisionsGetHelperQueueResult {
             screening: 0,
             returned: (0..64_usize)
                 .map(|i| DecisionHelperReturn {
-                    conversation_id: "00000000-0000-4000-8000-000000000001".into(),
+                    session_id: "00000000-0000-4000-8000-000000000001".into(),
                     ask_id: format!("{i:032x}"),
                     question: "q".repeat(160),
                     why: "w".repeat(1024),
@@ -349,7 +350,7 @@ fn spec_sessarea_029_helper_queue_and_overview_notes_fit_within_max_payload_byte
                 .collect(),
             answered: (0..64_usize)
                 .map(|i| DecisionHelperAnswered {
-                    conversation_id: "00000000-0000-4000-8000-000000000001".into(),
+                    session_id: "00000000-0000-4000-8000-000000000001".into(),
                     ask_id: format!("{:032x}", 100 + i),
                     question: "q".repeat(160),
                     choice: "c".repeat(80),
@@ -373,7 +374,7 @@ fn spec_sessarea_029_helper_queue_and_overview_notes_fit_within_max_payload_byte
     let mut wide = wide_overview(None);
     wide.notes = (0..64_usize)
         .map(|i| DecisionHelperNote {
-            id: format!("note_{i:02}"),
+            note_id: format!("note_{i:02}"),
             text: "n".repeat(240),
             source: "s".repeat(120),
             project_id: Some("payments".into()),

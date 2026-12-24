@@ -89,7 +89,7 @@ function fixture() {
     status: vi.fn(async () => standingAt(state)),
     changePassphrase: vi.fn(async () => {
       state = "locked"
-      throw new VaultRefusal("vault_change_not_confirmed")
+      throw new VaultRefusal("vault_change_unconfirmed")
     }),
   })
   return {

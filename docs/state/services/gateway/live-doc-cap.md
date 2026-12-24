@@ -38,10 +38,10 @@ owed and made is on [the page before](live-doc-versions.md).
 ```mermaid
 stateDiagram-v2
     [*] --> Unversioned: typed and saved
-    Unversioned --> Unversioned: Done, no version left / version_cap
+    Unversioned --> Unversioned: Done, no version left / version_limit_reached
     Unversioned --> Owed: Done, a version is left
     Owed --> InAVersion: made
-    Owed --> Unversioned: someone else took the last one / version_cap
+    Owed --> Unversioned: someone else took the last one / version_limit_reached
     InAVersion --> [*]
 ```
 

@@ -15,7 +15,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const { conversationId: parentId } = await newChat(client, {
+    const { sessionId: parentId } = await newChat(client, {
       agent: "codex",
     })
     await world.agent("codex").queueTurn({

@@ -34,8 +34,8 @@ fn a_cut_list_says_so_on_the_wire() {
         ))
         .unwrap();
         assert_eq!(wire["complete"], complete);
-        assert_eq!(wire["conversations"][0]["archived"], true);
-        assert_eq!(wire["conversations"][0]["updatedAtMs"], 2);
+        assert_eq!(wire["items"][0]["archived"], true);
+        assert_eq!(wire["items"][0]["updatedAtMs"], 2);
     }
 }
 
@@ -75,9 +75,9 @@ fn an_observation_page_keeps_complete_and_its_cursor_on_the_wire() {
         }),
     }))
     .unwrap();
-    assert_eq!(page["cursor"]["boundary"], "10");
-    assert_eq!(page["cursor"]["creation"], "9");
-    assert_eq!(page["cursor"]["id"], "00000000-0000-4000-8000-000000000001");
+    assert_eq!(page["next"]["boundary"], "10");
+    assert_eq!(page["next"]["creation"], "9");
+    assert_eq!(page["next"]["id"], "00000000-0000-4000-8000-000000000001");
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn a_list_longer_than_a_frame_is_cut_and_says_so() {
     );
     let cut = fitted_list(long, "request");
     assert!(!cut.complete, "a cut list says it is incomplete");
-    assert!(cut.conversations.len() < 10_000);
+    assert!(cut.items.len() < 10_000);
     let wire = success("request", &cut).to_wire_text().unwrap();
     assert!(
         wire.len() <= MAX_PAYLOAD_BYTES as usize,
@@ -113,15 +113,12 @@ fn a_list_longer_than_a_frame_is_cut_and_says_so() {
         wire.len()
     );
     // Newest first, kept in order: the rows kept are the list's first ones.
-    assert_eq!(
-        cut.conversations[0].conversation_id,
-        entry(0).conversation_id
-    );
+    assert_eq!(cut.items[0].session_id, entry(0).conversation_id);
 
     // One more row would not have fit.
     let more = list_result(
         ConversationList {
-            conversations: (0..=cut.conversations.len()).map(entry).collect(),
+            conversations: (0..=cut.items.len()).map(entry).collect(),
             complete: false,
         },
         0,
@@ -139,5 +136,5 @@ fn a_list_longer_than_a_frame_is_cut_and_says_so() {
     );
     let kept = fitted_list(short, "request");
     assert!(kept.complete);
-    assert_eq!(kept.conversations.len(), 3);
+    assert_eq!(kept.items.len(), 3);
 }

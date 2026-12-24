@@ -33,9 +33,9 @@ function memory() {
       (channelId === undefined ? undefined : channel[role]) ??
       nessa[role] ?? { mode: "plain" }
     return {
-      ...(channelId === undefined ? {} : { channelId, channel }),
+      ...(channelId === undefined ? {} : { projectId: channelId, project: channel }),
       nessa,
-      effective: { coordinator: pick("coordinator"), thread: pick("thread") },
+      effective: { coordinator: pick("coordinator"), session: pick("session") },
     }
   }
   const gateway: ReplyStyleGateway = {
@@ -97,13 +97,13 @@ async function write(role: ReplyStyleRole, text: string) {
 it("the Nessa level starts plain, and off saves as it is chosen", async () => {
   const { gateway, saves } = memory()
   await act(async () => root.render(<ReplyStyleControl gateway={gateway} />))
-  expect(chosen("thread")).toBe("plain")
+  expect(chosen("session")).toBe("plain")
   expect(
-    host.querySelector('[data-reply-style-role="thread"] [data-value="default"]'),
+    host.querySelector('[data-reply-style-role="session"] [data-value="default"]'),
   ).toBeNull()
-  await pick("thread", "off")
-  expect(saves).toEqual([["thread", { mode: "off" }, undefined]])
-  expect(chosen("thread")).toBe("off")
+  await pick("session", "off")
+  expect(saves).toEqual([["session", { mode: "off" }, undefined]])
+  expect(chosen("session")).toBe("off")
 })
 
 it("your own words save only on Save, trimmed, and a channel can follow Nessa again", async () => {

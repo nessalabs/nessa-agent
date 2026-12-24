@@ -14,7 +14,7 @@ import {
 
 test("domain rejects outward imports, grouped effects and runtime dependencies", () => {
   for (const source of [
-    "use crate::application::ConversationView;",
+    "use crate::application::SessionView;",
     "use crate::{domain::Id, infrastructure::Repository};",
     "use tokio::sync::Mutex;",
     "use std::{path::PathBuf, fs::File};",

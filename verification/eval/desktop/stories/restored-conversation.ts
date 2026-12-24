@@ -28,7 +28,7 @@ function baseCapabilities() {
       elicitationForwarding: "unknown",
       preToolPolicy: "unknown",
       policyEndTurn: "unknown",
-      policyCloseSession: "unknown",
+      policyCloseAgentSession: "unknown",
       incomingElicitation: "unknown",
     },
   }
@@ -47,7 +47,7 @@ export default story(
 
     const conversations = [
       {
-        conversationId: LOADED_ID,
+        sessionId: LOADED_ID,
         title: "Restored history",
         preview: "Restored assistant answer.",
         createdAtMs: 1_000,
@@ -56,7 +56,7 @@ export default story(
         archived: false,
       },
       {
-        conversationId: MISSING_ID,
+        sessionId: MISSING_ID,
         title: "Missing source",
         preview: "Archived source",
         createdAtMs: 1_000,
@@ -67,13 +67,13 @@ export default story(
     ]
 
     const loadedView = {
-      conversationId: LOADED_ID,
+      sessionId: LOADED_ID,
       revision: "1",
       serverNowMs: now(),
       messages: [
         {
           turn: 0,
-          executionId: "exec-restored-1",
+          turnId: "exec-restored-1",
           userText: "restored turn text",
           attachments: [],
           files: [],
@@ -112,7 +112,7 @@ export default story(
     }
 
     const missingView = {
-      conversationId: MISSING_ID,
+      sessionId: MISSING_ID,
       revision: "1",
       serverNowMs: now(),
       messages: [],
@@ -142,45 +142,45 @@ export default story(
       now,
       conversations,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
         "follows.stop",
-        "conversation.read",
-        "conversation.followView",
-        "conversation.send",
-        "channel.list",
+        "sessions.get",
+        "sessions.followView",
+        "sessions.send",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.read") {
-          const id = String(params.conversationId ?? "")
+        if (method === "sessions.get") {
+          const id = String(params.sessionId ?? "")
           return {
             ok: true,
             payload: id === LOADED_ID ? loadedView : missingView,
           }
         }
-        if (method === "conversation.followView") {
+        if (method === "sessions.followView") {
           queueMicrotask(() =>
             tellView(
               emitEvent,
               params.followId,
-              params.conversationId === LOADED_ID ? loadedView : missingView,
+              params.sessionId === LOADED_ID ? loadedView : missingView,
             ),
           )
           return { ok: true, payload: {} }
         }
-        if (method === "conversation.send") {
+        if (method === "sessions.send") {
           return {
             ok: false,
             error: {

@@ -1,14 +1,14 @@
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
-    McpServersInspect, McpServersList, McpServersRemove, McpServersSave,
+    McpServersCheck, McpServersDelete, McpServersList, McpServersSave,
 };
 use nessa_contract_work::methods::{
-    McpServersInspectError, McpServersListError, McpServersRemoveError, McpServersSaveError,
+    McpServersCheckError, McpServersDeleteError, McpServersListError, McpServersSaveError,
 };
 use nessa_contract_work::shapes::{
-    McpServerInput, McpServerKind, McpServersConfigTooLargeDetails, McpServersInspectParams,
-    McpServersInspectResult, McpServersListResult, McpServersRemoveParams, McpServersSaveParams,
-    McpServersWriteResult,
+    McpServerInput, McpServerKind, McpServersCheckParams, McpServersCheckResult,
+    McpServersConfigTooLargeDetails, McpServersDeleteParams, McpServersListResult,
+    McpServersSaveParams, McpServersWriteResult,
 };
 use nessa_conversation::mcp_servers::application::{Edited, LiveSetOutcome};
 use nessa_conversation::mcp_servers::domain::{
@@ -74,11 +74,14 @@ impl Handle<McpServersList> for McpServersArea {
         _: &Caller,
         _: NoParams,
     ) -> Result<McpServersListResult, Refused<McpServersListError>> {
-        let servers = self.servers(McpServersListError::McpServersNotConfigured)?;
+        let servers = self.servers()?;
         let mut list = listed(servers.list().await.map_err(refused)?);
         if let Some(sign_ins) = &self.sign_ins {
-            for entry in &mut list.servers {
-                let id = entry.id.as_deref().and_then(|id| Uuid::parse_str(id).ok());
+            for entry in &mut list.items {
+                let id = entry
+                    .mcp_server_id
+                    .as_deref()
+                    .and_then(|id| Uuid::parse_str(id).ok());
                 if let Some(id) = id {
                     entry.authorization = sign_ins.stands(id).await.map(sign_in);
                 }
@@ -88,11 +91,9 @@ impl Handle<McpServersList> for McpServersArea {
             return Ok(list);
         }
         let revision = list.revision;
-        Err(Refused::Because(
-            McpServersListError::McpServersConfigTooLarge(Some(McpServersConfigTooLargeDetails {
-                revision,
-            })),
-        ))
+        Err(Refused::Because(McpServersListError::McpConfigTooLarge(
+            Some(McpServersConfigTooLargeDetails { revision }),
+        )))
     }
 }
 
@@ -103,11 +104,11 @@ impl Handle<McpServersSave> for McpServersArea {
         caller: &Caller,
         params: McpServersSaveParams,
     ) -> Result<McpServersWriteResult, Refused<McpServersSaveError>> {
-        let servers = self.servers(McpServersSaveError::McpServersNotConfigured)?;
+        let servers = self.servers()?;
         let edit = save(params.previous_name, params.server)
             .ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         servers
-            .edit(initiator(caller), params.revision, edit)
+            .edit(initiator(caller), params.if_revision, edit)
             .await
             .map(written)
             .map_err(refused)
@@ -115,16 +116,16 @@ impl Handle<McpServersSave> for McpServersArea {
 }
 
 #[async_trait]
-impl Handle<McpServersRemove> for McpServersArea {
+impl Handle<McpServersDelete> for McpServersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: McpServersRemoveParams,
-    ) -> Result<McpServersWriteResult, Refused<McpServersRemoveError>> {
-        let servers = self.servers(McpServersRemoveError::McpServersNotConfigured)?;
+        params: McpServersDeleteParams,
+    ) -> Result<McpServersWriteResult, Refused<McpServersDeleteError>> {
+        let servers = self.servers()?;
         let edit = ServerEdit::Remove { name: params.name };
         servers
-            .edit(initiator(caller), params.revision, edit)
+            .edit(initiator(caller), params.if_revision, edit)
             .await
             .map(written)
             .map_err(refused)
@@ -132,13 +133,13 @@ impl Handle<McpServersRemove> for McpServersArea {
 }
 
 #[async_trait]
-impl Handle<McpServersInspect> for McpServersArea {
+impl Handle<McpServersCheck> for McpServersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: McpServersInspectParams,
-    ) -> Result<McpServersInspectResult, Refused<McpServersInspectError>> {
-        let servers = self.servers(McpServersInspectError::McpServersNotConfigured)?;
+        params: McpServersCheckParams,
+    ) -> Result<McpServersCheckResult, Refused<McpServersCheckError>> {
+        let servers = self.servers()?;
         servers
             .inspect(initiator(caller), &params.name)
             .await

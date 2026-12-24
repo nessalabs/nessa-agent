@@ -234,20 +234,6 @@ impl ConversationService {
         Ok(None)
     }
 
-    /// Read turn `execution` of `thread`, then each turn its input came from,
-    /// until one whose input nobody relayed. Every thread read is checked
-    /// against `caller` as a `conversation.read` would be; the first one it
-    /// may not read ends the chain there, as [`ChainEnd::Unreadable`].
-    ///
-    /// # Errors
-    /// [`ConversationError::NotFound`] when `caller` may not read `thread`,
-    /// or `thread` has no saved turn `execution`.
-    ///
-    /// With `earlier` above zero, a chain that reached the turn the person
-    /// started it with also brings that thread's messages from the person
-    /// before it, up to `earlier` (at most [`MAX_EARLIER_TURNS`]), and the
-    /// thread's first one, oldest first: what the person had said, for the
-    /// reading agent to tell what they meant.
     pub async fn read_turn_chain(
         &self,
         caller: &ConversationCaller,

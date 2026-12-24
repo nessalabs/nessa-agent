@@ -9,7 +9,7 @@ export type { NessaPage, PageOpenOptions } from "./nessa-page.js"
 export type { AppRelayApi } from "./app-relay-api.js"
 export type {
   ClientFollows,
-  IssuesFollowed,
+  IssuesToFollow,
   SessionEventsOptions,
   SessionViewOptions,
 } from "./client-follows.js"

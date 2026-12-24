@@ -627,8 +627,6 @@ impl ConversationAgents {
 /// Whether a read opens a conversation that has no agent live.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadOpening {
-    /// Open it, as `conversation.read` does: the view then says what the
-    /// agent can do.
     Open,
     LiveOnly,
 }
@@ -1635,9 +1633,6 @@ impl ConversationService {
             clock,
             access_policy,
         } = dependencies;
-        // The input bound is never larger than what the protocol carries of
-        // a message, the person's or an app's (`MAX_MCP_MESSAGE_BYTES`, held
-        // equal to `conversation.send`'s by the generator).
         if workspace.as_ref().is_some_and(|value| value.len() > 4096)
             || limits.max_conversations == 0
             || limits.max_input_bytes == 0

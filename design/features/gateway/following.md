@@ -120,14 +120,14 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   only the artifacts on screen.
 - **A change that was not written ends the follow with `again`.** The gateway never
   goes on past one, because when it was the newest, nothing later would show the loss.
-- **Live docs are not a source.** `doc.*` is a two-way connection with its own log,
+- **Live docs are not a source.** `docs.*` is a two-way connection with its own log,
   places and catching up, owned by the sync engine. A second owner would be a copy.
 
 ## On the wire
 
 | Message | Fields |
 |---|---|
-| `issue.follow`, `conversation.followEvents`, `conversation.followView`, `conversation.followList`, `grants.follow`, `artifact.follow`, `agents.follow` | `followId`, `after?`, and what to follow. Answers at once |
+| `issues.follow`, `sessions.follow`, `sessions.followView`, `sessions.followList`, `grants.follow`, `artifacts.follow`, `agents.follow` | `followId`, `after?`, and what to follow. Answers at once |
 | `follows.stop` | `followId`. Always answers; stopping twice is fine |
 | `follows.changed` | `followId`, `place?`, `whole?`, `more?`, `change?` |
 | `follows.ended` | `followId`, `again`, and `refusal` when the caller may not go on |

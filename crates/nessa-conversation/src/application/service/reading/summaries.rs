@@ -225,16 +225,6 @@ impl ConversationService {
         .await
     }
 
-    /// Rename the conversation: what `list` and a read call it from now on.
-    /// A later message does not rename it back
-    /// ([`ConversationSummary::after_renaming`]). Returns whether this changed
-    /// it; `false` when it already has that title, including a repeat of the
-    /// same request, and for a conversation nothing was said in, which is
-    /// listed nowhere and is left so, as [`Self::archive`] leaves it.
-    ///
-    /// A person's decision like archiving, so failing to read or write it
-    /// fails the command with the store's typed error
-    /// (`a_rename_that_cannot_be_written_fails_visibly`).
     pub async fn rename(
         &self,
         id: ConversationId,

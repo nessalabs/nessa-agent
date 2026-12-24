@@ -28,7 +28,7 @@ afterEach(async () => {
 })
 
 const rule: PermissionRule = {
-  id: "pr_one",
+  ruleId: "pr_one",
   revision: "1",
   workspace: "/work",
   source: "claude",
@@ -249,7 +249,7 @@ it("admits one revoke when two clicks precede the disabled render", async () => 
 
 const ruleIn = (id: string, workspace: string, tool: string): PermissionRule => ({
   ...rule,
-  id,
+  ruleId: id,
   workspace,
   tool,
 })

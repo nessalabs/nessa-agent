@@ -1,9 +1,9 @@
 use async_trait::async_trait;
-use nessa_contract_machines::methods::{Agent37Disconnect, Agent37Save, Agent37Status};
+use nessa_contract_machines::methods::{Agent37Connect, Agent37Disconnect, Agent37GetStatus};
 use nessa_contract_machines::methods::{
-    Agent37DisconnectError, Agent37SaveError, Agent37StatusError,
+    Agent37ConnectError, Agent37DisconnectError, Agent37GetStatusError,
 };
-use nessa_contract_machines::shapes::{Agent37SaveParams, Agent37Status as Status};
+use nessa_contract_machines::shapes::{Agent37ConnectParams, Agent37Status as Status};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::NoParams;
 use zeroize::Zeroizing;
@@ -34,19 +34,23 @@ impl CloudAccountsArea {
 }
 
 #[async_trait]
-impl Handle<Agent37Status> for CloudAccountsArea {
-    async fn handle(&self, _: &Caller, _: NoParams) -> Result<Status, Refused<Agent37StatusError>> {
+impl Handle<Agent37GetStatus> for CloudAccountsArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<Status, Refused<Agent37GetStatusError>> {
         Ok(self.agent37().await?)
     }
 }
 
 #[async_trait]
-impl Handle<Agent37Save> for CloudAccountsArea {
+impl Handle<Agent37Connect> for CloudAccountsArea {
     async fn handle(
         &self,
         _: &Caller,
-        params: Agent37SaveParams,
-    ) -> Result<Status, Refused<Agent37SaveError>> {
+        params: Agent37ConnectParams,
+    ) -> Result<Status, Refused<Agent37ConnectError>> {
         let key = Zeroizing::new(params.key);
         self.workspaces.save_agent37_key(key).await?;
         let now = self.agent37().await;

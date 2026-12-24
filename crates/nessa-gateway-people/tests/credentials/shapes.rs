@@ -32,10 +32,15 @@ fn spec_contract_024_a_credential_crosses_unchanged() {
     let grant = json!({ "action": "a", "resource": { "organizationId": "o", "id": "r" } });
     assert_eq!(said(grant_input(read(&grant))), grant);
     for (expires, revoked) in [(json!(9), json!(null)), (json!(null), json!(7))] {
-        let metadata = json!({
+        let held = json!({
             "id": "c", "principalId": "p", "organizationId": "o", "audienceId": "g",
             "issuedAt": 3, "expiresAt": expires, "revokedAt": revoked, "grants": [grant],
         });
-        assert_eq!(said(credential_metadata(read(&metadata))), metadata);
+        let told = json!({
+            "id": "c", "principalId": "p", "organizationId": "o", "audienceId": "g",
+            "issuedAtSeconds": 3, "expiresAtSeconds": expires, "revokedAtSeconds": revoked,
+            "grants": [grant],
+        });
+        assert_eq!(said(credential_metadata(read(&held))), told);
     }
 }

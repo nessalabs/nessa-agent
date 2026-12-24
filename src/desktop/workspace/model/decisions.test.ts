@@ -39,14 +39,14 @@ function decision(askId: string, askedAt: number, outcome: DecisionOutcome): Dec
 const waiting = decision("w", 90, { state: "waiting" })
 const decided = decision("d", 95, {
   state: "decided",
-  settledBy: "chat" as const,
+  settledBy: "session" as const,
   text: "Wait",
   choice: 1,
   atMs: 96 * minute,
 })
 const ownWords = decision("o", 80, {
   state: "decided",
-  settledBy: "chat" as const,
+  settledBy: "session" as const,
   text: "Neither",
   atMs: 81 * minute,
 })
@@ -182,14 +182,14 @@ describe("the decisions dialog's list", () => {
     expect(
       by({
         state: "decided",
-        settledBy: "chat" as const,
+        settledBy: "session" as const,
         text: "Wait",
         choice: 1,
         atMs: 0,
       }),
     ).toBe("You chose Wait")
     expect(
-      by({ state: "decided", settledBy: "chat" as const, text: "Later", atMs: 0 }),
+      by({ state: "decided", settledBy: "session" as const, text: "Later", atMs: 0 }),
     ).toBe("You answered in your own words")
     expect(
       by({

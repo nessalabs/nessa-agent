@@ -18,7 +18,7 @@ export interface AwsServed {
 }
 
 export interface AwsProfiles {
-  readonly profiles: readonly AwsProfile[]
+  readonly items: readonly AwsProfile[]
   readonly truncated: boolean
 }
 

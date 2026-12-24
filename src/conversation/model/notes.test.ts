@@ -6,7 +6,7 @@ const note = (id: string, afterExecutionId?: string): Note => ({
   text: `Note ${id}`,
   author: { kind: "owner", surface: "desktop" },
   deliveryState: "recorded",
-  ...(afterExecutionId === undefined ? {} : { afterExecutionId }),
+  ...(afterExecutionId === undefined ? {} : { afterTurnId: afterExecutionId }),
 })
 
 describe("placeNotes", () => {
@@ -108,7 +108,7 @@ describe("noteAuthorLabel", () => {
       noteAuthorLabel({
         kind: "agent",
         surface: "panel",
-        agent: { conversationId: "source-chat", executionId: "source-turn" },
+        agent: { sessionId: "source-chat", turnId: "source-turn" },
       }),
     ).toEqual([
       "Note left by an agent",

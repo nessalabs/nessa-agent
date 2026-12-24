@@ -92,7 +92,7 @@ Artifact manifests and a recent-tail plus older-history API also live in the pin
 
 ## Who holds a copy
 
-The gateway is the origin. `NessaRecordSource` in the SDK pages committed frames for an authorized scope. Catalogue reads page conversation metadata from the gateway's SQLite store. Both are served as product methods on the authenticated socket: `conversation.recordsHead`, `conversation.recordsPage`, `conversation.catalogueHead`, `conversation.catalogueManifest`, and `conversation.catalogueResolve`.
+The gateway is the origin. `NessaRecordSource` in the SDK pages committed frames for an authorized scope. Catalogue reads page conversation metadata from the gateway's SQLite store. Both are served as product methods on the authenticated socket: `sessions.getRecordsHead`, `sessions.listRecords`, `sessions.getCatalogHead`, `sessions.listCatalog`, and `sessions.getCatalogEntry`.
 
 Followers implement the library ports by turning each port call into one of those RPCs, then saving the accepted page in a private SQLite cache:
 

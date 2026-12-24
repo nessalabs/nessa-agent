@@ -182,8 +182,6 @@ pub(super) struct LocalProduct {
     /// the root after the browser listener; `None` unless `config.json` names
     /// a native listen address (design row S1).
     pub(super) native: Option<super::native_pairing::PreparedNative>,
-    /// Asked by `pairing.setLinking` once it saved a change this run does
-    /// not match: the root stops this run and starts the gateway again.
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
@@ -3215,7 +3213,7 @@ impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsLis
             .map(|option| option.agent.clone())
             .ok_or_else(|| "the catalog lists no configured agent".to_owned())?;
         Ok(AgentsListResult {
-            agents,
+            items: agents,
             default_agent,
             native_hooks: serde_json::from_value(
                 crate::agents::application::NativeHooksAgent::all()

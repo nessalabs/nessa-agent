@@ -2,19 +2,19 @@ import { sha256Hex } from "../application/sha256-hex.js"
 import { fromBase64, toBase64 } from "../application/base64.js"
 import {
   bounds,
-  type AppTransfer,
-  type AppsTransferBeginParams,
-  type AppsTransferBeginResult,
-  type AppsTransferReadParams,
-  type AppsTransferReadResult,
-  type AppsTransferWriteParams,
-  type AppsTransferWriteResult,
+  type PluginTransfer,
+  type PluginsBeginTransferParams,
+  type PluginsBeginTransferResult,
+  type PluginsReadTransferParams,
+  type PluginsReadTransferResult,
+  type PluginsWriteTransferParams,
+  type PluginsWriteTransferResult,
 } from "../generated/product.js"
 
 export interface TransferCalls {
-  beginTransfer(params: AppsTransferBeginParams): Promise<AppsTransferBeginResult>
-  writeTransfer(params: AppsTransferWriteParams): Promise<AppsTransferWriteResult>
-  readTransfer(params: AppsTransferReadParams): Promise<AppsTransferReadResult>
+  beginTransfer(params: PluginsBeginTransferParams): Promise<PluginsBeginTransferResult>
+  writeTransfer(params: PluginsWriteTransferParams): Promise<PluginsWriteTransferResult>
+  readTransfer(params: PluginsReadTransferParams): Promise<PluginsReadTransferResult>
 }
 
 export async function sendTransfer(
@@ -37,7 +37,7 @@ export async function sendTransfer(
 
 export async function readTransfer(
   calls: Pick<TransferCalls, "readTransfer">,
-  transfer: AppTransfer,
+  transfer: PluginTransfer,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const bytes = new Uint8Array(transfer.size)
   let offset = 0

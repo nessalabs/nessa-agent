@@ -23,17 +23,14 @@ export async function askToPublish({
   readonly abort: AbortSignal
 }): Promise<string> {
   const before = new Set(
-    (await client.sessions.get({ conversationId: chat })).messages.map(
-      (each) => each.executionId,
-    ),
+    (await client.sessions.get({ sessionId: chat })).messages.map((each) => each.turnId),
   )
   const switches = cloud.switches.length
   const field = page.getByRole("textbox", { name: "Message" }).first()
   await field.fill(text)
   await page.getByRole("button", { name: "Send" }).first().click()
   await waitFor(
-    async () =>
-      (await client.sessions.get({ conversationId: chat })).permissions?.length ?? 0,
+    async () => (await client.sessions.get({ sessionId: chat })).permissions?.length ?? 0,
     (open) => open === 1,
     abort,
     "the publish card to open",
@@ -41,16 +38,16 @@ export async function askToPublish({
   assert.equal(cloud.switches.length, switches, "nothing goes live before the answer")
   await answerReviewCard(client, page, chat, answer, abort)
   const settled = await waitFor(
-    () => client.sessions.get({ conversationId: chat }),
+    () => client.sessions.get({ sessionId: chat }),
     (view) =>
       view.messages.some(
-        (each) => !before.has(each.executionId) && each.status === "completed",
+        (each) => !before.has(each.turnId) && each.status === "completed",
       ),
     abort,
     `the turn "${text}" to complete`,
   )
   return settled.messages
-    .filter((each) => !before.has(each.executionId))
+    .filter((each) => !before.has(each.turnId))
     .flatMap((each) => each.parts ?? [])
     .map((part) => part.text ?? "")
     .join("")

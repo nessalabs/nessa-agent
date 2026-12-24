@@ -17,18 +17,18 @@ const second = "00000000-0000-4000-8000-000000000002"
 
 function captured(conversationId: string) {
   return permissionTargets({
-    conversationId,
+    sessionId: conversationId,
     permissions: [
       {
-        review: "0".repeat(32),
-        executionId: "captured-turn",
+        reviewId: "0".repeat(32),
+        turnId: "captured-turn",
         permissionId: "captured-review",
         options: [{ id: "allow" }],
       },
     ],
   })[0]!
 }
-function fixture(create = vi.fn(async (conversationId: string) => ({ conversationId }))) {
+function fixture(create = vi.fn(async (sessionId: string) => ({ sessionId }))) {
   const answer = vi.fn(async () => {})
   const cancel = vi.fn(async () => {})
   const store = makeStore(
@@ -91,8 +91,8 @@ it.each(["answer", "cancel"] as const)(
 it.each(["answer", "cancel"] as const)(
   "PT5: %s keeps its captured review while preparation waits and the active tab changes",
   async (kind) => {
-    let release!: (value: { conversationId: string }) => void
-    const gate = new Promise<{ conversationId: string }>((done) => {
+    let release!: (value: { sessionId: string }) => void
+    const gate = new Promise<{ sessionId: string }>((done) => {
       release = done
     })
     const create = vi.fn(() => gate)
@@ -103,7 +103,7 @@ it.each(["answer", "cancel"] as const)(
     )
     expect(create).toHaveBeenCalledWith(first, undefined)
     store.dispatch(setActive("c1"))
-    release({ conversationId: first })
+    release({ sessionId: first })
     await pending
     if (kind === "answer") expect(answer).toHaveBeenCalledWith(target, "allow")
     else expect(cancel).toHaveBeenCalledWith(target)

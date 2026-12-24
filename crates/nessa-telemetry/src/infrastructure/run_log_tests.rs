@@ -177,7 +177,7 @@ impl Told {
 }
 
 fn asked() -> StartedBy {
-    StartedBy::Request("page.publish")
+    StartedBy::Request("pages.publish")
 }
 
 #[tokio::test]
@@ -205,7 +205,7 @@ async fn spec_devrun_001_a_failure_tells_its_run_and_every_step_before_it() {
     let failed = &lines[1];
     for line in &lines {
         assert_eq!(line["run"], "0123456789AB");
-        assert_eq!(line["by"], "page.publish");
+        assert_eq!(line["by"], "pages.publish");
     }
     assert_eq!(failed["event"], "failed");
     assert_eq!(failed["part"], "nessa-pages");
@@ -241,7 +241,7 @@ async fn spec_devrun_006_each_failure_somebody_waited_for_is_kept_up_to_a_bound(
         run.raise_failed(Failure::new("vault", "open", "locked"), None);
     }
     let by: Vec<Json> = told.lines().iter().map(|line| line["by"].clone()).collect();
-    assert_eq!(by, ["page.publish", "page.publish", "sync"]);
+    assert_eq!(by, ["pages.publish", "pages.publish", "sync"]);
 
     let mut said = Said::default();
     let failure = Failure::new("vault", "open", "locked");
@@ -290,7 +290,7 @@ async fn spec_devrun_002_work_in_the_background_gets_runs_with_its_name() {
         assert_eq!(crate::spawn(async move { by() }).await.unwrap(), "copies");
         let asked = told.begin(asked());
         asked
-            .carry(async { assert_eq!(by(), "page.publish") })
+            .carry(async { assert_eq!(by(), "pages.publish") })
             .await;
     })
     .await;

@@ -1,7 +1,8 @@
 use nessa_contract_machines::methods::{
-    BudgetListError, BudgetRemoveError, BudgetSetError, ModelUsageListError,
+    BudgetsDeleteError, BudgetsListError, BudgetsSetError, UsageListModelRequestsError,
 };
 use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 pub(super) struct Unread;
 
@@ -11,24 +12,24 @@ macro_rules! from_the_ledger {
     ($($error:ident)*) => {$(
         impl From<Unread> for Refused<$error> {
             fn from(_: Unread) -> Self {
-                Self::Because($error::BudgetStoreUnavailable)
+                Refused::Shared(SharedRefusal::Unavailable)
             }
         }
     )*};
 }
 
 from_the_ledger! {
-    BudgetListError BudgetSetError BudgetRemoveError ModelUsageListError
+    BudgetsListError BudgetsSetError BudgetsDeleteError UsageListModelRequestsError
 }
 
-impl From<Unsaved> for Refused<BudgetSetError> {
+impl From<Unsaved> for Refused<BudgetsSetError> {
     fn from(_: Unsaved) -> Self {
-        Self::Unknown(BudgetSetError::BudgetStoreUnavailable)
+        Refused::UnknownShared(SharedRefusal::Unavailable)
     }
 }
 
-impl From<Unsaved> for Refused<BudgetRemoveError> {
+impl From<Unsaved> for Refused<BudgetsDeleteError> {
     fn from(_: Unsaved) -> Self {
-        Self::Unknown(BudgetRemoveError::BudgetStoreUnavailable)
+        Refused::UnknownShared(SharedRefusal::Unavailable)
     }
 }

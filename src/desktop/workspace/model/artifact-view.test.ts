@@ -29,7 +29,7 @@ describe("which reads an artifact change calls for", () => {
       version: 1,
       name: "plan.md",
       digest: "d",
-      mimeType: "text/markdown",
+      mediaType: "text/markdown",
       size: 1,
       author: { kind: "person", person: "" },
       recordedAt: 0,

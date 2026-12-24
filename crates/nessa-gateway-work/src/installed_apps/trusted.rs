@@ -1,8 +1,12 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_work::methods::{AppsTrusted, AppsTrustedError, AppsUntrust, AppsUntrustError};
-use nessa_contract_work::shapes::{AppsTrustedResult, AppsUntrustParams, AppsUntrustResult};
+use nessa_contract_work::methods::{
+    PluginsListTrusted, PluginsListTrustedError, PluginsRevokeTrust, PluginsRevokeTrustError,
+};
+use nessa_contract_work::shapes::{
+    PluginsListTrustedResult, PluginsRevokeTrustParams, PluginsRevokeTrustResult,
+};
 use nessa_conversation::application::{ConversationCaller, ConversationService};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::{NoParams, SharedRefusal};
@@ -43,8 +47,8 @@ impl TrustedAppsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<AppsTrusted, _>(&area)
-            .on::<AppsUntrust, _>(&area)
+            .on::<PluginsListTrusted, _>(&area)
+            .on::<PluginsRevokeTrust, _>(&area)
     }
 
     fn trusted<E>(&self) -> Result<&dyn TrustedApps, Refused<E>> {
@@ -55,24 +59,24 @@ impl TrustedAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsTrusted> for TrustedAppsArea {
+impl Handle<PluginsListTrusted> for TrustedAppsArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<AppsTrustedResult, Refused<AppsTrustedError>> {
-        let servers = self.trusted()?.trusted();
-        Ok(AppsTrustedResult { servers })
+    ) -> Result<PluginsListTrustedResult, Refused<PluginsListTrustedError>> {
+        let items = self.trusted()?.trusted();
+        Ok(PluginsListTrustedResult { items })
     }
 }
 
 #[async_trait]
-impl Handle<AppsUntrust> for TrustedAppsArea {
+impl Handle<PluginsRevokeTrust> for TrustedAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsUntrustParams,
-    ) -> Result<AppsUntrustResult, Refused<AppsUntrustError>> {
+        params: PluginsRevokeTrustParams,
+    ) -> Result<PluginsRevokeTrustResult, Refused<PluginsRevokeTrustError>> {
         asked(&params.request_id, LONGEST_REQUEST)?;
         if params.server.is_empty() {
             return Err(malformed());
@@ -83,7 +87,7 @@ impl Handle<AppsUntrust> for TrustedAppsArea {
             .untrust(by, &params.server)
             .await
             .map_err(|MayBeTrusted| Refused::UnknownShared(SharedRefusal::Unavailable))?;
-        Ok(AppsUntrustResult {
+        Ok(PluginsRevokeTrustResult {
             request_id: params.request_id,
             applied,
         })

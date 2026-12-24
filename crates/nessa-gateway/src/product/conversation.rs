@@ -7,16 +7,15 @@ use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, OwnerRef, PrincipalId};
 use nessa_contract_sessions::shapes::{
-    ConversationListResult, ConversationLive, ConversationObserveCursor, ConversationObserveResult,
-    ConversationRow, ConversationView as WireConversationView,
+    SessionLive, SessionObserveCursor, SessionRow, SessionView as WireConversationView,
+    SessionsListAllResult, SessionsListResult,
 };
 use nessa_conversation::artifact_wire::{artifact_people, name_artifacts};
 use nessa_conversation::asks_wire::told_ask;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::shapes::{
-    ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationPlanProgress,
-    ConversationSummary,
+    ApprovalMode as WireApprovalMode, ApprovalModeChoice, SessionPlanProgress, SessionSummary,
 };
 use nessa_projection::CommittedCursor;
 use nessa_protocol::product::passive_read::decimal_u64;
@@ -48,14 +47,22 @@ pub(super) fn trace_refused_command(method: &str, response: &OutgoingMessage) {
 }
 
 pub(super) fn trace_refused(method: &str, code: &str) {
-    if !method.starts_with("conversation.")
-        && !method.starts_with("decision.")
-        && !method.starts_with("project.")
-        && !method.starts_with("rule.")
+    if ![
+        "sessions.",
+        "turns.",
+        "reviews.",
+        "questions.",
+        "decisions.",
+        "permissionRules.",
+        "projects.",
+        "grants.",
+    ]
+    .iter()
+    .any(|family| method.starts_with(family))
     {
         return;
     }
-    tracing::warn!(method, code, "conversation command refused");
+    tracing::warn!(method, code, "session command refused");
 }
 
 pub(super) struct ReadView {
@@ -177,7 +184,7 @@ async fn person_names<'a>(
 /// `you` on the notes `reader` left; a note whose author `names` does not
 /// hold carries no name.
 fn name_notes(
-    notes: &mut [nessa_contract_sessions::shapes::ConversationNote],
+    notes: &mut [nessa_contract_sessions::shapes::SessionNote],
     names: &std::collections::BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
     reader: &PrincipalId,
 ) {
@@ -203,20 +210,20 @@ pub(super) async fn observe_list(
     service: &ConversationService,
     session: &AuthenticatedSession,
     archived: bool,
-    from: Option<ConversationObserveCursor>,
+    from: Option<SessionObserveCursor>,
     request_id: &str,
     scope: &CatalogueReader,
-) -> Result<ConversationObserveResult, ConversationError> {
+) -> Result<SessionsListAllResult, ConversationError> {
     let shared_mark = from.as_ref().and_then(super::shared_chat::shared_page_mark);
     let shared_skip = shared_mark.as_ref().map_or(0, |mark| mark.offset);
     let shared_expected = shared_mark.as_ref().map(|mark| mark.fingerprint);
     let mut room = nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES;
     loop {
         let mut observed = if shared_mark.is_some() {
-            ConversationObserveResult {
-                conversations: Vec::new(),
+            SessionsListAllResult {
+                items: Vec::new(),
                 complete: true,
-                cursor: None,
+                next: None,
             }
         } else {
             let cursor = match from.as_ref() {
@@ -239,15 +246,14 @@ pub(super) async fn observe_list(
             trace_conversation_observe(observed.as_ref().err());
             observe_result(observed?)
         };
-        super::read_access::admit_index_rows(state, session, row_ids(&observed.conversations))
-            .await?;
+        super::read_access::admit_index_rows(state, session, row_ids(&observed.items)).await?;
         let appended = append_shared(
             state,
             session,
             &scope.reader,
             archived,
             &mut SharedPage {
-                rows: &mut observed.conversations,
+                rows: &mut observed.items,
                 complete: &mut observed.complete,
                 limit: room,
                 skip: shared_skip,
@@ -258,8 +264,8 @@ pub(super) async fn observe_list(
         if let Some((next, fingerprint)) =
             appended.and_then(|appended| Some((appended.next?, appended.fingerprint)))
         {
-            if observed.cursor.is_none() {
-                observed.cursor = Some(super::shared_chat::shared_page_cursor(
+            if observed.next.is_none() {
+                observed.next = Some(super::shared_chat::shared_page_cursor(
                     from.as_ref(),
                     next,
                     fingerprint,
@@ -268,22 +274,22 @@ pub(super) async fn observe_list(
         }
         let fitting = rows_within_frame(
             request_id,
-            &ConversationObserveResult {
-                conversations: Vec::new(),
+            &SessionsListAllResult {
+                items: Vec::new(),
                 complete: false,
-                cursor: observed.cursor.as_ref().map(clone_observe_cursor),
+                next: observed.next.as_ref().map(clone_observe_cursor),
             },
-            &observed.conversations,
+            &observed.items,
         );
-        match observe_room(room, observed.conversations.len(), fitting) {
+        match observe_room(room, observed.items.len(), fitting) {
             ObserveRoom::Send => return Ok(observed),
             ObserveRoom::Retry(fewer) => room = fewer,
             ObserveRoom::Unfinished => {
                 super::state::note_limit("product.max_payload_bytes");
-                return Ok(ConversationObserveResult {
-                    conversations: Vec::new(),
+                return Ok(SessionsListAllResult {
+                    items: Vec::new(),
                     complete: false,
-                    cursor: None,
+                    next: None,
                 });
             }
         }
@@ -297,7 +303,7 @@ pub(super) async fn read_list(
     archived: bool,
     request_id: &str,
     scope: &CatalogueReader,
-) -> Result<(ConversationListResult, Option<CatalogueHead>), ConversationError> {
+) -> Result<(SessionsListResult, Option<CatalogueHead>), ConversationError> {
     let listed = service
         .list_for(
             caller(session, request_id.to_owned()),
@@ -307,19 +313,17 @@ pub(super) async fn read_list(
             scope.policy.as_deref(),
         )
         .await;
-    // The desktop's index asks this list first. An incomplete list continues
-    // as conversation.observe. The subject tells a list from a read.
     trace_conversation_index(listed.as_ref().err());
     let (listed, head) = listed?;
     let mut listed = list_result(listed, state.view_clock.unix_milliseconds());
-    super::read_access::admit_index_rows(state, session, row_ids(&listed.conversations)).await?;
+    super::read_access::admit_index_rows(state, session, row_ids(&listed.items)).await?;
     if let Some(appended) = append_shared(
         state,
         session,
         &scope.reader,
         archived,
         &mut SharedPage {
-            rows: &mut listed.conversations,
+            rows: &mut listed.items,
             complete: &mut listed.complete,
             limit: crate::conversation::application::MAX_LISTED_CONVERSATIONS,
             skip: 0,
@@ -328,22 +332,22 @@ pub(super) async fn read_list(
     )
     .await?
     {
-        listed.shared_conversation_ids = appended.shared_ids;
+        listed.shared_session_ids = appended.shared_ids;
     }
     // The frame keeps the newest rows. A granted chat appended after the
     // local page would otherwise be the first row cut when the frame fills.
-    listed.conversations.sort_by(|left, right| {
+    listed.items.sort_by(|left, right| {
         right
             .updated_at_ms
             .cmp(&left.updated_at_ms)
-            .then_with(|| left.conversation_id.cmp(&right.conversation_id))
+            .then_with(|| left.session_id.cmp(&right.session_id))
     });
     Ok((listed, head))
 }
 
 /// One catalogue page shared chats may be appended to.
 struct SharedPage<'a> {
-    rows: &'a mut Vec<ConversationSummary>,
+    rows: &'a mut Vec<SessionSummary>,
     complete: &'a mut bool,
     limit: usize,
     /// How many replicas an earlier page of this walk already returned.
@@ -387,7 +391,7 @@ async fn append_shared(
                     catalogue
                         .rows
                         .iter()
-                        .map(|row| row.conversation_id.clone())
+                        .map(|row| row.session_id.clone())
                         .collect()
                 })
                 .and_then(super::shared_chat::shared_membership);
@@ -460,7 +464,7 @@ async fn wire_view(
         };
     };
     let model = listing
-        .agents
+        .items
         .iter()
         .find(|agent| agent.agent == selection.agent.name())
         .and_then(|agent| {
@@ -530,7 +534,7 @@ async fn publish_service_facts(
                     let Some(object) = message.as_object_mut() else {
                         continue;
                     };
-                    if object.get("executionId").and_then(Value::as_str)
+                    if object.get("turnId").and_then(Value::as_str)
                         != Some(open.causal_execution.as_str())
                     {
                         continue;
@@ -657,19 +661,16 @@ pub(super) fn requested_agent(value: Option<&str>) -> Option<RequestedAgent> {
     value.map(|name| AgentId::parse(name).map_or(RequestedAgent::Unknown, RequestedAgent::Known))
 }
 
-pub(super) fn fitted_list(
-    mut list: ConversationListResult,
-    request_id: &str,
-) -> ConversationListResult {
-    let empty = ConversationListResult {
-        conversations: Vec::new(),
+pub(super) fn fitted_list(mut list: SessionsListResult, request_id: &str) -> SessionsListResult {
+    let empty = SessionsListResult {
+        items: Vec::new(),
         complete: false,
-        shared_conversation_ids: list.shared_conversation_ids.clone(),
+        shared_session_ids: list.shared_session_ids.clone(),
         server_now_ms: list.server_now_ms,
     };
-    let keep = rows_within_frame(request_id, &empty, &list.conversations);
-    if keep < list.conversations.len() {
-        list.conversations.truncate(keep);
+    let keep = rows_within_frame(request_id, &empty, &list.items);
+    if keep < list.items.len() {
+        list.items.truncate(keep);
         list.complete = false;
     }
     list
@@ -678,7 +679,7 @@ pub(super) fn fitted_list(
 fn rows_within_frame<T: serde::Serialize>(
     request_id: &str,
     empty: &T,
-    rows: &[ConversationSummary],
+    rows: &[SessionSummary],
 ) -> usize {
     let Ok(empty) = success(request_id, empty).to_wire_text() else {
         return rows.len();
@@ -719,18 +720,18 @@ fn observe_room(room: usize, rows: usize, fitting: usize) -> ObserveRoom {
 
 /// A list as the wire carries it, saying whether the bound left any out
 /// (`a_cut_list_says_so_on_the_wire`).
-fn list_result(listed: ConversationList, server_now_ms: u64) -> ConversationListResult {
-    ConversationListResult {
-        conversations: listed.conversations.into_iter().map(wire_summary).collect(),
+fn list_result(listed: ConversationList, server_now_ms: u64) -> SessionsListResult {
+    SessionsListResult {
+        items: listed.conversations.into_iter().map(wire_summary).collect(),
         complete: listed.complete,
-        shared_conversation_ids: None,
+        shared_session_ids: None,
         server_now_ms,
     }
 }
 
-pub fn wire_summary(entry: nessa_session_view::view::ConversationListEntry) -> ConversationSummary {
-    ConversationSummary {
-        conversation_id: entry.conversation_id,
+pub fn wire_summary(entry: nessa_session_view::view::ConversationListEntry) -> SessionSummary {
+    SessionSummary {
+        session_id: entry.conversation_id,
         title: entry.title,
         preview: entry.preview,
         created_at_ms: entry.created_at_ms,
@@ -739,34 +740,34 @@ pub fn wire_summary(entry: nessa_session_view::view::ConversationListEntry) -> C
         running_since_ms: entry.running_since_ms,
         plan: entry.plan.map(wire_plan),
         archived: entry.archived,
-        channel_id: entry.channel_id,
+        project_id: entry.channel_id,
         ask: entry.ask.map(told_ask),
         questions: wire_questions(entry.questions),
     }
 }
 
-fn row_ids(rows: &[ConversationSummary]) -> impl Iterator<Item = &str> {
-    rows.iter().map(|row| row.conversation_id.as_str())
+fn row_ids(rows: &[SessionSummary]) -> impl Iterator<Item = &str> {
+    rows.iter().map(|row| row.session_id.as_str())
 }
 
-pub(super) fn wire_row(entry: nessa_session_view::view::ConversationListEntry) -> ConversationRow {
-    ConversationRow {
-        conversation_id: entry.conversation_id,
+pub(super) fn wire_row(entry: nessa_session_view::view::ConversationListEntry) -> SessionRow {
+    SessionRow {
+        session_id: entry.conversation_id,
         title: entry.title,
         preview: entry.preview,
         created_at_ms: entry.created_at_ms,
         updated_at_ms: entry.updated_at_ms,
         archived: entry.archived,
-        channel_id: entry.channel_id,
+        project_id: entry.channel_id,
         ask: entry.ask.map(told_ask),
     }
 }
 
 pub(super) fn wire_live(
     entry: nessa_session_view::view::ConversationListEntry,
-) -> Option<ConversationLive> {
-    let live = ConversationLive {
-        conversation_id: entry.conversation_id,
+) -> Option<SessionLive> {
+    let live = SessionLive {
+        session_id: entry.conversation_id,
         running: entry.running,
         running_since_ms: entry.running_since_ms,
         plan: entry.plan.map(wire_plan),
@@ -778,30 +779,28 @@ pub(super) fn wire_live(
 /// The questions a row lists, on the wire only when there are some.
 fn wire_questions(
     questions: Vec<nessa_session_view::view::ConversationQuestionEntry>,
-) -> Option<Vec<nessa_product_values::shapes::ConversationQuestionEntry>> {
+) -> Option<Vec<nessa_product_values::shapes::SessionQuestionEntry>> {
     (!questions.is_empty()).then(|| {
         questions
             .into_iter()
-            .map(
-                |entry| nessa_product_values::shapes::ConversationQuestionEntry {
-                    question: entry.question,
-                    message: entry.message,
-                },
-            )
+            .map(|entry| nessa_product_values::shapes::SessionQuestionEntry {
+                question_set_id: entry.question,
+                message: entry.message,
+            })
             .collect()
     })
 }
 
-fn wire_plan(plan: nessa_session_view::view::ListedPlan) -> ConversationPlanProgress {
-    ConversationPlanProgress {
+fn wire_plan(plan: nessa_session_view::view::ListedPlan) -> SessionPlanProgress {
+    SessionPlanProgress {
         completed: plan.completed.into(),
         in_progress: plan.in_progress.into(),
         total: plan.total.into(),
     }
 }
 
-fn clone_observe_cursor(cursor: &ConversationObserveCursor) -> ConversationObserveCursor {
-    ConversationObserveCursor {
+fn clone_observe_cursor(cursor: &SessionObserveCursor) -> SessionObserveCursor {
+    SessionObserveCursor {
         incarnation: cursor.incarnation.clone(),
         boundary: cursor.boundary.clone(),
         creation: cursor.creation.clone(),
@@ -814,7 +813,7 @@ fn clone_observe_cursor(cursor: &ConversationObserveCursor) -> ConversationObser
 }
 
 fn observation_cursor(
-    cursor: ConversationObserveCursor,
+    cursor: SessionObserveCursor,
 ) -> Result<ConversationObservationCursor, ConversationError> {
     Ok(ConversationObservationCursor {
         incarnation: cursor.incarnation,
@@ -836,13 +835,13 @@ fn observation_cursor(
     })
 }
 
-fn observe_result(observed: ConversationObservation) -> ConversationObserveResult {
-    ConversationObserveResult {
-        conversations: observed
+fn observe_result(observed: ConversationObservation) -> SessionsListAllResult {
+    SessionsListAllResult {
+        items: observed
             .conversations
             .into_iter()
-            .map(|entry| ConversationSummary {
-                conversation_id: entry.conversation_id,
+            .map(|entry| SessionSummary {
+                session_id: entry.conversation_id,
                 title: entry.title,
                 preview: entry.preview,
                 created_at_ms: entry.created_at_ms,
@@ -851,13 +850,13 @@ fn observe_result(observed: ConversationObservation) -> ConversationObserveResul
                 running_since_ms: entry.running_since_ms,
                 plan: entry.plan.map(wire_plan),
                 archived: entry.archived,
-                channel_id: entry.channel_id,
+                project_id: entry.channel_id,
                 ask: entry.ask.map(told_ask),
                 questions: wire_questions(entry.questions),
             })
             .collect(),
         complete: observed.complete,
-        cursor: observed.cursor.map(|cursor| ConversationObserveCursor {
+        next: observed.cursor.map(|cursor| SessionObserveCursor {
             incarnation: cursor.incarnation,
             boundary: cursor.boundary.to_string(),
             creation: cursor.creation.to_string(),
@@ -870,18 +869,11 @@ fn observe_result(observed: ConversationObservation) -> ConversationObserveResul
     }
 }
 
-/// A `conversation.read` on the process tracing subscriber.
-///
-/// The ask is a debug event on a `conversation.read` span. A watched
-/// conversation is read every poll, so the ask stays out of the default
-/// gateway log; the span is info, and a refusal is a warning on it, so that
-/// log keeps the conversation, the wire code, and a hint the code collapses
-/// — busy, a socket — and never the error's text.
 fn trace_conversation_read(id: &ConversationId, error: Option<&ConversationError>) {
     let span = tracing::info_span!(
-        "conversation.read",
+        "sessions.get",
         conversation_id = %id,
-        method = "conversation.read",
+        method = "sessions.get",
         subject = "conversation",
     );
     let _entered = span.enter();
@@ -891,7 +883,7 @@ fn trace_conversation_read(id: &ConversationId, error: Option<&ConversationError
     };
     tracing::warn!(
         conversation_id = %id,
-        method = "conversation.read",
+        method = "sessions.get",
         subject = "conversation",
         code = error_code(error).as_str(),
         hint = read_refusal_hint(error),
@@ -899,20 +891,15 @@ fn trace_conversation_read(id: &ConversationId, error: Option<&ConversationError
     );
 }
 
-/// A `conversation.list` — the desktop's index — on the same subscriber.
 pub(super) fn trace_conversation_index(error: Option<&ConversationError>) {
-    let span = tracing::info_span!(
-        "conversation.list",
-        method = "conversation.list",
-        subject = "index",
-    );
+    let span = tracing::info_span!("sessions.list", method = "sessions.list", subject = "index",);
     let _entered = span.enter();
     tracing::debug!("conversation index asked");
     let Some(error) = error else {
         return;
     };
     tracing::warn!(
-        method = "conversation.list",
+        method = "sessions.list",
         subject = "index",
         code = error_code(error).as_str(),
         hint = read_refusal_hint(error),
@@ -920,12 +907,10 @@ pub(super) fn trace_conversation_index(error: Option<&ConversationError>) {
     );
 }
 
-/// A `conversation.observe` page — the rest of the desktop's index — on the
-/// same subscriber. The list span stays the bounded newest-first read.
 fn trace_conversation_observe(error: Option<&ConversationError>) {
     let span = tracing::info_span!(
-        "conversation.observe",
-        method = "conversation.observe",
+        "sessions.listAll",
+        method = "sessions.listAll",
         subject = "index",
     );
     let _entered = span.enter();
@@ -934,7 +919,7 @@ fn trace_conversation_observe(error: Option<&ConversationError>) {
         return;
     };
     tracing::warn!(
-        method = "conversation.observe",
+        method = "sessions.listAll",
         subject = "index",
         code = error_code(error).as_str(),
         hint = read_refusal_hint(error),
@@ -984,24 +969,24 @@ mod note_names {
     use super::{artifact_people, name_artifacts, name_notes};
     use nessa_auth::domain::{PersonName, PrincipalId};
     use nessa_contract_sessions::shapes::{
-        ConversationMessageDelivery, ConversationMessageState, ConversationNote,
-        ConversationNoteAuthor, ConversationNoteAuthorKind,
+        SessionMessageDelivery, SessionMessageState, SessionNote, SessionNoteAuthor,
+        SessionNoteAuthorKind,
     };
-    use nessa_product_values::shapes::ConversationArtifact;
+    use nessa_product_values::shapes::SessionArtifact;
     use std::collections::BTreeMap;
 
-    fn note(person: Option<&str>, stale: Option<&str>) -> ConversationNote {
-        ConversationNote {
+    fn note(person: Option<&str>, stale: Option<&str>) -> SessionNote {
+        SessionNote {
             message_id: "n".into(),
             text: "t".into(),
             accepted_at_ms: 1,
-            delivery: ConversationMessageDelivery::RecordOnly,
-            delivery_state: ConversationMessageState::Recorded,
-            execution_id: None,
+            delivery: SessionMessageDelivery::RecordOnly,
+            delivery_state: SessionMessageState::Recorded,
+            turn_id: None,
             retired_reason: None,
-            after_execution_id: None,
-            author: ConversationNoteAuthor {
-                kind: ConversationNoteAuthorKind::Grant,
+            after_turn_id: None,
+            author: SessionNoteAuthor {
+                kind: SessionNoteAuthorKind::Grant,
                 surface: "desktop".into(),
                 person: person.map(Into::into),
                 person_name: stale.map(Into::into),
@@ -1040,15 +1025,15 @@ mod note_names {
             PersonName::new("Kai Moreno").unwrap(),
         )]);
         let artifact = |kind: &str, source: serde_json::Value, person: &str| {
-            serde_json::from_value::<ConversationArtifact>(serde_json::json!({
+            serde_json::from_value::<SessionArtifact>(serde_json::json!({
                 "artifactId": "0f".repeat(16),
                 "version": 1,
                 "source": source,
                 "actor": {"kind": kind, "person": person, "surface": "app"},
-                "recordedAt": 1,
+                "recordedAtMs": 1,
                 "name": "Cells.md",
                 "digest": format!("sha256:{}", "0f".repeat(32)),
-                "mimeType": "text/markdown",
+                "mediaType": "text/markdown",
                 "size": 8
             }))
             .unwrap()
@@ -1056,7 +1041,7 @@ mod note_names {
         let mut artifacts = vec![
             artifact(
                 "person",
-                serde_json::json!({"kind": "app", "app": "notes"}),
+                serde_json::json!({"kind": "plugin", "plugin": "notes"}),
                 "kai",
             ),
             artifact("person", serde_json::json!({"kind": "person"}), "gone"),

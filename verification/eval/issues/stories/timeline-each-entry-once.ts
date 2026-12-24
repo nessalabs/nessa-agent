@@ -21,7 +21,7 @@ export default story(
         written.push(
           (
             await client.issues.addComment({
-              issue: issue.issueId,
+              issueId: issue.issueId,
               body: `${index} ${"x".repeat(sizes[(seed + index) % sizes.length])}`,
             })
           ).entryId,
@@ -30,7 +30,7 @@ export default story(
       let before: string | undefined
       for (;;) {
         const page = await client.issues.get({
-          issue: issue.issueId,
+          issueId: issue.issueId,
           ...(before === undefined ? {} : { before }),
         })
         pages.unshift(page.entries.map((entry) => entry.entryId))

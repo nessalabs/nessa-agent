@@ -4,7 +4,7 @@ use nessa_conversation::application::{ChannelError, ConversationCaller};
 use nessa_conversation::domain::{Channel, ChannelId, ChannelPlace, ChannelRequest};
 use nessa_issues::application::{SourceError, SourceKind, SourceRefused, SourceView};
 use nessa_issues::domain::GithubRepo;
-use nessa_product_values::shapes::ChannelErrorCode;
+use nessa_product_values::shapes::ProjectErrorCode;
 use nessa_product_values::Applied;
 
 use super::{NotDone, ProjectsArea};
@@ -24,24 +24,24 @@ pub(super) struct Made {
 }
 
 fn not_set_aside(refused: SourceRefused) -> NotDone {
-    use ChannelErrorCode as Code;
+    use ProjectErrorCode as Code;
     let (code, applied) = match refused {
         SourceRefused::Source(SourceError::NotFound) => {
-            (Code::ChannelIssuesSourceNotFound, Applied::No)
+            (Code::ProjectIssuesSourceNotFound, Applied::No)
         }
         SourceRefused::Source(SourceError::NotConnected) => {
-            (Code::ChannelIssuesSourceNotConnected, Applied::No)
+            (Code::ProjectIssuesSourceNotConnected, Applied::No)
         }
         SourceRefused::Source(SourceError::Unauthorized) => {
-            (Code::ChannelIssuesSourceUnauthorized, Applied::No)
+            (Code::ProjectIssuesSourceUnauthorized, Applied::No)
         }
         SourceRefused::Source(SourceError::Unreachable | SourceError::RateLimited) => {
-            (Code::ChannelIssuesSourceUnreachable, Applied::No)
+            (Code::ProjectIssuesSourceUnreachable, Applied::No)
         }
         SourceRefused::NotExternal
         | SourceRefused::Pending
         | SourceRefused::Stale
-        | SourceRefused::Unavailable => (Code::ChannelStorageUnavailable, Applied::Unknown),
+        | SourceRefused::Unavailable => (Code::Unavailable, Applied::Unknown),
     };
     NotDone { code, applied }
 }
@@ -108,7 +108,7 @@ impl ProjectsArea {
         repository: &GithubRepo,
     ) -> Result<SourceKind, NotDone> {
         let issues = self.issues.as_ref().ok_or(NotDone {
-            code: ChannelErrorCode::ChannelIssuesSourceUnreachable,
+            code: ProjectErrorCode::ProjectIssuesSourceUnreachable,
             applied: Applied::No,
         })?;
         issues

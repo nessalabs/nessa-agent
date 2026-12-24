@@ -48,16 +48,17 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChanges {
       try {
         const client = await ports.clientOf(gatewayId)
         if (signal.aborted) return
-        const through = async (options: { conversationId?: string }) => {
+        const through = async (options: { sessionId?: string }) => {
           const steps = client.artifacts.follow(artifactId, { ...options, signal })
           for await (const { changes } of steps) {
             wait = ports.retryMs
-            for (const { change } of changes) tell({ kind: "changed", key, change })
+            for (const { revision: change } of changes)
+              tell({ kind: "changed", key, change })
           }
         }
         await withOrWithoutChat(
           key,
-          (conversationId) => through({ conversationId }),
+          (conversationId) => through({ sessionId: conversationId }),
           () => through({}),
           isGone,
         )

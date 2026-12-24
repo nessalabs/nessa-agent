@@ -1,11 +1,8 @@
-import type {
-  ConversationQuestion,
-  ConversationQuestionChoice,
-} from "../generated/product.js"
+import type { SessionQuestion, SessionQuestionChoice } from "../generated/product.js"
 
 declare const questionTarget: unique symbol
 
-type Asked = ConversationQuestion["questions"][number]
+type Asked = SessionQuestion["questions"][number]
 type CapturedQuestion = Readonly<Omit<Asked, "options">> & {
   readonly options: readonly Readonly<Asked["options"][number]>[]
 }
@@ -15,15 +12,15 @@ type CapturedQuestion = Readonly<Omit<Asked, "options">> & {
  * This process-local value grants no authorization. Read again after an
  * uncertain acknowledgement; copied or restored targets must be recaptured.
  */
-export type QuestionTarget = Readonly<Omit<ConversationQuestion, "questions">> & {
-  readonly conversationId: string
+export type QuestionTarget = Readonly<Omit<SessionQuestion, "questions">> & {
+  readonly sessionId: string
   readonly questions: readonly CapturedQuestion[]
   readonly [questionTarget]: true
 }
 
 type QuestionView = {
-  readonly conversationId: string
-  readonly questions: readonly ConversationQuestion[]
+  readonly sessionId: string
+  readonly questions: readonly SessionQuestion[]
 }
 const issued = new WeakSet<QuestionTarget>()
 
@@ -37,7 +34,7 @@ function optionalPrimitiveText(value: unknown): void {
 
 /** Capture a validated view or trusted projection; this does not authenticate its source. */
 export function questionTargets(view: QuestionView): readonly QuestionTarget[] {
-  const conversationId = view.conversationId
+  const conversationId = view.sessionId
   primitiveText(conversationId)
   const asks = view.questions
   const targets: QuestionTarget[] = []
@@ -45,7 +42,13 @@ export function questionTargets(view: QuestionView): readonly QuestionTarget[] {
   for (let askIndex = 0; askIndex < askCount; askIndex += 1) {
     const sourceAsk = asks[askIndex]
     if (sourceAsk === undefined) throw new TypeError("A captured ask must be present")
-    const { question, executionId, questionId, message, questions: fields } = sourceAsk
+    const {
+      questionSetId: question,
+      turnId: executionId,
+      questionId,
+      message,
+      questions: fields,
+    } = sourceAsk
     primitiveText(question)
     primitiveText(executionId)
     primitiveText(questionId)
@@ -99,9 +102,9 @@ export function questionTargets(view: QuestionView): readonly QuestionTarget[] {
       )
     }
     const target = Object.freeze({
-      conversationId,
-      question,
-      executionId,
+      sessionId: conversationId,
+      questionSetId: question,
+      turnId: executionId,
       questionId,
       message,
       questions: Object.freeze(questions),
@@ -114,7 +117,7 @@ export function questionTargets(view: QuestionView): readonly QuestionTarget[] {
 
 /** Read an issued target's enclosing conversation before routing local controls. */
 export function questionTargetConversation(target: QuestionTarget): string {
-  return questionFields(target).conversationId
+  return questionFields(target).sessionId
 }
 
 /** @internal Serialize issued identities and correlate answers with the captured published ask. */
@@ -135,12 +138,12 @@ export function questionFields(
     )
       throw new TypeError("Select a field and choice offered by the captured question")
   }
-  const { conversationId, question, executionId, questionId } = target
-  return { conversationId, question, executionId, questionId }
+  const { sessionId: conversationId, questionSetId, turnId, questionId } = target
+  return { sessionId: conversationId, questionSetId, turnId, questionId }
 }
 
 /** Published question choice data with read-only option values. */
-export type QuestionChoice = Readonly<Omit<ConversationQuestionChoice, "values">> & {
+export type QuestionChoice = Readonly<Omit<SessionQuestionChoice, "values">> & {
   readonly values: readonly string[]
 }
 

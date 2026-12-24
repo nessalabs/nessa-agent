@@ -86,7 +86,7 @@ export default story(
           person: teammateId,
         })
         const fromMac = async () =>
-          (await teammate!.client.sharing.listShareOffers()).offers.filter(
+          (await teammate!.client.sharing.listShareOffers()).items.filter(
             (offer) => offer.gatewayKey === gatewayKey,
           )
 
@@ -155,16 +155,16 @@ export default story(
         const conversationId = await waitFor(
           async () => {
             const listed = await owner.sessions.list()
-            for (const row of listed.conversations) {
+            for (const row of listed.items) {
               const view = await owner.sessions.get({
-                conversationId: row.conversationId,
+                sessionId: row.sessionId,
               })
               if (
                 view.messages.some(
                   (msg) => msg.userText === opening && msg.status === "completed",
                 )
               )
-                return row.conversationId
+                return row.sessionId
             }
             return null
           },
@@ -184,12 +184,12 @@ export default story(
         )
         const held = await owner.sharing.listShares({
           resource: {
-            kind: "conversation",
+            kind: "session",
             id: conversationId,
           },
         })
         assert.ok(
-          held.shares.some(
+          held.items.some(
             (share) =>
               share.subject.id === teammateId &&
               share.subject.organizationId === organizationId,
@@ -225,7 +225,7 @@ export default story(
 
         await owner.sharing.revokeShare(
           {
-            resource: { kind: "conversation", id: conversationId },
+            resource: { kind: "session", id: conversationId },
             subject: { kind: "person", id: teammateId, organizationId },
           },
           { requestId: `${conversationId}-org-link-stop` },
@@ -243,7 +243,7 @@ export default story(
 
         await owner.sharing.setShare(
           {
-            resource: { kind: "conversation", id: conversationId },
+            resource: { kind: "session", id: conversationId },
             subject: { kind: "person", id: teammateId, organizationId },
             access: "read",
           },

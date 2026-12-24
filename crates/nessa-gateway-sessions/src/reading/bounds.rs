@@ -1,6 +1,4 @@
-use nessa_contract_sessions::shapes::{
-    ConversationPoint as WirePoint, ConversationReadEarlierParams,
-};
+use nessa_contract_sessions::shapes::{SessionPoint as WirePoint, SessionsGetEarlierParams};
 use nessa_session_view::view::{ConversationBound, ConversationPartPosition, ConversationPoint};
 
 use super::Between;
@@ -21,7 +19,7 @@ fn point(value: WirePoint) -> Result<ConversationPoint, NoBounds> {
         None => None,
     };
     Ok(ConversationPoint {
-        execution_id: value.execution_id,
+        execution_id: value.turn_id,
         at,
     })
 }
@@ -35,7 +33,7 @@ fn bound(at: Option<WirePoint>, turn: Option<u64>) -> Result<Option<Conversation
     }
 }
 
-pub(super) fn between(params: ConversationReadEarlierParams) -> Result<Between, NoBounds> {
+pub(super) fn between(params: SessionsGetEarlierParams) -> Result<Between, NoBounds> {
     Ok(Between {
         before: bound(params.before, params.before_turn)?.ok_or(NoBounds)?,
         after: bound(params.after, params.from_turn)?,
@@ -49,7 +47,7 @@ mod tests {
     use super::*;
 
     fn asked(more: Value) -> Result<Between, NoBounds> {
-        let mut params = json!({ "conversationId": "chat" });
+        let mut params = json!({ "sessionId": "chat" });
         let given = params.as_object_mut().unwrap();
         given.extend(more.as_object().unwrap().clone());
         between(serde_json::from_value(params).unwrap())
@@ -64,7 +62,7 @@ mod tests {
 
     #[test]
     fn spec_sessarea_089_each_end_is_a_point_or_a_turn() {
-        let point = |turn: &str| json!({ "executionId": turn, "at": { "part": 2, "byte": 3 } });
+        let point = |turn: &str| json!({ "turnId": turn, "at": { "part": 2, "byte": 3 } });
         assert_eq!(
             asked(json!({ "before": point("b"), "after": point("a") })),
             Ok(Between {
@@ -90,7 +88,7 @@ mod tests {
 
     #[test]
     fn spec_sessarea_089_an_end_named_twice_or_not_at_all_is_none() {
-        let point = json!({ "executionId": "b" });
+        let point = json!({ "turnId": "b" });
         for asks in [
             json!({}),
             json!({ "fromTurn": 4 }),

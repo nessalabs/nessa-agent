@@ -1,6 +1,6 @@
 import {
   NessaRpcError,
-  type ShareCandidatesResult,
+  type SharesGetCandidatesResult,
   type ShareView,
 } from "@nessa/client/internal"
 import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
@@ -9,7 +9,7 @@ import { shareChanged, shareRefusalText } from "../model/share-refusal"
 import { lostAccess, sharesGateway, type LinkedOrganization } from "./shares-gateway"
 
 const view = (over: Partial<ShareView> = {}): ShareView => ({
-  resource: { kind: "conversation", id: "c1" },
+  resource: { kind: "session", id: "c1" },
   subject: { kind: "person", id: "kai" },
   access: "comment",
   revision: 3,
@@ -19,7 +19,7 @@ const view = (over: Partial<ShareView> = {}): ShareView => ({
   sharedAtMs: 1,
   ...over,
 })
-const work = { kind: "conversation", id: "c1" } as const
+const work = { kind: "session", id: "c1" } as const
 const kai = { kind: "person", id: "kai" } as const
 
 function sharing(
@@ -49,15 +49,15 @@ const refusal = (failing: Promise<unknown>) =>
 describe("sharing over the gateway client", () => {
   it("reads whether a share ended by the gateway's clock, not the window's", async () => {
     const { gateway, asked } = sharing({
-      "share.list": () => ({
-        shares: [view({ endsAtMs: 500 }), view({ subject: { kind: "group", id: "g" } })],
+      "shares.list": () => ({
+        items: [view({ endsAtMs: 500 }), view({ subject: { kind: "group", id: "g" } })],
         serverNowMs: 1_000,
       }),
     })
     const read = await gateway.list(work)
     expect(read.nowMs).toBe(1_000)
     expect(read.shares.map((share) => share.ended)).toEqual([true, false])
-    expect(asked).toEqual([{ method: "share.list", params: { resource: work } }])
+    expect(asked).toEqual([{ method: "shares.list", params: { resource: work } }])
   })
 
   it("walks the received pages, keeps the newest clock, and says when there is more", async () => {
@@ -67,10 +67,10 @@ describe("sharing over the gateway client", () => {
     })
     let page = 0
     const { gateway, asked } = sharing({
-      "share.received": () => {
+      "shares.listReceived": () => {
         page += 1
         return {
-          shares: [view({ resource: { kind: "issue", id: `i${page}` } })],
+          items: [view({ resource: { kind: "issue", id: `i${page}` } })],
           serverNowMs: page === 1 ? 9 : 5,
           ...(page < 3 ? { next: next(`i${page}`) } : {}),
         }
@@ -82,8 +82,8 @@ describe("sharing over the gateway client", () => {
     expect(all.more).toBeUndefined()
     expect(asked.map(({ params }) => params)).toEqual([
       {},
-      { cursor: next("i1") },
-      { cursor: next("i2") },
+      { after: next("i1") },
+      { after: next("i2") },
     ])
     page = 0
     const first = await gateway.received(2)
@@ -93,8 +93,8 @@ describe("sharing over the gateway client", () => {
 
   it("names the revision it read on a change, and none on a new share", async () => {
     const { gateway, asked } = sharing({
-      "share.grant": ({ requestId }) => ({ requestId, applied: true, revision: 1 }),
-      "share.revoke": ({ requestId }) => ({ requestId, applied: true }),
+      "shares.set": ({ requestId }) => ({ requestId, applied: true, revision: 1 }),
+      "shares.revoke": ({ requestId }) => ({ requestId, applied: true }),
     })
     await gateway.change({ work, subject: kai, access: "read" })
     await gateway.change({
@@ -107,43 +107,43 @@ describe("sharing over the gateway client", () => {
     await gateway.change({ work, subject: kai, access: null, expectedRevision: 4 })
     expect(asked).toEqual([
       {
-        method: "share.grant",
+        method: "shares.set",
         params: { requestId: "request-1", resource: work, subject: kai, access: "read" },
       },
       {
-        method: "share.grant",
+        method: "shares.set",
         params: {
           requestId: "request-2",
           resource: work,
           subject: kai,
           access: "use",
           endsAtMs: 9,
-          expectedRevision: 3,
+          ifRevision: 3,
         },
       },
       {
-        method: "share.revoke",
+        method: "shares.revoke",
         params: {
           requestId: "request-3",
           resource: work,
           subject: kai,
-          expectedRevision: 4,
+          ifRevision: 4,
         },
       },
     ])
   })
 
   it.each([
-    ["forbidden", "Only someone in the owning team can share it."],
+    ["not_allowed", "Only someone in the owning team can share it."],
     ["invalid_request", "That can't be shared like that. Pick an end date after today."],
     ["share_not_found", "That isn't there any more."],
     [
       "share_subject_not_found",
       "That person or team isn't in this organization any more.",
     ],
-    ["share_changed", "Someone changed this share just now. Here it is as it stands."],
-    ["share_capacity", "This is shared with as many people as it can be."],
-    ["share_store_unavailable", "That didn't go through. Try again."],
+    ["revision_moved", "Someone changed this share just now. Here it is as it stands."],
+    ["share_limit_reached", "This is shared with as many people as it can be."],
+    ["unavailable", "That didn't go through. Try again."],
     ["overloaded", "That didn't go through. Try again."],
     ["constructor", "That didn't go through. Try again."],
   ])("says why a change refused as %s was not made", async (code, text) => {
@@ -152,15 +152,17 @@ describe("sharing over the gateway client", () => {
       throw refusing(code)
     }
     const { gateway } = sharing(
-      { "share.grant": refuse, "share.revoke": refuse },
+      { "shares.set": refuse, "shares.revoke": refuse },
       { changed },
     )
-    const onlyWhenSharing = ["share_subject_not_found", "share_capacity"].includes(code)
+    const onlyWhenSharing = ["share_subject_not_found", "share_limit_reached"].includes(
+      code,
+    )
     const changes = onlyWhenSharing ? (["read"] as const) : (["read", null] as const)
     for (const access of changes) {
       const error = await refusal(gateway.change({ work, subject: kai, access }))
       expect(shareRefusalText(error)).toBe(text)
-      expect(shareChanged(error)).toBe(code === "share_changed")
+      expect(shareChanged(error)).toBe(code === "revision_moved")
     }
     expect(changed).toHaveBeenCalledTimes(changes.length)
   })
@@ -169,7 +171,7 @@ describe("sharing over the gateway client", () => {
     const changed = vi.fn()
     const { gateway } = sharing(
       {
-        "share.grant": () => {
+        "shares.set": () => {
           throw losing()
         },
       },
@@ -192,14 +194,14 @@ describe("sharing over the gateway client", () => {
 
   it("counts a call refused for one of the codes that say access is gone", async () => {
     const refused = (code: string) => new NessaRpcError(code, "refused")
-    expect(lostAccess(refused("forbidden"))).toBe(true)
-    expect(lostAccess(refused("conversation_deleted"))).toBe(true)
-    expect(lostAccess(refused("issue_not_permitted"))).toBe(true)
+    expect(lostAccess(refused("not_allowed"))).toBe(true)
+    expect(lostAccess(refused("session_deleted"))).toBe(true)
+    expect(lostAccess(refused("not_allowed"))).toBe(true)
     expect(lostAccess(refused("rate_limited"))).toBe(false)
-    expect(lostAccess(new Error("other", { cause: refused("forbidden") }))).toBe(true)
+    expect(lostAccess(new Error("other", { cause: refused("not_allowed") }))).toBe(true)
     expect(lostAccess(new Error("socket closed"))).toBe(false)
     const { gateway } = sharing({
-      "share.chats": () => {
+      "shares.listSessions": () => {
         throw refusing("project_not_found")
       },
     })
@@ -207,12 +209,12 @@ describe("sharing over the gateway client", () => {
   })
 
   it("lists the linked organization's people and teams after the gateway's own, each with where it is", async () => {
-    const own: ShareCandidatesResult = {
+    const own: SharesGetCandidatesResult = {
       people: [{ principalId: "owner", displayName: "Owner", you: true }],
       teams: [{ id: "root", name: "Home", people: 1 }],
       complete: true,
     }
-    const answers: Answers = { "share.candidates": () => own }
+    const answers: Answers = { "shares.getCandidates": () => own }
     const theirs = vi.fn(async () => ({
       people: [{ principalId: "kai", displayName: "Kai", you: false }],
       teams: [{ id: "design", name: "Design", people: 3 }],
@@ -233,7 +235,7 @@ describe("sharing over the gateway client", () => {
     ])
     expect(read.complete).toBe(false)
     expect(theirs).toHaveBeenCalledWith("k")
-    expect(asked).toEqual([{ method: "share.candidates", params: { query: "k" } }])
+    expect(asked).toEqual([{ method: "shares.getCandidates", params: { query: "k" } }])
     const away = async (): Promise<never> => {
       throw new Error("organization away")
     }
@@ -242,15 +244,15 @@ describe("sharing over the gateway client", () => {
       expect((await alone.gateway.candidates()).people.map((each) => each.id)).toEqual([
         "owner",
       ])
-      expect(alone.asked).toEqual([{ method: "share.candidates", params: {} }])
+      expect(alone.asked).toEqual([{ method: "shares.getCandidates", params: {} }])
     }
   })
 
   it("shares with an organization's person by naming the organization", async () => {
     const subject = { ...kai, organizationId: "acme" }
     const { gateway, asked } = sharing({
-      "share.grant": ({ requestId }) => ({ requestId, applied: true, revision: 1 }),
-      "share.list": () => ({ shares: [view({ subject })], serverNowMs: 1 }),
+      "shares.set": ({ requestId }) => ({ requestId, applied: true, revision: 1 }),
+      "shares.list": () => ({ items: [view({ subject })], serverNowMs: 1 }),
     })
     await gateway.change({ work, subject, access: "read" })
     expect(asked[0]?.params).toMatchObject({ subject })

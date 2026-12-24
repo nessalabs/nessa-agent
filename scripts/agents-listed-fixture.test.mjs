@@ -13,7 +13,7 @@ function listedFixture(
     readFileSync(join(root, "protocol/defaults/agents-described.json"), "utf8"),
   ),
 ) {
-  const agents = described.agents.flatMap((agent) => {
+  const agents = described.items.flatMap((agent) => {
     const models = catalog.models
       .filter((model) => model.provider === agent.catalogProvider)
       .map((model) => ({
@@ -34,9 +34,9 @@ function listedFixture(
       : models[0].modelId
     return [{ agent: agent.name, defaultModel, models, launchSource: "default" }]
   })
-  const first = described.agents.find((agent) => agent.offeredAtSetup)?.name
+  const first = described.items.find((agent) => agent.offeredAtSetup)?.name
   return {
-    agents,
+    items: agents,
     defaultAgent: agents.some((entry) => entry.agent === first) ? first : agents[0].agent,
     nativeHooks: { claude: "on", codex: "on" },
     launchSources: [],

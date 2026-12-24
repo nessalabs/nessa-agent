@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_contract_desk::methods::{
-    ServerActivity, ServerDrain, ServerHealth, ServerReach, ServerReopen,
+    GatewayDrain, GatewayGetActivity, GatewayGetHealth, GatewayGetReach, GatewayReopen,
 };
 use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_gateway_desk::terminal::{
@@ -153,7 +153,7 @@ impl Setup {
 fn activity(work: ChatWork, terminals: u64) -> Value {
     json!({
         "busy": work != ChatWork::default() || terminals > 0,
-        "runningConversations": work.running,
+        "runningSessions": work.running,
         "backgroundCommands": work.commands,
         "appCalls": work.app_calls,
         "openTerminals": terminals,
@@ -166,7 +166,7 @@ async fn health_says_how_long_the_gateway_is_up() {
         up_for_ms: 42,
         ..About::default()
     });
-    let health = setup.ask::<ServerHealth>().await;
+    let health = setup.ask::<GatewayGetHealth>().await;
     assert_eq!(health["ok"], true);
     assert_eq!(health["uptimeMs"], 42);
     assert!(health.get("webhook").is_none_or(Value::is_null));
@@ -174,7 +174,7 @@ async fn health_says_how_long_the_gateway_is_up() {
 
 #[tokio::test]
 async fn reach_names_the_tunnel_and_the_relay_it_has() {
-    let nowhere = setup().ask::<ServerReach>().await;
+    let nowhere = setup().ask::<GatewayGetReach>().await;
     assert_eq!(nowhere, json!({ "tunnel": null }));
     let both = about(About {
         tunnel: Some("https://a-b.trycloudflare.com".into()),
@@ -182,7 +182,7 @@ async fn reach_names_the_tunnel_and_the_relay_it_has() {
         ..About::default()
     });
     assert_eq!(
-        both.ask::<ServerReach>().await,
+        both.ask::<GatewayGetReach>().await,
         json!({ "tunnel": "https://a-b.trycloudflare.com", "relay": "relay.example:7444" })
     );
 }
@@ -191,7 +191,7 @@ async fn reach_names_the_tunnel_and_the_relay_it_has() {
 async fn activity_counts_chats_and_terminals() {
     let setup = setup();
     assert_eq!(
-        setup.ask::<ServerActivity>().await,
+        setup.ask::<GatewayGetActivity>().await,
         activity(ChatWork::default(), 0)
     );
     for work in [
@@ -209,12 +209,12 @@ async fn activity_counts_chats_and_terminals() {
         },
     ] {
         *setup.chats.work.lock().unwrap() = work;
-        assert_eq!(setup.ask::<ServerActivity>().await, activity(work, 0));
+        assert_eq!(setup.ask::<GatewayGetActivity>().await, activity(work, 0));
     }
     *setup.chats.work.lock().unwrap() = ChatWork::default();
     setup.open_a_terminal().unwrap();
     assert_eq!(
-        setup.ask::<ServerActivity>().await,
+        setup.ask::<GatewayGetActivity>().await,
         activity(ChatWork::default(), 1)
     );
 }
@@ -224,12 +224,12 @@ async fn an_idle_gateway_closes_to_new_work_until_it_is_opened_again() {
     let setup = setup();
     let closed = json!({ "drained": true, "activity": activity(ChatWork::default(), 0) });
     for _ in 0..2 {
-        assert_eq!(setup.ask::<ServerDrain>().await, closed);
+        assert_eq!(setup.ask::<GatewayDrain>().await, closed);
     }
     assert!(setup.chats.closed.load(Ordering::SeqCst));
     assert!(setup.open_a_terminal().is_err());
 
-    assert_eq!(setup.ask::<ServerReopen>().await, json!({}));
+    assert_eq!(setup.ask::<GatewayReopen>().await, json!({}));
     assert!(!setup.chats.closed.load(Ordering::SeqCst));
     setup.open_a_terminal().unwrap();
 }
@@ -243,7 +243,7 @@ async fn a_busy_gateway_stays_open() {
     };
     *chats_run.chats.work.lock().unwrap() = running;
     assert_eq!(
-        chats_run.ask::<ServerDrain>().await,
+        chats_run.ask::<GatewayDrain>().await,
         json!({ "drained": false, "activity": activity(running, 0) })
     );
     chats_run.open_a_terminal().unwrap();
@@ -251,7 +251,7 @@ async fn a_busy_gateway_stays_open() {
     let terminal_runs = setup();
     terminal_runs.open_a_terminal().unwrap();
     assert_eq!(
-        terminal_runs.ask::<ServerDrain>().await,
+        terminal_runs.ask::<GatewayDrain>().await,
         json!({ "drained": false, "activity": activity(ChatWork::default(), 1) })
     );
     assert_eq!(
@@ -268,14 +268,14 @@ async fn opening_again_waits_for_a_close_under_way() {
     *setup.chats.holds_the_close.lock().unwrap() = Some(held.clone());
     let closing = {
         let setup = setup.clone();
-        tokio::spawn(async move { setup.ask::<ServerDrain>().await })
+        tokio::spawn(async move { setup.ask::<GatewayDrain>().await })
     };
     while setup.chats.told.lock().unwrap().is_empty() {
         tokio::task::yield_now().await;
     }
     let opening = {
         let setup = setup.clone();
-        tokio::spawn(async move { setup.ask::<ServerReopen>().await })
+        tokio::spawn(async move { setup.ask::<GatewayReopen>().await })
     };
     for _ in 0..8 {
         tokio::task::yield_now().await;
@@ -302,16 +302,18 @@ async fn a_caller_cedar_refuses_or_with_params_changes_nothing() {
         deletions: 1,
     });
     let mut refusing = StandInGate::default();
-    refusing.refuses = Some(NotAdmitted { code: "forbidden" });
+    refusing.refuses = Some(NotAdmitted {
+        code: "not_allowed",
+    });
     let admitting = StandInGate::default();
-    for method in ["health", "reach", "activity", "drain", "reopen"] {
+    for method in ["getHealth", "getReach", "getActivity", "drain", "reopen"] {
         for (gate, params, code) in [
-            (&refusing, json!({}), "forbidden"),
+            (&refusing, json!({}), "not_allowed"),
             (&admitting, json!({ "all": true }), "invalid_request"),
         ] {
             let request = way_in
                 .request(
-                    &format!("server.{method}"),
+                    &format!("gateway.{method}"),
                     "frame".into(),
                     params,
                     connected(person("ada", "acme")),

@@ -7,7 +7,7 @@ import { lazyServerPorts } from "./lazy-server-ports"
 const address: AppAddress = {
   sessionId: "session",
   server: "tools",
-  app: { executionId: "execution", toolId: "tool", instanceId: "mount" },
+  app: { turnId: "execution", toolId: "tool", instanceId: "mount" },
 }
 
 function ports(api: Partial<AppGateway>) {
@@ -28,14 +28,14 @@ describe("lazyServerPorts", () => {
     })
     await server.release(address)
     expect(callTool).toHaveBeenCalledWith({
-      conversationId: "session",
-      app: address.app,
+      sessionId: "session",
+      mountId: address.app,
       server: "tools",
       tool: "get",
       argumentsJson: '{"a":1}',
     })
     expect(releaseApp).toHaveBeenCalledWith(
-      { conversationId: "session", app: address.app },
+      { sessionId: "session", mountId: address.app },
       { requestId: "request" },
     )
   })

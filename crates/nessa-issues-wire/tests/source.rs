@@ -40,7 +40,7 @@ fn a_project_without_a_source_row_reads_as_nessa_armed_and_off_at_version_zero()
         json!({
             "projectId": "default",
             "source": {"kind": "nessa", "state": "armed"},
-            "sync": {"state": "off", "sourceVersion": 0}
+            "sync": {"state": "off", "sourceRevision": 0}
         })
     );
 }
@@ -66,9 +66,9 @@ fn a_github_source_paging_its_first_read_names_its_repo_id_and_how_far_it_read()
             },
             "sync": {
                 "state": "syncing",
-                "sourceVersion": 3,
+                "sourceRevision": 3,
                 "lastOutcome": "paging",
-                "lastAttemptAt": 1_795_990_289_000u64
+                "lastAttemptAtMs": 1_795_990_289_000u64
             }
         })
     );
@@ -106,9 +106,9 @@ fn a_wire_source_names_nessa_alone_or_github_with_its_repository() {
 #[test]
 fn each_source_refusal_has_its_code_on_the_issue_methods() {
     for (refusal, code) in [
-        (SourceRefused::NotExternal, "issue_project_not_external"),
+        (SourceRefused::NotExternal, "project_issues_not_external"),
         (SourceRefused::Pending, "issue_source_pending"),
-        (SourceRefused::Stale, "issue_source_stale"),
+        (SourceRefused::Stale, "revision_moved"),
         (
             SourceRefused::Source(SourceError::NotConnected),
             "issue_source_not_connected",
@@ -129,7 +129,7 @@ fn each_source_refusal_has_its_code_on_the_issue_methods() {
             SourceRefused::Source(SourceError::RateLimited),
             "issue_source_unreachable",
         ),
-        (SourceRefused::Unavailable, "issues_unavailable"),
+        (SourceRefused::Unavailable, "unavailable"),
     ] {
         assert_eq!(source_error_code(refusal).as_str(), code, "{refusal:?}");
     }

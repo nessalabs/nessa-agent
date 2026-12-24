@@ -1,17 +1,17 @@
 import type {
-  AppsTransferReadParams,
-  AppsTransferReadResult,
-  IssueSlotCloseParams,
+  PluginsReadTransferParams,
+  PluginsReadTransferResult,
+  IssuesCloseSlotParams,
   IssueSlotPage,
-  IssueSlotParams,
-  IssueSlotResult,
+  IssuesOpenSlotParams,
+  IssuesOpenSlotResult,
 } from "../generated/product.js"
 import { checkedShape } from "../protocol/product-shape.js"
 import { readTransfer } from "./transfers.js"
 
 export interface IssueSlotRead {
-  readonly issueVersion: number
-  readonly sourceVersion: number
+  readonly issueRevision: number
+  readonly sourceRevision: number
   readonly opened?: IssueSlotOpened
 }
 
@@ -21,31 +21,41 @@ export interface IssueSlotOpened {
 }
 
 export interface IssueSlotCalls {
-  openSlot(params: IssueSlotParams): Promise<IssueSlotResult>
-  closeSlot(params: IssueSlotCloseParams): Promise<unknown>
-  readTransfer(params: AppsTransferReadParams): Promise<AppsTransferReadResult>
+  openSlot(params: IssuesOpenSlotParams): Promise<IssuesOpenSlotResult>
+  closeSlot(params: IssuesCloseSlotParams): Promise<unknown>
+  readTransfer(params: PluginsReadTransferParams): Promise<PluginsReadTransferResult>
 }
 
 export async function openIssueSlot(
   calls: IssueSlotCalls,
-  params: IssueSlotParams,
+  params: IssuesOpenSlotParams,
 ): Promise<IssueSlotRead> {
-  const { issueVersion, sourceVersion, pageId, page, transfer } =
-    await calls.openSlot(params)
+  const {
+    issueRevision: issueVersion,
+    sourceRevision: sourceVersion,
+    pageId,
+    page,
+    transfer,
+  } = await calls.openSlot(params)
   if (pageId !== undefined && page)
-    return { issueVersion, sourceVersion, opened: { pageId, page } }
-  if (pageId === undefined || !transfer) return { issueVersion, sourceVersion }
+    return {
+      issueRevision: issueVersion,
+      sourceRevision: sourceVersion,
+      opened: { pageId, page },
+    }
+  if (pageId === undefined || !transfer)
+    return { issueRevision: issueVersion, sourceRevision: sourceVersion }
   try {
     const bytes = await readTransfer(calls, transfer)
     const parsed: unknown = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(bytes),
     )
     return {
-      issueVersion,
-      sourceVersion,
+      issueRevision: issueVersion,
+      sourceRevision: sourceVersion,
       opened: {
         pageId,
-        page: checkedShape("issue.slot", parsed, "IssueSlotPage") as IssueSlotPage,
+        page: checkedShape("issues.openSlot", parsed, "IssueSlotPage") as IssueSlotPage,
       },
     }
   } catch (error) {

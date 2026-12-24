@@ -5,7 +5,7 @@ export default story(
   {
     rule: "ENTORG-009",
     scenario: "status-of-one",
-    needs: ["world.local", "enterprise.status"],
+    needs: ["world.local", "enterprise.get"],
     world: {
       gateway: gateway.local({ native: true }),
       people: { owner: person({ role: "owner" }), ada: person() },
@@ -33,6 +33,6 @@ export default story(
     assert.equal(seen.enterpriseId, status.enterpriseId)
     assert.equal(seen.role, "member", "a member is a member of the enterprise of one")
     const choices = await ada.organization.listOwners()
-    assert.ok(choices.owners.length > 0, "a member's work is offered as before")
+    assert.ok(choices.items.length > 0, "a member's work is offered as before")
   },
 )

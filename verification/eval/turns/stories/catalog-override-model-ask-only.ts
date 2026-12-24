@@ -19,7 +19,7 @@ export default story(
   async ({ world, people, abort }) => {
     assert.ok(world.gateway)
     const client = await people.owner.app()
-    const baseline = (await client.agents.list()).agents.find(
+    const baseline = (await client.agents.list()).items.find(
       (agent) => agent.agent === "codex",
     )
     assert.ok(

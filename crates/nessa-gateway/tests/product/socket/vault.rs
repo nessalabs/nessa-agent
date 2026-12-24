@@ -76,14 +76,14 @@ async fn vault_exists_without_agents_and_only_its_own_socket_close_seals_it() {
     let (socket, mut first) = test_socket(None);
     let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
     assert_eq!(
-        ask(&mut first, "1", "vault.status", json!({})).await["payload"]["state"],
+        ask(&mut first, "1", "vault.getStatus", json!({})).await["payload"]["state"],
         "unconfigured"
     );
     assert_eq!(
         ask(
             &mut first,
             "2",
-            "vault.setup",
+            "vault.create",
             json!({"passphrase":"long disposable test passphrase"})
         )
         .await["payload"]["state"],
@@ -100,7 +100,7 @@ async fn vault_exists_without_agents_and_only_its_own_socket_close_seals_it() {
             json!({"passphrase":"long disposable test passphrase"})
         )
         .await["error"]["code"],
-        "vault_session_owned"
+        "vault_held_elsewhere"
     );
     drop(other);
     tokio::time::timeout(Duration::from_secs(5), other_task)
@@ -129,9 +129,11 @@ async fn connect(
     let state = holding_a_vault(state, routes);
     let session = authenticate(&state).await;
     let (socket, peer) = test_socket(None);
-    (peer, tokio::spawn(run_authenticated(socket, state, session)))
+    (
+        peer,
+        tokio::spawn(run_authenticated(socket, state, session)),
+    )
 }
-
 
 #[tokio::test]
 async fn spec_vaultshort_012_wire_refused() {
@@ -140,13 +142,13 @@ async fn spec_vaultshort_012_wire_refused() {
     let routes = composed(root.path());
     let (mut member, task) = connect(&routes, MembershipRole::Member).await;
     for (method, params) in [
-        ("vault.makeRecoveryCode", json!({})),
+        ("vault.createRecoveryCode", json!({})),
         ("vault.confirmRecoveryCode", json!({"code":"anything"})),
         ("vault.unlockWithRecoveryCode", json!({"code":"anything"})),
     ] {
         assert_eq!(
             ask(&mut member, method, method, params).await["error"]["code"],
-            "forbidden",
+            "not_allowed",
             "{method}"
         );
     }
@@ -168,11 +170,11 @@ async fn ordinary_credential_without_manage_permission_cannot_initialize_storage
         ask(
             &mut peer,
             "1",
-            "vault.setup",
+            "vault.create",
             json!({"passphrase":"long disposable test passphrase"})
         )
         .await["error"]["code"],
-        "forbidden"
+        "not_allowed"
     );
     assert_eq!(routes.vault.status(), Ok(Status::Unconfigured));
     drop(peer);
@@ -241,10 +243,8 @@ impl nessa_github::application::GithubApi for PendingGithub {
 
     async fn request_device_code(
         &self,
-    ) -> Result<
-        nessa_github::application::DeviceAuthorization,
-        nessa_github::application::ApiFailure,
-    > {
+    ) -> Result<nessa_github::application::DeviceAuthorization, nessa_github::application::ApiFailure>
+    {
         Ok(nessa_github::application::DeviceAuthorization {
             device_code: nessa_github::application::DeviceCode("disposable".into()),
             user_code: "DISPOSABLE".into(),
@@ -256,8 +256,7 @@ impl nessa_github::application::GithubApi for PendingGithub {
     async fn poll(
         &self,
         _: &nessa_github::application::DeviceCode,
-    ) -> Result<nessa_github::application::PollAnswer, nessa_github::application::ApiFailure>
-    {
+    ) -> Result<nessa_github::application::PollAnswer, nessa_github::application::ApiFailure> {
         panic!("locked attempt must not poll")
     }
     async fn account(
@@ -273,7 +272,7 @@ async fn a_failed_lock_audit_still_retires_github_with_attributed_evidence() {
     assert_failed_seal_retires_github(
         "vault.lock",
         json!({}),
-        "vault_audit_unavailable",
+        "audit_unavailable",
         SealFailure::KeyAudit,
     )
     .await;
@@ -282,9 +281,9 @@ async fn a_failed_lock_audit_still_retires_github_with_attributed_evidence() {
 async fn a_failed_passphrase_change_sealing_audit_still_retires_github() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
     assert_failed_seal_retires_github(
-        "vault.changePassphrase",
+        "vault.setPassphrase",
         json!({"passphrase":"replacement synthetic vault passphrase"}),
-        "vault_change_unchanged_audit_unavailable",
+        "vault_unchanged_unrecorded",
         SealFailure::KeyAudit,
     )
     .await;
@@ -293,9 +292,9 @@ async fn a_failed_passphrase_change_sealing_audit_still_retires_github() {
 async fn a_panicked_passphrase_change_still_retires_github() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
     assert_failed_seal_retires_github(
-        "vault.changePassphrase",
+        "vault.setPassphrase",
         json!({"passphrase":"replacement synthetic vault passphrase"}),
-        "vault_change_not_confirmed",
+        "vault_change_unconfirmed",
         SealFailure::RepositoryPanic,
     )
     .await;
@@ -306,7 +305,7 @@ async fn a_vault_locked_because_opening_it_could_not_finish_still_retires_github
     assert_failed_seal_retires_github(
         "vault.unlock",
         json!({"passphrase":"disposable long vault passphrase"}),
-        "vault_migration_unavailable",
+        "unavailable",
         SealFailure::Migration,
     )
     .await;
@@ -315,10 +314,7 @@ async fn a_vault_locked_because_opening_it_could_not_finish_still_retires_github
 struct UnfinishedMigration(std::sync::atomic::AtomicBool);
 struct Sources(Vec<nessa_vault::domain::EntryName>);
 impl Migration for UnfinishedMigration {
-    fn capture(
-        &self,
-    ) -> Result<Box<dyn MigrationSnapshot>, nessa_vault::domain::Failure>
-    {
+    fn capture(&self) -> Result<Box<dyn MigrationSnapshot>, nessa_vault::domain::Failure> {
         let missing = self.0.load(std::sync::atomic::Ordering::SeqCst);
         Ok(Box::new(Sources(if missing {
             vec![nessa_vault::domain::EntryName::new("never-moved").unwrap()]
@@ -350,17 +346,14 @@ async fn a_cleanup_panic_preserves_the_known_passphrase_publication() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
     use nessa_vault::domain::{ChangePublication, Failure};
     for (publication, code) in [
-        (
-            ChangePublication::Committed,
-            "vault_changed_audit_unavailable",
-        ),
+        (ChangePublication::Committed, "vault_changed_unrecorded"),
         (
             ChangePublication::Unchanged(Failure::Unavailable),
-            "vault_change_unchanged_audit_unavailable",
+            "vault_unchanged_unrecorded",
         ),
     ] {
         assert_failed_seal_retires_github(
-            "vault.changePassphrase",
+            "vault.setPassphrase",
             json!({"passphrase":"replacement synthetic vault passphrase"}),
             code,
             SealFailure::CleanupPanic(publication),
@@ -407,9 +400,7 @@ async fn assert_failed_seal_retires_github(
     let connections = Arc::new(
         nessa_github_access::GithubConnections::load(
             Arc::new(PendingGithub),
-            Arc::new(nessa_gateway_work::github::GithubVaultAccess(
-                vault.clone(),
-            )),
+            Arc::new(nessa_gateway_work::github::GithubVaultAccess(vault.clone())),
             Arc::new(nessa_gateway_work::github::GithubTokenVault::new(
                 root.path().join("github"),
                 Arc::new(nessa_vault::application::VaultSecret::new(
@@ -444,7 +435,7 @@ async fn assert_failed_seal_retires_github(
         ask(
             &mut peer,
             "1",
-            "vault.setup",
+            "vault.create",
             json!({"passphrase":"disposable long vault passphrase"})
         )
         .await["ok"],
@@ -612,7 +603,8 @@ async fn an_in_flight_old_unlock_cannot_disable_live_events_of_the_new_one() {
     )
     .unwrap();
     store.bind(&selected, false).await.unwrap();
-    let live = crate::github_relay::application::LiveEvents::new(Arc::new(Connected), store.clone());
+    let live =
+        crate::github_relay::application::LiveEvents::new(Arc::new(Connected), store.clone());
     admission.arm();
     let entered = admission.entered.notified();
     let generation = vault_routes.vault.unlocked_generation().unwrap();
@@ -643,7 +635,11 @@ impl nessa_vault::application::Repository for ChangeRepository {
     fn configured(&self) -> Result<bool, nessa_vault::domain::Failure> {
         self.inner.configured()
     }
-    fn unlock(&self, p: &nessa_vault::domain::Passphrase, device: Option<&nessa_vault::domain::DeviceKey>) -> Result<nessa_vault::domain::VaultKey, nessa_vault::domain::Failure> {
+    fn unlock(
+        &self,
+        p: &nessa_vault::domain::Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
+    ) -> Result<nessa_vault::domain::VaultKey, nessa_vault::domain::Failure> {
         self.inner.unlock(p, device)
     }
     fn read(
@@ -668,7 +664,12 @@ impl nessa_vault::application::Repository for ChangeRepository {
     ) -> Result<(), nessa_vault::domain::Failure> {
         self.inner.delete(k, n)
     }
-    fn change_passphrase(&self, _: &nessa_vault::domain::VaultKey, _: &nessa_vault::domain::Passphrase, _: Option<&nessa_vault::domain::DeviceKey>) -> nessa_vault::domain::ChangePublication {
+    fn change_passphrase(
+        &self,
+        _: &nessa_vault::domain::VaultKey,
+        _: &nessa_vault::domain::Passphrase,
+        _: Option<&nessa_vault::domain::DeviceKey>,
+    ) -> nessa_vault::domain::ChangePublication {
         assert!(!self.panic, "synthetic repository panic after sealing");
         self.publication
     }
@@ -700,9 +701,9 @@ async fn whoever_reads_the_vault_is_told_each_time_it_opens_and_only_then() {
     let wrong = json!({"passphrase": "another horse battery staple"});
     let told = || opened.0.lock().unwrap().len();
     for (method, params, times) in [
-        ("vault.status", json!({}), 0),
-        ("vault.setup", right.clone(), 1),
-        ("vault.status", json!({}), 1),
+        ("vault.getStatus", json!({}), 0),
+        ("vault.create", right.clone(), 1),
+        ("vault.getStatus", json!({}), 1),
         ("vault.lock", json!({}), 1),
         ("vault.unlock", wrong, 1),
         ("vault.unlock", right, 2),

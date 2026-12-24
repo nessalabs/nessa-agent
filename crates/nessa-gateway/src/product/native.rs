@@ -1,14 +1,3 @@
-//! The product session over a protected native connection.
-//!
-//! ```text
-//! ProtectedConnection (frames) --> NativeSocket (product messages)
-//!     --> socket::serve_session(proof = device credentials + TLS key proof)
-//! ```
-//! Arrows are wrapping and calls. Only the credential verifier differs from the
-//! browser socket: the credential id presented in `session.authenticate` is
-//! checked against the key this connection's TLS handshake proved. Every read
-//! after ready is admitted by the same socket loop and passive-read owners
-//! (design rows PR1, PR3, PR4).
 use super::socket::{serve_session, SessionProof};
 use super::state::ProductRouteState;
 use axum::extract::ws::Message;
@@ -187,10 +176,6 @@ impl CredentialVerifier for ProvedKey<'_> {
     }
 }
 
-/// Product messages over protected frames: one UTF-8 text message per frame.
-/// A close ends the connection after the frames before it are written. When
-/// its payload is a session termination, that payload is written as
-/// `session.terminated` and then the socket closes.
 struct NativeSocket {
     connection: ProtectedConnection,
     phase: Phase,
@@ -288,7 +273,7 @@ fn termination_frame(reason: &str) -> Option<Vec<u8>> {
     let termination = accepted_termination(&payload)?;
     let text = OutgoingMessage::Event(
         EventFrame::push(
-            nessa_product_values::events::SESSION_TERMINATED,
+            nessa_product_values::events::CONNECTION_ENDED,
             &termination,
             0,
             0,
@@ -303,14 +288,14 @@ fn termination_frame(reason: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::termination_frame;
-    use nessa_product_values::shapes::SessionCloseReason;
-    use nessa_product_values::shapes::SessionTermination;
+    use nessa_product_values::shapes::ConnectionCloseReason;
+    use nessa_product_values::shapes::ConnectionEnded;
     use nessa_protocol::protocol::OutgoingMessage;
 
     #[test]
     fn a_close_reason_becomes_session_terminated_and_a_blank_close_does_not() {
-        let termination = SessionTermination {
-            code: SessionCloseReason::CredentialRevoked,
+        let termination = ConnectionEnded {
+            code: ConnectionCloseReason::CredentialRevoked,
             retryable: false,
             retry_after_ms: None,
         };
@@ -320,7 +305,7 @@ mod tests {
         else {
             panic!("termination is an event");
         };
-        assert_eq!(event.event, "session.terminated");
+        assert_eq!(event.event, "connection.ended");
         assert_eq!(event.payload["code"], "credential_revoked");
         assert_eq!(event.payload["retryable"], false);
         assert!(termination_frame("").is_none());

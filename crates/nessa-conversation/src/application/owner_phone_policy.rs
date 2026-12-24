@@ -295,7 +295,7 @@ impl OwnerPhoneOperation<'_> {
         match self {
             Self::Linkage => "phone.context",
             Self::ProductMethod { .. } => "product.request",
-            Self::Creation { .. } => "conversation.create",
+            Self::Creation { .. } => "sessions.create",
             Self::SubmissionInput { .. } => "conversation.input",
             Self::Remember => "conversation.remember",
         }

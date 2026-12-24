@@ -6,8 +6,7 @@ import { chooseOnRow, rowCount, rowTitled, sendInChat } from "../pages/rows.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
 
 const title = async (client: PersonClient, id: string) =>
-  (await client.sessions.list()).conversations.find((row) => row.conversationId === id)
-    ?.title
+  (await client.sessions.list()).items.find((row) => row.sessionId === id)?.title
 
 export default story(
   {
@@ -18,7 +17,7 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const id = (await newChat(owner, { agent: "codex" })).conversationId
+    const id = (await newChat(owner, { agent: "codex" })).sessionId
     await sendText(owner, id, "before the rename")
     assert.equal(await settled(owner, id, "before the rename", abort), "completed")
     const window = await people.owner.window("chromium")

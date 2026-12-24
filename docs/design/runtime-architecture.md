@@ -243,7 +243,7 @@ every other. The roles:
 
 | Role | What Priya can do | Built on |
 | --- | --- | --- |
-| Read | Fold the records, watch it live | `conversation.read` on that id; the same grant a phone has |
+| Read | Fold the records, watch it live | `sessions.get` on that id; the same grant a phone has |
 | Comment | Leave notes the agent will see on the next turn you start, without starting one | 0011 phase B `record_only` and `next_turn` messages |
 | Drive | Start turns, steer, stop, answer approvals, under her tool policy | `turn.start` and controls on that id |
 
@@ -397,7 +397,7 @@ their rows; the fold's are named for what they show.
 | L18 | | | not in slice A, as L17 |
 | L19 | | | not in slice A: low-disk pause is an environment limit from B |
 | L20 | | | not in slice A: the lease does not watch the harness; the client words Live as "Allowed to run" |
-| L21 | | yes: the fold keeps it Unreadable and accepts a later revision after it | yes: the opening is refused as `conversation_state_unreadable` and nothing is written, a refusal included |
+| L21 | | yes: the fold keeps it Unreadable and accepts a later revision after it | yes: the opening is refused as `session_unreadable` and nothing is written, a refusal included |
 
 A row marked "not in slice A" is not implemented, under the rule above.
 
@@ -476,7 +476,7 @@ sequenceDiagram
     participant A as SSH adapter (HostLink)
     participant H as nessa env serve on the host
     participant P as Harness process
-    S->>G: conversation.create with environment devbox
+    S->>G: sessions.create with environment devbox
     G->>G: placement written before the record
     S->>G: message
     G->>A: open(lease, terms, binding)
@@ -509,7 +509,7 @@ its history. A conversation with no record, or only an earlier build's
 `placements/<id>.json`, is read as that build wrote it; no record at all
 means here, so a gateway that names no host never reaches SSH
 code (gate 5). A placement this build cannot read refuses that
-conversation alone (`conversation_state_unreadable`); one naming a host the
+conversation alone (`session_unreadable`); one naming a host the
 configuration no longer names is refused (`environment_not_configured`),
 never run somewhere else.
 
@@ -561,7 +561,7 @@ binary over pipes) and `tests/conversation/leases.rs` (service).
 | S16 | A stop, an abandoned harness, an abandoned hold, or a close that gave up, while the host's queue is full | Each Stop and End is delivered once there is room, after the input before it; a lease's End waits for every pump under it, so it follows a Stop already asked (a harness not asked to stop sends none: the End stops it) | adapter `a_stop_or_end_asked_while_the_queue_is_full_still_reaches_the_host` |
 | S17 | `Account`, or `End` of a lease not held, while that lease's own End is under way on the host | Answered with that End's cleanup once recorded, never `uncertain` from a ledger that does not hold it yet | host `an_account_asked_while_the_lease_is_ending_answers_that_end` |
 | S18 | A stop's answer when the host takes every step it may | The gateway waits through all of them | adapter `a_stop_is_waited_for_through_every_step_the_host_takes` |
-| S19 | A creation retried, or its receipt read, naming another environment | A conflict: the environment is part of the creation's fingerprint, and `conversation.receipt` repeats it; a reopen never moves a placed conversation | `creation_commands::a_creation_identity_refuses_a_changed_environment`, service `b_a_reopen_keeps_the_host_the_conversation_was_created_on` |
+| S19 | A creation retried, or its receipt read, naming another environment | A conflict: the environment is part of the creation's fingerprint, and `sessions.getReceipt` repeats it; a reopen never moves a placed conversation | `creation_commands::a_creation_identity_refuses_a_changed_environment`, service `b_a_reopen_keeps_the_host_the_conversation_was_created_on` |
 | S21 | The gateway's audit cannot record an output overflow or a lost connection | The harness is still stopped and the lease still ended, but neither settles as confirmed: the harness's stop answers uncertain and the lease's end has no evidence, so it is Interrupted. A dropped frame's record failing is only logged, as no lease transition depends on it | adapter `an_overflow_whose_audit_fails_is_not_settled_as_confirmed`, `a_loss_whose_audit_fails_leaves_the_lease_unanswered` |
 | S22 | A close that failed while the host confirmed the lease's end | The host's confirmation answers only the close's doubt about what it still held; a failed audit, a failed save or any other failure of the close stays in its answer | service `b_a_hosts_confirmed_release_answers_only_cleanup_uncertainty` |
 | S23 | A harness stops reading its input, past the host's input queue | The host records `input_overflow`, stops the harness, and says `Stopped` unasked (uncertain when that record failed); the gateway fails the channel: writes fail, output ends, its stop answers the host's cleanup | host `input_a_harness_does_not_read_stops_it_and_says_so`, `an_unrecorded_input_overflow_stops_the_harness_uncertain`, adapter `input_a_harness_does_not_read_fails_its_channel` |
@@ -1015,12 +1015,12 @@ refusals.
 | Tool | What it does | Product method behind it | Gateway checks |
 | --- | --- | --- | --- |
 | `environments.list` | The environments this conversation may use: `here`, SSH hosts, paired peers and workers, each with platform, declared sandbox profiles, reachability now, and what this caller may do there (`agent`, `command`) | `environment.list` | Caller's grants; peers filtered to what they grant this principal |
-| `thread.create` | Start a child conversation on a named environment with a prompt, a binding and a sandbox profile; returns the child's id and receipt | `conversation.create` with `environment`, under [ADR 329](../adr/todo/329-subagents.md) parent ownership | Caller's tool policy allows delegation; environment grants `agent`; budgets; parent closure fences children |
+| `thread.create` | Start a child conversation on a named environment with a prompt, a binding and a sandbox profile; returns the child's id and receipt | `sessions.create` with `environment`, under [ADR 329](../adr/todo/329-subagents.md) parent ownership | Caller's tool policy allows delegation; environment grants `agent`; budgets; parent closure fences children |
 | `run` | Run one command on a named environment with a timeout and bounded output; returns exit status, captured output, and each file the command published (held, already held, or refused). `artifacts_publish` acts only under the agent's own lease, so a file the agent names on a command host it does not run on is refused `environment_not_leased` | `environment.run`: a lease whose work is a command | Caller's tool policy on the command (allowlist, deny patterns); environment grants `command`; sandbox profile; budgets; everything audited with the caller as initiator |
-| `preview.open`, `preview.close` | Forward a loopback port the agent's own processes listen on to the surface's loopback for the life of the lease; returns the local URL once a request through it succeeds | The forward on the SSH session, or a bounded stream on a paired connection | The port is owned by the lease's process scope; HTTP, WebSocket and SSE only; recorded and shown; closed with the lease |
+| `previews.open`, `preview.close` | Forward a loopback port the agent's own processes listen on to the surface's loopback for the life of the lease; returns the local URL once a request through it succeeds | The forward on the SSH session, or a bounded stream on a paired connection | The port is owned by the lease's process scope; HTTP, WebSocket and SSE only; recorded and shown; closed with the lease |
 | `artifacts_publish` | Attach a file from where the agent runs to the conversation by digest; returns `held` or `alreadyHeld` with its digest, size and name, or a typed refusal (slice D3a, served in process) | The artifact channel, asked by the gateway (`Publish`) | Only under the conversation's Live agent lease, where the agent runs; the turn's person as initiator, the lease as cause; per-lease byte budgets |
 | `artifacts_fetch` | Place a file the conversation holds, named by digest, media type and size, in the workspace where the agent runs; returns `placed` or `alreadyPlaced` with its path, digest, size and whether its end is recorded, or a typed refusal, `audit_unavailable` when it could not be recorded (slice D3b, served in process) | The artifact channel the other way, asked by the gateway (`Fetch`): sftp writes to a part on the host | Only under the conversation's Live agent lease, where the agent runs, on a host that opted in (`envServe.artifactsIn`); recorded asked for the turn's person before the host is asked, and ended once; every range read from the hold for the turn's person; per-lease byte budget; never replaces anything at the destination |
-| `conversation.read`, `message.send`, `turn.cancel` | Already planned under 0012: read a thread's records, leave a note, stop a turn | Existing product methods | Existing grants |
+| `sessions.get`, `message.send`, `turn.cancel` | Already planned under 0012: read a thread's records, leave a note, stop a turn | Existing product methods | Existing grants |
 
 The signatures are the same whatever the box: `run({environment:
 "macmini", command: ["cargo", "build", "--release"], cwd: "nessa-agent",
@@ -1079,7 +1079,7 @@ why the overlay is preferred and the relay exists.
 Today: one-use pairing and scoped device grants (#264) and authenticated
 direct device-to-gateway reads over the native listener (#265) are done;
 the listener exists only when `native.listenAddress` is in `config.json`;
-the loopback `/session` socket refuses anything without a minted
+the loopback `/connection` socket refuses anything without a minted
 credential; the relay is #266. The
 tunnel and overlay rows need nothing from Nessa beyond that listener.
 
@@ -1149,8 +1149,8 @@ Where it stands: grants per conversation id are built (slice G,
 [read grants](read-grants.md)), and each grant has its role and, for Drive,
 its tool policy and policy revision (#707). Each role allows everything the
 roles before it do: Read lists, reads and watches; Comment also leaves notes
-(`conversation.message`) and asks where its own note stands
-(`conversation.messageStatus`); Drive also starts, steers and stops turns,
+(`sessions.addNote`) and asks where its own note stands
+(`sessions.getNote`); Drive also starts, steers and stops turns,
 answers or cancels their permission requests and questions, and looks up
 those commands' receipts, with text only and every tool call checked against
 the grant's policy at the revision the turn was admitted under. A paired peer
@@ -1235,7 +1235,7 @@ machines is a transfer of an artifact:
 | Movement | Channel | Verified by |
 | --- | --- | --- |
 | Agent output on an environment to the gateway (a DMG, a screenshot, a log) | The **artifact channel**: sftp on the SSH connection; a bounded artifact stream on a paired connection | Digest on receipt; hold recorded with the lease as cause |
-| Gateway to a surface (download, preview) | `artifact.read`, by range over the surface's own authenticated connection: the product socket for a desktop or browser, the device's protected channel for a phone | Size and digest of the assembled file, on receipt |
+| Gateway to a surface (download, preview) | `artifacts.read`, by range over the surface's own authenticated connection: the product socket for a desktop or browser, the device's protected channel for a phone | Size and digest of the assembled file, on receipt |
 | Gateway to an environment (a file the agent needs: `artifacts_fetch`) | The **artifact channel** the other way: sftp writes over the lease's own SSH connection into a part on the host, resumed by the part's length (slice D3b) | Size and SHA-256 of the part as it is on disk, on the host, before it is linked |
 | Surface upload (a screenshot you drag in) | The existing ticketed upload | Digest at the gateway |
 
@@ -1325,7 +1325,7 @@ sequenceDiagram
 ### Reading a held file back (slice D2)
 
 A surface reads any file a conversation holds (an artifact its agent
-published, or an image uploaded into it) with `artifact.read`, one range
+published, or an image uploaded into it) with `artifacts.read`, one range
 of at most `artifact.read_range_bytes` (32 KiB) at a time, base64 in an
 ordinary answer. It names the file exactly as the view does: digest, media
 type and size, since the same bytes held as another type are another file.
@@ -1336,8 +1336,8 @@ sequenceDiagram
     participant P as Product socket
     participant H as HeldReads (attachments)
     participant S as Attachment store
-    U->>P: artifact.read{conversation, digest, type, size, offset, maxBytes}
-    P->>P: conversation.read grant, admitted to the conversation (a device only if shared)
+    U->>P: artifacts.read{conversation, digest, type, size, offset, maxBytes}
+    P->>P: sessions.get grant, admitted to the conversation (a device only if shared)
     P->>H: read(caller, conversation, file, range)
     H->>H: the caller's conversation? (as an upload asks)
     H->>S: read_held(file, range): the hold for exactly this file, and its bytes opened, in one step
@@ -1363,13 +1363,13 @@ sequenceDiagram
   or keeps it, which is the only check that holds for what arrived.
 - **Contention.** The store reads with one slot, held for one record read
   and one range. Ranges queue for it in arrival order, each at most
-  `artifact.read_busy_wait`, then answer `temporarily_unavailable`, and the
+  `artifact.read_busy_wait`, then answer `busy`, and the
   same range can be asked again. At most `server.artifact_reads` ranges are
   read or waiting at once, on capacity of their own, so a burst of them never
   holds the requests every other method needs; a surface reads its ranges
   one after another.
 - **Not audited.** A read changes nothing and is admitted exactly as
-  `conversation.read` is, which is not audited either.
+  `sessions.get` is, which is not audited either.
 
 On the client, `files.read` in `@nessa/client` is the one reader:
 it asks for 32 KiB ranges from offset 0, one after another, holds each answer
@@ -1429,8 +1429,8 @@ sequenceDiagram
     C->>R: read, once while it is shown, when its turn in the queue comes
     R->>A: read(conversation and file, signal)
     loop each 32 KiB range from 0
-        A->>P: artifact.read{offset, maxBytes 32768}
-        P-->>A: {offset, data} or temporarily_unavailable (asked again, bounded)
+        A->>P: artifacts.read{offset, maxBytes 32768}
+        P-->>A: {offset, data} or busy (asked again, bounded)
         A->>A: offset, base64 and length are the range asked
     end
     A->>A: size and SHA-256 of the whole
@@ -1709,7 +1709,7 @@ forwarded to the surface's own loopback, for the life of the lease.
 - **Transport.** Over SSH it is a forward on the session the lease
   already holds. Over a paired connection it is a bounded stream the
   environment accepts only for ports its agent account listens on.
-- **Lifetime.** Opened by the agent (`preview.open`) or from the composer;
+- **Lifetime.** Opened by the agent (`previews.open`) or from the composer;
   closed by either, or by the lease ending. The server keeps running until
   the lease ends; the forward does not.
 - **Visibility.** Every open preview is recorded on the lease and shown on
@@ -1732,14 +1732,14 @@ forwarded to the surface's own loopback, for the life of the lease.
   stream, or to the principal's control stream for creation. Streams have
   incarnations and cursors; a cursor from another incarnation is a typed
   refusal, not a guess.
-- One fold. `nessa-session-view` owns `ConversationView` and
+- One fold. `nessa-session-view` owns `SessionView` and
   `nessa-projection` the fold into it.
   Every surface draws from it; nothing keeps a second transcript model.
 - Delivery is replay then live, from the client's last applied cursor, in
   bounded batches, with the follow ended when the client lags and
   opened again from its place (0009, 0011). The gateway's
-  `conversation.followView` and `conversation.followList` do this for its
-  bounded views, folded by the same read path as `conversation.read`, and the
+  `sessions.followView` and `sessions.followList` do this for its
+  bounded views, folded by the same read path as `sessions.get`, and the
   desktop workspace and the conversation panel follow them; their polling is
   gone (#702, [record subscriptions](record-subscriptions.md)). The phone's
   live reads (#296, #277) use the same follows, so there
@@ -1763,7 +1763,7 @@ forwarded to the surface's own loopback, for the life of the lease.
   re-pair. `nessa-backup-plan` stays inspection-only. `nessa-backup-restore`
   stages the quarantine and accepts it onto an empty live path. A gateway
   whose namespace points at a tree that is not that accepted live path
-  refuses to listen. `conversation.read` fetches one deferred conversation
+  refuses to listen. `sessions.get` fetches one deferred conversation
   before it starts an agent, and says so when the recorded source is gone.
 
 ## Commands
@@ -1788,7 +1788,7 @@ the desktop today:
 | --- | --- | --- | --- |
 | Person (owner) | Local bootstrap, OS-protected | Everything on their organization | Setup; recovered offline |
 | Bundled surface (panel, desktop window) | Private surface credential served by the host once the gateway is ready | Product methods for that surface | Provisioning (`--provision-local`) |
-| Linked device | Key-bound credential from pairing | `conversation.read` first; prompt and exact-turn Stop with #267; Drive with #707 | The owner, in Settings › Linked devices |
+| Linked device | Key-bound credential from pairing | `sessions.get` first; prompt and exact-turn Stop with #267; Drive with #707 | The owner, in Settings › Linked devices |
 | SSH host | None of Nessa's; SSH's own | Environment only, for leases this gateway issues | The owner, by naming the host |
 | Peer gateway | Key-bound credential from pairing | Environment grants (admit leases, report events, request effects) and/or surface grants, each narrowed by the grantor's policy. Never both authorities over one conversation | The owner of each gateway, for the other |
 | Hosted worker | Key-bound credential from pairing | Environment grants only, for one organization. No reads outside its leases | The organization |
@@ -1834,10 +1834,10 @@ locally.
 
 | Concern | Today | Proposed | Owner | Tracking |
 | --- | --- | --- | --- | --- |
-| Admission and policy | Mandatory `/session` auth, Cedar per operation, verified `ActionContext` into the SDK | Unchanged. Peer and worker principals get grant kinds of their own | Gateway `auth` application | 0010 done; #481 |
+| Admission and policy | Mandatory `/connection` auth, Cedar per operation, verified `ActionContext` into the SDK | Unchanged. Peer and worker principals get grant kinds of their own | Gateway `auth` application | 0010 done; #481 |
 | Turn state and receipts | SDK `Agent` per conversation; creation receipts; `requestId` on every mutation | Unchanged. The same receipt path answers the phone outbox and a desktop outbox | SDK scheduling; gateway `conversation` | 0008; #267, #268 |
 | Records | Semantic records on one event-stream SQLite runtime; bounded head/page reads; views followed whole, the list followed from the client's place, the desktop workspace and the conversation panel off polling (#702) | Read grants checked at every read of a follow; the phone on the same follows | SDK `session_storage`; gateway delivery | 0009; E [#702](https://github.com/nessalabs/nessa-agent/issues/702), G |
-| Phone reads | Device client with private cache and finite checkpoint passes; live conversation activity through `conversation.followView`, the only live read path since the product-socket watch was deleted (#257). One-use pairing (#264) and authenticated direct reads (#265) done | A device can follow its grant-scoped list; CLI catalogue follow and the optional relay (#266) remain separate | `nessa-client-core`; gateway `device_pairing` | #257, #263, #262, #724 |
+| Phone reads | Device client with private cache and finite checkpoint passes; live conversation activity through `sessions.followView`, the only live read path since the product-socket watch was deleted (#257). One-use pairing (#264) and authenticated direct reads (#265) done | A device can follow its grant-scoped list; CLI catalogue follow and the optional relay (#266) remain separate | `nessa-client-core`; gateway `device_pairing` | #257, #263, #262, #724 |
 | Phone commands | None | Durable intent outbox, receipt lookup before retry, exact-turn Stop | `nessa-client-core`; gateway receipts | #267 |
 | Where agents run | In process only: gateway composes the SDK `Agent` and its ACP binding per conversation; Nessa advertises no ACP client filesystem or terminal | An `Environment` port in the conversation application with the in-process adapter first; a lease recorded for every run | Gateway `conversation` composition | A [#698](https://github.com/nessalabs/nessa-agent/issues/698) |
 | SSH environments | None | `nessa env serve` on the remote host, installed on first use; lease frames over SSH stdio | Gateway environment adapter; `nessa-server` CLI | B [#699](https://github.com/nessalabs/nessa-agent/issues/699), F [#703](https://github.com/nessalabs/nessa-agent/issues/703) |
@@ -1847,8 +1847,8 @@ locally.
 | Extensions | MCP Apps in a sandboxed iframe; one MCP connection per harness session; remote MCP with gateway-owned OAuth | Unchanged; an extension holds only the opening's token | Gateway `mcp_servers`, `mcp_authorization` | 344, 392 |
 | Artifacts | Held by digest; single-use upload tickets; local manifest and range reads; uploads from surfaces only | An artifact channel from environments (sftp over SSH; bounded stream over a paired connection); lease-scoped tickets for environments; protected sync to devices | Gateway `attachments` | #273; D [#701](https://github.com/nessalabs/nessa-agent/issues/701) |
 | Agent tools for the mesh | `nessa-mcp` serves shell and other Nessa tools locally; no environment argument | `environments.list`, `thread.create` with an environment, `run` on an environment, `artifacts.publish`/`fetch`, all thin over product methods and validated by the gateway | `nessa-mcp`; gateway `environment.*` methods | 0012; C [#700](https://github.com/nessalabs/nessa-agent/issues/700), I [#706](https://github.com/nessalabs/nessa-agent/issues/706) |
-| Reaching the gateway from outside | Loopback `/session`; native listener with pairing to Approved when configured | Overlay or tunnel are the person's choice and need nothing new; the relay is #266; the native listener admits only minted credentials on both paths | Gateway `device_pairing`, composition | #263, #265, #266 |
-| Directional sync | A linked device replicates every conversation it is granted. A peer gateway replicates only the intersection of that peer's grants and the follower's `peer.follow` rule (which conversations, and how many bytes to keep); the default follows nothing, and the grantor is not sent the rule | Follow rules per peer (which granted conversations, how much to keep) beside grants per peer (which conversations, which role); two gateways never merge stores; environment policy per peer and per work kind | `nessa-client-core` follow table; gateway grants; sync engine scope | #257, #262; G [#704](https://github.com/nessalabs/nessa-agent/issues/704) |
+| Reaching the gateway from outside | Loopback `/connection`; native listener with pairing to Approved when configured | Overlay or tunnel are the person's choice and need nothing new; the relay is #266; the native listener admits only minted credentials on both paths | Gateway `device_pairing`, composition | #263, #265, #266 |
+| Directional sync | A linked device replicates every conversation it is granted. A peer gateway replicates only the intersection of that peer's grants and the follower's `peerGateways.setCopied` rule (which conversations, and how many bytes to keep); the default follows nothing, and the grantor is not sent the rule | Follow rules per peer (which granted conversations, how much to keep) beside grants per peer (which conversations, which role); two gateways never merge stores; environment policy per peer and per work kind | `nessa-client-core` follow table; gateway grants; sync engine scope | #257, #262; G [#704](https://github.com/nessalabs/nessa-agent/issues/704) |
 | Sharing | Grants per conversation id, each with a capability set and, for drive, a tool policy revision. A paired device and a peer gateway comment and drive the one conversation whose grant names that capability ([Sharing a conversation](#sharing-a-conversation)) | The environment enforces a Drive grant's pre-tool verdicts from the snapshot the lease carries, and the share dialog names which tools that policy can gate | Gateway `auth`, `conversation`; 0014 policy owner | 0011 phase B; #130 slices; G [#704](https://github.com/nessalabs/nessa-agent/issues/704), J [#707](https://github.com/nessalabs/nessa-agent/issues/707), [#891](https://github.com/nessalabs/nessa-agent/issues/891) |
 | Previews | None | Lease-scoped loopback forwards over the SSH session or a paired stream, only for the lease's own ports, recorded and shown | Gateway environment adapters; `nessa-mcp` | B [#699](https://github.com/nessalabs/nessa-agent/issues/699), I [#706](https://github.com/nessalabs/nessa-agent/issues/706) |
 | Environment health and limits | None | Idle sleep with native resume, low-disk pause, health in `environments.list` | `nessa env serve`; environment adapters | B [#699](https://github.com/nessalabs/nessa-agent/issues/699) |

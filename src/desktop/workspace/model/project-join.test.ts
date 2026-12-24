@@ -31,7 +31,7 @@ const session = (id: string, channelId: string, gatewayId?: string): SessionSumm
   }) as unknown as SessionSummary
 
 const root = (homeBox: string | null, twins = [{ box: BOX, channel: "ch_twin" }]) =>
-  channel({ id: "proj", gatewayId: "local", place: { version: 1, homeBox, twins } })
+  channel({ id: "proj", gatewayId: "local", place: { revision: 1, homeBox, twins } })
 
 const twin = channel({
   id: twinId,

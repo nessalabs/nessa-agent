@@ -3,13 +3,13 @@ use crate::conversation::application::stand_ins::StandInPermissionRules;
 use crate::conversation::application::RuleCatalogError;
 
 async fn listed(state: &ProductRouteState, session: &AuthenticatedSession) -> OutgoingMessage {
-    let mut list = request("list", "conversation.permissionRules");
+    let mut list = request("list", "permissionRules.list");
     list.params = json!({ "requestId": "list" });
     dispatch(state, session, list).await
 }
 
 async fn revoked(state: &ProductRouteState, session: &AuthenticatedSession) -> OutgoingMessage {
-    let mut revoke = request("revoke", "conversation.revokePermissionRule");
+    let mut revoke = request("revoke", "permissionRules.revoke");
     revoke.params = json!({ "requestId": "revoke", "ruleId": "kept" });
     dispatch(state, session, revoke).await
 }
@@ -37,8 +37,8 @@ async fn a_rule_store_that_breaks_answers_try_again_and_keeps_the_rule() {
     let session = authenticate(&state).await;
 
     for (fault, code) in [
-        (RuleCatalogError::Unavailable, "temporarily_unavailable"),
-        (RuleCatalogError::Refused, "forbidden"),
+        (RuleCatalogError::Unavailable, "unavailable"),
+        (RuleCatalogError::Refused, "not_allowed"),
     ] {
         rules.break_catalog(fault);
         assert_eq!(code_of(listed(&state, &session).await), code);
@@ -47,7 +47,7 @@ async fn a_rule_store_that_breaks_answers_try_again_and_keeps_the_rule() {
 
     rules.mend_catalog();
     let kept = payload(listed(&state, &session).await);
-    assert_eq!(kept["rules"][0]["id"], "kept");
+    assert_eq!(kept["items"][0]["ruleId"], "kept");
     assert_eq!(payload(revoked(&state, &session).await)["applied"], true);
     assert_eq!(payload(revoked(&state, &session).await)["applied"], false);
 }

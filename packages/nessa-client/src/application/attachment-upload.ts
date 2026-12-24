@@ -21,7 +21,7 @@ const uploadRefusals = [
   "image_input_unsupported",
   "storage_unavailable",
   "audit_unavailable",
-  "temporarily_unavailable",
+  "busy",
 ] as const
 
 export type UploadRefusalCode = (typeof uploadRefusals)[number]

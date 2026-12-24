@@ -31,9 +31,9 @@ export type {
   ShortcutSurface,
   ShortcutsDocument,
   SurfaceInfo,
-  ProductSessionReady,
-  SessionAuthenticateParams,
-  SessionChallenge,
+  ConnectionReady,
+  ConnectionAuthenticateParams,
+  ConnectionChallenge,
 } from "./types.js"
 
 export { isEventFrame, isResponseFrame, parseWireMessage } from "./decode.js"

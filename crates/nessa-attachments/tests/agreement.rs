@@ -60,7 +60,7 @@ fn the_protocol_schema_states_the_same_numbers_the_sdk_enforces() {
         image["properties"]["size"]["maximum"].as_u64(),
         Some(ImageReference::MAX_BYTES)
     );
-    let published: BTreeSet<&str> = image["properties"]["mimeType"]["enum"]
+    let published: BTreeSet<&str> = image["properties"]["mediaType"]["enum"]
         .as_array()
         .expect("the published encodings are a list")
         .iter()
@@ -73,11 +73,7 @@ fn the_protocol_schema_states_the_same_numbers_the_sdk_enforces() {
     assert_eq!(published, enforced);
 
     // How many images one message may carry, everywhere a message is spelled.
-    for named in [
-        "ConversationMessage",
-        "ConversationPending",
-        "ConversationSendParams",
-    ] {
+    for named in ["SessionMessage", "SessionPending", "SessionSendParams"] {
         assert_eq!(
             definition(&schema, named)["properties"]["attachments"]["maxItems"].as_u64(),
             Some(UserMessage::MAX_IMAGES as u64),
@@ -88,13 +84,14 @@ fn the_protocol_schema_states_the_same_numbers_the_sdk_enforces() {
     // And how large a file this gateway will take at all, which is wider than
     // what a message may name: a camera's raw file is uploaded and normalized.
     assert_eq!(
-        definition(&schema, "AttachmentBeginParams")["properties"]["size"]["maximum"].as_u64(),
+        definition(&schema, "AttachmentsBeginUploadParams")["properties"]["size"]["maximum"]
+            .as_u64(),
         Some(Attachment::MAX_BYTES)
     );
     const { assert!(Attachment::MAX_BYTES > ImageReference::MAX_BYTES) }
     // A held file is read back by the same bound: its size, and so the last
     // offset a range may start at.
-    let read = &definition(&schema, "ArtifactReadParams")["properties"];
+    let read = &definition(&schema, "ArtifactsReadParams")["properties"];
     assert_eq!(
         read["size"]["maximum"].as_u64(),
         Some(Attachment::MAX_BYTES)
@@ -141,11 +138,7 @@ fn the_protocol_schema_states_the_same_numbers_the_sdk_enforces() {
             }
         )
     );
-    for named in [
-        "ConversationMessage",
-        "ConversationPending",
-        "ConversationSendParams",
-    ] {
+    for named in ["SessionMessage", "SessionPending", "SessionSendParams"] {
         assert_eq!(
             definition(&schema, named)["properties"]["files"]["maxItems"].as_u64(),
             Some(UserMessage::MAX_FILES as u64),

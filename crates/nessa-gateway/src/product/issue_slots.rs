@@ -7,8 +7,8 @@ use crate::providers::slots::{
     SlotError, SlotName, SlotWriter,
 };
 use nessa_contract_work::shapes::{
-    AppTransfer, IssueErrorCode as Code, IssueSlotCall, IssueSlotCallParams, IssueSlotCallResult,
-    IssueSlotName, IssueSlotPage, IssueSlotResult,
+    IssueErrorCode as Code, IssueSlotCall, IssueSlotName, IssueSlotPage, IssuesCallSlotParams,
+    IssuesCallSlotResult, IssuesOpenSlotResult, PluginTransfer,
 };
 use nessa_installed_apps::transfer::{TransferError, Transfers};
 use nessa_issues::domain::{Issue, ProjectId};
@@ -31,24 +31,24 @@ impl From<Refused> for TrackerRefused {
     }
 }
 
-fn commented(outcome: CommentOutcome) -> IssueSlotCallResult {
+fn commented(outcome: CommentOutcome) -> IssuesCallSlotResult {
     let (outcome, comment) = match outcome {
         CommentOutcome::Applied { comment } => ("applied", Some(comment)),
         CommentOutcome::Unknown => ("unknown", None),
     };
-    IssueSlotCallResult {
+    IssuesCallSlotResult {
         outcome: outcome.to_owned(),
         comment,
     }
 }
 
-fn reacted(outcome: ReactOutcome) -> IssueSlotCallResult {
+fn reacted(outcome: ReactOutcome) -> IssuesCallSlotResult {
     let outcome = match outcome {
         ReactOutcome::Applied => "applied",
         ReactOutcome::Pending => "pending",
         ReactOutcome::Unknown => "unknown",
     };
-    IssueSlotCallResult {
+    IssuesCallSlotResult {
         outcome: outcome.to_owned(),
         comment: None,
     }
@@ -75,15 +75,15 @@ impl Pages<'_> {
         &self,
         issue: &Issue,
         slot: IssueSlotName,
-    ) -> Result<IssueSlotResult, TrackerRefused> {
+    ) -> Result<IssuesOpenSlotResult, TrackerRefused> {
         Ok(self.opened(issue, slot_name(slot)).await?)
     }
 
-    async fn opened(&self, issue: &Issue, slot: SlotName) -> Result<IssueSlotResult, Refused> {
+    async fn opened(&self, issue: &Issue, slot: SlotName) -> Result<IssuesOpenSlotResult, Refused> {
         let source_version = self.source_version(&issue.project).await?;
-        let none = IssueSlotResult {
-            issue_version: issue.version,
-            source_version,
+        let none = IssuesOpenSlotResult {
+            issue_revision: issue.version,
+            source_revision: source_version,
             page_id: None,
             page: None,
             transfer: None,
@@ -137,14 +137,14 @@ impl Pages<'_> {
             grant: link.grant.clone(),
             version: link.version.clone(),
         };
-        let inline = IssueSlotResult {
+        let inline = IssuesOpenSlotResult {
             page_id: Some(page_id.clone()),
             page: Some(page),
             ..none
         };
         let encoded = serde_json::to_vec(&inline).map_err(|_| Refused::Unavailable)?;
         self.pages(|pages| pages.open(page_id.clone(), opened))?
-            .map_err(|_| Refused::Code(Code::IssueSlotCapacity))?;
+            .map_err(|_| Refused::Code(Code::IssueSlotLimitReached))?;
         if encoded.len() <= INLINE_BYTES {
             return Ok(inline);
         }
@@ -155,9 +155,9 @@ impl Pages<'_> {
             Ok(held) => held,
             Err(refusal) => return Err(self.end_page(&page_id, refusal)),
         };
-        Ok(IssueSlotResult {
-            issue_version: inline.issue_version,
-            source_version: inline.source_version,
+        Ok(IssuesOpenSlotResult {
+            issue_revision: inline.issue_revision,
+            source_revision: inline.source_revision,
             page_id: inline.page_id,
             page: None,
             transfer: Some(held),
@@ -166,8 +166,8 @@ impl Pages<'_> {
 
     pub(super) async fn call(
         &self,
-        params: IssueSlotCallParams,
-    ) -> Result<IssueSlotCallResult, TrackerRefused> {
+        params: IssuesCallSlotParams,
+    ) -> Result<IssuesCallSlotResult, TrackerRefused> {
         let said = serde_json::to_value(&params).ok();
         if !said.is_some_and(|said| fits_call(&said)) {
             return Err(Refused::Invalid.into());
@@ -298,9 +298,9 @@ impl Pages<'_> {
         Ok(view.row.as_ref().map_or(0, |row| row.version))
     }
 
-    fn hold(&self, bytes: Vec<u8>) -> Result<AppTransfer, Refused> {
+    fn hold(&self, bytes: Vec<u8>) -> Result<PluginTransfer, Refused> {
         let held = self.transfers(|transfers| transfers.hold(bytes, clock::now()))?;
-        Ok(AppTransfer {
+        Ok(PluginTransfer {
             transfer_id: held.transfer_id,
             size: held.size,
             digest: held.digest,
@@ -316,11 +316,11 @@ impl Pages<'_> {
         let transfers = self
             .transfers
             .as_ref()
-            .ok_or(Refused::Code(Code::IssueSlotCapacity))?;
+            .ok_or(Refused::Code(Code::IssueSlotLimitReached))?;
         let mut transfers = transfers.lock().map_err(|_| Refused::Unavailable)?;
         step(&mut transfers).map_err(|error| match error {
             TransferError::Capacity | TransferError::TooLarge => {
-                Refused::Code(Code::IssueSlotCapacity)
+                Refused::Code(Code::IssueSlotLimitReached)
             }
             TransferError::NotFound | TransferError::Invalid | TransferError::Mismatch => {
                 Refused::Unavailable
@@ -369,11 +369,11 @@ fn refused(error: SlotError) -> Refused {
     Refused::Code(match error {
         SlotError::Unavailable => Code::IssueSourceUnreachable,
         SlotError::Revoked => Code::IssueNotFound,
-        SlotError::Denied => Code::IssueNotPermitted,
-        SlotError::Stale => Code::IssueStale,
+        SlotError::Denied => Code::NotAllowed,
+        SlotError::Stale => Code::RevisionMoved,
         SlotError::Closed => Code::IssueSlotClosed,
         SlotError::Invalid => return Refused::Invalid,
-        SlotError::Store => Code::IssuesUnavailable,
+        SlotError::Store => Code::Unavailable,
     })
 }
 

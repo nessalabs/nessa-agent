@@ -1,7 +1,6 @@
 use nessa_contract_sessions::shapes::{
-    ConversationArtifactReference, ConversationCreateParams, ConversationExpectedSelection,
-    ConversationReceiptParams, ConversationSendParams, ImageAttachment, LinkedFile,
-    UploadedFileAttachment,
+    ImageAttachment, LinkedFile, SessionArtifactReference, SessionExpectedSelection,
+    SessionSendParams, SessionsCreateParams, SessionsGetReceiptParams, UploadedFileAttachment,
 };
 use nessa_conversation::application::{
     RequestedAgent, RequestedConversation, SentFrom, SubmittedArtifact, SubmittedFile,
@@ -20,7 +19,7 @@ fn images(images: Vec<ImageAttachment>) -> Vec<SubmittedImage> {
         .into_iter()
         .map(|image| SubmittedImage {
             digest: image.digest,
-            media_type: image.mime_type,
+            media_type: image.media_type,
             size: image.size,
         })
         .collect()
@@ -32,7 +31,7 @@ fn uploads(uploads: Option<Vec<UploadedFileAttachment>>) -> Vec<SubmittedUpload>
         .into_iter()
         .map(|file| SubmittedUpload {
             digest: file.digest,
-            media_type: file.mime_type,
+            media_type: file.media_type,
             size: file.size,
             name: file.name,
         })
@@ -46,7 +45,7 @@ fn files(files: Vec<LinkedFile>) -> Vec<SubmittedFile> {
         .collect()
 }
 
-fn artifact(artifact: ConversationArtifactReference) -> SubmittedArtifact {
+fn artifact(artifact: SessionArtifactReference) -> SubmittedArtifact {
     SubmittedArtifact {
         artifact: artifact.artifact_id,
         version: u32::try_from(artifact.version).unwrap_or(u32::MAX),
@@ -56,7 +55,7 @@ fn artifact(artifact: ConversationArtifactReference) -> SubmittedArtifact {
 }
 
 fn selection(
-    expected: ConversationExpectedSelection,
+    expected: SessionExpectedSelection,
 ) -> Result<(AgentId, ConversationModelId), Malformed> {
     let agent = AgentId::parse(&expected.agent).ok_or(Malformed)?;
     let model = ConversationModelId::new(expected.model).map_err(|_| Malformed)?;
@@ -64,15 +63,15 @@ fn selection(
 }
 
 pub(super) fn sent(
-    params: ConversationSendParams,
+    params: SessionSendParams,
     client: Option<&str>,
 ) -> Result<SubmittedMessage, Malformed> {
     Ok(SubmittedMessage {
-        expected_ask_id: params.expected_ask_id,
+        expected_ask_id: params.if_ask_id,
         returns_ask: params.returns_ask.unwrap_or(false),
         follow_up_of: params.follow_up_of,
         voice_grant_id: params.voice_grant_id,
-        expected_selection: params.expected_selection.map(selection).transpose()?,
+        expected_selection: params.if_selection.map(selection).transpose()?,
         sent_from: client.map(|client| SentFrom {
             client: client.to_owned(),
             spoken: params.spoken.unwrap_or(false),
@@ -85,12 +84,12 @@ pub(super) fn sent(
     })
 }
 
-pub(super) fn looked_up(params: ConversationReceiptParams) -> Result<SubmittedMessage, Malformed> {
+pub(super) fn looked_up(params: SessionsGetReceiptParams) -> Result<SubmittedMessage, Malformed> {
     if asks_for_a_chat(&params) {
         return Err(Malformed);
     }
     Ok(SubmittedMessage {
-        expected_ask_id: params.expected_ask_id,
+        expected_ask_id: params.if_ask_id,
         returns_ask: params.returns_ask.unwrap_or(false),
         follow_up_of: params.follow_up_of,
         voice_grant_id: None,
@@ -104,15 +103,15 @@ pub(super) fn looked_up(params: ConversationReceiptParams) -> Result<SubmittedMe
     })
 }
 
-pub(super) fn asks_for_a_chat(params: &ConversationReceiptParams) -> bool {
+pub(super) fn asks_for_a_chat(params: &SessionsGetReceiptParams) -> bool {
     params.agent.is_some()
         || params.model.is_some()
         || params.approval_mode.is_some()
         || params.environment.is_some()
 }
 
-pub(super) fn says_something(params: &ConversationReceiptParams) -> bool {
-    params.expected_ask_id.is_some()
+pub(super) fn says_something(params: &SessionsGetReceiptParams) -> bool {
+    params.if_ask_id.is_some()
         || params.returns_ask.is_some()
         || params.follow_up_of.is_some()
         || params.text.is_some()
@@ -132,21 +131,21 @@ fn project(id: Option<String>) -> Result<Option<ChannelId>, Malformed> {
         .map_err(|_| Malformed)
 }
 
-pub(super) fn wanted(params: ConversationCreateParams) -> Result<RequestedConversation, Malformed> {
+pub(super) fn wanted(params: SessionsCreateParams) -> Result<RequestedConversation, Malformed> {
     Ok(RequestedConversation {
         agent: params.agent.as_deref().map(agent),
         model: params.model,
         approval_mode: params.approval_mode.map(mode),
         environment: params.environment,
-        channel: project(params.channel_id)?,
+        channel: project(params.project_id)?,
         fork: false,
     })
 }
 
 pub(super) fn wanted_before(
-    params: ConversationReceiptParams,
+    params: SessionsGetReceiptParams,
 ) -> Result<RequestedConversation, Malformed> {
-    if params.execution_id.is_some() || says_something(&params) {
+    if params.turn_id.is_some() || says_something(&params) {
         return Err(Malformed);
     }
     Ok(RequestedConversation {
@@ -154,7 +153,7 @@ pub(super) fn wanted_before(
         model: params.model,
         approval_mode: params.approval_mode.map(mode),
         environment: params.environment,
-        channel: project(params.channel_id)?,
+        channel: project(params.project_id)?,
         fork: false,
     })
 }

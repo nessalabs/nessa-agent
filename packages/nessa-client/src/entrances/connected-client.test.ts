@@ -47,18 +47,18 @@ describe("connectWindow", () => {
       connections += 1
       let seq = 0
       let connected = false
-      const product = request.url === "/session"
+      const product = request.url === "/connection"
 
       seq += 1
       socket.send(
         JSON.stringify({
           type: "event",
-          event: "session.challenge",
+          event: "connection.challenged",
           payload: {
             minVersion: 1,
             maxVersion: 1,
             nonce: CHALLENGE_NONCE,
-            expiresAt: 2_000_000_000,
+            expiresAtSeconds: 2_000_000_000,
           },
           seq,
           stateVersion: 0,
@@ -74,15 +74,15 @@ describe("connectWindow", () => {
             credential?: string
             nonce?: string
             text?: string
-            executionId?: string
-            conversationId?: string
+            turnId?: string
+            sessionId?: string
             followId?: string
             requestId?: string
             surface?: { kind?: string; instance?: string }
           }
         }
 
-        if (frame.method === "session.authenticate") {
+        if (frame.method === "connection.authenticate") {
           const surface = frame.params?.surface
           if (
             !product ||
@@ -98,7 +98,7 @@ describe("connectWindow", () => {
                 type: "res",
                 id: frame.id,
                 ok: false,
-                error: { code: "unauthorized", message: "invalid credential" },
+                error: { code: "not_signed_in", message: "invalid credential" },
               }),
             )
             socket.close()
@@ -119,7 +119,7 @@ describe("connectWindow", () => {
                 membershipId: "membership-1",
                 credentialId: "credential-1",
                 audienceId: "gateway-1",
-                expiresAt: 2_000_000_000,
+                expiresAtSeconds: 2_000_000_000,
                 grants: [
                   {
                     action: "organization.manage",
@@ -128,11 +128,11 @@ describe("connectWindow", () => {
                 ],
                 complete: true,
                 methods: [
-                  "auth.session",
-                  "server.health",
-                  "credential.issue",
-                  "credential.list",
-                  "credential.revoke",
+                  "connection.get",
+                  "gateway.getHealth",
+                  "credentials.issue",
+                  "credentials.list",
+                  "credentials.revoke",
                 ],
                 additiveFutureField: true,
               },
@@ -146,9 +146,9 @@ describe("connectWindow", () => {
           principalId: "agent-1",
           organizationId: "organization-1",
           audienceId: "gateway-1",
-          issuedAt: 1_900_000_000,
-          expiresAt: 1_900_086_400,
-          revokedAt: null,
+          issuedAtSeconds: 1_900_000_000,
+          expiresAtSeconds: 1_900_086_400,
+          revokedAtSeconds: null,
           grants: [
             {
               action: "machines.read",
@@ -156,7 +156,7 @@ describe("connectWindow", () => {
             },
           ],
         }
-        if (product && frame.method === "credential.issue") {
+        if (product && frame.method === "credentials.issue") {
           socket.send(
             JSON.stringify({
               type: "res",
@@ -167,7 +167,7 @@ describe("connectWindow", () => {
           )
           return
         }
-        if (product && frame.method === "auth.session") {
+        if (product && frame.method === "connection.get") {
           socket.send(
             JSON.stringify({
               type: "res",
@@ -182,27 +182,27 @@ describe("connectWindow", () => {
                 membershipId: "membership-1",
                 credentialId: "credential-1",
                 audienceId: "gateway-1",
-                expiresAt: 2_000_000_000,
+                expiresAtSeconds: 2_000_000_000,
                 grants: [],
                 complete: true,
-                methods: ["auth.session", "server.health"],
+                methods: ["connection.get", "gateway.getHealth"],
               },
             }),
           )
           return
         }
-        if (product && frame.method === "credential.list") {
+        if (product && frame.method === "credentials.list") {
           socket.send(
             JSON.stringify({
               type: "res",
               id: frame.id,
               ok: true,
-              payload: { credentials: [credential] },
+              payload: { items: [credential] },
             }),
           )
           return
         }
-        if (product && frame.method === "credential.revoke") {
+        if (product && frame.method === "credentials.revoke") {
           socket.send(
             JSON.stringify({
               type: "res",
@@ -225,10 +225,11 @@ describe("connectWindow", () => {
           return
         }
 
-        if (frame.method === "compute.start" || frame.method === "group.list") return
-        if (frame.method === "conversation.steer") return
+        if (frame.method === "computeGroups.start" || frame.method === "groups.list")
+          return
+        if (frame.method === "sessions.steer") return
 
-        if (frame.method === "server.health") {
+        if (frame.method === "gateway.getHealth") {
           if (!connected) {
             socket.send(
               JSON.stringify({
@@ -255,7 +256,7 @@ describe("connectWindow", () => {
           return
         }
 
-        if (frame.method === "conversation.send") {
+        if (frame.method === "sessions.send") {
           if (!connected) {
             socket.send(
               JSON.stringify({
@@ -267,30 +268,30 @@ describe("connectWindow", () => {
             )
             return
           }
-          const executionId = frame.params?.executionId
+          const turnId = frame.params?.turnId
           socket.send(
             JSON.stringify({
               type: "res",
               id: frame.id,
               ok: true,
-              payload: { executionId, disposition: "queued" },
+              payload: { turnId, disposition: "queued" },
             }),
           )
           return
         }
 
-        if (connected && frame.method === "conversation.create") {
+        if (connected && frame.method === "sessions.create") {
           socket.send(
             JSON.stringify({
               type: "res",
               id: frame.id,
               ok: true,
-              payload: { conversationId: frame.params?.conversationId },
+              payload: { sessionId: frame.params?.sessionId },
             }),
           )
           return
         }
-        if (connected && frame.method === "conversation.stop") {
+        if (connected && frame.method === "turns.stop") {
           socket.send(
             JSON.stringify({
               type: "res",
@@ -305,7 +306,7 @@ describe("connectWindow", () => {
           )
           return
         }
-        if (connected && frame.method === "conversation.followEvents") {
+        if (connected && frame.method === "sessions.follow") {
           socket.send(
             JSON.stringify({ type: "res", id: frame.id, ok: true, payload: {} }),
           )
@@ -337,7 +338,7 @@ describe("connectWindow", () => {
             type: "res",
             id: frame.id,
             ok: false,
-            error: { code: "unknown_method", message: frame.method },
+            error: { code: "not_supported", message: frame.method },
           }),
         )
       })
@@ -351,7 +352,7 @@ describe("connectWindow", () => {
     wss.close()
   })
 
-  it("connects, completes handshake, and calls server.health", async () => {
+  it("connects, completes handshake, and calls gateway.getHealth", async () => {
     const client = await connectWindow({
       stage: "ci",
       url: `ws://127.0.0.1:${port}`,
@@ -362,7 +363,7 @@ describe("connectWindow", () => {
     })
 
     expect(client.productSession.gatewayId).toBe("gateway-1")
-    expect(client.sessionUrl).toBe(`ws://127.0.0.1:${port}/session`)
+    expect(client.sessionUrl).toBe(`ws://127.0.0.1:${port}/connection`)
 
     const health = await client.connection.getGatewayHealth()
     expect(health).toEqual({
@@ -373,16 +374,16 @@ describe("connectWindow", () => {
 
     const receipt = await client.chat.send(
       prepareSubmission({
-        conversationId: CONVERSATION_ID,
+        sessionId: CONVERSATION_ID,
         text: "hey",
         mode: "queued",
-        executionId: "execution",
+        turnId: "execution",
         requestId: "action",
       }),
     )
     expect(receipt).toMatchObject({
-      conversationId: CONVERSATION_ID,
-      executionId: "execution",
+      sessionId: CONVERSATION_ID,
+      turnId: "execution",
       disposition: "queued",
       requestId: "action",
     })
@@ -415,7 +416,7 @@ describe("connectWindow", () => {
       expect(await client.connection.getGatewayHealth()).toMatchObject({ uptimeMs: 42 })
       const refused = await client.projects.list({}).catch((error: unknown) => error)
       expect(refused).toBeInstanceOf(Refusal)
-      expect(refused).toMatchObject({ method: "channel.list", code: "unknown_method" })
+      expect(refused).toMatchObject({ method: "projects.list", code: "not_supported" })
       expect(connections).toBe(before + 1)
 
       client.close()
@@ -444,7 +445,7 @@ describe("connectWindow", () => {
         reason: "timed_out",
       })
       client.close()
-      expect(await slow).toMatchObject({ method: "compute.start", reason: "lost" })
+      expect(await slow).toMatchObject({ method: "computeGroups.start", reason: "lost" })
     })
 
     it("answers with the groups and its connection, and nothing else", async () => {
@@ -481,7 +482,7 @@ describe("connectWindow", () => {
     expect(connections).toBe(before + 1)
     client.close()
     await expect(client.connection.getGatewayHealth()).rejects.toBeInstanceOf(CallFailed)
-    const review = { conversationId: crypto.randomUUID(), review: "a".repeat(32) }
+    const review = { sessionId: crypto.randomUUID(), reviewId: "a".repeat(32) }
     await expect(client.chat.readReview(review)).rejects.toMatchObject({
       name: "CallFailed",
       reason: "not_connected",
@@ -499,8 +500,8 @@ describe("connectWindow", () => {
       config: new NessaClientConfig({ requestTimeoutMs: 300 }),
     })
     const message = prepareSubmission({
-      conversationId: CONVERSATION_ID,
-      executionId: "turn",
+      sessionId: CONVERSATION_ID,
+      turnId: "turn",
       requestId: "one",
       mode: "steering",
       text: "Hello",
@@ -530,7 +531,7 @@ describe("connectWindow", () => {
     })
     const asked = { credentialId: "issued-2" }
     const broken =
-      "Invalid credential.revoke answer: the answer is for another credentialId"
+      "Invalid credentials.revoke answer: the answer is for another credentialId"
     await expect(revokeCredential(asked)).rejects.toMatchObject({
       reason: "unreadable",
       applied: "unknown",
@@ -551,29 +552,29 @@ describe("connectWindow", () => {
       auth: { credential: TOKEN },
     })
     try {
-      const { conversationId } = await client.sessions.create({
-        conversationId: CONVERSATION_ID,
+      const { sessionId } = await client.sessions.create({
+        sessionId: CONVERSATION_ID,
       })
-      const events = client.sessions.follow(conversationId)
+      const events = client.sessions.follow(sessionId)
       try {
         const receipt = await client.chat.send(
           prepareSubmission({
-            conversationId,
-            executionId: "one-message",
+            sessionId: sessionId,
+            turnId: "one-message",
             requestId: "one-message",
             mode: "queued",
             text: "hello",
           }),
         )
-        expect(receipt.executionId).toBe("one-message")
+        expect(receipt.turnId).toBe("one-message")
         expect((await events.next()).value).toMatchObject({
           start: true,
           changes: [{ kind: "state.changed", status: "opened" }],
         })
         expect(
           await client.sessions.stopTurn({
-            conversationId,
-            executionId: receipt.executionId,
+            sessionId: sessionId,
+            turnId: receipt.turnId,
           }),
         ).toMatchObject({ outcome: "already_final" })
       } finally {
@@ -597,12 +598,12 @@ describe("connectWindow", () => {
       expect.unreachable("expected connect to reject")
     } catch (error) {
       expect(error).toBeInstanceOf(NessaRpcError)
-      expect((error as NessaRpcError).code).toBe("unauthorized")
+      expect((error as NessaRpcError).code).toBe("not_signed_in")
       expect((error as NessaRpcError).message).toBe("invalid credential")
     }
   })
 
-  it("uses /session and requires a successful product handshake", async () => {
+  it("uses /connection and requires a successful product handshake", async () => {
     const client = await connectWindow({
       profile: "product",
       stage: "ci",
@@ -616,12 +617,12 @@ describe("connectWindow", () => {
     expect(client.productSession).toMatchObject({
       principalId: "principal-1",
       organizationId: "organization-1",
-      expiresAt: 2_000_000_000,
-      methods: expect.arrayContaining(["server.health", "credential.issue"]),
+      expiresAtSeconds: 2_000_000_000,
+      methods: expect.arrayContaining(["gateway.getHealth", "credentials.issue"]),
     })
     expect(await client.connection.get()).toMatchObject({
       credentialId: "credential-1",
-      methods: ["auth.session", "server.health"],
+      methods: ["connection.get", "gateway.getHealth"],
     })
     const issue = await client.organization.issueCredential({
       principal: { id: "agent-1", kind: "agent" },
@@ -632,7 +633,7 @@ describe("connectWindow", () => {
         role: "member",
         state: "active",
       },
-      expiresAt: 1_900_086_400,
+      expiresAtSeconds: 1_900_086_400,
       grants: [
         {
           action: "machines.read",
@@ -645,7 +646,7 @@ describe("connectWindow", () => {
       secret: "issued-secret",
     })
     expect(await client.organization.listCredentials()).toMatchObject({
-      credentials: [{ id: "issued-1" }],
+      items: [{ id: "issued-1" }],
     })
     expect(
       await client.organization.revokeCredential(
@@ -670,6 +671,6 @@ describe("connectWindow", () => {
         client: { id: "admin-cli", version: "0.1.0", platform: "node" },
         auth: { credential: "private-wrong-value" },
       }),
-    ).rejects.toMatchObject({ code: "unauthorized", message: "invalid credential" })
+    ).rejects.toMatchObject({ code: "not_signed_in", message: "invalid credential" })
   })
 })

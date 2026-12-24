@@ -63,8 +63,8 @@ export default story(
       "composer model chip to be enabled",
     )
 
-    const before = await client.sessions.get({ conversationId: chatId })
-    const { agents } = await client.agents.list()
+    const before = await client.sessions.get({ sessionId: chatId })
+    const { items: agents } = await client.agents.list()
     const runs = agents.find(
       (entry) =>
         entry.agent === before.runtime?.agent &&
@@ -97,7 +97,7 @@ export default story(
         .getByRole("menuitemradio", { name: ACCESS_LABEL[startMode], exact: true })
         .click()
       await waitFor(
-        async () => (await client.sessions.get({ conversationId: chatId })).approvalMode,
+        async () => (await client.sessions.get({ sessionId: chatId })).approvalMode,
         (mode) => mode === startMode,
         abort,
         `chat access mode to switch to ${startMode}`,
@@ -209,8 +209,8 @@ export default story(
       `Fast availability matches ${target.displayName}`,
     )
 
-    const preSendView = await client.sessions.get({ conversationId: chatId })
-    const seen = new Set(preSendView.messages.map((message) => message.executionId))
+    const preSendView = await client.sessions.get({ sessionId: chatId })
+    const seen = new Set(preSendView.messages.map((message) => message.turnId))
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["model=${configuration.model}"] }, { do: "end" }],
     })
@@ -222,12 +222,12 @@ export default story(
 
     await waitFor(
       async () => {
-        const view = await client.sessions.get({ conversationId: chatId })
+        const view = await client.sessions.get({ sessionId: chatId })
         return (
           view.runtime?.model === target.modelId &&
           !view.modelChange &&
           view.messages.some(
-            (message) => !seen.has(message.executionId) && message.status === "completed",
+            (message) => !seen.has(message.turnId) && message.status === "completed",
           )
         )
       },
@@ -242,7 +242,7 @@ export default story(
       `reply confirming ${target.modelId} to appear in window`,
     )
 
-    const afterView = await client.sessions.get({ conversationId: chatId })
+    const afterView = await client.sessions.get({ sessionId: chatId })
     assert.equal(afterView.approvalMode, endMode)
 
     const stepped = endMode !== startMode ? "This chat uses Ask for approval." : undefined

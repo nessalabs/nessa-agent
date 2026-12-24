@@ -24,7 +24,7 @@ fn has_none(world: &World) {
 }
 
 fn lent(world: &World) -> Vec<String> {
-    let asked = world.cloud.far.asked("awayKey.lend");
+    let asked = world.cloud.far.asked("awayKeys.lend");
     let key = |params: &serde_json::Value| params["key"].as_str().unwrap().to_owned();
     asked.iter().map(key).collect()
 }
@@ -55,9 +55,9 @@ async fn spec_threadkey_001_a_message_after_the_key_was_removed_is_refused_and_i
     keeps(&world, KEY);
     world.turn("two").await.0.unwrap();
     has_none(&world);
-    let sent = world.cloud.far.asked("conversation.send").len();
+    let sent = world.cloud.far.asked("sessions.send").len();
     assert_eq!(world.turn("three").await.0, refused);
-    assert_eq!(world.cloud.far.asked("conversation.send").len(), sent);
+    assert_eq!(world.cloud.far.asked("sessions.send").len(), sent);
     assert_eq!(world.record().away.work(), Work::Home);
 }
 
@@ -89,9 +89,9 @@ async fn spec_threadkey_002_a_changed_key_gets_a_session_of_its_own() {
             .await
             .0
             .unwrap();
-        let sent = world.cloud.far.asked("conversation.send").pop().unwrap();
+        let sent = world.cloud.far.asked("sessions.send").pop().unwrap();
         let begins_anew = sent["text"].as_str().unwrap().contains("in a new session");
-        sessions.push((sent["conversationId"].clone(), begins_anew));
+        sessions.push((sent["sessionId"].clone(), begins_anew));
     }
     assert_eq!(sessions[0], sessions[1]);
     assert_ne!(sessions[1].0, sessions[2].0);
@@ -127,7 +127,7 @@ async fn spec_threadkey_002_a_message_that_still_runs_on_the_key_before_is_stopp
 
     keeps(&world, OTHER);
     let refused = AwayError::Refused("busy".into());
-    refuses(&world, "conversation.send", refused.clone());
+    refuses(&world, "sessions.send", refused.clone());
     assert_eq!(world.turn("two").await.0, Err(refused));
     let calls = world.cloud.far.calls.lock().unwrap().clone();
     let methods = |wanted: &str| {
@@ -135,17 +135,17 @@ async fn spec_threadkey_002_a_message_that_still_runs_on_the_key_before_is_stopp
         let found = found.filter(|(_, (method, _))| method == wanted);
         found.map(|(at, _)| at).collect::<Vec<_>>()
     };
-    let stopped = methods("conversation.stop")[0];
-    let created = methods("conversation.create");
+    let stopped = methods("turns.stop")[0];
+    let created = methods("sessions.create");
     assert_eq!(created.len(), 2);
     assert!(stopped < created[1], "{stopped} {created:?}");
-    assert_eq!(calls[stopped].1["executionId"], "one");
-    let first = &calls[created[0]].1["conversationId"];
-    assert_eq!(&calls[stopped].1["conversationId"], first);
+    assert_eq!(calls[stopped].1["turnId"], "one");
+    let first = &calls[created[0]].1["sessionId"];
+    assert_eq!(&calls[stopped].1["sessionId"], first);
 
     world.turn("three").await.0.unwrap();
     world.turn("four").await.0.unwrap();
-    let sent = world.cloud.far.asked("conversation.send");
+    let sent = world.cloud.far.asked("sessions.send");
     let anew = |sent: &serde_json::Value| {
         let text = sent["text"].as_str().unwrap();
         text.contains("in a new session")
@@ -162,13 +162,13 @@ async fn spec_threadkey_002_no_message_is_sent_beside_an_earlier_one() {
     world.aways.admit(place).await.unwrap();
     cut_off(&mut world, "one").await;
 
-    *world.cloud.far.loses.lock().unwrap() = vec!["conversation.read", "conversation.stop"];
+    *world.cloud.far.loses.lock().unwrap() = vec!["sessions.get", "turns.stop"];
     world.turn("two").await.0.unwrap();
-    let stopped = world.cloud.far.asked("conversation.stop");
-    let stopped: Vec<_> = stopped.iter().map(|stop| &stop["executionId"]).collect();
+    let stopped = world.cloud.far.asked("turns.stop");
+    let stopped: Vec<_> = stopped.iter().map(|stop| &stop["turnId"]).collect();
     assert_eq!(stopped, ["one"]);
-    let sent = world.cloud.far.asked("conversation.send");
-    assert_eq!(sent[0]["conversationId"], sent[1]["conversationId"]);
+    let sent = world.cloud.far.asked("sessions.send");
+    assert_eq!(sent[0]["sessionId"], sent[1]["sessionId"]);
     assert!(!sent[1]["text"]
         .as_str()
         .unwrap()
@@ -190,7 +190,7 @@ async fn spec_threadkey_002_a_message_stopped_before_it_was_sent_is_never_sent()
     let (message, far) = (turn("two"), world.cloud.far.clone());
     let running = world.aways.turn(&message, &heard, stopped);
     let person = async {
-        while far.asked("conversation.stop").is_empty() {
+        while far.asked("turns.stop").is_empty() {
             tokio::time::sleep(std::time::Duration::from_millis(1)).await;
         }
         stop.send(true).unwrap();
@@ -198,7 +198,7 @@ async fn spec_threadkey_002_a_message_stopped_before_it_was_sent_is_never_sent()
     };
     let (ended, ()) = tokio::join!(running, person);
     assert_eq!(format!("{:?}", ended.unwrap()), "Cancelled");
-    assert_eq!(world.cloud.far.asked("conversation.send").len(), 1);
+    assert_eq!(world.cloud.far.asked("sessions.send").len(), 1);
     assert_eq!(world.record().away.work(), Work::Home);
     assert_eq!(world.record().running, None);
 }
@@ -211,10 +211,10 @@ async fn spec_threadkey_002_a_session_that_goes_while_it_is_stopped_is_settled()
     world.aways.admit(place).await.unwrap();
     cut_off(&mut world, "one").await;
 
-    refuses(&world, "conversation.stop", AwayError::NoSession);
+    refuses(&world, "turns.stop", AwayError::NoSession);
     world.turn("two").await.0.unwrap();
-    let sent = world.cloud.far.asked("conversation.send");
-    assert_ne!(sent[0]["conversationId"], sent[1]["conversationId"]);
+    let sent = world.cloud.far.asked("sessions.send");
+    assert_ne!(sent[0]["sessionId"], sent[1]["sessionId"]);
 }
 
 #[tokio::test]
@@ -235,14 +235,14 @@ async fn spec_threadkey_005_a_loan_is_recorded_as_it_ended_with_the_machine_it_r
     assert_eq!(loans(), [(Some(second.clone()), Ok(()))]);
 
     let refused = AwayError::Refused("not_supported".into());
-    refuses(&world, "awayKey.lend", refused.clone());
-    let sent = world.cloud.far.asked("conversation.send").len();
+    refuses(&world, "awayKeys.lend", refused.clone());
+    let sent = world.cloud.far.asked("sessions.send").len();
     assert_eq!(world.turn("three").await.0, Err(refused));
     assert_eq!(loans(), [(Some(second), Err("refused"))]);
 
     *world.keys.unrecorded.lock().unwrap() = true;
     assert!(world.turn("four").await.0.is_err());
-    assert_eq!(world.cloud.far.asked("conversation.send").len(), sent);
+    assert_eq!(world.cloud.far.asked("sessions.send").len(), sent);
 }
 
 #[tokio::test]
@@ -298,7 +298,7 @@ async fn spec_threadkey_004_a_key_that_is_said_there_is_hidden() {
     assert!(!format!("{key:?}").contains("made-up"));
 
     let said = AwayError::Refused(format!("no such file: {KEY}"));
-    refuses(&world, "conversation.send", said);
+    refuses(&world, "sessions.send", said);
     let hidden = AwayError::Refused(format!("no such file: {stars}"));
     assert_eq!(world.turn("two").await.0, Err(hidden));
 }

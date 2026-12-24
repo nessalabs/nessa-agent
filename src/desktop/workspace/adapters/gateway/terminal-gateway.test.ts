@@ -14,7 +14,7 @@ import { deferred, fakeGateway } from "./fake-gateway"
 import { terminalGateway, type TerminalClient } from "./terminal-gateway"
 
 const refusedStart = (code: string, applied: "no" | "unknown") =>
-  new Refusal("terminal.open", code, applied, { message: code, listed: true })
+  new Refusal("terminals.open", code, applied, { message: code, listed: true })
 
 /** Past every queued send: they wait in line, so a few microtasks are not enough. */
 const drained = () => new Promise((resolve) => setTimeout(resolve, 30))
@@ -66,7 +66,7 @@ describe("the gateway's terminals", () => {
     await settle()
     answer.resolve(older)
     await settle()
-    expect(older.terminals).toEqual([])
+    expect(older.items).toEqual([])
     expect(lists.at(-1)?.map((terminal) => terminal.id)).toEqual([opened.id])
   })
 
@@ -326,12 +326,12 @@ describe("the gateway's terminals", () => {
 
   it("say why a terminal did not open", async () => {
     const cases: readonly [string, string][] = [
-      ["terminal_unavailable", "unavailable"],
-      ["terminal_limit", "limit"],
+      ["unavailable", "unavailable"],
+      ["terminal_limit_reached", "limit"],
       ["terminal_folder_missing", "folder-missing"],
       ["terminal_start_failed", "start-failed"],
-      ["channel_not_found", "not-found"],
-      ["conversation_not_found", "not-found"],
+      ["project_not_found", "not-found"],
+      ["session_not_found", "not-found"],
       ["unknown_error_code", "unavailable"],
       ["toString", "unavailable"],
       ["constructor", "unavailable"],
@@ -348,8 +348,8 @@ describe("the gateway's terminals", () => {
     }
     for (const [unsure, reason] of [
       [refusedStart("terminal_start_failed", "unknown"), "start-unsure"],
-      [new CallFailed("terminal.open", "lost", "unknown"), "start-unsure"],
-      [new CallFailed("terminal.open", "not_connected", "no"), "unavailable"],
+      [new CallFailed("terminals.open", "lost", "unknown"), "start-unsure"],
+      [new CallFailed("terminals.open", "not_connected", "no"), "unavailable"],
     ] as const) {
       const { gateway, source } = setup()
       vi.spyOn(gateway.client.window, "openTerminal").mockRejectedValue(unsure)
@@ -369,7 +369,7 @@ describe("the gateway's terminals", () => {
   it("reports an empty list without warning when the gateway has no terminals", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
-      for (const code of ["terminal_unavailable", "method_not_found"]) {
+      for (const code of ["unavailable", "method_not_found"]) {
         const { gateway, source } = setup()
         vi.spyOn(gateway.client.window, "listTerminals").mockRejectedValue(
           new NessaRpcError(code, code),

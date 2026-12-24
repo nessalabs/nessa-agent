@@ -111,7 +111,7 @@ impl ReadOnlyCache {
     }
 
     /// The turns before `before` in the retained fold, through the same
-    /// projection a gateway uses for `conversation.readEarlier`. Nothing is
+    /// projection a gateway uses for `sessions.getEarlier`. Nothing is
     /// live here: the fold is the peer's committed history.
     pub(crate) fn retained_earlier(
         &mut self,

@@ -1,7 +1,7 @@
 use nessa_contract_work::methods::{
-    GithubAddCommentError, GithubCancelError, GithubCommentsError, GithubConnectError,
-    GithubDisconnectError, GithubFeedError, GithubLiveEventsError, GithubReactCommentError,
-    GithubRepositoriesError, GithubStatusError, GithubUnreactCommentError,
+    GithubAddCommentError, GithubAddReactionError, GithubCancelConnectError, GithubConnectError,
+    GithubDisconnectError, GithubGetFeedError, GithubGetStatusError, GithubListCommentsError,
+    GithubListRepositoriesError, GithubRemoveReactionError, GithubSetLiveEventsError,
 };
 use nessa_gateway_frame::Refused;
 use nessa_github::application::GithubReadFailure;
@@ -9,7 +9,6 @@ use nessa_github_access::GithubReadError;
 use nessa_product_values::{ErrorCode, SharedRefusal};
 
 pub(super) trait Everywhere: ErrorCode {
-    const NOT_CONFIGURED: Self;
     const VAULT_LOCKED: Self;
 }
 
@@ -25,7 +24,6 @@ pub(super) trait FromGithub: Everywhere {
 macro_rules! everywhere {
     ($($error:ident)*) => {$(
         impl Everywhere for $error {
-            const NOT_CONFIGURED: Self = Self::GithubNotConfigured;
             const VAULT_LOCKED: Self = Self::VaultLocked;
         }
     )*};
@@ -51,13 +49,13 @@ macro_rules! from_github {
 }
 
 about_the_sign_in! {
-    GithubStatusError GithubLiveEventsError GithubConnectError GithubCancelError
+    GithubGetStatusError GithubSetLiveEventsError GithubConnectError GithubCancelConnectError
     GithubDisconnectError
 }
 
 from_github! {
-    GithubRepositoriesError GithubFeedError GithubCommentsError GithubAddCommentError
-    GithubReactCommentError GithubUnreactCommentError
+    GithubListRepositoriesError GithubGetFeedError GithubListCommentsError GithubAddCommentError
+    GithubAddReactionError GithubRemoveReactionError
 }
 
 pub(super) fn malformed<E>() -> Refused<E> {

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import {
   channelRules as publishedRules,
-  type Channel as WireChannel,
+  type Project as WireChannel,
 } from "@nessa/client/internal"
 import { ChannelCreationError } from "../../application/ports"
 import { channelRules, emptyDraft } from "../../model/channel-draft"
@@ -13,7 +13,7 @@ import { gatewayChannel } from "./gateway-views"
 const model = { provider: "openai", modelId: "gpt-5.6-terra" }
 
 const made: WireChannel = {
-  channelId: "ch_abcdefgh27",
+  projectId: "ch_abcdefgh27",
   owner: { kind: "person", id: "person" },
   name: "design-review",
   folder: "/Users/me/.nessa/channels/ch_abcdefgh27",
@@ -22,9 +22,9 @@ const made: WireChannel = {
   model: "gpt-5.6-terra",
   approvalMode: "auto",
   notes: "",
-  coordinatorConversationId: null,
+  coordinatorSessionId: null,
   coordinatorOn: false,
-  place: { version: 0, homeBox: null, twins: [] },
+  place: { revision: 0, homeBox: null, twins: [] },
   twinOf: null,
   createdAtMs: 1,
 }
@@ -47,7 +47,7 @@ const runnable = (modelId: string) => ({
 const codexLists =
   (...modelIds: string[]) =>
   async (): Promise<AgentsListResult> => ({
-    agents: [
+    items: [
       {
         agent: "codex",
         defaultModel: "gpt-5.6-terra",
@@ -72,7 +72,7 @@ function over(answers: Answers, agents = unread) {
 describe("making a channel on the gateway", () => {
   it("AGENTSEL-011: answers a channel on a model the gateway does not list on another model its agent runs", async () => {
     const { source } = over(
-      { "channel.create": () => ({ channel: { ...made, model: "gpt-7-unreleased" } }) },
+      { "projects.create": () => ({ project: { ...made, model: "gpt-7-unreleased" } }) },
       codexLists("gpt-5.6-luna"),
     )
     const channel = await source.create({ ...emptyDraft(model), name: "x" }, "r")
@@ -84,7 +84,7 @@ describe("making a channel on the gateway", () => {
 
   it("asks with the draft in the protocol's words and answers the index's channel", async () => {
     const { source, asked } = over(
-      { "channel.create": () => ({ channel: made }) },
+      { "projects.create": () => ({ project: made }) },
       codexLists("gpt-5.6-terra"),
     )
     const channel = await source.create(
@@ -117,8 +117,8 @@ describe("making a channel on the gateway", () => {
 
   it("names a chosen folder, leaves out what was left empty, and keeps the gateway's own model while its listing is unread", async () => {
     const { source, asked } = over({
-      "channel.create": () => ({
-        channel: { ...made, folderMade: false, folder: "/repo" },
+      "projects.create": () => ({
+        project: { ...made, folderMade: false, folder: "/repo" },
       }),
     })
     const channel = await source.create(
@@ -137,7 +137,7 @@ describe("making a channel on the gateway", () => {
   })
 
   it("names a GitHub repository the issues come from, and says its refusals at that step", async () => {
-    const { source, asked } = over({ "channel.create": () => ({ channel: made }) })
+    const { source, asked } = over({ "projects.create": () => ({ project: made }) })
     expect(source.issueSources).toBe(true)
     await source.create(
       { ...emptyDraft(model), name: "x", issues: { kind: "github", repository: "o/r" } },
@@ -147,8 +147,8 @@ describe("making a channel on the gateway", () => {
       issues: { kind: "github", repository: "o/r" },
     })
     const { source: refused } = over({
-      "channel.create": () => {
-        throw refusing("channel_issues_source_not_found")
+      "projects.create": () => {
+        throw refusing("project_issues_source_not_found")
       },
     })
     await expect(
@@ -159,11 +159,11 @@ describe("making a channel on the gateway", () => {
   it("says each refusal by kind, and anything else as unavailable", async () => {
     const failing = (error: Error) =>
       over({
-        "channel.create": () => {
+        "projects.create": () => {
           throw error
         },
       }).source.create({ ...emptyDraft(model), name: "x" }, "r")
-    await expect(failing(refusing("channel_folder_refused"))).rejects.toEqual(
+    await expect(failing(refusing("project_folder_refused"))).rejects.toEqual(
       new ChannelCreationError("folder-refused"),
     )
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
@@ -190,26 +190,26 @@ describe("the flow's bounds", () => {
 
   it("switches a made channel's coordinator and keeps its main chat while off", async () => {
     const { source, asked } = over({
-      "channel.setCoordinator": ({ on }) => ({
-        channel: { ...made, coordinatorConversationId: main, coordinatorOn: on },
+      "projects.setCoordinator": ({ on }) => ({
+        project: { ...made, coordinatorSessionId: main, coordinatorOn: on },
       }),
     })
-    const off = await source.setCoordinator?.(made.channelId, false, "req-off")
+    const off = await source.setCoordinator?.(made.projectId, false, "req-off")
     expect(asked[0]?.params).toEqual({
       requestId: "req-off",
-      channelId: made.channelId,
+      projectId: made.projectId,
       on: false,
     })
     expect(off?.coordinatorOn).toBe(false)
     expect(off?.coordinatorConversationId).toBe(main)
-    const on = await source.setCoordinator?.(made.channelId, true, "req-on")
+    const on = await source.setCoordinator?.(made.projectId, true, "req-on")
     expect(on?.coordinatorOn).toBe(true)
     expect(on?.coordinatorConversationId).toBe(main)
   })
 
   it("switches the default channel's coordinator by its gateway id", async () => {
     const conversations: WireChannel = {
-      channelId: "default",
+      projectId: "default",
       owner: made.owner,
       notes: "",
       name: "Conversations",
@@ -218,19 +218,19 @@ describe("the flow's bounds", () => {
       agent: null,
       model: null,
       approvalMode: "ask",
-      coordinatorConversationId: main,
+      coordinatorSessionId: main,
       coordinatorOn: false,
-      place: { version: 0, homeBox: null, twins: [] },
+      place: { revision: 0, homeBox: null, twins: [] },
       twinOf: null,
       createdAtMs: 0,
     }
     const { source, asked } = over({
-      "channel.setCoordinator": () => ({ channel: conversations }),
+      "projects.setCoordinator": () => ({ project: conversations }),
     })
     const off = await source.setCoordinator?.(gatewayChannel.id, false, "r")
     expect(asked[0]?.params).toEqual({
       requestId: "r",
-      channelId: "default",
+      projectId: "default",
       on: false,
     })
     // Read back as the index's Conversations, with its coordinator kept.
@@ -240,7 +240,7 @@ describe("the flow's bounds", () => {
       folder: "/work",
       coordinatorConversationId: main,
       coordinatorOn: false,
-      place: { version: 0, homeBox: null, twins: [] },
+      place: { revision: 0, homeBox: null, twins: [] },
     })
   })
 
@@ -249,56 +249,56 @@ describe("the flow's bounds", () => {
     const piece = Uint8Array.of(0, 1, 254, 255)
     const data = btoa(String.fromCharCode(...piece))
     const { source, asked } = over({
-      "channel.folderPack": () => ({ pack: { size: 4, digest, history: true } }),
-      "channel.folderRead": () => ({ data }),
-      "channel.folderSeed": () => ({ received: 4, seeded: true }),
-      "channel.icon": () => ({ icon: { mediaType: "image/png", data } }),
+      "projects.packFolder": () => ({ pack: { size: 4, digest, history: true } }),
+      "projects.readFolderPack": () => ({ data }),
+      "projects.writeFolderPack": () => ({ received: 4, seeded: true }),
+      "projects.getIcon": () => ({ icon: { mediaType: "image/png", data } }),
     })
-    expect(await source.packFolder?.(made.channelId, "p")).toEqual({ size: 4, digest })
-    expect(await source.readPack?.(made.channelId, digest, 0)).toEqual(piece)
+    expect(await source.packFolder?.(made.projectId, "p")).toEqual({ size: 4, digest })
+    expect(await source.readPack?.(made.projectId, digest, 0)).toEqual(piece)
     expect(
       await source.seedFolder?.(
-        made.channelId,
+        made.projectId,
         { digest, size: 4, offset: 0, data: piece },
         "s",
       ),
     ).toEqual({ received: 4, seeded: true })
-    expect(await source.readIcon?.(made.channelId)).toBe(`data:image/png;base64,${data}`)
+    expect(await source.readIcon?.(made.projectId)).toBe(`data:image/png;base64,${data}`)
     expect(asked.map(({ params }) => params)).toEqual([
-      { requestId: "p", channelId: made.channelId },
-      { channelId: made.channelId, digest, offset: 0 },
+      { requestId: "p", projectId: made.projectId },
+      { projectId: made.projectId, digest, offset: 0 },
       {
         requestId: "s",
-        channelId: made.channelId,
+        projectId: made.projectId,
         digest,
         size: 4,
         offset: 0,
         data,
       },
-      { channelId: made.channelId },
+      { projectId: made.projectId },
     ])
   })
 
   it("names the owner a project goes to, and who that is", async () => {
     const owner = { kind: "group", id: "g1" } as const
     const { source, asked } = over({
-      "owner.choices": () => ({
+      "owners.list": () => ({
         revision: 1,
-        owners: [{ owner, name: "Design", people: 3 }],
+        items: [{ owner, name: "Design", people: 3 }],
       }),
-      "owner.transfer": () => {
+      "owners.set": () => {
         throw refusing("owner_required")
       },
     })
     expect(await source.ownerChoices?.(gatewayChannel.id)).toEqual([
       { owner, name: "Design", people: 3 },
     ])
-    await expect(source.transferOwner?.(made.channelId, owner, "t")).rejects.toEqual(
-      new ChannelCreationError("forbidden"),
+    await expect(source.transferOwner?.(made.projectId, owner, "t")).rejects.toEqual(
+      new ChannelCreationError("not_allowed"),
     )
     expect(asked.at(-1)?.params).toEqual({
       requestId: "t",
-      channelId: made.channelId,
+      projectId: made.projectId,
       to: owner,
     })
   })

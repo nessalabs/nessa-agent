@@ -28,7 +28,7 @@ export default story(
       abort,
       "ask",
     )
-    const before = await client.sessions.get({ conversationId })
+    const before = await client.sessions.get({ sessionId: conversationId })
     assert.equal(before.approvalMode, "ask")
 
     const publishedModes: string[] = []
@@ -56,12 +56,13 @@ export default story(
 
       await pickAccessMode(window.page, dock, "auto", abort)
       await waitFor(
-        async () => (await client.sessions.get({ conversationId })).approvalMode,
+        async () =>
+          (await client.sessions.get({ sessionId: conversationId })).approvalMode,
         (mode) => mode === "auto",
         abort,
         "confirmed Auto mode to publish without transcript output",
       )
-      const afterAuto = await client.sessions.get({ conversationId })
+      const afterAuto = await client.sessions.get({ sessionId: conversationId })
       assert.equal(afterAuto.approvalMode, "auto")
       assert.notEqual(afterAuto.revision, before.revision)
       assert.equal(afterAuto.messages.length, before.messages.length)
@@ -83,18 +84,19 @@ export default story(
         "view subscription to receive confirmed Auto mode",
       )
 
-      await client.sessions.setApprovalMode({ conversationId, mode: "auto" })
-      const repeated = await client.sessions.get({ conversationId })
+      await client.sessions.setApprovalMode({ sessionId: conversationId, mode: "auto" })
+      const repeated = await client.sessions.get({ sessionId: conversationId })
       assert.equal(repeated.revision, afterAuto.revision)
 
       await pickAccessMode(window.page, dock, "ask", abort)
       await waitFor(
-        async () => (await client.sessions.get({ conversationId })).approvalMode,
+        async () =>
+          (await client.sessions.get({ sessionId: conversationId })).approvalMode,
         (mode) => mode === "ask",
         abort,
         "confirmed Ask mode to publish without transcript output",
       )
-      const returned = await client.sessions.get({ conversationId })
+      const returned = await client.sessions.get({ sessionId: conversationId })
       assert.equal(returned.approvalMode, "ask")
       assert.notEqual(returned.revision, afterAuto.revision)
       assert.equal(returned.messages.length, before.messages.length)

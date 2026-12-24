@@ -1,16 +1,20 @@
-import type { AppPackage, AppReview, AppsPackageResult } from "../generated/product.js"
+import type {
+  PluginPackage,
+  PluginReview,
+  PluginPackageResult,
+} from "../generated/product.js"
 import { fromBase64 } from "../application/base64.js"
 import { checkedShape } from "../protocol/product-shape.js"
 import { readTransfer, sendTransfer, type TransferCalls } from "./transfers.js"
 
 export type CheckedAppPackage = {
-  readonly package: AppPackage
-  readonly review: AppReview
+  readonly package: PluginPackage
+  readonly review: PluginReview
 }
 
 type Sending = Pick<TransferCalls, "beginTransfer" | "writeTransfer">
 
-export function sendAppPackage(calls: Sending, pkg: AppPackage): Promise<string> {
+export function sendAppPackage(calls: Sending, pkg: PluginPackage): Promise<string> {
   return sendTransfer(calls, new TextEncoder().encode(JSON.stringify(pkg)))
 }
 
@@ -20,9 +24,9 @@ export function sendAppPage(calls: Sending, page: string): Promise<string> {
 
 export async function openAppPackage(
   calls: Pick<TransferCalls, "readTransfer">,
-  { package: inline, transfer, review }: AppsPackageResult,
+  { package: inline, transfer, review }: PluginPackageResult,
 ): Promise<CheckedAppPackage> {
-  if (!transfer) return { package: inline as AppPackage, review }
+  if (!transfer) return { package: inline as PluginPackage, review }
   const bytes = await readTransfer(calls, transfer)
   let parsed: unknown
   try {
@@ -31,7 +35,11 @@ export async function openAppPackage(
     throw new Error("Invalid app package response")
   }
   return {
-    package: checkedShape("apps.transferRead", parsed, "AppPackage") as AppPackage,
+    package: checkedShape(
+      "plugins.readTransfer",
+      parsed,
+      "PluginPackage",
+    ) as PluginPackage,
     review,
   }
 }

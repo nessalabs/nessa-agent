@@ -296,7 +296,6 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
     const updates: WorkspaceUpdate[] = []
     const unsub = composite.subscribe((u) => updates.push(u))
 
-    // New draft in remote channel routes to cloud-1 with unwrapped channelId.
     await composite.send({
       sessionId: "new-draft-uuid",
       initiator: "person",

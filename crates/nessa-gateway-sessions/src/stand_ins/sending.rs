@@ -9,7 +9,7 @@ use nessa_conversation::application::{
     ConversationCaller, RequestedAgent, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
 use nessa_conversation::domain::{ChannelId, ProfileId};
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
 use nessa_session_view::view::{ConversationDisposition, SubmissionReceipt};
@@ -83,7 +83,7 @@ fn nothing(code: Code) -> NotRun {
 }
 
 const CONFLICT: NotRun = NotRun {
-    code: Code::SubmissionConflict,
+    code: Code::RequestReused,
     applied: Applied::Unknown,
     beside: None,
 };
@@ -134,7 +134,7 @@ impl KeptSending {
         let mut chats = held(&self.chats);
         if let Some(kept) = chats.get(&chat.chat) {
             return if kept.owner != made.owner {
-                Err(nothing(Code::ConversationNotFound))
+                Err(nothing(Code::SessionNotFound))
             } else if kept.made == made.made && kept.asked != made.asked {
                 Err(CONFLICT)
             } else {
@@ -156,7 +156,7 @@ impl KeptSending {
         let kept = chats
             .get_mut(&chat.chat)
             .filter(|kept| kept.owner == who(&chat.acting))
-            .ok_or(nothing(Code::ConversationNotFound))?;
+            .ok_or(nothing(Code::SessionNotFound))?;
         run(kept)
     }
 
@@ -217,7 +217,7 @@ impl NewChats for KeptSending {
         if same {
             Ok(Some(CreationStage::Ready))
         } else {
-            Err(nothing(Code::SubmissionConflict))
+            Err(nothing(Code::RequestReused))
         }
     }
 
@@ -299,7 +299,7 @@ impl Turns for KeptSending {
             {
                 Ok(Some(SETTLED))
             }
-            Some(_) => Err(nothing(Code::SubmissionConflict)),
+            Some(_) => Err(nothing(Code::RequestReused)),
         })
     }
 
@@ -318,7 +318,7 @@ impl Turns for KeptSending {
         self.command(&by, |chat, request| match chat.stops.get(&request) {
             None => Ok(None),
             Some(stopped) if *stopped == turn => Ok(Some(ALREADY_FINAL)),
-            Some(_) => Err(nothing(Code::SubmissionConflict)),
+            Some(_) => Err(nothing(Code::RequestReused)),
         })
     }
 }
@@ -336,7 +336,7 @@ impl Notes for KeptSending {
                 return if kept.text == text && kept.delivery == delivery {
                     Ok(kept.left.clone())
                 } else {
-                    Err(nothing(Code::IdempotencyConflict))
+                    Err(nothing(Code::RequestReused))
                 };
             }
             let left = LeftNote {

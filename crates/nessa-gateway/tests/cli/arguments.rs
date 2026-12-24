@@ -356,7 +356,7 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
     assert_eq!(
         parse(&args(&[
             "call",
-            "conversation.list",
+            "sessions.list",
             "--params",
             "{}",
             "--credential-file",
@@ -364,7 +364,7 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
         ]))
         .unwrap(),
         Command::Call {
-            method: "conversation.list".into(),
+            method: "sessions.list".into(),
             params: "{}".into(),
             credential_file: Some(credential.into()),
             gateway: None,
@@ -373,7 +373,7 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
     assert_eq!(
         parse(&args(&[
             "call",
-            "server.health",
+            "gateway.getHealth",
             "--params",
             "{}",
             "--gateway",
@@ -381,7 +381,7 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
         ]))
         .unwrap(),
         Command::Call {
-            method: "server.health".into(),
+            method: "gateway.getHealth".into(),
             params: "{}".into(),
             credential_file: None,
             gateway: Some("team.example.com".into()),
@@ -389,7 +389,7 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
     );
     assert!(parse(&args(&[
         "call",
-        "server.health",
+        "gateway.getHealth",
         "--params",
         "{}",
         "--gateway",
@@ -432,9 +432,9 @@ fn call_and_mcp_take_a_method_or_only_a_credential_file() {
     ));
     for words in [
         vec!["call"],
-        vec!["call", "conversation.list"],
+        vec!["call", "sessions.list"],
         vec!["call", "--params", "{}"],
-        vec!["call", "conversation.list", "--params", "-1"],
+        vec!["call", "sessions.list", "--params", "-1"],
         vec!["mcp", "--credential-file", "relative"],
         vec!["mcp", "--params", "{}"],
         vec!["web"],

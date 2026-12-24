@@ -65,7 +65,9 @@ function actStep(
 }
 
 async function openCards(client: PersonClient, conversationId: string): Promise<number> {
-  return (await client.sessions.get({ conversationId })).permissions?.length ?? 0
+  return (
+    (await client.sessions.get({ sessionId: conversationId })).permissions?.length ?? 0
+  )
 }
 
 async function alwaysAllow(
@@ -75,13 +77,18 @@ async function alwaysAllow(
   abort: AbortSignal,
 ): Promise<void> {
   const review = await waitFor(
-    async () => (await client.sessions.get({ conversationId })).permissions?.[0]?.review,
+    async () =>
+      (await client.sessions.get({ sessionId: conversationId })).permissions?.[0]
+        ?.reviewId,
     (found) => found !== undefined,
     abort,
     "the click's review card to open",
   )
   assert.ok(review)
-  const permission = await client.chat.readReview({ conversationId, review })
+  const permission = await client.chat.readReview({
+    sessionId: conversationId,
+    reviewId: review,
+  })
   assert.equal(permission.browser?.tool, "browser_act")
   assert.equal(permission.browser?.site, "wiki.test")
   assert.equal(permission.browser?.tab, "web:1")
@@ -214,10 +221,10 @@ export default story(
         requestId: randomUUID(),
       })
       assert.ok(
-        rules.rules.some(
+        rules.items.some(
           (rule) => rule.tool === "browser_act" && rule.site === "wiki.test",
         ),
-        `Always allow keeps clicking on wiki.test: ${JSON.stringify(rules.rules)}`,
+        `Always allow keeps clicking on wiki.test: ${JSON.stringify(rules.items)}`,
       )
 
       const { conversationId: fullId } = await seedConversation(

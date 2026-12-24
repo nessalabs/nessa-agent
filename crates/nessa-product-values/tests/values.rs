@@ -23,26 +23,23 @@ fn spec_contract_003_only_an_empty_object() {
 fn spec_contract_004_todays_spelling() {
     let spelled = |refusal: SharedRefusal| refusal.code();
     assert_eq!(spelled(SharedRefusal::InvalidRequest), "invalid_request");
-    assert_eq!(spelled(SharedRefusal::NotAllowed), "forbidden");
-    assert_eq!(spelled(SharedRefusal::NotSignedIn), "unauthorized");
-    assert_eq!(spelled(SharedRefusal::TooLarge), "response_too_large");
-    assert_eq!(spelled(SharedRefusal::Busy), "temporarily_unavailable");
+    assert_eq!(spelled(SharedRefusal::NotAllowed), "not_allowed");
+    assert_eq!(spelled(SharedRefusal::NotSignedIn), "not_signed_in");
+    assert_eq!(spelled(SharedRefusal::TooLarge), "too_large");
+    assert_eq!(spelled(SharedRefusal::Busy), "busy");
+    assert_eq!(spelled(SharedRefusal::Unavailable), "unavailable");
+    assert_eq!(spelled(SharedRefusal::NotSupported), "not_supported");
     assert_eq!(
-        spelled(SharedRefusal::Unavailable),
-        "temporarily_unavailable"
-    );
-    assert_eq!(spelled(SharedRefusal::NotSupported), "unknown_method");
-    assert_eq!(
-        spelled(SharedRefusal::RevisionMoved { revision: 7 }),
-        "revision_conflict"
+        spelled(SharedRefusal::RevisionMoved { revision: Some(7) }),
+        "revision_moved"
     );
     assert_eq!(spelled(SharedRefusal::RequestReused), "request_reused");
-    assert_eq!(SharedRefusal::CODES.len(), 8);
+    assert_eq!(SharedRefusal::CODES.len(), 9);
 }
 
 #[test]
 fn spec_contract_017_a_moved_revision_says_the_new_one() {
-    let moved = SharedRefusal::RevisionMoved { revision: 7 };
+    let moved = SharedRefusal::RevisionMoved { revision: Some(7) };
     assert_eq!(moved.details(), Some(json!({ "revision": 7 })));
     assert_eq!(SharedRefusal::Busy.details(), None);
 }
@@ -148,9 +145,9 @@ fn spec_contract_025_details_beside_any_reason() {
 
     assert_eq!(read("plain", None).unwrap().details(), None);
 
-    let shared = read("temporarily_unavailable", Some(outcome.clone())).unwrap();
+    let shared = read("unavailable", Some(outcome.clone())).unwrap();
     assert_eq!(shared.reason, Reason::Shared(SharedRefusal::Unavailable));
     assert_eq!(shared.details(), Some(outcome.clone()));
-    assert_eq!(read("temporarily_unavailable", None), None);
+    assert_eq!(read("busy", None), None);
     assert_eq!(read("another", Some(outcome)), None);
 }

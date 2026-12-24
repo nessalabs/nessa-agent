@@ -90,12 +90,12 @@ pub(super) fn serve() -> Result<(), RunError> {
             .and_then(|v| v.as_str().map(str::to_owned))
             .as_deref()
         {
-            Some("status") => "vault.status",
-            Some("setup") => "vault.setup",
+            Some("status") => "vault.getStatus",
+            Some("setup") => "vault.create",
             Some("unlock") => "vault.unlock",
             Some("lock") => "vault.lock",
-            Some("changePassphrase") => "vault.changePassphrase",
-            Some("makeRecoveryCode") => "vault.makeRecoveryCode",
+            Some("changePassphrase") => "vault.setPassphrase",
+            Some("makeRecoveryCode") => "vault.createRecoveryCode",
             Some("confirmRecoveryCode") => "vault.confirmRecoveryCode",
             Some("unlockWithRecoveryCode") => "vault.unlockWithRecoveryCode",
             _ => return Err(problem()),
@@ -113,7 +113,7 @@ pub(super) fn serve() -> Result<(), RunError> {
         }
         let result: Result<Value, _> = client.request(method, params);
         match result {
-            Ok(made) if method == "vault.makeRecoveryCode" => {
+            Ok(made) if method == "vault.createRecoveryCode" => {
                 output(&json!({"ok":true,"made":made}))?
             }
             Ok(status) => output(&json!({"ok":true,"status":status}))?,
@@ -121,8 +121,8 @@ pub(super) fn serve() -> Result<(), RunError> {
                 output(&json!({"ok":false,"code":code.as_str()}))?;
                 if matches!(
                     code.as_str(),
-                    "vault_change_not_confirmed"
-                        | "vault_change_not_confirmed_audit_unavailable"
+                    "vault_change_unconfirmed"
+                        | "vault_change_unconfirmed_unrecorded"
                         | "vault_recovery_code_not_confirmed"
                 ) {
                     return Err(problem());
@@ -132,11 +132,11 @@ pub(super) fn serve() -> Result<(), RunError> {
                 output(&json!({"ok":false,"code":"vault_forbidden"}))?
             }
             Err(LocalProductError::Unavailable) => {
-                output(&json!({"ok":false,"code":"vault_unavailable"}))?;
+                output(&json!({"ok":false,"code":"unavailable"}))?;
                 return Err(problem());
             }
             Err(_) => {
-                output(&json!({"ok":false,"code":"vault_unavailable"}))?;
+                output(&json!({"ok":false,"code":"unavailable"}))?;
                 return Err(problem());
             }
         }

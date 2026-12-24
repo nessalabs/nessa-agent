@@ -1,18 +1,18 @@
 use nessa_contract_machines::shapes::{
-    AgentAccountKind, AgentDescription, AgentLaunch, AgentsDescribeResult,
+    AgentAccountKind, AgentDescription, AgentLaunch, AgentsListDetailsResult,
 };
 use nessa_conversation::application::agent_profiles::team_agent;
 use nessa_types::agents::{AccountKind, Credential, RegistryEntry};
 
 use crate::agents::application::GatewayCatalog;
 
-pub fn describe(catalog: &GatewayCatalog) -> AgentsDescribeResult {
+pub fn describe(catalog: &GatewayCatalog) -> AgentsListDetailsResult {
     let snapshot = catalog.current();
     let wire = catalog.wire_of(&snapshot);
-    AgentsDescribeResult {
+    AgentsListDetailsResult {
         snapshot_id: wire.snapshot_id,
         gateway_epoch: wire.gateway_epoch,
-        agents: snapshot
+        items: snapshot
             .agents()
             .listed()
             .chain(snapshot.agents().offered())
@@ -118,7 +118,7 @@ mod tests {
             gateway.wire_of(&snapshot).snapshot_id
         );
         let names: Vec<(&str, &str)> = described
-            .agents
+            .items
             .iter()
             .map(|agent| (agent.name.as_str(), agent.kind.as_str()))
             .collect();

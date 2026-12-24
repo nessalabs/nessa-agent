@@ -8,8 +8,8 @@ use nessa_auth::application::ports::{
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{CredentialId, MembershipRole, OrganizationId, Resource, ResourceId};
 use nessa_contract_cloud::methods::{
-    AccountKeyApprovals, AccountKeyDevices, AccountKeySetServerAccess, AccountKeyStatus,
-    CopiesFind, CopiesSet, CopiesStatus,
+    AccountKeyGetStatus, AccountKeyListApprovals, AccountKeyListDevices, AccountKeySetServerAccess,
+    CopiesFind, CopiesGetStatus, CopiesSet,
 };
 use nessa_gateway_frame::testing::{
     ask, connected, owner, person, KeptEnds, StandInGate, StandInWire, Told,
@@ -33,7 +33,7 @@ use crate::{
     HookChats, ItsPerson, LibraryDoor, NoCopies, PageBuilding, PagesArea, WebhooksArea,
 };
 
-const UNLISTED: &str = "temporarily_unavailable";
+const UNLISTED: &str = "busy";
 
 pub(super) const ORGANIZATION: &str = "organization";
 
@@ -205,12 +205,16 @@ impl Front {
         let copies = self.copies_area();
         let account_key = self.account_key_area();
         let answer = match method {
-            "accountKey.status" => ask::<AccountKeyStatus>(&account_key, &caller, params).await,
-            "accountKey.devices" => ask::<AccountKeyDevices>(&account_key, &caller, params).await,
-            "accountKey.approvals" => {
-                ask::<AccountKeyApprovals>(&account_key, &caller, params).await
+            "accountKey.getStatus" => {
+                ask::<AccountKeyGetStatus>(&account_key, &caller, params).await
             }
-            "copies.status" => ask::<CopiesStatus>(&copies, &caller, params).await,
+            "accountKey.listDevices" => {
+                ask::<AccountKeyListDevices>(&account_key, &caller, params).await
+            }
+            "accountKey.listApprovals" => {
+                ask::<AccountKeyListApprovals>(&account_key, &caller, params).await
+            }
+            "copies.getStatus" => ask::<CopiesGetStatus>(&copies, &caller, params).await,
             "copies.find" => ask::<CopiesFind>(&copies, &caller, params).await,
             "copies.set" => ask::<CopiesSet>(&copies, &caller, params).await,
             "accountKey.setServerAccess" => {

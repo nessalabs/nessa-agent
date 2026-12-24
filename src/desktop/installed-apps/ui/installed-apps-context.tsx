@@ -11,9 +11,9 @@ import {
 } from "react"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
 import {
-  type AppPackage,
-  type AppReview,
-  type InstalledApp,
+  type PluginPackage,
+  type PluginReview,
+  type InstalledPlugin,
 } from "@nessa/client/internal"
 import {
   acceptAppSetup,
@@ -56,7 +56,7 @@ export const setupSheetSurface = lazySurface("App setup", () => import("./setup-
 export type InstalledAppsListing =
   | { readonly kind: "reading" }
   | { readonly kind: "unread" }
-  | { readonly kind: "ready"; readonly apps: readonly InstalledApp[] }
+  | { readonly kind: "ready"; readonly apps: readonly InstalledPlugin[] }
 
 export interface InstalledAppsContextValue {
   readonly gateway: InstalledAppsGateway | undefined
@@ -70,19 +70,19 @@ export interface InstalledAppsContextValue {
   /** A fresh request id per change, so a retried change is the same one. */
   readonly requestId: () => string
   readonly listing: InstalledAppsListing
-  readonly mountedApps: readonly InstalledApp[]
+  readonly mountedApps: readonly InstalledPlugin[]
   readonly refresh: () => void
   readonly markChanged: () => void
   readonly setMounted: (
     appId: string,
     sidebar: boolean,
-  ) => Promise<InstalledApp | undefined>
+  ) => Promise<InstalledPlugin | undefined>
   readonly setUp: (
     from: InstalledAppsGateway,
-    pkg: AppPackage,
-    review: AppReview,
+    pkg: PluginPackage,
+    review: PluginReview,
   ) => Promise<boolean>
-  readonly update: (from: InstalledAppsGateway, pkg: AppPackage) => Promise<boolean>
+  readonly update: (from: InstalledAppsGateway, pkg: PluginPackage) => Promise<boolean>
   readonly showSheetIn: (layer: HTMLElement | null) => void
   readonly changes: AppChangesOwner
 }
@@ -112,8 +112,8 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
 })
 
 async function placeHere(
-  review: AppReview,
-  pkg: AppPackage,
+  review: PluginReview,
+  pkg: PluginPackage,
   computer: () => Promise<readonly string[]>,
   live: () => boolean,
 ): Promise<boolean> {
@@ -123,7 +123,7 @@ async function placeHere(
     await acceptAppSetup(review, pkg, accepted)
     return true
   } catch (cause) {
-    throw new AppNotPlacedError(review.appId, cause)
+    throw new AppNotPlacedError(review.pluginId, cause)
   }
 }
 
@@ -194,7 +194,9 @@ export function InstalledAppsProvider({
         }
         setRead({ from: gateway, listing: { kind: "ready", apps } })
         if (canInstall) {
-          void keepOnlyInstalledApps(apps.map((app) => app.appId)).catch(() => undefined)
+          void keepOnlyInstalledApps(apps.map((app) => app.pluginId)).catch(
+            () => undefined,
+          )
         }
       })
       .catch(() => {
@@ -211,7 +213,7 @@ export function InstalledAppsProvider({
   }, [gateway, nonce, canInstall])
 
   const setMounted = useCallback(
-    async (appId: string, sidebar: boolean): Promise<InstalledApp | undefined> => {
+    async (appId: string, sidebar: boolean): Promise<InstalledPlugin | undefined> => {
       const targetGateway = gatewayRef.current
       if (!targetGateway) return undefined
       const epoch = (mountEpoch.current.get(appId) ?? 0) + 1
@@ -237,7 +239,7 @@ export function InstalledAppsProvider({
               listing: {
                 kind: "ready",
                 apps: prev.listing.apps.map((entry) =>
-                  entry.appId === appId
+                  entry.pluginId === appId
                     ? { ...entry, mountedSidebar: updated.mountedSidebar }
                     : entry,
                 ),
@@ -281,7 +283,7 @@ export function InstalledAppsProvider({
     [settle],
   )
   const ask = useCallback(
-    (from: InstalledAppsGateway, review: AppReview, off?: readonly string[]) =>
+    (from: InstalledAppsGateway, review: PluginReview, off?: readonly string[]) =>
       new Promise<SetupAnswer | undefined>((resolve) => {
         if (!mountedRef.current || gatewayRef.current !== from) {
           resolve(undefined)
@@ -294,7 +296,7 @@ export function InstalledAppsProvider({
         pending.current = { seq, resolve }
         const opened = {
           seq,
-          appId: review.appId,
+          appId: review.pluginId,
           digest: review.digest,
           capabilities: review.requestedCapabilities,
           desktop: review.desktop,
@@ -329,8 +331,8 @@ export function InstalledAppsProvider({
   const setUp = useCallback(
     async (
       from: InstalledAppsGateway,
-      pkg: AppPackage,
-      review: AppReview,
+      pkg: PluginPackage,
+      review: PluginReview,
     ): Promise<boolean> => {
       if (gatewayRef.current !== from || !canInstall) return false
       const answer = await ask(from, review)
@@ -360,7 +362,7 @@ export function InstalledAppsProvider({
     readonly last: Promise<unknown>
   }>({ of: undefined, last: Promise.resolve() })
   const updateNow = useCallback(
-    async (from: InstalledAppsGateway, pkg: AppPackage): Promise<boolean> => {
+    async (from: InstalledAppsGateway, pkg: PluginPackage): Promise<boolean> => {
       const live = () => gatewayRef.current === from
       if (!live() || !canInstall) return false
       changes.current += 1
@@ -372,12 +374,12 @@ export function InstalledAppsProvider({
             checked.review,
             pkg,
             async () =>
-              (await installedAppGrants(checked.review.appId)).granted.filter((name) =>
+              (await installedAppGrants(checked.review.pluginId)).granted.filter((name) =>
                 checked.review.desktop.includes(name),
               ),
             live,
           )
-        const computer = await installedAppGrants(checked.review.appId)
+        const computer = await installedAppGrants(checked.review.pluginId)
         const answer = await ask(from, checked.review, offBeforeUpdate(checked, computer))
         if (!answer) return false
         changes.current += 1
@@ -394,7 +396,7 @@ export function InstalledAppsProvider({
     [ask, canInstall, makeRequestId, refresh],
   )
   const update = useCallback(
-    (from: InstalledAppsGateway, pkg: AppPackage): Promise<boolean> => {
+    (from: InstalledAppsGateway, pkg: PluginPackage): Promise<boolean> => {
       const { of, last } = updates.current
       const run = (of === gateway ? last : Promise.resolve()).then(() =>
         updateNow(from, pkg),

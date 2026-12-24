@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
 import {
-  ConversationErrorCode,
+  SessionErrorCode,
   NessaRpcError,
-  type DecisionOverviewResult,
+  type DecisionsGetOverviewResult,
   type RuleChanged,
 } from "@nessa/client/internal"
 import { decisionSettingsGateway } from "../../../settings/adapters/decision-settings-gateway"
@@ -35,8 +35,8 @@ function makeSession(overrides: Partial<SessionSummary> = {}): SessionSummary {
 }
 
 function makeOverview(
-  overrides: Partial<DecisionOverviewResult> = {},
-): DecisionOverviewResult {
+  overrides: Partial<DecisionsGetOverviewResult> = {},
+): DecisionsGetOverviewResult {
   return {
     days: [{ dayMs: 1_700_000_000_000, byYou: 1, byHelper: 0 }],
     totals: {
@@ -88,7 +88,7 @@ function makeOverview(
         askWhy: true,
         ruleQuestions: true,
       },
-      rev: 1,
+      revision: 1,
     },
     notes: [],
     truncated: false,
@@ -159,7 +159,7 @@ function makeClient(
 }
 
 describe("decisionInsightsGateway", () => {
-  it("reads decision.overview and exposes live helper flags", async () => {
+  it("reads decisions.getOverview and exposes live helper flags", async () => {
     const getDecisionOverview = vi.fn().mockResolvedValue(makeOverview())
     const client = makeClient({ getDecisionOverview })
     const gateway = decisionInsightsGateway({ connected: async () => client })
@@ -947,16 +947,16 @@ describe("decisionInsightsGateway", () => {
     unsubSecond()
   })
 
-  it("wires live rules, changeRule, setHelper, extended overview, and rule.changed push lifecycle", async () => {
+  it("wires live rules, changeRule, setHelper, extended overview, and projects.ruleChanged push lifecycle", async () => {
     const listRules = vi.fn().mockResolvedValue({
       projectId: "payments",
-      rules: [
+      items: [
         {
-          id: "rul_order",
+          ruleId: "rul_order",
           projectId: "payments",
           text: "Keep money event order.",
           state: "confirmed",
-          rev: 2,
+          revision: 2,
           source: {
             kind: "decision_ask",
             label: "From your reason",
@@ -965,11 +965,11 @@ describe("decisionInsightsGateway", () => {
           updatedAtMs: 5_000,
         },
         {
-          id: "rul_retired",
+          ruleId: "rul_retired",
           projectId: "payments",
           text: "Old rule.",
           state: "retired",
-          rev: 3,
+          revision: 3,
           source: { kind: "manual", label: "Project rule" },
           updatedAtMs: 4_000,
         },
@@ -980,18 +980,18 @@ describe("decisionInsightsGateway", () => {
     const changeRule = vi
       .fn()
       .mockResolvedValueOnce({ projectId: "payments", truncated: false })
-      .mockRejectedValueOnce(new NessaRpcError(ConversationErrorCode.RuleStale, "stale"))
-      .mockRejectedValueOnce(new NessaRpcError("forbidden", "denied"))
+      .mockRejectedValueOnce(new NessaRpcError(SessionErrorCode.RevisionMoved, "stale"))
+      .mockRejectedValueOnce(new NessaRpcError("not_allowed", "denied"))
       .mockRejectedValueOnce(new Error("offline"))
     const setDecisionHelper = vi
       .fn()
       .mockResolvedValueOnce({
         helper: {
           defaults: { askWhy: true, ruleQuestions: false },
-          rev: 2,
+          revision: 2,
         },
       })
-      .mockRejectedValueOnce(new NessaRpcError(ConversationErrorCode.RuleStale, "stale"))
+      .mockRejectedValueOnce(new NessaRpcError(SessionErrorCode.RevisionMoved, "stale"))
     const getDecisionOverview = vi.fn().mockResolvedValue(
       makeOverview({
         projectId: "payments",
@@ -1007,20 +1007,20 @@ describe("decisionInsightsGateway", () => {
         },
         proposals: [
           {
-            id: "prp_1",
+            proposalId: "prp_1",
             projectId: "payments",
             text: "Keep order across retries.",
             proposer: "helper",
             source: { kind: "decision_ask", label: "Proposed from decision" },
             ruleId: "rul_order",
-            baseRev: 1,
+            baseRevision: 1,
             stale: true,
             createdAtMs: 4_000,
           },
         ],
         guesses: [{ text: "Refund delay", count: 2 }],
         nextQuestion: {
-          conversationId: "00000000-0000-4000-8000-000000000010",
+          sessionId: "00000000-0000-4000-8000-000000000010",
           askId: "b".repeat(32),
           question: "Make refund delay a rule?",
         },
@@ -1041,7 +1041,7 @@ describe("decisionInsightsGateway", () => {
             askWhy: true,
             ruleQuestions: false,
           },
-          rev: 4,
+          revision: 4,
         },
         notes: [],
       }),
@@ -1050,7 +1050,7 @@ describe("decisionInsightsGateway", () => {
     const pushHandlers = new Set<(payload: RuleChanged) => void>()
     const offSpy = vi.fn()
     const on = vi.fn(
-      (_event: "rule.changed", handler: (payload: RuleChanged) => void) => {
+      (_event: "projects.ruleChanged", handler: (payload: RuleChanged) => void) => {
         pushHandlers.add(handler)
         return () => {
           pushHandlers.delete(handler)
@@ -1115,7 +1115,9 @@ describe("decisionInsightsGateway", () => {
     expect(on).toHaveBeenCalledTimes(1)
     expect(pushHandlers.size).toBe(1)
 
-    pushHandlers.forEach((h) => h({ projectId: "payments", ruleId: "rul_order", rev: 3 }))
+    pushHandlers.forEach((h) =>
+      h({ projectId: "payments", ruleId: "rul_order", revision: 3 }),
+    )
     expect(notified).toHaveBeenCalledTimes(1)
 
     await expect(
@@ -1133,7 +1135,7 @@ describe("decisionInsightsGateway", () => {
       proposalId: "prp_1",
       text: "Updated",
       ruleId: "rul_order",
-      baseRev: 2,
+      ifRevision: 2,
     })
     expect(notified).toHaveBeenCalledTimes(2)
 
@@ -1172,7 +1174,7 @@ describe("decisionInsightsGateway", () => {
     expect(setDecisionHelper).toHaveBeenNthCalledWith(1, {
       projectId: "payments",
       change: { kind: "set", key: "ruleQuestions", value: false },
-      baseRev: 4,
+      ifRevision: 4,
     })
     await expect(
       gateway.setHelper("gw:org-acme:payments", { kind: "inherit" }, 4),
@@ -1205,7 +1207,7 @@ describe("decisionInsightsGateway", () => {
         {
           text: "Money events keep order.",
           basis: "rule",
-          rule: { id: "rul_order", rev: 2 },
+          rule: { id: "rul_order", revision: 2 },
         },
         { text: "Refund can wait.", basis: "guess" },
         { text: "Stripe retries.", basis: "fact" },
@@ -1223,13 +1225,13 @@ describe("decisionInsightsGateway", () => {
     ])
   })
 
-  it("attaches rule.changed push for readGatewayId when read ran before subscribe", async () => {
+  it("attaches projects.ruleChanged push for readGatewayId when read ran before subscribe", async () => {
     const localHandlers = new Set<(payload: RuleChanged) => void>()
     const remoteHandlers = new Set<(payload: RuleChanged) => void>()
     const localClient = makeClient(
       {},
-      vi.fn((event: "rule.changed", handler: (payload: RuleChanged) => void) => {
-        if (event === "rule.changed") localHandlers.add(handler)
+      vi.fn((event: "projects.ruleChanged", handler: (payload: RuleChanged) => void) => {
+        if (event === "projects.ruleChanged") localHandlers.add(handler)
         return () => {
           localHandlers.delete(handler)
         }
@@ -1237,8 +1239,8 @@ describe("decisionInsightsGateway", () => {
     )
     const remoteClient = makeClient(
       {},
-      vi.fn((event: "rule.changed", handler: (payload: RuleChanged) => void) => {
-        if (event === "rule.changed") remoteHandlers.add(handler)
+      vi.fn((event: "projects.ruleChanged", handler: (payload: RuleChanged) => void) => {
+        if (event === "projects.ruleChanged") remoteHandlers.add(handler)
         return () => {
           remoteHandlers.delete(handler)
         }
@@ -1258,21 +1260,21 @@ describe("decisionInsightsGateway", () => {
 
     expect(remoteHandlers.size).toBe(1)
     for (const handler of remoteHandlers) {
-      handler({ projectId: "payments", ruleId: "rul_1", rev: 2 })
+      handler({ projectId: "payments", ruleId: "rul_1", revision: 2 })
     }
     expect(listener).toHaveBeenCalledTimes(1)
     unsubscribe()
     expect(remoteHandlers.size).toBe(0)
   })
 
-  it("preserves truncated true and false from project.rules", async () => {
+  it("preserves truncated true and false from projects.listRules", async () => {
     const listRules = vi
       .fn()
       .mockResolvedValueOnce({
-        rules: [
+        items: [
           {
-            id: "rul_1",
-            rev: 1,
+            ruleId: "rul_1",
+            revision: 1,
             text: "First rule.",
             state: "confirmed",
             source: { kind: "manual", label: "Project rule" },
@@ -1281,10 +1283,10 @@ describe("decisionInsightsGateway", () => {
         truncated: true,
       })
       .mockResolvedValueOnce({
-        rules: [
+        items: [
           {
-            id: "rul_1",
-            rev: 1,
+            ruleId: "rul_1",
+            revision: 1,
             text: "First rule.",
             state: "confirmed",
             source: { kind: "manual", label: "Project rule" },
@@ -1312,7 +1314,7 @@ describe("decisionInsightsGateway", () => {
       screening: 2,
       returned: [
         {
-          conversationId: "00000000-0000-4000-8000-000000000021",
+          sessionId: "00000000-0000-4000-8000-000000000021",
           askId: "d".repeat(32),
           question: "Use Redis?",
           why: "Already decided in rule rul_cache.",
@@ -1349,14 +1351,14 @@ describe("decisionInsightsGateway", () => {
           agent: "claude",
           model: "claude-sonnet-4",
         },
-        rev: 2,
+        revision: 2,
       },
     })
     const getDecisionOverview = vi.fn().mockResolvedValue(
       makeOverview({
         notes: [
           {
-            id: "note_1",
+            noteId: "note_1",
             text: "Prefers reversible rollouts.",
             source: "Learned from your decisions",
             projectId: "payments",
@@ -1407,7 +1409,7 @@ describe("decisionInsightsGateway", () => {
       ),
     ).resolves.toEqual({ answer: "shown", askId: "e".repeat(32) })
     expect(showDecisionAnyway).toHaveBeenCalledWith({
-      conversationId: "00000000-0000-4000-8000-000000000021",
+      sessionId: "00000000-0000-4000-8000-000000000021",
       askId: "d".repeat(32),
     })
 
@@ -1440,7 +1442,7 @@ describe("decisionInsightsGateway", () => {
     })
     expect(setDecisionHelper).toHaveBeenCalledWith({
       change: { kind: "setModel", agent: "claude", model: "claude-sonnet-4" },
-      baseRev: 1,
+      ifRevision: 1,
     })
 
     await expect(
@@ -1448,7 +1450,7 @@ describe("decisionInsightsGateway", () => {
     ).resolves.toMatchObject({ status: "done" })
     expect(setDecisionHelper).toHaveBeenLastCalledWith({
       change: { kind: "clearModel" },
-      baseRev: 2,
+      ifRevision: 2,
     })
     unsub()
   })
@@ -1458,12 +1460,12 @@ describe("decisionInsightsGateway", () => {
     const kept = {
       defaults: flags,
       own: { ...flags, easyChoices: "helper" as const, easyAfterSeconds: 600 },
-      rev: 4,
+      revision: 4,
     }
     const getDecisionHelper = vi.fn().mockResolvedValue(kept)
     const setDecisionHelper = vi
       .fn()
-      .mockResolvedValue({ helper: { defaults: flags, rev: 5 } })
+      .mockResolvedValue({ helper: { defaults: flags, revision: 5 } })
     const client = makeClient({ getDecisionHelper, setDecisionHelper })
     const reached: string[] = []
     const insights = decisionInsightsGateway({
@@ -1503,12 +1505,12 @@ describe("decisionInsightsGateway", () => {
     })
     expect(setDecisionHelper).toHaveBeenCalledWith({
       change: { kind: "setEasyChoices", easyChoices: "wait", easyAfterSeconds: 300 },
-      baseRev: 4,
+      ifRevision: 4,
     })
     expect(changed).toHaveBeenCalled()
 
     setDecisionHelper.mockRejectedValueOnce(
-      new NessaRpcError(ConversationErrorCode.RuleStale, "changed elsewhere"),
+      new NessaRpcError(SessionErrorCode.RevisionMoved, "changed elsewhere"),
     )
     await expect(settings.set(next)).rejects.toThrow("stale")
     unsubscribe()
@@ -1588,7 +1590,7 @@ describe("decisionInsightsGateway", () => {
   })
 
   const returnedRow = (at: number, question: string) => ({
-    conversationId: `00000000-0000-4000-8000-00000000000${at}`,
+    sessionId: `00000000-0000-4000-8000-00000000000${at}`,
     askId: String(at).repeat(32),
     question,
     why: "A rule covers it.",
@@ -1720,9 +1722,9 @@ describe("decisionInsightsGateway", () => {
     for (const [error, answer] of [
       [new NessaRpcError("ask_not_returned", "again"), "not-returned"],
       [new NessaRpcError("stale_permission", "open"), "another-open"],
-      [new NessaRpcError("conversation_deleted", "gone"), "deleted"],
-      [new NessaRpcError("conversation_not_found", "gone"), "deleted"],
-      [new NessaRpcError("forbidden", "no"), "refused"],
+      [new NessaRpcError("session_deleted", "gone"), "deleted"],
+      [new NessaRpcError("session_not_found", "gone"), "deleted"],
+      [new NessaRpcError("not_allowed", "no"), "refused"],
       [new Error("offline"), "unavailable"],
     ] as const) {
       const gateway = decisionInsightsGateway({
@@ -1739,7 +1741,7 @@ describe("decisionInsightsGateway", () => {
       "org-a": vi.fn().mockResolvedValue({ deleted: true }),
       "org-b": vi.fn().mockResolvedValue({ deleted: true }),
     }
-    const note = { id: "note_1", text: "Prefers small steps.", source: "3 decisions" }
+    const note = { noteId: "note_1", text: "Prefers small steps.", source: "3 decisions" }
     const gateway = decisionInsightsGateway({
       connected: async (gatewayId) =>
         makeClient({

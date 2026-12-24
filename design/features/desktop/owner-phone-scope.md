@@ -20,7 +20,7 @@ Sources, each quoted where a rule below rests on it:
   default-denies ancillary administration; it also preserves configured Ask
   approval and refuses owner-local path links." "Current signed purpose and
   original receiver holding admit a first-party reader only after the
-  canonical linkage policy passes." "A phone `conversation.answer` may be one
+  canonical linkage policy passes." "A phone `reviews.answer` may be one
   shot. Remembering a permission rule [...] is a separate purpose decision,
   `conversation.remember`, and this purpose forbids it."
 - [Access grants](../../../docs/design/access-grants.md), "Owner phone
@@ -29,13 +29,13 @@ Sources, each quoted where a rule below rests on it:
 - [#2161, an owner's phone can read and change its owner's tasks](https://github.com/nessalabs/nessa-agent/issues/2161):
   "Permit, for the owner phone only and under the action each method
   publishes (`conversation.write`), exactly the methods the app calls:
-  `issue.subscribe`, `issue.unsubscribe`, `issue.page`, `issue.read`,
-  `issue.create`, `issue.setStatus`, `issue.handOff` [...], `issue.update`,
-  `issue.comment`." "The administration of a task board (`issue.setSource`,
-  `issue.sync`, `issue.linkExternal`, `issue.readGithub`, `issue.readSource`,
-  `issue.setHelper`) and the methods the app does not call (`issue.list`,
-  `issue.readText`) stay refused." The action each publishes is now `issues.read`
-  or `issues.change`. `issue.follow` and `issue.children` replaced the first
+  `issue.subscribe`, `issue.unsubscribe`, `issue.page`, `issues.get`,
+  `issues.create`, `issues.setStatus`, `issues.setLead` [...], `issues.update`,
+  `issues.addComment`." "The administration of a task board (`issues.setSource`,
+  `issues.syncSource`, `issues.setExternalLink`, `issues.getGithub`, `issues.getSource`,
+  `issues.setHelper`) and the methods the app does not call (`issues.list`,
+  `issues.getText`) stay refused." The action each publishes is now `issues.read`
+  or `issues.change`. `issues.follow` and `issues.listChildren` replaced the first
   three.
 
 ## Observations and assumptions
@@ -77,14 +77,14 @@ Sources, each quoted where a rule below rests on it:
   the issues board policy, the Ask-only creation check for a lead thread it
   starts, and the conversation viewer check for a lead thread it names, as it
   does for the owner's own desktop.
-- `issue.follow` asks this policy, under its own name, when it opens, around
+- `issues.follow` asks this policy, under its own name, when it opens, around
   each read and each minute. It tells the project's source only to a session
-  this policy (and the grant) admits to `issue.readSource`, and GitHub work
-  only to one admitted to `issue.readGithub`, so a phone is told neither while
+  this policy (and the grant) admits to `issues.getSource`, and GitHub work
+  only to one admitted to `issues.getGithub`, so a phone is told neither while
   those methods stay refused. Task cards still carry each task's own outside
   references (`external`, `mirrorOf`), as on the desktop; the source, its sync
   state and what GitHub says about a linked issue are what stay with
-  `issue.readSource` and `issue.readGithub`. `issue.children`, which reads the
+  `issues.getSource` and `issues.getGithub`. `issues.listChildren`, which reads the
   tasks inside a task, took over the reading half of #2161's `issue.page`.
 - A thread the phone names as a task's lead is checked by the shared
   conversation access policy for the phone's owner in the default app
@@ -97,15 +97,15 @@ Sources, each quoted where a rule below rests on it:
   another person shares with the owner is reached by the phone as by the
   owner's desktop: read under a Read share, commented on under a Comment
   share, and told that project's source or GitHub work only if the issues
-  handler's board access for `issue.readSource` or `issue.readGithub` reaches
+  handler's board access for `issues.getSource` or `issues.getGithub` reaches
   it, which a share does not. The feed half is tested for a
   desktop session; no phone test covers a shared project.
 - A follow of every project tells the phone the open counts as well, under
-  `issue.follow`'s admission, as it does the owner's desktop.
+  `issues.follow`'s admission, as it does the owner's desktop.
 - A task the phone creates may carry the outside references
-  (`external`) that `issue.create` takes, as a task the owner's desktop
+  (`external`) that `issues.create` takes, as a task the owner's desktop
   creates may. That is part of creating a task, not the board administration
-  `issue.linkExternal` stands for, which links a task that already exists;
+  `issues.setExternalLink` stands for, which links a task that already exists;
   the phone does not call it, so it stays refused.
 - What the phone changes is recorded as its owner's, as on the desktop;
   only a comment names the credential that wrote it.
@@ -118,7 +118,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: chat-methods, read-methods, session-and-agents, administration-refused
 - **OPHONE-003**: A chat a phone starts runs in Ask, as asked or by default; a phone's message links no file from the owner's computer; a phone never remembers a permission answer.
   Required scenarios: starts-in-ask, no-linked-files, never-remembers
-- **OPHONE-004**: A phone follows, opens, creates, moves, hands off, edits and comments on its owner's tasks (`issue.follow`, `issue.children`, `issue.read`, `issue.create`, `issue.setStatus`, `issue.handOff`, `issue.update`, `issue.comment`), each under the action its method publishes; every other task method, and a task method under another action, is refused.
+- **OPHONE-004**: A phone follows, opens, creates, moves, hands off, edits and comments on its owner's tasks (`issues.follow`, `issues.listChildren`, `issues.get`, `issues.create`, `issues.setStatus`, `issues.setLead`, `issues.update`, `issues.addComment`), each under the action its method publishes; every other task method, and a task method under another action, is refused.
   Required scenarios: tasks, task-administration-refused
 
 ## Expected outcomes
@@ -128,9 +128,9 @@ Saurav's sign-off.
 
 | Row | Principal | Action | Resource | Context | Intent says | Code says | Source | Signed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D1 | the owner's phone | `channel.list` | the owner's gateway | `projects.read` | nothing | allowed (`owner-phone.channel-list`) | the policy's comment only | no |
-| D2 | the owner's phone | `channel.create` | the owner's gateway | its published action | nothing | refused: a project names a folder on the owner's computer | the policy's comment only | no |
-| D3 | the owner's phone | `server.health`, `server.reach`, `agents.follow` | the owner's gateway | `machines.read` for the first two, `agents.read` for the last | nothing | allowed (`owner-phone.configured-runtimes`) | the policy only | no |
+| D1 | the owner's phone | `projects.list` | the owner's gateway | `projects.read` | nothing | allowed (`owner-phone.channel-list`) | the policy's comment only | no |
+| D2 | the owner's phone | `projects.create` | the owner's gateway | its published action | nothing | refused: a project names a folder on the owner's computer | the policy's comment only | no |
+| D3 | the owner's phone | `gateway.getHealth`, `gateway.getReach`, `agents.follow` | the owner's gateway | `machines.read` for the first two, `agents.read` for the last | nothing | allowed (`owner-phone.configured-runtimes`) | the policy only | no |
 
 ## Plan
 
@@ -146,11 +146,11 @@ Saurav's sign-off.
   refused for the methods it is not listed for; a lead it names is admitted
   when it is the owner's thread and refused when it is another person's, a
   lead it releases is gone, and a lead it starts is refused in an Auto
-  project and started in an Ask one, from `issue.create` and
-  `issue.handOff` alike.
+  project and started in an Ask one, from `issues.create` and
+  `issues.setLead` alike.
 - `crates/nessa-gateway/tests/product/socket/following/issues.rs`: a
   phone is told its owner's task changes and neither the project's source nor
   its GitHub work, which the owner's desktop is told; a follow of a project
   shared by someone else tells neither; a phone's follow ends for good once
-  this policy stops admitting `issue.follow`, and asks to follow again when
-  this policy cannot answer for `issue.readSource`.
+  this policy stops admitting `issues.follow`, and asks to follow again when
+  this policy cannot answer for `issues.getSource`.

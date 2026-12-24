@@ -51,7 +51,7 @@ modelCheck:
 ---
 # Keep work with the connection it belongs to
 
-Some methods belong to the connection they came in on. `terminal.attach` starts
+Some methods belong to the connection they came in on. `terminals.attach` starts
 output that only this window may get, and that stops when the window goes. This
 page follows what an area keeps for one connection, from the moment the socket
 opens until nothing of it is left. The socket tells

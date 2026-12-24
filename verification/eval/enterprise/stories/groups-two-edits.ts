@@ -15,21 +15,21 @@ export default story(
     const owner = await people.owner.client()
     const window = await people.owner.app()
     const before = await owner.organization.listGroups()
-    const [root] = before.groups
+    const [root] = before.items
     assert.ok(root && root.parentId === null, "the groups are listed root first")
     const team = await window.organization.createGroup({
-      revision: before.revision,
-      parentId: root.id,
+      ifRevision: before.revision,
+      parentId: root.groupId,
       name: "team",
     })
     const renames = await Promise.allSettled([
       owner.organization.renameGroup({
-        revision: team.revision,
+        ifRevision: team.revision,
         groupId: team.groupId,
         name: "first",
       }),
       window.organization.renameGroup({
-        revision: team.revision,
+        ifRevision: team.revision,
         groupId: team.groupId,
         name: "second",
       }),
@@ -47,7 +47,7 @@ export default story(
         if (code === undefined) throw error
         return code
       }),
-      ["revision_conflict"],
+      ["revision_moved"],
     )
     const [conflict] = refused
     assert.ok(conflict instanceof Refusal)
@@ -55,7 +55,7 @@ export default story(
     assert.equal(named, saved[0].revision, "the refusal names the revision now")
     const after = await owner.organization.listGroups()
     assert.equal(after.revision, saved[0].revision)
-    const renamed = after.groups.find((group) => group.id === team.groupId)
+    const renamed = after.items.find((group) => group.groupId === team.groupId)
     assert.ok(
       renamed && ["first", "second"].includes(renamed.name),
       `the team is named ${renamed?.name}`,

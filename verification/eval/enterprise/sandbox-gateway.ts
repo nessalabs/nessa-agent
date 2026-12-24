@@ -78,7 +78,7 @@ export type SandboxGatewayHandle = {
     timeoutMs?: number,
   ): Promise<{
     readonly status: string
-    readonly executionId?: string
+    readonly turnId?: string
     readonly parts?: readonly unknown[]
   }>
   waitTranscriptContains(
@@ -501,9 +501,7 @@ export async function prepareSandboxGateway(options: {
 
   const startChat = async (text: string, signal: AbortSignal): Promise<string> => {
     const beforeIds = new Set(
-      (await currentClient.sessions.list()).conversations.map(
-        (each) => each.conversationId,
-      ),
+      (await currentClient.sessions.list()).items.map((each) => each.sessionId),
     )
     await currentWindow.page.keyboard.press("ControlOrMeta+KeyN")
     const field = focusedPane().locator("textarea").first()
@@ -526,9 +524,9 @@ export async function prepareSandboxGateway(options: {
     const createdId = await waitFor(
       async () => {
         const listed = await currentClient.sessions.list()
-        const fromList = listed.conversations.find(
-          (each) => !beforeIds.has(each.conversationId),
-        )?.conversationId
+        const fromList = listed.items.find(
+          (each) => !beforeIds.has(each.sessionId),
+        )?.sessionId
         if (fromList) return fromList
         const failed =
           (await currentWindow.page
@@ -622,10 +620,13 @@ export async function prepareSandboxGateway(options: {
   ) => {
     const settled = await waitFor(
       async () => {
-        const view = await currentClient.sessions.get({ conversationId }).catch((err) => {
-          if (err instanceof Error && err.message.includes("request timeout")) return null
-          throw err
-        })
+        const view = await currentClient.sessions
+          .get({ sessionId: conversationId })
+          .catch((err) => {
+            if (err instanceof Error && err.message.includes("request timeout"))
+              return null
+            throw err
+          })
         const found = view?.messages.find((each) => each.userText === userText)
         return found && ENDED_STATES.has(found.status) ? found : null
       },
@@ -663,10 +664,13 @@ export async function prepareSandboxGateway(options: {
   ) => {
     return waitFor(
       async () => {
-        const view = await currentClient.sessions.get({ conversationId }).catch((err) => {
-          if (err instanceof Error && err.message.includes("request timeout")) return null
-          throw err
-        })
+        const view = await currentClient.sessions
+          .get({ sessionId: conversationId })
+          .catch((err) => {
+            if (err instanceof Error && err.message.includes("request timeout"))
+              return null
+            throw err
+          })
         return view?.sandbox
       },
       (sandbox) => predicate(sandbox),

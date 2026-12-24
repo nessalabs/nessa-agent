@@ -71,7 +71,7 @@ it("marks the file uploading, then hashes and stages exactly the original bytes"
     {
       conversationId: "c0",
       placementId: "f",
-      file: { digest: DIGEST, mimeType: "image/heic", size: 18 * 1024 * 1024 },
+      file: { digest: DIGEST, mediaType: "image/heic", size: 18 * 1024 * 1024 },
       bytes: original,
     },
     expect.any(AbortSignal),

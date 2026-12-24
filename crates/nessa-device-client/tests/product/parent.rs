@@ -27,7 +27,7 @@ use std::{
     time::Instant,
 };
 
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_protocol::product_contract::connection_outcome;
 #[test]
 fn no_issued_record_or_closed_parent_opens_no_product() {
@@ -69,7 +69,7 @@ fn parent_product_failure_preserves_original_optional_close_reason() {
     assert!(failure.product().unwrap().close_reason().is_none());
     let failure = crate::failures::NativeSessionFailure {
         value: SessionFailure::Product(ProductFailure::Authentication(
-            SessionCloseReason::CredentialRevoked,
+            ConnectionCloseReason::CredentialRevoked,
         )),
     };
     assert_eq!(
@@ -216,10 +216,10 @@ fn foreign_last_parent_drop_closes_child_and_preserves_original_ready_response_e
     let child = parent.open_product("phone-instance".into()).unwrap();
     let ready = child.wait_ready().unwrap();
     assert_eq!(ready.credential_id(), "issued");
-    assert_eq!(ready.methods(), vec!["conversation.list"]);
+    assert_eq!(ready.methods(), vec!["sessions.list"]);
     let ticket = child
         .request(
-            "conversation.list".into(),
+            "sessions.list".into(),
             "{\"original\":[null,\"request\"]}".into(),
         )
         .unwrap();
@@ -253,7 +253,7 @@ fn foreign_last_parent_drop_closes_child_and_preserves_original_ready_response_e
     assert_eq!(
         failure(
             child
-                .request("conversation.list".into(), "{}".into())
+                .request("sessions.list".into(), "{}".into())
                 .err()
                 .unwrap()
         ),
@@ -282,9 +282,7 @@ fn foreign_completion_handle_holds_ticket_capacity_until_final_release() {
         ProductLimits::new(1, 2, 2 * MAX_PROTECTED_RESPONSE_BYTES, 5, 2_000, 2_000, 500).unwrap(),
     );
     let child = child(&parent);
-    let first = child
-        .request("conversation.list".into(), "{}".into())
-        .unwrap();
+    let first = child.request("sessions.list".into(), "{}".into()).unwrap();
     let completion = first.wait();
     let alias = completion.clone();
     drop(first);
@@ -292,16 +290,14 @@ fn foreign_completion_handle_holds_ticket_capacity_until_final_release() {
     assert_eq!(
         failure(
             child
-                .request("conversation.list".into(), "{}".into())
+                .request("sessions.list".into(), "{}".into())
                 .err()
                 .unwrap()
         ),
         NativeProductFailureKind::Capacity
     );
     drop(alias);
-    let next = child
-        .request("conversation.list".into(), "{}".into())
-        .unwrap();
+    let next = child.request("sessions.list".into(), "{}".into()).unwrap();
     assert_eq!(next.id(), 2);
     let done = next.wait();
     assert_eq!(done.kind(), NativeProductCompletionKind::Response);
@@ -340,15 +336,13 @@ fn escaped_foreign_ticket_drop_does_not_release_inflight_capacity() {
         ProductLimits::new(1, 2, 2 * MAX_PROTECTED_RESPONSE_BYTES, 5, 2_000, 2_000, 500).unwrap(),
     );
     let child = child(&parent);
-    let first = child
-        .request("conversation.list".into(), "{}".into())
-        .unwrap();
+    let first = child.request("sessions.list".into(), "{}".into()).unwrap();
     gate.entered();
     drop(first);
     assert_eq!(
         failure(
             child
-                .request("conversation.list".into(), "{}".into())
+                .request("sessions.list".into(), "{}".into())
                 .err()
                 .unwrap()
         ),
@@ -357,7 +351,7 @@ fn escaped_foreign_ticket_drop_does_not_release_inflight_capacity() {
     gate.release();
     let deadline = Instant::now() + Duration::from_secs(3);
     let second = loop {
-        match child.request("conversation.list".into(), "{}".into()) {
+        match child.request("sessions.list".into(), "{}".into()) {
             Ok(ticket) => break ticket,
             Err(error) => {
                 assert_eq!(failure(error), NativeProductFailureKind::Capacity);
@@ -449,9 +443,7 @@ fn parent_close_and_repeated_close_keep_original_child_cause_after_physical_rele
     ));
     let _release = Release(gate.clone());
     let child = child(&parent);
-    let ticket = child
-        .request("conversation.list".into(), "{}".into())
-        .unwrap();
+    let ticket = child.request("sessions.list".into(), "{}".into()).unwrap();
     gate.entered();
     assert_eq!(
         child.failure().unwrap().kind(),
@@ -612,7 +604,7 @@ fn replacement_keeps_old_child_registered_until_join_and_closure_refuses_second_
     assert_eq!(old.ready().unwrap().credential_id(), "issued");
     assert_eq!(
         failure(
-            old.request("conversation.list".into(), "{}".into())
+            old.request("sessions.list".into(), "{}".into())
                 .err()
                 .unwrap()
         ),
@@ -828,9 +820,7 @@ fn parent_last_owner_drop_waits_for_child_cleanup_with_escaped_foreign_facts() {
     );
     let _release = Release(gate.clone());
     let child = child(&parent);
-    let ticket = child
-        .request("conversation.list".into(), "{}".into())
-        .unwrap();
+    let ticket = child.request("sessions.list".into(), "{}".into()).unwrap();
     let completion = ticket.wait();
     let batch = child.events(3_000).unwrap();
     drop(ticket);
@@ -848,7 +838,7 @@ fn parent_last_owner_drop_waits_for_child_cleanup_with_escaped_foreign_facts() {
     assert_eq!(
         failure(
             child
-                .request("conversation.list".into(), "{}".into())
+                .request("sessions.list".into(), "{}".into())
                 .err()
                 .unwrap()
         ),
@@ -935,47 +925,47 @@ fn all_original_product_failure_variants_and_close_reason_payloads_survive_forei
     }
     for (reason, expected) in [
         (
-            SessionCloseReason::AuthenticationFailed,
+            ConnectionCloseReason::AuthenticationFailed,
             NativeProductCloseReason::AuthenticationFailed,
         ),
         (
-            SessionCloseReason::CredentialRevoked,
+            ConnectionCloseReason::CredentialRevoked,
             NativeProductCloseReason::CredentialRevoked,
         ),
         (
-            SessionCloseReason::CredentialExpired,
+            ConnectionCloseReason::CredentialExpired,
             NativeProductCloseReason::CredentialExpired,
         ),
         (
-            SessionCloseReason::AuthorizationLost,
+            ConnectionCloseReason::AuthorizationLost,
             NativeProductCloseReason::AuthorizationLost,
         ),
         (
-            SessionCloseReason::ProtocolIncompatible,
+            ConnectionCloseReason::ProtocolIncompatible,
             NativeProductCloseReason::ProtocolIncompatible,
         ),
         (
-            SessionCloseReason::HandshakeTimeout,
+            ConnectionCloseReason::HandshakeTimeout,
             NativeProductCloseReason::HandshakeTimeout,
         ),
         (
-            SessionCloseReason::TemporaryUnavailable,
+            ConnectionCloseReason::TemporaryUnavailable,
             NativeProductCloseReason::TemporaryUnavailable,
         ),
         (
-            SessionCloseReason::GatewayRestarting,
+            ConnectionCloseReason::GatewayRestarting,
             NativeProductCloseReason::GatewayRestarting,
         ),
         (
-            SessionCloseReason::GatewayOverloaded,
+            ConnectionCloseReason::GatewayOverloaded,
             NativeProductCloseReason::GatewayOverloaded,
         ),
         (
-            SessionCloseReason::ServerShutdown,
+            ConnectionCloseReason::ServerShutdown,
             NativeProductCloseReason::ServerShutdown,
         ),
         (
-            SessionCloseReason::TransportInterrupted,
+            ConnectionCloseReason::TransportInterrupted,
             NativeProductCloseReason::TransportInterrupted,
         ),
     ] {
@@ -1072,9 +1062,7 @@ fn poisoned_parent_drain_preserves_distinct_faults_and_joins_before_private_rele
         })
         .unwrap();
         let child = child(&parent);
-        let ticket = child
-            .request("conversation.list".into(), "{}".into())
-            .unwrap();
+        let ticket = child.request("sessions.list".into(), "{}".into()).unwrap();
         gate.entered();
         assert_eq!(
             child.failure().unwrap().kind(),
@@ -1347,9 +1335,7 @@ fn foreign_canonical_response_copy_bound_preserves_factual_response_and_live_adm
             .unwrap(),
         );
         let child = child(&parent);
-        let ticket = child
-            .request("conversation.list".into(), "{}".into())
-            .unwrap();
+        let ticket = child.request("sessions.list".into(), "{}".into()).unwrap();
         let completion = ticket.wait();
         assert_eq!(completion.kind(), NativeProductCompletionKind::Response);
         assert!(completion.failure().is_none());
@@ -1375,7 +1361,7 @@ fn foreign_canonical_response_copy_bound_preserves_factual_response_and_live_adm
         assert_eq!(
             failure(
                 child
-                    .request("conversation.list".into(), "{}".into())
+                    .request("sessions.list".into(), "{}".into())
                     .err()
                     .unwrap()
             ),
@@ -1383,9 +1369,7 @@ fn foreign_canonical_response_copy_bound_preserves_factual_response_and_live_adm
         );
         drop(ticket);
         drop(completion);
-        let next = child
-            .request("conversation.list".into(), "{}".into())
-            .unwrap();
+        let next = child.request("sessions.list".into(), "{}".into()).unwrap();
         assert_eq!(next.id(), 2);
         assert_eq!(next.wait().kind(), NativeProductCompletionKind::Response);
         parent.close().unwrap();
@@ -1458,7 +1442,7 @@ fn poisoned_gate_signal_stops_escaped_child_and_physical_close_retains_private_l
     assert_eq!(
         failure(
             child
-                .request("conversation.list".into(), "{}".into())
+                .request("sessions.list".into(), "{}".into())
                 .err()
                 .unwrap()
         ),
@@ -1610,13 +1594,9 @@ fn foreign_close_retains_distinct_inflight_and_queued_dispatch_stages() {
     );
     let _release = Release(pending.clone());
     let child = child(&parent);
-    let first = child
-        .request("conversation.list".into(), "{}".into())
-        .unwrap();
+    let first = child.request("sessions.list".into(), "{}".into()).unwrap();
     pending.entered();
-    let queued = child
-        .request("conversation.list".into(), "{}".into())
-        .unwrap();
+    let queued = child.request("sessions.list".into(), "{}".into()).unwrap();
     assert_eq!(queued.id(), 2);
     parent.request_close().unwrap();
     parent.close().unwrap();

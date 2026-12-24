@@ -12,7 +12,7 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.comments",
+      "artifacts.listComments",
       "artifact.window",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -36,7 +36,7 @@ export default story(
     for (let n = 0; n < 9; n += 1) {
       const { comment } = await owner.artifacts.addComment(
         {
-          conversationId: chat,
+          sessionId: chat,
           artifactId: plan.artifactId,
           version: 1,
           text: long(String(n)),
@@ -48,7 +48,7 @@ export default story(
     for (let n = 0; n < 10; n += 1)
       await owner.artifacts.addReply(
         {
-          conversationId: chat,
+          sessionId: chat,
           artifactId: plan.artifactId,
           commentId: threads[0] ?? "",
           text: long("r"),
@@ -56,11 +56,11 @@ export default story(
         { requestId: randomUUID() },
       )
     const firstPage = await owner.artifacts.listComments({
-      conversationId: chat,
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.ok(firstPage.next, "the threads take more than one page")
-    assert.ok(firstPage.comments[0]?.earlier, "the busy thread names older replies")
+    assert.ok(firstPage.items[0]?.earlier, "the busy thread names older replies")
 
     const window = await people.owner.window("chromium")
     const page = window.page
@@ -102,11 +102,11 @@ export default story(
     let cursor: string | undefined
     do {
       const next = await owner.artifacts.listComments({
-        conversationId: chat,
+        sessionId: chat,
         artifactId: plan.artifactId,
-        ...(cursor === undefined ? {} : { cursor }),
+        ...(cursor === undefined ? {} : { after: cursor }),
       })
-      written.push(...next.comments.map((comment) => comment.text))
+      written.push(...next.items.map((comment) => comment.text))
       cursor = next.next
     } while (cursor !== undefined)
     assert.equal(written.at(-1), "A window comment", "the text is sent trimmed")

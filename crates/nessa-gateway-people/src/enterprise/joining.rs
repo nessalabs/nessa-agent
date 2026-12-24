@@ -1,11 +1,11 @@
 use async_trait::async_trait;
 use nessa_auth::application::org_publication::LeaveRequest;
 use nessa_contract_people::methods::{
-    EnterpriseInspectInvite, EnterpriseInspectInviteError, EnterpriseJoin, EnterpriseJoinError,
-    EnterpriseLeave, EnterpriseLeaveError, EnterpriseRepin, EnterpriseRepinError,
+    EnterpriseGetInvite, EnterpriseGetInviteError, EnterpriseJoin, EnterpriseJoinError,
+    EnterpriseLeave, EnterpriseLeaveError, EnterpriseRenewLink, EnterpriseRenewLinkError,
 };
 use nessa_contract_people::shapes::{
-    EnterpriseInspectInviteResult, EnterpriseJoinResult, EnterpriseLeaveResult,
+    EnterpriseGetInviteResult, EnterpriseJoinResult, EnterpriseLeaveResult,
     EnterpriseRevisionResult, EnterpriseTokenParams,
 };
 use nessa_enterprise::domain::Refusal;
@@ -19,24 +19,22 @@ use super::refusals::RefusedByEnterprise;
 use super::EnterpriseArea;
 
 #[async_trait]
-impl Handle<EnterpriseInspectInvite> for EnterpriseArea {
+impl Handle<EnterpriseGetInvite> for EnterpriseArea {
     async fn handle(
         &self,
         _: &Caller,
         params: EnterpriseTokenParams,
-    ) -> Result<EnterpriseInspectInviteResult, Refused<EnterpriseInspectInviteError>> {
+    ) -> Result<EnterpriseGetInviteResult, Refused<EnterpriseGetInviteError>> {
         let inspected = self.linked()?.inspect_invite(&params.token);
         let inspected = inspected.map_err(|error| {
             Refused::Because(match error {
-                InspectInviteError::InvalidToken => {
-                    EnterpriseInspectInviteError::InviteTokenInvalid
-                }
+                InspectInviteError::InvalidToken => EnterpriseGetInviteError::InviteTokenInvalid,
                 InspectInviteError::Unavailable => {
-                    EnterpriseInspectInviteError::EnterpriseUnavailable
+                    return Refused::Shared(SharedRefusal::Unavailable)
                 }
             })
         })?;
-        Ok(EnterpriseInspectInviteResult {
+        Ok(EnterpriseGetInviteResult {
             enterprise: inspected.enterprise.as_str().to_owned(),
             enterprise_name: inspected.enterprise_name,
             organization_name: inspected.organization_name,
@@ -69,30 +67,26 @@ impl Handle<EnterpriseJoin> for EnterpriseArea {
             JoinOutcome::Refused(refusal) => {
                 Err(Refused::Because(EnterpriseJoinError::because(refusal)))
             }
-            JoinOutcome::Unavailable => {
-                Err(Refused::Unknown(EnterpriseJoinError::EnterpriseUnavailable))
-            }
+            JoinOutcome::Unavailable => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
         }
     }
 }
 
 #[async_trait]
-impl Handle<EnterpriseRepin> for EnterpriseArea {
+impl Handle<EnterpriseRenewLink> for EnterpriseArea {
     async fn handle(
         &self,
         _: &Caller,
         params: EnterpriseTokenParams,
-    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseRepinError>> {
+    ) -> Result<EnterpriseRevisionResult, Refused<EnterpriseRenewLinkError>> {
         match self.linked()?.repin(&params.token).await {
             RepinOutcome::Repinned { revision } => Ok(EnterpriseRevisionResult {
                 revision: revision.get(),
             }),
-            RepinOutcome::InviteTokenInvalid => {
-                Err(Refused::Because(EnterpriseRepinError::InviteTokenInvalid))
-            }
-            RepinOutcome::Unavailable => Err(Refused::Unknown(
-                EnterpriseRepinError::EnterpriseUnavailable,
+            RepinOutcome::InviteTokenInvalid => Err(Refused::Because(
+                EnterpriseRenewLinkError::InviteTokenInvalid,
             )),
+            RepinOutcome::Unavailable => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
         }
     }
 }
@@ -115,9 +109,7 @@ impl Handle<EnterpriseLeave> for EnterpriseArea {
             }),
             Asked::Left(left) => Err(not_left(left)),
             Asked::NotMember => Err(Refused::Shared(SharedRefusal::NotAllowed)),
-            Asked::NotRecorded => Err(Refused::Unknown(
-                EnterpriseLeaveError::EnterpriseUnavailable,
-            )),
+            Asked::NotRecorded => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
         }
     }
 }
@@ -135,8 +127,6 @@ pub(super) fn not_left(left: Left) -> Refused<EnterpriseLeaveError> {
         | Left::NotPublished(_)
         | Left::Busy
         | Left::Unreachable
-        | Left::RegistryUnavailable => {
-            Refused::Unknown(EnterpriseLeaveError::EnterpriseUnavailable)
-        }
+        | Left::RegistryUnavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
     }
 }

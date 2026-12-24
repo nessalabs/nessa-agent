@@ -22,26 +22,29 @@ export default story(
   async ({ people, agents, seed, abort }) => {
     const owner = await people.owner.app()
     const groups = await owner.organization.listGroups()
-    const root = groups.groups.find((group) => group.parentId === null)
+    const root = groups.items.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
-    await teamChannel(owner, agents.codex, root.id, `keys-${seed}`)
-    const model = (await owner.agents.list()).agents.find(
+    await teamChannel(owner, agents.codex, root.groupId, `keys-${seed}`)
+    const model = (await owner.agents.list()).items.find(
       (each) => each.agent === "codex",
     )?.defaultModel
     assert.ok(model)
     const { revision } = await owner.organization.listAgentProfiles({
-      ownerId: root.id,
+      ownerId: root.groupId,
     })
     const profile = await owner.organization.saveAgentProfile({
-      revision,
-      ownerId: root.id,
+      ifRevision: revision,
+      ownerId: root.groupId,
       name: "Default",
       agent: "codex",
       model,
       approvalMode: "ask",
     })
     assert.ok(profile.profileId)
-    assert.deepEqual((await owner.account.listModelKeys({ groupId: root.id })).keys, [])
+    assert.deepEqual(
+      (await owner.account.listModelKeys({ groupId: root.groupId })).items,
+      [],
+    )
 
     const { page, errors } = await people.owner.window("chromium")
     await advancedMode(page, abort)
@@ -68,8 +71,8 @@ export default story(
       (await unsent.locator(".workspace-unsent-why").textContent())?.trim(),
       "No model key",
     )
-    for (const row of (await owner.sessions.list()).conversations) {
-      const read = await owner.sessions.get({ conversationId: row.conversationId })
+    for (const row of (await owner.sessions.list()).items) {
+      const read = await owner.sessions.get({ sessionId: row.sessionId })
       assert.ok(
         !read.messages.some((message) => message.userText === TEXT),
         "a message no key pays for is never saved as a turn",

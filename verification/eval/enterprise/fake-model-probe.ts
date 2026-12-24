@@ -310,10 +310,10 @@ export async function setOrgOpenAiKey(
   requestId: string,
 ): Promise<void> {
   const account = await admin.account.listModelKeys({ groupId: rootId })
-  if (account.keys.includes("openai")) return
+  if (account.items.includes("openai")) return
   await admin.account.setModelKey(
     {
-      revision: account.revision,
+      ifRevision: account.revision,
       groupId: rootId,
       provider: "openai",
       apiKey: "sk-eval-team-payer",
@@ -321,5 +321,5 @@ export async function setOrgOpenAiKey(
     { requestId },
   )
   const after = await admin.account.listModelKeys({ groupId: rootId })
-  assert.ok(after.keys.includes("openai"), "the organization holds an openai payer key")
+  assert.ok(after.items.includes("openai"), "the organization holds an openai payer key")
 }

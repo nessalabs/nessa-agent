@@ -62,7 +62,7 @@ const publishesNothing: ReadonlySet<CloudRefusalKind> = new Set([
 ])
 const chatStartsWithinMs = 10_000
 
-const from = (cursor: string | undefined) => (cursor === undefined ? {} : { cursor })
+const from = (after: string | undefined) => (after === undefined ? {} : { after })
 
 export function gatewayPublish({
   clientOf,
@@ -137,7 +137,7 @@ export function gatewayPublish({
       on(gatewayId, async ({ cloud }) => {
         const listed = await cloud.listPages(from(after))
         return {
-          pages: listed.pages.map((each) => summaryOf(gatewayId, each)),
+          pages: listed.items.map((each) => summaryOf(gatewayId, each)),
           ...(listed.next === undefined ? {} : { next: listed.next }),
         }
       }),
@@ -148,7 +148,7 @@ export function gatewayPublish({
       }),
     releases: (pageId, after) =>
       onPage(pageId, async ({ cloud }, rawId) => {
-        const { releases, next } = await cloud.listPageReleases({
+        const { items: releases, next } = await cloud.listPageReleases({
           pageId: rawId,
           ...from(after),
         })
@@ -169,7 +169,7 @@ export function gatewayPublish({
         const { artifactId, live } = standing
         const [here, lastLive] = await Promise.all([
           artifactHere(library, artifactId),
-          live && live.at === undefined ? lastLiveRelease(cloud, rawId) : undefined,
+          live && live.atMs === undefined ? lastLiveRelease(cloud, rawId) : undefined,
         ])
         const isAsked = here !== undefined && standing.merging !== undefined
         const isMerging =
@@ -188,13 +188,13 @@ export function gatewayPublish({
       onPage(pageId, async ({ cloud }, rawId) => {
         const days = await everyRow(async (after) => {
           const answer = await cloud.listPageVisits({ pageId: rawId, ...from(after) })
-          return { rows: answer.days, next: answer.next }
+          return { rows: answer.items, next: answer.next }
         })
         return visitDays(days, span, now())
       }),
     contentCopies: (pageId, after) =>
       onPage(pageId, async ({ cloud }, rawId) => {
-        const { saves, next } = await cloud.listPageSaves({
+        const { items: saves, next } = await cloud.listPageSaves({
           pageId: rawId,
           ...from(after),
         })
@@ -244,8 +244,12 @@ export function gatewayPublish({
 
 function brought(cloud: PageCalls, requestId: string, asked: BringFrom) {
   if (asked.kind === "copy") {
-    const { url, place } = asked
-    return cloud.copyPage({ url, place }, { requestId })
+    const { folderId, channelId } = asked.place
+    const place = {
+      ...(folderId === undefined ? {} : { folderId }),
+      ...(channelId === undefined ? {} : { projectId: channelId }),
+    }
+    return cloud.copyPage({ url: asked.url, place }, { requestId })
   }
   const { rawId: pageId } = parseQualifiedId(asked.pageId)
   return cloud.createPageArtifact({ pageId, access: asked.access }, { requestId })
@@ -286,7 +290,7 @@ async function foundPage(
     const { page } = await cloud.findPageByArtifact({ artifactId })
     return page ? { page } : {}
   } catch (cause) {
-    if (isRefusedAs(cause, PageErrorCode.NessaCloudNotConnected))
+    if (isRefusedAs(cause, PageErrorCode.CloudNotConnected))
       return { stop: { kind: "signed_out" } }
     if (isRefusedAs(cause, PageErrorCode.UsernameNeeded))
       return { stop: { kind: "username_needed" } }
@@ -327,7 +331,10 @@ function stopFor(usage: NessaCloudUsage | undefined): PublishStop | undefined {
 async function lastLiveRelease(cloud: PageCalls, pageId: string) {
   return lastLiveOf(
     await everyRow(async (after) => {
-      const { releases, next } = await cloud.listPageReleases({ pageId, ...from(after) })
+      const { items: releases, next } = await cloud.listPageReleases({
+        pageId,
+        ...from(after),
+      })
       return { rows: releases, next }
     }),
   )
@@ -367,7 +374,7 @@ async function liveLinks(
 ): Promise<readonly (readonly [string, PageLink])[]> {
   const every = await everyRow(async (after) => {
     const listed = await cloud.listPages(from(after))
-    return { rows: listed.pages, next: listed.next }
+    return { rows: listed.items, next: listed.next }
   })
   return every.flatMap((summary) => {
     const { artifactId, state } = summary

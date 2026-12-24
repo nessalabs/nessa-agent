@@ -4,14 +4,13 @@ use async_trait::async_trait;
 use nessa_app_package::{
     read_record_value, AppRecord as HeldRecord, RecordKey, RecordPrefix, RecordWriter,
 };
-use nessa_contract_work::methods::{RecordDelete, RecordList, RecordRead, RecordWrite};
+use nessa_contract_work::methods::{RecordsDelete, RecordsGet, RecordsList, RecordsSet};
 use nessa_contract_work::methods::{
-    RecordDeleteError, RecordListError, RecordReadError, RecordWriteError,
+    RecordsDeleteError, RecordsGetError, RecordsListError, RecordsSetError,
 };
 use nessa_contract_work::shapes::{
-    AppRecord, AppRecordConflict, AppRecordCursor, AppRecordDeleteParams, AppRecordDeleteResult,
-    AppRecordListParams, AppRecordListResult, AppRecordReadParams, AppRecordReadResult,
-    AppRecordWriteParams, AppRecordWriteResult,
+    PluginRecord, PluginRecordCursor, RecordsDeleteParams, RecordsDeleteResult, RecordsGetParams,
+    RecordsGetResult, RecordsListParams, RecordsListResult, RecordsSetParams, RecordsSetResult,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_installed_apps::application::{caller_of, AppsError, InstalledApps};
@@ -28,10 +27,10 @@ impl RecordsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<RecordList, _>(&area)
-            .on::<RecordRead, _>(&area)
-            .on::<RecordWrite, _>(&area)
-            .on::<RecordDelete, _>(&area)
+            .on::<RecordsList, _>(&area)
+            .on::<RecordsGet, _>(&area)
+            .on::<RecordsSet, _>(&area)
+            .on::<RecordsDelete, _>(&area)
     }
 
     fn open(&self, caller: &Caller) -> Result<(&InstalledApps, ExtensionAppId), SharedRefusal> {
@@ -58,7 +57,7 @@ fn key<E>(key: String) -> Result<RecordKey, Refused<E>> {
 enum Why {
     TooLarge,
     Full,
-    Conflict(AppRecordConflict),
+    Conflict(Option<u64>),
     NotInstalled,
     Unrecorded,
     Unavailable,
@@ -68,9 +67,7 @@ fn why(error: RecordsError) -> Why {
     match error {
         RecordsError::TooLarge => Why::TooLarge,
         RecordsError::Full => Why::Full,
-        RecordsError::Conflict { held } => Why::Conflict(AppRecordConflict {
-            revision: held.unwrap_or(0),
-        }),
+        RecordsError::Conflict { held } => Why::Conflict(held),
         RecordsError::Apps(error) => match error {
             AppsError::NotInstalled => Why::NotInstalled,
             AppsError::AuditUnavailable => Why::Unrecorded,
@@ -94,12 +91,12 @@ fn why(error: RecordsError) -> Why {
 }
 
 #[async_trait]
-impl Handle<RecordList> for RecordsArea {
+impl Handle<RecordsList> for RecordsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppRecordListParams,
-    ) -> Result<AppRecordListResult, Refused<RecordListError>> {
+        params: RecordsListParams,
+    ) -> Result<RecordsListResult, Refused<RecordsListError>> {
         let (apps, app) = self.open(caller).map_err(Refused::Shared)?;
         let prefix =
             RecordPrefix::new(params.prefix.unwrap_or_default()).map_err(|_| malformed())?;
@@ -107,19 +104,20 @@ impl Handle<RecordList> for RecordsArea {
             revision: cursor.revision,
             deletions: cursor.deletions,
         });
-        let page = apps.records(app, prefix, after).await.map_err(|error| {
-            Refused::Because(match why(error) {
-                Why::NotInstalled => RecordListError::AppNotInstalled,
+        let page = apps
+            .records(app, prefix, after)
+            .await
+            .map_err(|error| match why(error) {
+                Why::NotInstalled => Refused::Because(RecordsListError::PluginNotInstalled),
                 Why::TooLarge
                 | Why::Full
                 | Why::Conflict(_)
                 | Why::Unrecorded
-                | Why::Unavailable => RecordListError::AppsStorageUnavailable,
-            })
-        })?;
-        Ok(AppRecordListResult {
-            records: page.records.into_iter().map(shown).collect(),
-            cursor: AppRecordCursor {
+                | Why::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
+            })?;
+        Ok(RecordsListResult {
+            items: page.records.into_iter().map(shown).collect(),
+            place: PluginRecordCursor {
                 revision: page.cursor.revision,
                 deletions: page.cursor.deletions,
             },
@@ -130,12 +128,12 @@ impl Handle<RecordList> for RecordsArea {
 }
 
 #[async_trait]
-impl Handle<RecordRead> for RecordsArea {
+impl Handle<RecordsGet> for RecordsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppRecordReadParams,
-    ) -> Result<AppRecordReadResult, Refused<RecordReadError>> {
+        params: RecordsGetParams,
+    ) -> Result<RecordsGetResult, Refused<RecordsGetError>> {
         let (apps, app) = self.open(caller).map_err(Refused::Shared)?;
         let record = apps
             .record_at(app, key(params.key)?)
@@ -146,21 +144,21 @@ impl Handle<RecordRead> for RecordsArea {
                 | Why::Conflict(_)
                 | Why::NotInstalled
                 | Why::Unrecorded
-                | Why::Unavailable => Refused::Because(RecordReadError::AppsStorageUnavailable),
+                | Why::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
             })?;
-        Ok(AppRecordReadResult {
+        Ok(RecordsGetResult {
             record: record.map(shown),
         })
     }
 }
 
 #[async_trait]
-impl Handle<RecordWrite> for RecordsArea {
+impl Handle<RecordsSet> for RecordsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppRecordWriteParams,
-    ) -> Result<AppRecordWriteResult, Refused<RecordWriteError>> {
+        params: RecordsSetParams,
+    ) -> Result<RecordsSetResult, Refused<RecordsSetError>> {
         let (apps, app) = self.open(caller).map_err(Refused::Shared)?;
         let key = key(params.key)?;
         let value = read_record_value(params.json).map_err(|_| malformed())?;
@@ -170,24 +168,26 @@ impl Handle<RecordWrite> for RecordsArea {
             .await
             .map_err(|error| match why(error) {
                 Why::TooLarge => malformed(),
-                Why::Full => Refused::Because(RecordWriteError::AppRecordsFull),
-                Why::Conflict(held) => Refused::Because(RecordWriteError::AppRecordConflict(held)),
-                Why::NotInstalled => Refused::Because(RecordWriteError::AppNotInstalled),
+                Why::Full => Refused::Because(RecordsSetError::RecordLimitReached),
+                Why::Conflict(held) => {
+                    Refused::Shared(SharedRefusal::RevisionMoved { revision: held })
+                }
+                Why::NotInstalled => Refused::Because(RecordsSetError::PluginNotInstalled),
                 Why::Unrecorded | Why::Unavailable => {
-                    Refused::Unknown(RecordWriteError::AppsStorageUnavailable)
+                    Refused::UnknownShared(SharedRefusal::Unavailable)
                 }
             })?;
-        Ok(AppRecordWriteResult { revision })
+        Ok(RecordsSetResult { revision })
     }
 }
 
 #[async_trait]
-impl Handle<RecordDelete> for RecordsArea {
+impl Handle<RecordsDelete> for RecordsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppRecordDeleteParams,
-    ) -> Result<AppRecordDeleteResult, Refused<RecordDeleteError>> {
+        params: RecordsDeleteParams,
+    ) -> Result<RecordsDeleteResult, Refused<RecordsDeleteError>> {
         let (apps, app) = self.open(caller).map_err(Refused::Shared)?;
         let deleted = apps
             .delete_record(
@@ -199,23 +199,25 @@ impl Handle<RecordDelete> for RecordsArea {
             )
             .await
             .map_err(|error| match why(error) {
-                Why::Conflict(held) => Refused::Because(RecordDeleteError::AppRecordConflict(held)),
-                Why::NotInstalled => Refused::Because(RecordDeleteError::AppNotInstalled),
-                Why::Unrecorded => Refused::Unknown(RecordDeleteError::AppsAuditUnavailable),
+                Why::Conflict(held) => {
+                    Refused::Shared(SharedRefusal::RevisionMoved { revision: held })
+                }
+                Why::NotInstalled => Refused::Because(RecordsDeleteError::PluginNotInstalled),
+                Why::Unrecorded => Refused::Unknown(RecordsDeleteError::AuditUnavailable),
                 Why::TooLarge | Why::Full | Why::Unavailable => {
-                    Refused::Unknown(RecordDeleteError::AppsStorageUnavailable)
+                    Refused::UnknownShared(SharedRefusal::Unavailable)
                 }
             })?;
-        Ok(AppRecordDeleteResult { deleted })
+        Ok(RecordsDeleteResult { deleted })
     }
 }
 
-fn shown(record: HeldRecord) -> AppRecord {
-    AppRecord {
+fn shown(record: HeldRecord) -> PluginRecord {
+    PluginRecord {
         key: record.key,
         json: record.json,
         revision: record.revision,
-        conversation_id: match record.writer {
+        session_id: match record.writer {
             RecordWriter::App => None,
             RecordWriter::Agent { chat } => Some(chat),
         },

@@ -3,9 +3,9 @@ use std::collections::HashSet;
 use base64::Engine as _;
 use nessa_contract_cloud::methods;
 use nessa_contract_cloud::shapes::{
-    ArtifactCopy, CopiesComputersParams, CopiesComputersResult, CopiesErrorCode, CopiesFindParams,
-    CopiesFindResult, CopiesListParams, CopiesListResult, CopiesReadParams, CopiesReadResult,
-    CopiesStatus, CopyComputer, CopyRow,
+    ArtifactCopy, CopiesErrorCode, CopiesFindParams, CopiesFindResult, CopiesListComputersParams,
+    CopiesListComputersResult, CopiesListParams, CopiesListResult, CopiesReadParams,
+    CopiesReadResult, CopiesStatus, CopyComputer, CopyRow,
 };
 use nessa_conversation::application::artifact_kind;
 use nessa_conversation::library_wire::kind_told;
@@ -54,7 +54,7 @@ async fn reads<M: Method>(
     };
     is_still_so
         .then_some(answer)
-        .ok_or(own(CopiesErrorCode::NessaCloudNotConnected))
+        .ok_or(own(CopiesErrorCode::CloudNotConnected))
 }
 
 pub(super) async fn status(
@@ -63,7 +63,7 @@ pub(super) async fn status(
     _: NoParams,
 ) -> Result<CopiesStatus, Refusal> {
     let nobody = WithNobodySignedIn::Answers;
-    reads::<methods::CopiesStatus>(area, caller, nobody, async |keeper| {
+    reads::<methods::CopiesGetStatus>(area, caller, nobody, async |keeper| {
         let now = keeper.copies.status().await.map_err(unknown)?;
         Ok(status_told(now))
     })
@@ -73,13 +73,13 @@ pub(super) async fn status(
 pub(super) async fn computers(
     area: &CopiesArea,
     caller: &Caller,
-    asked: CopiesComputersParams,
-) -> Result<CopiesComputersResult, Refusal> {
-    asked_right(is_a_cursor(asked.cursor.as_deref()))?;
+    asked: CopiesListComputersParams,
+) -> Result<CopiesListComputersResult, Refusal> {
+    asked_right(is_a_cursor(asked.after.as_deref()))?;
     let nobody = WithNobodySignedIn::Refuses;
-    reads::<methods::CopiesComputers>(area, caller, nobody, async |keeper| {
+    reads::<methods::CopiesListComputers>(area, caller, nobody, async |keeper| {
         let reading = keeper.reader.reading().await.map_err(unread)?;
-        let found = keeper.reader.computers(asked.cursor.as_deref()).await;
+        let found = keeper.reader.computers(asked.after.as_deref()).await;
         let (found, next) = found.map_err(unread)?;
         whole_page(&found, next.as_deref())?;
         let devices: Vec<&str> = found.iter().map(|one| one.computer.as_str()).collect();
@@ -92,10 +92,13 @@ pub(super) async fn computers(
                 computer_id: one.computer.clone(),
                 name: named.name,
                 copies: one.copies,
-                last_copied_at: None,
+                last_copied_at_ms: None,
             })
             .collect();
-        Ok(CopiesComputersResult { computers, next })
+        Ok(CopiesListComputersResult {
+            items: computers,
+            next,
+        })
     })
     .await
 }
@@ -105,12 +108,12 @@ pub(super) async fn list(
     caller: &Caller,
     asked: CopiesListParams,
 ) -> Result<CopiesListResult, Refusal> {
-    asked_right(is_computer(&asked.computer_id) && is_a_cursor(asked.cursor.as_deref()))?;
+    asked_right(is_computer(&asked.computer_id) && is_a_cursor(asked.after.as_deref()))?;
     let nobody = WithNobodySignedIn::Refuses;
     reads::<methods::CopiesList>(area, caller, nobody, async |keeper| {
         let CopiesListParams {
             computer_id,
-            cursor,
+            after: cursor,
         } = asked;
         let found = keeper.reader.list(&computer_id, cursor.as_deref()).await;
         let found = found.map_err(unread)?;
@@ -122,15 +125,15 @@ pub(super) async fn list(
                 artifact_id: one.artifact,
                 name: one.name,
                 kind: kind_told(artifact_kind(&one.mime_type)),
-                mime_type: one.mime_type,
+                media_type: one.mime_type,
                 size: one.bytes,
                 version: one.version.into(),
-                recorded_at: one.recorded_at_ms,
-                copied_at: one.copied_at_ms,
+                recorded_at_ms: one.recorded_at_ms,
+                copied_at_ms: one.copied_at_ms,
             })
             .collect();
         Ok(CopiesListResult {
-            copies,
+            items: copies,
             unreadable: found.unreadable.into(),
             next: found.next,
         })
@@ -199,5 +202,5 @@ fn whole_page<Row>(rows: &[Row], next: Option<&str>) -> Result<(), Refusal> {
     let is_whole = rows.len() <= MAX_PAGE_ROWS && is_a_cursor(next);
     is_whole
         .then_some(())
-        .ok_or(own(CopiesErrorCode::NessaCloudUpstreamUnavailable))
+        .ok_or(own(CopiesErrorCode::CloudUnreachable))
 }

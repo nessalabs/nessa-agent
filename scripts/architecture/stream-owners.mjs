@@ -19,12 +19,11 @@ export const streamOwners = [
     patterns: [
       /\bsessions\s*(?:\(\s*\))?\s*\??\.\s*follow(?:View|List)?\s*\(/,
       /\{[^}]*\bfollow(?:View|List)?\b[^}]*\}\s*=\s*[^;\n]*\bsessions\b/,
-      /\bconversation\s*\.\s*(?:read|readEarlier)\s*\(/,
-      /\{[^}]*\b(?:read|readEarlier)\b[^}]*\}\s*=\s*[^;\n]*\bconversation\b/,
+      /\{[^}]*\b(?:get|getEarlier)\b[^}]*\}\s*=\s*[^;\n]*\bsessions\b/,
       /\b(?:createConversationReadTools)\b/,
-      /["'`]conversation\.(?:readEarlier|followView|followList|followEvents|observe)["'`]/,
-      /\bmethod\s*:\s*["'`]conversation\.read["'`]/,
-      ...groupedCalls(["conversation.read", "conversation.readEarlier"]),
+      /["'`]sessions\.(?:getEarlier|follow|followView|followList|followEvents|listAll)["'`]/,
+      /\bmethod\s*:\s*["'`]sessions\.get["'`]/,
+      ...groupedCalls(["sessions.get", "sessions.getEarlier"]),
     ],
   },
   {
@@ -39,8 +38,8 @@ export const streamOwners = [
       /\bchat\s*(?:\(\s*\))?\s*\??\.\s*(?:send|addNote)\s*\(/,
       /\bPick<\s*ClientChat\s*,[^>]*["'`](?:send|addNote)["'`]/,
       /["'`]record_only["'`]/,
-      /["'`]conversation\.(?:message|send|steer)["'`]/,
-      ...groupedCalls(["conversation.message"]),
+      /["'`]sessions\.(?:addNote|send|steer)["'`]/,
+      ...groupedCalls(["sessions.addNote"]),
     ],
   },
   {
@@ -53,17 +52,15 @@ export const streamOwners = [
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
       ...callsOf([
-        "artifact.get",
-        "artifact.versions",
-        "artifact.revise",
-        "artifact.comments",
-        "artifact.comment",
-        "artifact.reply",
-        "artifact.resolve",
-        "artifact.library",
+        "artifacts.get",
+        "artifacts.listVersions",
+        "artifacts.addVersion",
+        "artifacts.listComments",
+        "artifacts.addComment",
+        "artifacts.addReply",
+        "artifacts.resolveComment",
+        "artifacts.list",
       ]),
-      /\bProductMethod\s*\.\s*Artifact(?:Get|Versions|Revise|Comments|Comment|Reply|Resolve|Library)\b/,
-      /\bartifacts\s*\.\s*(?:get|versions|revise|comments|comment|reply|resolve|library)\s*\(/,
     ],
   },
   {
@@ -75,17 +72,15 @@ export const streamOwners = [
     fakes: ["src/desktop/library/adapters/in-memory/in-memory-folders.ts"],
     patterns: [
       ...callsOf([
-        "folder.list",
-        "folder.create",
-        "folder.rename",
-        "folder.move",
-        "folder.delete",
-        "artifact.create",
-        "artifact.rename",
-        "artifact.move",
+        "folders.list",
+        "folders.create",
+        "folders.rename",
+        "folders.move",
+        "folders.delete",
+        "artifacts.createBlank",
+        "artifacts.rename",
+        "artifacts.move",
       ]),
-      /\bProductMethod\s*\.\s*(?:Folder(?:List|Create|Rename|Move|Delete)|Artifact(?:Create|Rename|Move))\b/,
-      /\blibrary\s*\??\.\s*(?:folders|createFolder|renameFolder|moveFolder|deleteFolder|createArtifact|renameArtifact|moveArtifact)\s*\(/,
     ],
   },
   {
@@ -97,7 +92,7 @@ export const streamOwners = [
     fakes: [],
     patterns: [
       /\bissues\s*\.\s*(?:read|readText|comment)\s*\(/,
-      ...callsOf(["issue.read", "issue.readText", "issue.comment"]),
+      ...callsOf(["issues.get", "issues.getText", "issues.addComment"]),
     ],
   },
   {
@@ -111,17 +106,16 @@ export const streamOwners = [
     },
     fakes: ["src/desktop/live-docs/testing/docs-room.ts"],
     patterns: [
-      /["'`]doc\.(?:changed|ended)["'`]/,
+      /["'`]docs\.(?:changed|followEnded|follow)["'`]/,
+      /\bdocs\s*\??\.\s*follow\s*\(/,
       ...callsOf([
-        "doc.join",
-        "doc.part",
-        "doc.change",
-        "doc.presence",
-        "doc.done",
-        "doc.leave",
+        "docs.join",
+        "docs.getPart",
+        "docs.change",
+        "docs.setPresence",
+        "docs.saveVersion",
+        "docs.leave",
       ]),
-      /\bProductMethod\s*\.\s*Doc(?:Join|Part|Change|Presence|Done|Leave)\b/,
-      /\bdocs\s*\??\.\s*(?:join|state|change|presence|follow|leave)\s*\(/,
     ],
   },
   {
@@ -159,7 +153,7 @@ export const streamOwners = [
       "src/": null,
     },
     fakes: [],
-    patterns: [/\.\s*issues\s*\??\.\s*follow\s*\(/, /["'`]issue\.follow["'`]/],
+    patterns: [/\.\s*issues\s*\??\.\s*follow\s*\(/, /["'`]issues\.follow["'`]/],
   },
   {
     stream: "an artifact followed by itself",
@@ -168,7 +162,7 @@ export const streamOwners = [
       "src/": null,
     },
     fakes: [],
-    patterns: [/\bartifacts\s*\??\.\s*follow\s*\(/, /["'`]artifact\.follow["'`]/],
+    patterns: [/\bartifacts\s*\??\.\s*follow\s*\(/, /["'`]artifacts\.follow["'`]/],
   },
   {
     stream: "the gateway's agent catalogue",
@@ -190,7 +184,7 @@ export const streamOwners = [
       "src/": null,
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
-    patterns: [/["'`]pairing\.waiting["'`]/, /\bpairingWaiting\s*\(/],
+    patterns: [/["'`]pairings\.waitingChanged["'`]/, /\bpairingWaiting\s*\(/],
   },
   {
     stream: "Nessa Cloud webhooks",
@@ -201,12 +195,12 @@ export const streamOwners = [
     fakes: [],
     patterns: [
       ...callsOf([
-        "nessaCloudHooks.list",
-        "nessaCloudHooks.create",
-        "nessaCloudHooks.setSigningSecret",
-        "nessaCloudHooks.revoke",
-        "nessaCloudHooks.deadLetters",
-        "nessaCloudHooks.dismissDeadLetter",
+        "webhooks.list",
+        "webhooks.create",
+        "webhooks.setSigningSecret",
+        "webhooks.revoke",
+        "webhooks.listDeadLetters",
+        "webhooks.removeDeadLetter",
       ]),
     ],
   },
@@ -214,11 +208,7 @@ export const streamOwners = [
     stream: "the gateway's agent descriptions",
     owners: { "src/": "src/onboarding/adapters/agents.ts" },
     fakes: [],
-    patterns: [
-      /\bagents\s*\.\s*describe\s*\(/,
-      /\bagentsDescribe\s*\(/,
-      ...callsOf(["agents.describe"]),
-    ],
+    patterns: [...callsOf(["agents.listDetails"])],
   },
   {
     stream: "the GitHub issues and pull requests feed",
@@ -228,13 +218,12 @@ export const streamOwners = [
     },
     fakes: [],
     patterns: [
-      /\bgithub\s*\.\s*(?:feed|comments|addComment|reactComment|unreactComment)\s*\(/,
       ...callsOf([
-        "github.feed",
-        "github.comments",
+        "github.getFeed",
+        "github.listComments",
         "github.addComment",
-        "github.reactComment",
-        "github.unreactComment",
+        "github.addReaction",
+        "github.removeReaction",
       ]),
     ],
   },
@@ -251,7 +240,7 @@ export const streamOwners = [
       "src/": null,
     },
     fakes: [],
-    patterns: [/\borg\s*\.\s*linkStatus\s*\(/, ...callsOf(["org.linkStatus"])],
+    patterns: [...callsOf(["organization.getLink"])],
   },
   {
     stream: "the installed-app inventory and sidebar mount state",
@@ -265,7 +254,7 @@ export const streamOwners = [
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
       /\b(?:gateway|apps)\s*\.\s*(?:installed|setMounted)\s*\(/,
-      ...callsOf(["apps.installed", "apps.setMounted"]),
+      ...callsOf(["plugins.list", "plugins.setPinned"]),
     ],
   },
   {
@@ -280,7 +269,7 @@ export const streamOwners = [
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
       /\b(?:gateway|apps)\s*\.\s*catalogue(?:Read)?\s*\(/,
-      ...callsOf(["apps.catalogue", "apps.catalogueRead"]),
+      ...callsOf(["plugins.listCatalog", "plugins.getCatalogPackage"]),
     ],
   },
   {
@@ -291,13 +280,12 @@ export const streamOwners = [
     },
     fakes: [],
     patterns: [
-      /\bvoice\s*\.\s*(?:status|saveKey|forgetKey|startCall|startDecisionsCall|read|renewCall|endCall)\s*\(/,
       ...callsOf([
-        "voice.status",
-        "voice.saveKey",
-        "voice.forgetKey",
+        "voice.getStatus",
+        "voice.setKey",
+        "voice.deleteKey",
         "voice.startCall",
-        "voice.read",
+        "voice.callTool",
         "voice.renewCall",
         "voice.endCall",
       ]),
@@ -313,19 +301,18 @@ export const streamOwners = [
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
-      /\bconversation\s*\.\s*(?:explainDecision|decisionLog|decisionOverview|projectRules|changeRule|decisionHelperSettings|setDecisionHelper|decisionHelperQueue|showDecisionAnyway|forgetDecisionNote)\s*\(/,
-      /["'`]rule\.changed["'`]/,
+      /["'`]projects\.ruleChanged["'`]/,
       ...callsOf([
-        "decision.explain",
-        "decision.log",
-        "decision.overview",
-        "decision.helperSettings",
-        "decision.setHelper",
-        "decision.helperQueue",
-        "decision.showAnyway",
-        "decision.forgetNote",
-        "project.rules",
-        "rule.change",
+        "decisions.explain",
+        "decisions.listSettled",
+        "decisions.getOverview",
+        "decisions.getHelper",
+        "decisions.setHelper",
+        "decisions.getHelperQueue",
+        "decisions.showAnyway",
+        "decisions.deleteHelperNote",
+        "projects.listRules",
+        "projects.changeRule",
       ]),
     ],
   },
@@ -363,14 +350,22 @@ export const streamOwners = [
 
 function callsOf(methods) {
   const said = methods.map((method) => method.replaceAll(".", "\\.")).join("|")
-  return [new RegExp(`["'\`](?:${said})["'\`]`), ...groupedCalls(methods)]
+  const members = methods
+    .map((method) =>
+      method.replace(/(?:^|\.)([a-z])/g, (_, letter) => letter.toUpperCase()),
+    )
+    .join("|")
+  return [
+    new RegExp(`["'\`](?:${said})["'\`]`),
+    new RegExp(`\\bProductMethod\\s*\\.\\s*(?:${members})\\b`),
+    ...groupedCalls(methods),
+  ]
 }
 
 function groupedCalls(methods) {
   const groups = new Map()
   for (const method of methods) {
-    const name = names.methods[method]?.name
-    const call = name && clientCall(name, names)
+    const call = Object.hasOwn(names.methods, method) && clientCall(method, names)
     if (!call) throw new Error(`A stream names ${method}, which no client group calls`)
     const [group, action] = call.split(".")
     groups.set(group, [...(groups.get(group) ?? []), action])
@@ -378,7 +373,7 @@ function groupedCalls(methods) {
   return [...groups].flatMap(([group, actions]) => {
     const any = `(?:${actions.join("|")})`
     return [
-      new RegExp(`\\b${group}\\s*\\??\\.\\s*${any}\\b`),
+      new RegExp(`(?<!["'\`])\\b${group}\\s*\\??\\.\\s*${any}\\b`),
       new RegExp(`\\bClientGroups\\[["'\`]${group}["'\`]\\][^>;]*["'\`]${any}["'\`]`),
     ]
   })

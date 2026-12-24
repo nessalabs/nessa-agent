@@ -56,11 +56,11 @@ export default story(
       steps: [{ do: "text", chunks: ["secondary chat ready"] }, { do: "end" }],
     })
     const otherCreated = await newChat(client, { agent: agent.kind })
-    const otherId = otherCreated.conversationId
+    const otherId = otherCreated.sessionId
     await sendText(client, otherId, "prepare secondary chat")
     await waitFor(
       async () => {
-        const view = await client.sessions.get({ conversationId: otherId })
+        const view = await client.sessions.get({ sessionId: otherId })
         return view.messages.at(-1)?.status === "completed"
       },
       (done) => done,
@@ -83,8 +83,8 @@ export default story(
       args: Record<string, unknown>,
       options: { readonly covered?: boolean } = {},
     ): Promise<ControlAnswer> => {
-      const before = await client.sessions.get({ conversationId: mainId })
-      const seen = new Set(before.messages.map((message) => message.executionId))
+      const before = await client.sessions.get({ sessionId: mainId })
+      const seen = new Set(before.messages.map((message) => message.turnId))
       await agent.queueTurn({
         steps: [
           {
@@ -112,16 +112,16 @@ export default story(
         await dock.getByRole("button", { name: "Send" }).first().click()
       }
       const view = await waitFor(
-        () => client.sessions.get({ conversationId: mainId }),
+        () => client.sessions.get({ sessionId: mainId }),
         (current) =>
           current.messages.some(
-            (message) => !seen.has(message.executionId) && message.status === "completed",
+            (message) => !seen.has(message.turnId) && message.status === "completed",
           ),
         abort,
         `window control tool ${tool} to complete`,
       )
       const turn = view.messages.find(
-        (message) => !seen.has(message.executionId) && message.status === "completed",
+        (message) => !seen.has(message.turnId) && message.status === "completed",
       )
       assert.ok(turn, `${tool} turn completed`)
       const reply = (turn.parts ?? []).map((part) => part.text ?? "").join("")

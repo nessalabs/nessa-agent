@@ -20,13 +20,15 @@ import { introducedPhones } from "./introduced-phones"
 export type DevicesCalls = Pick<ClientGroups, "connection" | "machines" | "organization">
 
 export interface PairingNews {
-  on(event: "pairing.waiting", handler: (payload: PairingWaiting) => void): () => void
+  on(
+    event: "pairings.waitingChanged",
+    handler: (payload: PairingWaiting) => void,
+  ): () => void
 }
 
 /** An answer, or that none came that this window can read. */
 export type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false }
 
-/** What `devices.list` said of the hub. */
 export interface DevicesRead {
   readonly hub?: DeviceMachine
   /** The address the hub listens on, such as `0.0.0.0:47650`. */
@@ -93,7 +95,7 @@ export function devicesGateway(options: {
     }
     const stopFollowing = follow((client) => {
       off()
-      off = client.on("pairing.waiting", heard)
+      off = client.on("pairings.waitingChanged", heard)
     })
     return () => {
       stopped = true

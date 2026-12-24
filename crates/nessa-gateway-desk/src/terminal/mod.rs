@@ -1,35 +1,3 @@
-//! The person's terminals on this gateway's machine (issue #1398,
-//! `docs/design/terminals.md`).
-//!
-//! A terminal is a PTY session pty-runtime owns, read through Ghostty's
-//! terminal model, so the gateway renders the screen and every view paints
-//! the same rows. The hub keeps the list, the owner of each terminal, and
-//! the rules for several views of one terminal
-//! (`docs/state/services/desktop/workspace/share-a-terminal-between-views.md`):
-//!
-//! - one size owner, the view last focused; only it resizes the terminal,
-//!   and when it goes the size is kept;
-//! - each view gets a checkpoint of the screen, then frames in order, on its
-//!   own connection's queue;
-//! - history reads are per view.
-//!
-//! ```text
-//! window ── terminal.focus {view, cols, rows} ──▶ TerminalHub ── resize? ──▶ helper
-//! window ◀── terminal.output {view, frame} ◀── TerminalLink queue ◀────────── helper
-//! ```
-//!
-//! A program in a terminal may ask to come back after the gateway restarts
-//! (OSC 7577, `resume_*`): the engine checks its report against the
-//! terminal's token, the hub keeps the record in a private folder, and the
-//! next start opens the terminal again, by the same id, running the
-//! command, when the person turned resume on and a rule allows it.
-//!
-//! The engine is a seam. The Ghostty model and the PTY pump run in
-//! `nessa-terminal-helper`, which the gateway supervises. The hub keeps
-//! admission, the list, the size owner, and the row frames. One terminal's
-//! saved record, pending intent, and live title change only through
-//! `record::step` (`docs/adr/done/1671-supervised-terminal-helper.md`).
-//! Without the `terminals` feature every open is refused as unavailable.
 mod batch;
 #[cfg(all(unix, feature = "terminal-engine"))]
 mod engine;

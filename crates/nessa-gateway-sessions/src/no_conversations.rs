@@ -8,7 +8,7 @@ use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_changes::application::{FileAnswer, FileRequest, StoredGuide};
 use nessa_changes::domain::ChangeVersion;
-use nessa_contract_sessions::shapes::ChannelIcon;
+use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
     ChangesFailure, ChannelListing, ConversationCaller, ConversationChanges, ConversationError,
     ConversationModelSelection, ConversationService, DecisionExplainOutcome, DecisionForCall,
@@ -22,7 +22,7 @@ use nessa_conversation::domain::{
     Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelTwin, ProfileId, ReplyStyle,
     ReplyStyleSettings, StyleRole,
 };
-use nessa_product_values::shapes::{ChannelErrorCode, ConversationErrorCode};
+use nessa_product_values::shapes::{ProjectErrorCode, SessionErrorCode};
 use nessa_product_values::Applied;
 use nessa_projection::transcript::{SessionIdentity, TranscriptAttachmentRange, TranscriptPage};
 use nessa_session_view::domain::{
@@ -54,7 +54,7 @@ use crate::voice::{DecisionsUnread, WaitingDecisions};
 pub struct NoConversations;
 
 const NOT_CONFIGURED: Failed = Failed {
-    code: ConversationErrorCode::ConversationsNotConfigured,
+    code: SessionErrorCode::NotSupported,
     applied: Applied::No,
 };
 
@@ -251,7 +251,7 @@ impl RulesOfProjects for NoConversations {
 }
 
 const NOT_RUN: NotRun = NotRun {
-    code: ConversationErrorCode::ConversationsNotConfigured,
+    code: SessionErrorCode::NotSupported,
     applied: Applied::No,
     beside: None,
 };
@@ -317,7 +317,7 @@ impl WaitingTurns for NoConversations {
 }
 
 const NOT_DONE: NotDone = NotDone {
-    code: ChannelErrorCode::ConversationsNotConfigured,
+    code: ProjectErrorCode::NotSupported,
     applied: Applied::No,
 };
 
@@ -336,7 +336,7 @@ impl KeptProjects for NoConversations {
         _: &ConversationCaller,
         _: &ChannelId,
         _: FitIcon,
-    ) -> Result<Option<ChannelIcon>, NotDone> {
+    ) -> Result<Option<ProjectIcon>, NotDone> {
         Err(NOT_DONE)
     }
 

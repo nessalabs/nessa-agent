@@ -175,7 +175,7 @@ function ListRowView({
   computer: string | undefined
   card: IssueCard
 }) {
-  const age = useAge(card.updatedAt)
+  const age = useAge(card.updatedAtMs)
   return (
     <>
       <span className="issue-number">{card.number}</span>

@@ -54,14 +54,14 @@ export default story(
       })
       await pause(STILL_WAITING_MS, undefined, { signal: abort })
       assert.ok(!isSignedOut, "signing out waits for the key that is being saved")
-      await assert.rejects(owner.cloud.getAccountKeyStatus(), /nessa_cloud_not_connected/)
+      await assert.rejects(owner.cloud.getAccountKeyStatus(), /cloud_not_connected/)
       save.release()
       const answer = await making
       await leaving
 
       assert.equal((await owner.cloud.getStatus()).state, "disconnected")
       assert.equal(cloud.keys.bodies.length, 1)
-      assert.ok(answer === "made" || answer.includes("nessa_cloud_not_connected"), answer)
+      assert.ok(answer === "made" || answer.includes("cloud_not_connected"), answer)
       assert.ok(records("-ended.json").length > 0)
       assert.equal(records("-ended.json").length, records("-requested.json").length)
 

@@ -32,7 +32,7 @@ export default story(
       gatewayEpoch: "0123456789abcdef0123456789abcdef",
       launchSources: [],
       runtimes: [],
-      agents: [
+      items: [
         {
           agent: "claude",
           launchSource: "default",
@@ -85,24 +85,24 @@ export default story(
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
         "follows.stop",
-        "channel.list",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
         "agents.setNativeHooks",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "github.status",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "github.getStatus",
       ],
       handle: (method, params) => {
         if (method === "agents.list") {

@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
-import type { ServerHealthResult, ProductSessionReady } from "@nessa/client/internal"
+import type { ServerHealthResult, ConnectionReady } from "@nessa/client/internal"
 
 import { initialSessionState, type SessionState } from "../../model"
 
@@ -25,7 +25,7 @@ const sessionSlice = createSlice({
     sessionReady(
       state,
       action: PayloadAction<{
-        hello: ProductSessionReady
+        hello: ConnectionReady
         health: ServerHealthResult
       }>,
     ) {

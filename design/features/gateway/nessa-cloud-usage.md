@@ -30,7 +30,7 @@ new, and the token of this computer's sign-in must reach nobody but Nessa Cloud.
 - `usage/application.rs` decides, over two ports: `UsageAccounts` (who is signed
   in) and `UsageService` (Nessa Cloud). `usage/infrastructure` fills them from
   `NessaCloudConnections` and over HTTPS.
-- It is a read, so `nessaCloud.usage` is also a CLI command and an MCP tool, for
+- It is a read, so `cloud.getUsage` is also a CLI command and an MCP tool, for
   whoever the rule above admits.
 - No conversation stress step: no turn changes because of it.
 

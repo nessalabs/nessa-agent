@@ -18,7 +18,7 @@ import {
   showError,
 } from "./slice"
 import { followByReading } from "../../testing"
-import { ConversationErrorCode } from "@nessa/client/internal"
+import { SessionErrorCode } from "@nessa/client/internal"
 import { conversationNotice } from "../../ui/notification"
 
 it("a failed creation cannot make an unattempted message admission uncertain", async () => {
@@ -57,7 +57,7 @@ it("a failed creation cannot make an unattempted message admission uncertain", a
  */
 function refusingCreation(code: string) {
   const client = answeringClient({
-    "conversation.create": () => {
+    "sessions.create": () => {
       throw refusing(code)
     },
   }).client as unknown as ChatConnection
@@ -73,7 +73,7 @@ function refusingCreation(code: string) {
 }
 
 it("carries the gateway's startup deadline into the notice as the panel's own reason", async () => {
-  const store = refusingCreation(ConversationErrorCode.AgentStartupDeadline)
+  const store = refusingCreation(SessionErrorCode.AgentStartupDeadline)
   await store.dispatch(sendDraft({ content: textContent("first message") }))
   const tab = store.getState().conversation.conversations[0]!
   expect(tab.failure).toBe("agent-startup-deadline")
@@ -91,8 +91,8 @@ it("carries the gateway's startup deadline into the notice as the panel's own re
       conversationId: tab.id,
       content: textContent("retry"),
       prepared: prepareSubmission({
-        conversationId: tab.serverConversationId!,
-        executionId: "execution",
+        sessionId: tab.serverConversationId!,
+        turnId: "execution",
         requestId: "action",
         text: "retry",
         mode: "queued",
@@ -121,7 +121,7 @@ it("leaves a rejection this build has no word for untyped, and its sentence alon
 })
 it("client loss after cached creation is known unsent rather than an uncertain admission", async () => {
   let client: ChatConnection | null = answeringClient({
-    "conversation.create": ({ conversationId }) => ({ conversationId }),
+    "sessions.create": ({ sessionId: conversationId }) => ({ sessionId: conversationId }),
   }).client as unknown as ChatConnection
   const effects = gatewayEffects(
     () => client,
@@ -152,7 +152,7 @@ it("known-unsent follow-up does not settle the earlier running invocation before
           throw new Error("offline")
         },
         follow: followByReading(async () => ({
-          conversationId: "00000000-0000-4000-8000-000000000001",
+          sessionId: "00000000-0000-4000-8000-000000000001",
           artifacts: [],
           notes: [],
           unreadable: [],
@@ -199,7 +199,7 @@ it("known-unsent follow-up does not settle the earlier running invocation before
           lifecycle: { phase: "attached" },
           messages: [
             {
-              executionId: "active",
+              turnId: "active",
               userText: "first",
               attachments: [],
               files: [],
@@ -242,8 +242,8 @@ it("a reconnecting client rejects locally without attempting a message RPC", asy
       effects.submit(
         prepareSubmission({
           mode: "queued",
-          conversationId: "00000000-0000-4000-8000-000000000001",
-          executionId: "e",
+          sessionId: "00000000-0000-4000-8000-000000000001",
+          turnId: "e",
           requestId: "a",
           text: "unsent",
           attachments: [],
@@ -258,7 +258,7 @@ it("a reconnecting client rejects locally without attempting a message RPC", asy
 it("late known-unsent failure preserves a newer draft instead of restoring over it", async () => {
   const effects = scenarioEffects("echo")
   let reject!: (error: Error) => void
-  const creating = new Promise<{ conversationId: string }>((_, fail) => {
+  const creating = new Promise<{ sessionId: string }>((_, fail) => {
     reject = fail
   })
   const store = makeStore(
@@ -300,12 +300,12 @@ it("explicit retries replace one refused bubble with fresh wire identities; inde
   })
   if (original.from !== "user" || retried.turns[0]?.from !== "user")
     throw new Error("missing user turn")
-  expect(retried.turns[0].executionId).not.toBe(original.executionId)
+  expect(retried.turns[0].turnId).not.toBe(original.turnId)
   expect(retried.turns[0].actionId).not.toBe(original.actionId)
   store.dispatch(
     submissionFailed({
       id: first.id,
-      executionId: original.executionId!,
+      executionId: original.turnId!,
       message: "obsolete error",
       outcome: { kind: "refused", reupload: false },
     }),
@@ -340,7 +340,7 @@ it("retry and discard cannot replace an accepted message or discard an edited dr
   store.dispatch(setDraft({ id: first.id, draft: textContent("new work") }))
   store.dispatch(failedTurnDiscarded({ id: first.id, turnId: "foreign" }))
   expect(store.getState().conversation.conversations[0]?.turns).toHaveLength(1)
-  store.dispatch(submissionAccepted({ id: first.id, executionId: turn.executionId! }))
+  store.dispatch(submissionAccepted({ id: first.id, executionId: turn.turnId! }))
   await store.dispatch(
     sendDraft({ id: first.id, content: textContent("new work"), retryTurnId: turn.id }),
   )
@@ -444,8 +444,8 @@ it("discarding the current refusal offers the older one with its own error", asy
 it("retains the default agent actually requested and the original diagnostic for setup and copying", async () => {
   let selected = "claude"
   const { calls, asked } = answeringClient({
-    "conversation.create": () => {
-      throw refusing(ConversationErrorCode.AgentNotConfigured)
+    "sessions.create": () => {
+      throw refusing(SessionErrorCode.AgentNotConfigured)
     },
   })
   const client = { ...calls } as unknown as ChatConnection
@@ -465,7 +465,7 @@ it("retains the default agent actually requested and the original diagnostic for
     receipt: "failed",
     diagnostic: {
       agent: "claude",
-      code: ConversationErrorCode.AgentNotConfigured,
+      code: SessionErrorCode.AgentNotConfigured,
       message: expect.stringContaining("names no runtime under that name"),
     },
   })

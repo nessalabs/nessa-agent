@@ -6,7 +6,7 @@ This document describes the implemented ownership and regression contracts; veri
 ## Owners
 
 `attachments` owns upload tickets, byte verification, conversation holds and
-release. `attachment.begin` and `attachment.write` already carry arbitrary media
+release. `attachments.beginUpload` and `attachments.writeUpload` already carry arbitrary media
 types, with a 64 MiB per-file limit. Images continue through the existing image
 normalizer and image message parts.
 
@@ -86,7 +86,7 @@ sequenceDiagram
   participant R as Lease-scoped input resolver
   participant E as Execution environment
   participant H as ACP harness
-  P->>A: attachment.begin / attachment.write
+  P->>A: attachments.beginUpload / attachments.writeUpload
   A-->>P: Stored reference
   P->>C: Send original stored-file reference
   C->>A: Does this conversation hold the exact file?

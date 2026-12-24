@@ -100,7 +100,7 @@ export default story(
 
       await page.locator('[data-away-key-action="remove"]').click()
       await rowSays("missing")
-      assert.deepEqual((await client.agents.listAwayKeys()).keys, [
+      assert.deepEqual((await client.agents.listAwayKeys()).items, [
         { agent: "claude", saved: false },
       ])
       assert.deepEqual(window.errors(), [])

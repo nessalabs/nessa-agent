@@ -1,29 +1,3 @@
-//! App package bytes held for one socket connection in parts, past one frame.
-//!
-//! ```text
-//! apps.transferBegin {size, digest} ──▶ Receiving (room taken)
-//! apps.transferWrite at the offset it stands at ──▶ Receiving
-//!     last part, size and SHA-256 match ──▶ Complete
-//!     out of order, too long, or a mismatch ──▶ ended
-//! an answer too large for one frame ──▶ Complete (the gateway's own bytes)
-//! Complete ──▶ read in ranges; the read of its last range ends it
-//! Complete ──▶ used by apps.starter / review / install, which ends it
-//! untouched for TRANSFER_IDLE, its connection closes, or the gateway
-//!     restarts ──▶ ended
-//! ```
-//!
-//! The model is docs/state/services/gateway/app-package-transfer.md. A
-//! transfer is framing, not a resource: it is named by the connection that
-//! made it, through that connection's [`Transfers`], and no other connection
-//! can name it, so there is no question of who may reach it. Any id this connection does not hold is
-//! `NotFound`. Only a complete transfer is read or used, so every byte
-//! handed on is the size and digest begun. Each transfer has one consumer and
-//! ends at that use, so the room it took is free again at once. The room is
-//! the gateway's, shared by every connection: it keeps every transfer's bytes
-//! and touch time, so however a transfer ends, idle on a connection still
-//! open or with its connection closed, its bytes and room go together. The
-//! digest proves only that the parts arrived whole; what they decode to is
-//! verified again by whatever uses them.
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

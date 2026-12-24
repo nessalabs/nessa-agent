@@ -53,7 +53,7 @@ export default story(
           try {
             const raw = typeof payload === "string" ? payload : payload.toString("utf8")
             const frame = JSON.parse(raw) as { method?: string }
-            if (frame.method === "conversation.followView") viewFollows += 1
+            if (frame.method === "sessions.followView") viewFollows += 1
           } catch {
             return
           }
@@ -98,7 +98,7 @@ export default story(
         )
         await waitFor(
           async () => {
-            const view = await client.sessions.get({ conversationId: chatId })
+            const view = await client.sessions.get({ sessionId: chatId })
             return (
               view.messages.at(-1)?.status === "completed" &&
               JSON.stringify(view.messages).includes(marker)

@@ -1,30 +1,3 @@
-//! Mandatory authenticated product WebSocket profile served at `/session`.
-//!
-//! `socket` owns authenticated receive admission and a separate bounded writer.
-//! Its queue/deadline ordering tests live in `tests/product/socket/writer.rs`.
-//! `record_read` and `catalogue_read` dispatch admitted reads; the page codecs,
-//! the shared encoded byte ceiling, the generated DTOs and the handshake rules
-//! are `nessa_protocol::product`, which a device client reads with too.
-//! Conversation application and infrastructure own read authority and SDK
-//! source work; this module does not infer that authority.
-//!
-//! ```text
-//! request -> socket -> conversation application -> record source
-//! response <- writer <- nessa_protocol passive_read writer <- record_read codec <- page
-//! ```
-//! Arrows show calls and returned data, not shared ownership of the source.
-//!
-//! `native` serves the same session over a protected native connection
-//! (`device_pairing`'s `openProduct`): only the credential verifier differs,
-//! through `socket::SessionProof`.
-//!
-//! `turn_timing` notes, on this machine only, how long a send waited for the
-//! first reply text. `nessa doctor` reads that file; nothing is sent.
-//!
-//! `shared_chat` reads a peer cache into `conversation.list` and
-//! `conversation.read` for the owner's own surface. The cache stays its own
-//! database. A write on that chat is refused here; the grantor is not called.
-
 mod acting;
 mod admission;
 mod app_session;

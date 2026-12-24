@@ -18,9 +18,9 @@ import {
   Refusal,
   NessaRpcError,
   questionTargetConversation,
-  type ConversationMessage,
-  type ConversationPermission,
-  type AgentsDescribeResult,
+  type SessionMessage,
+  type SessionPermission,
+  type AgentsListDetailsResult,
   type AgentsListResult,
 } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
@@ -163,9 +163,9 @@ const transcriptsOf = (updates: readonly WorkspaceUpdate[], id: string) =>
   )
 
 const permission = (
-  change: Partial<ConversationPermission> = {},
-): Unkeyed<ConversationPermission> => ({
-  executionId: "turn",
+  change: Partial<SessionPermission> = {},
+): Unkeyed<SessionPermission> => ({
+  turnId: "turn",
   permissionId: "p1",
   toolId: "t1",
   title: "Run pnpm test",
@@ -182,7 +182,7 @@ const permission = (
 })
 
 const running = (id = "turn") => ({
-  executionId: id,
+  turnId: id,
   turn: 0,
   userText: "Run the tests",
   attachments: [],
@@ -315,7 +315,7 @@ describe("the index and the list subscription", () => {
       return { ...it, leftOut }
     }
     const nothingRuns = {
-      live: { part: 0, of: 1, serverNowMs: GATEWAY_NOW_MS, conversations: [] },
+      live: { part: 0, of: 1, serverNowMs: GATEWAY_NOW_MS, sessions: [] },
     }
 
     it("takes a chat forked here out of nothing before all of it is told", async () => {
@@ -357,13 +357,13 @@ describe("the index and the list subscription", () => {
     it("keeps the shared chats when a later follow can't read them", async () => {
       const { gateway, source, leftOut, advance } = await listed()
       const shared = { ...row(conversationS), origin: "Elsewhere" }
-      const told = (complete: boolean, ...conversations: (typeof shared)[]) => ({
-        shared: { part: 0, of: 1, complete, conversations },
+      const told = (complete: boolean, ...sessions: (typeof shared)[]) => ({
+        shared: { part: 0, of: 1, complete, sessions },
       })
       gateway.tellList({ place: "2", change: told(true, shared) })
       await flush()
       gateway.sharedCanBeRead = false
-      gateway.endList({ again: false, refusal: rpcCode("temporarily_unavailable") })
+      gateway.endList({ again: false, refusal: rpcCode("busy") })
       await advance(timing.retryMs)
       await flush()
       expect(gateway.count("followList")).toBe(2)
@@ -382,7 +382,7 @@ describe("the index and the list subscription", () => {
         model: "gpt-5",
       })
     gateway.channels.forEach(({ channel }, at) =>
-      gateway.rows.set(`c${at}`, { ...row(`c${at}`), channelId: channel.channelId }),
+      gateway.rows.set(`c${at}`, { ...row(`c${at}`), projectId: channel.projectId }),
     )
     follow()
     const index = await source.index()
@@ -401,8 +401,8 @@ describe("the index and the list subscription", () => {
         agent: "codex",
         model: "gpt-5",
       })
-    const last = gateway.channels[3]?.channel.channelId ?? ""
-    gateway.rows.set(conversationA, { ...row(conversationA), channelId: last })
+    const last = gateway.channels[3]?.channel.projectId ?? ""
+    gateway.rows.set(conversationA, { ...row(conversationA), projectId: last })
     const index = await source.index()
     expect(index.channels.map((channel) => channel.name).slice(1)).toEqual([
       "one",
@@ -425,8 +425,8 @@ describe("the index and the list subscription", () => {
       model: "gpt-5.6-terra",
       approvalMode: "auto",
     })
-    const channelId = gateway.channels[0].channel.channelId
-    gateway.rows.set(conversationA, { ...row(conversationA), channelId })
+    const channelId = gateway.channels[0].channel.projectId
+    gateway.rows.set(conversationA, { ...row(conversationA), projectId: channelId })
     gateway.rows.set(conversationB, row(conversationB))
     const index = await source.index()
     expect(index.channels).toEqual([
@@ -462,7 +462,7 @@ describe("the index and the list subscription", () => {
     defaultModel: string,
     listed: readonly string[] = [defaultModel],
   ): AgentsListResult => ({
-    agents: [
+    items: [
       {
         agent: "codex",
         defaultModel,
@@ -566,7 +566,7 @@ describe("the index and the list subscription", () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = {
       ...codexOnly("not-in-the-catalogue"),
-      agents: [
+      items: [
         {
           agent: "codex",
           defaultModel: "not-in-the-catalogue",
@@ -624,7 +624,7 @@ describe("the index and the list subscription", () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = {
       ...codexOnly("gpt-5.6-terra"),
-      agents: [
+      items: [
         {
           agent: "codex",
           defaultModel: "gpt-5.6-terra",
@@ -651,7 +651,7 @@ describe("the index and the list subscription", () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = {
       ...codexOnly("unused"),
-      agents: [
+      items: [
         {
           agent: "kiro",
           defaultModel: "claude-sonnet-5",
@@ -671,7 +671,7 @@ describe("the index and the list subscription", () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = {
       ...codexOnly("gpt-5.6-terra"),
-      agents: [
+      items: [
         {
           agent: "codex",
           defaultModel: "gpt-5.6-terra",
@@ -688,7 +688,7 @@ describe("the index and the list subscription", () => {
       model: "gpt-7-unreleased",
       approvalMode: "auto",
     })
-    const channelId = gateway.channels[0].channel.channelId
+    const channelId = gateway.channels[0].channel.projectId
     const made = (await source.index()).channels.find(
       (channel) => channel.id === channelId,
     )
@@ -712,8 +712,8 @@ describe("the index and the list subscription", () => {
       agent: "codex",
       model: "gpt-5",
     })
-    const channelId = gateway.channels[0].channel.channelId
-    gateway.rows.set(conversationA, { ...row(conversationA), channelId })
+    const channelId = gateway.channels[0].channel.projectId
+    gateway.rows.set(conversationA, { ...row(conversationA), projectId: channelId })
     updates.length = 0
     gateway.publishList()
     await flush()
@@ -727,7 +727,7 @@ describe("the index and the list subscription", () => {
     updates.length = 0
     gateway.rows.set(conversationA, {
       ...row(conversationA),
-      channelId,
+      projectId: channelId,
       title: "renamed",
     })
     gateway.publishList()
@@ -745,8 +745,8 @@ describe("the index and the list subscription", () => {
       agent: "codex",
       model: "gpt-5",
     })
-    const channelId = gateway.channels[0].channel.channelId
-    gateway.rows.set(conversationA, { ...row(conversationA), channelId })
+    const channelId = gateway.channels[0].channel.projectId
+    gateway.rows.set(conversationA, { ...row(conversationA), projectId: channelId })
     updates.length = 0
     gateway.publishList()
     await flush()
@@ -760,7 +760,11 @@ describe("the index and the list subscription", () => {
       console.warn = warn
     }
     updates.length = 0
-    gateway.rows.set(conversationA, { ...row(conversationA), channelId, title: "again" })
+    gateway.rows.set(conversationA, {
+      ...row(conversationA),
+      projectId: channelId,
+      title: "again",
+    })
     gateway.publishList()
     await flush()
     expect(kinds(updates)).toEqual(["session", "resync"])
@@ -861,7 +865,7 @@ describe("the index and the list subscription", () => {
     follow()
     await source.index()
     updates.length = 0
-    gateway.endList({ again: false, refusal: rpcCode("temporarily_unavailable") })
+    gateway.endList({ again: false, refusal: rpcCode("busy") })
     await advance(timing.retryMs - 1)
     expect(gateway.count("followList")).toBe(1)
     await advance(1)
@@ -888,7 +892,7 @@ describe("the index and the list subscription", () => {
     await source.index()
     // The list opened again at once after it lagged is refused; so is the index.
     for (let i = 0; i < 2; i++)
-      gateway.once("followList", () => Promise.reject(rpcCode("forbidden")))
+      gateway.once("followList", () => Promise.reject(rpcCode("not_allowed")))
     gateway.endList({ again: true })
     await flush()
     await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
@@ -903,7 +907,7 @@ describe("conversations", () => {
     const { gateway, source, updates, follow } = started()
     follow()
     const turn = (executionId: string, userText: string, said: string) => ({
-      executionId,
+      turnId: executionId,
       turn: 0,
       userText,
       attachments: [],
@@ -1029,7 +1033,7 @@ describe("conversations", () => {
   it("a summary says a session waits on the person when its conversation holds a question", async () => {
     const { gateway, source, updates, follow } = started()
     const question = {
-      executionId: "turn",
+      turnId: "turn",
       questionId: "q1",
       message: "Where should this land?",
       questions: [
@@ -1088,7 +1092,7 @@ describe("conversations", () => {
     if (!answerCall) throw new Error("expected the gateway to answer the question")
     expect(questionTargetConversation(answerCall.args[0])).toBe("a")
     expect(answerCall.args[0]).toMatchObject({
-      executionId: "turn",
+      turnId: "turn",
       questionId: "q1",
       message: "Where should this land?",
       questions: [{ key: "where", options: [{ value: "here", label: "Here" }] }],
@@ -1106,7 +1110,7 @@ describe("conversations", () => {
   it("reads a question once for the chat and the list row, and answers it from that read", async () => {
     const { gateway, source, follow } = started()
     const question = {
-      executionId: "turn",
+      turnId: "turn",
       questionId: "q1",
       message: "Where should this land?",
       questions: [
@@ -1125,7 +1129,7 @@ describe("conversations", () => {
       "a",
       row("a", {
         running: true,
-        questions: [{ question: key, message: question.message }],
+        questions: [{ questionSetId: key, message: question.message }],
       }),
     )
     gateway.views.set("a", view("a", { messages: [running()], questions: [question] }))
@@ -1150,7 +1154,7 @@ describe("conversations", () => {
   it("declines a question with a null answer and refuses one the view does not list", async () => {
     const { gateway, source } = started()
     const asked = {
-      executionId: "turn",
+      turnId: "turn",
       questionId: "q1",
       message: "Where should this land?",
       questions: [
@@ -1251,9 +1255,9 @@ describe("conversations", () => {
     expect(atWork(await source.transcript("a"))).toBe(true)
     await source.stop("a", "person")
     const withdrawn = gateway.calls.filter((call) => call.method === "withdraw")
-    expect(
-      withdrawn.map((call) => (call.args[0] as { executionId: string }).executionId),
-    ).toEqual(["turn"])
+    expect(withdrawn.map((call) => (call.args[0] as { turnId: string }).turnId)).toEqual([
+      "turn",
+    ])
     gateway.publish("a")
     await flush()
     expect(atWork(transcriptsOf(updates, "a").at(-1))).toBe(false)
@@ -1277,7 +1281,7 @@ describe("conversations", () => {
           call.method,
           call.method === "stop"
             ? call.args[1]
-            : (call.args[0] as { executionId: string }).executionId,
+            : (call.args[0] as { turnId: string }).turnId,
         ]),
     ).toEqual([
       ["withdraw", "next"],
@@ -1292,7 +1296,7 @@ describe("conversations", () => {
   it("an answer the client finds stale before sending is not waiting", async () => {
     const { gateway, source } = started()
     const question = {
-      executionId: "turn",
+      turnId: "turn",
       questionId: "q1",
       message: "Where should this land?",
       questions: [
@@ -1320,7 +1324,7 @@ describe("conversations", () => {
         questions: [
           {
             ...question,
-            question: again,
+            questionSetId: again,
             questions: [
               {
                 ...question.questions[0],
@@ -1352,7 +1356,7 @@ describe("conversations", () => {
 
     expect(answerQuestion).toHaveBeenCalledWith(
       expect.objectContaining({
-        executionId: "turn",
+        turnId: "turn",
         questionId: "q1",
         questions: [
           expect.objectContaining({
@@ -1453,7 +1457,7 @@ describe("conversations", () => {
     follow()
     await source.index()
     await source.transcript(conversationA)
-    gateway.endView(conversationA, { again: false, code: "conversation_not_found" })
+    gateway.endView(conversationA, { again: false, code: "session_not_found" })
     await flush()
     expect(updates).toContainEqual({
       kind: "session-removed",
@@ -1478,7 +1482,7 @@ describe("conversations", () => {
     expect(kinds(updates)).toEqual(["session-removed"])
   })
 
-  it.each<unknown>(["invalid_request", "response_too_large", new Error("no view")])(
+  it.each<unknown>(["invalid_request", "too_large", new Error("no view")])(
     "D10: a view refused for good while it is shown is let go: no retry, no gap; asked again it is followed again (%s)",
     async (end) => {
       const warn = quiet()
@@ -1509,9 +1513,7 @@ describe("conversations", () => {
     const { gateway, source, updates, follow, advance } = started()
     gateway.views.set(conversationA, view(conversationA))
     follow()
-    gateway.once("followView", () =>
-      Promise.reject(rpcCode("conversation_state_unreadable")),
-    )
+    gateway.once("followView", () => Promise.reject(rpcCode("session_unreadable")))
     await expect(source.transcript(conversationA)).rejects.toMatchObject({
       reason: "not-supported",
     })
@@ -1531,7 +1533,7 @@ describe("conversations", () => {
     gateway.views.set(conversationA, view(conversationA))
     follow()
     await source.index()
-    gateway.once("followView", () => Promise.reject(rpcCode("temporarily_unavailable")))
+    gateway.once("followView", () => Promise.reject(rpcCode("busy")))
     await expect(source.transcript(conversationA)).rejects.toMatchObject({
       reason: "unavailable",
     })
@@ -1677,12 +1679,12 @@ describe("conversations", () => {
     })
     const transcript = await source.transcript("shared")
     expect(transcript.sessionId).toBe("shared")
-    gateway.endView("shared", { again: false, code: "forbidden" })
+    gateway.endView("shared", { again: false, code: "not_allowed" })
     await flush()
     expect(refusals).toEqual(["shared"])
     await advance(timing.retryMs)
     expect(followsOf(gateway, "shared")).toHaveLength(2)
-    gateway.endView("shared", { again: false, code: "conversation_not_found" })
+    gateway.endView("shared", { again: false, code: "session_not_found" })
     await flush()
     expect(refusals).toEqual(["shared", "shared"])
     expect(updates).not.toContainEqual(
@@ -1722,14 +1724,14 @@ describe("conversations", () => {
     source.onGuestRefused((_id, refusal) => refusals.push(refusal))
     const addNote = vi
       .fn()
-      .mockRejectedValueOnce(new CallFailed("conversation.message", "lost", "unknown"))
+      .mockRejectedValueOnce(new CallFailed("sessions.addNote", "lost", "unknown"))
       .mockResolvedValueOnce({})
       .mockResolvedValueOnce({})
-      .mockRejectedValueOnce(rpcCode("forbidden"))
+      .mockRejectedValueOnce(rpcCode("not_allowed"))
     Object.assign(gateway.client.chat, { addNote })
     await expect(source.comment("shared", "a note")).rejects.toThrow()
     expect(addNote).toHaveBeenCalledWith(
-      { conversationId: "shared", text: "a note", delivery: "record_only" },
+      { sessionId: "shared", text: "a note", delivery: "record_only" },
       { requestId: expect.any(String), signal: expect.any(AbortSignal) },
     )
     await source.comment("shared", "a note")
@@ -1956,7 +1958,7 @@ describe("a connection that could not be made says why (#419)", () => {
   )
 
   const failing = (error: unknown) => started(fakeGateway(), () => Promise.reject(error))
-  const unauthorized = new NessaRpcError("unauthorized", "message text nobody parses")
+  const unauthorized = new NessaRpcError("not_signed_in", "message text nobody parses")
 
   it("S2: no credential to present is unavailable: a configuration fault, not a sign-in", async () => {
     const warn = quiet()
@@ -2413,11 +2415,17 @@ describe("a connection that could not be made says why (#419)", () => {
   })
 
   const waitingReview = (permissionId: string) => ({
-    conversationId: "conversation-1",
-    executionId: "execution-1",
+    sessionId: "conversation-1",
+    turnId: "execution-1",
     permissionId,
     tool: "Bash",
   })
+
+  const noticed = ({
+    sessionId: conversationId,
+    turnId: executionId,
+    ...review
+  }: ReturnType<typeof waitingReview>) => ({ ...review, conversationId, executionId })
 
   it("a connection that is not up clears waiting-review notices", async () => {
     const waiting: (readonly { conversationId: string }[])[] = []
@@ -2460,7 +2468,7 @@ describe("a connection that could not be made says why (#419)", () => {
     })
     await source.index()
     const pending = waitingReview("permission-1")
-    gateway.publishEvent("permission.reviewWaiting", { reviews: [pending] })
+    gateway.publishEvent("reviews.waitingChanged", { reviews: [pending] })
     gateway.setState({
       status: "reconnecting",
       attempt: 1,
@@ -2470,7 +2478,7 @@ describe("a connection that could not be made says why (#419)", () => {
     // own set, which the client hands over, says what still waits.
     gateway.setState({ status: "connected" })
     await settle()
-    expect(waiting).toEqual([[pending], []])
+    expect(waiting).toEqual([[noticed(pending)], []])
   })
 
   it("a snapshot applied after the clear replaces the retained reviews", async () => {
@@ -2486,15 +2494,15 @@ describe("a connection that could not be made says why (#419)", () => {
     await source.index()
     const pending = waitingReview("permission-1")
     const newer = waitingReview("permission-2")
-    gateway.publishEvent("permission.reviewWaiting", { reviews: [pending] })
+    gateway.publishEvent("reviews.waitingChanged", { reviews: [pending] })
     gateway.setState({
       status: "reconnecting",
       attempt: 1,
       error: new NessaConnectionClosedError(1006, ""),
     })
-    gateway.publishEvent("permission.reviewWaiting", { reviews: [newer] })
+    gateway.publishEvent("reviews.waitingChanged", { reviews: [newer] })
     gateway.setState({ status: "connected" })
-    expect(waiting).toEqual([[pending], [], [newer]])
+    expect(waiting).toEqual([[noticed(pending)], [], [noticed(newer)]])
   })
 
   it("a later client's first set reaches the window, though it came before the listener", async () => {
@@ -2515,7 +2523,7 @@ describe("a connection that could not be made says why (#419)", () => {
           event,
           handler,
         )
-        if (event === "permission.reviewWaiting")
+        if (event === "reviews.waitingChanged")
           queueMicrotask(() =>
             (handler as (payload: unknown) => void)({ reviews: [newer] }),
           )
@@ -2538,15 +2546,15 @@ describe("a connection that could not be made says why (#419)", () => {
     })
     await source.index()
     const pending = waitingReview("permission-1")
-    first.publishEvent("permission.reviewWaiting", { reviews: [pending] })
+    first.publishEvent("reviews.waitingChanged", { reviews: [pending] })
     first.setState({
       status: "closed",
       error: new NessaConnectionClosedError(1006, ""),
     })
-    expect(waiting).toEqual([[pending], []])
+    expect(waiting).toEqual([[noticed(pending)], []])
     await source.index()
     await settle()
-    expect(waiting).toEqual([[pending], [], [newer]])
+    expect(waiting).toEqual([[noticed(pending)], [], [noticed(newer)]])
     expect(attempts).toBe(2)
   })
 
@@ -2754,7 +2762,7 @@ describe("CATALOG-020: the models the gateway lists, followed", () => {
     ...fixtureListing,
     snapshotId,
     ...(epoch === undefined ? {} : { gatewayEpoch: epoch }),
-    agents: fixtureListing.agents.map((entry) =>
+    items: fixtureListing.items.map((entry) =>
       entry.agent === "claude"
         ? {
             ...entry,
@@ -2851,11 +2859,11 @@ describe("CATALOG-020: the models the gateway lists, followed", () => {
     follow()
     await source.index()
     await flush()
-    const all = described as AgentsDescribeResult
+    const all = described as AgentsListDetailsResult
     updates.length = 0
     learnAgents(all)
     expect(updates).toEqual([])
-    learnAgents({ ...all, agents: all.agents.slice(1) })
+    learnAgents({ ...all, items: all.items.slice(1) })
     expect(updates.map((update) => update.kind)).toContain("resync")
     source.dispose()
     updates.length = 0
@@ -3021,7 +3029,7 @@ describe("writes", () => {
     expect(gateway.calls).toEqual([
       {
         method: "create",
-        args: [{ conversationId: conversationS, agent: "codex", model: "gpt-5" }],
+        args: [{ sessionId: conversationS, agent: "codex", model: "gpt-5" }],
       },
       {
         method: "send",
@@ -3031,9 +3039,9 @@ describe("writes", () => {
           [],
           [],
           {
-            executionId: "m",
+            turnId: "m",
             requestId: expect.any(String),
-            expectedSelection: { agent: "codex", model: "gpt-5" },
+            ifSelection: { agent: "codex", model: "gpt-5" },
           },
         ],
       },
@@ -3059,8 +3067,8 @@ describe("writes", () => {
     }
     const sent = gateway.calls.filter((call) => call.method === "send")
     expect(sent.map(({ args }) => args[4])).toMatchObject([
-      { executionId: "now", expectedAskId, mode: "steering" },
-      { executionId: "later", expectedAskId },
+      { turnId: "now", ifAskId: expectedAskId, mode: "steering" },
+      { turnId: "later", ifAskId: expectedAskId },
     ])
     expect(sent[1].args[4]).not.toHaveProperty("mode")
   })
@@ -3085,9 +3093,9 @@ describe("writes", () => {
     const sent = gateway.calls.filter((call) => call.method === "send")
     expect(sent.map((call) => call.args[4])).toEqual([
       {
-        executionId: "later",
+        turnId: "later",
         requestId: expect.any(String),
-        expectedSelection: { agent: "claude", model: model.modelId },
+        ifSelection: { agent: "claude", model: model.modelId },
       },
     ])
   })
@@ -3113,15 +3121,15 @@ describe("writes", () => {
     const sent = gateway.calls.filter((call) => call.method === "send")
     expect(sent.map((call) => call.args[4])).toEqual([
       {
-        executionId: conversationA,
+        turnId: conversationA,
         requestId: expect.any(String),
-        expectedSelection: { agent: "claude", model: model.modelId },
+        ifSelection: { agent: "claude", model: model.modelId },
         mode: "steering",
       },
       {
-        executionId: conversationB,
+        turnId: conversationB,
         requestId: expect.any(String),
-        expectedSelection: { agent: "claude", model: model.modelId },
+        ifSelection: { agent: "claude", model: model.modelId },
       },
     ])
   })
@@ -3152,17 +3160,17 @@ describe("writes", () => {
     ])
     expect(gateway.calls[1].args).toEqual([
       conversationS,
-      { digest, mimeType: "image/png", size: 3 },
+      { digest, mediaType: "image/png", size: 3 },
     ])
     expect(gateway.calls.find((call) => call.method === "send")?.args).toEqual([
       conversationS,
       "",
-      [{ digest, mimeType: "image/png", size: 3 }],
+      [{ digest, mediaType: "image/png", size: 3 }],
       [],
       {
-        executionId: "m",
+        turnId: "m",
         requestId: expect.any(String),
-        expectedSelection: { agent: "codex", model: "gpt-5" },
+        ifSelection: { agent: "codex", model: "gpt-5" },
       },
     ])
   })
@@ -3212,21 +3220,21 @@ describe("writes", () => {
     ])
     expect(gateway.calls[3].args).toEqual([
       conversationS,
-      { digest: digest(pdf), mimeType: "application/pdf", size: pdf.length },
+      { digest: digest(pdf), mediaType: "application/pdf", size: pdf.length },
     ])
     expect(gateway.calls.find((call) => call.method === "send")?.args).toEqual([
       conversationS,
       "Read these",
-      [{ digest: digest(png), mimeType: "image/png", size: 3 }],
+      [{ digest: digest(png), mediaType: "image/png", size: 3 }],
       [],
       {
-        executionId: "m",
+        turnId: "m",
         requestId: expect.any(String),
-        expectedSelection: { agent: "codex", model: "gpt-5" },
+        ifSelection: { agent: "codex", model: "gpt-5" },
         uploads: [
           {
             digest: digest(pdf),
-            mimeType: "application/pdf",
+            mediaType: "application/pdf",
             size: pdf.length,
             name: "plan.pdf",
           },
@@ -3276,7 +3284,7 @@ describe("writes", () => {
     const { gateway, source } = started()
     gateway.views.set(conversationS, view(conversationS))
     gateway.once("attachmentBegin", () =>
-      Promise.reject(new NessaRpcError("conversation_not_found", "No such conversation")),
+      Promise.reject(new NessaRpcError("session_not_found", "No such conversation")),
     )
     const url = "data:image/png;base64,AQ=="
     await expect(
@@ -3309,7 +3317,7 @@ describe("writes", () => {
       agent: "codex",
       model: "gpt-5",
     })
-    const channelId = gateway.channels[0].channel.channelId
+    const channelId = gateway.channels[0].channel.projectId
     await source.send({
       sessionId: conversationS,
       messageId: "m",
@@ -3319,7 +3327,7 @@ describe("writes", () => {
       start: { channelId, title: "Hello" },
     })
     expect(gateway.calls.find((call) => call.method === "create")?.args).toEqual([
-      { conversationId: conversationS, agent: "codex", model: "gpt-5", channelId },
+      { sessionId: conversationS, agent: "codex", model: "gpt-5", projectId: channelId },
     ])
   })
 
@@ -3332,7 +3340,7 @@ describe("writes", () => {
       agent: "codex",
       model: "gpt-5",
     })
-    const channelId = gateway.channels[0].channel.channelId
+    const channelId = gateway.channels[0].channel.projectId
     const made = deferred<unknown>()
     gateway.once("create", () => made.promise)
     const sent = source.send({
@@ -3358,7 +3366,7 @@ describe("writes", () => {
     expect(followsOf(gateway, conversationS)).toHaveLength(2)
     expect(transcriptsOf(updates, conversationS).length).toBeGreaterThan(0)
     expect(gateway.count("send")).toBe(0)
-    made.resolve({ conversationId: conversationS })
+    made.resolve({ sessionId: conversationS })
     await advance(0)
     await sent
     expect(gateway.count("send")).toBe(1)
@@ -3373,7 +3381,7 @@ describe("writes", () => {
       agent: "codex",
       model: "gpt-5",
     })
-    const channelId = gateway.channels[0].channel.channelId
+    const channelId = gateway.channels[0].channel.projectId
     const made = deferred<unknown>()
     gateway.once("create", () => made.promise)
     const sent = source.send({
@@ -3417,10 +3425,8 @@ describe("writes", () => {
     // A later message sends no create: the gateway resolves the conversation itself.
     expect(gateway.count("create")).toBe(0)
     const sends = gateway.calls.filter((call) => call.method === "send")
-    const ids = sends.map(
-      (call) => call.args[4] as { executionId: string; requestId: string },
-    )
-    expect(ids.map((sent) => sent.executionId)).toEqual(["m", "m"])
+    const ids = sends.map((call) => call.args[4] as { turnId: string; requestId: string })
+    expect(ids.map((sent) => sent.turnId)).toEqual(["m", "m"])
     // A command whose answer was lost reads as unresolved for good, and one
     // refused keeps its refusal: under the same request it could never send.
     expect(ids[0]!.requestId).not.toBe(ids[1]!.requestId)
@@ -3445,9 +3451,9 @@ describe("writes", () => {
     )
     expect(gateway.calls.find((call) => call.method === "answer")?.args).toEqual([
       {
-        review: reviewEntry(asked).review,
-        conversationId: conversationA,
-        executionId: "turn",
+        reviewId: reviewEntry(asked).reviewId,
+        sessionId: conversationA,
+        turnId: "turn",
         permissionId: "p1",
       },
       "opt-a",
@@ -3509,9 +3515,9 @@ describe("writes", () => {
     )
     expect(gateway.calls.find((call) => call.method === "answer")?.args).toEqual([
       {
-        review: reviewEntry(asked).review,
-        conversationId: conversationA,
-        executionId: "turn",
+        reviewId: reviewEntry(asked).reviewId,
+        sessionId: conversationA,
+        turnId: "turn",
         permissionId: "p1",
       },
       "opt-a",
@@ -3738,7 +3744,7 @@ describe("writes", () => {
   it("a question asked again under the same ids is answered only by its own key, once read", async () => {
     const { gateway, source } = started()
     const first = {
-      executionId: "turn",
+      turnId: "turn",
       questionId: "q1",
       message: "Where should this land?",
       questions: [
@@ -3756,7 +3762,7 @@ describe("writes", () => {
     await source.transcript("a")
     await flush()
     // After a restart the agent asks again under the same ids: another question.
-    const again = { ...first, question: "d".repeat(32), message: "Where now?" }
+    const again = { ...first, questionSetId: "d".repeat(32), message: "Where now?" }
     let release = () => {}
     const reading = new Promise<void>((resolve) => (release = resolve))
     gateway.once("questionReview", (normal) => reading.then(normal))
@@ -3770,15 +3776,15 @@ describe("writes", () => {
     ).rejects.toMatchObject({ reason: "not-waiting" })
     // The second, not read yet, offers no answer either.
     await expect(
-      source.answerQuestion("a", "turn", "q1", choices, "person", again.question),
+      source.answerQuestion("a", "turn", "q1", choices, "person", again.questionSetId),
     ).rejects.toMatchObject({ reason: "not-waiting" })
     expect(gateway.count("answerQuestion")).toBe(0)
     release()
     await flush()
-    await source.answerQuestion("a", "turn", "q1", choices, "person", again.question)
+    await source.answerQuestion("a", "turn", "q1", choices, "person", again.questionSetId)
     expect(
       gateway.calls.find((call) => call.method === "answerQuestion")?.args[0],
-    ).toMatchObject({ question: again.question, message: "Where now?" })
+    ).toMatchObject({ questionSetId: again.questionSetId, message: "Where now?" })
   })
 
   it("D21: an approval in a conversation let go past the limit follows it again before answering", async () => {
@@ -3888,7 +3894,7 @@ describe("writes", () => {
         messages: [
           {
             turn: 0,
-            executionId: "e1",
+            turnId: "e1",
             userText: "Plan a trip",
             attachments: [],
             files: [],
@@ -3913,7 +3919,7 @@ describe("writes", () => {
     expect(forked).not.toBe(conversationA)
     expect(gateway.calls).toContainEqual({
       method: "fork",
-      args: [conversationA, { conversationId: forked }],
+      args: [conversationA, { sessionId: forked }],
     })
     expect(updates).toEqual([
       {
@@ -4137,7 +4143,7 @@ describe("writes", () => {
       })
       const [call] = gateway.calls.filter((call) => call.method === "send")
       expect(call.args[4]).toMatchObject({
-        expectedSelection: { agent: "codex", model: "gpt-5" },
+        ifSelection: { agent: "codex", model: "gpt-5" },
         ...(busy ? { mode: "steering" } : {}),
       })
       expect(gateway.count("send")).toBe(1)
@@ -4215,8 +4221,8 @@ describe("writes", () => {
         for (const { args } of submissions()) {
           expect(args[1]).toBe("Keep this selection")
           expect(args[4]).toMatchObject({
-            executionId: message.messageId,
-            expectedSelection: { agent: "claude", model: target.modelId },
+            turnId: message.messageId,
+            ifSelection: { agent: "claude", model: target.modelId },
           })
         }
         source.dispose()
@@ -4296,7 +4302,7 @@ describe("writes", () => {
       }),
     ).resolves.toBeUndefined()
     expect(gateway.calls.find((call) => call.method === "send")?.args[4]).toMatchObject({
-      expectedSelection: { model: other.modelId },
+      ifSelection: { model: other.modelId },
     })
   })
 
@@ -4476,8 +4482,8 @@ describe("writes", () => {
       waitsOnWorkspace: true,
     })
     waking.resolve({
-      conversationId: conversationA,
-      executionId: "m",
+      sessionId: conversationA,
+      turnId: "m",
       disposition: "queued",
       requestId: "r",
     })
@@ -4501,7 +4507,7 @@ describe("writes", () => {
       .catch((error: unknown) => error)
     await advance(timing.callMs)
     expect(await Promise.race([sending, Promise.resolve("pending")])).toBe("pending")
-    made.resolve({ conversationId: conversationS })
+    made.resolve({ sessionId: conversationS })
     await flush()
     expect(await sending).not.toBeInstanceOf(Error)
     expect(gateway.calls.find((call) => call.method === "send")?.args.at(-1)).toEqual({
@@ -4560,7 +4566,7 @@ describe("writes", () => {
       })
       .catch((error: unknown) => error)
     await advance(timing.workspaceCallMs - 1)
-    made.resolve({ conversationId: conversationS })
+    made.resolve({ sessionId: conversationS })
     await flush()
     await advance(timing.workspaceCallMs - 1)
     expect(await Promise.race([sending, Promise.resolve("pending")])).toBe("pending")
@@ -4585,7 +4591,7 @@ describe("writes", () => {
       .catch((error: unknown) => error)
     await advance(timing.callMs)
     expect(await sending).toMatchObject({ reason: "unavailable" })
-    created.resolve({ conversationId: conversationS })
+    created.resolve({ sessionId: conversationS })
     await flush()
     expect(gateway.count("send")).toBe(0)
   })
@@ -4708,7 +4714,7 @@ it.each([false, true])(
 describe("refusals are typed (F)", () => {
   const rpc = (code: string, applied: "no" | "unknown" = "no") => rpcCode(code, applied)
   const refused = (code: string, applied: "no" | "unknown" = "no") =>
-    new Refusal("conversation.send", code, applied, {
+    new Refusal("sessions.send", code, applied, {
       message: "message text nobody parses",
       listed: true,
     })
@@ -4721,16 +4727,16 @@ describe("refusals are typed (F)", () => {
     (code, uncertain) => {
       const error = code
         ? refused(code)
-        : new CallFailed("conversation.send", "lost", "unknown")
+        : new CallFailed("sessions.send", "lost", "unknown")
       expect(refusalOf(error)).toMatchObject({ reason: "unavailable", uncertain })
     },
   )
 
   it("F1: a deleted conversation, or one not found, is an unknown session", () => {
-    expect(refusalOf(rpc("conversation_deleted"))).toMatchObject({
+    expect(refusalOf(rpc("session_deleted"))).toMatchObject({
       reason: "unknown-session",
     })
-    expect(refusalOf(refused("conversation_not_found"))).toMatchObject({
+    expect(refusalOf(refused("session_not_found"))).toMatchObject({
       reason: "unknown-session",
     })
   })
@@ -4750,24 +4756,24 @@ describe("refusals are typed (F)", () => {
     })
     for (const code of [
       "agent_unsupported",
-      "conversations_not_configured",
+      "not_supported",
       "model_unavailable",
       "invalid_request",
-      "submission_conflict",
-      "conversation_state_unreadable",
-      "conversation_configuration_changed",
+      "request_reused",
+      "session_unreadable",
+      "session_setup_changed",
     ])
       expect(refusalOf(rpc(code))).toMatchObject({ reason: "not-supported" })
   })
 
   it("F3: a code for what may yet be done, an unknown one, or no answer is unavailable", () => {
     for (const error of [
-      rpc("temporarily_unavailable"),
-      rpc("conversation_capacity"),
+      rpc("busy"),
+      rpc("session_limit_reached"),
       rpc("submission_unresolved"),
       rpc("a_code_nobody_taught_this_build"),
       new NessaConnectionClosedError(1006, ""),
-      new CallFailed("conversation.answer", "lost", "unknown"),
+      new CallFailed("reviews.answer", "lost", "unknown"),
     ])
       expect(refusalOf(error)).toMatchObject({ reason: "unavailable" })
   })
@@ -4780,7 +4786,7 @@ describe("refusals are typed (F)", () => {
   })
 
   it.each([
-    ["conversation_deleted", "no", "unknown-session", false],
+    ["session_deleted", "no", "unknown-session", false],
     ["agent_not_configured", "no", "agent-not-configured", false],
     ["agent_not_configured", "unknown", "unavailable", true],
     ["stale_permission", "unknown", "not-waiting", true],
@@ -4788,7 +4794,7 @@ describe("refusals are typed (F)", () => {
   ] as const)(
     "F4: a plain call refused %s with applied %s is %s",
     (code, applied, reason, uncertain) => {
-      const error = new Refusal("conversation.create", code, applied, {
+      const error = new Refusal("sessions.create", code, applied, {
         message: "message text nobody parses",
         listed: true,
       })
@@ -4801,19 +4807,19 @@ describe("refusals are typed (F)", () => {
   )
 
   it("F4: a plain call refused for a reason the client words is said in those words", () => {
-    const refused = new Refusal("conversation.create", "selection_changed", "no", {
+    const refused = new Refusal("sessions.create", "selection_changed", "no", {
       message: "message text nobody parses",
       listed: true,
     })
     expect(refusalOf(refused)).toMatchObject({
       diagnostic: { message: "The model changed in another window." },
     })
-    const unworded = new Refusal("conversation.send", "submission_conflict", "no", {
-      message: "submission_conflict",
+    const unworded = new Refusal("sessions.send", "request_reused", "no", {
+      message: "request_reused",
       listed: true,
     })
     expect(refusalOf(unworded)).toMatchObject({
-      diagnostic: { message: "Conversation command failed", code: "submission_conflict" },
+      diagnostic: { message: "Conversation command failed", code: "request_reused" },
     })
   })
 
@@ -4824,14 +4830,15 @@ describe("refusals are typed (F)", () => {
   ] as const)(
     "F4: a plain call that failed %s is unavailable, and may have been done only when sent",
     (why, applied, uncertain) => {
-      expect(
-        refusalOf(new CallFailed("conversation.rename", why, applied)),
-      ).toMatchObject({ reason: "unavailable", uncertain })
+      expect(refusalOf(new CallFailed("sessions.rename", why, applied))).toMatchObject({
+        reason: "unavailable",
+        uncertain,
+      })
     },
   )
 
   it("F4: a refusal for good the client cannot say was refused before it ran may have been done", () => {
-    expect(refusalOf(refused("submission_conflict", "unknown"))).toMatchObject({
+    expect(refusalOf(refused("request_reused", "unknown"))).toMatchObject({
       reason: "unavailable",
     })
     expect(refusalOf(refused("agent_not_configured"))).toMatchObject({
@@ -4848,37 +4855,37 @@ describe("refusals are typed (F)", () => {
     const warn = quiet()
     try {
       const { gateway, source } = started()
-      gateway.once("followView", () => Promise.reject(rpcCode("temporarily_unavailable")))
+      gateway.once("followView", () => Promise.reject(rpcCode("busy")))
       await expect(source.transcript(conversationA)).rejects.toMatchObject({
         reason: "unavailable",
       })
       expect(debug).toHaveBeenCalledWith("[nessa] conversation read asked", {
         subject: "conversation",
-        method: "conversation.followView",
+        method: "sessions.followView",
         sessionId: conversationA,
       })
       expect(warn).toHaveBeenCalledWith("[nessa] conversation read refused", {
         subject: "conversation",
-        method: "conversation.followView",
+        method: "sessions.followView",
         sessionId: conversationA,
         reason: "unavailable",
-        code: "temporarily_unavailable",
+        code: "busy",
       })
       expect(JSON.stringify(warn.mock.calls)).not.toContain("message text nobody parses")
 
       debug.mockClear()
       warn.mockClear()
-      gateway.once("followList", () => Promise.reject(rpcCode("temporarily_unavailable")))
+      gateway.once("followList", () => Promise.reject(rpcCode("busy")))
       await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
       expect(debug).toHaveBeenCalledWith("[nessa] conversation read asked", {
         subject: "index",
-        method: "conversation.followList",
+        method: "sessions.followList",
       })
       expect(warn).toHaveBeenCalledWith("[nessa] conversation read refused", {
         subject: "index",
-        method: "conversation.followList",
+        method: "sessions.followList",
         reason: "unavailable",
-        code: "temporarily_unavailable",
+        code: "busy",
       })
     } finally {
       debug.mockRestore()
@@ -4957,8 +4964,8 @@ describe("through the window's store, unchanged", () => {
     await store.dispatch(loadWorkspace())
     await flush()
     gateway.once("send", async (normal) => {
-      const { executionId } = gateway.calls[gateway.calls.length - 1].args[4] as {
-        executionId: string
+      const { turnId: executionId } = gateway.calls[gateway.calls.length - 1].args[4] as {
+        turnId: string
       }
       gateway.rows.set(
         conversationA,
@@ -4998,7 +5005,7 @@ describe("MCP Apps (#384)", () => {
       clock,
       timing,
       apps: {
-        observe: (seen) => told.push(["observe", seen.conversationId, seen.revision]),
+        observe: (seen) => told.push(["observe", seen.sessionId, seen.revision]),
         forget: (conversationId) => told.push(["forget", conversationId]),
       },
     })
@@ -5008,7 +5015,7 @@ describe("MCP Apps (#384)", () => {
   }
 
   const appTool = {
-    executionId: "turn",
+    turnId: "turn",
     toolId: "call-1",
     title: "show_chart",
     kind: "other" as const,
@@ -5074,7 +5081,7 @@ describe("MCP Apps (#384)", () => {
     expect(a).not.toEqual(b)
   })
 
-  it.each(["conversation_erasure_incomplete", "audit_unavailable"])(
+  it.each(["session_erase_incomplete", "audit_unavailable"])(
     "a delete refused with %s happened all the same: the row goes and the apps forget it, and the failure still says so",
     async (code) => {
       const { gateway, source, told, updates, follow } = withApps()
@@ -5100,7 +5107,7 @@ describe("MCP Apps (#384)", () => {
     follow()
     await source.index()
     updates.length = 0
-    gateway.once("delete", () => Promise.reject(rpcCode("temporarily_unavailable")))
+    gateway.once("delete", () => Promise.reject(rpcCode("busy")))
     await expect(source.delete(conversationA, "person")).rejects.toBeDefined()
     await flush()
     expect(kinds(updates)).not.toContain("session-removed")
@@ -5116,7 +5123,7 @@ describe("MCP Apps (#384)", () => {
     await source.index()
     follow()
     await source.transcript(conversationA)
-    gateway.endView(conversationA, { again: false, code: "conversation_deleted" })
+    gateway.endView(conversationA, { again: false, code: "session_deleted" })
     await flush()
     expect(kinds(updates)).toContain("session-removed")
     expect(told).toEqual([
@@ -5128,17 +5135,17 @@ describe("MCP Apps (#384)", () => {
   it("[LIBTAB-003|unit|only-its-computer-says-a-chat-is-deleted] tells a deleted chat from one that is only not listed", async () => {
     const { gateway, source } = withApps()
     await expect(source.chatFate?.(conversationA)).resolves.toBe("kept")
-    gateway.once("whoami", () => Promise.reject(rpcCode("conversation_deleted")))
+    gateway.once("whoami", () => Promise.reject(rpcCode("session_deleted")))
     await expect(source.chatFate?.(conversationA)).resolves.toBe("deleted")
-    gateway.once("whoami", () => Promise.reject(rpcCode("conversation_not_found")))
+    gateway.once("whoami", () => Promise.reject(rpcCode("session_not_found")))
     await expect(source.chatFate?.(conversationA)).resolves.toBe("missing")
-    gateway.once("whoami", () => Promise.reject(rpcCode("temporarily_unavailable")))
+    gateway.once("whoami", () => Promise.reject(rpcCode("busy")))
     await expect(source.chatFate?.(conversationA)).rejects.toBeDefined()
   })
 
   it("a subscription refused as deleted is forgotten too", async () => {
     const { gateway, source, told } = withApps()
-    gateway.once("followView", () => Promise.reject(rpcCode("conversation_deleted")))
+    gateway.once("followView", () => Promise.reject(rpcCode("session_deleted")))
     await expect(source.transcript(conversationA)).rejects.toMatchObject({
       reason: "unknown-session",
     })
@@ -5207,7 +5214,7 @@ describe("an app's review is shown after its turn ended (#436)", () => {
     permissionId: "app-1",
     title: "An app asks to run app_delete_row on mcptest",
     toolName: "app_delete_row",
-    origin: { kind: "app", server: "mcptest", tool: "app_delete_row" },
+    origin: { kind: "mcpApp", server: "mcptest", tool: "app_delete_row" },
     options: [
       { id: "allow", label: "Allow", effect: "allow", remembers: false },
       { id: "deny", label: "Deny", effect: "deny", remembers: false },
@@ -5296,9 +5303,9 @@ describe("an app's review is shown after its turn ended (#436)", () => {
     )
     expect(gateway.calls.find((call) => call.method === "answer")?.args).toEqual([
       {
-        review: reviewEntry(appReview).review,
-        conversationId: conversationA,
-        executionId: "turn",
+        reviewId: reviewEntry(appReview).reviewId,
+        sessionId: conversationA,
+        turnId: "turn",
         permissionId: "app-1",
       },
       "allow",
@@ -5383,9 +5390,9 @@ it("PS16: captures immutable workspace intent before creation can await", async 
     [],
     [],
     {
-      executionId: "original-turn",
+      turnId: "original-turn",
       requestId: expect.any(String),
-      expectedSelection: { agent: "claude", model: model.modelId },
+      ifSelection: { agent: "claude", model: model.modelId },
     },
   ])
   expect(gateway.live(conversationS)).toBe(1)
@@ -5429,17 +5436,17 @@ it("PS16: a message with images keeps its words, its images and its conversation
     .digest("hex")}`
   expect(gateway.calls.find((call) => call.method === "attachmentBegin")?.args).toEqual([
     conversationS,
-    { digest, mimeType: "image/png", size: 1 },
+    { digest, mediaType: "image/png", size: 1 },
   ])
   expect(gateway.calls.find((call) => call.method === "send")?.args).toEqual([
     conversationS,
     "original",
-    [{ digest, mimeType: "image/png", size: 1 }],
+    [{ digest, mediaType: "image/png", size: 1 }],
     [],
     {
-      executionId: "original-turn",
+      turnId: "original-turn",
       requestId: expect.any(String),
-      expectedSelection: { agent: "claude", model: model.modelId },
+      ifSelection: { agent: "claude", model: model.modelId },
     },
   ])
   expect(gateway.live(conversationB)).toBe(0)
@@ -5514,7 +5521,7 @@ it("refuses a message with images, sending nothing, when composition gave no way
 
 it("keeps input attachments when a fresh desktop source reopens a retained conversation", async () => {
   const gateway = fakeGateway()
-  const image = { digest: "a".repeat(64), mimeType: "image/png" as const, size: 2048 }
+  const image = { digest: "a".repeat(64), mediaType: "image/png" as const, size: 2048 }
   const file = { path: "/workspace/quarterly [report].csv" }
   gateway.views.set(
     conversationA,
@@ -5522,7 +5529,7 @@ it("keeps input attachments when a fresh desktop source reopens a retained conve
       messages: [
         {
           turn: 0,
-          executionId: "original-turn",
+          turnId: "original-turn",
           userText: "Inspect this.",
           attachments: [image],
           files: [file],
@@ -5862,7 +5869,7 @@ describe("earlier turns", () => {
     gateway.publish(conversationA)
     await flush()
     land({
-      conversationId: conversationA,
+      sessionId: conversationA,
       messages: [done("t1", "one"), done("t2", "two")],
       tools: [],
       handoffs: [],
@@ -5877,7 +5884,7 @@ describe("earlier turns", () => {
   it("keeps the read start of a one-message running turn with tools across reapply and later frames", async () => {
     const { gateway, source, updates, follow } = started()
     const tool = (toolId: string) => ({
-      executionId: "t5",
+      turnId: "t5",
       toolId,
       title: `run ${toolId}`,
       kind: "execute" as const,
@@ -5892,8 +5899,8 @@ describe("earlier turns", () => {
       toolId,
       noticeId: "",
     })
-    const piece: ConversationMessage = {
-      executionId: "t5",
+    const piece: SessionMessage = {
+      turnId: "t5",
       turn: 4,
       userText: "",
       attachments: [],
@@ -5902,8 +5909,8 @@ describe("earlier turns", () => {
       startsAt: { part: 1, byte: 0 },
       parts: [toolPart(0, "tool-1")],
     }
-    const head: ConversationMessage = {
-      executionId: "t5",
+    const head: SessionMessage = {
+      turnId: "t5",
       turn: 4,
       userText: "asked t5",
       attachments: [],
@@ -5921,7 +5928,7 @@ describe("earlier turns", () => {
       }),
     )
     gateway.once("readEarlier", async () => ({
-      conversationId: conversationA,
+      sessionId: conversationA,
       messages: [head],
       tools: [tool("tool-0")],
       handoffs: [],
@@ -5980,7 +5987,7 @@ describe("earlier turns", () => {
       }),
     )
     gateway.once("readEarlier", async () => ({
-      conversationId: conversationA,
+      sessionId: conversationA,
       messages: [done("t2", "two")],
       tools: [],
       handoffs: [],
@@ -6002,7 +6009,7 @@ describe("earlier turns", () => {
   it("reports true from loadEarlier when a concurrent live frame shifts startsAt while the read is in flight", async () => {
     const { gateway, source, follow } = started()
     const tool = (toolId: string) => ({
-      executionId: "t5",
+      turnId: "t5",
       toolId,
       title: `run ${toolId}`,
       kind: "execute" as const,
@@ -6017,8 +6024,8 @@ describe("earlier turns", () => {
       toolId,
       noticeId: "",
     })
-    const pieceAt = (part: number, toolId: string): ConversationMessage => ({
-      executionId: "t5",
+    const pieceAt = (part: number, toolId: string): SessionMessage => ({
+      turnId: "t5",
       turn: 4,
       userText: "",
       attachments: [],
@@ -6040,10 +6047,10 @@ describe("earlier turns", () => {
     gateway.once("readEarlier", async () => {
       await release.promise
       return {
-        conversationId: conversationA,
+        sessionId: conversationA,
         messages: [
           {
-            executionId: "t5",
+            turnId: "t5",
             turn: 4,
             userText: "asked t5",
             attachments: [],
@@ -6124,7 +6131,7 @@ describe("the subscription after a model receipt", () => {
       messages: busy ? [running()] : [],
     })
   const expected = (target: typeof a) => ({
-    expectedSelection: { agent: target.agent, model: target.modelId },
+    ifSelection: { agent: target.agent, model: target.modelId },
   })
   async function chat(busy = false) {
     const { gateway, source, advance } = started()
@@ -6268,7 +6275,7 @@ describe("the subscription after a model receipt", () => {
         ).toEqual(["followView", "switchAgent", "followView", "send"])
         expect(submit()[1].args[1]).toBe(text)
         expect(submit()[1].args[4]).toMatchObject({
-          executionId: message.messageId,
+          turnId: message.messageId,
           ...expected(b),
         })
         source.dispose()

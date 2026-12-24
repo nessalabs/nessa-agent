@@ -4,7 +4,7 @@ use nessa_agent_domain::agent_execution::executions::{
 };
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::UnlistedCode;
 use nessa_product_values::{ErrorCode, Method, ReadBack, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
@@ -89,12 +89,12 @@ impl From<Shut> for Refused<UnlistedCode> {
     }
 }
 
-fn conversation_code(code: &'static str) -> Option<ConversationErrorCode> {
+fn conversation_code(code: &'static str) -> Option<SessionErrorCode> {
     let code: StrDeserializer<'_, serde::de::value::Error> = code.into_deserializer();
-    ConversationErrorCode::deserialize(code).ok()
+    SessionErrorCode::deserialize(code).ok()
 }
 
-impl From<NotOpened> for Refused<ConversationErrorCode> {
+impl From<NotOpened> for Refused<SessionErrorCode> {
     fn from(not_opened: NotOpened) -> Self {
         match not_opened {
             NotOpened::BadId => Refused::Shared(SharedRefusal::InvalidRequest),

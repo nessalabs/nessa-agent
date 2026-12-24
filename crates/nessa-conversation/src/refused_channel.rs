@@ -1,34 +1,34 @@
 use crate::application::{ChannelError, CopyRefusal, FolderRefusal};
-use nessa_product_values::shapes::ChannelErrorCode;
+use nessa_product_values::shapes::ProjectErrorCode;
 use nessa_product_values::Applied;
 
-pub fn code(error: ChannelError) -> ChannelErrorCode {
+pub fn code(error: ChannelError) -> ProjectErrorCode {
     match error {
-        ChannelError::InvalidInput => ChannelErrorCode::InvalidRequest,
-        ChannelError::Forbidden => ChannelErrorCode::Forbidden,
-        ChannelError::NotConfigured => ChannelErrorCode::ConversationsNotConfigured,
-        ChannelError::Folder(FolderRefusal::NotFound) => ChannelErrorCode::ChannelFolderNotFound,
+        ChannelError::InvalidInput => ProjectErrorCode::InvalidRequest,
+        ChannelError::Forbidden => ProjectErrorCode::NotAllowed,
+        ChannelError::NotConfigured => ProjectErrorCode::NotSupported,
+        ChannelError::Folder(FolderRefusal::NotFound) => ProjectErrorCode::ProjectFolderNotFound,
         ChannelError::Folder(FolderRefusal::NotADirectory) => {
-            ChannelErrorCode::ChannelFolderNotADirectory
+            ProjectErrorCode::ProjectFolderNotADirectory
         }
-        ChannelError::Folder(FolderRefusal::Refused) => ChannelErrorCode::ChannelFolderRefused,
+        ChannelError::Folder(FolderRefusal::Refused) => ProjectErrorCode::ProjectFolderRefused,
         ChannelError::Folder(FolderRefusal::Unavailable) | ChannelError::Storage => {
-            ChannelErrorCode::ChannelStorageUnavailable
+            ProjectErrorCode::Unavailable
         }
-        ChannelError::ResourceNotFound => ChannelErrorCode::ChannelResourceNotFound,
-        ChannelError::LimitReached => ChannelErrorCode::ChannelLimitReached,
-        ChannelError::RequestConflict => ChannelErrorCode::ChannelRequestConflict,
-        ChannelError::Unavailable => ChannelErrorCode::TemporarilyUnavailable,
-        ChannelError::PlaceChanged => ChannelErrorCode::PlaceChanged,
-        ChannelError::BoxNotFound => ChannelErrorCode::BoxNotFound,
-        ChannelError::HoldsIssues => ChannelErrorCode::ChannelHoldsIssues,
-        ChannelError::OwnerRequired => ChannelErrorCode::OwnerRequired,
-        ChannelError::ProfileNotUsable => ChannelErrorCode::ProfileNotUsable,
-        ChannelError::Copy(CopyRefusal::TooLarge) => ChannelErrorCode::ChannelFolderTooLarge,
-        ChannelError::Copy(CopyRefusal::Gone) => ChannelErrorCode::ChannelCopyGone,
-        ChannelError::Copy(CopyRefusal::Mismatch) => ChannelErrorCode::ChannelCopyMismatch,
-        ChannelError::Copy(CopyRefusal::Invalid) => ChannelErrorCode::InvalidRequest,
-        ChannelError::Copy(CopyRefusal::Unavailable) => ChannelErrorCode::ChannelStorageUnavailable,
+        ChannelError::ResourceNotFound => ProjectErrorCode::ProjectResourceNotFound,
+        ChannelError::LimitReached => ProjectErrorCode::ProjectLimitReached,
+        ChannelError::RequestConflict => ProjectErrorCode::RequestReused,
+        ChannelError::Unavailable => ProjectErrorCode::Busy,
+        ChannelError::PlaceChanged => ProjectErrorCode::RevisionMoved,
+        ChannelError::BoxNotFound => ProjectErrorCode::BoxNotFound,
+        ChannelError::HoldsIssues => ProjectErrorCode::ProjectHoldsIssues,
+        ChannelError::OwnerRequired => ProjectErrorCode::OwnerRequired,
+        ChannelError::ProfileNotUsable => ProjectErrorCode::ProfileNotUsable,
+        ChannelError::Copy(CopyRefusal::TooLarge) => ProjectErrorCode::ProjectFolderTooLarge,
+        ChannelError::Copy(CopyRefusal::Gone) => ProjectErrorCode::FolderPackGone,
+        ChannelError::Copy(CopyRefusal::Mismatch) => ProjectErrorCode::FolderPackMismatch,
+        ChannelError::Copy(CopyRefusal::Invalid) => ProjectErrorCode::InvalidRequest,
+        ChannelError::Copy(CopyRefusal::Unavailable) => ProjectErrorCode::Unavailable,
     }
 }
 

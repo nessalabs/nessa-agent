@@ -20,7 +20,7 @@ export default story(
     const client = await people.owner.app()
 
     const agents = await waitFor(
-      async () => (await client.agents.listDetails()).agents,
+      async () => (await client.agents.listDetails()).items,
       (described) => described.some((agent) => agent.name === QUOKKA),
       abort,
       "the catalog's quokka to be described",

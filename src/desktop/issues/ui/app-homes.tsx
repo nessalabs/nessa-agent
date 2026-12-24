@@ -25,7 +25,7 @@ export function AppHomes() {
   const apps = listing.kind === "ready" ? listing.apps : undefined
   const kept = useKeptApps(
     active ?? undefined,
-    apps && listedApps(apps, held).map((app) => app.appId),
+    apps && listedApps(apps, held).map((app) => app.pluginId),
   )
   const homes = useRef(new Map<string, HTMLElement>())
   useLayoutEffect(() => {
@@ -39,7 +39,7 @@ export function AppHomes() {
         ?.focus()
   }, [active])
   return kept.map((appId) => {
-    const app = apps?.find((each) => each.appId === appId)
+    const app = apps?.find((each) => each.pluginId === appId)
     const shown = appId === active
     return (
       <section

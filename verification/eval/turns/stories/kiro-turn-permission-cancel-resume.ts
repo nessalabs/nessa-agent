@@ -18,7 +18,7 @@ export default story(
     const agent = world.agent("kiro")
 
     const created = await newChat(client, { agent: "kiro" })
-    const conversationId = created.conversationId
+    const conversationId = created.sessionId
 
     await agent.queueTurn({
       steps: [
@@ -42,22 +42,22 @@ export default story(
     })
     await sendText(client, conversationId, "read and ask")
     const reviewView = await waitFor(
-      () => client.sessions.get({ conversationId }),
+      () => client.sessions.get({ sessionId: conversationId }),
       (view) => view.permissions.length > 0,
       abort,
       "kiro permission request to appear",
     )
     const fullReview = await client.chat.readReview({
-      conversationId,
-      review: reviewView.permissions[0].review,
+      sessionId: conversationId,
+      reviewId: reviewView.permissions[0].reviewId,
     })
     const [review] = sdk.permissionTargets({
-      conversationId,
+      sessionId: conversationId,
       permissions: [fullReview],
     })
     await client.chat.answerReview(review, "allow_once")
     const afterAllow = await waitFor(
-      () => client.sessions.get({ conversationId }),
+      () => client.sessions.get({ sessionId: conversationId }),
       (view) =>
         view.messages.at(-1)?.status === "completed" &&
         JSON.stringify(view.messages).includes("kiro allowed"),
@@ -68,7 +68,7 @@ export default story(
 
     const waitSettled = async (beforeCount: number, what: string) =>
       waitFor(
-        () => client.sessions.get({ conversationId }),
+        () => client.sessions.get({ sessionId: conversationId }),
         (view) => {
           const status = view.messages.at(-1)?.status
           return (
@@ -88,7 +88,7 @@ export default story(
       what: string,
     ) => {
       const runningView = await waitFor(
-        () => client.sessions.get({ conversationId }),
+        () => client.sessions.get({ sessionId: conversationId }),
         (view) => {
           const latestTurn = view.messages.at(-1)
           return (
@@ -104,8 +104,8 @@ export default story(
       assert.ok(active, what)
       const target = sdk
         .executionTargets(runningView)
-        .find((each) => each.executionId === active.executionId)
-      assert.ok(target, `missing execution target for ${active.executionId}`)
+        .find((each) => each.turnId === active.turnId)
+      assert.ok(target, `missing execution target for ${active.turnId}`)
       return target
     }
 
@@ -157,7 +157,7 @@ export default story(
     })
     await sendText(client, conversationId, "resume now")
     const resumed = await waitFor(
-      () => client.sessions.get({ conversationId }),
+      () => client.sessions.get({ sessionId: conversationId }),
       (view) =>
         view.messages.at(-1)?.status === "completed" &&
         JSON.stringify(view.messages).includes("kiro resumed"),

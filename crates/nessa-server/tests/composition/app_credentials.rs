@@ -9,7 +9,7 @@ use nessa_auth::application::dto::{
 use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::application::session::{AuthenticateAppSession, AuthenticateSession};
 use nessa_auth::domain::AudienceId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 
 struct Registry {
     _directory: tempfile::TempDir,
@@ -134,7 +134,7 @@ impl Registry {
                 &self.owner,
                 request.into(),
                 app(id),
-                AppRights::new(AppRight::ChatsRead, &[AppRight::IssuesRead]),
+                AppRights::new(PluginRight::SessionsRead, &[PluginRight::IssuesRead]),
             )
             .await
             .unwrap_or_else(|refusal| panic!("issue refused: {refusal:?}"))
@@ -163,7 +163,7 @@ async fn an_issued_credential_signs_in_as_its_app_with_exactly_its_capabilities(
     let issued = registry.issue("r1", "notes").await;
     assert_eq!(
         issued.rights,
-        vec![AppRight::ChatsRead, AppRight::IssuesRead]
+        vec![PluginRight::SessionsRead, PluginRight::IssuesRead]
     );
     assert!(issued.expires_at > SystemClock.unix_seconds() + 300 * 24 * 60 * 60);
     assert_eq!(registry.sign_in(&issued.secret).await.unwrap(), "notes");
@@ -193,7 +193,7 @@ async fn issuing_again_revokes_the_one_before_and_a_replay_is_a_conflict() {
             &registry.owner,
             "r2".into(),
             app("notes"),
-            AppRights::new(AppRight::ChatsRead, &[]),
+            AppRights::new(PluginRight::SessionsRead, &[]),
         )
         .await;
     assert!(matches!(replay, Err(CredentialRefusal::Conflict)));

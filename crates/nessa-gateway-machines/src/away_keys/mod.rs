@@ -5,14 +5,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    AwayKeyForget, AwayKeyForgetError, AwayKeyLend, AwayKeyLendError, AwayKeyList,
-    AwayKeyListError, AwayKeySave, AwayKeySaveError,
+    AwayKeysDelete, AwayKeysDeleteError, AwayKeysLend, AwayKeysLendError, AwayKeysList,
+    AwayKeysListError, AwayKeysSet, AwayKeysSetError,
 };
 use nessa_contract_machines::shapes::{
-    AwayKey, AwayKeyErrorCode, AwayKeyForgetParams, AwayKeyLendParams, AwayKeySaveParams,
+    AwayKey, AwayKeyDeleteParams, AwayKeyErrorCode, AwayKeyLendParams, AwayKeySetParams,
     AwayKeys as Listed,
 };
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_gateway_frame::{reason, Caller, Handle, Refused, Routes};
 use nessa_product_values::{shapes::EmptyResult, NoParams, SharedRefusal};
 use zeroize::Zeroizing;
 
@@ -28,12 +28,12 @@ impl AwayKeysArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         let routes = Routes::new()
-            .on::<AwayKeyList, _>(&area)
-            .on::<AwayKeySave, _>(&area)
-            .on::<AwayKeyForget, _>(&area);
+            .on::<AwayKeysList, _>(&area)
+            .on::<AwayKeysSet, _>(&area)
+            .on::<AwayKeysDelete, _>(&area);
         match &area.borrowing {
-            Some(borrowing) => routes.on::<AwayKeyLend, _>(borrowing),
-            None => routes.not_set_up::<AwayKeyLend>(),
+            Some(borrowing) => routes.on::<AwayKeysLend, _>(borrowing),
+            None => routes.not_set_up::<AwayKeysLend>(),
         }
     }
 
@@ -44,7 +44,7 @@ impl AwayKeysArea {
             saved,
         });
         Ok(Listed {
-            keys: keys.collect(),
+            items: keys.collect(),
             complete: true,
         })
     }
@@ -68,12 +68,12 @@ fn code(error: &KeyError) -> AwayKeyErrorCode {
     match error {
         KeyError::NotTaken => AwayKeyErrorCode::AwayKeyNotTaken,
         KeyError::VaultLocked => AwayKeyErrorCode::VaultLocked,
-        KeyError::Unrecorded { .. } => AwayKeyErrorCode::AwayKeyAuditUnavailable,
+        KeyError::Unrecorded { .. } => AwayKeyErrorCode::AuditUnavailable,
         KeyError::StorageUnavailable
         | KeyError::NotSaved
         | KeyError::NotAllowed
         | KeyError::PolicyUnavailable
-        | KeyError::Unreadable => AwayKeyErrorCode::AwayKeyStorageUnavailable,
+        | KeyError::Unreadable => AwayKeyErrorCode::Unavailable,
     }
 }
 
@@ -82,16 +82,16 @@ macro_rules! from_keys {
         impl From<KeyError> for Refused<$error> {
             fn from(error: KeyError) -> Self {
                 let because = match code(&error) {
-                    $(AwayKeyErrorCode::$code => $error::$code,)*
+                    $(AwayKeyErrorCode::$code => reason!($error, $code),)*
                     $(AwayKeyErrorCode::$never => {
                         return Self::UnknownShared(SharedRefusal::Unavailable)
                     })*
                 };
                 match error {
                     KeyError::Unrecorded { done: true } | KeyError::StorageUnavailable => {
-                        Self::Unknown(because)
+                        Self::maybe_done(because)
                     }
-                    _ => Self::Because(because),
+                    _ => Self::nothing_done(because),
                 }
             }
         }
@@ -105,32 +105,32 @@ macro_rules! from_keys {
 }
 
 from_keys! {
-    AwayKeyListError { AwayKeyStorageUnavailable VaultLocked }
-        never { AwayKeyNotTaken AwayKeyAuditUnavailable }
-    AwayKeySaveError {
-        AwayKeyNotTaken AwayKeyStorageUnavailable AwayKeyAuditUnavailable VaultLocked
+    AwayKeysListError { Unavailable VaultLocked }
+        never { AwayKeyNotTaken AuditUnavailable }
+    AwayKeysSetError {
+        AwayKeyNotTaken Unavailable AuditUnavailable VaultLocked
     } never {}
-    AwayKeyForgetError {
-        AwayKeyNotTaken AwayKeyStorageUnavailable AwayKeyAuditUnavailable VaultLocked
+    AwayKeysDeleteError {
+        AwayKeyNotTaken Unavailable AuditUnavailable VaultLocked
     } never {}
-    AwayKeyLendError { AwayKeyNotTaken AwayKeyAuditUnavailable }
-        never { AwayKeyStorageUnavailable VaultLocked }
+    AwayKeysLendError { AwayKeyNotTaken AuditUnavailable }
+        never { Unavailable VaultLocked }
 }
 
 #[async_trait]
-impl Handle<AwayKeyList> for AwayKeysArea {
-    async fn handle(&self, _: &Caller, _: NoParams) -> Result<Listed, Refused<AwayKeyListError>> {
+impl Handle<AwayKeysList> for AwayKeysArea {
+    async fn handle(&self, _: &Caller, _: NoParams) -> Result<Listed, Refused<AwayKeysListError>> {
         Ok(self.listed().await?)
     }
 }
 
 #[async_trait]
-impl Handle<AwayKeySave> for AwayKeysArea {
+impl Handle<AwayKeysSet> for AwayKeysArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AwayKeySaveParams,
-    ) -> Result<Listed, Refused<AwayKeySaveError>> {
+        params: AwayKeySetParams,
+    ) -> Result<Listed, Refused<AwayKeysSetError>> {
         let key = text(params.key)?;
         let asked = asked(&params.request_id, caller)?;
         self.keys.save(&params.agent, key, asked).await?;
@@ -140,12 +140,12 @@ impl Handle<AwayKeySave> for AwayKeysArea {
 }
 
 #[async_trait]
-impl Handle<AwayKeyForget> for AwayKeysArea {
+impl Handle<AwayKeysDelete> for AwayKeysArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AwayKeyForgetParams,
-    ) -> Result<Listed, Refused<AwayKeyForgetError>> {
+        params: AwayKeyDeleteParams,
+    ) -> Result<Listed, Refused<AwayKeysDeleteError>> {
         let asked = asked(&params.request_id, caller)?;
         self.keys.forget(&params.agent, asked).await?;
         let now = self.listed().await;
@@ -154,12 +154,12 @@ impl Handle<AwayKeyForget> for AwayKeysArea {
 }
 
 #[async_trait]
-impl Handle<AwayKeyLend> for Borrowing {
+impl Handle<AwayKeysLend> for Borrowing {
     async fn handle(
         &self,
         caller: &Caller,
         params: AwayKeyLendParams,
-    ) -> Result<EmptyResult, Refused<AwayKeyLendError>> {
+    ) -> Result<EmptyResult, Refused<AwayKeysLendError>> {
         let key = text(params.key)?;
         let asked = asked(&params.request_id, caller)?;
         self.borrow(&params.agent, key, asked).await?;

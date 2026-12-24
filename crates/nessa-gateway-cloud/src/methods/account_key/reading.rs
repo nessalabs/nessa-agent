@@ -1,7 +1,8 @@
 use nessa_account_key::domain::{AccountKeyProblem, APPROVAL_LASTS_MS};
 use nessa_contract_cloud::shapes::{
-    AccountApproval, AccountDevice, AccountKeyApprovalsParams, AccountKeyApprovalsResult,
-    AccountKeyDevicesParams, AccountKeyDevicesResult, AccountKeyErrorCode, AccountKeyStatus,
+    AccountApproval, AccountDevice, AccountKeyErrorCode, AccountKeyListApprovalsParams,
+    AccountKeyListApprovalsResult, AccountKeyListDevicesParams, AccountKeyListDevicesResult,
+    AccountKeyStatus,
 };
 use nessa_gateway_frame::{page, Caller};
 use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
@@ -31,9 +32,9 @@ pub(super) async fn status(
 pub(super) async fn approvals(
     area: &AccountKeyArea,
     caller: &Caller,
-    asked: AccountKeyApprovalsParams,
-) -> Result<AccountKeyApprovalsResult, Refusal> {
-    let after = a_cursor(asked.cursor)?;
+    asked: AccountKeyListApprovalsParams,
+) -> Result<AccountKeyListApprovalsResult, Refusal> {
+    let after = a_cursor(asked.after)?;
     let key = area.key()?;
     let order = key.keeper.admits(by(caller.session())).await;
     let order = order.map_err(refused)?;
@@ -56,16 +57,16 @@ pub(super) async fn approvals(
                 device_name: named.name,
                 kind: kind(named.kind),
                 number: one.number?,
-                asked_at: one.expires_at_ms.saturating_sub(APPROVAL_LASTS_MS),
-                expires_at: one.expires_at_ms,
+                asked_at_ms: one.expires_at_ms.saturating_sub(APPROVAL_LASTS_MS),
+                expires_at_ms: one.expires_at_ms,
             };
             Some((place, row))
         })
         .collect();
     let (approvals, next) = page(rows, after.as_deref(), PAGE_ROWS, PAGE_BYTES)
-        .ok_or_else(|| own(AccountKeyErrorCode::AccountKeyStorageUnavailable))?;
-    Ok(AccountKeyApprovalsResult {
-        approvals,
+        .ok_or_else(|| own(AccountKeyErrorCode::Unavailable))?;
+    Ok(AccountKeyListApprovalsResult {
+        items: approvals,
         next,
         number_pending,
     })
@@ -74,9 +75,9 @@ pub(super) async fn approvals(
 pub(super) async fn devices(
     area: &AccountKeyArea,
     caller: &Caller,
-    asked: AccountKeyDevicesParams,
-) -> Result<AccountKeyDevicesResult, Refusal> {
-    let after = a_cursor(asked.cursor)?;
+    asked: AccountKeyListDevicesParams,
+) -> Result<AccountKeyListDevicesResult, Refusal> {
+    let after = a_cursor(asked.after)?;
     let key = area.key()?;
     let order = key.keeper.admits(by(caller.session())).await;
     let order = order.map_err(refused)?;
@@ -98,8 +99,8 @@ pub(super) async fn devices(
         opens: one.opens,
         signed_in: one.is_signed_in,
     });
-    Ok(AccountKeyDevicesResult {
-        devices: devices.collect(),
+    Ok(AccountKeyListDevicesResult {
+        items: devices.collect(),
         next,
     })
 }

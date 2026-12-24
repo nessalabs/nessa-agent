@@ -99,7 +99,7 @@ stateDiagram-v2
 | The worker | Whether to await a usage read: only when the reader's first answer is a limit and the profile has a usage port. It awaits inline, before the result is saved, with a 10 s bound (a Stop that arrives meanwhile is answered after it), then asks the reader again with the buckets and the clock | The limit |
 | The usage port (the Antigravity process adapter, `AcpProfile::usage_port`) | Nothing: runs `agy usage --output-format json` with the agent's own launch environment, one in flight per account, nothing kept after it, and hands back the parsed buckets or a failure | |
 | The profile | The plan from `session/new`, which it attaches to the limit (`UsageLimit::with_plan`) | |
-| `UsageLimit` | The one place the reset instant and the plan live, saved with the turn's result (`snapshot/errors.rs`), projected to `ConversationUsageLimit` by `nessa-projection` | |
+| `UsageLimit` | The one place the reset instant and the plan live, saved with the turn's result (`snapshot/errors.rs`), projected to `SessionUsageLimit` by `nessa-projection` | |
 
 The reader stays pure: `UsageLimitFrame` gains `usage` (the parsed Gemini
 buckets, absent on the first call) and `now_ms`. Every other agent ignores
@@ -149,7 +149,7 @@ both, so their answers and the AGENT-003 goldens do not change.
   limit carries `plan.name` (at most 80 characters) and `plan.upgradeUrl`
   (only an `https` URL of at most 512 bytes, else dropped), checked in the SDK
   and again in the client. They are saved with the turn's result (absent in
-  older saves), cross the wire as `ConversationUsageLimit.planName` and
+  older saves), cross the wire as `SessionUsageLimit.planName` and
   `upgradeUrl`, and the limit row shows "Google AI Pro" and an Upgrade link
   that opens in the browser.
 

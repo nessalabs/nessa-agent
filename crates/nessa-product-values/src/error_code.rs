@@ -6,6 +6,14 @@ use serde_json::Value;
 
 use crate::SharedRefusal;
 
+impl SharedRefusal {
+    /// Whether a refusal with this code passes on its own, so that asking
+    /// again later can be answered.
+    pub fn passes(code: &str) -> bool {
+        matches!(Self::from_code(code), Some(Self::Busy | Self::Unavailable))
+    }
+}
+
 /// A typed reason a method was refused.
 pub trait ErrorCode: Debug + 'static {
     /// The code as the wire spells it.
@@ -41,21 +49,31 @@ pub enum Reason<E> {
     Shared(SharedRefusal),
 }
 
+impl<E: ErrorCode> ErrorCode for Reason<E> {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Own(own) => own.code(),
+            Self::Shared(shared) => shared.code(),
+        }
+    }
+
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::Own(own) => own.details(),
+            Self::Shared(shared) => shared.details(),
+        }
+    }
+}
+
 impl<E: ErrorCode, D: Serialize + Debug + 'static> ErrorCode for WithDetails<E, D> {
     fn code(&self) -> &'static str {
-        match &self.reason {
-            Reason::Own(own) => own.code(),
-            Reason::Shared(shared) => shared.code(),
-        }
+        self.reason.code()
     }
 
     fn details(&self) -> Option<Value> {
         let beside = self.beside.as_ref();
         let beside = beside.and_then(|beside| serde_json::to_value(beside).ok());
-        beside.or_else(|| match &self.reason {
-            Reason::Own(own) => own.details(),
-            Reason::Shared(shared) => shared.details(),
-        })
+        beside.or_else(|| self.reason.details())
     }
 }
 
@@ -67,9 +85,8 @@ impl<E: ReadBack, D: Serialize + DeserializeOwned + Debug + 'static> ReadBack
         let own = E::from_wire(code, details.clone()).map(Reason::Own);
         let beside = details.and_then(|details| serde_json::from_value(details).ok());
         let shared = || {
-            [SharedRefusal::InvalidRequest, SharedRefusal::Unavailable]
-                .into_iter()
-                .find(|shared| beside.is_some() && shared.code() == code)
+            SharedRefusal::from_code(code)
+                .filter(|_| beside.is_some())
                 .map(Reason::Shared)
         };
         let reason = own.or_else(shared)?;

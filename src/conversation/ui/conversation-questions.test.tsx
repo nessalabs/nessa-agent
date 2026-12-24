@@ -72,8 +72,8 @@ function show(
       questionsWaiting: [],
       questions: [
         {
-          question: key,
-          executionId: "execution",
+          questionSetId: key,
+          turnId: "execution",
           questionId: "1",
           message: "Which?",
           questions,
@@ -131,8 +131,8 @@ function sent() {
     expect(questionTargetConversation(control.target)).toBe(
       "00000000-0000-4000-8000-000000000001",
     )
-    expect(control.target).toMatchObject({ executionId: "execution", questionId: "1" })
-    expect(control).not.toHaveProperty("executionId")
+    expect(control.target).toMatchObject({ turnId: "execution", questionId: "1" })
+    expect(control).not.toHaveProperty("turnId")
     expect(control).not.toHaveProperty("questionId")
     return control.choices
   })
@@ -215,8 +215,8 @@ it("QT10: simultaneous asks with equal field keys have independent native radio 
     remote: {
       questionsWaiting: [],
       questions: ["first", "second"].map((questionId) => ({
-        question: (questionId === "first" ? "a" : "b").repeat(32),
-        executionId: "execution",
+        questionSetId: (questionId === "first" ? "a" : "b").repeat(32),
+        turnId: "execution",
         questionId,
         message: questionId,
         questions: [question("same-field", false)],
@@ -247,7 +247,7 @@ it("offers no answer to a listed question until all it asks has been read", () =
       serverConversationId: "00000000-0000-4000-8000-000000000001",
       controlPending: false,
       remote: {
-        questionsWaiting: [{ question: "0".repeat(32), message: "Which?", failed }],
+        questionsWaiting: [{ questionSetId: "0".repeat(32), message: "Which?", failed }],
         questions: [],
       },
     } as unknown as Conversation

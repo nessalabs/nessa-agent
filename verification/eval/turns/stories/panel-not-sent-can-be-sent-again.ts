@@ -31,7 +31,7 @@ export default story(
       "seed panel not-sent conversation",
       abort,
     )
-    await client.sessions.rename({ conversationId, title: TITLE })
+    await client.sessions.rename({ sessionId: conversationId, title: TITLE })
     const { waiting, nextReply } = await leaveUnsent(client, codex, conversationId, abort)
 
     const host = await people.owner.window("chromium", { host: "desktop" })
@@ -68,8 +68,8 @@ export default story(
       await panel.keyboard.type(draft)
       const again = "Answered the message sent again."
       await codex.queueTurn({ steps: [{ do: "text", chunks: [again] }, { do: "end" }] })
-      const before = await client.sessions.get({ conversationId })
-      const seen = new Set(before.messages.map((each) => each.executionId))
+      const before = await client.sessions.get({ sessionId: conversationId })
+      const seen = new Set(before.messages.map((each) => each.turnId))
       await row.getByRole("button", { name: "Send again" }).click({ timeout: STEP_MS })
       const sent = await waitForTurn(
         client,

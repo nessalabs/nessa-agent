@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_contract_desk::methods::PreviewOpen;
+use nessa_contract_desk::methods::PreviewsOpen;
 use nessa_gateway_frame::Standing;
 use nessa_session_view::domain::ConversationId;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -192,7 +192,7 @@ impl Previews {
     }
 
     async fn still_allowed(&self, preview: &Preview) -> bool {
-        if !preview.standing.may_still::<PreviewOpen>().await {
+        if !preview.standing.may_still::<PreviewsOpen>().await {
             return false;
         }
         let worker = self

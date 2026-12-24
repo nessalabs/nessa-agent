@@ -3,9 +3,9 @@ import {
   refusalCode,
   ShareErrorCode,
   type ClientGroups,
-  type ConversationSummary,
-  type ShareCandidatesResult,
-  type ShareReceivedResult,
+  type SessionSummary,
+  type SharesGetCandidatesResult,
+  type SharesListReceivedResult,
   type ShareView,
 } from "@nessa/client/internal"
 import type { GuestChat } from "../../workspace"
@@ -23,16 +23,15 @@ import {
 } from "../model/shares"
 import { ShareRefused, type ShareRefusal } from "../model/share-refusal"
 
-/** One chat of a shared project, as `share.chats` answers it on the wire. */
-export type SharedChatSummary = ConversationSummary
+export type SharedChatSummary = SessionSummary
 
 const lostCodes = new Set([
-  "forbidden",
-  "unauthorized",
-  "conversation_not_found",
-  "conversation_deleted",
+  "not_allowed",
+  "not_signed_in",
+  "session_not_found",
+  "session_deleted",
   "issue_not_found",
-  "issue_not_permitted",
+  "not_allowed",
   "project_not_found",
 ])
 
@@ -44,18 +43,18 @@ export function lostAccess(error: unknown): boolean {
 
 export type SharesCalls = Pick<ClientGroups, "sharing">
 
-const refusals: Readonly<Record<ShareErrorCode | "forbidden", ShareRefusal>> = {
-  forbidden: "forbidden",
+const refusals: Readonly<Record<ShareErrorCode | "not_allowed", ShareRefusal>> = {
+  not_allowed: "not_allowed",
   [ShareErrorCode.InvalidRequest]: "invalid",
   [ShareErrorCode.ShareNotFound]: "share-gone",
   [ShareErrorCode.ShareSubjectNotFound]: "subject-gone",
-  [ShareErrorCode.ShareChanged]: "changed",
-  [ShareErrorCode.ShareCapacity]: "full",
-  [ShareErrorCode.ShareStoreUnavailable]: "unavailable",
+  [ShareErrorCode.RevisionMoved]: "changed",
+  [ShareErrorCode.ShareLimitReached]: "full",
+  [ShareErrorCode.Unavailable]: "unavailable",
 }
 
 function refusedShare(error: unknown): unknown {
-  if (!isRefusal(error, "share.grant") && !isRefusal(error, "share.revoke")) return error
+  if (!isRefusal(error, "shares.set") && !isRefusal(error, "shares.revoke")) return error
   return Object.hasOwn(refusals, error.code)
     ? new ShareRefused(refusals[error.code as keyof typeof refusals], error)
     : error
@@ -84,7 +83,6 @@ export interface SharesGateway {
   /** The organization's people and teams; with `query`, only those it matches. */
   candidates(query?: string): Promise<Candidates>
   change(change: ShareChange): Promise<void>
-  /** The chats of a project shared with the person that a share reaches now (`share.chats`). */
   chats(
     channelId: string,
   ): Promise<{ rows: readonly SharedChatSummary[]; complete: boolean }>
@@ -128,35 +126,34 @@ export async function readReceived(
 ): Promise<SharesRead> {
   const all: Share[] = []
   let nowMs = 0
-  let cursor: ShareReceivedResult["next"]
+  let cursor: SharesListReceivedResult["next"]
   for (let page = 0; page < pages; page += 1) {
-    const read = await sharing.listReceivedShares(cursor ? { cursor } : {})
+    const read = await sharing.listReceivedShares(cursor ? { after: cursor } : {})
     nowMs = Math.max(nowMs, read.serverNowMs)
-    all.push(...read.shares.map((view) => shareFrom(view, read.serverNowMs)))
+    all.push(...read.items.map((view) => shareFrom(view, read.serverNowMs)))
     cursor = read.next
     if (!cursor) break
   }
   return { shares: all, nowMs, ...(cursor ? { more: true } : {}) }
 }
 
-/** The chats of one project shared with the person, on the gateway `shares` speaks to (`share.chats`). */
 export async function readChats(
   { sharing }: SharesCalls,
   channelId: string,
 ): Promise<{ rows: readonly SharedChatSummary[]; complete: boolean }> {
-  const read = await sharing.listShareSessions({ channelId })
-  return { rows: read.chats, complete: read.complete }
+  const read = await sharing.listShareSessions({ projectId: channelId })
+  return { rows: read.items, complete: read.complete }
 }
 
 /** The organization the Mac is linked to, as the window reaches it: who is in it. */
 export interface LinkedOrganization {
   readonly organizationId: string
   readonly name: string
-  candidates(query?: string): Promise<ShareCandidatesResult>
+  candidates(query?: string): Promise<SharesGetCandidatesResult>
 }
 
 function candidatesFrom(
-  read: ShareCandidatesResult,
+  read: SharesGetCandidatesResult,
   organization?: CandidateOrganization,
 ): Candidates {
   const where = organization ? { organization } : {}
@@ -195,7 +192,7 @@ export function sharesGateway({
       const { sharing } = await connected()
       const read = await sharing.listShares({ resource: work })
       return {
-        shares: read.shares.map((view) => shareFrom(view, read.serverNowMs)),
+        shares: read.items.map((view) => shareFrom(view, read.serverNowMs)),
         nowMs: read.serverNowMs,
       }
     },
@@ -229,7 +226,8 @@ export function sharesGateway({
     },
     async change({ work, subject, access, endsAtMs, expectedRevision }) {
       const { sharing } = await connected()
-      const revision = expectedRevision === undefined ? {} : { expectedRevision }
+      const revision =
+        expectedRevision === undefined ? {} : { ifRevision: expectedRevision }
       const asked =
         access === null
           ? sharing.revokeShare({ resource: work, subject, ...revision })

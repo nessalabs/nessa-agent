@@ -20,4 +20,4 @@ export function longestWait(method: string, params: unknown): number | undefined
 }
 
 export const conversationWorkspaceTimeoutMs =
-  longestWait("conversation.send", {}) ?? ordinaryWaitMs
+  longestWait("sessions.send", {}) ?? ordinaryWaitMs

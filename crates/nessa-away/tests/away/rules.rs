@@ -137,8 +137,8 @@ async fn spec_away_010_a_turn_arrives_once() {
     let (ended, _) = world.turn("two").await;
     assert_eq!(ended, Ok("Completed".into()));
     let far = &world.cloud.far;
-    assert_eq!(far.asked("conversation.create").len(), 1);
-    assert_eq!(far.asked("conversation.send")[1]["text"], "Do two");
+    assert_eq!(far.asked("sessions.create").len(), 1);
+    assert_eq!(far.asked("sessions.send")[1]["text"], "Do two");
     assert_eq!(world.cloud.log(), ["make"]);
 }
 
@@ -161,7 +161,7 @@ async fn spec_away_010_stop_reaches_the_other_machine() {
         stop.send_replace(true);
     });
     assert_eq!(format!("{:?}", ended.unwrap()), "Cancelled");
-    assert_eq!(world.cloud.far.asked("conversation.stop").len(), 1);
+    assert_eq!(world.cloud.far.asked("turns.stop").len(), 1);
     assert_eq!(world.record().away.work(), Work::Home);
 }
 
@@ -193,7 +193,7 @@ async fn spec_away_011_a_review_is_declined_and_said() {
     world.cloud.far.does([Does::Asks]);
     let (ended, heard) = world.turn("one").await;
     assert_eq!(ended, Ok("Completed".into()));
-    let answers = world.cloud.far.asked("conversation.answer");
+    let answers = world.cloud.far.asked("reviews.answer");
     assert_eq!(answers.len(), 1);
     assert_eq!(answers[0]["optionId"], "no");
     assert!(heard.text().contains("Delete it"), "{}", heard.text());
@@ -295,7 +295,7 @@ async fn spec_away_013_a_restart_brings_the_files_home() {
 
     world.again(|settings| settings.idle = Duration::ZERO);
     world.aways.look().await;
-    assert_eq!(world.cloud.far.asked("conversation.stop").len(), 1);
+    assert_eq!(world.cloud.far.asked("turns.stop").len(), 1);
     assert_eq!(
         std::fs::read(world.home().join("made.txt")).unwrap(),
         b"there"
@@ -321,7 +321,7 @@ async fn spec_away_005_an_idle_machine_is_stopped_once_and_the_next_turn_wakes_i
     assert_eq!(world.cloud.log(), ["make", "stop"]);
     world.turn("two").await.0.unwrap();
     assert_eq!(world.cloud.log(), ["make", "stop"]);
-    assert_eq!(world.cloud.far.asked("conversation.create").len(), 1);
+    assert_eq!(world.cloud.far.asked("sessions.create").len(), 1);
 }
 
 #[tokio::test]
@@ -349,7 +349,7 @@ async fn spec_away_003_a_closed_thread_leaves_no_machine_and_a_new_message_takes
     *world.threads.0.lock().unwrap() = ThreadStands::Open;
     world.turn("two").await.0.unwrap();
     assert_ne!(world.record().machine.id, first);
-    let sent = world.cloud.far.asked("conversation.send");
+    let sent = world.cloud.far.asked("sessions.send");
     let text = sent[1]["text"].as_str().unwrap();
     assert!(
         text.contains("in a new session") && text.ends_with("Do two"),
@@ -650,13 +650,13 @@ async fn spec_away_010_a_changed_mode_or_model_is_passed_on() {
     let heard = Heard::default();
     world.aways.turn(&asked, &heard, stopped).await.unwrap();
     let far = &world.cloud.far;
-    assert_eq!(far.asked("conversation.setApprovalMode")[0]["mode"], "ask");
-    assert_eq!(far.asked("conversation.setModel")[0]["model"], "b-model");
+    assert_eq!(far.asked("sessions.setApprovalMode")[0]["mode"], "ask");
+    assert_eq!(far.asked("sessions.setModel")[0]["model"], "b-model");
     let (_stop, stopped) = watch::channel(false);
     asked.execution = "three".into();
     world.aways.turn(&asked, &heard, stopped).await.unwrap();
-    assert_eq!(far.asked("conversation.setApprovalMode").len(), 1);
-    assert_eq!(far.asked("conversation.setModel").len(), 1);
+    assert_eq!(far.asked("sessions.setApprovalMode").len(), 1);
+    assert_eq!(far.asked("sessions.setModel").len(), 1);
 }
 
 #[tokio::test]
@@ -720,20 +720,20 @@ async fn spec_away_010_wider_access_there_never_outlives_a_refused_change() {
     far.refuses
         .lock()
         .unwrap()
-        .insert("conversation.setModel", no.clone());
+        .insert("sessions.setModel", no.clone());
     (asked.execution, asked.mode, asked.model) = ("two".into(), "full".into(), "b-model".into());
     assert_eq!(asks(&world, &asked).await, Err(no.clone()));
     far.refuses
         .lock()
         .unwrap()
-        .insert("conversation.setApprovalMode", no.clone());
+        .insert("sessions.setApprovalMode", no.clone());
     (asked.execution, asked.mode, asked.model) = ("three".into(), "auto".into(), "a-model".into());
     assert_eq!(asks(&world, &asked).await, Err(no));
     asked.execution = "four".into();
     asks(&world, &asked).await.unwrap();
-    let modes = far.asked("conversation.setApprovalMode");
+    let modes = far.asked("sessions.setApprovalMode");
     assert_eq!(modes.last().unwrap()["mode"], "auto");
-    let sent = far.asked("conversation.send");
+    let sent = far.asked("sessions.send");
     assert_eq!(sent.len(), 2);
 }
 
@@ -745,23 +745,23 @@ async fn spec_away_010_a_session_that_was_refused_or_is_gone_is_made_anew() {
     far.refuses
         .lock()
         .unwrap()
-        .insert("conversation.create", no.clone());
+        .insert("sessions.create", no.clone());
     let mut asked = turn("one");
     assert_eq!(asks(&world, &asked).await, Err(no));
     asked.model = "b-model".into();
     asks(&world, &asked).await.unwrap();
-    let made = far.asked("channel.create");
+    let made = far.asked("projects.create");
     assert_ne!(made[0]["requestId"], made[1]["requestId"]);
 
     far.refuses
         .lock()
         .unwrap()
-        .insert("conversation.send", AwayError::NoSession);
+        .insert("sessions.send", AwayError::NoSession);
     asked.execution = "two".into();
     assert_eq!(asks(&world, &asked).await, Err(AwayError::NoSession));
     asked.execution = "three".into();
     asks(&world, &asked).await.unwrap();
-    assert_eq!(far.asked("conversation.create").len(), 2);
+    assert_eq!(far.asked("sessions.create").len(), 2);
 }
 
 #[tokio::test]
@@ -774,7 +774,7 @@ async fn spec_away_012_a_file_left_in_the_folder_there_later_stops_no_turn() {
     assert_ne!(world.there(), first);
     assert_eq!(std::fs::read(first.join("late.txt")).unwrap(), b"late");
     assert_eq!(world.record().away.work(), Work::Home);
-    let sent = world.cloud.far.asked("conversation.send");
+    let sent = world.cloud.far.asked("sessions.send");
     assert!(sent[1]["text"].as_str().unwrap().contains("new session"));
     let notes = world.notes.0.lock().unwrap();
     assert!(notes
@@ -797,7 +797,7 @@ async fn spec_away_012_files_that_cannot_travel_are_worked_on_where_they_are() {
     assert_eq!(world.record().away.work(), Work::There);
     assert_eq!(world.aways.files_home(THREAD).await, Ok(false));
     let (_, heard) = world.turn("two").await;
-    assert_eq!(world.cloud.far.asked("conversation.send").len(), 2);
+    assert_eq!(world.cloud.far.asked("sessions.send").len(), 2);
     assert!(heard.text().contains("still on the other machine"));
     std::fs::remove_dir_all(there.join("nested")).unwrap();
     assert_eq!(world.aways.files_home(THREAD).await, Ok(true));

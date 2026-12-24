@@ -147,7 +147,7 @@ the window, so a rare place can read the whole listing, a page at a time.
   `src/desktop/library/adapters/gateway/folders.ts`, which keeps
   `cloud/testing/part-contract.ts` as the sample folders do.
 - [x] Follow changes made elsewhere to an open artifact as they happen, with
-  `artifact.follow`. The list itself is read again every half minute.
+  `artifacts.follow`. The list itself is read again every half minute.
 
 ## Verification
 

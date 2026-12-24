@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_contract_sessions::methods::ConversationDelete;
+use nessa_contract_sessions::methods::SessionsDelete;
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{LaneSizes, Lanes, Routes, WayIn};
 use nessa_gateway_frame_core::Happened;
@@ -39,7 +39,7 @@ fn longest_deletion() -> Duration {
 }
 
 fn client_wait() -> Duration {
-    ConversationDelete::ANSWERED_WITHIN.wait_for(&json!({}))
+    SessionsDelete::ANSWERED_WITHIN.wait_for(&json!({}))
 }
 
 async fn deleted_after(took: Duration) -> Told {
@@ -50,10 +50,10 @@ async fn deleted_after(took: Duration) -> Told {
     let way_in = WayIn::new(Routes::new().join(area.routes()), StandInWire::default());
     let request = way_in
         .request(
-            "conversation.delete",
+            "sessions.delete",
             "frame".to_owned(),
             json!({
-                "conversationId": "6ba7b810-9dad-41d1-80b4-00c04fd430c8",
+                "sessionId": "6ba7b810-9dad-41d1-80b4-00c04fd430c8",
                 "requestId": "delete",
             }),
             connected(person("person", "org")),

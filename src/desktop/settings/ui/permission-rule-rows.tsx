@@ -78,7 +78,7 @@ export function PermissionRuleRows() {
       latest.current = { kind: "read" }
       if (!outcome.ok) {
         const retained = again.ok
-          ? again.rules.some((rule) => rule.id === ruleId)
+          ? again.rules.some((rule) => rule.ruleId === ruleId)
           : undefined
         setPhase({
           kind: "ready",
@@ -92,7 +92,7 @@ export function PermissionRuleRows() {
       else
         setPhase({
           kind: "ready",
-          rules: phase.rules.filter((rule) => rule.id !== ruleId || !outcome.applied),
+          rules: phase.rules.filter((rule) => rule.ruleId !== ruleId || !outcome.applied),
         })
     })
   }
@@ -313,18 +313,18 @@ function RuleProject({
       {shown
         ? project.rules.map((rule, index) => (
             <ItemRow
-              key={rule.id}
+              key={rule.ruleId}
               setting={!folds && first && index === 0 ? "remembered-rules" : undefined}
               className={folds ? "settings-rule-in-project" : undefined}
               label={ruleLabel(rule)}
               detail={folds ? rule.source : `${rule.source} · ${rule.workspace}`}
-              data-rule={rule.id}
+              data-rule={rule.ruleId}
               control={
                 <button
                   type="button"
                   className="settings-button"
                   disabled={revoking}
-                  onClick={() => onRevoke(rule.id)}
+                  onClick={() => onRevoke(rule.ruleId)}
                 >
                   Revoke
                 </button>

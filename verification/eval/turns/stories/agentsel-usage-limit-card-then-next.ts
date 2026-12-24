@@ -67,7 +67,8 @@ export default story(
       await toggle.check({ timeout: STEP_MS })
       await waitFor(
         async () =>
-          (await client.sessions.get({ conversationId })).usageLimitAutoContinue,
+          (await client.sessions.get({ sessionId: conversationId }))
+            .usageLimitAutoContinue,
         (enabled) => enabled === true,
         abort,
         "usageLimitAutoContinue to turn on",
@@ -75,7 +76,8 @@ export default story(
       await toggle.uncheck({ timeout: STEP_MS })
       await waitFor(
         async () =>
-          (await client.sessions.get({ conversationId })).usageLimitAutoContinue,
+          (await client.sessions.get({ sessionId: conversationId }))
+            .usageLimitAutoContinue,
         (enabled) => enabled === false,
         abort,
         "usageLimitAutoContinue to turn off",

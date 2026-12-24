@@ -481,7 +481,7 @@ pub(super) fn model_keys(
     secrets: Option<&super::stores::secrets::DeploymentSecrets>,
 ) -> Option<SavedModelKeys> {
     let Some(secrets) = secrets else {
-        tracing::warn!("no secrets store for model keys; model account methods answer model_account_store_unavailable");
+        tracing::warn!("no secrets store for model keys; model account methods answer unavailable");
         return None;
     };
     Some(SavedModelKeys {
@@ -567,7 +567,7 @@ pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
     let place = match Place::of(config) {
         Ok(place) => place,
         Err(error) => {
-            tracing::warn!(%error, "no local namespace for the egress ledger; budget and usage methods answer budget_store_unavailable");
+            tracing::warn!(%error, "no local namespace for the egress ledger; budget and usage methods answer unavailable");
             return None;
         }
     };

@@ -10,7 +10,7 @@ pub fn names_an_app(app: &McpAppReference) -> bool {
     let is_identity = |value: &str| !value.is_empty() && value.len() <= MAX_IDENTITY_BYTES;
     let is_mount = Uuid::try_parse(&app.instance_id)
         .is_ok_and(|mount| mount.hyphenated().to_string() == app.instance_id);
-    is_identity(&app.execution_id) && is_identity(&app.tool_id) && is_mount
+    is_identity(&app.turn_id) && is_identity(&app.tool_id) && is_mount
 }
 
 pub fn remote_details(code: i64, message: &str) -> Option<McpRemoteErrorDetails> {
@@ -70,7 +70,7 @@ mod tests {
         const MOUNT: &str = "6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c";
         let app = |execution: &str, tool: &str, mount: &str| {
             names_an_app(&McpAppReference {
-                execution_id: execution.into(),
+                turn_id: execution.into(),
                 tool_id: tool.into(),
                 instance_id: mount.into(),
             })
@@ -97,7 +97,7 @@ mod tests {
         )))
         .unwrap();
         let app = &schema["$defs"]["McpAppReference"]["properties"];
-        for identity in ["executionId", "toolId"] {
+        for identity in ["turnId", "toolId"] {
             assert_eq!(
                 app[identity]["x-utf8MaxBytes"].as_u64(),
                 Some(MAX_IDENTITY_BYTES as u64)

@@ -153,7 +153,7 @@ export default story(
       assert.notEqual(
         crossRefresh,
         "accepted",
-        "session.refresh refuses another person's token",
+        "connection.refresh refuses another person's token",
       )
 
       const elsewhere = await member.signIn
@@ -318,7 +318,7 @@ export default story(
 
         const callArgs = [
           "call",
-          "server.health",
+          "gateway.getHealth",
           "--params",
           "{}",
           "--gateway",
@@ -341,7 +341,7 @@ export default story(
             command: gatewayBin,
             args: [
               "call",
-              "server.health",
+              "gateway.getHealth",
               "--params",
               "{}",
               "--gateway",
@@ -441,7 +441,7 @@ export default story(
         (error) => refusalOf(error) ?? "refused",
       )
       assert.ok(
-        lateAnswer === "authentication_failed" || lateAnswer === "unauthorized",
+        lateAnswer === "authentication_failed" || lateAnswer === "not_signed_in",
         `removed member's old token refused with ${lateAnswer}`,
       )
     } finally {

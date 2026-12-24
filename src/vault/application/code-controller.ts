@@ -57,7 +57,7 @@ export class RecoveryCodeController {
       const code = await this.source.makeRecoveryCode()
       this.apply({ kind: "made", attempt, code })
     } catch (cause) {
-      const failure = refusal(cause, "vault_unavailable")
+      const failure = refusal(cause, "unavailable")
       this.apply({ kind: "refused", attempt, means: "gone", failure })
     }
   }
@@ -82,7 +82,7 @@ function meaning(failure: VaultFailure): Refused {
   switch (failure) {
     case "vault_wrong_recovery_code":
     case "vault_recovery_code_invalid":
-    case "vault_busy":
+    case "busy":
       return "mistyped"
     case "vault_recovery_code_not_confirmed":
       return "unsure"

@@ -8,9 +8,9 @@ const credential = (principalId: string, actions: string[]) => ({
   principalId,
   organizationId: "org",
   audienceId: "gw",
-  issuedAt: 1,
-  expiresAt: null,
-  revokedAt: null,
+  issuedAtSeconds: 1,
+  expiresAtSeconds: null,
+  revokedAtSeconds: null,
   grants: actions.map((action) => ({
     action,
     resource: { organizationId: "org", id: "gw" },

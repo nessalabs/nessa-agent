@@ -59,8 +59,8 @@ export default story(
       "composer to stage notes.txt as file and picked.png as image",
     )
 
-    const beforeView = await client.sessions.get({ conversationId: chatId })
-    const seen = new Set(beforeView.messages.map((message) => message.executionId))
+    const beforeView = await client.sessions.get({ sessionId: chatId })
+    const seen = new Set(beforeView.messages.map((message) => message.turnId))
     const promptText = "inspect attached image and notes"
     await agent.queueTurn({
       steps: [
@@ -82,29 +82,29 @@ export default story(
     )
 
     const settledView = await waitFor(
-      () => client.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) =>
         view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
+          (message) => !seen.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "attached message turn to complete",
     )
     const turn = settledView.messages.find(
-      (message) => !seen.has(message.executionId) && message.status === "completed",
+      (message) => !seen.has(message.turnId) && message.status === "completed",
     )
     assert.ok(turn, "completed turn exists for attached files")
     const [image, ...moreImages] = turn.attachments ?? []
     const [upload, ...moreUploads] = turn.uploads ?? []
     assert.ok(
-      image && moreImages.length === 0 && image.mimeType === "image/png",
+      image && moreImages.length === 0 && image.mediaType === "image/png",
       "turn carries one PNG image attachment",
     )
     assert.ok(
       upload &&
         moreUploads.length === 0 &&
         upload.name === "notes.txt" &&
-        upload.mimeType === "text/plain" &&
+        upload.mediaType === "text/plain" &&
         upload.size === notes.length,
       "turn carries one notes.txt upload",
     )
@@ -114,7 +114,7 @@ export default story(
       .join("")
       .trim()
     const placed = new RegExp(
-      `^${escapeRegExp(`attached: ${image.mimeType} ${image.size} bytes and `)}nessa\\\\?-[0-9a-f]{64}\\\\?-notes\\\\?\\.txt = ${escapeRegExp(JSON.stringify(notes.toString("utf8")))}${escapeRegExp(` for ${promptText}`)}$`,
+      `^${escapeRegExp(`attached: ${image.mediaType} ${image.size} bytes and `)}nessa\\\\?-[0-9a-f]{64}\\\\?-notes\\\\?\\.txt = ${escapeRegExp(JSON.stringify(notes.toString("utf8")))}${escapeRegExp(` for ${promptText}`)}$`,
     )
     assert.match(said, placed, `agent reply includes image and file bytes: ${said}`)
 
@@ -145,8 +145,8 @@ export default story(
       `composer to stage ${fileOnlyName}`,
     )
 
-    const preFileOnly = await client.sessions.get({ conversationId: chatId })
-    const prior = new Set(preFileOnly.messages.map((message) => message.executionId))
+    const preFileOnly = await client.sessions.get({ sessionId: chatId })
+    const prior = new Set(preFileOnly.messages.map((message) => message.turnId))
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["file-only received"] }, { do: "end" }],
     })
@@ -154,16 +154,16 @@ export default story(
     await dock.getByRole("button", { name: "Send", exact: true }).click()
 
     const fileOnlyView = await waitFor(
-      () => client.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) =>
         view.messages.some(
-          (message) => !prior.has(message.executionId) && message.status === "completed",
+          (message) => !prior.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "attachment-only turn to complete",
     )
     const completed = fileOnlyView.messages.find(
-      (message) => !prior.has(message.executionId) && message.status === "completed",
+      (message) => !prior.has(message.turnId) && message.status === "completed",
     )
     assert.ok(completed, "attachment-only turn completed")
     assert.equal(completed.userText, "")

@@ -9,7 +9,7 @@ use crate::agents::domain::accounts::AccountState;
 pub(super) fn account(view: &AccountView) -> Told {
     let account = &view.account;
     Told {
-        id: account.id().as_str().to_owned(),
+        account_id: account.id().as_str().to_owned(),
         agent: account.agent().name().to_owned(),
         label: account.label().as_str().to_owned(),
         kind: match account.kind() {
@@ -22,7 +22,7 @@ pub(super) fn account(view: &AccountView) -> Told {
             AccountState::Removing => AgentAccountState::Removing,
         },
         sign_in: AgentAccountSignIn::Unknown,
-        login_expires_at: None,
+        login_expires_at_ms: None,
         is_default: view.is_default,
         revision: account.revision(),
         key_set: account.key_set(),

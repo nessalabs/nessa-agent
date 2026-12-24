@@ -80,25 +80,17 @@ mod tests {
 
     #[test]
     fn spec_workarea_036_the_service_says_why_and_whether_anything_happened() {
-        use nessa_product_values::shapes::ConversationErrorCode as Code;
+        use nessa_product_values::shapes::SessionErrorCode as Code;
         let app = ConversationError::McpApp;
         for (error, code, nothing_happened) in [
-            (
-                ConversationError::NotFound,
-                Code::ConversationNotFound,
-                true,
-            ),
+            (ConversationError::NotFound, Code::SessionNotFound, true),
             (
                 app(McpAppError::ApprovalDenied),
                 Code::McpApprovalDenied,
                 true,
             ),
             (app(McpAppError::TimedOut), Code::McpTimedOut, false),
-            (
-                ConversationError::Unavailable,
-                Code::TemporarilyUnavailable,
-                false,
-            ),
+            (ConversationError::Unavailable, Code::Busy, false),
             (ConversationError::Audit, Code::AuditUnavailable, false),
             (
                 ConversationError::AfterItBegan(Box::new(ConversationError::TurnRunning)),

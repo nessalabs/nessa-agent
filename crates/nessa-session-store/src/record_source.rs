@@ -809,7 +809,7 @@ impl ReaderState {
     /// An unbounded head or page is polled by `Handle::block_on`. A condvar on
     /// that thread holds the scheduler core when the thread has taken it, so
     /// the owner cannot return the entry. `spawn_blocking` is the pool owner
-    /// commands use (`pairing.cancel` among them); a pool of one thread
+    /// commands use (`pairings.cancel` among them); a pool of one thread
     /// deadlocks if this wait sits on it. This thread is neither of those.
     async fn wait_until_this_stream_can_be_checked_out(&self) -> Result<(), SourceError> {
         let stop = Arc::new(AtomicBool::new(false));

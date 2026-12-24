@@ -2,12 +2,12 @@ use async_trait::async_trait;
 use nessa_auth::application::org_offers::{OfferRequest, ShareOffer as Offer};
 use nessa_auth::domain::OwnerRef;
 use nessa_contract_people::methods::{
-    ShareOffer, ShareOfferError, ShareOfferRevoke, ShareOfferRevokeError, ShareOffers,
-    ShareOffersError,
+    ShareOffersCreate, ShareOffersCreateError, ShareOffersList, ShareOffersListError,
+    ShareOffersRevoke, ShareOffersRevokeError,
 };
 use nessa_contract_people::shapes::{
-    OfferSubject, ShareOfferParams, ShareOfferResult, ShareOfferRevokeParams, ShareOfferView,
-    ShareOffersParams, ShareOffersResult,
+    OfferSubject, ShareOfferView, ShareOffersCreateParams, ShareOffersCreateResult,
+    ShareOffersListParams, ShareOffersListResult, ShareOffersRevokeParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::EmptyResult;
@@ -16,12 +16,12 @@ use nessa_product_values::SharedRefusal;
 use super::{key, AttestArea};
 
 #[async_trait]
-impl Handle<ShareOffer> for AttestArea {
+impl Handle<ShareOffersCreate> for AttestArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ShareOfferParams,
-    ) -> Result<ShareOfferResult, Refused<ShareOfferError>> {
+        params: ShareOffersCreateParams,
+    ) -> Result<ShareOffersCreateResult, Refused<ShareOffersCreateError>> {
         let subject = OwnerRef::parse(&params.subject.kind, &params.subject.id);
         let request = OfferRequest {
             request_id: params.request_id,
@@ -32,17 +32,17 @@ impl Handle<ShareOffer> for AttestArea {
         };
         let (organization, principal) = (caller.organization(), caller.principal());
         let offer_id = self.attest.offer(organization, principal, request).await?;
-        Ok(ShareOfferResult { offer_id })
+        Ok(ShareOffersCreateResult { offer_id })
     }
 }
 
 #[async_trait]
-impl Handle<ShareOfferRevoke> for AttestArea {
+impl Handle<ShareOffersRevoke> for AttestArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ShareOfferRevokeParams,
-    ) -> Result<EmptyResult, Refused<ShareOfferRevokeError>> {
+        params: ShareOffersRevokeParams,
+    ) -> Result<EmptyResult, Refused<ShareOffersRevokeError>> {
         let (organization, principal) = (caller.organization(), caller.principal());
         self.attest
             .withdraw(organization, principal, &params.offer_id)
@@ -52,20 +52,20 @@ impl Handle<ShareOfferRevoke> for AttestArea {
 }
 
 #[async_trait]
-impl Handle<ShareOffers> for AttestArea {
+impl Handle<ShareOffersList> for AttestArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ShareOffersParams,
-    ) -> Result<ShareOffersResult, Refused<ShareOffersError>> {
+        params: ShareOffersListParams,
+    ) -> Result<ShareOffersListResult, Refused<ShareOffersListError>> {
         let (organization, principal) = (caller.organization(), caller.principal());
         let offers = if params.sent == Some(true) {
             self.attest.sent(organization, principal).await?
         } else {
             self.attest.offers(organization, principal).await?
         };
-        Ok(ShareOffersResult {
-            offers: offers.into_iter().map(view).collect(),
+        Ok(ShareOffersListResult {
+            items: offers.into_iter().map(view).collect(),
         })
     }
 }

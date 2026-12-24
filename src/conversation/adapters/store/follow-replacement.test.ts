@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest"
 import {
   following,
-  type ConversationView,
-  type ConversationViewFollowed,
+  type SessionView,
+  type SessionViewFollowed,
   type FollowOptions,
 } from "@nessa/client/internal"
 import {
@@ -15,7 +15,7 @@ import { scenarioEffects } from "../scenario/effects"
 import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { bindConversation, controlConversation, followConversation } from "./slice"
 
-function gatewayView(): ConversationView {
+function gatewayView(): SessionView {
   return {
     questions: [],
     artifacts: [],
@@ -24,7 +24,7 @@ function gatewayView(): ConversationView {
     unreadable: [],
     unreadableTruncated: false,
     handoffs: [],
-    conversationId: "server",
+    sessionId: "server",
     title: null,
     revision: "capabilities",
     serverNowMs: 1_700_000_000_000,
@@ -57,7 +57,7 @@ function gatewayView(): ConversationView {
         elicitationForwarding: "unknown",
         preToolPolicy: "unsupported_not_implemented",
         policyEndTurn: "unsupported",
-        policyCloseSession: "unsupported",
+        policyCloseAgentSession: "unsupported",
         incomingElicitation: "unsupported",
       },
     },
@@ -70,7 +70,7 @@ function gatewayView(): ConversationView {
 }
 
 it("P8: a tab followed while its after-command single read is opening still settles the control", async () => {
-  type ViewLink = FakeFollowGateway<ConversationViewFollowed, unknown>
+  type ViewLink = FakeFollowGateway<SessionViewFollowed, unknown>
   const links: ViewLink[] = []
   const timing = new FakeFollowTiming()
   const client = {

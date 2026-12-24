@@ -8,6 +8,8 @@ export const outageEndings = [
   "unconfirmed",
   "timeout",
   "unreachable",
+  "busy",
+  "unrecorded",
 ] as const
 
 export function failedRun(error: unknown): string | undefined {

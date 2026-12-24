@@ -40,18 +40,18 @@ export class VaultChangeController {
     this.publish({ kind: "form", busy: true })
     try {
       if ((await this.source.changePassphrase(passphrase)) !== "locked")
-        throw new VaultRefusal("vault_change_not_confirmed")
+        throw new VaultRefusal("vault_change_unconfirmed")
       if (revision === this.revision) this.publish({ kind: "finished" })
     } catch (cause) {
       if (revision !== this.revision) return
       const failure =
-        cause instanceof VaultRefusal ? cause.code : "vault_change_not_confirmed"
+        cause instanceof VaultRefusal ? cause.code : "vault_change_unconfirmed"
       switch (failure) {
-        case "vault_change_unchanged":
-        case "vault_change_unchanged_audit_unavailable":
-        case "vault_change_not_confirmed":
-        case "vault_change_not_confirmed_audit_unavailable":
-        case "vault_changed_audit_unavailable":
+        case "vault_unchanged":
+        case "vault_unchanged_unrecorded":
+        case "vault_change_unconfirmed":
+        case "vault_change_unconfirmed_unrecorded":
+        case "vault_changed_unrecorded":
           this.publish({ kind: "finished", failure })
           break
         case "vault_recovery_code_needed":

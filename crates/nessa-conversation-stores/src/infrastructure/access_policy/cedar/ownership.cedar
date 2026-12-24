@@ -102,7 +102,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.rights.contains("chats.change.everywhere") &&
+    principal.app.rights.contains("sessions.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace
@@ -116,7 +116,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.rights.contains("chats.change.everywhere") &&
+    principal.app.rights.contains("sessions.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -133,7 +133,7 @@ when {
     principal has app &&
     resource has fullAccess &&
     resource.fullAccess &&
-    !principal.app.rights.contains("chats.change.everywhere")
+    !principal.app.rights.contains("sessions.change.everywhere")
 };
 
 @id("app.no_decision_helper_chat")
@@ -171,7 +171,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.rights.containsAny(["chats.read.everywhere", "chats.change.everywhere"]) &&
+    principal.app.rights.containsAny(["sessions.read.everywhere", "sessions.change.everywhere"]) &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -269,7 +269,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.rights.containsAny(["chats.read.everywhere", "chats.change.everywhere"]) &&
+    principal.app.rights.containsAny(["sessions.read.everywhere", "sessions.change.everywhere"]) &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace
@@ -640,7 +640,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.rights.containsAny(["workspace.read.everywhere", "workspace.change.everywhere"]) &&
+    principal.app.rights.containsAny(["window.read.everywhere", "window.change.everywhere"]) &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization
 };
@@ -669,7 +669,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.rights.contains("workspace.change.everywhere") &&
+    principal.app.rights.contains("window.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization
 };
@@ -737,7 +737,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.rights.contains("chats.change.everywhere") &&
+    principal.app.rights.contains("sessions.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization
 };

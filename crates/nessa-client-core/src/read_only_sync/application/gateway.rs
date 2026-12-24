@@ -1,5 +1,5 @@
 use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
-use nessa_product_values::shapes::{ConversationErrorCode, SessionCloseReason};
+use nessa_product_values::shapes::{ConnectionCloseReason, SessionErrorCode};
 use nessa_protocol::product_contract::{connection_outcome, ConnectionOutcome};
 use std::io::{Read, Result as IoResult, Write};
 use std::net::SocketAddr;
@@ -75,7 +75,7 @@ pub(crate) enum GatewayError {
     Cancelled,
     TimedOut,
     Transport,
-    Closed(Option<SessionCloseReason>),
+    Closed(Option<ConnectionCloseReason>),
     Protocol,
     Correlation,
     /// TLS refused the connection: the gateway key is not the pinned one, or
@@ -91,12 +91,12 @@ pub(crate) enum GatewayError {
     /// not told apart from a full pool here; the pinned status asked next
     /// tells them apart (row PC5).
     ProductRefused,
-    Authentication(SessionCloseReason),
+    Authentication(ConnectionCloseReason),
     ScopeChanged,
     Busy,
     Record(RecordReadErrorCode),
     Catalogue(CatalogueReadErrorCode),
-    /// The gateway refused one `artifact.read` range with its typed code.
+    /// The gateway refused one `artifacts.read` range with its typed code.
     HeldFile(HeldFileRefusal),
     Follow(FollowRefusal),
 }
@@ -119,17 +119,17 @@ pub(crate) enum FollowRefusal {
     Unauthorized,
     LimitReached,
     TooLarge,
-    Conversation(ConversationErrorCode),
+    Conversation(SessionErrorCode),
 }
 
-/// How the gateway refuses an `artifact.read` range: a conversation code, or
+/// How the gateway refuses an `artifacts.read` range: a conversation code, or
 /// the socket's own access refusals, which are no conversation code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HeldFileRefusal {
-    /// The gateway does not know `artifact.read`: it is older than held-file
-    /// reads. Its `unknown_method` is never a `Conversation` code here.
+    /// The gateway does not know `artifacts.read`: it is older than held-file
+    /// reads. Its `not_supported` is never a `Conversation` code here.
     UnknownMethod,
-    Conversation(ConversationErrorCode),
+    Conversation(SessionErrorCode),
     Forbidden,
     Unauthorized,
 }

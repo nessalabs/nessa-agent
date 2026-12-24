@@ -56,8 +56,8 @@ function page(
   id = `page-${version}-${fence}`,
 ): IssueSlotRead {
   return {
-    issueVersion: version,
-    sourceVersion: fence,
+    issueRevision: version,
+    sourceRevision: fence,
     opened: {
       pageId: id,
       page: {
@@ -99,7 +99,7 @@ describe("a provider issue's slot", () => {
     await draw(gateway, { version: 1, fence: 1 })
     expect(reads).toHaveLength(1)
     expect(container.innerHTML).toBe("")
-    await answer(reads, 0, { issueVersion: 1, sourceVersion: 1 })
+    await answer(reads, 0, { issueRevision: 1, sourceRevision: 1 })
     expect(container.innerHTML).toBe("")
   })
 

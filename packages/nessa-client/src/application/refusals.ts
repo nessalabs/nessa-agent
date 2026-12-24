@@ -1,7 +1,7 @@
 import {
   AwayKeyErrorCode,
   BudgetErrorCode,
-  ChannelErrorCode,
+  ProjectErrorCode,
   ComputeErrorCode,
   ConnectorErrorCode,
   EnterpriseErrorCode,
@@ -9,8 +9,8 @@ import {
   GroupErrorCode,
   IssueErrorCode,
   ModelAccountErrorCode,
-  OrgErrorCode,
-  OrgLinkErrorCode,
+  OrganizationErrorCode,
+  OrganizationLinkErrorCode,
   PairingErrorCode,
   PersonErrorCode,
   ProfileErrorCode,
@@ -19,10 +19,10 @@ import {
 import { refusalAmong, refusalDetails } from "./refusal-code.js"
 
 const AnyMethodRefusalCode = {
-  Forbidden: "forbidden",
-  Unauthorized: "unauthorized",
+  Forbidden: "not_allowed",
+  Unauthorized: "not_signed_in",
   InvalidRequest: "invalid_request",
-  TemporarilyUnavailable: "temporarily_unavailable",
+  TemporarilyUnavailable: "busy",
 } as const
 
 export const AwayKeyRefusalCode = {
@@ -35,7 +35,7 @@ export type AwayKeyRefusalCode =
 export const ComputeRefusalCode = {
   ...ComputeErrorCode,
   ...AnyMethodRefusalCode,
-  ResponseTooLarge: "response_too_large",
+  ResponseTooLarge: "too_large",
 } as const
 export type ComputeRefusalCode =
   (typeof ComputeRefusalCode)[keyof typeof ComputeRefusalCode]
@@ -59,18 +59,17 @@ export type PairingRefusalCode =
 export const VoiceRefusalCode = {
   ...VoiceErrorCode,
   ...AnyMethodRefusalCode,
-  ConversationsNotConfigured: "conversations_not_configured",
-  ConversationNotFound: "conversation_not_found",
+  SessionNotFound: "session_not_found",
 } as const
 export type VoiceRefusalCode = (typeof VoiceRefusalCode)[keyof typeof VoiceRefusalCode]
 
 export const budgetRefusal = refusalAmong(BudgetErrorCode)
-export const channelRefusal = refusalAmong(ChannelErrorCode)
+export const channelRefusal = refusalAmong(ProjectErrorCode)
 export const enterpriseRefusal = refusalAmong(EnterpriseErrorCode)
 export const groupRefusal = refusalAmong(GroupErrorCode)
 export const issueRefusal = refusalAmong(IssueErrorCode)
 export const modelAccountRefusal = refusalAmong(ModelAccountErrorCode)
-export const orgLinkRefusal = refusalAmong(OrgLinkErrorCode)
-export const orgRefusal = refusalAmong(OrgErrorCode)
+export const orgLinkRefusal = refusalAmong(OrganizationLinkErrorCode)
+export const orgRefusal = refusalAmong(OrganizationErrorCode)
 export const personRefusal = refusalAmong(PersonErrorCode)
 export const teamRefusal = refusalAmong({ ...ProfileErrorCode, ...ConnectorErrorCode })

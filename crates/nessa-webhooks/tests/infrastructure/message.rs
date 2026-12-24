@@ -18,12 +18,12 @@ fn wire_bytes_and_mac_match_an_independent_golden_vector() {
     .unwrap();
     assert_eq!(
         message.body(),
-        br#"{"conversationId":"00000000-0000-0000-0000-00000000000a","incarnation":"i","position":1,"record":{"text":"hello"}}"#
+        br#"{"sessionId":"00000000-0000-0000-0000-00000000000a","incarnation":"i","position":1,"record":{"text":"hello"}}"#
     );
     // Python stdlib hmac/sha256, three length-prefixed fields, key 00..1f.
     assert_eq!(
         signature(&key, &message),
-        "v1=3ba781a84e593504463f3df9cba8d39cb6993768321265a4048b710e60b5ff04"
+        "v1=a72c3186ae369222caf0a3e2b13be5acea8a96b9dba238b7ff72eaad4786c2f7"
     );
     assert_eq!(message.id(), Uuid::from_u128(1));
     assert_eq!(message.timestamp_ms(), 0);

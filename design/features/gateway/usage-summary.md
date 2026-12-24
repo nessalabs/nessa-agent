@@ -5,7 +5,7 @@
 An organization admin sees, for a window of whole UTC days, what model
 requests cost and how much work was done, for the organization, for each team
 and for each person, so they can tell where the spend goes before they set a
-cost limit. `usage.summary` answers it. The desktop "Usage & limits" tab
+cost limit. `usage.getSummary` answers it. The desktop "Usage & limits" tab
 (P3-3b) is its first reader.
 
 The spend comes from the egress ledger, which only the egress writes
@@ -32,8 +32,8 @@ feature adds reads only: no state, no writer, no cache. The contract is
 - [x] `ledger-query` `UsageQuery::summary`: the groups, the whole and the newest settle time in one statement, so one snapshot on SQLite and Postgres.
 - [x] `issue-activity` `IssueStore::activity`: opened and closed counts per owner and actor.
 - [x] `chat-creations` `ConversationCreations::creations`: counts per creation owner and creator.
-- [x] `handler` `usage.summary` joins the three by subject in a pure function and pages by subject key.
-- [x] `wire` Move `usage.summary` out of `pending-wire.json` with its dispatch arm; `client.billing.getUsageSummary`.
+- [x] `handler` `usage.getSummary` joins the three by subject in a pure function and pages by subject key.
+- [x] `wire` Move `usage.getSummary` out of `pending-wire.json` with its dispatch arm; `client.billing.getUsageSummary`.
 - [x] `reconcile` `reconciledThrough` and `unattributedMicros` ([usage-reconcile.md](usage-reconcile.md)).
 - [ ] `limit-steps` Stress steps `costLimitHard`, `costLimitLowered`, `costLimitLateUsage`, once team turns go through the egress (P2-5a PR 2c).
 
@@ -46,11 +46,11 @@ feature adds reads only: no state, no writer, no cache. The contract is
 - A chat counts for the principal recorded as its creator, including chats that person's agents or events opened for them.
 - Spend follows the team that owned the chat when the turn started, and a chat counts for the owner it was made for. Issues follow the issue's owner now, so moving a project moves its past issue counts with it.
 - The rows counted are named from the domain (`LedgerOutcome::charged`, `Status::is_closed`), not restated in SQL.
-- The root group is the organization, as it is for `budget.set`: what it owns directly is in the total and on person rows, has no team row, and it cannot be the team filter. Person-owned chats and issues likewise count in the organization and person rows only.
+- The root group is the organization, as it is for `budgets.set`: what it owns directly is in the total and on person rows, has no team row, and it cannot be the team filter. Person-owned chats and issues likewise count in the organization and person rows only.
 
 ## Verification
 
-- `spec_usesum_001_rows_join_spend_and_work_by_subject`, `spec_usesum_001_a_persons_cost_within_a_team_adds_up_to_the_teams`, `spec_usesum_002_a_window_is_whole_utc_days_at_most_366`, `spec_usesum_003_member_refused`, `spec_usesum_005_unattributed_cost_and_the_day_reconciled_through`, `spec_usesum_004_every_count_lands_once_and_pages_split_the_rows` in `crates/nessa-gateway/tests/product/usage.rs`. The last enumerates every subset of eight source records under each grouping and every page size. Every answer is validated against `UsageSummaryResult` in `v1.json`.
+- `spec_usesum_001_rows_join_spend_and_work_by_subject`, `spec_usesum_001_a_persons_cost_within_a_team_adds_up_to_the_teams`, `spec_usesum_002_a_window_is_whole_utc_days_at_most_366`, `spec_usesum_003_member_refused`, `spec_usesum_005_unattributed_cost_and_the_day_reconciled_through`, `spec_usesum_004_every_count_lands_once_and_pages_split_the_rows` in `crates/nessa-gateway/tests/product/usage.rs`. The last enumerates every subset of eight source records under each grouping and every page size. Every answer is validated against `UsageGetSummaryResult` in `v1.json`.
 - Ledger contract suite on SQLite and Postgres: `usage_sums_by_organization_team_and_person`, `usage_leaves_out_refusals_other_windows_and_other_organizations`.
 - `activity_counts_what_each_actor_opened_and_closed_in_the_window` (issue store), `creations_count_each_creators_new_conversations_under_the_owner_they_were_made_for` (conversation store), `every_utc_day_reads_back_as_written`.
 - Eval stories: `verification/eval/enterprise/stories/usage-summary-window.ts` and `verification/eval/enterprise/stories/usage-reconcile-reports.ts`.

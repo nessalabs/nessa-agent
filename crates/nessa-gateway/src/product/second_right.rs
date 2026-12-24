@@ -7,7 +7,7 @@ use crate::conversation::application::{
 use crate::product::method_list::ProductMethod;
 use nessa_auth::application::session::{AuthenticatedSession, VISITOR_CREDENTIAL_PREFIX};
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
-use nessa_contract_people::shapes::OwnerPeopleParams;
+use nessa_contract_people::shapes::OwnersListPeopleParams;
 use serde_json::Value;
 
 pub(super) async fn admit(
@@ -17,55 +17,55 @@ pub(super) async fn admit(
     params: &Value,
 ) -> Result<(), &'static str> {
     match ProductMethod::parse(method) {
-        Some(ProductMethod::OwnerPeople) => {
-            let owner = serde_json::from_value::<OwnerPeopleParams>(params.clone())
+        Some(ProductMethod::OwnersListPeople) => {
+            let owner = serde_json::from_value::<OwnersListPeopleParams>(params.clone())
                 .ok()
                 .and_then(|params| OwnerRef::parse(&params.owner.kind, &params.owner.id))
                 .ok_or("invalid_request")?;
             may_list(state, session, &owner)
         }
         Some(
-            ProductMethod::EnterpriseInspectInvite
+            ProductMethod::EnterpriseGetInvite
             | ProductMethod::EnterpriseJoin
-            | ProductMethod::EnterpriseRepin
-            | ProductMethod::EnterpriseInvites
-            | ProductMethod::EnterprisePrepareAdmin
-            | ProductMethod::EnterpriseInvite
-            | ProductMethod::EnterpriseWithdrawInvite
-            | ProductMethod::EnterpriseRemoveOrg
+            | ProductMethod::EnterpriseRenewLink
+            | ProductMethod::EnterpriseListInvites
+            | ProductMethod::EnterprisePrepareChange
+            | ProductMethod::EnterpriseCreateInvite
+            | ProductMethod::EnterpriseRevokeInvite
+            | ProductMethod::EnterpriseRemoveOrganization
             | ProductMethod::EnterpriseSetPolicy
             | ProductMethod::EnterpriseSetIdentity
-            | ProductMethod::EnterpriseAdminsSet
-            | ProductMethod::EnterprisePersonRename
-            | ProductMethod::EnterprisePersonSuspend
-            | ProductMethod::EnterprisePersonRemove
-            | ProductMethod::EnterprisePersonRestore
-            | ProductMethod::EnterprisePeople
-            | ProductMethod::DirectorySearch
-            | ProductMethod::DirectoryTeams
-            | ProductMethod::OrgKeys
-            | ProductMethod::OrgAttestGateway
-            | ProductMethod::OrgAttestSession
-            | ProductMethod::ShareOffer
-            | ProductMethod::ShareOfferRevoke
-            | ProductMethod::ShareOffers
-            | ProductMethod::OrgLink
-            | ProductMethod::OrgUnlink
-            | ProductMethod::OrgLinkStatus
-            | ProductMethod::OrgGatewayProof
-            | ProductMethod::GuestKey
-            | ProductMethod::GuestDial
-            | ProductMethod::GuestHangUp,
+            | ProductMethod::EnterpriseSetAdmins
+            | ProductMethod::EnterpriseRenamePerson
+            | ProductMethod::EnterpriseSuspendPerson
+            | ProductMethod::EnterpriseRemovePerson
+            | ProductMethod::EnterpriseRestorePerson
+            | ProductMethod::EnterpriseListPeople
+            | ProductMethod::EnterpriseSearchPeople
+            | ProductMethod::EnterpriseListTeams
+            | ProductMethod::OrganizationListKeys
+            | ProductMethod::OrganizationAttestGateway
+            | ProductMethod::OrganizationAttestGuest
+            | ProductMethod::ShareOffersCreate
+            | ProductMethod::ShareOffersRevoke
+            | ProductMethod::ShareOffersList
+            | ProductMethod::OrganizationLink
+            | ProductMethod::OrganizationUnlink
+            | ProductMethod::OrganizationGetLink
+            | ProductMethod::OrganizationProveGateway
+            | ProductMethod::GuestsGetKey
+            | ProductMethod::GuestsDial
+            | ProductMethod::GuestsHangUp,
         ) => admit_grant(state, session, "owner.surface").await,
         Some(
-            ProductMethod::ShareGrant
-            | ProductMethod::ShareRevoke
-            | ProductMethod::ShareList
-            | ProductMethod::ShareReceived
-            | ProductMethod::ShareChats
-            | ProductMethod::ShareCandidates,
+            ProductMethod::SharesSet
+            | ProductMethod::SharesRevoke
+            | ProductMethod::SharesList
+            | ProductMethod::SharesListReceived
+            | ProductMethod::SharesListSessions
+            | ProductMethod::SharesGetCandidates,
         ) if !shown_to_by_a_share(session) => admit_grant(state, session, "owner.surface").await,
-        Some(ProductMethod::PageCopy | ProductMethod::PageCheckOut) => {
+        Some(ProductMethod::PagesCopy | ProductMethod::PagesCreateArtifact) => {
             admit_grant(state, session, "artifacts.change").await
         }
         _ => Ok(()),
@@ -86,7 +86,7 @@ fn may_list(
         .reads
         .conversation_access
         .as_deref()
-        .ok_or("temporarily_unavailable")?;
+        .ok_or("unavailable")?;
     let context = session.context();
     let owner = Owner::new(context.organization_id().clone(), owner.clone());
     let ask = AccessAsk {
@@ -106,7 +106,7 @@ fn may_list(
     };
     match policy.evaluate(&ask) {
         AccessDecision::Allow { .. } => Ok(()),
-        AccessDecision::Deny(AccessDenial::Unavailable) => Err("temporarily_unavailable"),
-        AccessDecision::Deny(_) => Err("forbidden"),
+        AccessDecision::Deny(AccessDenial::Unavailable) => Err("busy"),
+        AccessDecision::Deny(_) => Err("not_allowed"),
     }
 }

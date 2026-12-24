@@ -2,8 +2,8 @@ use super::*;
 use crate::read_only_sync::infrastructure::cache::fixtures::source_records_with_history;
 use crate::retained::{FollowRule, FollowedRead, ReadReport, RetainedTranscript, FOLLOW_KEEP_MAX};
 use nessa_contract_sessions::shapes::{
-    ConversationCatalogueManifestParams, ConversationCatalogueResolveParams,
-    ConversationRecordsHeadParams, ConversationRecordsPageParams,
+    SessionsGetCatalogEntryParams, SessionsGetRecordsHeadParams, SessionsListCatalogParams,
+    SessionsListRecordsParams,
 };
 use nessa_product_codecs::{catalogue_read, record_read};
 use nessa_session_records::physical_record_schema;
@@ -111,8 +111,8 @@ enum Answer {
 
 fn not_now(method: &str) -> &'static str {
     match method {
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
-        | nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE => {
+        nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
+        | nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS => {
             RecordReadErrorCode::SourcePreparing.as_str()
         }
         _ => CatalogueReadErrorCode::SourceUnavailable.as_str(),
@@ -198,19 +198,17 @@ impl Gateway {
             }
         }
         match asked.method.as_str() {
-            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD => {
+            nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD => {
                 Answer::Text(catalogue_read::encode_head(&asked.id, &self.list, self.head).unwrap())
             }
-            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_MANIFEST => {
-                self.manifest(asked)
-            }
-            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_RESOLVE => {
+            nessa_contract_sessions::methods::names::SESSIONS_LIST_CATALOG => self.manifest(asked),
+            nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_ENTRY => {
                 self.resolve(asked)
             }
-            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD => {
+            nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD => {
                 self.records_head(asked)
             }
-            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE => {
+            nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS => {
                 self.records_page(asked)
             }
             method => panic!("unexpected request {method}"),
@@ -218,7 +216,7 @@ impl Gateway {
     }
 
     fn manifest(&mut self, asked: &RequestFrame) -> Answer {
-        let wire: ConversationCatalogueManifestParams = params(asked);
+        let wire: SessionsListCatalogParams = params(asked);
         let request = catalogue_read::decode_manifest(&wire.request).unwrap();
         let pass = &request.pass;
         let mut entries: Vec<_> = self
@@ -242,7 +240,7 @@ impl Gateway {
     }
 
     fn resolve(&mut self, asked: &RequestFrame) -> Answer {
-        let wire: ConversationCatalogueResolveParams = params(asked);
+        let wire: SessionsGetCatalogEntryParams = params(asked);
         let pass = catalogue_read::decode_pass(&wire.pass).unwrap();
         let descriptor = catalogue_read::decode_descriptor(&wire.descriptor).unwrap();
         let chat = &descriptor.key.id;
@@ -259,12 +257,12 @@ impl Gateway {
     }
 
     fn records_head(&self, asked: &RequestFrame) -> Answer {
-        let wire: ConversationRecordsHeadParams = params(asked);
-        if !self.chats[&wire.conversation_id].granted {
+        let wire: SessionsGetRecordsHeadParams = params(asked);
+        if !self.chats[&wire.session_id].granted {
             return Answer::Refused(RecordReadErrorCode::WrongOwner.as_str());
         }
         let own = &self.records[0].scope;
-        let chat = Id::new(&wire.conversation_id).unwrap();
+        let chat = Id::new(&wire.session_id).unwrap();
         let head = if chat == *own.stream() {
             self.written
         } else {
@@ -275,8 +273,8 @@ impl Gateway {
     }
 
     fn records_page(&mut self, asked: &RequestFrame) -> Answer {
-        let wire: ConversationRecordsPageParams = params(asked);
-        if !self.chats[&wire.conversation_id].granted {
+        let wire: SessionsListRecordsParams = params(asked);
+        if !self.chats[&wire.session_id].granted {
             return Answer::Refused(RecordReadErrorCode::WrongOwner.as_str());
         }
         let request = record_read::decode_page_request(&wire.request).unwrap();

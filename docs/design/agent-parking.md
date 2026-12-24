@@ -32,7 +32,7 @@ The gateway looks at every live conversation every few seconds
 An opening past `limits.liveConversations` parks too, rather than being
 refused: of the conversations that could be parked now, the one touched
 longest ago is parked at once, however recently, and the opening is refused
-`conversation_capacity` only when none can be (`make_room`). It never waits for
+`session_limit_reached` only when none can be (`make_room`). It never waits for
 another conversation's submission lock, since two openings at the bound would
 each wait for the other's; a conversation whose lock is held is in use.
 
@@ -64,7 +64,7 @@ conversation is marked closing and parked as soon as its turn has ended and
 no background command of it runs, watched or not; in a cloud workspace its
 VM rests with it. The mark is the conversation's, kept in the metadata store
 (`closed_threads`), not the agent's: whatever opens the conversation before
-a new message (a `conversation.read`, a restart's resumption) opens it still
+a new message (a `sessions.get`, a restart's resumption) opens it still
 closed, and that agent is parked again once idle. Only a new message clears
 the mark, since it is new work; a retry of a message the agent already has,
 which may be the very one whose turn closed the thread, is not. The tool is
@@ -136,7 +136,7 @@ conversation again, instead of being refused as a desktop stop refuses it.
 | A delete wrote its tombstone and let the lock go | Not parked: the record says deleted, and the delete stops the agent under its own cause | | the check in `park` (the window between the tombstone and the delete's stop is not reachable from a test) |
 | The suspend's close fails or runs past its budget | The slot stays, marked stopping, as after any failed stop; parking goes through the same `stop_and_release` | Refused as closed until the close confirms | covered by `a_stop_that_runs_past_its_budget_carries_on_and_lets_the_agent_go` |
 | An opening past `liveConversations` while an agent could be parked | The parkable one touched longest ago is parked now | The opening goes ahead | `past_the_bound_an_opening_parks_the_idle_agent_used_longest_ago` |
-| An opening past `liveConversations` while every agent is at work | Nothing | Refused `conversation_capacity` | `past_the_bound_an_agent_at_work_is_not_parked` |
+| An opening past `liveConversations` while every agent is at work | Nothing | Refused `session_limit_reached` | `past_the_bound_an_agent_at_work_is_not_parked` |
 | In a cloud workspace, idle for `workspace_idle`, watched or not | Parked, then its link let go and its VM stopped, never deleted | Resumes the VM, then the provider session | `a_workspace_conversation_rests_its_vm_once_idle_even_when_followed` |
 | In a cloud workspace, a rest waits while an opening holds the VM | The VM stays running | Opens on the running VM | `a_rest_waiting_behind_an_opening_keeps_the_vm_it_opens` |
 | The agent closed its thread (`close_thread`) | Parked once its turn ends, watched or not | Opens again | `an_agent_that_closed_its_thread_is_parked_once_idle` |
@@ -160,7 +160,7 @@ conversation again, instead of being refused as a desktop stop refuses it.
   the last agent, so it holds after a restart and keeps nothing per
   conversation. An opening agent's view does the same until it negotiates:
   unknown is not no, as submission already admits.
-- `conversation.read` opens the conversation's agent, as it always did, so a
+- `sessions.get` opens the conversation's agent, as it always did, so a
   client that polls with it slower than `agentIdleSeconds` starts the agent
   on each poll. Surfaces follow the view instead.
 - Turn resumption, failure retries and the unfinished-turn marks are

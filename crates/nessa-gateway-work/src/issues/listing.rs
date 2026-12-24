@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use nessa_contract_work::methods::{IssueList, IssueListError, IssueRead, IssueReadError};
+use nessa_contract_work::methods::{IssuesGet, IssuesGetError, IssuesList, IssuesListError};
 use nessa_contract_work::shapes::{
-    IssueCursor as ToldCursor, IssueErrorCode, IssueListParams, IssueListResult, IssueReadParams,
-    IssueReadResult,
+    IssueCursor as ToldCursor, IssueErrorCode, IssuesGetParams, IssuesGetResult, IssuesListParams,
+    IssuesListResult,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
 use nessa_issues::application::{IssueCursor, IssueFilter, IssueRef};
@@ -29,19 +29,19 @@ impl Opened<'_> {
     pub(super) async fn shows(&self, project: &ProjectId) -> Result<bool, IssueErrorCode> {
         match self.project(project).await {
             Ok(()) => Ok(true),
-            Err(IssueErrorCode::IssueNotPermitted) => Ok(false),
+            Err(IssueErrorCode::NotAllowed) => Ok(false),
             Err(code) => Err(code),
         }
     }
 }
 
 #[async_trait]
-impl Handle<IssueList> for IssuesArea {
+impl Handle<IssuesList> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueListParams,
-    ) -> Result<IssueListResult, Refused<IssueListError>> {
+        params: IssuesListParams,
+    ) -> Result<IssuesListResult, Refused<IssuesListError>> {
         let named = params
             .project_id
             .as_deref()
@@ -49,12 +49,12 @@ impl Handle<IssueList> for IssuesArea {
             .transpose()
             .map_err(|_| malformed(Malformed))?;
         let (opened, _held) = self
-            .open_to_apps(IssueList::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesList::NAME, caller, params.owner.as_ref())
             .await?;
         let (project, plugin) = match caller.admitted_as() {
             AdmittedAs::App { project: own, .. } => {
                 let own = own.as_deref().map(ProjectId::new).transpose();
-                let own = own.map_err(|_| refused(IssueErrorCode::IssueNotPermitted))?;
+                let own = own.map_err(|_| refused(IssueErrorCode::NotAllowed))?;
                 (named.or(own), true)
             }
             _ => (named, false),
@@ -62,7 +62,7 @@ impl Handle<IssueList> for IssuesArea {
         match &project {
             Some(project) => opened.project(project).await.map_err(refused)?,
             None if opened.board.shared => {
-                return Err(refused(IssueErrorCode::IssueNotPermitted));
+                return Err(refused(IssueErrorCode::NotAllowed));
             }
             None => {}
         }
@@ -76,7 +76,7 @@ impl Handle<IssueList> for IssuesArea {
             .list(
                 opened.board.owner.clone(),
                 filter,
-                params.before.as_ref().map(cursor_from),
+                params.after.as_ref().map(cursor_from),
             )
             .await
             .map_err(unread)?;
@@ -94,21 +94,21 @@ impl Handle<IssueList> for IssuesArea {
             cards.push((issue.change_seq, shows.then(|| wire_card(issue))));
         }
         let head = listed_head(&page.head, plugin, cards.iter().map(|(seq, _)| *seq));
-        let mut answer = IssueListResult {
+        let mut answer = IssuesListResult {
             provider_board: None,
-            issues: Vec::new(),
-            before: None,
+            items: Vec::new(),
+            next: None,
             head: wire_cursor(&head),
             more: page.more,
             restarted: page.restarted.then_some(true),
         };
         let kept = fit(&answer, &cards, |(_, card)| card.as_ref());
         answer.more = page.more || kept < cards.len();
-        answer.before = cards[..kept].last().map(|(seq, _)| ToldCursor {
+        answer.next = cards[..kept].last().map(|(seq, _)| ToldCursor {
             incarnation: page.head.incarnation.clone(),
             change_seq: *seq,
         });
-        answer.issues = cards
+        answer.items = cards
             .into_iter()
             .take(kept)
             .filter_map(|(_, card)| card)
@@ -118,12 +118,12 @@ impl Handle<IssueList> for IssuesArea {
 }
 
 #[async_trait]
-impl Handle<IssueRead> for IssuesArea {
+impl Handle<IssuesGet> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueReadParams,
-    ) -> Result<IssueReadResult, Refused<IssueReadError>> {
+        params: IssuesGetParams,
+    ) -> Result<IssuesGetResult, Refused<IssuesGetError>> {
         let before = params
             .before
             .as_deref()
@@ -131,9 +131,9 @@ impl Handle<IssueRead> for IssuesArea {
             .transpose()
             .map_err(|_| malformed(Malformed))?;
         let (opened, _held) = self
-            .open_to_apps(IssueRead::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesGet::NAME, caller, params.owner.as_ref())
             .await?;
-        let id = opened.issue(&params.issue).await?.id;
+        let id = opened.issue(&params.issue_id).await?.id;
         let read = opened
             .issues
             .read(opened.board.owner.clone(), IssueRef::Id(id), before)

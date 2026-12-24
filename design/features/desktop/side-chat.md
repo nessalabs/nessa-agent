@@ -25,13 +25,13 @@ Sources:
 - What it needed that no plugin could do went into the reference primitive, for
   every plugin: opening in the page's place (APPREF-003), and opening for the
   person who has just picked its command (APPREF-004).
-- A fork may be given its title when it is made (`conversation.fork`), by any
+- A fork may be given its title when it is made (`sessions.fork`), by any
   caller. Rejected: letting plugins rename chats, which would let one rename
   every chat the person has; and a title the gateway makes up for side chats,
   which would teach it about one plugin. A side chat of a side chat keeps the
   one name. A first chat whose title can't be read gives "Side chat".
 - A side chat is a relation the gateway keeps, not something the plugin or the
-  window works out: `conversation.fork` takes `side`, the copy's record in the
+  window works out: `sessions.fork` takes `side`, the copy's record in the
   history says so, and a view names the first chat as `sideOf`. Any plugin can
   make or find one. An ordinary fork is unchanged.
 - The person is shown their side chat only, not that it was copied (Saurav,
@@ -42,11 +42,11 @@ Sources:
   chat it is. A person who forks a side chat gets all of it, with the first
   chat's turns, since that is a fork like any other.
 - Sharing a side chat shares what its agent knows: reading its transcript
-  (`conversation.readTranscript`) gives the first chat's turns, as for any fork.
+  (`sessions.getTranscript`) gives the first chat's turns, as for any fork.
 - A side chat made before this rule is an ordinary fork and still shows what it
   copied.
-- It asks for `chats.change.everywhere`, since forking changes what chats there are, and for
-  `workspace.change`, which opening a chat needs. Both are the person's to turn off, and the
+- It asks for `sessions.change.everywhere`, since forking changes what chats there are, and for
+  `window.change`, which opening a chat needs. Both are the person's to turn off, and the
   page says which one is missing.
 
 ## Requirements

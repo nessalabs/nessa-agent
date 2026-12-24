@@ -62,12 +62,12 @@ stateDiagram-v2
 
 | Event and order | What happens |
 | --- | --- |
-| A password is typed | If the vault needs this computer's key, the key store is asked first, with nothing else held. A second password meanwhile answers `vault_busy`. |
-| The key store stalls | Only that password waits for it. The recovery code still opens the vault, and the vault's state is still answered. If the vault was opened or locked meanwhile, the password is not tried and answers `vault_busy`. |
+| A password is typed | If the vault needs this computer's key, the key store is asked first, with nothing else held. A second password meanwhile answers `busy`. |
+| The key store stalls | Only that password waits for it. The recovery code still opens the vault, and the vault's state is still answered. If the vault was opened or locked meanwhile, the password is not tried and answers `busy`. |
 | The key is there, or not needed | The count goes up by one and is saved before the password is tried. If the save fails, nothing is tried. |
 | The gateway stops while trying | The try stays counted, whether or not anyone learned its answer. |
 | The vault file could not be read | The password was never judged, so the count goes back to what it was, unless the count was cleared meanwhile. |
-| Two processes use one vault | They share the saved count, and each change to it is one locked step. A process that finds a count it did not know starts the whole wait. One that finds the count moved between being let in and adding its own try tries nothing and answers `vault_busy`. |
+| Two processes use one vault | They share the saved count, and each change to it is one locked step. A process that finds a count it did not know starts the whole wait. One that finds the count moved between being let in and adding its own try tries nothing and answers `busy`. |
 | Fifth wrong try | Wait 30 seconds. Each later wrong try doubles the wait, up to one hour. |
 | The gateway starts with five or more counted | The whole current wait starts again. No wall clock is kept, so changing the computer's clock changes nothing. |
 | The saved count is missing or damaged, and the vault needs it | It reads as the longest wait. Setup and a password change save a count before they write the vault, so a missing one means someone removed it. |

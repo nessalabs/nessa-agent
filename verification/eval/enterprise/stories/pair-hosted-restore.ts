@@ -51,7 +51,7 @@ async function readable(
 ): Promise<boolean> {
   const client = await cell.connect(replica)
   try {
-    return await client.sessions.get({ conversationId }).then(
+    return await client.sessions.get({ sessionId: conversationId }).then(
       () => true,
       () => false,
     )
@@ -67,7 +67,7 @@ async function createChat(
   const client = await cell.connect(replica)
   try {
     const id = randomUUID()
-    await newChat(client, { conversationId: id, agent: "claude" })
+    await newChat(client, { sessionId: id, agent: "claude" })
     return id
   } finally {
     client.close()

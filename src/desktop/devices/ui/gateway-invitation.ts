@@ -2,8 +2,8 @@
  * add-gateway.test.tsx and gateway-invitation.test.ts cover replacement, teardown,
  * receipt ordering and claimed-key correlation. */
 import type {
-  PairingApproveResult,
-  PairingCreateResult,
+  PairingsApproveResult,
+  PairingsCreateResult,
   PairingOwnerStatus,
 } from "@nessa/client/internal"
 
@@ -11,12 +11,12 @@ export type GatewayInvitationStatus = PairingOwnerStatus
 export interface GatewayInvitationSelection {
   readonly status: GatewayInvitationStatus
   readonly code?: string
-  readonly activationStopped?: PairingApproveResult["activationStopped"]
+  readonly activationStopped?: PairingsApproveResult["activationStopped"]
   readonly fingerprint?: string
 }
 export type GatewayInvitationReceipt =
-  | { readonly type: "create"; readonly reply: PairingCreateResult }
-  | { readonly type: "approve"; readonly reply: PairingApproveResult }
+  | { readonly type: "create"; readonly reply: PairingsCreateResult }
+  | { readonly type: "approve"; readonly reply: PairingsApproveResult }
   | { readonly type: "read" | "resume"; readonly status: GatewayInvitationStatus }
 type SelectionEvent =
   | GatewayInvitationReceipt

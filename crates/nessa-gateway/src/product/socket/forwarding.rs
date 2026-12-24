@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_contract_desk::events::BROWSER_AGENT;
+use nessa_contract_desk::events::WINDOW_AGENT_TABS_CHANGED;
 use nessa_contract_desk::shapes::BrowserAgentChanged;
 use nessa_contract_sessions::shapes::{
     PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
 };
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_protocol::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
 use tokio::sync::{mpsc, watch, Semaphore};
 
@@ -73,7 +73,7 @@ pub(super) async fn send_browser_signal(
     };
     let queued = QueuedResponse {
         message: WireResponse::Pushed {
-            name: BROWSER_AGENT,
+            name: WINDOW_AGENT_TABS_CHANGED,
             payload: agent_tabs(BrowserAgentChanged {
                 tab: signal.tab.clone(),
                 active: signal.active,
@@ -104,7 +104,7 @@ impl Drop for BrowserAgentReset {
         };
         let _ = self.send.try_send(QueuedResponse {
             message: WireResponse::Pushed {
-                name: BROWSER_AGENT,
+                name: WINDOW_AGENT_TABS_CHANGED,
                 payload: agent_tabs(BrowserAgentChanged {
                     tab: String::new(),
                     active: false,
@@ -169,7 +169,7 @@ pub(super) async fn admit_rule_changes_session(
     let frame = RequestFrame {
         kind: "req".to_owned(),
         id: String::new(),
-        method: nessa_contract_sessions::methods::names::PROJECT_RULES.to_owned(),
+        method: nessa_contract_sessions::methods::names::PROJECTS_LIST_RULES.to_owned(),
         params: serde_json::Value::Null,
     };
     crate::product::read_access::admit_request(state, &current, &frame).await?;
@@ -228,7 +228,7 @@ pub(super) async fn forward_rule_changes(
                 RuleChanged {
                     project_id: notice.project_id,
                     rule_id: notice.rule_id,
-                    rev: notice.rev,
+                    revision: notice.rev,
                 }
             }
             Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
@@ -239,7 +239,7 @@ pub(super) async fn forward_rule_changes(
                 RuleChanged {
                     project_id: crate::conversation::domain::ChannelId::DEFAULT.to_owned(),
                     rule_id: None,
-                    rev: 0,
+                    revision: 0,
                 }
             }
             Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
@@ -298,10 +298,10 @@ impl SpentSelectionPasses {
 }
 
 impl ReviewNoticePublicationFailure {
-    pub(super) fn close_reason(self) -> SessionCloseReason {
+    pub(super) fn close_reason(self) -> ConnectionCloseReason {
         match self {
             Self::Authority(error) => close_reason(error),
-            Self::Audit(_) | Self::Unstable(_) => SessionCloseReason::TemporaryUnavailable,
+            Self::Audit(_) | Self::Unstable(_) => ConnectionCloseReason::TemporaryUnavailable,
         }
     }
 }
@@ -407,8 +407,8 @@ pub(super) async fn forward_review_notices(
                 }
             };
             reviews.push(PermissionReviewNotice {
-                conversation_id: review.conversation_id,
-                execution_id: review.execution_id,
+                session_id: review.conversation_id,
+                turn_id: review.execution_id,
                 permission_id: review.permission_id,
                 tool: review.tool,
                 title,

@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_contract_sessions::methods::{ReplyStyleRead, ReplyStyleSet};
+use nessa_contract_sessions::methods::{ReplyStylesGet, ReplyStylesSet};
 use nessa_conversation::application::{ConversationCaller, ConversationError, ConversationService};
 use nessa_conversation::domain::{ChannelId, ReplyStyle, ReplyStyleSettings, StyleRole};
 use nessa_product_values::Method;
@@ -27,7 +27,7 @@ impl ReplyStyleChoices for ServiceReplyStyles {
         self.0
             .reply_styles(&by, channel)
             .await
-            .map_err(|error| failed(ReplyStyleRead::NAME, error))
+            .map_err(|error| failed(ReplyStylesGet::NAME, error))
     }
 
     async fn choose(
@@ -40,6 +40,6 @@ impl ReplyStyleChoices for ServiceReplyStyles {
         self.0
             .set_reply_style(&by, channel, role, choice)
             .await
-            .map_err(|error| failed(ReplyStyleSet::NAME, error))
+            .map_err(|error| failed(ReplyStylesSet::NAME, error))
     }
 }

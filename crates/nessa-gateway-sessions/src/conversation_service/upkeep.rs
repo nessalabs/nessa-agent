@@ -18,14 +18,14 @@ impl ChatUpkeep for ServiceUpkeep {
         self.0
             .rename(chat.chat, chat.acting, title)
             .await
-            .map_err(not_changed(names::CONVERSATION_RENAME, ChatCommand::Other))
+            .map_err(not_changed(names::SESSIONS_RENAME, ChatCommand::Other))
     }
 
     async fn archive(&self, chat: Opened, archived: bool) -> Result<bool, Failed> {
         let method = if archived {
-            names::CONVERSATION_ARCHIVE
+            names::SESSIONS_ARCHIVE
         } else {
-            names::CONVERSATION_UNARCHIVE
+            names::SESSIONS_UNARCHIVE
         };
         self.0
             .archive(chat.chat, chat.acting, archived)
@@ -35,11 +35,11 @@ impl ChatUpkeep for ServiceUpkeep {
 
     async fn delete(&self, chat: Opened, artifacts: ChatArtifacts) -> Result<bool, Failed> {
         let actor = chat.acting.actor();
-        actor.map_err(not_read(names::CONVERSATION_DELETE))?;
+        actor.map_err(not_read(names::SESSIONS_DELETE))?;
         self.0
             .delete_with(chat.chat, chat.acting, artifacts)
             .await
-            .map_err(not_changed(names::CONVERSATION_DELETE, ChatCommand::Delete))
+            .map_err(not_changed(names::SESSIONS_DELETE, ChatCommand::Delete))
     }
 }
 
@@ -53,7 +53,7 @@ mod tests {
     #[test]
     fn spec_sessarea_003_late_bad_request() {
         let refused =
-            |error| not_changed(names::CONVERSATION_DELETE, ChatCommand::Delete)(error).applied;
+            |error| not_changed(names::SESSIONS_DELETE, ChatCommand::Delete)(error).applied;
         assert_eq!(refused(ConversationError::InvalidInput), Applied::Unknown);
         assert_eq!(refused(ConversationError::NotFound), Applied::No);
     }

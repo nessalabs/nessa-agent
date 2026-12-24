@@ -24,6 +24,7 @@ pub use fit::{fit, page};
 pub use handle::{Handle, Refused};
 pub use lanes::{LaneFull, LaneSizes, Lanes, Place};
 pub use nessa_gateway_frame_core::{happened, Does, Failed, Happened, Said};
+pub use nessa_product_values::{Reason, SharedRefusal};
 pub use ports::{Allowed, Ends, Gate, NotAdmitted, Refusal, Wire};
 pub use routes::Routes;
 pub use standing::{AskAgain, Standing};

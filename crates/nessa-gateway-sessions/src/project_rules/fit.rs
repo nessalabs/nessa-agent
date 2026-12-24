@@ -1,5 +1,5 @@
 use nessa_contract_sessions::shapes::{
-    ProjectRuleHistoryEntry, ProjectRuleRecord, ProjectRulesResult, RuleChangeResult,
+    ProjectRuleHistoryEntry, ProjectRuleRecord, ProjectsChangeRuleResult, ProjectsListRulesResult,
 };
 use nessa_product_values::SharedRefusal;
 
@@ -9,20 +9,20 @@ type History = Vec<ProjectRuleHistoryEntry>;
 
 pub(super) fn rules(
     frame: &str,
-    mut answer: ProjectRulesResult,
-) -> Result<ProjectRulesResult, SharedRefusal> {
+    mut answer: ProjectsListRulesResult,
+) -> Result<ProjectsListRulesResult, SharedRefusal> {
     let mut histories: Vec<History> = answer
-        .rules
+        .items
         .iter_mut()
         .map(|rule| rule.history.take().unwrap_or_default())
         .collect();
-    let mut rules = Rows::of(&mut answer.rules);
+    let mut rules = Rows::of(&mut answer.items);
     let mut proposals = Rows::of(&mut answer.proposals);
     let mut room = Room::beside(frame, &answer)?;
     while rules.take_next(&mut room)? | proposals.take_next(&mut room)? {}
-    answer.rules = rules.kept;
+    answer.items = rules.kept;
     answer.proposals = proposals.kept;
-    let cut = newest_history(&mut answer.rules, &mut histories, &mut room)?;
+    let cut = newest_history(&mut answer.items, &mut histories, &mut room)?;
     answer.truncated = rules.cut || proposals.cut || cut;
     Ok(answer)
 }
@@ -67,8 +67,8 @@ fn newest_history(
 
 pub(super) fn change(
     frame: &str,
-    mut answer: RuleChangeResult,
-) -> Result<RuleChangeResult, SharedRefusal> {
+    mut answer: ProjectsChangeRuleResult,
+) -> Result<ProjectsChangeRuleResult, SharedRefusal> {
     if Room::beside(frame, &answer).is_ok() {
         return Ok(answer);
     }

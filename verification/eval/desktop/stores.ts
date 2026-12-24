@@ -144,8 +144,8 @@ export async function makeChannel(
       },
       { requestId },
     )
-  ).channel
-  return made.channelId
+  ).project
+  return made.projectId
 }
 
 export function issuesFile(directory: string): string {

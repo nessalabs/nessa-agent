@@ -41,7 +41,7 @@ export default story(
             }
         })()
         const shown = (listed: Listed) =>
-          listed.agents
+          listed.items
             .flatMap(({ models }) => models)
             .find(({ modelId }) => modelId === ADDED_MODEL)?.displayName
         const reaches = (name: string) =>

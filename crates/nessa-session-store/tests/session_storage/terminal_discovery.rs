@@ -586,7 +586,7 @@ async fn a_head_for_one_stream_proceeds_while_another_stays_checked_out() {
 }
 
 /// The unbounded wait must not sit on the runtime's blocking pool. Owner
-/// commands such as `pairing.cancel` run there, and a pool of one thread
+/// commands such as `pairings.cancel` run there, and a pool of one thread
 /// never reaches them if this wait has taken it.
 #[test]
 fn an_unbounded_discovery_wait_leaves_the_blocking_pool_free() {

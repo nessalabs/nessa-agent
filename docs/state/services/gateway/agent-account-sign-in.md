@@ -150,7 +150,7 @@ to be signed in, since finding that out is its job. Each account is asked with
 its own environment, never the gateway's:
 
 - Claude: `claude auth status` with `CLAUDE_CONFIG_DIR` set to the account's
-  folder. It gives only yes or no and `loginExpiresAt`. Phase 1 first checks
+  folder. It gives only yes or no and `loginExpiresAtMs`. Phase 1 first checks
   that the CLI the harness ships has it.
 - Codex: `codex login status` with `CODEX_HOME` set to the account's folder.
 - An API key account: its own key exists in the Nessa keychain.

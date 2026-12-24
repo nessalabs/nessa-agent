@@ -26,12 +26,12 @@ model:
       no twin.
     Pick: The person picks a place. While the surface's commit is out, the pick
       waits for it.
-    ServeEnsure: The local gateway answers cloud.boxes.ensure with the person's box,
+    ServeEnsure: The local gateway answers boxes.ensure with the person's box,
       making it only if there is none.
-    ServeTwin: The box answers channel.create under the twin's request id; asked
+    ServeTwin: The box answers projects.create under the twin's request id; asked
       again, it is the same channel. The twin step answers only once the
       project's folder has been copied into it.
-    ServeCommit: The root's gateway takes channel.setHome only from the version the
+    ServeCommit: The root's gateway takes projects.setHome only from the version the
       surface read, and only to a twin that exists.
     Answer: An answer reaches the surface. One from an older pick changes nothing,
       except that a commit's answer always ends the commit it waited on.
@@ -71,8 +71,8 @@ another place is not built yet.
 
 | Fact | Owner |
 | --- | --- |
-| Where a project's new sessions start (its home) and its twins | The root's `channel_places` row on the Mac's gateway, changed only by `channel.setHome` |
-| Which box is the person's | The Mac gateway's Cloud Box store (`cloud.boxes.ensure`) |
+| Where a project's new sessions start (its home) and its twins | The root's `channel_places` row on the Mac's gateway, changed only by `projects.setHome` |
+| Which box is the person's | The Mac gateway's Cloud Box store (`boxes.ensure`) |
 | That a channel is a twin, and of which root | The twin's own record on the box (`twinOf`) |
 | What a new session starts with (agent, model, access) | The root channel; the twin keeps none of its own |
 | What every agent in the project is told (its notes) | The root channel, fixed when it is made; the twin is made with the same words, so the copy can never differ |
@@ -88,20 +88,20 @@ that holds the person's box. A project made on a box stays there.
 
 The root's row holds the home (`here` or a box id), the **twins** it has (a
 list of box id and channel id, in box order, one per box, at most 32) and a
-version, raised by every accepted `channel.setHome`. It exists for the default channel too,
-which is never stored as a channel. Only `channel.setHome` changes it: from the
-version the caller read (`place_changed` otherwise), and to a box only when
+version, raised by every accepted `projects.setHome`. It exists for the default channel too,
+which is never stored as a channel. Only `projects.setHome` changes it: from the
+version the caller read (`revision_moved` otherwise), and to a box only when
 this gateway holds that box and it is not deleted (`box_not_found`). The gateway
 cannot see the box's channels, so the window commits a twin only after the box
 answered with it. A box whose id is some project's home cannot be deleted
-(`cloud_box_in_use`).
+(`box_in_use`).
 
-A twin is an ordinary channel on the box, made by `channel.create` with
+A twin is an ordinary channel on the box, made by `projects.create` with
 `twinOf {gateway, channel}` naming its root and the request id
 `home-<Mac gateway id>-<root channel id>`, so asking again returns the same
 channel. The box itself says it is a twin, so the window hides it even when the
 Mac's gateway has not loaded yet, and shows its sessions under the root.
-The twin is made with the root's notes, which `channel.list` lists and which
+The twin is made with the root's notes, which `projects.list` lists and which
 never change once a channel is made, so an agent on the box is told what one
 on the Mac is. The root's attached files are paths on the Mac; the box cannot
 read them, so the twin has none.
@@ -112,10 +112,10 @@ A twin made in a folder of its own starts empty, so the twin step copies the
 root's folder into it before it answers. The window carries the copy; neither
 gateway talks to the other.
 
-1. The window asks the twin whether it holds its copy (`channel.folderSeed`
+1. The window asks the twin whether it holds its copy (`projects.writeFolderPack`
    with an empty piece). A twin that does is never copied again, so asking a
    second time, as the commit does, packs nothing.
-2. The Mac gateway packs the root's folder (`channel.folderPack`): a gzipped
+2. The Mac gateway packs the root's folder (`projects.packFolder`): a gzipped
    tar of the files Git would carry and the `.git` folder in a Git work tree,
    or every file elsewhere. Links are left behind, and so is any file
    reached through one: a file is packed only when every folder on its way
@@ -124,8 +124,8 @@ gateway talks to the other.
    file Git would have ignored. Past 64 MiB it packs again
    without `.git`; still past it, the switch stops at the twin step and says
    the folder is too big.
-3. The window reads the pack 32 KiB at a time (`channel.folderRead`) and hands
-   each piece to the box (`channel.folderSeed`). The box takes a piece only
+3. The window reads the pack 32 KiB at a time (`projects.readFolderPack`) and hands
+   each piece to the box (`projects.writeFolderPack`). The box takes a piece only
    where its staged bytes end and answers where that is, so a copy cut off
    part way goes on from there.
 4. With the last piece, when the staged bytes have the digest the pack named,
@@ -144,7 +144,7 @@ The copy is a snapshot of the folder when the switch was made. Files changed
 on the Mac afterwards stay on the Mac; sessions on the box work on the box's
 copy.
 
-`cloud.boxes.ensure` holds one lock per cloud. It resumes the newest box of
+`boxes.ensure` holds one lock per cloud. It resumes the newest box of
 that cloud that is still being made or is made; one that was refused or
 deleted counts as none. It makes a new one only then. The window calls it only
 when its registry has no entry for the person's box, or the entry's
@@ -189,7 +189,7 @@ stateDiagram-v2
   the kept pick starts, since a switch to the home changes nothing. Only the reducer decides
   what a pick means; the command hands it the home it read.
 - **The gateway decides.** A commit from an old read is refused
-  (`place_changed`), and the surface reads the root again. A commit whose reply
+  (`revision_moved`), and the surface reads the root again. A commit whose reply
   was lost is a failure to the surface; if it landed, the next read shows it.
   A switch settles only when the gateway said yes and the window's own read
   shows the new home: the tick and the routing of new sessions both read that
@@ -220,18 +220,18 @@ sequenceDiagram
     P->>W: Where it runs: Cloud box
     W-->>P: 2 sessions are working on This Mac and will stay there
     P->>W: Switch
-    W->>M: cloud.boxes.ensure boat
+    W->>M: boxes.ensure boat
     M-->>W: the box and its enrollment
-    W->>B: channel.create home-ch_1 (twin)
+    W->>B: projects.create home-ch_1 (twin)
     B-->>W: ch_9
-    W->>M: channel.folderPack ch_1
+    W->>M: projects.packFolder ch_1
     M-->>W: size and digest
     loop each 32 KiB piece
-        W->>M: channel.folderRead
-        W->>B: channel.folderSeed ch_9
+        W->>M: projects.readFolderPack
+        W->>B: projects.writeFolderPack ch_9
     end
     B-->>W: seeded
-    W->>M: channel.setHome ch_1 from version 3 to box ch_9
+    W->>M: projects.setHome ch_1 from version 3 to box ch_9
     M-->>W: version 4, home box
     P->>W: New session in the project
     W->>B: conversation start in ch_9

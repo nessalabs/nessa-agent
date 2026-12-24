@@ -28,7 +28,7 @@ export default story(
     assert.ok(listed?.digest, "the registry lists the app's digest")
     const reviewed = await openedPackage(
       owner,
-      owner.plugins.getPackage({ appId: "blocked-notes" }),
+      owner.plugins.getPackage({ pluginId: "blocked-notes" }),
     )
     assert.ok(
       await approveVersion(owner, "blocked-notes", listed.digest, reviewed.package),
@@ -36,7 +36,7 @@ export default story(
     )
     assert.deepEqual([...review.requestedCapabilities].sort(), [...FULL].sort())
     const issued = await owner.plugins.issueCredential(
-      { appId: "blocked-notes" },
+      { pluginId: "blocked-notes" },
       { requestId: randomUUID() },
     )
     const app = await connectApp(world, issued.credential)
@@ -92,7 +92,7 @@ export default story(
             source: SOURCE,
           })),
         ),
-        "app_blocked",
+        "plugin_blocked",
         "a blocked app can't be installed again",
       )
       assert.deepEqual(
@@ -121,7 +121,7 @@ export default story(
         "the finished block asked again answers what it ended",
       )
       const again = await owner.plugins.issueCredential(
-        { appId: "blocked-notes" },
+        { pluginId: "blocked-notes" },
         { requestId: randomUUID() },
       )
       const back = await connectApp(world, again.credential)

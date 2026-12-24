@@ -16,14 +16,14 @@ type Account = ClientGroups["account"]
 const declared = refusalAmong(VaultErrorCode)
 
 const vaultRefusal = (cause: unknown): VaultFailure | undefined =>
-  refusalCode(cause) === "forbidden" ? "vault_forbidden" : declared(cause)
+  refusalCode(cause) === "not_allowed" ? "vault_forbidden" : declared(cause)
 
 export function gatewayVault(
   connected: () => Promise<Pick<ClientGroups, "account">>,
 ): VaultSource {
   async function call<Answer>(
     ask: (account: Account) => Promise<Answer>,
-    lost: VaultFailure = "vault_unavailable",
+    lost: VaultFailure = "unavailable",
   ): Promise<Answer> {
     try {
       const { account } = await connected()
@@ -43,7 +43,7 @@ export function gatewayVault(
     changePassphrase: (passphrase) =>
       state(
         (account) => account.setVaultPassphrase({ passphrase }),
-        "vault_change_not_confirmed",
+        "vault_change_unconfirmed",
       ),
     makeRecoveryCode: async () =>
       (await call((account) => account.createVaultRecoveryCode())).code,

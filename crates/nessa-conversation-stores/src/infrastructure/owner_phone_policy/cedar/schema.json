@@ -101,12 +101,8 @@
     "actions": {
       "product.request": {
         "appliesTo": {
-          "principalTypes": [
-            "Phone"
-          ],
-          "resourceTypes": [
-            "Scope"
-          ],
+          "principalTypes": ["Phone"],
+          "resourceTypes": ["Scope"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -123,14 +119,10 @@
           }
         }
       },
-      "conversation.create": {
+      "sessions.create": {
         "appliesTo": {
-          "principalTypes": [
-            "Phone"
-          ],
-          "resourceTypes": [
-            "Scope"
-          ],
+          "principalTypes": ["Phone"],
+          "resourceTypes": ["Scope"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -149,12 +141,8 @@
       },
       "conversation.input": {
         "appliesTo": {
-          "principalTypes": [
-            "Phone"
-          ],
-          "resourceTypes": [
-            "Scope"
-          ],
+          "principalTypes": ["Phone"],
+          "resourceTypes": ["Scope"],
           "context": {
             "type": "Record",
             "attributes": {
@@ -169,12 +157,8 @@
       },
       "conversation.remember": {
         "appliesTo": {
-          "principalTypes": [
-            "Phone"
-          ],
-          "resourceTypes": [
-            "Scope"
-          ],
+          "principalTypes": ["Phone"],
+          "resourceTypes": ["Scope"],
           "context": {
             "type": "Record",
             "attributes": {},
@@ -184,12 +168,8 @@
       },
       "phone.context": {
         "appliesTo": {
-          "principalTypes": [
-            "Phone"
-          ],
-          "resourceTypes": [
-            "Scope"
-          ],
+          "principalTypes": ["Phone"],
+          "resourceTypes": ["Scope"],
           "context": {
             "type": "Record",
             "attributes": {},

@@ -5,10 +5,10 @@ import { isAccessOver } from "./access-over"
 
 it.each([
   [DocErrorCode.ArtifactNotFound, true],
-  ["forbidden", true],
-  ["temporarily_unavailable", false],
-  [DocErrorCode.NotAvailableYet, false],
-  ["unknown_method", false],
+  ["not_allowed", true],
+  ["busy", false],
+  [DocErrorCode.NotSupported, false],
+  ["not_supported", false],
 ])(
   "[DOCAWAY-003|test|can-not-tell] takes %s for the end of access: %s",
   (code, isOver) => {

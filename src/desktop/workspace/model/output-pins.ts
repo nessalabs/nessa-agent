@@ -34,7 +34,7 @@ export function isPinned(
 export function pinOutput(
   pins: readonly OutputPin[],
   sessionId: string,
-  file: Pick<FilePart, "artifactId" | "name" | "title" | "mimeType" | "size">,
+  file: Pick<FilePart, "artifactId" | "name" | "title" | "mediaType" | "size">,
 ): readonly OutputPin[] {
   if (isPinned(pins, sessionId, file)) return pins
   const pin: OutputPin = {
@@ -42,7 +42,7 @@ export function pinOutput(
     artifactId: file.artifactId,
     name: file.name,
     ...(file.title === undefined ? {} : { title: file.title }),
-    mimeType: file.mimeType,
+    mimeType: file.mediaType,
     size: file.size,
   }
   return [...pins, pin].slice(-MAX_OUTPUT_PINS)

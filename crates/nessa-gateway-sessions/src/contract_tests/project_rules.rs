@@ -4,7 +4,7 @@ use nessa_conversation::application::{
     StoredRuleSource,
 };
 use nessa_conversation_core::project_rules::RuleState;
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 
 use nessa_session_view::view::{AskAssumption, AssumptionBasis, OwnerAsk};
@@ -113,7 +113,7 @@ async fn a_rule_is_kept_edited_and_retired(harness: &dyn ProjectRulesHarness) {
     assert_eq!((edited.text.as_str(), edited.rev), ("Keep all order", 2));
     for op in [RuleChangeOp::Edit, RuleChangeOp::Retire] {
         let stale = owner.change(of(op, &rule.id, 1, Some("Other"))).await;
-        assert_eq!(stale, Err(refused(Code::RuleStale)));
+        assert_eq!(stale, Err(refused(Code::RevisionMoved)));
     }
 
     let read = owner.read(RulesAsked::default()).await;
@@ -203,7 +203,7 @@ async fn a_proposal_about_an_older_rule_is_told_as_stale(harness: &dyn ProjectRu
     let read = owner.read(RulesAsked::default()).await.proposals;
     assert_eq!((read.len(), read[0].stale), (1, true));
     for (base, code) in [
-        (Some(1), Code::RuleStale),
+        (Some(1), Code::RevisionMoved),
         (Some(0), Code::InvalidRequest),
         (None, Code::InvalidRequest),
     ] {
@@ -214,7 +214,7 @@ async fn a_proposal_about_an_older_rule_is_told_as_stale(harness: &dyn ProjectRu
         assert_eq!(owner.change(late).await, Err(refused(code)));
     }
     let late = owner.change(answering(RuleChangeOp::Confirm, &made.id));
-    assert_eq!(late.await, Err(refused(Code::RuleStale)));
+    assert_eq!(late.await, Err(refused(Code::RevisionMoved)));
     let read = owner.read(RulesAsked::default()).await.rules;
     assert_eq!((read[0].text.as_str(), read[0].rev), ("Three", 2));
 
@@ -226,7 +226,7 @@ async fn a_proposal_about_an_older_rule_is_told_as_stale(harness: &dyn ProjectRu
         ..answering(RuleChangeOp::Confirm, &made.id)
     };
     let other = owner.change(confirm(1)).await;
-    assert_eq!(other, Err(refused(Code::RuleStale)));
+    assert_eq!(other, Err(refused(Code::RevisionMoved)));
     let kept = owner.change(confirm(2)).await.expect("accepts").rule;
     assert_eq!(kept.map(|rule| rule.rev), Some(3));
 }
@@ -265,7 +265,7 @@ async fn a_change_that_cannot_be_is_refused(harness: &dyn ProjectRulesHarness) {
             answering(RuleChangeOp::Reject, "proposal_none"),
             Code::RuleNotFound,
         ),
-        (nowhere, Code::ChannelNotFound),
+        (nowhere, Code::ProjectNotFound),
     ] {
         let told = owner.change(change.clone()).await;
         assert_eq!(told, Err(refused(code)), "{change:?}");
@@ -275,7 +275,7 @@ async fn a_change_that_cannot_be_is_refused(harness: &dyn ProjectRulesHarness) {
         ..RulesAsked::default()
     };
     let read = harness.rules().read(owner.who.clone(), nowhere).await;
-    assert_eq!(read, Err(refused(Code::ChannelNotFound)));
+    assert_eq!(read, Err(refused(Code::ProjectNotFound)));
     assert!(owner.read(RulesAsked::default()).await.rules.is_empty());
 }
 

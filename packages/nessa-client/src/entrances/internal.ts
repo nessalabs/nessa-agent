@@ -7,7 +7,7 @@ export {
   type AppRelayApi,
   type ClientFollows,
   type IssueSlotRead,
-  type IssuesFollowed,
+  type IssuesToFollow,
   type SessionEventsOptions,
   type SessionViewOptions,
 } from "../presentation/index.js"
@@ -38,7 +38,7 @@ export type {
   ShortcutArgs,
   ShortcutBinding,
   ShortcutsDocument,
-  SessionAuthenticateParams,
+  ConnectionAuthenticateParams,
 } from "../protocol/index.js"
 export { ShortcutAction, ShortcutScope, ShortcutSurface } from "../generated/protocol.js"
 export {
@@ -129,35 +129,35 @@ export type {
 export { reviewSelection } from "../application/review-selection.js"
 export { following } from "../application/following.js"
 export type {
-  AgentAccountSignInCommandResult,
-  BudgetSetParams,
-  PairingApproveResult,
-  PairingCreateParams,
-  PairingCreateResult,
-  PairingPendingResult,
-  PairingTunnelResult,
-  PersonInvitesResult,
-  ShareOffersResult,
-  UsageSummaryParams,
-  UsageSummaryResult,
+  AgentAccountsGetSignInCommandResult,
+  BudgetsSetParams,
+  PairingsApproveResult,
+  PairingsCreateParams,
+  PairingsCreateResult,
+  PairingsListResult,
+  PairingsGetTunnelResult,
+  InvitesListResult,
+  ShareOffersListResult,
+  UsageGetSummaryParams,
+  UsageGetSummaryResult,
 } from "../generated/product.js"
 export { heldConversationList } from "../protocol/held-conversation-list.js"
-export type { ConversationListFollowed } from "../generated/product.js"
+export type { SessionsListFollowed } from "../generated/product.js"
 export { FOLLOW_STEADY_MS } from "../domain/model/follow.js"
 export { VoiceCallPlace } from "../generated/product.js"
 export type {
-  OrgAttestGatewayParams,
-  OrgGatewayProofParams,
-  OrgGatewayProofResult,
-  OrgKeysResult,
-  OrgLinkParams,
-  OrgLinkStatusResult,
-  OrgStatementResult,
-  OrgUnlinkResult,
-  ShareOfferParams,
-  ShareOfferResult,
+  OrganizationAttestGatewayParams,
+  OrganizationProveGatewayParams,
+  OrganizationProveGatewayResult,
+  OrganizationListKeysResult,
+  OrganizationLinkParams,
+  OrganizationLinkStatusResult,
+  OrganizationStatementResult,
+  OrganizationUnlinkResult,
+  ShareOffersCreateParams,
+  ShareOffersCreateResult,
 } from "../generated/product.js"
-export type { DocKeepResult } from "../generated/product.js"
+export type { DocsKeepResult } from "../generated/product.js"
 export { storedAttachment } from "../protocol/attachment-validate.js"
 export {
   conversationCommandFailed,
@@ -167,4 +167,4 @@ export {
 export { endedCall } from "../application/call-errors.js"
 export { openIssueSlot } from "../presentation/issue-slots.js"
 export { mcpRemoteErrorDetails } from "../protocol/mcp-app-validate.js"
-export type { ProfileListResult } from "../generated/product.js"
+export type { AgentProfilesListResult } from "../generated/product.js"

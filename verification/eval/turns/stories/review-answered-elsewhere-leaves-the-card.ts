@@ -22,11 +22,11 @@ async function holdEvents(page: Page): Promise<Hold> {
   let refused = 0
   const held: (() => void)[] = []
   const answers = new Set<string>()
-  await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
+  await page.routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, (socket) => {
     const server = socket.connectToServer()
     socket.onMessage((raw) => {
       const frame = JSON.parse(String(raw))
-      if (frame.method === "conversation.answer") answers.add(frame.id)
+      if (frame.method === "reviews.answer") answers.add(frame.id)
       server.send(raw)
     })
     server.onMessage((raw) => {
@@ -59,8 +59,11 @@ async function answerFromAnotherClient(
   review: string,
 ): Promise<void> {
   const { permissionTargets } = await import("@nessa/client/internal")
-  const detail = await client.chat.readReview({ conversationId, review })
-  const [target] = permissionTargets({ conversationId, permissions: [detail] })
+  const detail = await client.chat.readReview({
+    sessionId: conversationId,
+    reviewId: review,
+  })
+  const [target] = permissionTargets({ sessionId: conversationId, permissions: [detail] })
   assert.ok(target, "the waiting review must have a target")
   const allow = detail.options.find((option) => option.effect === "allow")
   assert.ok(allow, "the review must offer an allow option")
@@ -73,12 +76,12 @@ async function waitingReview(
   abort: AbortSignal,
 ): Promise<string> {
   const view = await waitFor(
-    () => client.sessions.get({ conversationId }),
+    () => client.sessions.get({ sessionId: conversationId }),
     (read) => (read.permissions?.length ?? 0) > 0,
     abort,
     "the agent to ask for a review",
   )
-  const review = view.permissions?.[0]?.review
+  const review = view.permissions?.[0]?.reviewId
   assert.ok(review, "a review must be waiting")
   return review
 }
@@ -91,8 +94,8 @@ async function settled(
 ): Promise<void> {
   await waitFor(
     async () => {
-      const view = await client.sessions.get({ conversationId })
-      return !(view.permissions ?? []).some((each) => each.review === review)
+      const view = await client.sessions.get({ sessionId: conversationId })
+      return !(view.permissions ?? []).some((each) => each.reviewId === review)
     },
     (cleared) => cleared,
     abort,

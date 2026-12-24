@@ -4,7 +4,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_conversation::application::QuestionChoiceInput;
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::ConversationId;
 
@@ -76,7 +76,7 @@ impl KeptAnswers {
         let theirs = by.chat.acting.principal_id.as_str();
         let owns = |chat: &ConversationId, kept: &Waiting| *chat == place.0 && kept.owner == theirs;
         if !waiting.iter().any(|((chat, _), kept)| owns(chat, kept)) {
-            return Err(nothing(Code::ConversationNotFound));
+            return Err(nothing(Code::SessionNotFound));
         }
         let kept = waiting
             .get_mut(&place)

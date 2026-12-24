@@ -1,4 +1,4 @@
-import type { ConversationSummary } from "@nessa/client/internal"
+import type { SessionSummary } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { GuestChat } from "../../workspace"
 import type { Share, SharesRead } from "../model/shares"
@@ -12,7 +12,7 @@ import {
 } from "./reached-gateways"
 
 const chat: Share = {
-  work: { kind: "conversation", id: "c1" },
+  work: { kind: "session", id: "c1" },
   subject: { kind: "person", id: "kai", organizationId: "acme" },
   access: "comment",
   ended: false,
@@ -56,7 +56,7 @@ function setup() {
   const chatAsks: {
     session: Session
     channelId: string
-    resolve: (value: { rows: readonly ConversationSummary[]; complete: boolean }) => void
+    resolve: (value: { rows: readonly SessionSummary[]; complete: boolean }) => void
     reject: (error: unknown) => void
   }[] = []
   let organizationId = "org"
@@ -78,7 +78,7 @@ function setup() {
             id: organizationId,
             organizationId,
             offers: async () => ({
-              offers: offered.map((offer, at) => ({
+              items: offered.map((offer, at) => ({
                 offerId: `o${at}`,
                 from: "saurav",
                 subject: { kind: "person" as const, id: "kai" },
@@ -91,7 +91,7 @@ function setup() {
               changed = told
               return {
                 read: (offers) =>
-                  read.push(offers.offers.map((offer) => offer.gatewayKey).join()),
+                  read.push(offers.items.map((offer) => offer.gatewayKey).join()),
                 stop,
               }
             },
@@ -177,14 +177,14 @@ describe("the window's reaches", () => {
     run.show("k", { shown: "live", session: { id: "s1" } })
     const project: Share = {
       ...chat,
-      work: { kind: "channel", id: "ch_aaaaaaaaaa" },
+      work: { kind: "project", id: "ch_aaaaaaaaaa" },
       title: "Design",
       lead: "lead",
     }
     run.answers[0]?.resolve({ shares: [project], nowMs: 1 })
     await run.settle()
     expect(run.chatAsks.map((ask) => ask.channelId)).toEqual(["ch_aaaaaaaaaa"])
-    const row = { conversationId: "c9", title: "Tokens" } as ConversationSummary
+    const row = { sessionId: "c9", title: "Tokens" } as SessionSummary
     run.chatAsks[0]?.resolve({ rows: [row], complete: true })
     await run.settle()
     const held = run.reached.reached().get("k")

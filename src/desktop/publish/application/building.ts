@@ -8,7 +8,7 @@ export async function readEveryone(
   pageId: string,
 ): Promise<readonly PagePerson[]> {
   return everyRow(async (after) => {
-    const { people, next } = await source.people(pageId, after)
+    const { items: people, next } = await source.people(pageId, after)
     return { rows: people, next }
   })
 }

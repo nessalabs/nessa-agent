@@ -37,8 +37,8 @@ describe("mounted app version (PLUGIN-005)", () => {
 
   it("reads the listed digest of one app", () => {
     const apps = [
-      { appId: "notes", digest: "a" },
-      { appId: "tasks", digest: "b" },
+      { pluginId: "notes", digest: "a" },
+      { pluginId: "tasks", digest: "b" },
     ]
     expect(listedDigest(apps, "tasks")).toBe("b")
     expect(listedDigest(apps, "gone")).toBeUndefined()

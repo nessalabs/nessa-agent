@@ -93,7 +93,7 @@ fn machine_word(error: &MachineError) -> &'static str {
         MachineError::NotRunning => "not_running",
         MachineError::Records => "records",
         MachineError::Missing => "missing",
-        MachineError::Unauthorized => "unauthorized",
+        MachineError::Unauthorized => "not_signed_in",
         MachineError::Funds => "funds",
         MachineError::EnvironmentUnavailable => "environment_unavailable",
         MachineError::AdmissionRejected(refused) => refused.detail,

@@ -165,7 +165,7 @@ impl NativeTranscript {
             _ => None,
         }
     }
-    /// Existing passive ConversationView JSON; no partial bytes escape on failure.
+    /// Existing passive SessionView JSON; no partial bytes escape on failure.
     /// The `serialization_bound_does_not_return_partial_view` test exercises the bound.
     pub fn view_json(&self) -> Result<Option<String>, NativeViewError> {
         let RetainedTranscript::Retained(value) = &self.value else {

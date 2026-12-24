@@ -7,8 +7,8 @@ use crate::product::{
 };
 use fixtures::{open, peer, prepare, receive, signal};
 use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
-use nessa_product_values::shapes::SessionCloseReason;
-use nessa_product_values::shapes::SessionTermination;
+use nessa_product_values::shapes::ConnectionCloseReason;
+use nessa_product_values::shapes::ConnectionEnded;
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{
     encode_frame, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
@@ -54,12 +54,12 @@ fn canonical_actual_ready_method_admission_and_monotonic_original_ids() {
     let ready = session.ready().unwrap();
     assert_eq!(ready.credential_id, "credential");
     assert!(matches!(
-        session.request("conversation.send", &json!({}).to_string()),
+        session.request("sessions.send", &json!({}).to_string()),
         Err(ProductFailure::UnadvertisedMethod)
     ));
     for id in 1..=2 {
         let ticket = session
-            .request("conversation.list", &json!({"original":id}).to_string())
+            .request("sessions.list", &json!({"original":id}).to_string())
             .unwrap();
         assert_eq!(ticket.id(), id);
         assert!(
@@ -70,7 +70,7 @@ fn canonical_actual_ready_method_admission_and_monotonic_original_ids() {
     peer.join();
     assert_eq!(session.ready().unwrap().credential_id, "credential");
     assert!(matches!(
-        session.request("conversation.list", &json!({}).to_string()),
+        session.request("sessions.list", &json!({}).to_string()),
         Err(ProductFailure::Cancelled)
     ));
 }
@@ -86,17 +86,17 @@ fn completed_body_and_last_settlement_observer_keep_pending_permit() {
     });
     let session = open(endpoint, limits(1));
     let ticket = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     let settlement = ticket.wait();
     drop(ticket);
     assert!(matches!(
-        session.request("conversation.list", &json!({}).to_string()),
+        session.request("sessions.list", &json!({}).to_string()),
         Err(ProductFailure::Capacity)
     ));
     drop(settlement);
     let next = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     next.wait();
     drop(next);
@@ -120,18 +120,18 @@ fn dropped_dispatched_ticket_does_not_release_permit_or_replay() {
     });
     let session = open(endpoint, limits(1));
     let ticket = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     receive(&seen);
     drop(ticket);
     assert!(matches!(
-        session.request("conversation.list", &json!({}).to_string()),
+        session.request("sessions.list", &json!({}).to_string()),
         Err(ProductFailure::Capacity)
     ));
     release.send(()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(2);
     let next = loop {
-        match session.request("conversation.list", &json!({}).to_string()) {
+        match session.request("sessions.list", &json!({}).to_string()) {
             Ok(ticket) => break ticket,
             Err(ProductFailure::Capacity) if Instant::now() < deadline => thread::yield_now(),
             other => panic!("unexpected admission {:?}", other.err()),
@@ -167,7 +167,7 @@ fn idle_partial_frame_survives_ticks_and_event_waiter_does_not_own_reader() {
     let waiting = thread::spawn(move || events.events(u64::MAX).unwrap());
     thread::sleep(Duration::from_millis(40));
     let ticket = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     release.send(()).unwrap();
     assert!(matches!(
@@ -214,11 +214,11 @@ fn first_inflight_deadline_is_uncertain_and_queued_original_is_not_dispatched() 
         ProductLimits::new(2, 1, MAX_PROTECTED_RESPONSE_BYTES, 5, 70, 2_000, 500).unwrap(),
     );
     let first = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     receive(&seen);
     let queued = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     assert_eq!(
         first.wait().value(),
@@ -241,7 +241,7 @@ fn close_joins_one_worker_and_preserves_received_success_and_gateway_error() {
             } else {
                 ResponseFrame::failure_with_details(
                     &request.id,
-                    "forbidden",
+                    "not_allowed",
                     "original",
                     Some(json!({"exact":"details"})),
                 )
@@ -250,7 +250,7 @@ fn close_joins_one_worker_and_preserves_received_success_and_gateway_error() {
         });
         let session = open(endpoint, limits(2));
         let ticket = session
-            .request("conversation.list", &json!({}).to_string())
+            .request("sessions.list", &json!({}).to_string())
             .unwrap();
         let fact = ticket.wait();
         let other = session.clone();
@@ -283,11 +283,11 @@ fn close_during_inflight_retains_uncertainty_and_no_extra_write() {
     });
     let session = open(endpoint, limits(2));
     let first = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     receive(&seen);
     let queued = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     session.request_close();
     session.close().unwrap();
@@ -331,7 +331,7 @@ fn unknown_duplicate_and_malformed_responses_are_terminal_original_causes() {
         });
         let session = open(endpoint, limits(2));
         let first = session
-            .request("conversation.list", &json!({}).to_string())
+            .request("sessions.list", &json!({}).to_string())
             .unwrap();
         let fact = first.wait();
         let cause = match bad {
@@ -418,7 +418,7 @@ fn prepared_owner_last_release_closes_escaped_ticket_and_original_socket() {
     session.start().unwrap();
     session.wait_ready().unwrap();
     let ticket = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     receive(&seen);
     drop(session);
@@ -512,7 +512,7 @@ fn actual_tls_record_fragment_bytes_survive_nonterminal_poll_errors() {
     session.wait_ready().unwrap();
     enabled.store(true, Ordering::SeqCst);
     let ticket = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     assert!(
         matches!(ticket.wait().value(),ProductCompletion::Response(response) if response.id=="1")
@@ -602,11 +602,11 @@ fn idle_event_wait_expiry_does_not_close_connection_and_oversize_is_not_admitted
     assert_eq!(session.failure(), None);
     let oversized = "x".repeat(MAX_PROTECTED_REQUEST_BYTES + 1);
     assert!(matches!(
-        session.request("conversation.list", &json!({"text":oversized}).to_string()),
+        session.request("sessions.list", &json!({"text":oversized}).to_string()),
         Err(ProductFailure::RequestTooLarge)
     ));
     let first = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     assert_eq!(first.id(), 1);
     assert!(matches!(
@@ -719,7 +719,7 @@ fn first_physical_timeout_survives_stop_while_socket_cleanup_is_held() {
     session.start().unwrap();
     session.wait_ready().unwrap();
     let ticket = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     let release = Release(release);
     receive(&seen);
@@ -822,16 +822,16 @@ fn malformed_duplicate_and_nested_duplicate_params_are_refused_before_id_or_disp
         r#"{} []"#,
     ] {
         assert!(matches!(
-            session.request("conversation.list", params),
+            session.request("sessions.list", params),
             Err(ProductFailure::InvalidRequest)
         ));
     }
     let oversized_malformed = "x".repeat(MAX_PROTECTED_REQUEST_BYTES + 1);
     assert!(matches!(
-        session.request("conversation.list", &oversized_malformed),
+        session.request("sessions.list", &oversized_malformed),
         Err(ProductFailure::RequestTooLarge)
     ));
-    let ticket = session.request("conversation.list", "{}").unwrap();
+    let ticket = session.request("sessions.list", "{}").unwrap();
     assert_eq!(ticket.id(), 1);
     assert!(matches!(
         ticket.wait().value(),
@@ -857,7 +857,7 @@ fn legitimate_idle_tls_key_update_does_not_start_product_frame_deadline() {
     receive(&seen);
     thread::sleep(Duration::from_millis(80));
     assert_eq!(session.failure(), None);
-    let ticket = session.request("conversation.list", "{}").unwrap();
+    let ticket = session.request("sessions.list", "{}").unwrap();
     assert!(matches!(
         ticket.wait().value(),
         ProductCompletion::Response(_)
@@ -947,7 +947,7 @@ fn known_decoded_failure_is_reserved_before_held_cleanup_and_later_stop() {
             None
         } else {
             session.wait_ready().unwrap();
-            let ticket = session.request("conversation.list", "{}").unwrap();
+            let ticket = session.request("sessions.list", "{}").unwrap();
             if case == "panic" {
                 panic_read.store(true, Ordering::SeqCst);
             }
@@ -955,7 +955,7 @@ fn known_decoded_failure_is_reserved_before_held_cleanup_and_later_stop() {
         };
         receive(&seen);
         assert_eq!(session.failure(), Some(cause), "{case}");
-        assert!(matches!(session.request("conversation.list","{}"),Err(failure) if failure==cause));
+        assert!(matches!(session.request("sessions.list","{}"),Err(failure) if failure==cause));
         session.request_close();
         assert_eq!(session.failure(), Some(cause));
         drop(release);
@@ -1013,14 +1013,14 @@ fn injected_wake_panic_after_admission_returns_the_ticket() {
     session.wait_ready().unwrap();
     armed.store(true, Ordering::SeqCst);
     let admitted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        session.request("conversation.list", "{}")
+        session.request("sessions.list", "{}")
     }));
     let ticket = admitted
         .expect("wake panic must not escape request")
         .expect("the admitted ticket is returned");
     assert_eq!(session.failure(), Some(ProductFailure::WorkerPanicked));
     assert!(matches!(
-        session.request("conversation.list", "{}"),
+        session.request("sessions.list", "{}"),
         Err(ProductFailure::WorkerPanicked)
     ));
     drop(ticket);
@@ -1116,7 +1116,7 @@ fn injected_wake_wait_panic_settles_the_ticket_and_events() {
     );
     session.start().unwrap();
     session.wait_ready().unwrap();
-    let ticket = session.request("conversation.list", "{}").unwrap();
+    let ticket = session.request("sessions.list", "{}").unwrap();
     armed.store(true, Ordering::SeqCst);
     assert!(matches!(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| session.events(u64::MAX)))
@@ -1172,7 +1172,7 @@ fn injected_clock_panic_is_worker_panicked_and_admits_nothing() {
     armed.store(true, Ordering::SeqCst);
     assert!(matches!(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            session.request("conversation.list", "{}")
+            session.request("sessions.list", "{}")
         }))
         .expect("clock panic must not escape request"),
         Err(ProductFailure::WorkerPanicked)
@@ -1525,9 +1525,9 @@ fn queued_expiry_after_prior_factual_response_is_not_dispatched_and_session_surv
     );
     session.start().unwrap();
     session.wait_ready().unwrap();
-    let first = session.request("conversation.list", "{}").unwrap();
+    let first = session.request("sessions.list", "{}").unwrap();
     receive(&seen);
-    let queued = session.request("conversation.list", "{}").unwrap();
+    let queued = session.request("sessions.list", "{}").unwrap();
     wake.armed.store(true, Ordering::SeqCst);
     release.send(()).unwrap();
     assert!(
@@ -1538,7 +1538,7 @@ fn queued_expiry_after_prior_factual_response_is_not_dispatched_and_session_surv
         &ProductCompletion::NotDispatched(ProductFailure::TimedOut)
     );
     assert_eq!(session.failure(), None);
-    let next = session.request("conversation.list", "{}").unwrap();
+    let next = session.request("sessions.list", "{}").unwrap();
     assert_eq!(next.id(), 3);
     assert!(matches!(
         next.wait().value(),
@@ -1649,7 +1649,7 @@ fn first_physical_failure_survives_stop_before_error_payload_release() {
     let release = fixtures::Release(release);
     session.start().unwrap();
     session.wait_ready().unwrap();
-    let ticket = session.request("conversation.list", "{}").unwrap();
+    let ticket = session.request("sessions.list", "{}").unwrap();
     enabled.store(true, Ordering::SeqCst);
     receive(&seen);
     assert_eq!(session.failure(), Some(ProductFailure::Closed(None)));
@@ -1663,11 +1663,11 @@ fn first_physical_failure_survives_stop_before_error_payload_release() {
     peer.join();
 }
 
-fn termination(reason: SessionCloseReason, seq: u64) -> OutgoingMessage {
+fn termination(reason: ConnectionCloseReason, seq: u64) -> OutgoingMessage {
     OutgoingMessage::Event(
         EventFrame::push(
-            nessa_product_values::events::SESSION_TERMINATED,
-            &SessionTermination {
+            nessa_product_values::events::CONNECTION_ENDED,
+            &ConnectionEnded {
                 code: reason,
                 retryable: reason.retryable(),
                 retry_after_ms: None,
@@ -1686,13 +1686,13 @@ fn session_terminated_is_the_close_reason_and_is_not_queued() {
         wire.event(1);
         let request = wire.request().unwrap();
         sent.send(()).unwrap();
-        wire.send(termination(SessionCloseReason::CredentialRevoked, 2));
-        wire.send(termination(SessionCloseReason::ServerShutdown, 3));
+        wire.send(termination(ConnectionCloseReason::CredentialRevoked, 2));
+        wire.send(termination(ConnectionCloseReason::ServerShutdown, 3));
         let _ = request;
     });
     let session = open(endpoint, limits(1));
     let ticket = session
-        .request("conversation.list", &json!({}).to_string())
+        .request("sessions.list", &json!({}).to_string())
         .unwrap();
     receive(&seen);
     let batch = session.events(u64::MAX).unwrap();
@@ -1701,13 +1701,13 @@ fn session_terminated_is_the_close_reason_and_is_not_queued() {
     assert_eq!(
         session.events(u64::MAX).err(),
         Some(ProductFailure::Closed(Some(
-            SessionCloseReason::CredentialRevoked
+            ConnectionCloseReason::CredentialRevoked
         )))
     );
     assert!(matches!(
         ticket.wait().value(),
         ProductCompletion::Uncertain(ProductFailure::Closed(Some(
-            SessionCloseReason::CredentialRevoked
+            ConnectionCloseReason::CredentialRevoked
         )))
     ));
     session.close().unwrap_err();
@@ -1726,7 +1726,7 @@ fn plain_eof_stays_an_untyped_close_and_a_bad_termination_is_protocol() {
     let (endpoint, malformed) = peer(|wire| {
         wire.send(OutgoingMessage::Event(
             EventFrame::push(
-                nessa_product_values::events::SESSION_TERMINATED,
+                nessa_product_values::events::CONNECTION_ENDED,
                 &json!({"code": "credential_revoked", "retryable": true}),
                 1,
                 0,
@@ -1789,9 +1789,9 @@ fn close_and_pending_tickets_agree_when_the_completion_wake_panics() {
     );
     session.start().unwrap();
     session.wait_ready().unwrap();
-    let active = session.request("conversation.list", "{}").unwrap();
+    let active = session.request("sessions.list", "{}").unwrap();
     receive(&seen);
-    let queued = session.request("conversation.list", "{}").unwrap();
+    let queued = session.request("sessions.list", "{}").unwrap();
     session.request_close();
     receive(&draining);
     wake.armed.store(true, Ordering::SeqCst);
@@ -1862,9 +1862,9 @@ fn wake_failure_waits_for_physical_settlement_without_inventing_dispatch_evidenc
         );
         session.start().unwrap();
         session.wait_ready().unwrap();
-        let active = session.request("conversation.list", "{}").unwrap();
+        let active = session.request("sessions.list", "{}").unwrap();
         receive(&seen);
-        let queued = session.request("conversation.list", "{}").unwrap();
+        let queued = session.request("sessions.list", "{}").unwrap();
         session.request_close();
         receive(&draining);
         wake.armed.store(true, Ordering::SeqCst);

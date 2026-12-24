@@ -17,7 +17,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const created = await newChat(client, { agent: "codex" })
-    const conversationId = created.conversationId
+    const conversationId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],

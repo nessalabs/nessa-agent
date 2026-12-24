@@ -85,7 +85,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       jsonrpc: "2.0",
       id: 1,
       method: pageCall,
-      params: { method: "issue.create", params: { title: "Help" } },
+      params: { method: "issues.create", params: { title: "Help" } },
     }
     say(call)
     expect(heard).toEqual([])
@@ -94,7 +94,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     say(call, window)
     expect(heard).toEqual([])
     say(call)
-    expect(heard).toEqual([{ id: 1, method: "issue.create", params: { title: "Help" } }])
+    expect(heard).toEqual([{ id: 1, method: "issues.create", params: { title: "Help" } }])
   })
 
   it("says the document left when the proxy says so, and hears nothing after", () => {
@@ -107,7 +107,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       jsonrpc: "2.0",
       id: 2,
       method: pageCall,
-      params: { method: "issue.list", params: {} },
+      params: { method: "issues.list", params: {} },
     })
     expect(heard).toEqual([])
   })
@@ -120,13 +120,13 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       jsonrpc: "2.0",
       id: 3,
       method: pageCall,
-      params: { method: "issue.list", params: { at: Number.NaN } },
+      params: { method: "issues.list", params: { at: Number.NaN } },
     })
     expect(heard).toEqual([{ id: 3, method: undefined, params: undefined }])
   })
 
   it.each([
-    [240_000, { id: 4, method: "conversation.create", params: {}, atLeastMs: 240_000 }],
+    [240_000, { id: 4, method: "sessions.create", params: {}, atLeastMs: 240_000 }],
     [0, { id: 4 }],
     [1.5, { id: 4 }],
     [2 ** 31, { id: 4 }],
@@ -141,7 +141,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
         jsonrpc: "2.0",
         id: 4,
         method: pageCall,
-        params: { method: "conversation.create", params: {}, atLeastMs },
+        params: { method: "sessions.create", params: {}, atLeastMs },
       })
       expect(heard).toEqual([expected])
     },

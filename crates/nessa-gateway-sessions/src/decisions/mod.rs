@@ -102,15 +102,15 @@ impl DecisionsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<nessa_contract_sessions::methods::ConversationDecisions, _>(&area)
-            .on::<nessa_contract_sessions::methods::ConversationPauseAutoPick, _>(&area)
-            .on::<nessa_contract_sessions::methods::DecisionLog, _>(&area)
-            .on::<nessa_contract_sessions::methods::DecisionOverview, _>(&area)
-            .on::<nessa_contract_sessions::methods::DecisionExplain, _>(&area)
-            .on::<nessa_contract_sessions::methods::DecisionHelperSettings, _>(&area)
-            .on::<nessa_contract_sessions::methods::DecisionSetHelper, _>(&area)
-            .on::<nessa_contract_sessions::methods::DecisionHelperQueue, _>(&area)
-            .on::<nessa_contract_sessions::methods::DecisionShowAnyway, _>(&area)
-            .on::<nessa_contract_sessions::methods::DecisionForgetNote, _>(&area)
+            .on::<nessa_contract_sessions::methods::SessionsListDecisions, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionsSetAutoPick, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionsListSettled, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionsGetOverview, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionsExplain, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionsGetHelper, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionsSetHelper, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionsGetHelperQueue, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionsShowAnyway, _>(&area)
+            .on::<nessa_contract_sessions::methods::DecisionsDeleteHelperNote, _>(&area)
     }
 }

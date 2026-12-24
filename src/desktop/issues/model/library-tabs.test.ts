@@ -37,7 +37,7 @@ const opened = (sessionId: string, artifactId: string, name: string): OpenedArti
     version: 1,
     name,
     digest: artifactId,
-    mimeType: "text/markdown",
+    mediaType: "text/markdown",
     size: 1,
   },
 })

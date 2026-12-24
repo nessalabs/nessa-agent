@@ -1,31 +1,8 @@
-/**
- * The `WindowCommandInbox` over the window's gateway client: the changes the
- * person's agents, or their CLI, ask of this window (`workspace.command`),
- * handed to the window to carry out, and answered once the gateway holds
- * what the window shows after (`workspace.answer`).
- *
- * ```text
- * workspace.command { windowId, commandId, action }
- *   ─▶ for another window, or not a change this window knows ─▶ not answered (the gateway times out)
- *   ─▶ carryOut(change) ─▶ refused { code } ─────────────────────────────▶ answer refused
- *                      └─▶ applied | unchanged ─▶ publisher.settled() ─▶ answer with that revision
- * ```
- *
- * Changes run one at a time, in the order sent, so each is measured against
- * the window the one before it left.
- *
- * The gateway sends a change to the connection that holds the window's
- * newest publication, so the inbox listens on each client the publisher
- * publishes on (`clientsSeen`), as it gets it and before it publishes: a
- * connection that closes and comes back as a new client is listened on
- * again, and a window that could not connect at first starts listening when
- * it does.
- */
 import type {
   ClientGroups,
   WorkspaceAction,
-  WorkspaceAnswerParams,
-  WorkspaceCommand,
+  WindowAnswerParams,
+  WindowAsk,
 } from "@nessa/client/internal"
 import type { WindowCommandInbox, WindowPublisher } from "../../application/ports"
 import type { WindowChange, WindowChangeOutcome } from "../../model/window-change"
@@ -33,7 +10,7 @@ import type { WindowChange, WindowChangeOutcome } from "../../model/window-chang
 /** What the inbox asks of the window's gateway client. */
 export interface WindowCommandClient {
   readonly window: Pick<ClientGroups["window"], "answer">
-  on(event: "workspace.command", handler: (command: WorkspaceCommand) => void): () => void
+  on(event: "window.asked", handler: (command: WindowAsk) => void): () => void
 }
 
 const conversationId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -78,11 +55,11 @@ export function windowCommandInbox(options: {
       let queue: Promise<void> = Promise.resolve()
       const answer = async (
         client: WindowCommandClient,
-        command: WorkspaceCommand,
+        command: WindowAsk,
         outcome: WindowChangeOutcome,
       ) => {
         const base = { windowId: command.windowId, commandId: command.commandId }
-        const said: WorkspaceAnswerParams =
+        const said: WindowAnswerParams =
           outcome.kind === "refused"
             ? { ...base, outcome: "refused", code: outcome.code }
             : {
@@ -95,7 +72,7 @@ export function windowCommandInbox(options: {
       const unfollow = options.clients((client) => {
         if (stopped) return
         unsubscribe?.()
-        unsubscribe = client.on("workspace.command", (command) => {
+        unsubscribe = client.on("window.asked", (command) => {
           if (command.windowId !== options.publisher.windowId) return
           const change = windowChange(command.action)
           if (!change) return
@@ -131,15 +108,15 @@ export function windowChange(action: WorkspaceAction): WindowChange | null {
       return action.widget ? { kind: "panelTab", widget: action.widget } : null
     case "show":
       return action.view ? { kind: "show", view: action.view } : null
-    case "open_conversation": {
-      const sessionId = session(action.conversationId)
+    case "open_session": {
+      const sessionId = session(action.sessionId)
       return sessionId
         ? { kind: "open", sessionId, place: action.place ?? "beside" }
         : null
     }
     case "focus_pane":
     case "close_pane": {
-      const sessionId = session(action.conversationId)
+      const sessionId = session(action.sessionId)
       if (!sessionId) return null
       return { kind: action.kind === "focus_pane" ? "focus" : "close", sessionId }
     }

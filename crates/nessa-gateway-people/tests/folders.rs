@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
-use nessa_contract_people::methods::{DirectoryGrants, DirectoryRevoke, DirectoryShare};
+use nessa_contract_people::methods::{FolderGrantsList, FolderGrantsRevoke, FolderGrantsSet};
 use nessa_conversation::application::{
     DirectoryTarget, FolderGrantError, ReceiverAuthority, WalkRefusal,
 };
@@ -183,9 +183,9 @@ async fn a_folder_is_shared_with_the_device_the_policy_is_told_of() {
     ];
     for (credential, owned, active) in devices {
         let (area, grants) = area(Grants::default(), Devices::default());
-        let shared = ask::<DirectoryShare>(&area, &ada(), share(credential)).await;
+        let shared = ask::<FolderGrantsSet>(&area, &ada(), share(credential)).await;
         assert_eq!(shared, Ok(json!({"revision": 7})));
-        let revoked = ask::<DirectoryRevoke>(&area, &ada(), revoke(credential)).await;
+        let revoked = ask::<FolderGrantsRevoke>(&area, &ada(), revoke(credential)).await;
         assert_eq!(revoked, Ok(json!({"revision": 8})));
         let asked = |request: &str, folder| Asked {
             request: request.to_owned(),
@@ -212,12 +212,12 @@ async fn a_credential_no_device_is_paired_with_names_no_one() {
         devices: None,
     };
     for (area, credential) in [(&area, "nobody"), (&no_devices, "phone")] {
-        let shared = ask::<DirectoryShare>(area, &ada(), share(credential)).await;
-        assert_eq!(shared, nothing("share_target_not_paired"));
-        let revoked = ask::<DirectoryRevoke>(area, &ada(), revoke(credential)).await;
-        assert_eq!(revoked, nothing("share_target_not_paired"));
+        let shared = ask::<FolderGrantsSet>(area, &ada(), share(credential)).await;
+        assert_eq!(shared, nothing("device_not_paired"));
+        let revoked = ask::<FolderGrantsRevoke>(area, &ada(), revoke(credential)).await;
+        assert_eq!(revoked, nothing("device_not_paired"));
     }
-    let shared = ask::<DirectoryShare>(&area, &ada(), share("")).await;
+    let shared = ask::<FolderGrantsSet>(&area, &ada(), share("")).await;
     assert_eq!(shared, nothing("invalid_request"));
     assert!(grants.asked.lock().unwrap().is_empty());
 }
@@ -229,8 +229,8 @@ async fn a_pairing_that_cannot_be_read_stops_the_change() {
         ..Devices::default()
     };
     let (area, grants) = area(Grants::default(), devices);
-    let shared = ask::<DirectoryShare>(&area, &ada(), share("phone")).await;
-    assert_eq!(shared, nothing("directory_unavailable"));
+    let shared = ask::<FolderGrantsSet>(&area, &ada(), share("phone")).await;
+    assert_eq!(shared, nothing("unavailable"));
     assert!(grants.asked.lock().unwrap().is_empty());
 }
 
@@ -247,16 +247,16 @@ async fn the_policy_is_told_when_a_paired_device_asks() {
         ..Devices::default()
     };
     let (known, grants) = area(Grants::default(), mine("acme", true));
-    let listed = ask::<DirectoryGrants>(&known, &caller, json!({})).await;
-    assert_eq!(listed, Ok(json!({"grants": []})));
+    let listed = ask::<FolderGrantsList>(&known, &caller, json!({})).await;
+    assert_eq!(listed, Ok(json!({"items": []})));
     assert!(grants.asked.lock().unwrap()[0].paired);
 
     let (ended, _) = area(Grants::default(), mine("acme", false));
-    let listed = ask::<DirectoryGrants>(&ended, &caller, json!({})).await;
-    assert_eq!(listed, nothing("unauthorized"));
+    let listed = ask::<FolderGrantsList>(&ended, &caller, json!({})).await;
+    assert_eq!(listed, nothing("not_signed_in"));
     let (mismatched, _) = area(Grants::default(), mine("beta", true));
-    let listed = ask::<DirectoryGrants>(&mismatched, &caller, json!({})).await;
-    assert_eq!(listed, nothing("temporarily_unavailable"));
+    let listed = ask::<FolderGrantsList>(&mismatched, &caller, json!({})).await;
+    assert_eq!(listed, nothing("unavailable"));
 }
 
 #[tokio::test]
@@ -264,10 +264,10 @@ async fn spec_gwcall_002_a_folder_refusal_says_whether_it_happened() {
     use FolderGrantError as E;
     let both = [
         (E::Invalid, nothing("invalid_request")),
-        (E::NotAllowed, nothing("forbidden")),
-        (E::NotRecorded, nothing("directory_unavailable")),
-        (E::Conflict, nothing("request_conflict")),
-        (E::Unavailable, unknown("directory_unavailable")),
+        (E::NotAllowed, nothing("not_allowed")),
+        (E::NotRecorded, nothing("unavailable")),
+        (E::Conflict, nothing("request_reused")),
+        (E::Unavailable, unknown("unavailable")),
     ];
     let failing = |error| {
         let grants = Grants {
@@ -278,24 +278,24 @@ async fn spec_gwcall_002_a_folder_refusal_says_whether_it_happened() {
     };
     for (error, expected) in both {
         let area = failing(error);
-        let shared = ask::<DirectoryShare>(&area, &ada(), share("phone")).await;
+        let shared = ask::<FolderGrantsSet>(&area, &ada(), share("phone")).await;
         assert_eq!(shared, expected, "{error:?}");
-        let revoked = ask::<DirectoryRevoke>(&area, &ada(), revoke("phone")).await;
+        let revoked = ask::<FolderGrantsRevoke>(&area, &ada(), revoke("phone")).await;
         assert_eq!(revoked, expected, "{error:?}");
     }
     let folders = [
-        (WalkRefusal::Missing, "not_found"),
-        (WalkRefusal::Special, "not_a_file"),
-        (WalkRefusal::Unsupported, "unsupported"),
+        (WalkRefusal::Missing, "path_not_found"),
+        (WalkRefusal::Special, "not_a_folder"),
+        (WalkRefusal::Unsupported, "folder_not_supported"),
     ];
     for (folder, code) in folders {
         let area = failing(E::Unusable(folder));
-        let shared = ask::<DirectoryShare>(&area, &ada(), share("phone")).await;
+        let shared = ask::<FolderGrantsSet>(&area, &ada(), share("phone")).await;
         assert_eq!(shared, nothing(code));
     }
     let area = failing(E::NotAllowed);
-    let listed = ask::<DirectoryGrants>(&area, &ada(), json!({})).await;
-    assert_eq!(listed, nothing("forbidden"));
+    let listed = ask::<FolderGrantsList>(&area, &ada(), json!({})).await;
+    assert_eq!(listed, nothing("not_allowed"));
 }
 
 #[tokio::test]
@@ -304,12 +304,12 @@ async fn a_gateway_without_conversations_shares_no_folder() {
         grants: None,
         devices: Some(Arc::new(Devices::default())),
     };
-    let unavailable = nothing("directory_unavailable");
-    let shared = ask::<DirectoryShare>(&area, &ada(), share("phone")).await;
+    let unavailable = nothing("unavailable");
+    let shared = ask::<FolderGrantsSet>(&area, &ada(), share("phone")).await;
     assert_eq!(shared, unavailable);
-    let revoked = ask::<DirectoryRevoke>(&area, &ada(), revoke("phone")).await;
+    let revoked = ask::<FolderGrantsRevoke>(&area, &ada(), revoke("phone")).await;
     assert_eq!(revoked, unavailable);
-    let listed = ask::<DirectoryGrants>(&area, &ada(), json!({})).await;
+    let listed = ask::<FolderGrantsList>(&area, &ada(), json!({})).await;
     assert_eq!(listed, unavailable);
 }
 
@@ -345,12 +345,12 @@ async fn grants_are_listed_after_the_last_one_seen() {
         "capabilities": ["write"],
     });
     let tablet = json!({"receiverId": "tablet", "revision": 9, "capabilities": []});
-    let listed = ask::<DirectoryGrants>(&area, &ada(), json!({})).await;
-    assert_eq!(listed, Ok(json!({"grants": [phone, tablet]})));
-    let rest = ask::<DirectoryGrants>(&area, &ada(), json!({"after": "r:phone"})).await;
-    assert_eq!(rest, Ok(json!({"grants": [tablet]})));
+    let listed = ask::<FolderGrantsList>(&area, &ada(), json!({})).await;
+    assert_eq!(listed, Ok(json!({"items": [phone, tablet]})));
+    let rest = ask::<FolderGrantsList>(&area, &ada(), json!({"after": "r:phone"})).await;
+    assert_eq!(rest, Ok(json!({"items": [tablet]})));
     for after in ["phone", "x:phone", "r:", ""] {
-        let refused = ask::<DirectoryGrants>(&area, &ada(), json!({ "after": after })).await;
+        let refused = ask::<FolderGrantsList>(&area, &ada(), json!({ "after": after })).await;
         assert_eq!(refused, nothing("invalid_request"), "{after:?}");
     }
 }

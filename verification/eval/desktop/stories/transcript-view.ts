@@ -69,8 +69,8 @@ export default story(
     const pane = await chooseTranscriptView(page, "Compact", abort)
     const transcript = pane.locator(".workspace-transcript")
 
-    const beforeView = await client.sessions.get({ conversationId: chatId })
-    const seen = new Set(beforeView.messages.map((message) => message.executionId))
+    const beforeView = await client.sessions.get({ sessionId: chatId })
+    const seen = new Set(beforeView.messages.map((message) => message.turnId))
     const replyText = "compact trace answer"
 
     await agent.queueTurn({
@@ -116,21 +116,19 @@ export default story(
     assert.equal(live.runs, 0, "compact transcript draws no tool runs while working")
 
     const settledView = await waitFor(
-      () => client.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ sessionId: chatId }),
       (view) =>
         view.messages.some(
-          (message) => !seen.has(message.executionId) && message.status === "completed",
+          (message) => !seen.has(message.turnId) && message.status === "completed",
         ),
       abort,
       "compact trace turn to complete",
     )
     const turn = settledView.messages.find(
-      (message) => !seen.has(message.executionId) && message.status === "completed",
+      (message) => !seen.has(message.turnId) && message.status === "completed",
     )
     assert.ok(turn, "completed turn exists for compact trace")
-    const keptTools = settledView.tools.filter(
-      (tool) => tool.executionId === turn.executionId,
-    )
+    const keptTools = settledView.tools.filter((tool) => tool.turnId === turn.turnId)
     assert.equal(
       keptTools.length,
       TRACE_TOOLS.length,

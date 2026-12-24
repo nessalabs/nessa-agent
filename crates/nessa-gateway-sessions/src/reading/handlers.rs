@@ -1,13 +1,12 @@
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::{
-    ConversationList, ConversationObserve, ConversationPeek, ConversationRead,
-    ConversationReadAttachment, ConversationReadEarlier, ConversationReadTranscript,
-    ConversationSearchTranscript, ConversationWhoami,
+    AttachmentsRead, SessionsGet, SessionsGetActiveTurn, SessionsGetEarlier, SessionsGetIdentity,
+    SessionsGetTranscript, SessionsList, SessionsListAll, SessionsSearchTranscript,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationListParams, ConversationObserveParams, ConversationPeekResult,
-    ConversationReadAttachmentParams, ConversationReadEarlierParams, ConversationReadParams,
-    ConversationReadTranscriptParams, ConversationSearchTranscriptParams, ConversationWhoamiParams,
+    AttachmentsReadParams, SessionsGetActiveTurnResult, SessionsGetEarlierParams,
+    SessionsGetIdentityParams, SessionsGetParams, SessionsGetTranscriptParams,
+    SessionsListAllParams, SessionsListParams, SessionsSearchTranscriptParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{Method, ReadBack, SharedRefusal};
@@ -76,26 +75,22 @@ impl ReadingArea {
 }
 
 #[async_trait]
-impl Handle<ConversationRead> for ReadingArea {
-    async fn handle(
-        &self,
-        caller: &Caller,
-        params: ConversationReadParams,
-    ) -> Answer<ConversationRead> {
-        let chat = named(&params.conversation_id)?;
+impl Handle<SessionsGet> for ReadingArea {
+    async fn handle(&self, caller: &Caller, params: SessionsGetParams) -> Answer<SessionsGet> {
+        let chat = named(&params.session_id)?;
         let read = self.views.read(caller, &chat).await;
         read.map_err(super::Unread::told)
     }
 }
 
 #[async_trait]
-impl Handle<ConversationReadEarlier> for ReadingArea {
+impl Handle<SessionsGetEarlier> for ReadingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationReadEarlierParams,
-    ) -> Answer<ConversationReadEarlier> {
-        let chat = named(&params.conversation_id)?;
+        params: SessionsGetEarlierParams,
+    ) -> Answer<SessionsGetEarlier> {
+        let chat = named(&params.session_id)?;
         let between = bounds::between(params).map_err(|_| invalid())?;
         let earlier = self.views.earlier(caller, &chat, between).await;
         as_answered(&earlier.map_err(super::Unread::told)?)
@@ -103,29 +98,25 @@ impl Handle<ConversationReadEarlier> for ReadingArea {
 }
 
 #[async_trait]
-impl Handle<ConversationPeek> for ReadingArea {
+impl Handle<SessionsGetActiveTurn> for ReadingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationReadParams,
-    ) -> Answer<ConversationPeek> {
-        let chat = named(&params.conversation_id)?;
+        params: SessionsGetParams,
+    ) -> Answer<SessionsGetActiveTurn> {
+        let chat = named(&params.session_id)?;
         self.views.may_watch(caller, &chat).await.map_err(shut)?;
         let turn = self.history.turn_now(asking(caller, chat)).await;
-        Ok(ConversationPeekResult {
-            conversation_id: params.conversation_id,
-            execution_id: turn.map_err(refused)?,
+        Ok(SessionsGetActiveTurnResult {
+            session_id: params.session_id,
+            turn_id: turn.map_err(refused)?,
         })
     }
 }
 
 #[async_trait]
-impl Handle<ConversationList> for ReadingArea {
-    async fn handle(
-        &self,
-        caller: &Caller,
-        params: ConversationListParams,
-    ) -> Answer<ConversationList> {
+impl Handle<SessionsList> for ReadingArea {
+    async fn handle(&self, caller: &Caller, params: SessionsListParams) -> Answer<SessionsList> {
         let archived = params.archived.unwrap_or(false);
         let listed = self.views.list(caller, archived).await;
         listed.map_err(super::Unread::told)
@@ -133,26 +124,26 @@ impl Handle<ConversationList> for ReadingArea {
 }
 
 #[async_trait]
-impl Handle<ConversationObserve> for ReadingArea {
+impl Handle<SessionsListAll> for ReadingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationObserveParams,
-    ) -> Answer<ConversationObserve> {
+        params: SessionsListAllParams,
+    ) -> Answer<SessionsListAll> {
         let archived = params.archived.unwrap_or(false);
-        let page = self.views.observe(caller, archived, params.cursor).await;
+        let page = self.views.observe(caller, archived, params.after).await;
         page.map_err(super::Unread::told)
     }
 }
 
 #[async_trait]
-impl Handle<ConversationWhoami> for ReadingArea {
+impl Handle<SessionsGetIdentity> for ReadingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationWhoamiParams,
-    ) -> Answer<ConversationWhoami> {
-        let chat = self.readable(caller, &params.conversation_id).await?;
+        params: SessionsGetIdentityParams,
+    ) -> Answer<SessionsGetIdentity> {
+        let chat = self.readable(caller, &params.session_id).await?;
         let mut who = self.history.who(chat).await.map_err(refused)?;
         if let Some(parent) = who.delegated_by.take() {
             if self.sees(caller, &parent).await {
@@ -160,7 +151,7 @@ impl Handle<ConversationWhoami> for ReadingArea {
             }
         }
         for child in std::mem::take(&mut who.subagents) {
-            if self.sees(caller, &child.conversation_id).await {
+            if self.sees(caller, &child.session_id).await {
                 who.subagents.push(child);
             }
         }
@@ -169,47 +160,47 @@ impl Handle<ConversationWhoami> for ReadingArea {
 }
 
 #[async_trait]
-impl Handle<ConversationReadTranscript> for ReadingArea {
+impl Handle<SessionsGetTranscript> for ReadingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationReadTranscriptParams,
-    ) -> Answer<ConversationReadTranscript> {
+        params: SessionsGetTranscriptParams,
+    ) -> Answer<SessionsGetTranscript> {
         let pages = Pages {
             before: params.before,
             most: params.limit,
             tools: params.include_tools.unwrap_or(false),
             saying: None,
         };
-        self.pages(caller, &params.conversation_id, pages).await
+        self.pages(caller, &params.session_id, pages).await
     }
 }
 
 #[async_trait]
-impl Handle<ConversationSearchTranscript> for ReadingArea {
+impl Handle<SessionsSearchTranscript> for ReadingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationSearchTranscriptParams,
-    ) -> Answer<ConversationSearchTranscript> {
+        params: SessionsSearchTranscriptParams,
+    ) -> Answer<SessionsSearchTranscript> {
         let pages = Pages {
             before: params.before,
             most: params.limit,
             tools: true,
             saying: Some(params.query),
         };
-        self.pages(caller, &params.conversation_id, pages).await
+        self.pages(caller, &params.session_id, pages).await
     }
 }
 
 #[async_trait]
-impl Handle<ConversationReadAttachment> for ReadingArea {
+impl Handle<AttachmentsRead> for ReadingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationReadAttachmentParams,
-    ) -> Answer<ConversationReadAttachment> {
-        let chat = named(&params.conversation_id)?;
+        params: AttachmentsReadParams,
+    ) -> Answer<AttachmentsRead> {
+        let chat = named(&params.session_id)?;
         let may = self.views.may_open_files(caller, &chat).await;
         may.map_err(shut)?;
         let offset = params.offset.unwrap_or_default();

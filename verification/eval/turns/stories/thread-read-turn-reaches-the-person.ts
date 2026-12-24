@@ -40,7 +40,7 @@ export default story(
       "earlier person message before provenance",
       abort,
     )
-    const { conversationId: strangerId } = await newChat(client, {
+    const { sessionId: strangerId } = await newChat(client, {
       agent: "codex",
     })
 

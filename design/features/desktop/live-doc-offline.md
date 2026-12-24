@@ -59,7 +59,7 @@ stateDiagram-v2
 | --- | --- |
 | What is in a copy, which copy is current, when copies go to make room | the engine's `Copies` |
 | Whether an open document shows its copy or what the gateway gave | `live-docs/model/delivery.ts`: a copy is only shown before the first time the window is let in |
-| The key | the gateway, `doc.personKey` ([LIVEDOC-021](../gateway/live-docs.md)) |
+| The key | the gateway, `docs.getPersonKey` ([LIVEDOC-021](../gateway/live-docs.md)) |
 | The key while there is no connection | the system's keychain, one entry for each gateway, through the host's `person_key` command |
 | The name of a kept document, whether its person could write, and unused writer numbers | `live-docs/adapters/storage/kept-docs.ts`, in a database of its own. The name is locked with the same key |
 | Which numbers were given out, and to whom | the gateway's log of the document |

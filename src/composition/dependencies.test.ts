@@ -1,5 +1,5 @@
 import type {
-  AgentsDescribeResult,
+  AgentsListDetailsResult,
   connectWindow,
   WindowClient,
 } from "@nessa/client/internal"
@@ -110,12 +110,10 @@ describe("application dependency scope", () => {
   })
 })
 
-const answering = (
-  create: (sent: { conversationId: string }) => { conversationId: string },
-) =>
+const answering = (create: (sent: { sessionId: string }) => { sessionId: string }) =>
   answeringClient({
-    "conversation.create": create,
-    "agents.describe": () => described as AgentsDescribeResult,
+    "sessions.create": create,
+    "agents.listDetails": () => described as AgentsListDetailsResult,
   }).client
 
 const chats = {
@@ -145,8 +143,8 @@ describe("the agent every conversation is created on", () => {
     // the launch to the gateway's default, which looks exactly like the choice
     // having been honoured.
     const { createDependencies } = await import("./dependencies")
-    const create = vi.fn(({ conversationId }: { conversationId: string }) => ({
-      conversationId,
+    const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
+      sessionId,
     }))
     const dependencies = createDependencies()
     dependencies.session.set(answering(create) as unknown as PanelSession)
@@ -157,7 +155,7 @@ describe("the agent every conversation is created on", () => {
     await dependencies.conversation.create(chats.duringSetup)
     expect(create).toHaveBeenLastCalledWith({
       requestId: expect.any(String),
-      conversationId: chats.duringSetup,
+      sessionId: chats.duringSetup,
       agent: undefined,
     })
 
@@ -165,7 +163,7 @@ describe("the agent every conversation is created on", () => {
     await dependencies.conversation.create(chats.afterSetup)
     expect(create).toHaveBeenLastCalledWith({
       requestId: expect.any(String),
-      conversationId: chats.afterSetup,
+      sessionId: chats.afterSetup,
       agent: "codex",
     })
     expect(invoke).toHaveBeenCalledTimes(2)
@@ -175,8 +173,8 @@ describe("the agent every conversation is created on", () => {
     // A browser has nothing to write the choice to, so setup tells the
     // dependencies in place. From then on there is nothing to ask.
     const { createDependencies } = await import("./dependencies")
-    const create = vi.fn(({ conversationId }: { conversationId: string }) => ({
-      conversationId,
+    const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
+      sessionId,
     }))
     const dependencies = createDependencies()
     dependencies.session.set(answering(create) as unknown as PanelSession)
@@ -185,7 +183,7 @@ describe("the agent every conversation is created on", () => {
     await dependencies.conversation.create(chats.inPlace)
     expect(create).toHaveBeenLastCalledWith({
       requestId: expect.any(String),
-      conversationId: chats.inPlace,
+      sessionId: chats.inPlace,
       agent: "codex",
     })
     expect(invoke).not.toHaveBeenCalled()
@@ -196,8 +194,8 @@ describe("the agent every conversation is created on", () => {
     // over in place, so the two can overlap. An answer that lands afterwards
     // must not erase what it knows nothing about.
     const { createDependencies } = await import("./dependencies")
-    const create = vi.fn(({ conversationId }: { conversationId: string }) => ({
-      conversationId,
+    const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
+      sessionId,
     }))
     const dependencies = createDependencies()
     dependencies.session.set(answering(create) as unknown as PanelSession)
@@ -216,7 +214,7 @@ describe("the agent every conversation is created on", () => {
     await dependencies.conversation.create(chats.afterHandover)
     expect(create).toHaveBeenLastCalledWith({
       requestId: expect.any(String),
-      conversationId: chats.afterHandover,
+      sessionId: chats.afterHandover,
       agent: "codex",
     })
     // And the host is not asked again: the choice was handed over, not read.
@@ -229,8 +227,8 @@ describe("the agent every conversation is created on", () => {
     // a caller that remembers answers remembers "nobody chose" — and the agent
     // the user picked is never asked for again, however well the host recovers.
     const { createDependencies } = await import("./dependencies")
-    const create = vi.fn(({ conversationId }: { conversationId: string }) => ({
-      conversationId,
+    const create = vi.fn(({ sessionId }: { sessionId: string }) => ({
+      sessionId,
     }))
     const dependencies = createDependencies()
     dependencies.session.set(answering(create) as unknown as PanelSession)
@@ -239,7 +237,7 @@ describe("the agent every conversation is created on", () => {
     await dependencies.conversation.create(chats.first)
     expect(create).toHaveBeenLastCalledWith({
       requestId: expect.any(String),
-      conversationId: chats.first,
+      sessionId: chats.first,
       agent: undefined,
     })
 
@@ -248,7 +246,7 @@ describe("the agent every conversation is created on", () => {
     await dependencies.conversation.create(chats.second)
     expect(create).toHaveBeenLastCalledWith({
       requestId: expect.any(String),
-      conversationId: chats.second,
+      sessionId: chats.second,
       agent: "codex",
     })
 
@@ -257,7 +255,7 @@ describe("the agent every conversation is created on", () => {
     expect(invoke).toHaveBeenCalledTimes(2)
     expect(create).toHaveBeenLastCalledWith({
       requestId: expect.any(String),
-      conversationId: chats.third,
+      sessionId: chats.third,
       agent: "codex",
     })
   })

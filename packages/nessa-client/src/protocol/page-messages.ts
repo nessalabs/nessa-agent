@@ -1,4 +1,4 @@
-import type { ReferenceOpenParams } from "../generated/product.js"
+import type { WindowShowParams } from "../generated/product.js"
 
 export const pageMessages = {
   call: "nessa/call",
@@ -14,7 +14,7 @@ export const pageSessionClosed = "app_session_closed"
 
 export const pageTokensStyleId = "nessa-host-tokens"
 
-export type PageReference = ReferenceOpenParams
+export type PageReference = WindowShowParams
 
 export interface PageContext {
   readonly view: string

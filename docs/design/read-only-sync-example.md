@@ -250,7 +250,7 @@ admitted source work; stdout delivery is separate from confirmed cache effects.
 ### Fetching a held file
 
 `fetch PROFILE CONVERSATION DIGEST MIMETYPE SIZE OUT` reads one file the
-conversation holds with `artifact.read`, named as `show` lists it under the
+conversation holds with `artifacts.read`, named as `show` lists it under the
 view's `artifacts`. Admission is the other online commands' (pinned Active
 status, then the protected session); it opens no cache, and a Terminal purge
 empties only the cache, never a file already fetched. Each 32 KiB range is its
@@ -271,9 +271,9 @@ an online one.
 | --- | --- | --- |
 | F1 | `OUT` already exists | Before the profile is opened or anything dialled, looked at without following links: a regular file of SIZE bytes and the digest answers success with zero ranges; anything else (another size, a directory, a link even to nothing) is refused `outputExists` without being opened, and left alone. Either way a part of this file no fetch holds is removed; a held one stays. `an_output_already_there_answers_before_anything_is_dialled`, `an_output_that_is_not_a_regular_file_of_the_size_is_not_opened`, `a_link_at_the_output_is_refused_and_never_followed`, `a_part_no_fetch_holds_is_removed_and_a_held_one_stays` |
 | F2 | A part another run left | Only a part keyed on this conversation, digest, media type and size is found; one another conversation's fetch left is never resumed. A complete part still asks its last range again, and keeps nothing unless that range is answered. Otherwise resumed from its length, held with an exclusive lock; a part another fetch holds, or creates first, stops this one `locked`. A part whose name moved to another file while it was held is held once more from the name, then refused `changed`. A part longer than SIZE is emptied. `two_fetches_never_hold_one_part`, `a_second_fetch_of_one_output_stops_on_the_lock_and_the_first_keeps_the_file`, `a_name_moved_to_another_file_no_longer_names_the_one_held`, `a_part_assembled_for_one_conversation_is_never_used_for_another`, `a_complete_part_still_asks_the_gateway_for_its_last_range`, `a_complete_part_the_gateway_refuses_or_misanswers_keeps_nothing` |
-| F3 | A range answered `temporarily_unavailable` | The connection is kept and the same range asked again after 250, 500 and 1000 ms, then the fetch fails with that code; the part stays. No status recheck. `a_range_busy_past_the_bound_keeps_the_part_and_asks_nothing_more` |
+| F3 | A range answered `busy` | The connection is kept and the same range asked again after 250, 500 and 1000 ms, then the fetch fails with that code; the part stays. No status recheck. `a_range_busy_past_the_bound_keeps_the_part_and_asks_nothing_more` |
 | F4 | An answer that is not the range asked, or not canonical base64 | Fails before anything is appended. `an_answer_that_is_not_the_range_asked_is_kept_nowhere`, `only_canonical_padded_base64_is_decoded` |
-| F5 | Any other refusal | Fails at once with its typed code, the part kept for a resume; `unknown_method` (an older gateway) is `unsupported`; an authority refusal asks the pinned status again. Nothing is created before the first range. `a_refused_fetch_leaves_no_output_and_no_empty_part`, `a_forbidden_range_asks_the_status_again`, `online_fetch_refusal_writes_nothing_beside_its_output` |
+| F5 | Any other refusal | Fails at once with its typed code, the part kept for a resume; `not_supported` (an older gateway) is `unsupported`; an authority refusal asks the pinned status again. Nothing is created before the first range. `a_refused_fetch_leaves_no_output_and_no_empty_part`, `a_forbidden_range_asks_the_status_again`, `online_fetch_refusal_writes_nothing_beside_its_output` |
 | F6 | The part on disk is not the file | Removed, or emptied when it cannot be removed; both reported, and `reached` is 0 since none of it counts. `OUT` is not written. `bytes_that_are_not_the_named_digest_discard_the_part_and_keep_nothing`, `bytes_another_writer_added_to_the_part_fail_the_check_and_nothing_is_kept`, `a_part_of_other_bytes_on_disk_is_discarded_and_no_output_appears` |
 | F7 | Kept | Part synced, hard-linked at `OUT`, its own name removed, directory synced on Unix (on Windows the part is closed first). There is no separate check: the link refuses anything at `OUT` when it is made as `outputExists`, never replacing it. A part name that cannot be removed after the link is reported `remove`; the next run finds `OUT` is the file and removes it. `keeping_never_replaces_an_output_that_is_there`, `keeping_refuses_whatever_is_at_the_output_when_it_links`, `a_link_at_the_output_is_refused_and_never_followed` |
 
@@ -285,10 +285,10 @@ fresh while a conversation changes, so a separate-process test can drive
 change" with the real client, on two paired devices at once. It is
 deliberately minimal: a phone keeps its own continuous lifecycle. No stop
 seam, no reconnect, no timestamps on its lines, no catalogue follow in this CLI
-(the gateway supports a device's grant-scoped `conversation.followList`;
+(the gateway supports a device's grant-scoped `sessions.followList`;
 this CLI's catalogue freshness remains `sync-catalogue`).
 
-The wake is the gateway's own `conversation.followView`, the one live read path
+The wake is the gateway's own `sessions.followView`, the one live read path
 ([record subscriptions](record-subscriptions.md)). A view frame names the
 committed position its fold read (`cursor`). A view whose cursor moved means
 records were committed, so the loop runs one checkpoint pass. A view at the
@@ -301,7 +301,7 @@ sequenceDiagram
     participant Client as follow (example client)
     participant Gateway as Gateway (one native connection)
     Client->>Gateway: pinned status, then connect and discovery (as sync-records)
-    Client->>Gateway: conversation.followView {followId, conversationId}
+    Client->>Gateway: sessions.followView {followId, sessionId}
     Gateway-->>Client: {}, then the first view {cursor}
     Note over Client: line "following"; the first cursor is the baseline
     Client->>Gateway: recheck pass from the durable checkpoint
@@ -347,8 +347,8 @@ is `…/tests/read_only_sync/entrypoint/arguments.rs`, `device::` is
 | # | State / event / ordering | Result | Tests |
 |---|---|---|---|
 | W1 | Start: profile, credential and pinned status (device-pairing PC1–PC4); status not Active, or unreadable because the gateway is gone | Refused before any connection or cache open, with the same output `sync-records` gives; exit 1 | `online::online_unusable_enrollment_does_not_open_cache`, `online::online_two_devices_follow_live_views_and_converge` (step 9) |
-| W2 | Active; connect; discovery reads the actual scope; the cache opens; `conversation.followView` is answered and its first view arrives, with the answer or after it | `following {connectionOperation, enrollment}`; the first view's cursor is the baseline the recheck pass covers | `session::a_view_before_the_answer_is_kept_and_a_stopped_follow_can_open_again`, `online::…converge` (step 2) |
-| W3 | The open turned down (`follow_limit_reached`, or an authority code), or refused before its first view, such as `conversation_not_found` for a chat not granted to this device | `ended {followRefused, cause}` before any pass. `forbidden` and `unauthorized` ask pinned status once (PC5) and report it as `recheck`; exit 1 | `session::a_refused_follow_keeps_the_connection`, `app::a_refused_follow_ends_before_any_pass`, `app::an_end_as_the_first_frame_runs_no_pass`, `device::only_authority_refusals_ask_status_again` |
+| W2 | Active; connect; discovery reads the actual scope; the cache opens; `sessions.followView` is answered and its first view arrives, with the answer or after it | `following {connectionOperation, enrollment}`; the first view's cursor is the baseline the recheck pass covers | `session::a_view_before_the_answer_is_kept_and_a_stopped_follow_can_open_again`, `online::…converge` (step 2) |
+| W3 | The open turned down (`follow_limit_reached`, or an authority code), or refused before its first view, such as `session_not_found` for a chat not granted to this device | `ended {followRefused, cause}` before any pass. `not_allowed` and `not_signed_in` ask pinned status once (PC5) and report it as `recheck`; exit 1 | `session::a_refused_follow_keeps_the_connection`, `app::a_refused_follow_ends_before_any_pass`, `app::an_end_as_the_first_frame_runs_no_pass`, `device::only_authority_refusals_ask_status_again` |
 | W4 | Following: the recheck pass runs first, unconditionally, from the durable checkpoint | `pass {trigger: recheck}` precedes any `view` line, even when a newer view is already kept; a commit between the first view and the recheck is caught by that pass and also arrives as a moved view | `app::first_pass_is_the_recheck_even_with_a_kept_view`, `online::…converge` (step 3) |
 | W5 | Waiting; a view whose cursor moved arrives | `view {cursor, duringPass: false}`, then one `pass {trigger: view}` | `app::a_moved_view_while_waiting_starts_one_pass`, `online::…converge` (step 5) |
 | W6 | One or many views during the open or a pass, including in the same read as a response | The newest is kept; after the pass line, `view {duringPass: true}` once, then exactly one more pass. Views never count toward the event capacity | `session::views_during_a_read_leave_only_the_newest` |
@@ -500,13 +500,13 @@ provided by #297. Preparing is temporary unavailability, not an empty source.
 Setup pairs the device: the owner creates a code on the product socket, the
 device runs `pair` with the code on standard input, and the owner approves the
 exact claimed key, which stages the receiver and issues a credential holding
-only conversation.read for the owner's own principal. Restart reuses the
+only sessions.get for the owner's own principal. Restart reuses the
 binding rather than issuing or pairing again. The code is read from protected
 input, never command-line arguments or general logs.
 
 The CLI has finite record and catalogue sync, an online record check, offline
 `list`/`show`, explicit reset, and one bounded `follow PROFILE CONVERSATION
-PAGES MAX_PASSES` that follows a conversation through `conversation.followView`
+PAGES MAX_PASSES` that follows a conversation through `sessions.followView`
 on one connection ([following a conversation](#following-a-conversation)).
 Weak-link and metered scheduling is [weak-link scheduling](weak-link-scheduling.md). `cargo run -p nessa-client-core --example weak_link_measure` prints that harness's JSON. Data goes to stdout as JSON and tracing to stderr.
 Offline cache readability is intentional local policy. Only correlated trusted

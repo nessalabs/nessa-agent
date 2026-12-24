@@ -107,7 +107,7 @@ impl Window {
     async fn changed(&mut self) -> Value {
         loop {
             let (name, payload) = self.told().await;
-            if name != "doc.changed" {
+            if name != "docs.changed" {
                 continue;
             }
             let data = payload["data"].as_str().unwrap();
@@ -149,7 +149,10 @@ async fn spec_livedoc_014_two_windows_and_an_agent() {
     let mut ana = world.window("ana").await;
     let mut ben = world.window("ben").await;
     let (name, here) = ana.told().await;
-    assert_eq!((name, &here["here"]), ("doc.presence", &Value::Bool(true)));
+    assert_eq!(
+        (name, &here["here"]),
+        ("docs.presenceChanged", &Value::Bool(true))
+    );
     assert_eq!(here["by"]["person"], "ben");
     assert_eq!(here["by"]["name"], "Someone");
 
@@ -217,7 +220,7 @@ async fn spec_shareddoc_005_who_is_shown_from_outside() {
         let docs = &world.docs;
         docs.show_outside(&carrier.live, shown).await.unwrap();
         let (name, payload) = ben.told().await;
-        assert_eq!(name, "doc.presence");
+        assert_eq!(name, "docs.presenceChanged");
         assert_eq!(payload["by"]["kind"], kind);
         assert_eq!(payload["by"]["person"], person);
         assert_eq!(payload["here"], Value::Bool(true));
@@ -259,7 +262,7 @@ async fn spec_livedoc_014_told_why_it_ended() {
     world.docs.access_changed(Some(&doc), Some(&person)).await;
     loop {
         let (name, payload) = ben.told().await;
-        if name == "doc.ended" {
+        if name == "docs.followEnded" {
             assert_eq!(payload["reason"], "access_ended");
             break;
         }
@@ -268,10 +271,16 @@ async fn spec_livedoc_014_told_why_it_ended() {
     assert_eq!(ben.desk.presence(&ben.live_id, vec![1]).await, ended);
     ana.told().await;
     let (name, left) = ana.told().await;
-    assert_eq!((name, &left["here"]), ("doc.presence", &Value::Bool(false)));
+    assert_eq!(
+        (name, &left["here"]),
+        ("docs.presenceChanged", &Value::Bool(false))
+    );
     world.docs.removed(&doc).await.unwrap();
     let (name, payload) = ana.told().await;
-    assert_eq!((name, &payload["reason"]), ("doc.ended", &"removed".into()));
+    assert_eq!(
+        (name, &payload["reason"]),
+        ("docs.followEnded", &"removed".into())
+    );
 }
 
 #[tokio::test]
@@ -282,7 +291,10 @@ async fn spec_livedoc_014_a_closed_connection_leaves() {
     ana.told().await;
     drop(ben);
     let (name, left) = ana.told().await;
-    assert_eq!((name, &left["here"]), ("doc.presence", &Value::Bool(false)));
+    assert_eq!(
+        (name, &left["here"]),
+        ("docs.presenceChanged", &Value::Bool(false))
+    );
 }
 
 #[tokio::test]
@@ -352,8 +364,8 @@ async fn spec_livedoc_014_told_only_after_reading() {
     }
     assert!(signals.try_recv().is_err());
     ana.part(&joined.live_id, 0).unwrap();
-    assert_eq!(signals.recv().await.unwrap().name, "doc.presence");
-    assert_eq!(signals.recv().await.unwrap().name, "doc.changed");
+    assert_eq!(signals.recv().await.unwrap().name, "docs.presenceChanged");
+    assert_eq!(signals.recv().await.unwrap().name, "docs.changed");
 }
 
 #[tokio::test]
@@ -384,14 +396,14 @@ async fn spec_livedoc_014_nothing_more_once_access_ends() {
     reading.part(&second, 0).unwrap();
     let mut ana = world.window("ana").await;
     ana.types(0, &"p".repeat(28 * PIECE_BYTES)).await;
-    while pieces.recv().await.unwrap().name != "doc.changed" {}
+    while pieces.recv().await.unwrap().name != "docs.changed" {}
     world.access.allow(&doc, &ben, None);
     world.docs.access_changed(Some(&doc), Some(&ben)).await;
     assert_eq!(reading.part(&second, 1), Err(DocRefusal::Ended));
-    assert_eq!(told.recv().await.unwrap().name, "doc.ended");
+    assert_eq!(told.recv().await.unwrap().name, "docs.followEnded");
     assert_eq!(unread.part(&first, 0), Err(DocRefusal::Ended));
     let mut more = 0;
-    while pieces.recv().await.unwrap().name != "doc.ended" {
+    while pieces.recv().await.unwrap().name != "docs.followEnded" {
         more += 1;
     }
     assert!(more < 20, "{more}");

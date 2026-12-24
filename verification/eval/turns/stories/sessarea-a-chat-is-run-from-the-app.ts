@@ -28,17 +28,19 @@ export default story(
     )
 
     assert.equal(
-      (await chats.setApprovalMode({ conversationId, mode: "auto" })).mode,
+      (await chats.setApprovalMode({ sessionId: conversationId, mode: "auto" })).mode,
       "auto",
     )
-    assert.equal((await chats.get({ conversationId })).approvalMode, "auto")
-    await assert.rejects(chats.startFresh({ conversationId }), (error) => {
+    assert.equal((await chats.get({ sessionId: conversationId })).approvalMode, "auto")
+    await assert.rejects(chats.startFresh({ sessionId: conversationId }), (error) => {
       assert.equal(code(error), "invalid_request")
       return true
     })
 
     const seen = new Set(
-      (await chats.get({ conversationId })).messages.map((each) => each.executionId),
+      (await chats.get({ sessionId: conversationId })).messages.map(
+        (each) => each.turnId,
+      ),
     )
     await claude.queueTurn({ steps: [{ do: "pause", ms: 8_000 }, { do: "end" }] })
     const sent = async (text: string) => {
@@ -48,7 +50,7 @@ export default story(
     }
     await sent("take your time")
     await waitFor(
-      () => chats.get({ conversationId }),
+      () => chats.get({ sessionId: conversationId }),
       (view) => view.messages.some((each) => each.status === "running"),
       abort,
       "the slow turn to run",
@@ -61,8 +63,8 @@ export default story(
     const order = async (...turns: ExecutionTarget[]) =>
       (
         await chats.reorderTurns({
-          conversationId,
-          executionIds: turns.map((turn) => turn.executionId),
+          sessionId: conversationId,
+          turnIds: turns.map((turn) => turn.turnId),
         })
       ).outcome
     assert.equal(await order(third, second, first), "applied")
@@ -80,24 +82,33 @@ export default story(
     assert.deepEqual(heard, ["turn-third", "turn-first"])
 
     const listed = await listedModels(client)
-    const model = (await chats.get({ conversationId })).runtime?.model
+    const model = (await chats.get({ sessionId: conversationId })).runtime?.model
     const other = otherModel(
       listed,
       listed.find((row) => row.agent === "claude" && row.modelId === model),
     )
     assert.ok(other, "the gateway lists a second model")
-    const chosen = await chats.setModel({ conversationId, model: other.modelId })
+    const chosen = await chats.setModel({
+      sessionId: conversationId,
+      model: other.modelId,
+    })
     assert.equal(chosen.model, other.modelId)
-    assert.equal((await chats.get({ conversationId })).runtime?.model, other.modelId)
+    assert.equal(
+      (await chats.get({ sessionId: conversationId })).runtime?.model,
+      other.modelId,
+    )
     await assert.rejects(
-      chats.setModel({ conversationId, model: other.modelId }),
+      chats.setModel({ sessionId: conversationId, model: other.modelId }),
       (error) => {
         assert.equal(code(error), "model_change_not_applied")
         return true
       },
     )
 
-    assert.equal((await chats.close({ conversationId })).applied, true)
-    assert.equal((await chats.get({ conversationId })).conversationId, conversationId)
+    assert.equal((await chats.close({ sessionId: conversationId })).applied, true)
+    assert.equal(
+      (await chats.get({ sessionId: conversationId })).sessionId,
+      conversationId,
+    )
   },
 )

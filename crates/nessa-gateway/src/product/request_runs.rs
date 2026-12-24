@@ -5,7 +5,7 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use nessa_telemetry::{Failure, Run, RunId, Runs, StartedBy};
 use tracing::Instrument;
 
-const UNKNOWN: &str = "unknown_method";
+const UNKNOWN: &str = "not_supported";
 
 pub(super) fn begin(runs: &Runs, frame: &RequestFrame) -> Run {
     runs.begin(
@@ -86,12 +86,14 @@ pub(super) fn refusal(response: &OutgoingMessage) -> Option<&str> {
 }
 
 fn is_outage(code: &str) -> bool {
-    const OUTAGES: [&str; 5] = [
+    const OUTAGES: [&str; 7] = [
         "internal_error",
         "unavailable",
         "unconfirmed",
         "timeout",
         "unreachable",
+        "busy",
+        "unrecorded",
     ];
     OUTAGES.iter().any(|outage| code.ends_with(outage))
 }
@@ -110,13 +112,13 @@ mod tests {
     #[test]
     fn spec_devrun_002_a_request_keeps_the_id_it_came_with_when_it_is_one() {
         assert_eq!(
-            begin(&Runs::default(), &frame("0123456789AB", "page.list"))
+            begin(&Runs::default(), &frame("0123456789AB", "pages.list"))
                 .id()
                 .as_str(),
             "0123456789AB"
         );
         assert_ne!(
-            begin(&Runs::default(), &frame("my secret", "page.list"))
+            begin(&Runs::default(), &frame("my secret", "pages.list"))
                 .id()
                 .as_str(),
             "my secret"
@@ -216,7 +218,7 @@ mod tests {
         let telemetry = Telemetry::new(vec![Box::new(kept.clone())], 8).unwrap();
         let runs = Runs::new(telemetry.clone());
         let answer = |code: &'static str, fails: bool| {
-            let run = runs.begin(None, StartedBy::Request("page.list"));
+            let run = runs.begin(None, StartedBy::Request("pages.list"));
             async move {
                 let answering = async {
                     if fails {
@@ -224,29 +226,25 @@ mod tests {
                     }
                     super::super::socket::failure("1", code)
                 };
-                answered(&run, "page.list", answering, |answer| Some(answer)).await
+                answered(&run, "pages.list", answering, |answer| Some(answer)).await
             }
         };
-        refused(&runs, &frame("1", "page.list"), "temporarily_unavailable");
-        answer("forbidden", false).await;
-        answer("temporarily_unavailable", false).await;
-        answer("temporarily_unavailable", true).await;
+        refused(&runs, &frame("1", "pages.list"), "busy");
+        answer("not_allowed", false).await;
+        answer("busy", false).await;
+        answer("busy", true).await;
         assert!(telemetry.flush(std::time::Duration::from_secs(10)));
         assert_eq!(
             *kept.0.lock().unwrap(),
-            [
-                "page.list temporarily_unavailable",
-                "page.list temporarily_unavailable",
-                "read broken"
-            ]
+            ["pages.list busy", "pages.list busy", "read broken"]
         );
     }
 
     #[test]
     fn an_outage_is_told_apart_from_a_refusal() {
         for code in [
-            "temporarily_unavailable",
-            "vault_audit_unavailable",
+            "busy",
+            "audit_unavailable",
             "publish_unconfirmed",
             "internal_error",
             "read_timeout",
@@ -254,9 +252,9 @@ mod tests {
             assert!(is_outage(code), "{code}");
         }
         for code in [
-            "forbidden",
+            "not_allowed",
             "invalid_request",
-            "stale_change",
+            "revision_moved",
             "vault_locked",
         ] {
             assert!(!is_outage(code), "{code}");

@@ -5,119 +5,118 @@ use serde_json::{json, Value};
 use crate::shapes;
 
 pub mod names {
-    pub const SESSION_AUTHENTICATE: &str = "session.authenticate";
-    pub const AUTH_SESSION: &str = "auth.session";
-    pub const SESSION_REFRESH: &str = "session.refresh";
-    pub const SERVER_HEALTH: &str = "server.health";
-    pub const SERVER_REACH: &str = "server.reach";
-    pub const SERVER_ACTIVITY: &str = "server.activity";
-    pub const SERVER_DRAIN: &str = "server.drain";
-    pub const SERVER_REOPEN: &str = "server.reopen";
-    pub const TAB_OPEN: &str = "tab.open";
-    pub const REFERENCE_OPEN: &str = "reference.open";
+    pub const CONNECTION_AUTHENTICATE: &str = "connection.authenticate";
+    pub const CONNECTION_GET: &str = "connection.get";
+    pub const CONNECTION_REFRESH: &str = "connection.refresh";
+    pub const GATEWAY_GET_HEALTH: &str = "gateway.getHealth";
+    pub const GATEWAY_GET_REACH: &str = "gateway.getReach";
+    pub const GATEWAY_GET_ACTIVITY: &str = "gateway.getActivity";
+    pub const GATEWAY_DRAIN: &str = "gateway.drain";
+    pub const GATEWAY_REOPEN: &str = "gateway.reopen";
+    pub const WINDOW_OPEN_TAB: &str = "window.openTab";
+    pub const WINDOW_SHOW: &str = "window.show";
     pub const FOLLOWS_STOP: &str = "follows.stop";
-    pub const CONVERSATION_SET_USAGE_LIMIT_AUTO_CONTINUE: &str =
-        "conversation.setUsageLimitAutoContinue";
-    pub const WORKSPACE_PUBLISH: &str = "workspace.publish";
-    pub const WORKSPACE_ANSWER: &str = "workspace.answer";
-    pub const WORKSPACE_READ: &str = "workspace.read";
-    pub const WORKSPACE_ARRANGE: &str = "workspace.arrange";
-    pub const WORKSPACE_CLOSE_PANE: &str = "workspace.closePane";
-    pub const PREVIEW_OPEN: &str = "preview.open";
-    pub const TERMINAL_OPEN: &str = "terminal.open";
-    pub const TERMINAL_LIST: &str = "terminal.list";
-    pub const TERMINAL_ATTACH: &str = "terminal.attach";
-    pub const TERMINAL_FOCUS: &str = "terminal.focus";
-    pub const TERMINAL_FIT: &str = "terminal.fit";
-    pub const TERMINAL_DETACH: &str = "terminal.detach";
-    pub const TERMINAL_INPUT: &str = "terminal.input";
-    pub const TERMINAL_HISTORY: &str = "terminal.history";
-    pub const TERMINAL_READ: &str = "terminal.read";
-    pub const TERMINAL_CLOSE: &str = "terminal.close";
-    pub const TERMINAL_RENAME: &str = "terminal.rename";
-    pub const TERMINAL_RESUME_SETTINGS: &str = "terminal.resumeSettings";
-    pub const TERMINAL_SET_RESUME_SETTINGS: &str = "terminal.setResumeSettings";
-    pub const TERMINAL_FORGET_SAVED: &str = "terminal.forgetSaved";
+    pub const GATEWAY_SET_AUTO_CONTINUE: &str = "gateway.setAutoContinue";
+    pub const WINDOW_PUBLISH: &str = "window.publish";
+    pub const WINDOW_ANSWER: &str = "window.answer";
+    pub const WINDOW_GET: &str = "window.get";
+    pub const WINDOW_ARRANGE: &str = "window.arrange";
+    pub const WINDOW_CLOSE_PANE: &str = "window.closePane";
+    pub const PREVIEWS_OPEN: &str = "previews.open";
+    pub const TERMINALS_OPEN: &str = "terminals.open";
+    pub const TERMINALS_LIST: &str = "terminals.list";
+    pub const TERMINALS_ATTACH: &str = "terminals.attach";
+    pub const TERMINALS_FOCUS: &str = "terminals.focus";
+    pub const TERMINALS_FIT: &str = "terminals.fit";
+    pub const TERMINALS_DETACH: &str = "terminals.detach";
+    pub const TERMINALS_WRITE: &str = "terminals.write";
+    pub const TERMINALS_GET_HISTORY: &str = "terminals.getHistory";
+    pub const TERMINALS_GET_TEXT: &str = "terminals.getText";
+    pub const TERMINALS_CLOSE: &str = "terminals.close";
+    pub const TERMINALS_RENAME: &str = "terminals.rename";
+    pub const TERMINALS_GET_RESUME_SETTINGS: &str = "terminals.getResumeSettings";
+    pub const TERMINALS_SET_RESUME_SETTINGS: &str = "terminals.setResumeSettings";
+    pub const TERMINALS_DELETE_SAVED: &str = "terminals.deleteSaved";
     pub const ALL: &[&str] = &[
-        SESSION_AUTHENTICATE,
-        AUTH_SESSION,
-        SESSION_REFRESH,
-        SERVER_HEALTH,
-        SERVER_REACH,
-        SERVER_ACTIVITY,
-        SERVER_DRAIN,
-        SERVER_REOPEN,
-        TAB_OPEN,
-        REFERENCE_OPEN,
+        CONNECTION_AUTHENTICATE,
+        CONNECTION_GET,
+        CONNECTION_REFRESH,
+        GATEWAY_GET_HEALTH,
+        GATEWAY_GET_REACH,
+        GATEWAY_GET_ACTIVITY,
+        GATEWAY_DRAIN,
+        GATEWAY_REOPEN,
+        WINDOW_OPEN_TAB,
+        WINDOW_SHOW,
         FOLLOWS_STOP,
-        CONVERSATION_SET_USAGE_LIMIT_AUTO_CONTINUE,
-        WORKSPACE_PUBLISH,
-        WORKSPACE_ANSWER,
-        WORKSPACE_READ,
-        WORKSPACE_ARRANGE,
-        WORKSPACE_CLOSE_PANE,
-        PREVIEW_OPEN,
-        TERMINAL_OPEN,
-        TERMINAL_LIST,
-        TERMINAL_ATTACH,
-        TERMINAL_FOCUS,
-        TERMINAL_FIT,
-        TERMINAL_DETACH,
-        TERMINAL_INPUT,
-        TERMINAL_HISTORY,
-        TERMINAL_READ,
-        TERMINAL_CLOSE,
-        TERMINAL_RENAME,
-        TERMINAL_RESUME_SETTINGS,
-        TERMINAL_SET_RESUME_SETTINGS,
-        TERMINAL_FORGET_SAVED,
+        GATEWAY_SET_AUTO_CONTINUE,
+        WINDOW_PUBLISH,
+        WINDOW_ANSWER,
+        WINDOW_GET,
+        WINDOW_ARRANGE,
+        WINDOW_CLOSE_PANE,
+        PREVIEWS_OPEN,
+        TERMINALS_OPEN,
+        TERMINALS_LIST,
+        TERMINALS_ATTACH,
+        TERMINALS_FOCUS,
+        TERMINALS_FIT,
+        TERMINALS_DETACH,
+        TERMINALS_WRITE,
+        TERMINALS_GET_HISTORY,
+        TERMINALS_GET_TEXT,
+        TERMINALS_CLOSE,
+        TERMINALS_RENAME,
+        TERMINALS_GET_RESUME_SETTINGS,
+        TERMINALS_SET_RESUME_SETTINGS,
+        TERMINALS_DELETE_SAVED,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ServerHealthError {}
-impl ErrorCode for ServerHealthError {
+pub enum GatewayGetHealthError {}
+impl ErrorCode for GatewayGetHealthError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ServerReachError {}
-impl ErrorCode for ServerReachError {
+pub enum GatewayGetReachError {}
+impl ErrorCode for GatewayGetReachError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ServerActivityError {}
-impl ErrorCode for ServerActivityError {
+pub enum GatewayGetActivityError {}
+impl ErrorCode for GatewayGetActivityError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ServerDrainError {}
-impl ErrorCode for ServerDrainError {
+pub enum GatewayDrainError {}
+impl ErrorCode for GatewayDrainError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ServerReopenError {}
-impl ErrorCode for ServerReopenError {
+pub enum GatewayReopenError {}
+impl ErrorCode for GatewayReopenError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReferenceOpenError {
+pub enum WindowShowError {
     NotFound,
 }
-impl ErrorCode for ReferenceOpenError {
+impl ErrorCode for WindowShowError {
     fn code(&self) -> &'static str {
         match *self {
             Self::NotFound => "not_found",
@@ -134,65 +133,65 @@ impl ErrorCode for FollowsStopError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConversationSetUsageLimitAutoContinueError {}
-impl ErrorCode for ConversationSetUsageLimitAutoContinueError {
+pub enum GatewaySetAutoContinueError {}
+impl ErrorCode for GatewaySetAutoContinueError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorkspacePublishError {}
-impl ErrorCode for WorkspacePublishError {
+pub enum WindowPublishError {}
+impl ErrorCode for WindowPublishError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorkspaceAnswerError {}
-impl ErrorCode for WorkspaceAnswerError {
+pub enum WindowAnswerError {}
+impl ErrorCode for WindowAnswerError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorkspaceReadError {}
-impl ErrorCode for WorkspaceReadError {
+pub enum WindowGetError {}
+impl ErrorCode for WindowGetError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorkspaceArrangeError {
-    ConversationNotFound,
+pub enum WindowArrangeError {
+    SessionNotFound,
     WindowUnavailable,
     WindowBusy,
     WindowNotAnswering,
     AuditUnavailable,
-    ConversationNotListed,
+    SessionNotListed,
     NotOnScreen,
     TabNotFound,
     NoSessionList,
-    NoChatFocused,
+    NoSessionFocused,
     NoRoom,
     Covered,
 }
-impl ErrorCode for WorkspaceArrangeError {
+impl ErrorCode for WindowArrangeError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::WindowUnavailable => "window_unavailable",
             Self::WindowBusy => "window_busy",
             Self::WindowNotAnswering => "window_not_answering",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::ConversationNotListed => "conversation_not_listed",
+            Self::SessionNotListed => "session_not_listed",
             Self::NotOnScreen => "not_on_screen",
             Self::TabNotFound => "tab_not_found",
             Self::NoSessionList => "no_session_list",
-            Self::NoChatFocused => "no_chat_focused",
+            Self::NoSessionFocused => "no_session_focused",
             Self::NoRoom => "no_room",
             Self::Covered => "covered",
         }
@@ -200,33 +199,33 @@ impl ErrorCode for WorkspaceArrangeError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorkspaceClosePaneError {
-    ConversationNotFound,
+pub enum WindowClosePaneError {
+    SessionNotFound,
     WindowUnavailable,
     WindowBusy,
     WindowNotAnswering,
     AuditUnavailable,
-    ConversationNotListed,
+    SessionNotListed,
     NotOnScreen,
     TabNotFound,
     NoSessionList,
-    NoChatFocused,
+    NoSessionFocused,
     NoRoom,
     Covered,
 }
-impl ErrorCode for WorkspaceClosePaneError {
+impl ErrorCode for WindowClosePaneError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::WindowUnavailable => "window_unavailable",
             Self::WindowBusy => "window_busy",
             Self::WindowNotAnswering => "window_not_answering",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::ConversationNotListed => "conversation_not_listed",
+            Self::SessionNotListed => "session_not_listed",
             Self::NotOnScreen => "not_on_screen",
             Self::TabNotFound => "tab_not_found",
             Self::NoSessionList => "no_session_list",
-            Self::NoChatFocused => "no_chat_focused",
+            Self::NoSessionFocused => "no_session_focused",
             Self::NoRoom => "no_room",
             Self::Covered => "covered",
         }
@@ -234,12 +233,12 @@ impl ErrorCode for WorkspaceClosePaneError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreviewOpenError {
+pub enum PreviewsOpenError {
     PreviewUnavailable,
     PreviewServiceUnavailable,
     PreviewLimit,
 }
-impl ErrorCode for PreviewOpenError {
+impl ErrorCode for PreviewsOpenError {
     fn code(&self) -> &'static str {
         match *self {
             Self::PreviewUnavailable => "preview_unavailable",
@@ -250,23 +249,21 @@ impl ErrorCode for PreviewOpenError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalOpenError {
-    TerminalUnavailable,
-    ChannelNotFound,
-    ConversationNotFound,
+pub enum TerminalsOpenError {
+    ProjectNotFound,
+    SessionNotFound,
     TerminalFolderMissing,
-    TerminalLimit,
+    TerminalLimitReached,
     TerminalStartFailed,
     TerminalNotFound,
 }
-impl ErrorCode for TerminalOpenError {
+impl ErrorCode for TerminalsOpenError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
-            Self::ChannelNotFound => "channel_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::TerminalFolderMissing => "terminal_folder_missing",
-            Self::TerminalLimit => "terminal_limit",
+            Self::TerminalLimitReached => "terminal_limit_reached",
             Self::TerminalStartFailed => "terminal_start_failed",
             Self::TerminalNotFound => "terminal_not_found",
         }
@@ -274,178 +271,150 @@ impl ErrorCode for TerminalOpenError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalListError {
-    TerminalUnavailable,
-}
-impl ErrorCode for TerminalListError {
+pub enum TerminalsListError {}
+impl ErrorCode for TerminalsListError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalAttachError {
-    TerminalUnavailable,
+pub enum TerminalsAttachError {
     TerminalNotFound,
-    TerminalLimit,
+    TerminalLimitReached,
 }
-impl ErrorCode for TerminalAttachError {
+impl ErrorCode for TerminalsAttachError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
-            Self::TerminalLimit => "terminal_limit",
+            Self::TerminalLimitReached => "terminal_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalFocusError {
-    TerminalUnavailable,
+pub enum TerminalsFocusError {
     TerminalNotFound,
 }
-impl ErrorCode for TerminalFocusError {
+impl ErrorCode for TerminalsFocusError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalFitError {
-    TerminalUnavailable,
+pub enum TerminalsFitError {
     TerminalNotFound,
 }
-impl ErrorCode for TerminalFitError {
+impl ErrorCode for TerminalsFitError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalDetachError {
-    TerminalUnavailable,
+pub enum TerminalsDetachError {
     TerminalNotFound,
 }
-impl ErrorCode for TerminalDetachError {
+impl ErrorCode for TerminalsDetachError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalInputError {
-    TerminalUnavailable,
+pub enum TerminalsWriteError {
     TerminalNotFound,
 }
-impl ErrorCode for TerminalInputError {
+impl ErrorCode for TerminalsWriteError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalHistoryError {
-    TerminalUnavailable,
+pub enum TerminalsGetHistoryError {
     TerminalNotFound,
 }
-impl ErrorCode for TerminalHistoryError {
+impl ErrorCode for TerminalsGetHistoryError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalReadError {
-    TerminalUnavailable,
+pub enum TerminalsGetTextError {
     TerminalNotFound,
-    TerminalLimit,
+    TerminalLimitReached,
 }
-impl ErrorCode for TerminalReadError {
+impl ErrorCode for TerminalsGetTextError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
-            Self::TerminalLimit => "terminal_limit",
+            Self::TerminalLimitReached => "terminal_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalCloseError {
-    TerminalUnavailable,
+pub enum TerminalsCloseError {
     TerminalNotFound,
-    TerminalResumeStorageUnavailable,
+    TerminalResumeUnavailable,
 }
-impl ErrorCode for TerminalCloseError {
+impl ErrorCode for TerminalsCloseError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
-            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+            Self::TerminalResumeUnavailable => "terminal_resume_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalRenameError {
-    TerminalUnavailable,
+pub enum TerminalsRenameError {
     TerminalNotFound,
     TerminalClosing,
-    TerminalResumeStorageUnavailable,
+    TerminalResumeUnavailable,
 }
-impl ErrorCode for TerminalRenameError {
+impl ErrorCode for TerminalsRenameError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
             Self::TerminalClosing => "terminal_closing",
-            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+            Self::TerminalResumeUnavailable => "terminal_resume_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalResumeSettingsError {
-    TerminalUnavailable,
-}
-impl ErrorCode for TerminalResumeSettingsError {
+pub enum TerminalsGetResumeSettingsError {}
+impl ErrorCode for TerminalsGetResumeSettingsError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TerminalSetResumeSettingsError {
-    TerminalUnavailable,
-    TerminalResumeStorageUnavailable,
-    TerminalResumeRulesLimit,
+pub enum TerminalsSetResumeSettingsError {
+    TerminalResumeUnavailable,
+    TerminalResumeRuleLimitReached,
     TerminalResumeRuleInvalid(shapes::TerminalResumeRuleDetails),
 }
-impl ErrorCode for TerminalSetResumeSettingsError {
+impl ErrorCode for TerminalsSetResumeSettingsError {
     fn code(&self) -> &'static str {
         match self {
-            Self::TerminalUnavailable => "terminal_unavailable",
-            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
-            Self::TerminalResumeRulesLimit => "terminal_resume_rules_limit",
+            Self::TerminalResumeUnavailable => "terminal_resume_unavailable",
+            Self::TerminalResumeRuleLimitReached => "terminal_resume_rule_limit_reached",
             Self::TerminalResumeRuleInvalid(_) => "terminal_resume_rule_invalid",
         }
     }
@@ -458,129 +427,127 @@ impl ErrorCode for TerminalSetResumeSettingsError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TerminalForgetSavedError {
-    TerminalUnavailable,
+pub enum TerminalsDeleteSavedError {
     TerminalNotFound,
-    TerminalResumeStorageUnavailable,
+    TerminalResumeUnavailable,
 }
-impl ErrorCode for TerminalForgetSavedError {
+impl ErrorCode for TerminalsDeleteSavedError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
-            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+            Self::TerminalResumeUnavailable => "terminal_resume_unavailable",
         }
     }
 }
-pub struct SessionAuthenticate;
-impl Method for SessionAuthenticate {
-    const NAME: &'static str = names::SESSION_AUTHENTICATE;
+pub struct ConnectionAuthenticate;
+impl Method for ConnectionAuthenticate {
+    const NAME: &'static str = names::CONNECTION_AUTHENTICATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = None;
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = nessa_product_values::shapes::SessionAuthenticateParams;
-    type Answer = nessa_product_values::shapes::ProductSessionReady;
+    type Params = nessa_product_values::shapes::ConnectionAuthenticateParams;
+    type Answer = nessa_product_values::shapes::ConnectionReady;
     type Error = UnlistedCode;
 }
-pub struct AuthSession;
-impl Method for AuthSession {
-    const NAME: &'static str = names::AUTH_SESSION;
+pub struct ConnectionGet;
+impl Method for ConnectionGet {
+    const NAME: &'static str = names::CONNECTION_GET;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = None;
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = nessa_product_values::shapes::ProductSessionReady;
+    type Answer = nessa_product_values::shapes::ConnectionReady;
     type Error = UnlistedCode;
 }
-pub struct SessionRefresh;
-impl Method for SessionRefresh {
-    const NAME: &'static str = names::SESSION_REFRESH;
+pub struct ConnectionRefresh;
+impl Method for ConnectionRefresh {
+    const NAME: &'static str = names::CONNECTION_REFRESH;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = None;
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = nessa_product_values::shapes::SessionRefreshParams;
-    type Answer = nessa_product_values::shapes::ProductSessionReady;
+    type Params = nessa_product_values::shapes::ConnectionRefreshParams;
+    type Answer = nessa_product_values::shapes::ConnectionReady;
     type Error = UnlistedCode;
 }
-pub struct ServerHealth;
-impl Method for ServerHealth {
-    const NAME: &'static str = names::SERVER_HEALTH;
+pub struct GatewayGetHealth;
+impl Method for GatewayGetHealth {
+    const NAME: &'static str = names::GATEWAY_GET_HEALTH;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::ServerHealthResult;
-    type Error = ServerHealthError;
+    type Error = GatewayGetHealthError;
 }
-pub struct ServerReach;
-impl Method for ServerReach {
-    const NAME: &'static str = names::SERVER_REACH;
+pub struct GatewayGetReach;
+impl Method for GatewayGetReach {
+    const NAME: &'static str = names::GATEWAY_GET_REACH;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::ServerReachResult;
-    type Error = ServerReachError;
+    type Answer = shapes::GatewayGetReachResult;
+    type Error = GatewayGetReachError;
 }
-pub struct ServerActivity;
-impl Method for ServerActivity {
-    const NAME: &'static str = names::SERVER_ACTIVITY;
+pub struct GatewayGetActivity;
+impl Method for GatewayGetActivity {
+    const NAME: &'static str = names::GATEWAY_GET_ACTIVITY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::ServerActivityResult;
-    type Error = ServerActivityError;
+    type Answer = shapes::GatewayGetActivityResult;
+    type Error = GatewayGetActivityError;
 }
-pub struct ServerDrain;
-impl Method for ServerDrain {
-    const NAME: &'static str = names::SERVER_DRAIN;
+pub struct GatewayDrain;
+impl Method for GatewayDrain {
+    const NAME: &'static str = names::GATEWAY_DRAIN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::ServerDrainResult;
-    type Error = ServerDrainError;
+    type Answer = shapes::GatewayDrainResult;
+    type Error = GatewayDrainError;
 }
-pub struct ServerReopen;
-impl Method for ServerReopen {
-    const NAME: &'static str = names::SERVER_REOPEN;
+pub struct GatewayReopen;
+impl Method for GatewayReopen {
+    const NAME: &'static str = names::GATEWAY_REOPEN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = ServerReopenError;
+    type Error = GatewayReopenError;
 }
-pub struct TabOpen;
-impl Method for TabOpen {
-    const NAME: &'static str = names::TAB_OPEN;
+pub struct WindowOpenTab;
+impl Method for WindowOpenTab {
+    const NAME: &'static str = names::WINDOW_OPEN_TAB;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("window.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::TabOpenParams;
-    type Answer = shapes::TabOpenResult;
+    type Params = shapes::WindowOpenTabParams;
+    type Answer = shapes::WindowOpenTabResult;
     type Error = shapes::TabErrorCode;
 }
-pub struct ReferenceOpen;
-impl Method for ReferenceOpen {
-    const NAME: &'static str = names::REFERENCE_OPEN;
+pub struct WindowShow;
+impl Method for WindowShow {
+    const NAME: &'static str = names::WINDOW_SHOW;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("window.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ReferenceOpenParams;
-    type Answer = shapes::ReferenceOpenResult;
-    type Error = ReferenceOpenError;
+    type Params = shapes::WindowShowParams;
+    type Answer = shapes::WindowShowResult;
+    type Error = WindowShowError;
 }
 pub struct FollowsStop;
 impl Method for FollowsStop {
@@ -593,234 +560,234 @@ impl Method for FollowsStop {
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = FollowsStopError;
 }
-pub struct ConversationSetUsageLimitAutoContinue;
-impl Method for ConversationSetUsageLimitAutoContinue {
-    const NAME: &'static str = names::CONVERSATION_SET_USAGE_LIMIT_AUTO_CONTINUE;
+pub struct GatewaySetAutoContinue;
+impl Method for GatewaySetAutoContinue {
+    const NAME: &'static str = names::GATEWAY_SET_AUTO_CONTINUE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ConversationSetUsageLimitAutoContinueParams;
-    type Answer = shapes::ConversationSetUsageLimitAutoContinueResult;
-    type Error = ConversationSetUsageLimitAutoContinueError;
+    type Params = shapes::GatewaySetAutoContinueParams;
+    type Answer = shapes::GatewaySetAutoContinueResult;
+    type Error = GatewaySetAutoContinueError;
 }
-pub struct WorkspacePublish;
-impl Method for WorkspacePublish {
-    const NAME: &'static str = names::WORKSPACE_PUBLISH;
+pub struct WindowPublish;
+impl Method for WindowPublish {
+    const NAME: &'static str = names::WINDOW_PUBLISH;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("window.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::WorkspacePublishParams;
-    type Answer = shapes::WorkspacePublishResult;
-    type Error = WorkspacePublishError;
+    type Params = shapes::WindowPublishParams;
+    type Answer = shapes::WindowPublishResult;
+    type Error = WindowPublishError;
 }
-pub struct WorkspaceAnswer;
-impl Method for WorkspaceAnswer {
-    const NAME: &'static str = names::WORKSPACE_ANSWER;
+pub struct WindowAnswer;
+impl Method for WindowAnswer {
+    const NAME: &'static str = names::WINDOW_ANSWER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("window.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::WorkspaceAnswerParams;
-    type Answer = shapes::WorkspaceAnswerResult;
-    type Error = WorkspaceAnswerError;
+    type Params = shapes::WindowAnswerParams;
+    type Answer = shapes::WindowAnswerResult;
+    type Error = WindowAnswerError;
 }
-pub struct WorkspaceRead;
-impl Method for WorkspaceRead {
-    const NAME: &'static str = names::WORKSPACE_READ;
+pub struct WindowGet;
+impl Method for WindowGet {
+    const NAME: &'static str = names::WINDOW_GET;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("window.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::WorkspaceReadResult;
-    type Error = WorkspaceReadError;
+    type Error = WindowGetError;
 }
-pub struct WorkspaceArrange;
-impl Method for WorkspaceArrange {
-    const NAME: &'static str = names::WORKSPACE_ARRANGE;
+pub struct WindowArrange;
+impl Method for WindowArrange {
+    const NAME: &'static str = names::WINDOW_ARRANGE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("window.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::WorkspaceArrangeParams;
+    type Params = shapes::WindowArrangeParams;
     type Answer = shapes::WorkspaceControlResult;
-    type Error = WorkspaceArrangeError;
+    type Error = WindowArrangeError;
 }
-pub struct WorkspaceClosePane;
-impl Method for WorkspaceClosePane {
-    const NAME: &'static str = names::WORKSPACE_CLOSE_PANE;
+pub struct WindowClosePane;
+impl Method for WindowClosePane {
+    const NAME: &'static str = names::WINDOW_CLOSE_PANE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("window.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::WorkspaceClosePaneParams;
+    type Params = shapes::WindowClosePaneParams;
     type Answer = shapes::WorkspaceControlResult;
-    type Error = WorkspaceClosePaneError;
+    type Error = WindowClosePaneError;
 }
-pub struct PreviewOpen;
-impl Method for PreviewOpen {
-    const NAME: &'static str = names::PREVIEW_OPEN;
+pub struct PreviewsOpen;
+impl Method for PreviewsOpen {
+    const NAME: &'static str = names::PREVIEWS_OPEN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("window.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::PreviewOpenParams;
+    type Params = shapes::PreviewsOpenParams;
     type Answer = shapes::PreviewOpenResult;
-    type Error = PreviewOpenError;
+    type Error = PreviewsOpenError;
 }
-pub struct TerminalOpen;
-impl Method for TerminalOpen {
-    const NAME: &'static str = names::TERMINAL_OPEN;
+pub struct TerminalsOpen;
+impl Method for TerminalsOpen {
+    const NAME: &'static str = names::TERMINALS_OPEN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::TerminalOpenParams;
-    type Answer = shapes::TerminalOpenResult;
-    type Error = TerminalOpenError;
+    type Params = shapes::TerminalsOpenParams;
+    type Answer = shapes::TerminalsOpenResult;
+    type Error = TerminalsOpenError;
 }
-pub struct TerminalList;
-impl Method for TerminalList {
-    const NAME: &'static str = names::TERMINAL_LIST;
+pub struct TerminalsList;
+impl Method for TerminalsList {
+    const NAME: &'static str = names::TERMINALS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::TerminalListResult;
-    type Error = TerminalListError;
+    type Answer = shapes::TerminalsListResult;
+    type Error = TerminalsListError;
 }
-pub struct TerminalAttach;
-impl Method for TerminalAttach {
-    const NAME: &'static str = names::TERMINAL_ATTACH;
+pub struct TerminalsAttach;
+impl Method for TerminalsAttach {
+    const NAME: &'static str = names::TERMINALS_ATTACH;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalViewParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = TerminalAttachError;
+    type Error = TerminalsAttachError;
 }
-pub struct TerminalFocus;
-impl Method for TerminalFocus {
-    const NAME: &'static str = names::TERMINAL_FOCUS;
+pub struct TerminalsFocus;
+impl Method for TerminalsFocus {
+    const NAME: &'static str = names::TERMINALS_FOCUS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalViewParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = TerminalFocusError;
+    type Error = TerminalsFocusError;
 }
-pub struct TerminalFit;
-impl Method for TerminalFit {
-    const NAME: &'static str = names::TERMINAL_FIT;
+pub struct TerminalsFit;
+impl Method for TerminalsFit {
+    const NAME: &'static str = names::TERMINALS_FIT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalViewParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = TerminalFitError;
+    type Error = TerminalsFitError;
 }
-pub struct TerminalDetach;
-impl Method for TerminalDetach {
-    const NAME: &'static str = names::TERMINAL_DETACH;
+pub struct TerminalsDetach;
+impl Method for TerminalsDetach {
+    const NAME: &'static str = names::TERMINALS_DETACH;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::TerminalDetachParams;
+    type Params = shapes::TerminalsDetachParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = TerminalDetachError;
+    type Error = TerminalsDetachError;
 }
-pub struct TerminalInput;
-impl Method for TerminalInput {
-    const NAME: &'static str = names::TERMINAL_INPUT;
+pub struct TerminalsWrite;
+impl Method for TerminalsWrite {
+    const NAME: &'static str = names::TERMINALS_WRITE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::TerminalInputParams;
+    type Params = shapes::TerminalsWriteParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = TerminalInputError;
+    type Error = TerminalsWriteError;
 }
-pub struct TerminalHistory;
-impl Method for TerminalHistory {
-    const NAME: &'static str = names::TERMINAL_HISTORY;
+pub struct TerminalsGetHistory;
+impl Method for TerminalsGetHistory {
+    const NAME: &'static str = names::TERMINALS_GET_HISTORY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::TerminalHistoryParams;
+    type Params = shapes::TerminalsGetHistoryParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = TerminalHistoryError;
+    type Error = TerminalsGetHistoryError;
 }
-pub struct TerminalRead;
-impl Method for TerminalRead {
-    const NAME: &'static str = names::TERMINAL_READ;
+pub struct TerminalsGetText;
+impl Method for TerminalsGetText {
+    const NAME: &'static str = names::TERMINALS_GET_TEXT;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::TerminalReadParams;
-    type Answer = shapes::TerminalReadResult;
-    type Error = TerminalReadError;
+    type Params = shapes::TerminalsGetTextParams;
+    type Answer = shapes::TerminalsGetTextResult;
+    type Error = TerminalsGetTextError;
 }
-pub struct TerminalClose;
-impl Method for TerminalClose {
-    const NAME: &'static str = names::TERMINAL_CLOSE;
+pub struct TerminalsClose;
+impl Method for TerminalsClose {
+    const NAME: &'static str = names::TERMINALS_CLOSE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::TerminalCloseParams;
+    type Params = shapes::TerminalsCloseParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = TerminalCloseError;
+    type Error = TerminalsCloseError;
 }
-pub struct TerminalRename;
-impl Method for TerminalRename {
-    const NAME: &'static str = names::TERMINAL_RENAME;
+pub struct TerminalsRename;
+impl Method for TerminalsRename {
+    const NAME: &'static str = names::TERMINALS_RENAME;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::TerminalRenameParams;
+    type Params = shapes::TerminalsRenameParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = TerminalRenameError;
+    type Error = TerminalsRenameError;
 }
-pub struct TerminalResumeSettings;
-impl Method for TerminalResumeSettings {
-    const NAME: &'static str = names::TERMINAL_RESUME_SETTINGS;
+pub struct TerminalsGetResumeSettings;
+impl Method for TerminalsGetResumeSettings {
+    const NAME: &'static str = names::TERMINALS_GET_RESUME_SETTINGS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::TerminalResumeState;
-    type Error = TerminalResumeSettingsError;
+    type Error = TerminalsGetResumeSettingsError;
 }
-pub struct TerminalSetResumeSettings;
-impl Method for TerminalSetResumeSettings {
-    const NAME: &'static str = names::TERMINAL_SET_RESUME_SETTINGS;
+pub struct TerminalsSetResumeSettings;
+impl Method for TerminalsSetResumeSettings {
+    const NAME: &'static str = names::TERMINALS_SET_RESUME_SETTINGS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::TerminalResumeSettings;
+    type Params = shapes::TerminalsSetResumeSettingsParams;
     type Answer = shapes::TerminalResumeState;
-    type Error = TerminalSetResumeSettingsError;
+    type Error = TerminalsSetResumeSettingsError;
 }
-pub struct TerminalForgetSaved;
-impl Method for TerminalForgetSaved {
-    const NAME: &'static str = names::TERMINAL_FORGET_SAVED;
+pub struct TerminalsDeleteSaved;
+impl Method for TerminalsDeleteSaved {
+    const NAME: &'static str = names::TERMINALS_DELETE_SAVED;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("terminals.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::TerminalForgetSavedParams;
+    type Params = shapes::TerminalsDeleteSavedParams;
     type Answer = shapes::TerminalResumeState;
-    type Error = TerminalForgetSavedError;
+    type Error = TerminalsDeleteSavedError;
 }

@@ -33,7 +33,7 @@ pub(super) fn status(view: StatusView) -> AccountKeyStatus {
             approval_id: joining.approval,
             number: joining.number,
             confirmed: joining.confirmed,
-            expires_at: joining.expires_at_ms,
+            expires_at_ms: joining.expires_at_ms,
         }),
     }
 }

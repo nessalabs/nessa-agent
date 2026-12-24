@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::domain::Owner;
 use nessa_contract_sessions::methods::names;
-use nessa_contract_sessions::shapes::ChannelIcon;
+use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
     ChannelError, ChannelListing, ConversationCaller, ConversationService, CopyRefusal, FolderPack,
     PlacedChannel, SeedChunk, SeedState,
@@ -35,7 +35,7 @@ fn not_done(method: &'static str) -> impl Fn(ChannelError) -> NotDone {
 
 fn not_seeded(error: ChannelError) -> NotDone {
     let unpacked = matches!(error, ChannelError::Copy(CopyRefusal::TooLarge));
-    let not_done = not_done(names::CHANNEL_FOLDER_SEED)(error);
+    let not_done = not_done(names::PROJECTS_WRITE_FOLDER_PACK)(error);
     if unpacked {
         not_done.after_the_work()
     } else {
@@ -67,7 +67,7 @@ impl KeptProjects for ServiceProjects {
         self.0
             .list_channels(by)
             .await
-            .map_err(not_done(names::CHANNEL_LIST))
+            .map_err(not_done(names::PROJECTS_LIST))
     }
 
     async fn icon(
@@ -75,11 +75,11 @@ impl KeptProjects for ServiceProjects {
         by: &ConversationCaller,
         project: &ChannelId,
         fit: FitIcon,
-    ) -> Result<Option<ChannelIcon>, NotDone> {
+    ) -> Result<Option<ProjectIcon>, NotDone> {
         self.0
             .channel_icon(by, project, fit)
             .await
-            .map_err(not_done(names::CHANNEL_ICON))
+            .map_err(not_done(names::PROJECTS_GET_ICON))
     }
 
     async fn set_coordinator(
@@ -88,7 +88,7 @@ impl KeptProjects for ServiceProjects {
         project: &ChannelId,
         on: bool,
     ) -> Result<PlacedChannel, NotDone> {
-        const METHOD: &str = names::CHANNEL_SET_COORDINATOR;
+        const METHOD: &str = names::PROJECTS_SET_COORDINATOR;
         if project.is_default() {
             let default = self.0.set_default_coordinator(by, on).await;
             return default
@@ -106,7 +106,7 @@ impl KeptProjects for ServiceProjects {
         agent: AgentId,
         model: ConversationModelId,
     ) -> Result<PlacedChannel, NotDone> {
-        const METHOD: &str = names::CHANNEL_SET_DEFAULTS;
+        const METHOD: &str = names::PROJECTS_SET_DEFAULTS;
         let set = self.0.set_channel_defaults(by, project, agent, model).await;
         self.placed(METHOD, set.map_err(not_done(METHOD))?).await
     }
@@ -121,7 +121,7 @@ impl KeptProjects for ServiceProjects {
         self.0
             .set_channel_home(by, project, expected_version, home)
             .await
-            .map_err(not_done(names::CHANNEL_SET_HOME))
+            .map_err(not_done(names::PROJECTS_SET_HOME))
     }
 }
 
@@ -142,7 +142,7 @@ impl MadeProjects for ServiceProjects {
         request_id: &str,
     ) -> Result<bool, NotDone> {
         let made = self.0.made_channel(by, owner, request_id).await;
-        made.map_err(not_done(names::CHANNEL_CREATE))
+        made.map_err(not_done(names::PROJECTS_CREATE))
     }
 
     async fn make(
@@ -155,14 +155,14 @@ impl MadeProjects for ServiceProjects {
         self.0
             .create_channel(by, owner, request_id, asked)
             .await
-            .map_err(not_done(names::CHANNEL_CREATE))
+            .map_err(not_done(names::PROJECTS_CREATE))
     }
 
     async fn place_of(&self, project: &Channel) -> Result<ChannelPlace, NotDone> {
         self.0
             .channel_place(project)
             .await
-            .map_err(not_done(names::CHANNEL_CREATE))
+            .map_err(not_done(names::PROJECTS_CREATE))
     }
 }
 
@@ -176,7 +176,7 @@ impl FolderCopies for ServiceProjects {
         self.0
             .pack_channel_folder(by, project)
             .await
-            .map_err(not_done(names::CHANNEL_FOLDER_PACK))
+            .map_err(not_done(names::PROJECTS_PACK_FOLDER))
     }
 
     async fn read(
@@ -189,7 +189,7 @@ impl FolderCopies for ServiceProjects {
         self.0
             .read_channel_pack(by, project, digest, offset)
             .await
-            .map_err(not_done(names::CHANNEL_FOLDER_READ))
+            .map_err(not_done(names::PROJECTS_READ_FOLDER_PACK))
     }
 
     async fn seed(

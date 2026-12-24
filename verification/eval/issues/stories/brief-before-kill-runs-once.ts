@@ -21,7 +21,7 @@ export default story(
         })
         .then(({ issue }) => issue),
     )
-    const leadId = created.lead?.threadId
+    const leadId = created.lead?.sessionId
     assert.ok(leadId, "created issue has no lead thread")
 
     await world.faults.kill("gateway", "SIGKILL")

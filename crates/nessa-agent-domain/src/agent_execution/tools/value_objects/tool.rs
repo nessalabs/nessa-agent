@@ -529,7 +529,7 @@ impl McpCallArguments {
 
 /// The most the input an agent reports for one tool call may be, in UTF-8
 /// bytes of its JSON text. The product schema states it as the bound of
-/// `ConversationTool.input`, and `nessa-conversation/tests/conversation/agreement.rs`
+/// `SessionTool.input`, and `nessa-conversation/tests/conversation/agreement.rs`
 /// holds the two together. Past it the input is not kept: JSON cut short is
 /// not the call's input.
 pub const MAX_TOOL_INPUT_BYTES: usize = 32 * 1024;

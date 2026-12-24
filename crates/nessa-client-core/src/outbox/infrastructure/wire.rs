@@ -5,41 +5,41 @@ use crate::outbox::domain::{
     SendAnswer,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationCommandOperation, ConversationCommandOutcome, ConversationCommandStage,
-    ConversationDisposition, ConversationReceipt, ConversationReceiptParams,
-    ConversationReceiptResult, ConversationSendParams, ImageAttachment,
+    ImageAttachment, SessionCommandOperation, SessionCommandOutcome, SessionCommandStage,
+    SessionDisposition, SessionReceipt, SessionSendParams, SessionsGetReceiptParams,
+    SessionsGetReceiptResult,
 };
-/// `conversation.send` params from the saved intent. `files` is empty.
-pub fn send_params(intent: &PhoneIntent) -> ConversationSendParams {
-    ConversationSendParams {
+/// `sessions.send` params from the saved intent. `files` is empty.
+pub fn send_params(intent: &PhoneIntent) -> SessionSendParams {
+    SessionSendParams {
         uploads: None,
-        conversation_id: intent.conversation().to_string(),
+        session_id: intent.conversation().to_string(),
         request_id: intent.command().as_str().to_owned(),
-        execution_id: intent.turn().as_str().to_owned(),
+        turn_id: intent.turn().as_str().to_owned(),
         text: intent.text().to_owned(),
         attachments: attachments(intent),
         files: Vec::new(),
         spoken: None,
         artifact: None,
-        expected_ask_id: None,
+        if_ask_id: None,
         returns_ask: None,
         follow_up_of: None,
         voice_grant_id: None,
-        expected_selection: None,
+        if_selection: None,
     }
 }
 
-/// `conversation.receipt` params. `operation` is `submit`. The bytes match the send.
-pub fn receipt_params(intent: &PhoneIntent) -> ConversationReceiptParams {
-    ConversationReceiptParams {
-        expected_ask_id: None,
+/// `sessions.getReceipt` params. `operation` is `submit`. The bytes match the send.
+pub fn receipt_params(intent: &PhoneIntent) -> SessionsGetReceiptParams {
+    SessionsGetReceiptParams {
+        if_ask_id: None,
         returns_ask: None,
         follow_up_of: None,
         uploads: None,
-        conversation_id: intent.conversation().to_string(),
-        request_id: intent.command().as_str().to_owned(),
-        operation: ConversationCommandOperation::Submit,
-        execution_id: Some(intent.turn().as_str().to_owned()),
+        session_id: intent.conversation().to_string(),
+        of_request_id: intent.command().as_str().to_owned(),
+        operation: SessionCommandOperation::Submit,
+        turn_id: Some(intent.turn().as_str().to_owned()),
         text: Some(intent.text().to_owned()),
         attachments: Some(attachments(intent)),
         files: Some(Vec::new()),
@@ -47,37 +47,37 @@ pub fn receipt_params(intent: &PhoneIntent) -> ConversationReceiptParams {
         model: None,
         approval_mode: None,
         environment: None,
-        channel_id: None,
+        project_id: None,
         artifact: None,
     }
 }
 
-/// A `conversation.send` payload, or a broken answer.
+/// A `sessions.send` payload, or a broken answer.
 ///
 /// The receipt's execution must be this intent's turn. Another turn's
 /// disposition is not applied.
-pub fn send_answer(intent: &PhoneIntent, receipt: ConversationReceipt) -> Result<SendAnswer, ()> {
-    if receipt.execution_id != intent.turn().as_str() {
+pub fn send_answer(intent: &PhoneIntent, receipt: SessionReceipt) -> Result<SendAnswer, ()> {
+    if receipt.turn_id != intent.turn().as_str() {
         return Err(());
     }
     let delivery = match receipt.disposition {
-        ConversationDisposition::Queued => Delivery::Queued,
-        ConversationDisposition::Injected => Delivery::Injected,
-        ConversationDisposition::Settled => Delivery::Settled,
+        SessionDisposition::Queued => Delivery::Queued,
+        SessionDisposition::Injected => Delivery::Injected,
+        SessionDisposition::Settled => Delivery::Settled,
     };
     Ok(SendAnswer::Receipt(delivery))
 }
 
-/// A `conversation.receipt` payload for a submit lookup.
+/// A `sessions.getReceipt` payload for a submit lookup.
 ///
 /// `ready` is creation's terminal stage. A settled submit receipt with no
 /// effect, or with a stop effect (`withdrawn`, `cancelled`, `already_final`),
 /// is a protocol failure. The request id must be this intent's command.
 pub fn lookup_answer(
     intent: &PhoneIntent,
-    result: ConversationReceiptResult,
+    result: SessionsGetReceiptResult,
 ) -> Result<LookupAnswer, ()> {
-    if result.request_id != intent.command().as_str() {
+    if result.of_request_id != intent.command().as_str() {
         return Err(());
     }
     if !result.found {
@@ -87,21 +87,21 @@ pub fn lookup_answer(
         return Ok(LookupAnswer::NotFound);
     }
     let stage = match result.stage {
-        Some(ConversationCommandStage::Accepted) => ReceiptStage::Accepted,
-        Some(ConversationCommandStage::Attempted) => ReceiptStage::Attempted,
-        Some(ConversationCommandStage::Ready) => ReceiptStage::Ready,
-        Some(ConversationCommandStage::Settled) => ReceiptStage::Settled,
+        Some(SessionCommandStage::Accepted) => ReceiptStage::Accepted,
+        Some(SessionCommandStage::Attempted) => ReceiptStage::Attempted,
+        Some(SessionCommandStage::Ready) => ReceiptStage::Ready,
+        Some(SessionCommandStage::Settled) => ReceiptStage::Settled,
         None => return Err(()),
     };
     let effect = match result.outcome {
         None => None,
-        Some(ConversationCommandOutcome::Dispatched) => Some(ReceiptEffect::Dispatched),
-        Some(ConversationCommandOutcome::Withdrawn) => Some(ReceiptEffect::Withdrawn),
-        Some(ConversationCommandOutcome::Cancelled) => Some(ReceiptEffect::Cancelled),
-        Some(ConversationCommandOutcome::AlreadyFinal) => Some(ReceiptEffect::AlreadyFinal),
-        Some(ConversationCommandOutcome::NoEffect) => Some(ReceiptEffect::NoEffect),
-        Some(ConversationCommandOutcome::RefusedAfterSave) => Some(ReceiptEffect::RefusedAfterSave),
-        Some(ConversationCommandOutcome::UnavailableAfterSave) => {
+        Some(SessionCommandOutcome::Dispatched) => Some(ReceiptEffect::Dispatched),
+        Some(SessionCommandOutcome::Withdrawn) => Some(ReceiptEffect::Withdrawn),
+        Some(SessionCommandOutcome::Cancelled) => Some(ReceiptEffect::Cancelled),
+        Some(SessionCommandOutcome::AlreadyFinal) => Some(ReceiptEffect::AlreadyFinal),
+        Some(SessionCommandOutcome::NoEffect) => Some(ReceiptEffect::NoEffect),
+        Some(SessionCommandOutcome::RefusedAfterSave) => Some(ReceiptEffect::RefusedAfterSave),
+        Some(SessionCommandOutcome::UnavailableAfterSave) => {
             Some(ReceiptEffect::UnavailableAfterSave)
         }
     };
@@ -114,8 +114,8 @@ pub fn lookup_answer(
 /// A refusal code this client was taught. Anything else is not guessed.
 pub fn command_failure(code: &str) -> Result<PhoneFailure, ()> {
     match code {
-        "forbidden" => Ok(PhoneFailure::Forbidden),
-        "unauthorized" => Ok(PhoneFailure::Unauthorized),
+        "not_allowed" => Ok(PhoneFailure::Forbidden),
+        "not_signed_in" => Ok(PhoneFailure::Unauthorized),
         _ => serde_json::from_value(serde_json::Value::String(code.to_owned()))
             .map(PhoneFailure::Conversation)
             .map_err(|_| ()),
@@ -132,7 +132,7 @@ fn attachments(intent: &PhoneIntent) -> Vec<ImageAttachment> {
         .iter()
         .map(|image| ImageAttachment {
             digest: image.digest(),
-            mime_type: image.media_type().to_owned(),
+            media_type: image.media_type().to_owned(),
             size: image.size(),
         })
         .collect()

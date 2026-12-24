@@ -14,14 +14,12 @@ it("separates authentication termination from transport and protocol failures", 
     expect(isAuthenticationFailure(new NessaConnectionClosedError(code, ""))).toBe(true)
   for (const code of [1006, 1012, 4005, 4010])
     expect(isAuthenticationFailure(new NessaConnectionClosedError(code, ""))).toBe(false)
-  expect(isAuthenticationFailure(new NessaRpcError("unauthorized", ""))).toBe(true)
-  expect(isAuthenticationFailure(new NessaRpcError("temporarily_unavailable", ""))).toBe(
-    false,
-  )
+  expect(isAuthenticationFailure(new NessaRpcError("not_signed_in", ""))).toBe(true)
+  expect(isAuthenticationFailure(new NessaRpcError("busy", ""))).toBe(false)
 })
 
 it("is signed out when the gateway refused the credential, at the handshake or the probe", () => {
-  const refused = new NessaRpcError("unauthorized", "")
+  const refused = new NessaRpcError("not_signed_in", "")
   expect(isSignedOut(refused)).toBe(true)
   expect(isSignedOut(new NessaConnectionClosedError(4001, ""))).toBe(true)
   expect(isSignedOut(new SessionHealthError("probe", refused))).toBe(true)
@@ -32,7 +30,7 @@ it("is not signed out for no credential, no answer, another refusal, or a host's
   // loopback), which signing in would not repair.
   expect(isSignedOut(new NessaCredentialUnavailableError())).toBe(false)
   expect(isSignedOut(new NessaConnectionClosedError(1006, ""))).toBe(false)
-  expect(isSignedOut(new NessaRpcError("temporarily_unavailable", ""))).toBe(false)
+  expect(isSignedOut(new NessaRpcError("busy", ""))).toBe(false)
   expect(
     isSignedOut(
       new SessionHealthError("probe", new NessaConnectionClosedError(1006, "")),
@@ -46,14 +44,20 @@ it("is not signed out for no credential, no answer, another refusal, or a host's
 it("reads what ended the probe's call: a refused credential, a drop, or no answer", () => {
   const probe = (cause: unknown) => attemptFailure(new SessionHealthError("probe", cause))
   const lostTo = (cause?: unknown) =>
-    new CallFailed("server.health", "lost", "no", { cause })
+    new CallFailed("gateway.getHealth", "lost", "no", { cause })
   const dropped = new NessaConnectionClosedError(1006, "")
   const refused = (code: string) => {
     const cause = new NessaRpcError(code, "")
-    return new Refusal("server.health", code, "no", { message: "", listed: true, cause })
+    return new Refusal("gateway.getHealth", code, "no", {
+      message: "",
+      listed: true,
+      cause,
+    })
   }
 
-  expect(isSignedOut(new SessionHealthError("probe", refused("unauthorized")))).toBe(true)
+  expect(isSignedOut(new SessionHealthError("probe", refused("not_signed_in")))).toBe(
+    true,
+  )
   expect(
     isSignedOut(
       new SessionHealthError("probe", lostTo(new NessaConnectionClosedError(4001, ""))),
@@ -61,10 +65,10 @@ it("reads what ended the probe's call: a refused credential, a drop, or no answe
   ).toBe(true)
   expect(isSignedOut(new SessionHealthError("probe", lostTo(dropped)))).toBe(false)
   expect(probe(lostTo(dropped))).toBe(dropped)
-  expect(isRetryableConnectionError(probe(refused("temporarily_unavailable")))).toBe(true)
-  const unanswered = probe(new CallFailed("server.health", "timed_out", "no"))
+  expect(isRetryableConnectionError(probe(refused("busy")))).toBe(true)
+  const unanswered = probe(new CallFailed("gateway.getHealth", "timed_out", "no"))
   expect(isRetryableConnectionError(unanswered)).toBe(true)
-  const unreadable = new CallFailed("server.health", "unreadable", "no", {
+  const unreadable = new CallFailed("gateway.getHealth", "unreadable", "no", {
     cause: new Error("not a HealthResult"),
   })
   expect(isRetryableConnectionError(probe(unreadable))).toBe(false)

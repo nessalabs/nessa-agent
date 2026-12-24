@@ -80,11 +80,11 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: [initialReply] }, { do: "end" }],
     })
-    await newChat(client, { conversationId, agent: agent.kind })
+    await newChat(client, { sessionId: conversationId, agent: agent.kind })
     await sendText(client, conversationId, "launch seed prompt")
     await waitFor(
       async () => {
-        const view = await client.sessions.get({ conversationId })
+        const view = await client.sessions.get({ sessionId: conversationId })
         return view.messages.some((message) => message.status === "completed")
       },
       (done) => done,

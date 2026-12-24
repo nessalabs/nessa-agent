@@ -39,8 +39,8 @@ async function spoken() {
     await effects.submit(
       prepareSubmission({
         mode: "queued",
-        conversationId: id,
-        executionId: `${id}:1`,
+        sessionId: id,
+        turnId: `${id}:1`,
         requestId: `${id}:a`,
         text: "hello",
         attachments: [],
@@ -72,7 +72,7 @@ function gate() {
 }
 
 const listed = (store: Store) =>
-  store.getState().conversationHistory.rows?.map((row) => row.conversationId)
+  store.getState().conversationHistory.rows?.map((row) => row.sessionId)
 const history = (store: Store) => store.getState().conversationHistory
 const undoOf = (store: Store) => history(store).undoable?.serverConversationId
 const tabsOn = (store: Store, id: string) =>
@@ -252,7 +252,7 @@ describe("archive or unarchive answered, not applied", () => {
   })
 })
 
-describe("delete answered (acknowledged, or conversation_erasure_incomplete or audit_unavailable)", () => {
+describe("delete answered (acknowledged, or session_erase_incomplete or audit_unavailable)", () => {
   it("lets go of the tabs on X and drops it from the list for good", async () => {
     const { store } = await gateway()
     store.dispatch(openListed({ serverConversationId: gone, title: "Gone" }))
@@ -408,7 +408,7 @@ describe("refused with a reason", () => {
   })
 })
 
-describe("refused as conversation_deleted", () => {
+describe("refused as session_deleted", () => {
   it("never lists X again, keeps its tabs, and says why", async () => {
     const { store, effects } = await gateway()
     store.dispatch(openListed({ serverConversationId: kept, title: "Kept" }))
@@ -805,8 +805,8 @@ describe("any answer", () => {
     await effects.submit(
       prepareSubmission({
         mode: "queued",
-        conversationId: kept,
-        executionId: `${kept}:2`,
+        sessionId: kept,
+        turnId: `${kept}:2`,
         requestId: `${kept}:b`,
         text: "back again",
         attachments: [],

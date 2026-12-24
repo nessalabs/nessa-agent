@@ -66,7 +66,7 @@ export async function createLedIssueWithAsk(
   abort: AbortSignal,
 ): Promise<AskedIssue> {
   const leadId = randomUUID()
-  await newChat(client, { conversationId: leadId, agent: LEAD_AGENT })
+  await newChat(client, { sessionId: leadId, agent: LEAD_AGENT })
   const named = await sendAndSettle(
     client,
     leadId,
@@ -78,13 +78,13 @@ export async function createLedIssueWithAsk(
     await client.issues.create({
       projectId: "default",
       title: options.title,
-      leadThreadId: leadId,
+      leadSessionId: leadId,
     })
   ).issue
   const briefed = await waitForBrief(client, leadId, created, abort)
   const seenBeforeAsk = new Set([
-    ...named.view.messages.map((each) => each.executionId),
-    ...briefed.messages.map((each) => each.executionId),
+    ...named.view.messages.map((each) => each.turnId),
+    ...briefed.messages.map((each) => each.turnId),
   ])
   await agent.queueTurn(
     askTurnSteps(
@@ -112,6 +112,6 @@ export async function createLedIssueWithAsk(
     leadId,
     askId: ask.askId,
     entryId: ask.entryId,
-    seen: new Set(askedTurn.view.messages.map((each) => each.executionId)),
+    seen: new Set(askedTurn.view.messages.map((each) => each.turnId)),
   }
 }

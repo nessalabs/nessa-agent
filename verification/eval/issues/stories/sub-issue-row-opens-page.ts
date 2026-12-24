@@ -19,7 +19,7 @@ export default story(
       await client.issues.create({
         projectId: "default",
         title: "The child itself",
-        parent: parent.issueId,
+        parentIssueId: parent.issueId,
       })
     })
     const window = await ownerWindow(people)

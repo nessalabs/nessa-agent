@@ -175,7 +175,7 @@ export function DesktopWindow({
   const firstLaunch = activeWorkspace !== undefined && !activeWorkspace.chosen
   const { listing, mountedApps } = useContext(InstalledAppsContext)
   const mountedAppIds = useMemo(
-    () => (listing.kind === "ready" ? mountedApps.map((app) => app.appId) : undefined),
+    () => (listing.kind === "ready" ? mountedApps.map((app) => app.pluginId) : undefined),
     [listing.kind, mountedApps],
   )
   const appPaneViews = useMemo(

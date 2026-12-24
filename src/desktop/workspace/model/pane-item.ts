@@ -30,7 +30,6 @@ import { isTerminalId } from "./gateway-id"
 export type PaneItem =
   | { readonly kind: "session"; readonly sessionId: string }
   | { readonly kind: "widget"; readonly widget: WidgetRef }
-  /** One of the person's terminals (`terminal.*`), which a pane shows as a chat. */
   | { readonly kind: "terminal"; readonly terminalId: string }
   | { readonly kind: "app"; readonly app: AppViewRef }
   | { readonly kind: "page"; readonly pageId: string }

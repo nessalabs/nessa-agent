@@ -77,18 +77,18 @@ export function useHeldFile(
   file: HeldFile,
 ): HeldFileShown | undefined {
   const urls = React.useContext(HeldFilesContext)?.urls
-  const { digest, mimeType, size } = file
+  const { digest, mediaType: mimeType, size } = file
   const subscribe = React.useCallback(
     (changed: () => void) =>
       urls && conversationId
-        ? urls.watch(conversationId, { digest, mimeType, size }, changed)
+        ? urls.watch(conversationId, { digest, mediaType: mimeType, size }, changed)
         : () => {},
     [urls, conversationId, digest, mimeType, size],
   )
   const snapshot = React.useCallback(
     () =>
       urls && conversationId
-        ? urls.current(conversationId, { digest, mimeType, size })
+        ? urls.current(conversationId, { digest, mediaType: mimeType, size })
         : undefined,
     [urls, conversationId, digest, mimeType, size],
   )
@@ -104,9 +104,10 @@ export function useRetryHeldFile(
   file: HeldFile,
 ): (() => void) | undefined {
   const urls = React.useContext(HeldFilesContext)?.urls
-  const { digest, mimeType, size } = file
+  const { digest, mediaType: mimeType, size } = file
   const retry = React.useCallback(() => {
-    if (urls && conversationId) urls.retry(conversationId, { digest, mimeType, size })
+    if (urls && conversationId)
+      urls.retry(conversationId, { digest, mediaType: mimeType, size })
   }, [urls, conversationId, digest, mimeType, size])
   return urls && conversationId ? retry : undefined
 }
@@ -137,14 +138,14 @@ export function useSaveHeldFile(
     },
     [],
   )
-  const { digest, mimeType, size } = file
+  const { digest, mediaType: mimeType, size } = file
   const save = React.useCallback(() => {
     if (!held || !conversationId || going.current) return
     const reading = new AbortController()
     going.current = reading
     setSaving({ state: "saving" })
     held.urls
-      .bytes(conversationId, { digest, mimeType, size }, reading.signal)
+      .bytes(conversationId, { digest, mediaType: mimeType, size }, reading.signal)
       .then((bytes) => (reading.signal.aborted ? undefined : held.save(bytes, name)))
       .then(
         () => {
@@ -186,8 +187,12 @@ export function useReadHeldFile(
   const read = React.useCallback(
     async (file: HeldFile, signal: AbortSignal) => {
       if (!urls || !conversationId) throw new Error("No reader for held files")
-      const { digest, mimeType, size } = file
-      const bytes = await urls.bytes(conversationId, { digest, mimeType, size }, signal)
+      const { digest, mediaType: mimeType, size } = file
+      const bytes = await urls.bytes(
+        conversationId,
+        { digest, mediaType: mimeType, size },
+        signal,
+      )
       return new Blob([bytes], { type: mimeType })
     },
     [urls, conversationId],

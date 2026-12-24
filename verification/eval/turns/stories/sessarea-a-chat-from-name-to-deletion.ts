@@ -34,8 +34,8 @@ export default story(
       "ask",
     )
     const listed = async (archived: boolean) =>
-      (await chats.list({ archived })).conversations.find(
-        (each) => each.conversationId === conversationId,
+      (await chats.list({ archived })).items.find(
+        (each) => each.sessionId === conversationId,
       )
 
     for (const [title, applied] of [
@@ -44,26 +44,28 @@ export default story(
       ["Lisbon in May", true],
     ] as const) {
       assert.equal(
-        (await chats.rename({ conversationId, title })).applied,
+        (await chats.rename({ sessionId: conversationId, title })).applied,
         applied,
         title,
       )
       assert.equal((await listed(false))?.title, title)
     }
 
-    assert.equal((await chats.archive({ conversationId })).applied, true)
-    assert.equal((await chats.archive({ conversationId })).applied, false)
+    assert.equal((await chats.archive({ sessionId: conversationId })).applied, true)
+    assert.equal((await chats.archive({ sessionId: conversationId })).applied, false)
     assert.equal(await listed(false), undefined)
     assert.equal((await listed(true))?.title, "Lisbon in May")
-    assert.equal((await chats.unarchive({ conversationId })).applied, true)
+    assert.equal((await chats.unarchive({ sessionId: conversationId })).applied, true)
     assert.equal(await listed(true), undefined)
 
     assert.deepEqual(
-      (await chats.listPermissionRules({ requestId: randomUUID() })).rules,
+      (await chats.listPermissionRules({ requestId: randomUUID() })).items,
       [],
     )
     const seen = new Set(
-      (await chats.get({ conversationId })).messages.map((each) => each.executionId),
+      (await chats.get({ sessionId: conversationId })).messages.map(
+        (each) => each.turnId,
+      ),
     )
     await world.agent("claude").queueTurn({
       steps: [
@@ -80,25 +82,28 @@ export default story(
     })
     await sendText(client, conversationId, "finish the notes")
     const asked = await waitFor(
-      async () => (await chats.get({ conversationId })).permissions?.[0],
+      async () => (await chats.get({ sessionId: conversationId })).permissions?.[0],
       (found) => found !== undefined,
       abort,
       "the agent to ask",
     )
     assert.ok(asked)
     const review = await client.chat.readReview({
-      conversationId,
-      review: asked.review,
+      sessionId: conversationId,
+      reviewId: asked.reviewId,
     })
     assert.ok(review.options.some((option) => option.id === REMEMBER_ALLOW))
-    const [target] = permissionTargets({ conversationId, permissions: [review] })
+    const [target] = permissionTargets({
+      sessionId: conversationId,
+      permissions: [review],
+    })
     assert.ok(target)
     await client.chat.answerReview(target, REMEMBER_ALLOW)
     await waitForTurn(client, conversationId, seen, "finish the notes", abort, "the turn")
 
     const [remembered, ...others] = (
       await chats.listPermissionRules({ requestId: randomUUID() })
-    ).rules
+    ).items
     assert.ok(remembered)
     assert.deepEqual(others, [])
     assert.equal(remembered.effect, "allow")
@@ -107,35 +112,35 @@ export default story(
       false,
     )
     assert.equal(
-      (await chats.revokePermissionRule({ ruleId: remembered.id })).applied,
+      (await chats.revokePermissionRule({ ruleId: remembered.ruleId })).applied,
       true,
     )
     assert.equal(
-      (await chats.revokePermissionRule({ ruleId: remembered.id })).applied,
+      (await chats.revokePermissionRule({ ruleId: remembered.ruleId })).applied,
       false,
     )
     assert.deepEqual(
-      (await chats.listPermissionRules({ requestId: randomUUID() })).rules,
+      (await chats.listPermissionRules({ requestId: randomUUID() })).items,
       [],
     )
 
     const chosen = await client.projects.setReplyStyle({
-      role: "thread",
+      role: "session",
       mode: "off",
     })
-    assert.equal(chosen.nessa.thread?.mode, "off")
-    assert.equal((await client.projects.getReplyStyle()).effective.thread.mode, "off")
+    assert.equal(chosen.nessa.session?.mode, "off")
+    assert.equal((await client.projects.getReplyStyle()).effective.session.mode, "off")
     const cleared = await client.projects.setReplyStyle({
-      role: "thread",
+      role: "session",
       mode: "default",
     })
-    assert.equal(cleared.nessa.thread, undefined)
+    assert.equal(cleared.nessa.session, undefined)
 
-    await chats.delete({ conversationId })
+    await chats.delete({ sessionId: conversationId })
     assert.equal(await listed(false), undefined)
     await assert.rejects(
-      chats.rename({ conversationId, title: "After the end" }),
-      refusedAs("conversation_deleted"),
+      chats.rename({ sessionId: conversationId, title: "After the end" }),
+      refusedAs("session_deleted"),
     )
   },
 )

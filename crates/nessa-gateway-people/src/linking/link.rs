@@ -6,16 +6,20 @@ use nessa_auth::application::org_link::{may_hold, HeldLink, LinkOrg, OrgLink as 
 use nessa_auth::application::org_offers::MAX_OFFERS_PER_SENDER;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_contract_people::methods::{OrgGatewayProof, OrgLink, OrgLinkStatus, OrgUnlink};
 use nessa_contract_people::methods::{
-    OrgGatewayProofError, OrgLinkError, OrgLinkStatusError, OrgUnlinkError,
+    OrganizationGetLink, OrganizationLink, OrganizationProveGateway, OrganizationUnlink,
+};
+use nessa_contract_people::methods::{
+    OrganizationGetLinkError, OrganizationLinkError, OrganizationProveGatewayError,
+    OrganizationUnlinkError,
 };
 use nessa_contract_people::shapes::{
-    OfferSubject, OrgGatewayProofParams, OrgGatewayProofResult, OrgLinkParams, OrgLinkStatusResult,
-    OrgLinkView, OrgUnlinkResult,
+    OfferSubject, OrganizationLinkParams, OrganizationLinkStatusResult, OrganizationLinkView,
+    OrganizationProveGatewayParams, OrganizationProveGatewayResult, OrganizationUnlinkResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::NoParams;
+use nessa_product_values::SharedRefusal;
 
 use super::refusals::{may_not_hold, not_linked, statement};
 use super::{well_formed, LinkingArea, NotLinked};
@@ -29,13 +33,13 @@ impl LinkingArea {
 }
 
 #[async_trait]
-impl Handle<OrgLink> for LinkingArea {
+impl Handle<OrganizationLink> for LinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: OrgLinkParams,
-    ) -> Result<OrgLinkStatusResult, Refused<OrgLinkError>> {
-        let unavailable = || Refused::Because(OrgLinkError::OrgLinkUnavailable);
+        params: OrganizationLinkParams,
+    ) -> Result<OrganizationLinkStatusResult, Refused<OrganizationLinkError>> {
+        let unavailable = || Refused::Shared(SharedRefusal::Unavailable);
         let here = self.this_gateway.as_ref().ok_or_else(unavailable)?;
         let links = self.links.as_ref().ok_or_else(unavailable)?;
         let organization = well_formed(OrganizationId::new(params.organization_id).ok())?;
@@ -64,7 +68,7 @@ impl Handle<OrgLink> for LinkingArea {
         if matches!(linked, Ok(_) | Err(NotLinked::OutcomeUnknown)) {
             self.link_may_have_changed().await;
         }
-        Ok(OrgLinkStatusResult {
+        Ok(OrganizationLinkStatusResult {
             link: Some(view(&linked.map_err(not_linked)?)),
             gateway_key: None,
             shared_with: None,
@@ -74,14 +78,14 @@ impl Handle<OrgLink> for LinkingArea {
 }
 
 #[async_trait]
-impl Handle<OrgUnlink> for LinkingArea {
+impl Handle<OrganizationUnlink> for LinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<OrgUnlinkResult, Refused<OrgUnlinkError>> {
+    ) -> Result<OrganizationUnlinkResult, Refused<OrganizationUnlinkError>> {
         let links = self.links.clone();
-        let links = links.ok_or(Refused::Because(OrgUnlinkError::OrgLinkUnavailable))?;
+        let links = links.ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
         let by = caller.principal().clone();
         let at_ms = self.clock.unix_milliseconds();
         let removed = match &self.this_gateway {
@@ -97,27 +101,27 @@ impl Handle<OrgUnlink> for LinkingArea {
             None => links.unlink(&by, at_ms).await,
         };
         self.link_may_have_changed().await;
-        let removed = removed.map_err(|_| Refused::Unknown(OrgUnlinkError::OrgLinkUnavailable))?;
-        Ok(OrgUnlinkResult {
+        let removed = removed.map_err(|_| Refused::UnknownShared(SharedRefusal::Unavailable))?;
+        Ok(OrganizationUnlinkResult {
             removed_shares: u64::try_from(removed).unwrap_or(u64::MAX),
         })
     }
 }
 
 #[async_trait]
-impl Handle<OrgLinkStatus> for LinkingArea {
+impl Handle<OrganizationGetLink> for LinkingArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<OrgLinkStatusResult, Refused<OrgLinkStatusError>> {
-        let unavailable = || Refused::Because(OrgLinkStatusError::OrgLinkUnavailable);
+    ) -> Result<OrganizationLinkStatusResult, Refused<OrganizationGetLinkError>> {
+        let unavailable = || Refused::Shared(SharedRefusal::Unavailable);
         let links = self.links.as_ref().ok_or_else(unavailable)?;
         let held = links
             .with_shares(self.clock.unix_milliseconds(), MAX_OFFERS_PER_SENDER)
             .await
             .map_err(|_| unavailable())?;
-        Ok(OrgLinkStatusResult {
+        Ok(OrganizationLinkStatusResult {
             gateway_key: self.this_gateway.as_ref().map(|here| here.key.hex()),
             link: held.as_ref().map(|held| view(&held.link)),
             shared_with_complete: held.as_ref().map(|held| held.complete),
@@ -133,13 +137,13 @@ impl Handle<OrgLinkStatus> for LinkingArea {
 }
 
 #[async_trait]
-impl Handle<OrgGatewayProof> for LinkingArea {
+impl Handle<OrganizationProveGateway> for LinkingArea {
     async fn handle(
         &self,
         _: &Caller,
-        params: OrgGatewayProofParams,
-    ) -> Result<OrgGatewayProofResult, Refused<OrgGatewayProofError>> {
-        let unavailable = || Refused::Because(OrgGatewayProofError::OrgLinkUnavailable);
+        params: OrganizationProveGatewayParams,
+    ) -> Result<OrganizationProveGatewayResult, Refused<OrganizationProveGatewayError>> {
+        let unavailable = || Refused::Shared(SharedRefusal::Unavailable);
         let organization = well_formed(OrganizationId::new(params.organization_id).ok())?;
         let person = well_formed(PrincipalId::new(params.person).ok())?;
         let here = self.this_gateway.as_ref().ok_or_else(unavailable)?;
@@ -155,7 +159,7 @@ impl Handle<OrgGatewayProof> for LinkingArea {
         let proved_at_ms = self.clock.unix_milliseconds();
         let proof = here.prover.prove(&organization, &person, proved_at_ms);
         let proof = proof.ok_or_else(unavailable)?;
-        Ok(OrgGatewayProofResult {
+        Ok(OrganizationProveGatewayResult {
             gateway_key: here.key.hex(),
             proof: proof.iter().map(|byte| format!("{byte:02x}")).collect(),
             proved_at_ms,
@@ -168,8 +172,8 @@ fn registered_owner(link: &Linked) -> Option<PrincipalId> {
     registration.registered_owner().cloned()
 }
 
-fn view(link: &Linked) -> OrgLinkView {
-    OrgLinkView {
+fn view(link: &Linked) -> OrganizationLinkView {
+    OrganizationLinkView {
         organization_id: link.organization().as_str().to_owned(),
         organization_name: link.organization_name().to_owned(),
         keys: link.keys().iter().map(DeviceKey::hex).collect(),

@@ -1,8 +1,10 @@
 mod refusals {
     use super::*;
-    use nessa_product_values::Applied;
-    use nessa_agent_ports::agent_execution::sessions::{CommittedSession, SessionStorage, SessionStorageLease, StorageFuture};
     use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_agent_ports::agent_execution::sessions::{
+        CommittedSession, SessionStorage, SessionStorageLease, StorageFuture,
+    };
+    use nessa_product_values::Applied;
     use nessa_session_store::InMemoryStorage;
     use std::sync::atomic::AtomicBool;
 
@@ -37,7 +39,7 @@ mod refusals {
     const CHAT: &str = "00000000-0000-4000-8000-00000000000c";
 
     fn message(request: &str) -> serde_json::Value {
-        json!({"conversationId":CHAT,"requestId":request,"executionId":request,"text":"hello","attachments":[],"files":[]})
+        json!({"sessionId":CHAT,"requestId":request,"turnId":request,"text":"hello","attachments":[],"files":[]})
     }
 
     fn refusal(reply: ResponseFrame) -> (String, Applied) {
@@ -56,16 +58,16 @@ mod refusals {
         let ask = |method: &'static str, params| chat_request(&state, &owner, method, params);
 
         assert_eq!(
-            refusal(ask("conversation.send", message("early")).await),
-            ("conversation_not_found".into(), Applied::No)
+            refusal(ask("sessions.send", message("early")).await),
+            ("session_not_found".into(), Applied::No)
         );
-        let created = json!({"conversationId":CHAT,"requestId":"create"});
-        assert!(ask("conversation.create", created).await.ok);
-        assert!(ask("conversation.send", message("turn")).await.ok);
+        let created = json!({"sessionId":CHAT,"requestId":"create"});
+        assert!(ask("sessions.create", created).await.ok);
+        assert!(ask("sessions.send", message("turn")).await.ok);
         sessions.forgot.store(true, Ordering::SeqCst);
         assert_eq!(
-            refusal(ask("conversation.send", message("turn")).await),
-            ("conversation_not_found".into(), Applied::Unknown)
+            refusal(ask("sessions.send", message("turn")).await),
+            ("session_not_found".into(), Applied::Unknown)
         );
         service.shutdown().await.unwrap();
     }
@@ -76,24 +78,29 @@ mod refusals {
         let state = chat_state().with_conversations(Arc::new(service.clone()));
         let owner = chat_session(&state, "owner-panel").await;
         let ask = |method: &'static str, params| chat_request(&state, &owner, method, params);
-        let create = |request: &str, agent: &str| json!({"conversationId":CHAT,"requestId":request,"agent":agent});
+        let create = |request: &str, agent: &str| json!({"sessionId":CHAT,"requestId":request,"agent":agent});
 
         assert_eq!(
-            refusal(ask("conversation.create", create("codex", "codex")).await),
+            refusal(ask("sessions.create", create("codex", "codex")).await),
             ("agent_not_configured".into(), Applied::No)
         );
-        assert!(
-            ask("conversation.create", create("create", "claude"))
-                .await
-                .ok
-        );
-        let target = |request: &str| json!({"conversationId":CHAT,"requestId":request});
-        assert!(ask("conversation.delete", target("delete")).await.ok);
+        assert!(ask("sessions.create", create("create", "claude")).await.ok);
+        let target = |request: &str| json!({"sessionId":CHAT,"requestId":request});
+        assert!(ask("sessions.delete", target("delete")).await.ok);
         let artifact = "0".repeat(32);
         for (method, more) in [
-            ("artifact.comment", json!({"version": 1, "text": "late"})),
-            ("artifact.reply", json!({"commentId": artifact, "text": "late"})),
-            ("artifact.resolve", json!({"commentId": artifact, "resolved": true})),
+            (
+                "artifacts.addComment",
+                json!({"version": 1, "text": "late"}),
+            ),
+            (
+                "artifacts.addReply",
+                json!({"commentId": artifact, "text": "late"}),
+            ),
+            (
+                "artifacts.resolveComment",
+                json!({"commentId": artifact, "resolved": true}),
+            ),
         ] {
             let mut params = target(method);
             params["artifactId"] = json!(artifact);
@@ -103,21 +110,30 @@ mod refusals {
                 .extend(more.as_object().unwrap().clone());
             assert_eq!(
                 refusal(ask(method, params).await),
-                ("conversation_not_found".into(), Applied::No),
+                ("session_not_found".into(), Applied::No),
                 "{method}"
             );
         }
         for (method, params) in [
-            ("conversation.send", message("late")),
-            ("conversation.archive", target("archive")),
-            ("conversation.close", target("close")),
-            ("conversation.stop", json!({"conversationId":CHAT,"requestId":"stop","executionId":"turn"})),
-            ("conversation.setModel", json!({"conversationId":CHAT,"requestId":"model","model":"test"})),
-            ("conversation.setApprovalMode", json!({"conversationId":CHAT,"requestId":"mode","mode":"ask"})),
+            ("sessions.send", message("late")),
+            ("sessions.archive", target("archive")),
+            ("sessions.close", target("close")),
+            (
+                "turns.stop",
+                json!({"sessionId":CHAT,"requestId":"stop","turnId":"turn"}),
+            ),
+            (
+                "sessions.setModel",
+                json!({"sessionId":CHAT,"requestId":"model","model":"test"}),
+            ),
+            (
+                "sessions.setApprovalMode",
+                json!({"sessionId":CHAT,"requestId":"mode","mode":"ask"}),
+            ),
         ] {
             assert_eq!(
                 refusal(ask(method, params).await),
-                ("conversation_deleted".into(), Applied::No),
+                ("session_deleted".into(), Applied::No),
                 "{method}"
             );
         }

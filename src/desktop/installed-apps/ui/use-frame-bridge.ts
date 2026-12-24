@@ -25,7 +25,7 @@ export function useFrameBridge(
   const [bridge, setBridge] = useState<FrameBridge>()
   const projectId =
     listing.kind === "ready"
-      ? listing.apps.find((app) => app.appId === appId)?.setup?.projectId
+      ? listing.apps.find((app) => app.pluginId === appId)?.setup?.projectId
       : undefined
   const tabs = useRef<FrameTabs | undefined>(undefined)
   const failure = `app-tab:${appId}`
@@ -66,7 +66,7 @@ export function useFrameBridge(
   useLayoutEffect(() => {
     const app =
       listing.kind === "ready"
-        ? listing.apps.find((each) => each.appId === appId)
+        ? listing.apps.find((each) => each.pluginId === appId)
         : undefined
     declared.current = (app?.commands ?? [])
       .filter((command) => command.view === view)

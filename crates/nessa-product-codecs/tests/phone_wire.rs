@@ -1,7 +1,7 @@
 //! Generated phone DTOs retain original evidence without replacing Auth policy.
 use nessa_contract_machines::shapes::{
-    PhoneAuthorizationStatus, PhoneAuthorizeParams, PhoneDiscovery, PhoneOriginal,
-    PhoneStatusParams,
+    PhoneAuthorizationStatus, PhoneDiscovery, PhoneOriginal, PhonesAuthorizeParams,
+    PhonesGetAuthorizationParams,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
@@ -19,8 +19,8 @@ fn roundtrip<T: DeserializeOwned + Serialize>(value: Value) {
 fn generated_phone_roundtrip_retains_original_and_terminal_cleanup_facts() {
     roundtrip::<PhoneDiscovery>(fixture("PhoneDiscovery"));
     roundtrip::<PhoneOriginal>(fixture("PhoneOriginal"));
-    roundtrip::<PhoneAuthorizeParams>(fixture("PhoneAuthorizeParams"));
-    roundtrip::<PhoneStatusParams>(fixture("PhoneStatusParams"));
+    roundtrip::<PhonesAuthorizeParams>(fixture("PhonesAuthorizeParams"));
+    roundtrip::<PhonesGetAuthorizationParams>(fixture("PhonesGetAuthorizationParams"));
     let active = fixture("PhoneAuthorizationStatus");
     roundtrip::<PhoneAuthorizationStatus>(active.clone());
     let mut terminal = active;
@@ -38,19 +38,19 @@ fn generated_phone_roundtrip_retains_original_and_terminal_cleanup_facts() {
 #[test]
 fn generated_phone_decode_refuses_missing_original_unknown_fields_and_wrong_device_width() {
     for field in ["original", "signature"] {
-        let mut value = fixture("PhoneAuthorizeParams");
+        let mut value = fixture("PhonesAuthorizeParams");
         value.as_object_mut().unwrap().remove(field);
-        assert!(serde_json::from_value::<PhoneAuthorizeParams>(value).is_err());
+        assert!(serde_json::from_value::<PhonesAuthorizeParams>(value).is_err());
     }
     for field in ["token", "privateKey", "code"] {
-        let mut value = fixture("PhoneAuthorizeParams");
+        let mut value = fixture("PhonesAuthorizeParams");
         value[field] = json!("not-wire-evidence");
-        assert!(serde_json::from_value::<PhoneAuthorizeParams>(value).is_err());
+        assert!(serde_json::from_value::<PhonesAuthorizeParams>(value).is_err());
     }
     for width in [31, 33] {
-        let mut value = fixture("PhoneAuthorizeParams");
+        let mut value = fixture("PhonesAuthorizeParams");
         value["original"]["deviceKey"] = json!(vec![2; width]);
-        assert!(serde_json::from_value::<PhoneAuthorizeParams>(value).is_err());
+        assert!(serde_json::from_value::<PhonesAuthorizeParams>(value).is_err());
     }
     let mut singular = fixture("PhoneAuthorizationStatus");
     singular["original"]["discovery"]["consent"] = json!({

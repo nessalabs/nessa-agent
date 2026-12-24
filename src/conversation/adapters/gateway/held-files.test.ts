@@ -9,12 +9,12 @@ import { ConversationUnavailableError, HeldFileReadError } from "../../applicati
 import type { PublishedFile } from "../../model"
 import { heldFileReader } from "./held-files"
 
-const file = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 3 }
+const file = { digest: `sha256:${"a".repeat(64)}`, mediaType: "image/png", size: 3 }
 
 const refused = (code: string) =>
-  new Refusal("artifact.read", code, "no", { message: code, listed: true })
+  new Refusal("artifacts.read", code, "no", { message: code, listed: true })
 const failed = (reason: CallFailed["reason"], cause?: Error) =>
-  new CallFailed("artifact.read", reason, "no", { cause })
+  new CallFailed("artifacts.read", reason, "no", { cause })
 
 describe("heldFileReader", () => {
   it("hands back what the client verified, asked for exactly the file named", async () => {
@@ -23,10 +23,10 @@ describe("heldFileReader", () => {
     const signal = new AbortController().signal
     const read = heldFileReader(() => ({ read: ask }))
     // A published file's name and turn are for people; only what it is held as is asked.
-    const published: PublishedFile = { ...file, name: "x.png", executionId: "e" }
+    const published: PublishedFile = { ...file, name: "x.png", turnId: "e" }
     expect(await read("conversation", published, signal)).toBe(bytes)
     expect(ask).toHaveBeenLastCalledWith(
-      { conversationId: "conversation", ...file },
+      { sessionId: "conversation", ...file },
       { signal },
     )
     await read({ artifactId: "a1" }, published, signal)
@@ -35,9 +35,9 @@ describe("heldFileReader", () => {
 
   it.each([
     ["a file not held", refused("attachment_not_found"), "not-held"],
-    ["a deleted chat", refused("conversation_deleted"), "deleted"],
+    ["a deleted chat", refused("session_deleted"), "deleted"],
     ["other bytes", failed("unreadable", new FileMismatch()), "damaged"],
-    ["a busy gateway", refused("temporarily_unavailable"), "unavailable"],
+    ["a busy gateway", refused("busy"), "unavailable"],
     ["an unknown code", refused("constructor"), "unavailable"],
     ["a lost connection", failed("lost"), "unavailable"],
     ["an answer it can't read", failed("unreadable"), "unavailable"],

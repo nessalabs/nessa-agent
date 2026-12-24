@@ -55,9 +55,9 @@ export function MoveIntoDialog({
         label="Teams"
         disabled={sending}
         items={targets.map((target) => ({
-          key: target.team.id,
-          checked: chosen === target.team.id,
-          onPick: () => onPick(target.team.id),
+          key: target.team.groupId,
+          checked: chosen === target.team.groupId,
+          onPick: () => onPick(target.team.groupId),
           style: {
             paddingInlineStart: `calc(var(--teams-row-inset) + ${target.depth} * var(--teams-indent))`,
           },

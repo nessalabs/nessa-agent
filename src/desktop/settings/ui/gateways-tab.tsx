@@ -221,7 +221,7 @@ export function GatewaysTab() {
             const wake = registry.wake
             const sleepCloudBox = registry.sleepCloudBox
             const deleteCloudBox = registry.deleteCloudBox
-            const box = cloudBoxes.boxes.find((each) => each.boxId === cloudBox?.boxId)
+            const box = cloudBoxes.items.find((each) => each.boxId === cloudBox?.boxId)
             const again =
               gateway.status !== "connected" &&
               box !== undefined &&
@@ -340,7 +340,7 @@ export function GatewaysTab() {
               />
             )
           })}
-        {cloudBoxes.boxes
+        {cloudBoxes.items
           .filter((box) => !connectedBoxes.has(box.boxId))
           .map((box) => (
             <CloudBoxRow key={box.boxId} box={box} act={cloudBoxes.act} />

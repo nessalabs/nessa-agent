@@ -57,9 +57,9 @@ describe("nessaCloudWebhooksGateway", () => {
 
   it("names what was set aside by its webhook, or says how many were missed", () => {
     const entry = {
-      id: "one",
+      deadLetterId: "one",
       count: 1,
-      at: 1_750_000_000,
+      atSeconds: 1_750_000_000,
       reason: NessaCloudDeadLetterReason.InvalidSignature,
     }
     const provider = NessaCloudHookProvider.Stripe
@@ -128,7 +128,7 @@ describe("nessaCloudWebhooksGateway", () => {
     await gw.create({
       label: "Alerts",
       provider: NessaCloudHookProvider.Github,
-      conversationId: CONVERSATION_ID,
+      sessionId: CONVERSATION_ID,
     })
     await gw.setSigningSecret("hook_1", "whsec_1234")
     await gw.revoke("hook_abc12")
@@ -139,7 +139,7 @@ describe("nessaCloudWebhooksGateway", () => {
     expect(api.createWebhook).toHaveBeenCalledWith({
       label: "Alerts",
       provider: NessaCloudHookProvider.Github,
-      conversationId: CONVERSATION_ID,
+      sessionId: CONVERSATION_ID,
     })
     expect(api.setWebhookSigningSecret).toHaveBeenCalledWith({
       hookId: "hook_1",
@@ -147,6 +147,6 @@ describe("nessaCloudWebhooksGateway", () => {
     })
     expect(api.revokeWebhook).toHaveBeenCalledWith({ hookId: "hook_abc12" })
     expect(api.listWebhookDeadLetters).toHaveBeenCalledOnce()
-    expect(api.removeWebhookDeadLetter).toHaveBeenCalledWith({ id: "dl_1" })
+    expect(api.removeWebhookDeadLetter).toHaveBeenCalledWith({ deadLetterId: "dl_1" })
   })
 })

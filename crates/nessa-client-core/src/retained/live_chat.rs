@@ -1,7 +1,7 @@
 //! A linked device's live read of one conversation.
 //!
 //! `RetainedCache::read` still copies records into the private cache. This
-//! feed does not. It opens `conversation.followView` on a new pinned session
+//! feed does not. It opens `sessions.followView` on a new pinned session
 //! to the same gateway and yields the newest view the gateway sent. Dropping
 //! the feed drops the socket, which ends the follow. `close` also sends
 //! `follows.stop` when the socket is still up.
@@ -13,8 +13,8 @@ use super::{failure, ReadFailure, ReadStop, ReaderAccess, RetainedCache, Stoppin
 use crate::read_only_sync::application::device::asks_status;
 use crate::read_only_sync::application::{FollowRefusal, GatewayError};
 use crate::read_only_sync::infrastructure::gateway::{Session, ViewDelivery};
-use nessa_contract_sessions::shapes::ConversationView;
-use nessa_product_values::shapes::{ConversationErrorCode, ConversationViewCursor};
+use nessa_contract_sessions::shapes::SessionView;
+use nessa_product_values::shapes::{SessionErrorCode, SessionViewCursor};
 use nessa_session_view::domain::ConversationId;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -43,16 +43,16 @@ impl FeedError {
 /// The view that replaces what the device shows for this conversation.
 pub struct FeedView {
     /// How far this view goes. Give it as `shown` when following again.
-    pub cursor: ConversationViewCursor,
-    /// What `conversation.read` would return for a follower that opens no
+    pub cursor: SessionViewCursor,
+    /// What `sessions.get` would return for a follower that opens no
     /// agent.
-    pub view: Box<ConversationView>,
+    pub view: Box<SessionView>,
     /// The gateway is still reading this conversation's history, and sends a
     /// further view without waiting for a change.
     pub more: bool,
 }
 
-/// The live `conversation.followView` feed for one conversation. It is not
+/// The live `sessions.followView` feed for one conversation. It is not
 /// `Send`: the pinned session stays on the thread that opened it. Dropping
 /// it drops the socket, which ends the follow at the gateway too.
 pub struct ConversationFeed {
@@ -114,7 +114,7 @@ impl ConversationFeed {
     /// # Errors
     ///
     /// A typed refusal, mapped the same way as [`Self::next_view`].
-    /// `forbidden` and `unauthorized` set [`FeedError::asks_status`].
+    /// `not_allowed` and `not_signed_in` set [`FeedError::asks_status`].
     pub fn close(&mut self) -> Result<(), FeedError> {
         if std::mem::replace(&mut self.over, true) {
             return Ok(());
@@ -164,7 +164,7 @@ impl RetainedCache {
         &self,
         access: ReaderAccess<'_>,
         conversation: &ConversationId,
-        shown: Option<ConversationViewCursor>,
+        shown: Option<SessionViewCursor>,
         stop: &Arc<ReadStop>,
         budget: Duration,
     ) -> Result<ConversationFeed, FeedError> {
@@ -231,11 +231,10 @@ fn follow_failure(error: GatewayError) -> ReadFailure {
         FollowRefusal::Forbidden
         | FollowRefusal::Unauthorized
         | FollowRefusal::Conversation(
-            ConversationErrorCode::ConversationNotFound
-            | ConversationErrorCode::ConversationDeleted,
+            SessionErrorCode::SessionNotFound | SessionErrorCode::SessionDeleted,
         ) => ReadFailure::Refused,
         FollowRefusal::LimitReached => ReadFailure::FollowLimit,
-        FollowRefusal::Conversation(ConversationErrorCode::TemporarilyUnavailable) => {
+        FollowRefusal::Conversation(SessionErrorCode::Busy | SessionErrorCode::Unavailable) => {
             ReadFailure::Unreachable
         }
         FollowRefusal::TooLarge | FollowRefusal::Conversation(_) => ReadFailure::Protocol,
@@ -246,7 +245,7 @@ fn follow_failure(error: GatewayError) -> ReadFailure {
 mod tests {
     use super::*;
 
-    fn conversation(code: ConversationErrorCode) -> GatewayError {
+    fn conversation(code: SessionErrorCode) -> GatewayError {
         GatewayError::Follow(FollowRefusal::Conversation(code))
     }
 
@@ -264,12 +263,12 @@ mod tests {
                 true,
             ),
             (
-                conversation(ConversationErrorCode::ConversationNotFound),
+                conversation(SessionErrorCode::SessionNotFound),
                 ReadFailure::Refused,
                 false,
             ),
             (
-                conversation(ConversationErrorCode::ConversationDeleted),
+                conversation(SessionErrorCode::SessionDeleted),
                 ReadFailure::Refused,
                 false,
             ),
@@ -279,12 +278,12 @@ mod tests {
                 false,
             ),
             (
-                conversation(ConversationErrorCode::TemporarilyUnavailable),
+                conversation(SessionErrorCode::Busy),
                 ReadFailure::Unreachable,
                 false,
             ),
             (
-                conversation(ConversationErrorCode::InvalidRequest),
+                conversation(SessionErrorCode::InvalidRequest),
                 ReadFailure::Protocol,
                 false,
             ),

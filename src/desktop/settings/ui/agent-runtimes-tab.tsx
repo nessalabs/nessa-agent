@@ -78,7 +78,7 @@ export function problemText(problem: RuntimeCommandProblem): string {
       return invalidReasons[problem.reason]
     case "managed":
       return "Provided by this workspace."
-    case "forbidden":
+    case "not_allowed":
       return "Only an admin can change this."
     case "not-saved":
       return "Couldn't save. Try again."
@@ -387,7 +387,7 @@ function EnableDialog({
   const [refused, setRefused] = useState<RuntimeCommandProblem | undefined>(undefined)
   const status = source.agents.find((each) => each.agent === launch.agent)
   const busy = asking || source.isEnabling?.(launch.agent) === true
-  const admin = source.setEnabled !== undefined && refused?.kind !== "forbidden"
+  const admin = source.setEnabled !== undefined && refused?.kind !== "not_allowed"
   const enable = async () => {
     if (!source.setEnabled) return
     setBusy(true)
@@ -439,7 +439,7 @@ function EnableDialog({
         {admin ? null : (
           <p className="agent-runtime-note">Only an admin can enable it.</p>
         )}
-        {refused && refused.kind !== "forbidden" ? (
+        {refused && refused.kind !== "not_allowed" ? (
           <Problem text={problemText(refused)} />
         ) : null}
       </div>

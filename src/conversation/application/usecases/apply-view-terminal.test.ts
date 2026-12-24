@@ -8,7 +8,7 @@ const failureNotice =
 
 const providerFailure = (revision: string): ConversationView => ({
   questions: [],
-  conversationId: "server",
+  sessionId: "server",
   artifacts: [],
   notes: [],
   unreadable: [],
@@ -25,7 +25,7 @@ const providerFailure = (revision: string): ConversationView => ({
   lifecycle: { phase: "absent" },
   messages: [
     {
-      executionId: "execution",
+      turnId: "execution",
       userText: "Hello",
       attachments: [],
       files: [],
@@ -74,7 +74,7 @@ const protocolFailure = (): ConversationView => {
     ],
     tools: [
       {
-        executionId: "execution",
+        turnId: "execution",
         toolId: "tool",
         title: "Shell",
         kind: "execute",
@@ -94,12 +94,12 @@ it("settles a provider prompt failure and repeated replacement views do not revi
   expect(failed.turns).toEqual([
     expect.objectContaining({
       from: "user",
-      executionId: "execution",
+      turnId: "execution",
       receipt: "delivered",
     }),
     expect.objectContaining({
       from: "assistant",
-      executionId: "execution",
+      turnId: "execution",
       status: failureNotice,
     }),
   ])
@@ -109,7 +109,7 @@ it("settles a provider prompt failure and repeated replacement views do not revi
   expect(repeated.remote?.running).toBe(false)
   expect(
     repeated.turns.filter(
-      (turn) => turn.from === "assistant" && turn.executionId === "execution",
+      (turn) => turn.from === "assistant" && turn.turnId === "execution",
     ),
   ).toHaveLength(1)
 })

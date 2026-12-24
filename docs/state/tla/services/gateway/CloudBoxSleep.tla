@@ -21,7 +21,7 @@ StartWork == /\ gw = "Open" /\ vm = "Running" /\ ~work /\ work' = TRUE
 EndWork == /\ work /\ work' = FALSE
            /\ UNCHANGED <<phase, gw, lost, vm, req, receipt, woke, start>>
 
-\* server.drain: one step under the gateway's admission lock. Busy refuses
+\* gateway.drain: one step under the gateway's admission lock. Busy refuses
 \* and changes nothing; idle closes admission.
 Drain == /\ phase = "Idle" /\ vm = "Running" /\ gw = "Open"
          /\ IF work
@@ -62,7 +62,7 @@ Settle == /\ phase = "Settling" /\ req # "Live"
                ELSE /\ receipt' = "Running" /\ phase' = "Reopening"
           /\ UNCHANGED <<gw, work, lost, vm, req, woke, start>>
 
-\* server.reopen; a lost reopen leaves the gateway drained (liveness only:
+\* gateway.reopen; a lost reopen leaves the gateway drained (liveness only:
 \* the next wake reopens it).
 Reopen == /\ phase = "Reopening" /\ phase' = "Ended"
           /\ gw' = (IF gw = "Down" THEN "Down" ELSE "Open")

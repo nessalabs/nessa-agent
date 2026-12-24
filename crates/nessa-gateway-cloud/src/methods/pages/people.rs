@@ -2,9 +2,9 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::{Caller as BuildersCaller, PersonHere, PersonState};
 use nessa_cloud_contract::InviteRole;
 use nessa_contract_cloud::shapes::{
-    PageInviteParams, PageInviteRole, PagePeopleParams, PagePeopleResult, PagePerson,
-    PagePersonResult, PagePersonState, PageRemovePersonParams, PageRemovePersonResult,
-    PageSetRoleParams,
+    PageInviteRole, PagePerson, PagePersonResult, PagePersonState, PagesInviteParams,
+    PagesListPeopleParams, PagesListPeopleResult, PagesRemovePersonParams, PagesRemovePersonResult,
+    PagesSetRoleParams,
 };
 use nessa_gateway_frame::Caller;
 
@@ -53,23 +53,23 @@ fn shown(person: PersonHere) -> PagePerson {
         },
         here: member.here,
         check_code: person.check_code,
-        change: member.revision,
+        revision: member.revision,
     }
 }
 
 pub(super) async fn people(
     area: &PagesArea,
     _: &Caller,
-    asked: PagePeopleParams,
-) -> Result<PagePeopleResult, Refusal> {
+    asked: PagesListPeopleParams,
+) -> Result<PagesListPeopleResult, Refusal> {
     let building = area.building()?;
     ids_fit(&[&asked.page_id])?;
-    let after = cursor(&asked.cursor)?;
+    let after = cursor(&asked.after)?;
     let builders = building.for_one_sign_in().await.builders;
     let listed = builders.people(&asked.page_id, after).await;
     let listed = listed.map_err(not_built)?;
-    Ok(PagePeopleResult {
-        people: listed.people.into_iter().map(shown).collect(),
+    Ok(PagesListPeopleResult {
+        items: listed.people.into_iter().map(shown).collect(),
         next: listed.next,
     })
 }
@@ -77,7 +77,7 @@ pub(super) async fn people(
 pub(super) async fn invite(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageInviteParams,
+    asked: PagesInviteParams,
 ) -> Result<PagePersonResult, Refusal> {
     let building = area.building()?;
     let request_id = request(asked.request_id)?;
@@ -99,7 +99,7 @@ pub(super) async fn invite(
 pub(super) async fn set_role(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageSetRoleParams,
+    asked: PagesSetRoleParams,
 ) -> Result<PagePersonResult, Refusal> {
     let building = area.building()?;
     let request_id = request(asked.request_id)?;
@@ -111,7 +111,7 @@ pub(super) async fn set_role(
         &request_id,
         &asked.page_id,
         &asked.person_id,
-        asked.expected_person_change,
+        asked.if_person_revision,
         cloud_role(asked.role),
     );
     let person = shown(person.await.map_err(not_built)?);
@@ -121,8 +121,8 @@ pub(super) async fn set_role(
 pub(super) async fn remove_person(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageRemovePersonParams,
-) -> Result<PageRemovePersonResult, Refusal> {
+    asked: PagesRemovePersonParams,
+) -> Result<PagesRemovePersonResult, Refusal> {
     let building = area.building()?;
     let request_id = request(asked.request_id)?;
     ids_fit(&[&asked.page_id, &asked.person_id])?;
@@ -133,10 +133,10 @@ pub(super) async fn remove_person(
         &request_id,
         &asked.page_id,
         &asked.person_id,
-        asked.expected_person_change,
+        asked.if_person_revision,
     );
     removed.await.map_err(not_built)?;
-    Ok(PageRemovePersonResult {
+    Ok(PagesRemovePersonResult {
         request_id,
         person_id: asked.person_id,
     })

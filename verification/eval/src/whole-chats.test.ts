@@ -11,7 +11,7 @@ const SENT = { chat: "a", name: "m0" }
 const PLAYED: Played = { script: "f0", prompt: "Prompt m0.", published: true }
 
 const turn = (executionId: string, userText: string, text = "", more: object = {}) => ({
-  executionId,
+  turnId: executionId,
   userText,
   status: "completed",
   parts: [{ text }],
@@ -49,7 +49,7 @@ describe("whole chats", () => {
     ["a cut-off turn nobody carried on", chat([cut], ["f0.md"])],
     [
       "a turn carried on twice",
-      chat([cut, carriedOn, { ...carriedOn, executionId: "3" }], ["f0.md"]),
+      chat([cut, carriedOn, { ...carriedOn, turnId: "3" }], ["f0.md"]),
     ],
     ["a doubled reply", chat([turn("1", "Prompt m0.", "Reply f0.Reply f0.")], ["f0.md"])],
     ["a completed turn's lost reply", chat([turn("1", "Prompt m0.")], ["f0.md"])],

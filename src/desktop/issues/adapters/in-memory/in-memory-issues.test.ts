@@ -58,7 +58,7 @@ describe("the in-memory issues, as the gateway does", () => {
     })
     gateway.seed({ projectId: "default", title: "Not a child" })
     const page = await gateway.children(parent.issueId)
-    expect(page.issues.map((card) => card.title)).toEqual(["Open", "Done"])
+    expect(page.items.map((card) => card.title)).toEqual(["Open", "Done"])
     await expect(gateway.children("iss_none")).rejects.toMatchObject({
       code: "issue_not_found",
     })

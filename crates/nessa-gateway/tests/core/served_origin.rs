@@ -393,14 +393,20 @@ async fn p8_the_host_pin_answers_421_on_every_route_but_health() {
     let served = ServedOrigin::Public(PublicOrigin::parse(PUBLIC).unwrap());
     let router = Router::new()
         .route("/health", get(|| async { "ok" }))
-        .route("/session", get(|| async { "ok" }))
+        .route("/connection", get(|| async { "ok" }))
         .route("/", get(|| async { "ok" }))
         .route("/browser/session", get(|| async { "ok" }))
         .layer(axum::middleware::from_fn_with_state(
             served,
             crate::server::entrypoint::origin::pin_host,
         ));
-    for path in ["/health", "/session", "/", "/browser/session", "/missing"] {
+    for path in [
+        "/health",
+        "/connection",
+        "/",
+        "/browser/session",
+        "/missing",
+    ] {
         for host in HOSTS {
             let mut request = Request::get(path);
             if let Some(host) = host {

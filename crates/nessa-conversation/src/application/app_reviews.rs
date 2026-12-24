@@ -5,11 +5,6 @@
 //! conversation is opening, or before, or across a close, is kept all the
 //! same (`docs/design/mcp-app-calls.md`, "A conversation's apps").
 //!
-//! The reviews are gateway-owned, shown in the conversation's `permissions`
-//! beside the agent's, answered through the same `conversation.answer` and
-//! `conversation.cancel`, and each ended exactly once — allowed, denied,
-//! expired, or withdrawn.
-//!
 //! Under the same lock (#390): the context each mount last gave the model,
 //! held until a message admitted while the conversation is idle takes it.
 //! Taken, it leaves the mount at once, and belongs to that message. A
@@ -149,8 +144,6 @@ pub enum ReviewAsk {
 }
 
 impl ReviewAsk {
-    /// What the review says it asks, in the view (`ConversationPermission.ask`):
-    /// the one place an app's review is told apart from a tool's there.
     fn shown(self) -> ConversationPermissionAsk {
         match self {
             Self::RunTool

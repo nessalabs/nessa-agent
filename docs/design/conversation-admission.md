@@ -1,7 +1,7 @@
 # Proposed prepared Agent lifecycle
 
 Issue [#92](https://github.com/nessalabs/nessa-agent/issues/92) proposes making
-`conversation.create` and `conversation.send` independent of provider startup.
+`sessions.create` and `sessions.send` independent of provider startup.
 This note is a design candidate for review. It describes no implemented
 guarantee.
 
@@ -30,10 +30,10 @@ reorders, closes, and recovers receipts through the existing SDK authorities.
 Its queue runner cannot enter provider preparation or dispatch until attachment
 is confirmed.
 
-`conversation.create` still durably creates and audits conversation ownership.
+`sessions.create` still durably creates and audits conversation ownership.
 It then acquires the SDK storage lease, loads and validates the snapshot, builds
 the Agent, starts the existing runtime-readiness wait in a retained conversation
-task, and returns. `conversation.send` calls that prepared Agent's normal queue
+task, and returns. `sessions.send` calls that prepared Agent's normal queue
 API and returns with the SDK's owned receipt plus its storage/audit
 acknowledgement; it does not wait for readiness or `provider.open`.
 
@@ -310,7 +310,7 @@ for that slot; the Agent then owns the attachment task even if the slot task or
 its join handle is dropped. Closing the slot while readiness is pending
 invalidates that authorization, so the delayed task cannot revive it.
 
-`ConversationView` adds a lifecycle projection with a closed phase and a typed
+`SessionView` adds a lifecycle projection with a closed phase and a typed
 startup failure code plus bounded display text. While absent or starting,
 messages admitted to the one SDK queue appear as pending and the conversation
 says the agent is starting; the panel does not claim the model is thinking.
@@ -319,8 +319,8 @@ startup failure settles affected SDK receipts and scheduling evidence, so a
 reconnect rebuilds failed messages from the authoritative snapshot. Repeated
 reads cannot revive them.
 
-`conversation.create` and queued send receipts use the ordinary bounded product
-command deadline. `conversation.read` likewise returns the prepared projection
+`sessions.create` and queued send receipts use the ordinary bounded product
+command deadline. `sessions.get` likewise returns the prepared projection
 without waiting for attachment. Provider startup budgets remain server/SDK
 lifecycle budgets and no longer determine client command timeouts. The protocol
 schema remains the single generated source; no version bump or legacy path is
@@ -342,7 +342,7 @@ the enqueue.
 Each conversation's slot has a stopping mark. It is set when a stop of that
 owner begins, and it is never cleared. A submission asks for it under the lock, right after it finds the
 agent and before it records anything. If the mark is set, the submission is
-refused with `Agent(Closed)` (`conversation_closed`). That is the same refusal
+refused with `Agent(Closed)` (`session_closed`). That is the same refusal
 the SDK already gives a send to a closing agent. The mark also covers the
 moment after a close is confirmed, when the agent's lifecycle opens again but
 its slot is still in place.
@@ -390,7 +390,7 @@ the slot owned, and the delete is carried on in-process.
 
 A send refused as closed is not final. The refusal lasts while the stop runs,
 until its slot is let go, and the next send after that opens the conversation
-again. A client treats `conversation_closed` on a send as "not sent now", not
+again. A client treats `session_closed` on a send as "not sent now", not
 as the conversation being gone.
 
 The other-mode row applies its preset only once the agent is idle. Attachment
@@ -402,7 +402,7 @@ asks the provider, so a test parked on the provider's mode-started signal does
 not wake. The other-mode test and the enqueue test wait for
 `idle_for_approval_change` first. The enqueue test fails if that call returns
 before the provider is asked (#563). A send after the stop has marked the owner
-is `conversation_closed`.
+is `session_closed`.
 
 The wait for the lock, the mark and the stop run on the stop's own task. The
 caller waits at most the owner's `stopMs`. Past that, it is told the owner went

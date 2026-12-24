@@ -12,10 +12,11 @@ export interface OrgRuleRead {
   readonly chosen: boolean
 }
 
-export type RuleRefusal = "conflict" | "capacity" | "unavailable" | "forbidden" | "failed"
+export type RuleRefusal =
+  "conflict" | "capacity" | "unavailable" | "not_allowed" | "failed"
 
 export type LeaveRefusal =
-  "ofOne" | "refused" | "tooLarge" | "unavailable" | "forbidden" | "failed"
+  "ofOne" | "refused" | "tooLarge" | "unavailable" | "not_allowed" | "failed"
 
 export interface RuleSave {
   readonly seq: number

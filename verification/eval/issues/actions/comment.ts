@@ -10,7 +10,7 @@ export const comment: Action = {
       const issue = random.pick(all)
       const size = random.pick([16, 600, 9000])
       await client.issues.addComment({
-        issue: issue.issueId,
+        issueId: issue.issueId,
         body: "c".repeat(size),
       })
     })

@@ -85,7 +85,7 @@ and asks one question of it. Nothing keeps its own copy.
 
 - **Presence:** `active`, `removing` or `gone`. Marking an account removing
   drops its sign-in evidence, clears it as anyone's default, and shows it as
-  "Removing" in `agentAccount.list`.
+  "Removing" in `agentAccounts.list`.
 - **Signed in:** the registry's cached answer from the agent's own status
   check, checked again when the account's credential stamp moves. Refused-turn
   evidence only drives the sign-in card, which is advice; it never blocks an
@@ -127,12 +127,12 @@ The **account registry** (`nessa-gateway-machines::agents::accounts`) owns rows,
 folders, keys and admission. Its rows live in the gateway's local store, with
 no secret in a row. It is the only writer and deleter of an account's keychain
 item; phase 1 moves the desktop's Claude key save (`save_api_key.rs`) onto
-`agentAccount.setKey`, after checking why that save was put in the desktop
+`agentAccounts.setKey`, after checking why that save was put in the desktop
 (Keychain access prompts are the likely reason).
 
 Name check: `ModelAccount` (team API keys behind the egress) and
 `AgentProfile` (team chat presets) already exist. This is `AgentAccount`,
-wire prefix `agentAccount.*`, and it is personal.
+wire prefix `agentAccounts.*`, and it is personal.
 
 ### Where an account can run
 
@@ -179,7 +179,7 @@ cannot both win.
 The registry asks the agent itself, through an admitted `status` process with
 the account's environment and the CLI the pinned harness ships:
 
-- Claude: `claude auth status` (exit code, and `loginExpiresAt` when the
+- Claude: `claude auth status` (exit code, and `loginExpiresAtMs` when the
   shipped CLI has it; phase 1 checks this).
 - Codex: `codex login status` with `CODEX_HOME` set.
 - `apiKey`: the key exists.
@@ -220,7 +220,7 @@ added later lists its own (Antigravity: its Mac login, an API key, a cloud
 project). The descriptor's inherited variables exclude every login variable
 for `folder` and `apiKey`. The builder calls the registry's gate with
 `(identity, purpose)` before each spawn and after the process ends. It is a parameter of
-`ConversationAgentSource` and of the one provider builder, which the agent-core
+`SessionAgentSource` and of the one provider builder, which the agent-core
 refactor introduces. Every place that builds a launch takes it:
 `provider_for_fixed`, `provider_for_managed_adapter`, `resolve`, the
 `resolve_for` default shortcut, `resolve_placed`/`resolve_briefed`, the
@@ -254,7 +254,7 @@ The one rule, `account_for(owner, agent, requested)`:
   person may use `default` and their own accounts, and a group only `default`.
 - Otherwise the answer is the owner's default for `agent` if it is active:
   the person's own default per agent, which the registry owns
-  (`agentAccount.setDefault`, cleared when that account is marked removing);
+  (`agentAccounts.setDefault`, cleared when that account is marked removing);
   else `default`. A group owner always gets `default`.
 
 Who calls it:
@@ -263,8 +263,8 @@ Who calls it:
 | --- | --- | --- |
 | New chat | the person's default for the agent | at create |
 | Switch from the composer | the picked account | through the switch journal, between turns |
-| Change of agent, team profile (`conversation.setProfile`) | none | through the switch journal |
-| Owner transfer (`owner.transfer`) | the chat's account | through the switch journal; a move to a group lands on `default`. `owner.transfer` moves a whole channel: it is refused unless every chat it moves is idle, owes no turn and has no pending switch, and every rebind row is written in the owner-move transaction. A rebind is retried until it applies (never given up like a person's switch). While a group chat's rebind waits on a signed-out `default`, it shows the sign-in card for `default` |
+| Change of agent, team profile (`sessions.setProfile`) | none | through the switch journal |
+| Owner transfer (`owners.set`) | the chat's account | through the switch journal; a move to a group lands on `default`. `owners.set` moves a whole channel: it is refused unless every chat it moves is idle, owes no turn and has no pending switch, and every rebind row is written in the owner-move transaction. A rebind is retried until it applies (never given up like a person's switch). While a group chat's rebind waits on a signed-out `default`, it shows the sign-in card for `default` |
 | Fork, a thread an agent starts | the source chat's account | at create; refused with `account_unavailable` instead of falling back |
 
 ### Switching account
@@ -289,7 +289,7 @@ removed or is signed out, the opening is refused before launch with
 
 ### Usage limits
 
-`ConversationUsageLimit` gains the account's id and label. The limit row says
+`SessionUsageLimit` gains the account's id and label. The limit row says
 which account hit its limit and when it resets, and, when the agent reports
 it, that account's plan and its upgrade link (AGENT-021), and nothing more. Nessa never
 moves a chat to another account, and the limit row does not offer one: a
@@ -308,7 +308,7 @@ refused at delivery and shows the same card a send would.
   serving. After a removal it sweeps only the removed account's own path:
   sweeping every folder without a row would delete the folder of an add still
   in flight.
-- **Sign in.** `agentAccount.signInCommand` answers for an active `default`
+- **Sign in.** `agentAccounts.getSignInCommand` answers for an active `default`
   or `folder` account, asked by the desktop of the gateway on its own machine: the program HostRuntimes resolved
   for the agent (HOSTRT-010), its `terminal_sign_in` words, and for a folder
   account the canonical folder path, byte for byte the spelling the probe and
@@ -344,14 +344,14 @@ refused at delivery and shows the same card a send would.
 
 | Method | Answer | Notes |
 | --- | --- | --- |
-| `agentAccount.list` | accounts per agent with sign-in state, `loginExpiresAt` when known, revision | readiness folds in here |
-| `agentAccount.add {agent, label, kind, requestId}` | the account | folder made before the row commits; a crash leaves an orphan folder the next start sweeps |
-| `agentAccount.rename {id, label, expectedRevision}` | the account | |
-| `agentAccount.remove {agent, id, expectedRevision}` | the account, `removing`; gone from the next list once its removal ends | how its logout ended is in the change record |
-| `agentAccount.signInCommand {id}` | program and environment for the desktop to run (`default` or `folder`) | the desktop asks only the gateway on its own machine and quotes it; third-party providers refused |
-| `agentAccount.setKey {agent, id, key, expectedRevision, requestId}` | the account (`keySet`, never the key) | Claude `apiKey` accounts, the owner's own; the registry is the only keychain writer |
-| `agentAccount.setDefault {agent, id}` | | the person's own default per agent |
-| `conversation.switchAgent` | gains optional `account` | same-agent account switch allowed |
+| `agentAccounts.list` | accounts per agent with sign-in state, `loginExpiresAtMs` when known, revision | readiness folds in here |
+| `agentAccounts.add {agent, label, kind, requestId}` | the account | folder made before the row commits; a crash leaves an orphan folder the next start sweeps |
+| `agentAccounts.rename {id, label, expectedRevision}` | the account | |
+| `agentAccounts.delete {agent, id, expectedRevision}` | the account, `removing`; gone from the next list once its removal ends | how its logout ended is in the change record |
+| `agentAccounts.getSignInCommand {id}` | program and environment for the desktop to run (`default` or `folder`) | the desktop asks only the gateway on its own machine and quotes it; third-party providers refused |
+| `agentAccounts.setKey {agent, id, key, expectedRevision, requestId}` | the account (`keySet`, never the key) | Claude `apiKey` accounts, the owner's own; the registry is the only keychain writer |
+| `agentAccounts.setDefault {agent, id}` | | the person's own default per agent |
+| `sessions.setAgent` | gains optional `account` | same-agent account switch allowed |
 
 Every new product method names `result` in `manifest.json`.
 
@@ -360,7 +360,7 @@ Every new product method names `result` in `manifest.json`.
 | Phase | Scope | Depends on |
 | --- | --- | --- |
 | 0 Contracts | bring the three models onto the one account view and `admissible` (round 3), domain types, wire schema, store schema (accounts, per-person defaults, process records in the gateway's local store), stress fixture (scripted agent reports which account folder it launched with) | agent-core refactor's contract commits |
-| 1 Gateway | registry and store, folders, admission with durable process records and the start-up process sweep, per-account status checks, launch identity through every builder (on the agent-core refactor), credentials by account, removal, refused sign-in keyed by account, `agentAccount.*` | 0, agent-core refactor |
+| 1 Gateway | registry and store, folders, admission with durable process records and the start-up process sweep, per-account status checks, launch identity through every builder (on the agent-core refactor), credentials by account, removal, refused sign-in keyed by account, `agentAccounts.*` | 0, agent-core refactor |
 | 2 Conversation | `Conversation.account`, `account_for` and every caller (create, switch, profile, owner transfer, fork, child threads), per-person defaults, suspension on the registry's request, refusal before any opening, deletions and scheduled continuation record the account, usage-limit account | 0 (merges after 1) |
 | 3 Desktop | mock first (emil-design-eng skill), then Settings › Accounts rows for Claude and Codex, composer account row when an agent has two or more, sign-in card names the account and signs that one in, limit row names the account | 0, mock approved; merges last |
 | 4 Later | OpenCode and Kiro as key accounts, limit windows per account | 3 |
@@ -385,8 +385,8 @@ Phase 0 as built:
   alpha an older store is reset, not migrated: it is deleted and made again,
   and the start sweeps the folders its accounts left; a newer one is refused.
 - Wire: the `AgentAccount*` shapes in `protocol/product/v1.json`. The
-  `agentAccount.*` methods join `manifest.json` in phase 1 with their
-  handlers; `conversation.switchAgent` gains `account` in phase 2.
+  `agentAccounts.*` methods join `manifest.json` in phase 1 with their
+  handlers; `sessions.setAgent` gains `account` in phase 2.
 - Fixture: the scripted agent says `${session.accountFolder}` back.
 
 Phase 1, first part, as built:
@@ -415,7 +415,7 @@ Phase 1, first part, as built:
   `agent_account_changes` record, only ever added to),
   `DiskAccountFolders` (`accounts/<agent>/<id>/`, mode 0700),
   `RandomAccountIds`.
-- Wire: `agentAccount.list`, `add`, `rename`, `setDefault`. `signIn` reads
+- Wire: `agentAccounts.list`, `add`, `rename`, `setDefault`. `signIn` reads
   `unknown` until the status checks land. `remove`, `signInCommand` and
   `setKey` arrive with admission, launch identity and keys.
 - Eval stories in `verification/eval/turns/stories/` (`aacct-add-two-folder-accounts`,
@@ -501,7 +501,7 @@ Phase 1, third part (launch on an account), as built:
 Phase 1, fourth part (an API key account's key), as built
 (state page `gateway-agent-account-keys`, model `AgentAccountKeys.tla`):
 
-- `agentAccount.setKey` (grant `agents.change`, Cedar account action
+- `agentAccounts.setKey` (grant `agents.change`, Cedar account action
   `signIn`: the owner's own accounts, and the shared `default` for an admin,
   which is then refused as not an `apiKey` account) keeps the key of
   an active `apiKey` account in a Nessa keychain item named for the account:
@@ -509,7 +509,7 @@ Phase 1, fourth part (an API key account's key), as built
   (`<stage>:claude-api-key-<id>`), in the same service. The gateway writes
   the item itself, so its noninteractive read at each start finds it without
   a prompt. A gateway with no keychain (Linux, Windows today) answers
-  `account_store_unavailable`. The gateway's vault was not used: it is open
+  `unavailable`. The gateway's vault was not used: it is open
   only while the connection that unlocked it lives, and a chat's agent starts
   when no window is connected.
 - The change runs under the registry's change lock, which removal takes too
@@ -542,7 +542,7 @@ Phase 1, fourth part (an API key account's key), as built
 
 Phase 1, fifth part (signing a folder account in), as built:
 
-- `agentAccount.signInCommand {agent, id}` (grant `agents.change`,
+- `agentAccounts.getSignInCommand {agent, id}` (grant `agents.change`,
   Cedar action `signIn`: the owner's own accounts, and the shared `default`
   for an admin) answers for an active `default` or `folder` account the
   agent's own program, the words after the program in its descriptor's
@@ -557,7 +557,7 @@ Phase 1, fifth part (signing a folder account in), as built:
   with the resolved program, and for Codex the custom provider selected in the
   account's `config.toml` (HOSTRT-013's reader). A third-party provider is
   refused `agent_signs_in_with_its_provider`; an agent that cannot answer is
-  refused `temporarily_unavailable`.
+  refused `busy`.
 - The desktop host runs only an absolute program named as the agent's own
   sign-in, with exactly its sign-in words and at most its home variable, and
   refuses control characters, `\` and `!`, so the POSIX-quoted line means
@@ -584,7 +584,7 @@ Phase 1, fifth part (signing a folder account in), as built:
 Phase 1, sixth part (removing an account), as built (model: the removal
 steps of `AgentAccounts.tla` and `Locking` of `AgentAccountKeys.tla`):
 
-- `agentAccount.remove {agent, id, expectedRevision}` (grant
+- `agentAccounts.delete {agent, id, expectedRevision}` (grant
   `agents.change`, Cedar action `remove`: the owner's own accounts only,
   never `default`) marks the row `removing` at the revision read, under the
   change lock and the lease lock admission reads presence under, and answers

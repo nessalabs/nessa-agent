@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
 use nessa_contract_sessions::methods::{
-    ConversationDecisions, ConversationPauseAutoPick, DecisionExplain, DecisionForgetNote,
-    DecisionHelperQueue, DecisionHelperSettings, DecisionLog, DecisionOverview, DecisionSetHelper,
-    DecisionShowAnyway,
+    DecisionsDeleteHelperNote, DecisionsExplain, DecisionsGetHelper, DecisionsGetHelperQueue,
+    DecisionsGetOverview, DecisionsListSettled, DecisionsSetAutoPick, DecisionsSetHelper,
+    DecisionsShowAnyway, SessionsListDecisions,
 };
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::{Caller, Refused};
 use nessa_gateway_sessions::contract_tests::an_ask;
 use nessa_gateway_sessions::stand_ins::{Asked, BookFault, Came, KeptDecisionBook, StandInDoor};
 use nessa_gateway_sessions::{DecisionsArea, NoConversations, Shut};
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
@@ -25,18 +25,18 @@ const QUIET: &str = "00000000-0000-4000-8000-0000000000aa";
 const NOTE: &str = "note_1";
 
 const READS: [&str; 5] = [
-    "conversation.decisions",
-    "decision.log",
-    "decision.overview",
-    "decision.helperSettings",
-    "decision.helperQueue",
+    "sessions.listDecisions",
+    "decisions.listSettled",
+    "decisions.getOverview",
+    "decisions.getHelper",
+    "decisions.getHelperQueue",
 ];
 const CHANGES: [&str; 5] = [
-    "conversation.pauseAutoPick",
-    "decision.explain",
-    "decision.setHelper",
-    "decision.showAnyway",
-    "decision.forgetNote",
+    "decisions.setAutoPick",
+    "decisions.explain",
+    "decisions.setHelper",
+    "decisions.showAnyway",
+    "decisions.deleteHelperNote",
 ];
 
 struct Setup {
@@ -95,35 +95,35 @@ fn setup(door: StandInDoor) -> Setup {
 
 async fn ask(area: &DecisionsArea, method: &str, caller: &Caller, params: Value) -> Told {
     match method {
-        "conversation.decisions" => call::<ConversationDecisions>(area, caller, params).await,
-        "conversation.pauseAutoPick" => {
-            call::<ConversationPauseAutoPick>(area, caller, params).await
+        "sessions.listDecisions" => call::<SessionsListDecisions>(area, caller, params).await,
+        "decisions.setAutoPick" => call::<DecisionsSetAutoPick>(area, caller, params).await,
+        "decisions.listSettled" => call::<DecisionsListSettled>(area, caller, params).await,
+        "decisions.getOverview" => call::<DecisionsGetOverview>(area, caller, params).await,
+        "decisions.explain" => call::<DecisionsExplain>(area, caller, params).await,
+        "decisions.getHelper" => call::<DecisionsGetHelper>(area, caller, params).await,
+        "decisions.setHelper" => call::<DecisionsSetHelper>(area, caller, params).await,
+        "decisions.getHelperQueue" => call::<DecisionsGetHelperQueue>(area, caller, params).await,
+        "decisions.showAnyway" => call::<DecisionsShowAnyway>(area, caller, params).await,
+        "decisions.deleteHelperNote" => {
+            call::<DecisionsDeleteHelperNote>(area, caller, params).await
         }
-        "decision.log" => call::<DecisionLog>(area, caller, params).await,
-        "decision.overview" => call::<DecisionOverview>(area, caller, params).await,
-        "decision.explain" => call::<DecisionExplain>(area, caller, params).await,
-        "decision.helperSettings" => call::<DecisionHelperSettings>(area, caller, params).await,
-        "decision.setHelper" => call::<DecisionSetHelper>(area, caller, params).await,
-        "decision.helperQueue" => call::<DecisionHelperQueue>(area, caller, params).await,
-        "decision.showAnyway" => call::<DecisionShowAnyway>(area, caller, params).await,
-        "decision.forgetNote" => call::<DecisionForgetNote>(area, caller, params).await,
         other => panic!("{other} is not this area's"),
     }
 }
 
 fn good(method: &str) -> Value {
     match method {
-        "conversation.decisions" => json!({ "conversationId": CHAT }),
-        "conversation.pauseAutoPick" => {
-            json!({ "conversationId": CHAT, "askId": id('1'), "paused": true })
+        "sessions.listDecisions" => json!({ "sessionId": CHAT }),
+        "decisions.setAutoPick" => {
+            json!({ "sessionId": CHAT, "askId": id('1'), "paused": true })
         }
-        "decision.explain" => json!({ "askId": id('2'), "reason": "Still called." }),
-        "decision.setHelper" => json!({
+        "decisions.explain" => json!({ "askId": id('2'), "reason": "Still called." }),
+        "decisions.setHelper" => json!({
             "change": { "kind": "set", "key": "screen", "value": false },
-            "baseRev": 1,
+            "ifRevision": 1,
         }),
-        "decision.showAnyway" => json!({ "conversationId": QUIET, "askId": id('3') }),
-        "decision.forgetNote" => json!({ "noteId": NOTE }),
+        "decisions.showAnyway" => json!({ "sessionId": QUIET, "askId": id('3') }),
+        "decisions.deleteHelperNote" => json!({ "noteId": NOTE }),
         _ => json!({}),
     }
 }
@@ -143,10 +143,10 @@ async fn spec_sessarea_024_a_chat_tells_what_it_asked() {
     let by = themselves(&caller("person"));
     let ask = an_ask(&by, '5', true);
     setup.book.put(&by, &chat(), ask, Came::SentBackByHelper);
-    let told = as_person(&setup, "conversation.decisions", good(READS[0])).await;
+    let told = as_person(&setup, "sessions.listDecisions", good(READS[0])).await;
     let told = told.unwrap();
     assert_eq!(told["complete"], true);
-    let decisions = told["decisions"].as_array().unwrap();
+    let decisions = told["items"].as_array().unwrap();
     let states: Vec<_> = decisions
         .iter()
         .map(|decision| {
@@ -171,8 +171,8 @@ async fn spec_sessarea_024_a_chat_tells_what_it_asked() {
 async fn spec_sessarea_024_a_pause_is_told_once() {
     let setup = setup(StandInDoor::default());
     for (paused, applied) in [(true, true), (true, false), (false, true)] {
-        let params = json!({ "conversationId": CHAT, "askId": id('1'), "paused": paused });
-        let told = as_person(&setup, "conversation.pauseAutoPick", params).await;
+        let params = json!({ "sessionId": CHAT, "askId": id('1'), "paused": paused });
+        let told = as_person(&setup, "decisions.setAutoPick", params).await;
         assert_eq!(told, Ok(json!({ "applied": applied })));
     }
 }
@@ -180,7 +180,7 @@ async fn spec_sessarea_024_a_pause_is_told_once() {
 #[tokio::test]
 async fn spec_sessarea_024_the_door_is_asked_about_the_chat() {
     let setup = setup(StandInDoor::default());
-    for method in ["conversation.decisions", "conversation.pauseAutoPick"] {
+    for method in ["sessions.listDecisions", "decisions.setAutoPick"] {
         as_person(&setup, method, good(method)).await.unwrap();
         let asked = Asked {
             method,
@@ -199,7 +199,7 @@ async fn spec_sessarea_024_who_the_door_lets_in_acts() {
     let setup = setup(StandInDoor::opening_as(owner.clone()));
     let guest = caller("guest");
     let read = ask(&setup.area, READS[0], &guest, good(READS[0])).await;
-    assert_eq!(read.unwrap()["decisions"].as_array().unwrap().len(), 2);
+    assert_eq!(read.unwrap()["items"].as_array().unwrap().len(), 2);
     let paused = ask(&setup.area, CHANGES[0], &guest, good(CHANGES[0])).await;
     assert_eq!(paused, Ok(json!({ "applied": true })));
     assert_eq!(setup.book.changed_by()[0].principal_id, owner);
@@ -210,12 +210,12 @@ async fn spec_sessarea_024_a_shut_door() {
     for (why, refusal) in [
         (Shut::NotAllowed, Refused::Shared(SharedRefusal::NotAllowed)),
         (
-            Shut::Because("conversation_not_found"),
-            Refused::Because(Code::ConversationNotFound),
+            Shut::Because("session_not_found"),
+            Refused::Because(Code::SessionNotFound),
         ),
     ] {
         let setup = setup(StandInDoor::shut(why));
-        for method in ["conversation.decisions", "conversation.pauseAutoPick"] {
+        for method in ["sessions.listDecisions", "decisions.setAutoPick"] {
             let told = as_person(&setup, method, good(method)).await;
             assert_eq!(told, Err(refusal.clone()), "{method}");
         }
@@ -226,39 +226,51 @@ async fn spec_sessarea_024_a_shut_door() {
 #[tokio::test]
 async fn spec_sessarea_025_the_log_is_told_newest_first() {
     let setup = setup(StandInDoor::default());
-    let whole = as_person(&setup, "decision.log", json!({})).await.unwrap();
-    assert_eq!(ask_ids(&whole["rows"]), [id('3'), id('2'), id('1')]);
-    assert!(whole.get("cursor").is_none());
+    let whole = as_person(&setup, "decisions.listSettled", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(ask_ids(&whole["items"]), [id('3'), id('2'), id('1')]);
+    assert!(whole.get("next").is_none());
 
     let params = json!({ "projectId": "default", "limit": 1 });
-    let first = as_person(&setup, "decision.log", params).await.unwrap();
-    assert_eq!(ask_ids(&first["rows"]), [id('3')]);
-    let params = json!({ "cursor": first["cursor"], "limit": 5 });
-    let rest = as_person(&setup, "decision.log", params).await.unwrap();
-    assert_eq!(ask_ids(&rest["rows"]), [id('2'), id('1')]);
+    let first = as_person(&setup, "decisions.listSettled", params)
+        .await
+        .unwrap();
+    assert_eq!(ask_ids(&first["items"]), [id('3')]);
+    let params = json!({ "after": first["next"], "limit": 5 });
+    let rest = as_person(&setup, "decisions.listSettled", params)
+        .await
+        .unwrap();
+    assert_eq!(ask_ids(&rest["items"]), [id('2'), id('1')]);
 
     let params = json!({ "projectId": "ch_bbbbbbbbbb" });
-    let other = as_person(&setup, "decision.log", params).await.unwrap();
-    assert!(ask_ids(&other["rows"]).is_empty());
+    let other = as_person(&setup, "decisions.listSettled", params)
+        .await
+        .unwrap();
+    assert!(ask_ids(&other["items"]).is_empty());
 }
 
 #[tokio::test]
 async fn spec_sessarea_025_a_reason_is_told_back_and_kept() {
     let setup = setup(StandInDoor::default());
-    let params = json!({ "conversationId": CHAT, "askId": id('2'), "reason": "Still called." });
-    let told = as_person(&setup, "decision.explain", params).await.unwrap();
+    let params = json!({ "sessionId": CHAT, "askId": id('2'), "reason": "Still called." });
+    let told = as_person(&setup, "decisions.explain", params)
+        .await
+        .unwrap();
     assert_eq!(told["askId"], id('2'));
     assert_eq!(told["reason"], "Still called.");
     assert!(told["explainedAtMs"].is_u64());
-    let log = as_person(&setup, "decision.log", json!({})).await.unwrap();
-    assert_eq!(log["rows"][1]["reason"], "Still called.");
+    let log = as_person(&setup, "decisions.listSettled", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(log["items"][1]["reason"], "Still called.");
 }
 
 #[tokio::test]
 async fn spec_sessarea_025_the_overview_is_told() {
     let setup = setup(StandInDoor::default());
     let params = json!({ "projectId": "default" });
-    let told = as_person(&setup, "decision.overview", params).await;
+    let told = as_person(&setup, "decisions.getOverview", params).await;
     let told = told.unwrap();
     assert_eq!(told["projectId"], "default");
     assert_eq!(told["totals"]["decided"], 1);
@@ -301,15 +313,15 @@ async fn spec_sessarea_027_each_helper_change_is_made() {
         ),
     ] {
         let setup = setup(StandInDoor::default());
-        let before = as_person(&setup, "decision.helperSettings", json!({})).await;
+        let before = as_person(&setup, "decisions.getHelper", json!({})).await;
         let before = before.unwrap();
         assert_ne!(before["defaults"][field], value, "{change}");
-        let params = json!({ "change": change, "baseRev": before["rev"] });
-        let told = as_person(&setup, "decision.setHelper", params).await;
+        let params = json!({ "change": change, "ifRevision": before["revision"] });
+        let told = as_person(&setup, "decisions.setHelper", params).await;
         let told = told.unwrap()["helper"].take();
         assert_eq!(told["defaults"][field], value, "{change}");
-        assert_eq!(told["rev"], 2);
-        let after = as_person(&setup, "decision.helperSettings", json!({})).await;
+        assert_eq!(told["revision"], 2);
+        let after = as_person(&setup, "decisions.getHelper", json!({})).await;
         assert_eq!(after, Ok(told));
     }
 }
@@ -321,17 +333,17 @@ async fn spec_sessarea_027_a_project_can_have_its_own() {
         let params = json!({
             "projectId": "default",
             "change": { "kind": kind },
-            "baseRev": base,
+            "ifRevision": base,
         });
-        let told = as_person(&setup, "decision.setHelper", params).await;
+        let told = as_person(&setup, "decisions.setHelper", params).await;
         assert_eq!(told.unwrap()["helper"]["own"].is_object(), own, "{kind}");
     }
     let params = json!({
         "projectId": "default",
         "change": { "kind": "clearModel" },
-        "baseRev": 4,
+        "ifRevision": 4,
     });
-    let told = as_person(&setup, "decision.setHelper", params).await;
+    let told = as_person(&setup, "decisions.setHelper", params).await;
     assert!(told.unwrap()["helper"]["own"].get("model").is_none());
 }
 
@@ -353,8 +365,8 @@ async fn spec_sessarea_027_a_change_that_makes_no_sense_is_refused() {
         json!({ "kind": "inherit", "agent": "claude" }),
         json!({ "kind": "clearModel", "easyAfterSeconds": 120 }),
     ] {
-        let params = json!({ "projectId": "default", "change": change, "baseRev": 1 });
-        let told = as_person(&setup, "decision.setHelper", params.clone()).await;
+        let params = json!({ "projectId": "default", "change": change, "ifRevision": 1 });
+        let told = as_person(&setup, "decisions.setHelper", params.clone()).await;
         assert_eq!(told, invalid(), "{params}");
     }
     assert!(setup.book.changed_by().is_empty());
@@ -363,7 +375,7 @@ async fn spec_sessarea_027_a_change_that_makes_no_sense_is_refused() {
 #[tokio::test]
 async fn spec_sessarea_027_the_queue_and_showing_anyway() {
     let setup = setup(StandInDoor::default());
-    let queue = as_person(&setup, "decision.helperQueue", json!({})).await;
+    let queue = as_person(&setup, "decisions.getHelperQueue", json!({})).await;
     let queue = queue.unwrap();
     assert_eq!(ask_ids(&queue["returned"]), [id('3')]);
     assert_eq!(queue["answered"], json!([]));
@@ -372,7 +384,7 @@ async fn spec_sessarea_027_the_queue_and_showing_anyway() {
         (&json!(0), &json!(false))
     );
 
-    let show = "decision.showAnyway";
+    let show = "decisions.showAnyway";
     let shown = as_person(&setup, show, good(show)).await.unwrap();
     assert_ne!(shown["ask"]["askId"], id('3'));
     assert_eq!(shown["ask"]["question"], "Keep the old endpoint?");
@@ -383,7 +395,7 @@ async fn spec_sessarea_027_the_queue_and_showing_anyway() {
     let by = themselves(&caller("person"));
     let ask = an_ask(&by, '4', true);
     setup.book.put(&by, &quiet(), ask, Came::SentBackByHelper);
-    let busy = json!({ "conversationId": QUIET, "askId": id('4') });
+    let busy = json!({ "sessionId": QUIET, "askId": id('4') });
     assert_eq!(
         as_person(&setup, show, busy).await,
         because(Code::StalePermission)
@@ -394,7 +406,12 @@ async fn spec_sessarea_027_the_queue_and_showing_anyway() {
 async fn spec_sessarea_027_a_note_is_forgotten_once() {
     let setup = setup(StandInDoor::default());
     for deleted in [true, false] {
-        let told = as_person(&setup, "decision.forgetNote", json!({ "noteId": NOTE })).await;
+        let told = as_person(
+            &setup,
+            "decisions.deleteHelperNote",
+            json!({ "noteId": NOTE }),
+        )
+        .await;
         assert_eq!(told, Ok(json!({ "deleted": deleted })));
     }
 }
@@ -404,67 +421,67 @@ async fn spec_sessarea_026_what_cannot_be_is_refused_before_anything_changes() {
     let bad = "not-an-id";
     for (method, params, told) in [
         (
-            "conversation.decisions",
-            json!({ "conversationId": bad }),
+            "sessions.listDecisions",
+            json!({ "sessionId": bad }),
             invalid(),
         ),
         (
-            "conversation.pauseAutoPick",
-            json!({ "conversationId": bad, "askId": id('1'), "paused": true }),
+            "decisions.setAutoPick",
+            json!({ "sessionId": bad, "askId": id('1'), "paused": true }),
             invalid(),
         ),
         (
-            "decision.log",
-            json!({ "cursor": "x" }),
+            "decisions.listSettled",
+            json!({ "after": "x" }),
             because(Code::InvalidRequest),
         ),
         (
-            "decision.log",
+            "decisions.listSettled",
             json!({ "limit": 0 }),
             because(Code::InvalidRequest),
         ),
         (
-            "decision.explain",
-            json!({ "conversationId": bad, "askId": id('2'), "reason": "Why" }),
+            "decisions.explain",
+            json!({ "sessionId": bad, "askId": id('2'), "reason": "Why" }),
             invalid(),
         ),
         (
-            "decision.explain",
+            "decisions.explain",
             json!({ "askId": id('1'), "reason": "Why" }),
             because(Code::AskNotSettled),
         ),
         (
-            "decision.explain",
+            "decisions.explain",
             json!({ "askId": id('9'), "reason": "Why" }),
-            because(Code::ConversationNotFound),
+            because(Code::SessionNotFound),
         ),
         (
-            "decision.helperSettings",
+            "decisions.getHelper",
             json!({ "projectId": "ch_bbbbbbbbbb" }),
-            because(Code::ChannelNotFound),
+            because(Code::ProjectNotFound),
         ),
         (
-            "decision.setHelper",
-            json!({ "change": { "kind": "clearModel" }, "baseRev": 7 }),
-            because(Code::RuleStale),
+            "decisions.setHelper",
+            json!({ "change": { "kind": "clearModel" }, "ifRevision": 7 }),
+            because(Code::RevisionMoved),
         ),
         (
-            "decision.helperQueue",
+            "decisions.getHelperQueue",
             json!({ "projectId": "ch_bbbbbbbbbb" }),
-            because(Code::ChannelNotFound),
+            because(Code::ProjectNotFound),
         ),
         (
-            "decision.showAnyway",
-            json!({ "conversationId": bad, "askId": id('3') }),
+            "decisions.showAnyway",
+            json!({ "sessionId": bad, "askId": id('3') }),
             invalid(),
         ),
         (
-            "decision.showAnyway",
-            json!({ "conversationId": CHAT, "askId": id('2') }),
+            "decisions.showAnyway",
+            json!({ "sessionId": CHAT, "askId": id('2') }),
             because(Code::AskNotReturned),
         ),
         (
-            "decision.forgetNote",
+            "decisions.deleteHelperNote",
             json!({ "noteId": "" }),
             because(Code::InvalidRequest),
         ),
@@ -483,7 +500,7 @@ async fn spec_sessarea_026_a_lost_answer_is_unknown() {
             let setup = setup(StandInDoor::default());
             setup.book.next(fault);
             let told = as_person(&setup, method, good(method)).await;
-            assert_eq!(told, unknown(Code::TemporarilyUnavailable), "{method}");
+            assert_eq!(told, unknown(Code::Busy), "{method}");
             assert_eq!(setup.book.changed_by().len(), happened, "{method}");
         }
     }
@@ -491,7 +508,7 @@ async fn spec_sessarea_026_a_lost_answer_is_unknown() {
         let setup = setup(StandInDoor::default());
         setup.book.next(BookFault::Breaks);
         let told = as_person(&setup, method, good(method)).await;
-        assert_eq!(told, because(Code::TemporarilyUnavailable), "{method}");
+        assert_eq!(told, because(Code::Busy), "{method}");
     }
 }
 
@@ -512,7 +529,7 @@ async fn spec_sessarea_012_no_decisions() {
     setup.area.helper = Arc::new(NoConversations);
     for method in READS.into_iter().chain(CHANGES) {
         let told = as_person(&setup, method, good(method)).await;
-        assert_eq!(told, because(Code::ConversationsNotConfigured), "{method}");
+        assert_eq!(told, because(Code::NotSupported), "{method}");
     }
 }
 

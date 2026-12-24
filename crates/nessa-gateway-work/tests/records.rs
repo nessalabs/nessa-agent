@@ -19,7 +19,7 @@ use nessa_installed_apps::application::{
 use nessa_installed_apps::record::Expected;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -174,47 +174,47 @@ async fn spec_plugrec_003_page_writes_and_lists() {
     let written = lab
         .call(
             "lab",
-            "record.write",
+            "records.set",
             json!({"key": "experiments/a", "json": "{\"name\":\"A\"}", "ifRevision": 0}),
         )
         .await;
     assert_eq!(written, json!({"revision": 1}));
     let listed = lab
-        .call("lab", "record.list", json!({"prefix": "experiments/"}))
+        .call("lab", "records.list", json!({"prefix": "experiments/"}))
         .await;
     assert_eq!(
         listed,
         json!({
-            "records": [{"key": "experiments/a", "json": "{\"name\":\"A\"}", "revision": 1}],
-            "cursor": {"revision": 1, "deletions": 0},
+            "items": [{"key": "experiments/a", "json": "{\"name\":\"A\"}", "revision": 1}],
+            "place": {"revision": 1, "deletions": 0},
             "more": false,
             "restarted": false,
         })
     );
     let changed = lab
-        .call("lab", "record.list", json!({"after": listed["cursor"]}))
+        .call("lab", "records.list", json!({"after": listed["place"]}))
         .await;
-    assert_eq!(changed["records"], json!([]));
+    assert_eq!(changed["items"], json!([]));
     let conflict = lab
         .refusal(
             "lab",
-            "record.write",
+            "records.set",
             json!({"key": "experiments/a", "json": "1", "ifRevision": 0}),
         )
         .await;
-    assert_eq!(conflict.code, "app_record_conflict");
+    assert_eq!(conflict.code, "revision_moved");
     assert_eq!(conflict.details, Some(json!({"revision": 1})));
     assert_eq!(conflict.happened, Happened::No);
     let deleted = lab
         .call(
             "lab",
-            "record.delete",
+            "records.delete",
             json!({"key": "experiments/a", "ifRevision": 1}),
         )
         .await;
     assert_eq!(deleted, json!({"deleted": true}));
     let read = lab
-        .call("lab", "record.read", json!({"key": "experiments/a"}))
+        .call("lab", "records.get", json!({"key": "experiments/a"}))
         .await;
     assert_eq!(read, json!({}));
 }
@@ -222,21 +222,21 @@ async fn spec_plugrec_003_page_writes_and_lists() {
 #[tokio::test]
 async fn spec_plugrec_003_other_app_sees_nothing() {
     let lab = lab(&["lab", "notes"]).await;
-    lab.call("lab", "record.write", json!({"key": "a", "json": "1"}))
+    lab.call("lab", "records.set", json!({"key": "a", "json": "1"}))
         .await;
-    let listed = lab.call("notes", "record.list", json!({})).await;
-    assert_eq!(listed["records"], json!([]));
+    let listed = lab.call("notes", "records.list", json!({})).await;
+    assert_eq!(listed["items"], json!([]));
     assert_eq!(
-        lab.call("notes", "record.read", json!({"key": "a"})).await,
+        lab.call("notes", "records.get", json!({"key": "a"})).await,
         json!({})
     );
     assert_eq!(
-        lab.call("notes", "record.delete", json!({"key": "a"}))
+        lab.call("notes", "records.delete", json!({"key": "a"}))
             .await,
         json!({"deleted": false})
     );
     assert_eq!(
-        lab.call("lab", "record.read", json!({"key": "a"})).await["record"]["json"],
+        lab.call("lab", "records.get", json!({"key": "a"})).await["record"]["json"],
         "1"
     );
 }
@@ -245,16 +245,16 @@ async fn spec_plugrec_003_other_app_sees_nothing() {
 async fn spec_plugrec_004_invalid_refused() {
     let lab = lab(&["lab"]).await;
     for (method, params) in [
-        ("record.write", json!({"key": "a//b", "json": "1"})),
-        ("record.write", json!({"key": "a", "json": "nope"})),
+        ("records.set", json!({"key": "a//b", "json": "1"})),
+        ("records.set", json!({"key": "a", "json": "nope"})),
         (
-            "record.write",
+            "records.set",
             json!({"key": "a", "json": " ".repeat(MAX_RECORD_BYTES as usize) + "1"}),
         ),
-        ("record.write", json!({"key": "a", "json": "1", "app": "x"})),
-        ("record.read", json!({"key": ""})),
-        ("record.delete", json!({"key": "/"})),
-        ("record.list", json!({"prefix": "a"})),
+        ("records.set", json!({"key": "a", "json": "1", "app": "x"})),
+        ("records.get", json!({"key": ""})),
+        ("records.delete", json!({"key": "/"})),
+        ("records.list", json!({"prefix": "a"})),
     ] {
         let refused = lab.refusal("lab", method, params).await;
         assert_eq!(
@@ -264,20 +264,20 @@ async fn spec_plugrec_004_invalid_refused() {
         );
     }
     assert_eq!(
-        lab.call("lab", "record.list", json!({})).await["records"],
+        lab.call("lab", "records.list", json!({})).await["items"],
         json!([])
     );
     let refused = lab
-        .refusal("gone", "record.write", json!({"key": "a", "json": "1"}))
+        .refusal("gone", "records.set", json!({"key": "a", "json": "1"}))
         .await;
     assert_eq!(
         (refused.code, refused.happened),
-        ("app_not_installed", Happened::No)
+        ("plugin_not_installed", Happened::No)
     );
-    let refused = lab.refusal("gone", "record.list", json!({})).await;
+    let refused = lab.refusal("gone", "records.list", json!({})).await;
     assert_eq!(
         (refused.code, refused.happened),
-        ("app_not_installed", Happened::No)
+        ("plugin_not_installed", Happened::No)
     );
 }
 
@@ -288,17 +288,17 @@ async fn spec_plugrec_004_the_widest_write_and_page_fit_one_frame() {
     for at in 0..3 {
         let key = format!("{at}{}", "k".repeat(MAX_RECORD_KEY_BYTES - 1));
         let params = json!({"key": key, "json": widest, "ifRevision": 0});
-        let frame = RequestFrame::new(&"i".repeat(256), "record.write", &params).unwrap();
+        let frame = RequestFrame::new(&"i".repeat(256), "records.set", &params).unwrap();
         assert!(serde_json::to_string(&frame).unwrap().len() <= MAX_PAYLOAD_BYTES as usize);
         assert_eq!(
-            lab.call("lab", "record.write", params).await["revision"],
+            lab.call("lab", "records.set", params).await["revision"],
             at + 1
         );
     }
     for at in 0..300 {
         lab.call(
             "lab",
-            "record.write",
+            "records.set",
             json!({"key": format!("s/{at}{}", "k".repeat(200)), "json": "\"\""}),
         )
         .await;
@@ -310,15 +310,15 @@ async fn spec_plugrec_004_the_widest_write_and_page_fit_one_frame() {
             Value::Null => json!({}),
             after => json!({"after": after}),
         };
-        let page = lab.call("lab", "record.list", params).await;
+        let page = lab.call("lab", "records.list", params).await;
         let sent =
             OutgoingMessage::Response(ResponseFrame::success(&"i".repeat(256), &page).unwrap());
         assert!(sent.to_wire_text().unwrap().len() <= MAX_PAYLOAD_BYTES as usize);
-        seen += page["records"].as_array().unwrap().len();
+        seen += page["items"].as_array().unwrap().len();
         if page["more"] == false {
             break;
         }
-        after = page["cursor"].clone();
+        after = page["place"].clone();
     }
     assert_eq!(seen, 303);
 }
@@ -326,11 +326,11 @@ async fn spec_plugrec_004_the_widest_write_and_page_fit_one_frame() {
 #[tokio::test]
 async fn spec_plugrec_007_delete_audited() {
     let lab = lab(&["lab"]).await;
-    lab.call("lab", "record.write", json!({"key": "a", "json": "1"}))
+    lab.call("lab", "records.set", json!({"key": "a", "json": "1"}))
         .await;
     assert_eq!(*lab.audit.events.lock().unwrap(), []);
     lab.audit.asked.lock().unwrap().clear();
-    lab.call("lab", "record.delete", json!({"key": "a"})).await;
+    lab.call("lab", "records.delete", json!({"key": "a"})).await;
     let by = caller_of(&person("lab-sign-in", "org"));
     assert_eq!(
         *lab.audit.asked.lock().unwrap(),
@@ -349,11 +349,15 @@ async fn spec_plugrec_007_delete_audited() {
             },
         ]
     );
-    lab.call("lab", "record.write", json!({"key": "b", "json": "1"}))
+    lab.call("lab", "records.set", json!({"key": "b", "json": "1"}))
         .await;
     lab.audit.events.lock().unwrap().clear();
     let refused = lab
-        .refusal("lab", "record.delete", json!({"key": "b", "ifRevision": 1}))
+        .refusal(
+            "lab",
+            "records.delete",
+            json!({"key": "b", "ifRevision": 1}),
+        )
         .await;
     assert_eq!(refused.details, Some(json!({"revision": 2})));
     assert_eq!(refused.happened, Happened::No);
@@ -370,17 +374,17 @@ async fn spec_plugrec_007_delete_audited() {
 #[tokio::test]
 async fn spec_plugrec_007_delete_without_audit_refused() {
     let lab = lab(&["lab"]).await;
-    lab.call("lab", "record.write", json!({"key": "a", "json": "1"}))
+    lab.call("lab", "records.set", json!({"key": "a", "json": "1"}))
         .await;
     *lab.audit.refuses.lock().unwrap() = true;
     let refused = lab
-        .refusal("lab", "record.delete", json!({"key": "a"}))
+        .refusal("lab", "records.delete", json!({"key": "a"}))
         .await;
     assert_eq!(
         (refused.code, refused.happened),
-        ("apps_audit_unavailable", Happened::Unknown)
+        ("audit_unavailable", Happened::Unknown)
     );
-    let kept = lab.call("lab", "record.read", json!({"key": "a"})).await;
+    let kept = lab.call("lab", "records.get", json!({"key": "a"})).await;
     assert_eq!(kept["record"]["revision"], 1);
 }
 
@@ -390,13 +394,13 @@ async fn spec_plugrec_003_what_an_app_holds_is_what_the_person_left_on() {
     let app = ExtensionAppId::new("lab").unwrap();
     assert_eq!(
         lab.apps.holds(&app).await.unwrap(),
-        [AppRight::RecordsChange]
+        [PluginRight::RecordsChange]
     );
-    lab.call("lab", "record.write", json!({"key": "a", "json": "1"}))
+    lab.call("lab", "records.set", json!({"key": "a", "json": "1"}))
         .await;
     for (request, on, held) in [
         ("off", false, &[][..]),
-        ("on", true, &[AppRight::RecordsChange][..]),
+        ("on", true, &[PluginRight::RecordsChange][..]),
     ] {
         lab.apps
             .set_permission(
@@ -404,14 +408,14 @@ async fn spec_plugrec_003_what_an_app_holds_is_what_the_person_left_on() {
                 None,
                 request.into(),
                 app.clone(),
-                AppRight::RecordsChange,
+                PluginRight::RecordsChange,
                 on,
             )
             .await
             .unwrap();
         assert_eq!(lab.apps.holds(&app).await.unwrap(), held);
     }
-    let kept = lab.call("lab", "record.read", json!({"key": "a"})).await;
+    let kept = lab.call("lab", "records.get", json!({"key": "a"})).await;
     assert_eq!(kept["record"]["revision"], 1);
     let gone = ExtensionAppId::new("gone").unwrap();
     assert_eq!(lab.apps.holds(&gone).await.unwrap(), []);
@@ -422,11 +426,11 @@ fn spec_plugrec_004_the_schema_states_the_limits_the_store_holds() {
     let schema: Value =
         serde_json::from_str(include_str!("../../../protocol/product/v1.json")).unwrap();
     let of = |name: &str| schema["$defs"][name]["properties"].clone();
-    let write = of("AppRecordWriteParams");
+    let write = of("RecordsSetParams");
     assert_eq!(write["key"]["maxLength"], MAX_RECORD_KEY_BYTES);
     assert_eq!(write["json"]["x-utf8MaxBytes"], MAX_RECORD_BYTES);
     assert_eq!(
-        of("AppRecordListResult")["records"]["maxItems"],
+        of("RecordsListResult")["items"]["maxItems"],
         MAX_PAGE_RECORDS
     );
 }
@@ -434,7 +438,7 @@ fn spec_plugrec_004_the_schema_states_the_limits_the_store_holds() {
 #[tokio::test]
 async fn spec_workarea_020_only_a_plugin_reaches_records() {
     let lab = lab(&["lab"]).await;
-    lab.call("lab", "record.write", json!({"key": "a", "json": "1"}))
+    lab.call("lab", "records.set", json!({"key": "a", "json": "1"}))
         .await;
     let owner = || PrincipalId::new("owner").unwrap();
     for admitted in [
@@ -449,10 +453,10 @@ async fn spec_workarea_020_only_a_plugin_reaches_records() {
         AdmittedAs::Visitor { person: owner() },
     ] {
         for (method, params) in [
-            ("record.list", json!({})),
-            ("record.read", json!({"key": "a"})),
-            ("record.write", json!({"key": "a", "json": "2"})),
-            ("record.delete", json!({"key": "a"})),
+            ("records.list", json!({})),
+            ("records.get", json!({"key": "a"})),
+            ("records.set", json!({"key": "a", "json": "2"})),
+            ("records.delete", json!({"key": "a"})),
         ] {
             let told = asked(&lab.area, admitted.clone(), method, params).await;
             let Told::Refusal(refused) = told else {
@@ -460,12 +464,12 @@ async fn spec_workarea_020_only_a_plugin_reaches_records() {
             };
             assert_eq!(
                 (refused.code, refused.happened),
-                ("forbidden", Happened::No),
+                ("not_allowed", Happened::No),
                 "{method}"
             );
         }
     }
-    let kept = lab.call("lab", "record.read", json!({"key": "a"})).await;
+    let kept = lab.call("lab", "records.get", json!({"key": "a"})).await;
     assert_eq!(kept["record"]["json"], "1");
 }
 
@@ -473,17 +477,17 @@ async fn spec_workarea_020_only_a_plugin_reaches_records() {
 async fn spec_workarea_020_a_gateway_without_plugins_offers_no_records() {
     let area = RecordsArea { apps: None };
     let area = WayIn::new(area.routes(), StandInWire::default());
-    let told = asked(&area, as_app("lab"), "record.list", json!({})).await;
+    let told = asked(&area, as_app("lab"), "records.list", json!({})).await;
     let Told::Refusal(refused) = told else {
         panic!("it was answered: {told:?}");
     };
-    assert_eq!(refused.code, "unknown_method");
+    assert_eq!(refused.code, "not_supported");
 }
 
 #[tokio::test]
 async fn spec_workarea_020_a_store_that_fails_leaves_a_change_unknown() {
     let lab = lab(&["lab"]).await;
-    lab.call("lab", "record.write", json!({"key": "a", "json": "1"}))
+    lab.call("lab", "records.set", json!({"key": "a", "json": "1"}))
         .await;
     for file in std::fs::read_dir(lab.folder.path().join("private")).unwrap() {
         let path = file.unwrap().path();
@@ -493,19 +497,19 @@ async fn spec_workarea_020_a_store_that_fails_leaves_a_change_unknown() {
         }
     }
     for (method, params, happened) in [
-        ("record.list", json!({}), Happened::No),
-        ("record.read", json!({"key": "a"}), Happened::No),
+        ("records.list", json!({}), Happened::No),
+        ("records.get", json!({"key": "a"}), Happened::No),
         (
-            "record.write",
+            "records.set",
             json!({"key": "a", "json": "2"}),
             Happened::Unknown,
         ),
-        ("record.delete", json!({"key": "a"}), Happened::Unknown),
+        ("records.delete", json!({"key": "a"}), Happened::Unknown),
     ] {
         let refused = lab.refusal("lab", method, params).await;
         assert_eq!(
             (refused.code, refused.happened),
-            ("apps_storage_unavailable", happened),
+            ("unavailable", happened),
             "{method}"
         );
     }
@@ -528,10 +532,10 @@ async fn spec_plugrec_004_a_full_store_refuses_one_more_record() {
             .unwrap();
     }
     let refused = lab
-        .refusal("lab", "record.write", json!({"key": "a", "json": "1"}))
+        .refusal("lab", "records.set", json!({"key": "a", "json": "1"}))
         .await;
     assert_eq!(
         (refused.code, refused.happened),
-        ("app_records_full", Happened::No)
+        ("record_limit_reached", Happened::No)
     );
 }

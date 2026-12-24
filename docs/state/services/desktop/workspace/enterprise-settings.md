@@ -4,7 +4,7 @@ title: See the enterprise in Settings
 kind: statechart
 status: implemented
 parent: desktop-workspace
-summary: Settings › Teams › Enterprise reads enterprise.status from the active
+summary: Settings › Teams › Enterprise reads enterprise.get from the active
   gateway when it opens and again a minute after each read settles, and shows
   what the gateway answered. An answer to an older ask, or to another gateway,
   moves nothing; a failed read again keeps what was shown and says so.
@@ -33,7 +33,7 @@ holds: its name, the caller's role where the gateway names one, how old the
 view is, and the organizations it lists. An organization alone in its
 enterprise of one shows its name and "Just this organization".
 
-The gateway's side is the organization link (`enterprise.status`,
+The gateway's side is the organization link (`enterprise.get`,
 `crates/nessa-enterprise/src/link/`); the contract is section 7 of
 `docs/design/enterprise-layer/contracts.md`, and the rule is ENTORG-015 in
 `design/features/enterprise/enterprise-membership.md`.
@@ -42,7 +42,7 @@ The gateway's side is the organization link (`enterprise.status`,
 
 | Fact | Owner | The window |
 | --- | --- | --- |
-| Which enterprise, its name, its organizations and their state | the gateway's view cache | shows `enterprise.status` as answered, in its order |
+| Which enterprise, its name, its organizations and their state | the gateway's view cache | shows `enterprise.get` as answered, in its order |
 | Whether the view is too old for work across organizations | the gateway (`view.fresh`) | says "Sharing paused" only when the gateway says so |
 | How old the view is | the gateway (`view.ageMs`) | whole minutes of the last answer |
 | The caller's role | the gateway (`role`, null in a served enterprise until E3) | shown only when named |
@@ -62,8 +62,8 @@ stateDiagram-v2
     Reading --> OfOne: answer for this key, newer than the one shown, ofOne
     Reading --> Served: answer for this key, newer than the one shown, not ofOne
     Reading --> Reading: answer for another key or an older ask / dropped
-    Reading --> NotConfigured: refused enterprise_not_configured
-    Reading --> NoView: refused enterprise_unavailable / Try again
+    Reading --> NotConfigured: refused not_supported
+    Reading --> NoView: refused unavailable / Try again
     Reading --> Failed: any other failure / Try again
     NoView --> Reading: Try again, or the next poll
     Failed --> Reading: Try again, or the next poll
@@ -103,7 +103,7 @@ view carries no other organization's rule.
 
 | Fact | Owner | The page |
 | --- | --- | --- |
-| The rule and the registry revision | `org.policy.get` (the organization's registry) | shows it as read |
+| The rule and the registry revision | `organization.getPolicy` (the organization's registry) | shows it as read |
 | Whether a change is allowed | the gateway (Cedar `organization.manage`) | offers it to everyone, shows the refusal |
 | Which save or leave is in flight | `orgEditReducer` | one save and one leave, each under its own number; an answer to any other number changes nothing |
 | The state after a leave | the held view | reads the status again once the leave is answered |

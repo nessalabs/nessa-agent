@@ -60,7 +60,7 @@ use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 pub use nessa_session_store::{InMemoryStorage, RecordStorage};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::domain::ConversationSummary;
@@ -455,7 +455,7 @@ impl ConversationRepository for MemoryRepository {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         let id = id.clone();
         let request_id = request_id.to_owned();
@@ -642,7 +642,7 @@ impl ConversationRepository for MemoryRepository {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         let result = (|| {
             if state == ConversationModelRequestState::Pending {
@@ -3493,9 +3493,6 @@ impl crate::application::ShareGrants for EveryConversationGranted {
     }
 }
 
-/// Grant `receiver` Read on `id` in a real grant table, as the owner's
-/// `conversation.share` would, for tests whose subject is a paired device's
-/// reads rather than sharing.
 pub async fn grant_read(
     store: &crate::infrastructure::LocalConversationStore,
     id: &ConversationId,
@@ -3504,8 +3501,6 @@ pub async fn grant_read(
     grant_as(store, id, receiver, crate::domain::ShareAccess::read()).await;
 }
 
-/// Grant `receiver` `access` on `id` in a real grant table, as the owner's
-/// `conversation.share` would.
 pub async fn grant_as(
     store: &crate::infrastructure::LocalConversationStore,
     id: &ConversationId,

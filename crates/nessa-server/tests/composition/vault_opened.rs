@@ -3,7 +3,7 @@ use nessa_account_key::domain::CodeHalves;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::domain::{AudienceId, OrganizationId, Resource, ResourceId};
-use nessa_contract_machines::methods::VaultSetup;
+use nessa_contract_machines::methods::VaultCreate;
 use nessa_gateway_frame::testing::{ask, owner_on, person, StandInConnection};
 use nessa_gateway_frame::{ConnectionIds, OnConnection};
 use serde_json::json;
@@ -48,7 +48,7 @@ async fn opening_the_vault_lends_it_to_the_account_keys() {
     let _window = area.opened(connection.opened("ada", "acme"));
     let ada = owner_on(&connection, person("ada", "acme"));
     let typed = json!({ "passphrase": PASSPHRASE });
-    ask::<VaultSetup>(&*area, &ada, typed).await.unwrap();
+    ask::<VaultCreate>(&*area, &ada, typed).await.unwrap();
 
     let generation = vault.unlocked_generation().unwrap();
     let halves = CodeHalves {

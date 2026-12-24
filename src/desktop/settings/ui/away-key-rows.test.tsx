@@ -119,7 +119,7 @@ it("reads the keys again when it is unknown whether one was saved", async () => 
     read,
     save: async () => {
       read.mockResolvedValue(told(true))
-      return { ok: false, refusal: "away_key_audit_unavailable" }
+      return { ok: false, refusal: "audit_unavailable" }
     },
   })
   await render(gateway)

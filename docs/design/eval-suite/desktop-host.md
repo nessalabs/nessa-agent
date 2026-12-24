@@ -19,7 +19,7 @@ forever, as an unanswered host does.
 With `notices`, the host also keeps the system's review notices as
 `src-tauri/src/review_notices` does: notices are allowed, each
 `review_notice_sync` set is diffed against the notices up (posted and
-withdrawn are counted), and `window.__fakeHostOpenNotice(conversationId)`
+withdrawn are counted), and `window.__fakeHostOpenNotice(sessionId)`
 is the person clicking one, sent to the window as the host's event. What
 is up is kept in session storage, so a reloaded window must take back
 what it no longer waits on, as it must from the real host.

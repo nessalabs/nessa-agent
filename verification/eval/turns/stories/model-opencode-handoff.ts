@@ -14,7 +14,7 @@ export default story(
     const selection = await seedSelection(context, "opencode", "opencode")
     const window = await context.people.owner.window("chromium")
     try {
-      await openChat(window.page, selection.conversationId)
+      await openChat(window.page, selection.sessionId)
       const view = await sendSelection(selection, window.page)
       await assertHandoff(selection, window.page, view)
       assert.deepEqual(window.errors(), [])

@@ -19,11 +19,11 @@ use nessa_agent_ports::agent_execution::sessions::{
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_sessions::{
     limits::{MAX_FOLLOWED_EVENT_KINDS, MIN_FOLLOWED_EVENT_KINDS},
-    methods::names::CONVERSATION_FOLLOW_EVENTS,
-    shapes::{ConversationEvent, ConversationEventKind, ConversationFollowEventsParams},
+    methods::names::SESSIONS_FOLLOW,
+    shapes::{SessionEvent, SessionEventKind, SessionsFollowParams},
 };
 use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Refusal, Row, Then, Woken};
-use nessa_product_values::shapes::{ConversationErrorCode, FollowErrorCode};
+use nessa_product_values::shapes::{FollowErrorCode, SessionErrorCode};
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 use serde::{de::IntoDeserializer, Deserialize};
@@ -47,7 +47,7 @@ impl Access for EventsAccess {
 
     async fn admit(&self) -> Result<ConversationCaller, NotRead> {
         let _turn = request_turn(&self.state).await?;
-        let session = admit_now(&self.state, &self.session, CONVERSATION_FOLLOW_EVENTS)
+        let session = admit_now(&self.state, &self.session, SESSIONS_FOLLOW)
             .await
             .map_err(not_admitted)?;
         admit_conversation(&self.state, &session, &self.conversation)
@@ -79,7 +79,7 @@ pub(in crate::product) struct ChatEvents {
     state: ProductRouteState,
     conversation: ConversationId,
     fresh: Fresh,
-    kinds: Vec<ConversationEventKind>,
+    kinds: Vec<SessionEventKind>,
     records: Result<CommittedChangeWatch, NotRead>,
     readers: Arc<Semaphore>,
     reading: Option<Reading>,
@@ -90,7 +90,7 @@ impl ChatEvents {
     pub(in crate::product) fn new(
         state: &ProductRouteState,
         conversation: ConversationId,
-        asked: &ConversationFollowEventsParams,
+        asked: &SessionsFollowParams,
         readers: &Arc<Semaphore>,
     ) -> Option<Self> {
         let fresh = match asked.from.as_deref() {
@@ -168,7 +168,7 @@ impl ChatEvents {
         &mut self,
         caller: &ConversationCaller,
         after: Option<&Place>,
-    ) -> Result<Read<ConversationEvent>, ConversationEventError> {
+    ) -> Result<Read<SessionEvent>, ConversationEventError> {
         let mut reading = self.reading(caller, after).await?;
         let limits = EventReadLimits::new(EVENTS_AT_ONCE, SAVED_BYTES_AT_ONCE);
         let limits = limits.expect("the limits of one read are fixed");
@@ -210,7 +210,7 @@ impl ChatEvents {
         &self,
         start: bool,
         page: &CommittedEventPage,
-    ) -> Result<Read<ConversationEvent>, ConversationEventError> {
+    ) -> Result<Read<SessionEvent>, ConversationEventError> {
         validate_event_cursor(&self.conversation, page.next())?;
         validate_event_cursor(&self.conversation, page.captured_head())?;
         let rows = project_events(&self.conversation, page.events())?
@@ -232,7 +232,7 @@ impl ChatEvents {
 #[async_trait]
 impl Followed for ChatEvents {
     type Caller = ConversationCaller;
-    type Change = ConversationEvent;
+    type Change = SessionEvent;
 
     async fn changed(&mut self) -> Woken {
         match &mut self.records {
@@ -248,7 +248,7 @@ impl Followed for ChatEvents {
         &mut self,
         caller: &ConversationCaller,
         after: Option<&Place>,
-    ) -> Result<Read<ConversationEvent>, NotRead> {
+    ) -> Result<Read<SessionEvent>, NotRead> {
         self.records.as_ref().map_err(Clone::clone)?;
         let state = self.state.clone();
         let mut after = after;
@@ -281,10 +281,10 @@ impl Followed for ChatEvents {
 
 fn service(state: &ProductRouteState) -> Result<&Arc<ConversationService>, NotRead> {
     let service = state.conversation.service.as_ref();
-    service.ok_or_else(|| refused(ConversationErrorCode::ConversationsNotConfigured.as_str()))
+    service.ok_or_else(|| refused(SessionErrorCode::NotSupported.as_str()))
 }
 
-fn are_kinds(kinds: &[ConversationEventKind]) -> bool {
+fn are_kinds(kinds: &[SessionEventKind]) -> bool {
     let repeated = |at: usize| kinds[..at].contains(&kinds[at]);
     (MIN_FOLLOWED_EVENT_KINDS..=MAX_FOLLOWED_EVENT_KINDS).contains(&kinds.len())
         && !(0..kinds.len()).any(repeated)
@@ -296,9 +296,9 @@ fn place(cursor: &CommittedEventCursor) -> Place {
 
 fn rest(
     start: bool,
-    changes: Vec<Row<ConversationEvent>>,
+    changes: Vec<Row<SessionEvent>>,
     cursor: &CommittedEventCursor,
-) -> Read<ConversationEvent> {
+) -> Read<SessionEvent> {
     Read {
         start,
         changes,
@@ -310,15 +310,15 @@ fn rest(
     }
 }
 
-fn row(event: ThreadEvent) -> Row<ConversationEvent> {
+fn row(event: ThreadEvent) -> Row<SessionEvent> {
     let kind: serde::de::value::StrDeserializer<'_, serde::de::value::Error> =
         event.kind.into_deserializer();
     Row {
         place: Some(Place::new(event.cursor)),
-        change: ConversationEvent {
+        change: SessionEvent {
             id: event.id,
-            kind: ConversationEventKind::deserialize(kind).expect("every kind is in the contract"),
-            execution_id: event.execution_id,
+            kind: SessionEventKind::deserialize(kind).expect("every kind is in the contract"),
+            turn_id: event.execution_id,
             tool_id: event.tool_id,
             name: event.name,
             status: event.status.map(str::to_owned),
@@ -355,7 +355,7 @@ fn not_told(error: &ConversationEventError) -> NotRead {
     };
     match error {
         EventReadError::Unsupported => refused(FollowErrorCode::EventsUnsupported.as_str()),
-        EventReadError::NotFound => refused(ConversationErrorCode::ConversationNotFound.as_str()),
+        EventReadError::NotFound => refused(SessionErrorCode::SessionNotFound.as_str()),
         EventReadError::HistoryPruned => refused(FollowErrorCode::EventHistoryPruned.as_str()),
         EventReadError::ItemTooLarge => refused(FollowErrorCode::EventTooLarge.as_str()),
         EventReadError::Storage(StorageError::Corrupt(_)) => {

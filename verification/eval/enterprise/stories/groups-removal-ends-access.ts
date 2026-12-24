@@ -45,14 +45,17 @@ export default story(
           },
           { requestId: `removal-channel-${seed}` },
         )
-      ).channel
+      ).project
       const conversationId = randomUUID()
       await newChat(bea, {
-        conversationId,
+        sessionId: conversationId,
         agent: agents.codex.kind,
-        channelId: channel.channelId,
+        projectId: channel.projectId,
       })
-      await bea.sessions.setProfile({ conversationId, profileId: team.profileId })
+      await bea.sessions.setProfile({
+        sessionId: conversationId,
+        profileId: team.profileId,
+      })
 
       await replyTurn({
         client: bea,
@@ -73,7 +76,7 @@ export default story(
         const held = heldConversationList()
         for await (const step of carl.sessions.followList({}, { signal })) {
           held.take(step)
-          latestIds = held.rows().map((each) => each.conversationId)
+          latestIds = held.rows().map((each) => each.sessionId)
         }
       }
       try {
@@ -106,7 +109,7 @@ export default story(
         assert.ok(people.carl.membershipId, "carl has a membership id")
         const current = await admin.organization.listGroups()
         await admin.organization.removeGroupMember({
-          revision: current.revision,
+          ifRevision: current.revision,
           groupId: team.groupId,
           membershipId: people.carl.membershipId,
         })
@@ -132,7 +135,7 @@ export default story(
           AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
           "carl's follow of the view to end",
         )
-        assert.equal(await refusalCode(Promise.reject(viewEnd)), "conversation_not_found")
+        assert.equal(await refusalCode(Promise.reject(viewEnd)), "session_not_found")
 
         const sent = await refusalCode(
           sendText(carl, conversationId, `removal refused ${seed}`),

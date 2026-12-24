@@ -22,7 +22,7 @@ an `http://localhost` one, so the app is registered with
 | Where the browser comes back to | `LoopbackCallbacks` (`boat_callback.rs`) | a listener on 127.0.0.1 (and ::1 when present), one port per sign-in, answering only `GET /boat/callback` |
 | The access token, the refresh token, when the access token ends, and whose account | `RenewedBoatSettings` over `VaultSettings` | the `boat.connection` vault entry, with a `grant` beside the token |
 | Spending a refresh token | `RenewedBoatSettings`, alone | every reader of Boat's connection reads through it |
-| What the person sees | `src/desktop/settings/ui/boat-row.tsx` | nothing: it reads `boat.status` |
+| What the person sees | `src/desktop/settings/ui/boat-row.tsx` | nothing: it reads `boat.getStatus` |
 
 ## The flow
 
@@ -39,7 +39,7 @@ sequenceDiagram
     G-->>W: signIn {waiting, url}
     W->>B: open authorize URL in the browser (client_id, redirect_uri, scope, state, S256 challenge)
     loop every 2 s and on focus, while waiting
-        W->>G: boat.status
+        W->>G: boat.getStatus
     end
     P->>B: approves Nessa
     B->>L: 302 to http://localhost:port/boat/callback?code&state&iss
@@ -47,9 +47,9 @@ sequenceDiagram
     G->>B: POST token (authorization_code, code_verifier)
     B-->>G: access (1 h), refresh
     G->>B: GET /api/v1/me
-    G->>G: Workspaces::save_signed_in: validate like boat.save, then the vault
+    G->>G: Workspaces::save_signed_in: validate like boat.connect, then the vault
     G-->>L: page "Nessa is connected to Boat"
-    W->>G: boat.status
+    W->>G: boat.getStatus
     G-->>W: connected {via: signIn, login}
 ```
 
@@ -121,7 +121,7 @@ only ever removes a VM its own creation just made.
 
 ## What changed for a pasted token
 
-The window no longer offers one. `boat.save` is still a gateway method, for
+The window no longer offers one. `boat.connect` is still a gateway method, for
 scripts against a real account (`scripts/workspaces/boat-e2e.mjs`), and a
 connection saved from a token before keeps working: it has no grant, so it is
 never renewed. Signing in replaces it.

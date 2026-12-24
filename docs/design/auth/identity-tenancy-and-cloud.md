@@ -80,7 +80,7 @@ never uploads, transfers ownership of, or merges local conversations automatical
 The planned frontend integration loads the hosted provider only after explicit account access. Missing
 configuration or provider failure must leave local functionality usable. The exploratory
 Clerk UI integration was removed after feasibility checks; it did not implement
-product `/session` authentication, local bootstrap, or cloud synchronization.
+product `/connection` authentication, local bootstrap, or cloud synchronization.
 
 ## Recommended model
 
@@ -337,7 +337,7 @@ sharing model. Do not introduce it through generic messaging grants.
 
 ## Delivery order and launch gates
 
-1. **Local foundation and auth slice:** implement mandatory `/session` middleware, embedded Cedar, stable org
+1. **Local foundation and auth slice:** implement mandatory `/connection` middleware, embedded Cedar, stable org
    and membership IDs, personal bootstrap, restricted credentials, and local
    invalidation. Keep the spike path unchanged. No dependency on the stream crate.
 2. **Hosted individuals and teams:** a managed identity adapter when needed, transactional

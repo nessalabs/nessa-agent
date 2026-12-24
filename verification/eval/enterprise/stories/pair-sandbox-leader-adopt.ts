@@ -101,7 +101,7 @@ export default story(
 
         client = await pg.connect(first)
         const conversationId = randomUUID()
-        await newChat(client, { conversationId, agent: "claude" })
+        await newChat(client, { sessionId: conversationId, agent: "claude" })
 
         const firstPrompt = `sandbox adopt before ${seed}`
         await claude.queueTurn({
@@ -110,7 +110,7 @@ export default story(
         await sendText(client, conversationId, firstPrompt)
         await waitFor(
           async () =>
-            (await client!.sessions.get({ conversationId })).messages.some(
+            (await client!.sessions.get({ sessionId: conversationId })).messages.some(
               (each) => each.userText === firstPrompt && each.status === "completed",
             ),
           (done) => done,
@@ -118,7 +118,7 @@ export default story(
           "first turn before adopt to complete",
         )
 
-        const awake = (await client.sessions.get({ conversationId })).sandbox
+        const awake = (await client.sessions.get({ sessionId: conversationId })).sandbox
         const runnersBefore = recordedRunners(pg.directory).filter((pid) =>
           processes.alive(pid),
         )
@@ -134,7 +134,7 @@ export default story(
         await sendText(client, conversationId, cutPrompt)
         await waitFor(
           async () =>
-            (await client!.sessions.get({ conversationId })).messages.some(
+            (await client!.sessions.get({ sessionId: conversationId })).messages.some(
               (each) =>
                 each.userText === cutPrompt &&
                 each.status === "running" &&
@@ -162,7 +162,7 @@ export default story(
         const carried = await waitFor(
           async () => {
             const view = await successor!.sessions
-              .get({ conversationId })
+              .get({ sessionId: conversationId })
               .catch(() => null)
             return (
               view?.messages.find(
@@ -180,7 +180,8 @@ export default story(
         assert.ok(carried)
         assert.ok(JSON.stringify(carried).includes(resumedReply))
 
-        const adopted = (await successor.sessions.get({ conversationId })).sandbox
+        const adopted = (await successor.sessions.get({ sessionId: conversationId }))
+          .sandbox
         assert.equal(adopted?.state, "awake")
         assert.equal(adopted?.generation, generation)
 
@@ -200,14 +201,15 @@ export default story(
         await sendText(successor, conversationId, lastPrompt)
         await waitFor(
           async () =>
-            (await successor!.sessions.get({ conversationId })).messages.some(
+            (await successor!.sessions.get({ sessionId: conversationId })).messages.some(
               (each) => each.userText === lastPrompt && each.status === "completed",
             ),
           (done) => done,
           AbortSignal.any([abort, AbortSignal.timeout(120_000)]),
           "turn after adopt to complete",
         )
-        const final = (await successor.sessions.get({ conversationId })).sandbox
+        const final = (await successor.sessions.get({ sessionId: conversationId }))
+          .sandbox
         assert.equal(final?.generation, generation)
       } finally {
         client?.close()

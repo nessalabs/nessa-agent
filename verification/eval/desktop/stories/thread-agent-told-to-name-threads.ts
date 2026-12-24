@@ -12,7 +12,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
-    const { conversationId } = await newChat(owner, { agent: "claude" })
+    const { sessionId: conversationId } = await newChat(owner, { agent: "claude" })
     const told = await runTurn(
       owner,
       world.agent("claude"),

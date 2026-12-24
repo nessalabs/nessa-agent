@@ -126,7 +126,7 @@ export function heldFileUrls(
   }
   const entries = new Map<string, Entry>()
   const keyOf = (conversationId: string, file: HeldFile) =>
-    JSON.stringify([conversationId, file.digest, file.mimeType, file.size])
+    JSON.stringify([conversationId, file.digest, file.mediaType, file.size])
 
   // The queue: reads waiting their turn, and how many are going.
   const waiting: (() => void)[] = []

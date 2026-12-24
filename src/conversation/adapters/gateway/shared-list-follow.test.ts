@@ -6,7 +6,7 @@ import { sharedListFollows } from "./shared-list-follow"
 const listing = (title: string): ConversationListing => ({
   conversations: [
     {
-      conversationId: "c1",
+      sessionId: "c1",
       title,
       preview: null,
       updatedAtMs: 1,

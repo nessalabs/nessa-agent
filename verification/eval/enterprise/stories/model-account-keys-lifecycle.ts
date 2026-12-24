@@ -20,20 +20,20 @@ export default story(
       const tag = `keys-${seed}-${randomUUID()}`
 
       const listed = await admin.organization.listGroups()
-      const root = listed.groups.find((group) => group.parentId === null)
+      const root = listed.items.find((group) => group.parentId === null)
       assert.ok(root, "organization has a root group")
       const team = (
         await admin.organization.createGroup({
-          revision: listed.revision,
-          parentId: root.id,
+          ifRevision: listed.revision,
+          parentId: root.groupId,
           name: `${tag} team`,
         })
       ).groupId
 
-      const organization = await admin.account.listModelKeys({ groupId: root.id })
+      const organization = await admin.account.listModelKeys({ groupId: root.groupId })
       const before = await admin.account.listModelKeys({ groupId: team })
-      assert.equal(before.keys.length, 0)
-      assert.equal(before.fallsBackToOrganization, organization.keys.length > 0)
+      assert.equal(before.items.length, 0)
+      assert.equal(before.fallsBackToOrganization, organization.items.length > 0)
 
       const revokedKey = provider.key(`${tag}-refused`)
       provider.revoke(revokedKey)
@@ -41,7 +41,7 @@ export default story(
         await refusalCode(
           admin.account.setModelKey(
             {
-              revision: before.revision,
+              ifRevision: before.revision,
               groupId: team,
               provider: "anthropic",
               apiKey: revokedKey,
@@ -54,18 +54,28 @@ export default story(
       )
       const unchanged = await admin.account.listModelKeys({ groupId: team })
       assert.equal(unchanged.revision, before.revision)
-      assert.equal(unchanged.keys.length, 0)
+      assert.equal(unchanged.items.length, 0)
 
       const key = provider.key(`${tag}-team`)
       const set = await admin.account.setModelKey(
-        { revision: before.revision, groupId: team, provider: "anthropic", apiKey: key },
+        {
+          ifRevision: before.revision,
+          groupId: team,
+          provider: "anthropic",
+          apiKey: key,
+        },
         { requestId: `${tag}-set` },
       )
       assert.equal(set.applied, true)
       assert.equal(set.revision, before.revision + 1)
 
       const retried = await admin.account.setModelKey(
-        { revision: before.revision, groupId: team, provider: "anthropic", apiKey: key },
+        {
+          ifRevision: before.revision,
+          groupId: team,
+          provider: "anthropic",
+          apiKey: key,
+        },
         { requestId: `${tag}-set` },
       )
       assert.equal(retried.applied, false)
@@ -75,7 +85,7 @@ export default story(
         await refusalCode(
           admin.account.setModelKey(
             {
-              revision: set.revision,
+              ifRevision: set.revision,
               groupId: team,
               provider: "anthropic",
               apiKey: provider.key(`${tag}-other`),
@@ -90,45 +100,50 @@ export default story(
       assert.equal(
         await refusalCode(
           admin.account.setModelKey(
-            { revision: before.revision, groupId: team, provider: "openai", apiKey: key },
+            {
+              ifRevision: before.revision,
+              groupId: team,
+              provider: "openai",
+              apiKey: key,
+            },
             { requestId: `${tag}-stale` },
           ),
         ),
-        "revision_conflict",
-        "setKey from an older revision is refused revision_conflict",
+        "revision_moved",
+        "setKey from an older revision is refused revision_moved",
       )
 
       assert.equal(
         await refusalCode(admin.account.listModelKeys({ groupId: `grp-${tag}` })),
         "group_not_found",
-        "modelAccount.get for an unknown group is refused group_not_found",
+        "modelKeys.list for an unknown group is refused group_not_found",
       )
 
       const held = await admin.account.listModelKeys({ groupId: team })
-      assert.deepEqual(held.keys, ["anthropic"])
-      assert.equal(held.fallsBackToOrganization, organization.keys.includes("openai"))
+      assert.deepEqual(held.items, ["anthropic"])
+      assert.equal(held.fallsBackToOrganization, organization.items.includes("openai"))
 
       const { revision: deleteRev } = await admin.organization.listGroups()
       assert.equal(
         await refusalCode(
-          admin.organization.deleteGroup({ revision: deleteRev, groupId: team }),
+          admin.organization.deleteGroup({ ifRevision: deleteRev, groupId: team }),
         ),
         "group_owns_resources",
         "deleting a team that holds a model key is refused group_owns_resources",
       )
 
       const cleared = await admin.account.deleteModelKey(
-        { revision: held.revision, groupId: team, provider: "anthropic" },
+        { ifRevision: held.revision, groupId: team, provider: "anthropic" },
         { requestId: `${tag}-clear` },
       )
       assert.equal(cleared.applied, true)
       assert.equal(cleared.revision, held.revision + 1)
 
       const after = await admin.account.listModelKeys({ groupId: team })
-      assert.deepEqual(after.keys, [])
+      assert.deepEqual(after.items, [])
 
       const { revision: finalRev } = await admin.organization.listGroups()
-      await admin.organization.deleteGroup({ revision: finalRev, groupId: team })
+      await admin.organization.deleteGroup({ ifRevision: finalRev, groupId: team })
     })
   },
 )

@@ -148,13 +148,13 @@ export default story(
         "the helper answers with the easy choice and not with the costly one",
       )
       const lint = (
-        await client.sessions.listDecisions({ conversationId: lintChat })
-      ).decisions.find((each) => each.ask.question === LINT.question)
+        await client.sessions.listDecisions({ sessionId: lintChat })
+      ).items.find((each) => each.ask.question === LINT.question)
       assert.ok(lint)
       assert.equal(lint.outcome?.settledBy, "helper")
       await waitFor(
         async () =>
-          (await client.sessions.get({ conversationId: lintChat })).messages.find(
+          (await client.sessions.get({ sessionId: lintChat })).messages.find(
             (each) => each.userText === ANSWER,
           )?.status,
         isEnded,
@@ -206,7 +206,7 @@ export default story(
         .waitFor({ state: "visible", timeout: STEP_MS })
       await waitFor(
         async () =>
-          (await client.sessions.get({ conversationId: lintChat })).messages.find(
+          (await client.sessions.get({ sessionId: lintChat })).messages.find(
             (each) => each.userText === SENT,
           )?.status,
         isEnded,
@@ -214,7 +214,7 @@ export default story(
         "the agent to take the change of plan",
       )
 
-      const kept = (await client.sessions.listSettledDecisions({ projectId })).rows.find(
+      const kept = (await client.sessions.listSettledDecisions({ projectId })).items.find(
         (each) => each.askId === lint.ask.askId,
       )
       assert.equal(kept?.helperReason, REASON)

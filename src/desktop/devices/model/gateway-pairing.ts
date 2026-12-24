@@ -8,5 +8,5 @@ export function gatewayEnrollmentCommand(port: number, code: string): string {
     /[^\x20-\x26\x28-\x7e]/g,
     (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`,
   )
-  return `nessa call peer.enroll --params '${params}'`
+  return `nessa call peerGateways.add --params '${params}'`
 }

@@ -16,7 +16,7 @@ type ListedFrame = {
     readonly whole?: boolean
     readonly more?: boolean
     readonly change?: {
-      readonly rows?: readonly { readonly conversationId: string }[]
+      readonly rows?: readonly { readonly sessionId: string }[]
     }
   }
 }
@@ -70,21 +70,21 @@ export default story(
     }))
 
     for (const { conversationId, text, title } of chats) {
-      await newChat(client, { conversationId, agent: agent.kind })
+      await newChat(client, { sessionId: conversationId, agent: agent.kind })
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [text] }, { do: "end" }],
       })
       await sendText(client, conversationId, text)
       await waitFor(
         async () => {
-          const view = await client.sessions.get({ conversationId })
+          const view = await client.sessions.get({ sessionId: conversationId })
           return view.messages.some((message) => message.status === "completed")
         },
         (done) => done,
         abort,
         `wide chat ${title} to settle`,
       )
-      await client.sessions.rename({ conversationId, title })
+      await client.sessions.rename({ sessionId: conversationId, title })
     }
 
     const sockets: PlaywrightWebSocket[] = []
@@ -93,7 +93,7 @@ export default story(
     const asked: string[] = []
     const order: string[] = []
     const onWebSocket = (socket: PlaywrightWebSocket) => {
-      if (!new URL(socket.url()).pathname.endsWith("/session")) return
+      if (!new URL(socket.url()).pathname.endsWith("/browser/session")) return
       sockets.push(socket)
       socket.on("framereceived", ({ payload }) => {
         const frame = parseFrame(payload)
@@ -109,8 +109,7 @@ export default story(
       socket.on("framesent", ({ payload }) => {
         const frame = parseFrame(payload)
         if (!frame?.method) return
-        if (frame.method === "conversation.followList")
-          listFollow = frame.params?.followId
+        if (frame.method === "sessions.followList") listFollow = frame.params?.followId
         asked.push(frame.method)
         order.push(frame.method)
       })
@@ -145,10 +144,10 @@ export default story(
       !replay.slice(1).some((frame) => frame.payload.whole === true),
       "frames after the first replay frame do not start again",
     )
-    const channelReads = asked.filter((method) => method === "channel.list").length
+    const channelReads = asked.filter((method) => method === "projects.list").length
     assert.equal(channelReads, 1, "window reads channels once on load")
     assert.ok(
-      order.indexOf("channel.list") <= order.indexOf("whole list"),
+      order.indexOf("projects.list") <= order.indexOf("whole list"),
       "window requests channels alongside the list before completion",
     )
     assert.equal(sockets.length, 1, "reload opens one session socket")
@@ -171,7 +170,7 @@ export default story(
     const updatedTitle = `${renamed.title} renamed`
     const before = listed.length
     await client.sessions.rename({
-      conversationId: renamed.conversationId,
+      sessionId: renamed.conversationId,
       title: updatedTitle,
     })
     await waitFor(
@@ -184,7 +183,7 @@ export default story(
 
     const change = listed.slice(before)
     const named = change.flatMap((frame) =>
-      (frame.payload.change?.rows ?? []).map((row) => row.conversationId),
+      (frame.payload.change?.rows ?? []).map((row) => row.sessionId),
     )
     const bytes = change.reduce((sum, frame) => sum + frame.bytes, 0)
     assert.ok(
@@ -197,8 +196,8 @@ export default story(
       `rename list frames took ${bytes} bytes, past ${CHANGE_BYTES}`,
     )
     assert.ok(
-      !asked.includes("conversation.observe"),
-      "window does not walk conversation.observe for its list",
+      !asked.includes("sessions.listAll"),
+      "window does not walk sessions.listAll for its list",
     )
 
     assert.deepEqual(opened.errors(), [])

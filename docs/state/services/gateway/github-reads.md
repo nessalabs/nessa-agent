@@ -47,7 +47,7 @@ credentials. Separately configured machine credentials have their own boundary.
 The same broker answers one more fixed read, for a project that takes its issues
 from a repository ([issue lifecycle](issue-lifecycle.md)): a page of that
 repository's open issues, oldest first, at most ten pages of fifty. A person's
-`issue.sync` asks for it, not an agent. It is a GET like the others and follows
+`issues.syncSource` asks for it, not an agent. It is a GET like the others and follows
 the chart below; only its answer may be larger.
 
 This chart follows one brokered read. It starts after parsing the fixed operation

@@ -57,7 +57,7 @@ impl ConversationService {
                         continue;
                     }
                     subagents.push(SessionChild {
-                        conversation_id: child_id.to_string(),
+                        session_id: child_id.to_string(),
                         title: self.title(&child_id).await,
                         agent: record.agent().map(|agent| agent.name().to_owned()),
                         model: record.model().as_str().to_owned(),
@@ -80,12 +80,12 @@ impl ConversationService {
             "Use search_transcript for earlier decisions, read_transcript for messages and tools, and read_attachment for retained uploads. Use read_turn for a thread and execution ID. Check create_thread's agent choices or agents.list in the CLI for available agents. The model is the committed selection."
         );
         Ok(SessionIdentity {
-            conversation_id: id.to_string(),
+            session_id: id.to_string(),
             title,
-            root_conversation_id,
-            parent_conversation_id,
+            root_session_id: root_conversation_id,
+            parent_session_id: parent_conversation_id,
             delegated_by,
-            active_execution_id,
+            active_turn_id: active_execution_id,
             subagents,
             truncated,
             ownership_known,

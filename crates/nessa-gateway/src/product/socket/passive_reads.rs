@@ -62,9 +62,7 @@ pub(super) async fn answer_passive_read(
         let request_id = frame.id.clone();
         let result = if matches!(
             frame.method.as_str(),
-            "conversation.catalogueHead"
-                | "conversation.catalogueManifest"
-                | "conversation.catalogueResolve"
+            "sessions.getCatalogHead" | "sessions.listCatalog" | "sessions.getCatalogEntry"
         ) {
             crate::product::catalogue_read::dispatch(state, &current, frame, lease)
                 .await

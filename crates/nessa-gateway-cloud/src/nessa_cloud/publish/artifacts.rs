@@ -35,7 +35,7 @@ fn reader(caller: &Caller) -> Result<ConversationCaller, ArtifactProblem> {
         organization_id: OrganizationId::new(&caller.organization).map_err(unavailable)?,
         principal_id: PrincipalId::new(&caller.principal).map_err(unavailable)?,
         surface_id: caller.credential.clone(),
-        action_id: "page.publish".to_owned(),
+        action_id: "pages.publish".to_owned(),
         person: None,
     })
 }

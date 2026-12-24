@@ -19,9 +19,9 @@ Sources, each quoted where a rule below rests on it:
   nothing else; `hold.person` lets a person, agent or integration hold
   the permissions of administration, of reading and of a person's own work,
   never `environment.serve`".
-- [Product names](../gateway/product-names.md#permissions): "No credential can do
-  more after the rename. Each new permission stands for one decision of today's
-  policy: the same grant, the same conditions, the same exceptions."
+- [Product names](../gateway/product-names.md#permissions): "Each
+  permission stands for one decision of the policy: the same grant, the same
+  conditions, the same exceptions."
 - [Cedar primer](../../../docs/design/auth/cedar-primer.md) §6: "an issue over
   the product protocol cannot hand out an admin membership or a
   permission of administration, while the local operator's bootstrap, surface
@@ -53,7 +53,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: member-issued, admin-issued-on-its-paths, webhook-integration-only
 - **AUTHZ-005**: A product session enters only for an active membership issued by a product path, and only in its own organization. An app session enters only as an active member issued by the app with its app identity.
   Required scenarios: product-session-enters, session-stays-in-organization, app-session-enters
-- **AUTHZ-006**: An app calls only the methods its rights name. It never calls with an environment or linked-files ask, and with a full-access or channel ask only while it holds `chats.change.everywhere`. It stays within 10,000 conversations created and 32 running.
+- **AUTHZ-006**: An app calls only the methods its rights name. It never calls with an environment or linked-files ask, and with a full-access or channel ask only while it holds `sessions.change.everywhere`. It stays within 10,000 conversations created and 32 running.
   Required scenarios: app-calls-its-right, app-method-without-a-right, app-asks-refused, app-within-limits
 
 - **AUTHZ-007**: Everything a person reads, works with or administers has its own permission. Those of administration count only for an active admin. A method asks for one of them, and a credential that holds one can do that and nothing else.
@@ -141,7 +141,7 @@ differences, each of them less than before unless it says so:
 - A credential with only the old reading word, a paired device's included, could list the
   people of an enterprise. That is `organization.read` now.
 - A browser signed in with a code holds a person's own work, so it can list them. This is
-  the one thing a holder gained. It also passes the first check of `reference.open`,
+  the one thing a holder gained. It also passes the first check of `window.show`,
   whose handler answers only an installed app.
 - A webhook holds `sessions.history` and nothing else. The one reading word also covered
   artifacts, docs and records, which no webhook asks for.
@@ -179,7 +179,7 @@ A pairing says what it gave, and an owner's phone signed it. When that is not wh
 credential holds, or the signature no longer fits, the device is not let in and is paired
 again. The record still opens, so the owner can see the device and remove it. The gateway
 decides both and tells a window which credentials to make again (`outdated` in
-`credential.list`), so no window compares words to find out. Settings says so beside a
+`credentials.list`), so no window compares words to find out. Settings says so beside a
 linked device and beside a key for an outside app. A key that still holds some known
 permissions is not named, since it still works for those: Settings says it was made
 elsewhere or by an older Nessa.

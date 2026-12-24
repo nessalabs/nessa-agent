@@ -4,7 +4,7 @@ EXTENDS Naturals
 \* One personal gateway P that the teammate's window reaches through its own
 \* gateway. The organization's offers say whether P has something for the
 \* teammate; the reach (`guestReaches` in @nessa/client) shows opening, live,
-\* away or ended; P answers `share.received` over each live session. The
+\* away or ended; P answers `shares.listReceived` over each live session. The
 \* window holds, per reached gateway, the newest read it took and the chats
 \* that read reaches, and registers a guest-only gateway for them. The window
 \* reads offers through the organization the Mac is linked to; while that
@@ -19,7 +19,7 @@ VARIABLES
   offered,   \* O's newest offers read names P
   reach,     \* what the reach shows
   gen,       \* reaches started so far: the window's generation for P
-  seq,       \* share.received reads asked so far
+  seq,       \* shares.listReceived reads asked so far
   inflight,  \* reads asked and not answered: [g, n]
   held,      \* the window's entry for P
   newest,    \* the newest read the window applied for this generation

@@ -34,7 +34,7 @@ export default story(
     }
     await Promise.all(
       ids.map(async (conversationId, index) => {
-        await newChat(client, { conversationId, agent: agent.kind })
+        await newChat(client, { sessionId: conversationId, agent: agent.kind })
         await sendText(
           client,
           conversationId,
@@ -45,9 +45,7 @@ export default story(
     await waitFor(
       async () => {
         const listed = await client.sessions.list()
-        return ids.every((id) =>
-          listed.conversations.some((each) => each.conversationId === id),
-        )
+        return ids.every((id) => listed.items.some((each) => each.sessionId === id))
       },
       (ready) => ready,
       abort,

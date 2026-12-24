@@ -34,7 +34,7 @@ export default story(
         }
         const start = async (id: ReturnType<typeof randomUUID>) => {
           await other.sessions.create({
-            conversationId: id,
+            sessionId: id,
             agent: agents.codex.kind,
           })
           await say(id, `Chat ${chats.length}`)
@@ -48,17 +48,17 @@ export default story(
           say: () => say(random.pick(chats), "More"),
           rename: () =>
             other.sessions.rename({
-              conversationId: random.pick(chats),
+              sessionId: random.pick(chats),
               title: `Named ${random.int(1000)}`,
             }),
           archive: async () => {
             const id = random.pick(chats)
-            await other.sessions.archive({ conversationId: id })
+            await other.sessions.archive({ sessionId: id })
             archived.add(id)
           },
           unarchive: async () => {
             const id = random.pick(chats)
-            await other.sessions.unarchive({ conversationId: id })
+            await other.sessions.unarchive({ sessionId: id })
             archived.delete(id)
           },
         }
@@ -77,29 +77,31 @@ export default story(
             if (step.more) continue
             shown = held.rows()
             assert.ok(
-              shown.some(({ conversationId }) => conversationId === kept),
+              shown.some(({ sessionId: conversationId }) => conversationId === kept),
               "a chat nobody touches never leaves the list",
             )
           }
         })()
         const settles = async (what: string) => {
           const listed = async () => {
-            const { conversations } = await other.sessions.list({})
+            const { items: conversations } = await other.sessions.list({})
             return {
               listed: conversations.map(
-                ({ conversationId, title, updatedAtMs, running }) => ({
+                ({ sessionId: conversationId, title, updatedAtMs, running }) => ({
                   conversationId,
                   title,
                   updatedAtMs,
                   running,
                 }),
               ),
-              told: shown.map(({ conversationId, title, updatedAtMs, running }) => ({
-                conversationId,
-                title,
-                updatedAtMs,
-                running,
-              })),
+              told: shown.map(
+                ({ sessionId: conversationId, title, updatedAtMs, running }) => ({
+                  conversationId,
+                  title,
+                  updatedAtMs,
+                  running,
+                }),
+              ),
             }
           }
           await Promise.race([
@@ -118,7 +120,9 @@ export default story(
               what,
             ),
           ])
-          const ids = new Set(shown.map(({ conversationId }) => String(conversationId)))
+          const ids = new Set(
+            shown.map(({ sessionId: conversationId }) => String(conversationId)),
+          )
           for (const id of chats) assert.equal(ids.has(id), !archived.has(id))
         }
         const faults = {

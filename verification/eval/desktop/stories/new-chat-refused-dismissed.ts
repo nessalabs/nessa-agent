@@ -7,25 +7,31 @@ const WORDS = "Hey"
 
 async function refuseFirstCreate(page: Page): Promise<() => number> {
   let refused = 0
-  await page.context().routeWebSocket(/\/browser\/session$/, (socket: WebSocketRoute) => {
-    const server = socket.connectToServer()
-    socket.onMessage((message) => {
-      const frame: unknown = typeof message === "string" ? safeParse(message) : undefined
-      if (refused === 0 && isRequest(frame) && frame.method === "conversation.create") {
-        refused += 1
-        socket.send(
-          JSON.stringify({
-            type: "res",
-            id: frame.id,
-            ok: false,
-            error: { code: "model_account_missing", message: "no model key" },
-          }),
-        )
-        return
-      }
-      server.send(message)
-    })
-  })
+  await page
+    .context()
+    .routeWebSocket(
+      /\/(?:browser\/session|connection)(?:\?|$)/,
+      (socket: WebSocketRoute) => {
+        const server = socket.connectToServer()
+        socket.onMessage((message) => {
+          const frame: unknown =
+            typeof message === "string" ? safeParse(message) : undefined
+          if (refused === 0 && isRequest(frame) && frame.method === "sessions.create") {
+            refused += 1
+            socket.send(
+              JSON.stringify({
+                type: "res",
+                id: frame.id,
+                ok: false,
+                error: { code: "model_account_missing", message: "no model key" },
+              }),
+            )
+            return
+          }
+          server.send(message)
+        })
+      },
+    )
   return () => refused
 }
 

@@ -8,7 +8,7 @@ export interface HostListing {
 }
 
 export interface SshRegistration {
-  readonly id: string
+  readonly remoteGatewayId: string
   readonly sshAlias: string
   readonly gatewayId: string
   readonly buildVersion: string

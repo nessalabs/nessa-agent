@@ -1,23 +1,3 @@
-//! The `agents.mcpServers` block of `config.json`, the one reader and writer
-//! of its shape: what `AgentsConfig` parses at startup and what
-//! `mcpServers.save` and `mcpServers.remove` write back.
-//!
-//! An entry is `{name, command, args?, enabled?, env?}`. One without
-//! `enabled` is on, and one without `env` has no variables of its own: that
-//! is the current contract's default, not a reading of an older shape.
-//!
-//! `env` is read entry by entry, every entry kept, and handed to
-//! [`ConfiguredMcpServer::new`], which refuses a name given twice: decoded
-//! into a map first, the second value would silently replace the first
-//! (`a_repeated_variable_name_in_the_file_is_refused_in_either_order`).
-//!
-//! A name longer than the SDK allows ([`MAX_MCP_SERVER_NAME_BYTES`]) makes
-//! the block unreadable, as any other hand edit that does not parse: every
-//! other rule for a server is the SDK's, asked of the whole list and named
-//! in `mcp_servers_invalid`, but a name past this bound would not fit in the
-//! frame of a request that names it — a remove, an inspection — so the
-//! server could not be taken out through the gateway
-//! (`a_stored_name_past_the_sdks_bound_makes_the_configuration_invalid`).
 use crate::mcp_servers::domain::{
     stored_revision, ConfigurationKey, ConfiguredMcpServer, RemoteConfigured, StdioServer,
     StoredMcpServer,

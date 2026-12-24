@@ -94,7 +94,7 @@ struct EncodedPage {
 }
 #[derive(Deserialize)]
 struct EncodedRecords {
-    records: Vec<Box<RawValue>>,
+    items: Vec<Box<RawValue>>,
 }
 
 impl WebhookRuntime {
@@ -365,10 +365,10 @@ impl WebhookRuntime {
         .map_err(|_| CredentialAdminError::Unavailable)?;
         let wire: EncodedPage =
             serde_json::from_str(&encoded).map_err(|_| CredentialAdminError::Unavailable)?;
-        if wire.payload.records.len() != value.records.len() {
+        if wire.payload.items.len() != value.records.len() {
             return Err(CycleFailure::Fatal);
         }
-        for (record, raw) in value.records.iter().zip(wire.payload.records.iter()) {
+        for (record, raw) in value.records.iter().zip(wire.payload.items.iter()) {
             if !self.accepting_delivery() || page.value().is_err() {
                 break;
             }

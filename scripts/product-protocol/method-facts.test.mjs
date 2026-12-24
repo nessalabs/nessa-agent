@@ -43,7 +43,6 @@ const real = {
   defs,
   errorEnums: errorEnumsByMethod(Object.keys(methods), defs),
   hints: json("surface-hints.json"),
-  names: json("names.json"),
   sharedErrors,
 }
 const facts = methodFacts(real)
@@ -51,39 +50,39 @@ const facts = methodFacts(real)
 const METHODS_WITHOUT_LISTED_ERRORS = 24
 const CHANGES_WITHOUT_REQUEST_ID = 170
 
-const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
-  methodFacts({
+const small = (
+  fact,
+  { hint, name = "things.rename", requestId = {}, revision = "integer" } = {},
+) => ({
+  "a.b": methodFacts({
     timeLimits,
     sharedErrors: [],
     errorEnums: {},
-    facts: { "a.b": fact },
-    methods: { "a.b": { params: "P" } },
+    facts: { [name]: fact },
+    methods: { [name]: { params: "P" } },
     defs: {
       P: {
         properties: {
-          revision: { type: "integer" },
+          ifRevision: { type: revision },
           digest: { type: "string" },
           thingId: {},
           requestId,
           note: {},
         },
-        required: ["revision", "digest", "thingId", "requestId"],
+        required: ["ifRevision", "digest", "thingId", "requestId"],
       },
     },
-    hints: hint === undefined ? {} : { "a.b": { readOnly: hint } },
-    names: {
-      methods: { "a.b": { name } },
-      fields: { P: { revision: "ifRevision", digest: "ifRevision" } },
-    },
-  })
+    hints: hint === undefined ? {} : { [name]: { readOnly: hint } },
+  })[name],
+})
 
 test("[CONTRACT-011|test|every-method-has-a-row] a method without a row, or a row without a method, is refused", () => {
   assert.deepEqual(Object.keys(facts), Object.keys(real.methods))
-  const { "group.rename": gone, ...rest } = table
+  const { "groups.rename": gone, ...rest } = table
   assert.ok(gone)
   assert.throws(
     () => methodFacts({ ...real, facts: rest }),
-    /group\.rename has no row in protocol\/product\/method-facts\.json/,
+    /groups\.rename has no row in protocol\/product\/method-facts\.json/,
   )
   assert.throws(
     () => methodFacts({ ...real, facts: { ...table, "a.b": gone } }),
@@ -103,23 +102,29 @@ test("[CONTRACT-006|test|reads-change-nothing] what is offered as read-only chan
   })
   assert.throws(() => small({ changes: false, repeat: "once" }), /safe to repeat/)
   assert.throws(
-    () => small({ changes: false, repeat: "safe", guard: "revision" }),
+    () => small({ changes: false, repeat: "safe", guard: "ifRevision" }),
     /for no other reason/,
   )
 })
 
 test("[CONTRACT-012|test|safe-for-a-reason] a change is safe only for a required guard or an ending", () => {
-  const change = (fact, name) =>
-    small({ changes: true, repeat: "safe", ...fact }, { name })
-  assert.equal(change({ guard: "revision" })["a.b"].repeat, "safe")
+  const change = (fact, name, revision) =>
+    small({ changes: true, repeat: "safe", ...fact }, { name, revision })
+  assert.equal(change({ guard: "ifRevision" })["a.b"].repeat, "safe")
   assert.equal(change({ ends: "thingId" }, "things.delete")["a.b"].repeat, "safe")
   assert.equal(change({ ends: "thingId" }, "calls.endCall")["a.b"].repeat, "safe")
   assert.throws(() => change({}), /for its guard or for what it ends/)
-  assert.throws(() => change({ guard: "revision", ends: "thingId" }), /for its guard or/)
+  assert.throws(
+    () => change({ guard: "ifRevision", ends: "thingId" }),
+    /for its guard or/,
+  )
   assert.throws(() => change({ proofs: ["crates/a.rs::b"] }), /for its guard or/)
   assert.throws(() => change({ guard: "note" }), /not a required param/)
   assert.throws(() => change({ guard: "thingId" }), /not a revision guard/)
-  assert.throws(() => change({ guard: "digest" }), /can come back/)
+  assert.throws(
+    () => change({ guard: "ifRevision" }, undefined, "string"),
+    /can come back/,
+  )
   assert.throws(() => change({ ends: "thingId" }), /does not end anything/)
   assert.throws(() => change({ ends: "thingId" }, "things.removed"), /does not end/)
 })
@@ -138,7 +143,7 @@ test("[CONTRACT-013|test|remembered-is-proven] a remembered method names a test 
         ...real,
         facts: {
           ...table,
-          "group.rename": {
+          "groups.rename": {
             changes: true,
             repeat: "remembered",
             proofs: ["crates/a/b.rs::c"],
@@ -170,7 +175,10 @@ test("[CONTRACT-011|test|unknown-words] a row says only what the table knows", (
   )
   assert.throws(() => small({ changes: "yes", repeat: "once" }), /true or false/)
   assert.throws(() => small({ changes: true, repeat: "maybe" }), /must be one of/)
-  assert.throws(() => small({ changes: true, repeat: "once", guard: "revision" }), /once/)
+  assert.throws(
+    () => small({ changes: true, repeat: "once", guard: "ifRevision" }),
+    /once/,
+  )
 })
 
 test("[CONTRACT-014|test|the-count-only-falls] a new change takes a request id", () => {
@@ -191,7 +199,7 @@ test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out on
   const careful = { changes: true, repeat: "once", requestId: false }
   for (const [method, { anyErrorDetails: _, ...rule }] of Object.entries(facts))
     assert.deepEqual(productMethodRules[method] ?? careful, rule, method)
-  assert.equal(Object.hasOwn(productMethodRules, "tab.open"), false)
+  assert.equal(Object.hasOwn(productMethodRules, "window.openTab"), false)
   assert.doesNotMatch(
     typescriptMethodRules({ "a.b": careful }, timeLimits.common),
     /"a\.b"/,
@@ -212,12 +220,12 @@ test("[CONTRACT-016|test|only-a-changes-own-id] only the id of the call itself l
     map.match(
       new RegExp(`"${method.replaceAll(".", "\\.")}": \\{\\s*params: ([^\\n;]+)`),
     )[1]
-  assert.equal(params("conversation.send"), 'Omit<ConversationSendParams, "requestId">')
-  assert.equal(params("conversation.receipt"), "ConversationReceiptParams")
-  assert.equal(params("group.rename"), "GroupRenameParams")
+  assert.equal(params("sessions.send"), 'Omit<SessionSendParams, "requestId">')
+  assert.equal(params("sessions.getReceipt"), "SessionsGetReceiptParams")
+  assert.equal(params("groups.rename"), "GroupsRenameParams")
   assert.equal(
-    params("conversation.webhook.reset"),
-    real.methods["conversation.webhook.reset"].params,
+    params("sessions.resetWebhookCursor"),
+    real.methods["sessions.resetWebhookCursor"].params,
   )
   const flagged = [...map.matchAll(/^ {2}"([^"]+)": \{([^}]*)\}/gm)]
     .filter(([, , body]) => /requestId: true/.test(body))
@@ -247,19 +255,22 @@ test("[CONTRACT-018|test|only-its-own-codes] a method lists codes of its handler
   const change = (errors) =>
     methodFacts({
       ...real,
-      facts: { ...table, "group.rename": { ...table["group.rename"], errors } },
+      facts: { ...table, "groups.rename": { ...table["groups.rename"], errors } },
     })
-  assert.deepEqual(change(["group_not_found"])["group.rename"].errors, [
+  assert.deepEqual(change(["group_not_found"])["groups.rename"].errors, [
     "group_not_found",
   ])
-  assert.throws(() => change(["revision_conflict"]), /any method may give/)
-  assert.throws(() => change(["temporarily_unavailable"]), /any method may give/)
+  assert.throws(() => change(["revision_moved"]), /any method may give/)
+  assert.throws(() => change(["busy"]), /any method may give/)
   assert.throws(() => change(["person_not_found"]), /not a code of GroupErrorCode/)
   assert.throws(() => change(["group_cycle", "group_cycle"]), /without doubles/)
   assert.throws(() => change("group_cycle"), /must be a list/)
-  const joins = { ...table, "doc.join": { ...table["doc.join"], errors: ["too_large"] } }
-  assert.deepEqual(methodFacts({ ...real, facts: joins })["doc.join"].errors, [
-    "too_large",
+  const joins = {
+    ...table,
+    "docs.join": { ...table["docs.join"], errors: ["doc_too_large"] },
+  }
+  assert.deepEqual(methodFacts({ ...real, facts: joins })["docs.join"].errors, [
+    "doc_too_large",
   ])
   assert.throws(() => small({ changes: true, repeat: "once", errors: ["a"] }), /any enum/)
 })
@@ -270,8 +281,8 @@ test("[CONTRACT-018|test|codes-in-a-group] a method lists the codes of a group a
     methodFacts({
       ...real,
       errorGroups: groups,
-      facts: { ...table, "group.rename": { ...table["group.rename"], errors } },
-    })["group.rename"].errors
+      facts: { ...table, "groups.rename": { ...table["groups.rename"], errors } },
+    })["groups.rename"].errors
   const group = "findingAGroup"
   assert.deepEqual(change([{ group }, "group_cycle"]), ["group_not_found", "group_cycle"])
   assert.throws(() => change([{ group }, "group_not_found"]), /without doubles/)
@@ -290,13 +301,13 @@ test("[CONTRACT-026|test|beside-listed-errors-only] what goes beside any reason 
       ...real,
       facts: {
         ...table,
-        "group.rename": { ...table["group.rename"], errors, anyErrorDetails },
+        "groups.rename": { ...table["groups.rename"], errors, anyErrorDetails },
       },
-    })["group.rename"].anyErrorDetails
-  assert.equal(change("ConversationAgentExit", []), "ConversationAgentExit")
-  assert.throws(() => change("ConversationAgentExit", undefined), /listed errors/)
+    })["groups.rename"].anyErrorDetails
+  assert.equal(change("SessionAgentExit", []), "SessionAgentExit")
+  assert.throws(() => change("SessionAgentExit", undefined), /listed errors/)
   assert.throws(() => change("Tea", []), /not a shape of the schema/)
-  assert.throws(() => change(["ConversationAgentExit"], []), /not a shape of the schema/)
+  assert.throws(() => change(["SessionAgentExit"], []), /not a shape of the schema/)
 })
 
 test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exactly the listed codes", () => {
@@ -324,7 +335,7 @@ test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exa
     const entry = map.match(new RegExp(`^  "${method}": \\{([^}]*)\\}`, "m"))[1]
     assert.deepEqual(codesIn(entry.split("errors:")[1]), facts[method].errors, method)
   }
-  assert.doesNotMatch(map.match(/^ {2}"replyStyle\.read": \{([^}]*)\}/m)[1], /errors/)
+  assert.doesNotMatch(map.match(/^ {2}"replyStyles\.get": \{([^}]*)\}/m)[1], /errors/)
 })
 
 test("[CONTRACT-018|test|no-codes-of-its-own] an empty list is a type without values", () => {
@@ -345,20 +356,20 @@ test("[CONTRACT-018|test|every-code-is-given] a listed enum has no code that non
   const { errorEnums } = real
   const never = (from) => neverGivenCodes(from, defs, errorEnums, sharedErrors)
   assert.deepEqual(never(facts), [])
-  const errors = facts["group.move"].errors.filter((code) => code !== "group_cycle")
+  const errors = facts["groups.move"].errors.filter((code) => code !== "group_cycle")
   assert.deepEqual(
-    never({ ...facts, "group.move": { ...facts["group.move"], errors } }),
+    never({ ...facts, "groups.move": { ...facts["groups.move"], errors } }),
     ["group_cycle"],
   )
-  const large = [{ name: "too_large", code: "response_too_large" }]
+  const large = [{ name: "doc_too_large", code: "too_large" }]
   assert.deepEqual(
     neverGivenCodes(
       { a: { errors: [] } },
-      { E: { enum: ["too_large"] } },
+      { E: { enum: ["doc_too_large"] } },
       { a: ["E"] },
       large,
     ),
-    ["too_large"],
+    ["doc_too_large"],
   )
 })
 

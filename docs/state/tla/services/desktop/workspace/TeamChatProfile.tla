@@ -1,9 +1,9 @@
 --------------------------- MODULE TeamChatProfile ---------------------------
 \* A team chat runs only on a profile its team may use. The gateway owns the
-\* binding (conversation.setProfile) and refuses a turn without a usable one
+\* binding (sessions.setProfile) and refuses a turn without a usable one
 \* (profile_required, profile_not_usable). The composer shows the profile the
 \* next message goes with: the one the person picked here, else the one the
-\* chat is bound to as the last profile.list for it said, else the team's only
+\* chat is bound to as the last agentProfiles.list for it said, else the team's only
 \* usable profile. Send binds first only when the person picked a profile or
 \* the last read showed the chat bound to none; a chat the read showed bound
 \* is sent as it is, so a send never silently puts back a profile a teammate
@@ -16,7 +16,7 @@
 \* turn reopens the picker with the draft kept and reads the profiles again.
 \* Another team member may bind the chat to another profile (once a run, to
 \* stay inside the checker's bound), a profile may stop being usable (removed,
-\* or the chat moved to another team), a read (profile.list for the chat: the
+\* or the chat moved to another team), a read (agentProfiles.list for the chat: the
 \* binding at the moment it was asked) answers later, and a bind can be taken
 \* with its answer lost. A read that fails changes nothing the window holds. A taken bind drops a read asked before it. Fields of
 \* one send (sentWith, chose) are cleared when it settles.

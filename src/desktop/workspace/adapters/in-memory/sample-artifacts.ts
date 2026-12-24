@@ -101,7 +101,7 @@ function artifact(
     version: 1,
     name,
     digest: sampleArtifactDigest(artifactId, 1),
-    mimeType,
+    mediaType: mimeType,
     size: new TextEncoder().encode(body).byteLength,
   }
 }

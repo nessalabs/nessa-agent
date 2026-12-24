@@ -9,7 +9,7 @@ fee the price book does not know, a request whose usage was lost. Once a day
 the gateway compares each payer's ledger cost for a UTC day with the provider's
 own cost report, books the cost the ledger does not explain on the
 organization, so the organization's limit sees it, and shows it in
-`usage.summary`.
+`usage.getSummary`.
 
 The behaviour is modelled in `docs/state/services/gateway/usage-reconcile.md`
 (`UsageReconcile.tla`, rules `ChargedOncePerDay` and `NoCostCountedTwice`, with
@@ -36,14 +36,14 @@ negative controls). The contract is
 - [x] `store` `provider_days` in the egress ledger and `ProviderDays` on `Ledger` (SQLite and Postgres).
 - [x] `reports` `ProviderUsageReport` with the Anthropic, OpenAI and fake adapters.
 - [x] `job` `Reconciler` run by the leader's scheduler, hourly.
-- [x] `summary` `usage.summary` answers `reconciledThrough` and `unattributedMicros`.
+- [x] `summary` `usage.getSummary` answers `reconciledThrough` and `unattributedMicros`.
 - [ ] `audit` The drift audit event, once `AuditSink` exists (P2-3 stage 3).
 - [ ] `credentials` Report credentials in the deployment's secret store and a wire method to set them, in place of the operator file.
 - [ ] `hosted` The job on a shared deployment, once its ledger is opened there (P2-H).
 
 ## Design notes
 
-- `provider_days` and `provider_day_starts` are created when the ledger is opened if it was made before them (`Ledger::retrofitted`), so a local ledger from before this feature keeps its rows and answers `usage.summary`.
+- `provider_days` and `provider_day_starts` are created when the ledger is opened if it was made before them (`Ledger::retrofitted`), so a local ledger from before this feature keeps its rows and answers `usage.getSummary`.
 - A row is never rewritten. A provider that revises a day later is not followed, so the charge is made once and `CountersMatchLedger`'s unattributed term stays the sum of the rows written in a period.
 - The charge lands on the period of the write, not of the day: a limit acts on what is known now, and the row's `checked_at_ms` says which period holds it. After the job was down for days, the days it catches up on are all charged on the day it catches up.
 - A day carries on no more than its own ledger cost. A ledger that holds more than the provider bills for weeks (forfeits are charged at the reservation) must not hide outside spend for as long.
@@ -62,4 +62,4 @@ negative controls). The contract is
 - RECON-002 to RECON-005: `spec_recon_*` in `crates/nessa-model-egress/tests/reconcile.rs`, the adapters against a local HTTP server.
 - `a_decimal_amount_becomes_micros_rounded_up`, `days_step_and_hold_instants` (domain).
 - `spec_usesum_005_unattributed_cost_and_the_day_reconciled_through` (gateway).
-- Eval story `verification/eval/enterprise/stories/usage-reconcile-reports.ts`: the fake provider serves a cost report, the leader's job charges the day once and `usage.summary` shows it.
+- Eval story `verification/eval/enterprise/stories/usage-reconcile-reports.ts`: the fake provider serves a cost report, the leader's job charges the day once and `usage.getSummary` shows it.

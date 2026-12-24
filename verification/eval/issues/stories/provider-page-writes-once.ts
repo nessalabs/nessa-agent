@@ -9,7 +9,7 @@ import { openSlot } from "../../src/client-steps.ts"
 const PAGE = "ui://scripted/issue-details"
 
 async function open(client: PersonClient, issue: string) {
-  const shown = await openSlot(client, { issue, slot: "issue.details" })
+  const shown = await openSlot(client, { issueId: issue, slot: "issue.details" })
   assert.ok(shown.opened !== undefined, "the provider's page is shown on its issue")
   const input = JSON.parse(shown.opened.page.inputJson) as Record<string, unknown>
   return { pageId: shown.opened.pageId, page: shown.opened.page, input }
@@ -91,12 +91,12 @@ export default story(
 
           await assert.rejects(
             client.issues.callSlot(thumbsUp(first.pageId)),
-            /issue_stale/,
+            /revision_moved/,
             "the comment moved the item, so the page's view is stale",
           )
           await assert.rejects(
             client.issues.callSlot(thumbsUp(first.pageId)),
-            /issue_stale/,
+            /revision_moved/,
             "and a stale view keeps the page open rather than ending it",
           )
 

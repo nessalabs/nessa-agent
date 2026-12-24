@@ -207,13 +207,13 @@ export default story(
 
       const started = await waitFor(
         async () => {
-          const { conversations } = await client.sessions.list()
+          const { items: conversations } = await client.sessions.list()
           return (
             conversations.find(
               (each) =>
                 (each.title ?? "").includes(promptText) ||
                 (each.preview ?? "").includes(promptText),
-            )?.conversationId ?? null
+            )?.sessionId ?? null
           )
         },
         (id) => id !== null,

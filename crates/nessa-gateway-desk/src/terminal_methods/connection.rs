@@ -43,7 +43,7 @@ fn event(signal: TerminalSignal, hub: &TerminalHub, owner: &TerminalOwner) -> Op
             view_id,
             message,
         } => (
-            nessa_contract_desk::events::TERMINAL_OUTPUT,
+            nessa_contract_desk::events::TERMINALS_OUTPUT_ADDED,
             serde_json::to_value(TerminalOutput {
                 terminal_id,
                 view_id,
@@ -51,7 +51,7 @@ fn event(signal: TerminalSignal, hub: &TerminalHub, owner: &TerminalOwner) -> Op
             }),
         ),
         TerminalSignal::Listed => (
-            nessa_contract_desk::events::TERMINAL_LISTED,
+            nessa_contract_desk::events::TERMINALS_LIST_CHANGED,
             serde_json::to_value(TerminalListed {
                 terminals: hub.list(owner).iter().map(summary).collect(),
             }),

@@ -29,7 +29,7 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.versions",
+      "artifacts.listVersions",
       "artifact.window",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -55,10 +55,10 @@ export default story(
       await refusal(
         revise(owner, chat, log.artifactId, MAX_VERSIONS, `# ${TITLE}\n\nmore\n`),
       ),
-      "version_cap",
+      "version_limit_reached",
     )
     const { versions } = await everyVersion(owner, {
-      conversationId: chat,
+      sessionId: chat,
       artifactId: log.artifactId,
     })
     assert.deepEqual(

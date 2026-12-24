@@ -2,7 +2,7 @@ use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
 use nessa_contract_sessions::shapes::{
-    ConversationRecordsHeadResult, ConversationWebhookCursorResult, ConversationWebhookResetResult,
+    SessionsGetRecordsHeadResult, SessionsGetWebhookCursorResult, SessionsResetWebhookCursorResult,
 };
 use nessa_gateway_frame::Caller;
 use nessa_product_values::shapes::RecordScope;
@@ -60,15 +60,15 @@ impl WebhookPlaces for StandInPlaces {
         _: &Caller,
         of: Followed,
         with_newest: bool,
-    ) -> Result<ConversationWebhookCursorResult, NotPlaced> {
+    ) -> Result<SessionsGetWebhookCursorResult, NotPlaced> {
         let scope = || scope(&of.chat.to_string());
         self.ask(PlaceAsked::Place(of.clone(), with_newest))?;
-        Ok(ConversationWebhookCursorResult {
+        Ok(SessionsGetWebhookCursorResult {
             scope: scope(),
             position: "3".to_owned(),
             reset_required: false,
             request_id: None,
-            observed_source_head: with_newest.then(|| ConversationRecordsHeadResult {
+            observed_source_head: with_newest.then(|| SessionsGetRecordsHeadResult {
                 scope: scope(),
                 head: "9".to_owned(),
             }),
@@ -80,10 +80,10 @@ impl WebhookPlaces for StandInPlaces {
         _: &Caller,
         of: Followed,
         request: Uuid,
-    ) -> Result<ConversationWebhookResetResult, NotPlaced> {
+    ) -> Result<SessionsResetWebhookCursorResult, NotPlaced> {
         let scope = scope(&of.chat.to_string());
         self.ask(PlaceAsked::StartOver(of, request))?;
-        Ok(ConversationWebhookResetResult {
+        Ok(SessionsResetWebhookCursorResult {
             request_id: request.to_string(),
             receipt_id: Uuid::nil().to_string(),
             scope,

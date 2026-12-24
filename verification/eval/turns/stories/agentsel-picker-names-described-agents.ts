@@ -12,10 +12,14 @@ export default story(
   },
   async ({ world, people }) => {
     const client = await people.owner.app()
-    const described = (await client.agents.listDetails()).agents
+    const described = (await client.agents.listDetails()).items
     const names = described.map((agent) => agent.name)
-    assert.equal(new Set(names).size, names.length, `agents.describe repeats: ${names}`)
-    const configured = (await client.agents.list()).agents.map((agent) => agent.agent)
+    assert.equal(
+      new Set(names).size,
+      names.length,
+      `agents.listDetails repeats: ${names}`,
+    )
+    const configured = (await client.agents.list()).items.map((agent) => agent.agent)
     assert.ok(configured.length > 0, "the world configured no agent")
     assert.deepEqual(
       configured.filter((name) => !names.includes(name)),
@@ -31,9 +35,9 @@ export default story(
       steps: [{ do: "text", chunks: ["here"] }, { do: "end" }],
     })
     const created = await newChat(client, { agent: "codex" })
-    await sendText(client, created.conversationId, "pick a model")
+    await sendText(client, created.sessionId, "pick a model")
     const window = await people.owner.window("chromium")
-    const dock = await openChat(window.page, created.conversationId)
+    const dock = await openChat(window.page, created.sessionId)
     const picker = await openModelPicker(window.page, dock)
     const displayNames = described.map((agent) => agent.displayName)
     for (const agent of described.filter((each) => configured.includes(each.name))) {

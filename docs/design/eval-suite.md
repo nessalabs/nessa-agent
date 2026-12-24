@@ -524,13 +524,13 @@ alone leaves them absent.
 | `fault.agent` | E4 | crash or hang one mock agent once |
 | `effects.canary` | E3 | canary MCP server and filesystem sentinel |
 | `metrics` | E4 | memory, file descriptors, CPU, latency, frame time |
-| `artifact.versions` | artifacts-A | artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise |
-| `artifact.comments` | artifacts-B | comment threads on artifacts, their store and its tombstones |
+| `artifacts.listVersions` | artifacts-A | artifact ids, versions, receipts, edit_artifact, replacement and artifacts.addVersion |
+| `artifacts.listComments` | artifacts-B | comment threads on artifacts, their store and its tombstones |
 | `artifact.agent` | artifacts-C | Ask agent on send and steer, and the agent's artifact tools |
 | `artifact.window` | artifacts-D | the desktop artifact view, drafts, merge and comments |
-| `artifact.library` | library-3a | the Library listing of every chat's artifacts, `artifact.library` and `artifact.opened` |
-| `enterprise.status` | enterprise-E2 | a gateway with native enrollment holds an enterprise of one and answers `enterprise.status` from its view (without it the gateway answers `enterprise_not_configured`) |
-| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.status` |
+| `artifacts.list` | library-3a | the Library listing of every chat's artifacts, `artifacts.list` and `artifacts.markOpened` |
+| `enterprise.get` | enterprise-E2 | a gateway with native enrollment holds an enterprise of one and answers `enterprise.get` from its view (without it the gateway answers `not_supported`) |
+| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.get` |
 | `enterprise.authority` | enterprise-E8 | an enterprise authority the world serves over the enterprise wire, with two organizations of its own joined and its fault hooks (the in-memory stand-in until E1's `nessa enterprise serve`) |
 | `enterprise.signer` | enterprise-E1 | views signed by the authority's key, and a rotation of that key mid-run |
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the deleted bridge to old runners; always absent |

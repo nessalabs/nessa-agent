@@ -1,4 +1,4 @@
-import { refusalCode, type AppReview } from "@nessa/client/internal"
+import { refusalCode, type PluginReview } from "@nessa/client/internal"
 import {
   handInstalledAppCredential,
   installedAppGrants,
@@ -18,7 +18,7 @@ type OpeningGateway = Pick<AppChangeGateway, "read" | "issueCredential"> &
   Partial<Pick<AppChangeGateway, "ensureLive">>
 type HandingGateway = Omit<OpeningGateway, "read">
 
-export function appSignsIn(review: AppReview): boolean {
+export function appSignsIn(review: PluginReview): boolean {
   return review.server !== undefined && review.requestedCapabilities.length > 0
 }
 
@@ -81,7 +81,7 @@ async function issueAndHand(
   const issued = await gateway
     .issueCredential(appId, requestId(), digest)
     .catch((cause: unknown) => {
-      if (refusalCode(cause) === "app_requests_nothing") return undefined
+      if (refusalCode(cause) === "plugin_requests_nothing") return undefined
       throw cause
     })
   const running = await runsNow(appId)
@@ -91,7 +91,7 @@ async function issueAndHand(
     gateway.ensureLive?.()
     await placeInstalledApp(appId, pkg, digest)
     gateway.ensureLive?.()
-    await handInstalledAppCredential(appId, issued.credential, issued.expiresAt)
+    await handInstalledAppCredential(appId, issued.credential, issued.expiresAtSeconds)
     if (await runsNow(appId)) await stopInstalledApp(appId)
   }
   gateway.ensureLive?.()
@@ -128,11 +128,11 @@ export function replaceAppCredential(
 export async function signInAfterInstall(
   gateway: HandingGateway,
   pkg: HostAppPackage,
-  review: AppReview,
+  review: PluginReview,
   requestId: () => string,
 ): Promise<void> {
   if (!appSignsIn(review)) return
-  const { appId, digest } = review
+  const { pluginId: appId, digest } = review
   try {
     if (await appMayRun(appId))
       await handAppCredential(gateway, appId, pkg, digest, requestId)

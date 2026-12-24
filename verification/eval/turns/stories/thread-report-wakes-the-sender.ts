@@ -17,7 +17,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const created = await newChat(client, { agent: "codex" })
-    const parentId = created.conversationId
+    const parentId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
@@ -78,10 +78,10 @@ export default story(
 
     const reports = await waitFor(
       async () => {
-        const view = await client.sessions.get({ conversationId: parentId })
+        const view = await client.sessions.get({ sessionId: parentId })
         const found = view.messages.filter(
           (each) =>
-            !seenBeforeDelegate.has(each.executionId) &&
+            !seenBeforeDelegate.has(each.turnId) &&
             each.userText.startsWith("[Thread report]") &&
             isEnded(each.status),
         )
@@ -95,8 +95,8 @@ export default story(
     assert.equal(reports.length, 1, "expected exactly one thread report")
     const report = reports[0]
     assert.equal(report.status, "completed")
-    assert.equal(report.agent?.conversationId, childId)
-    assert.equal(report.agent?.executionId, childExecutionId)
+    assert.equal(report.agent?.sessionId, childId)
+    assert.equal(report.agent?.turnId, childExecutionId)
     assert.ok(
       report.userText.includes("Mock reply."),
       "the thread report did not carry the child's final reply",
@@ -109,9 +109,8 @@ export default story(
     await reportLine.waitFor({ state: "visible", timeout: STEP_MS })
 
     const childTitle =
-      (await client.sessions.list()).conversations.find(
-        (each) => each.conversationId === childId,
-      )?.title ?? ""
+      (await client.sessions.list()).items.find((each) => each.sessionId === childId)
+        ?.title ?? ""
     const lineText = (await reportLine.innerText()).replace(/\s+/g, " ").trim()
     assert.ok(
       lineText.startsWith("Agent report from ") &&
@@ -141,26 +140,26 @@ export default story(
 
     await openChat(window.page, parentId)
     const beforeForkIds = new Set(
-      (await client.sessions.list()).conversations.map((each) => each.conversationId),
+      (await client.sessions.list()).items.map((each) => each.sessionId),
     )
     await chooseRowAction(window.page, parentId, "Fork", abort)
     const forkId = await waitFor(
       async () =>
-        (await client.sessions.list()).conversations.find(
-          (each) => !beforeForkIds.has(each.conversationId),
-        )?.conversationId,
+        (await client.sessions.list()).items.find(
+          (each) => !beforeForkIds.has(each.sessionId),
+        )?.sessionId,
       (id) => id !== undefined,
       abort,
       "the forked conversation to appear in the gateway",
     )
     assert.ok(forkId !== undefined)
 
-    const forked = await client.sessions.get({ conversationId: forkId })
+    const forked = await client.sessions.get({ sessionId: forkId })
     const copied = forked.handoffs
       .flatMap((each) => each.turns ?? [])
       .find((each) => each.said === report.userText)
-    assert.equal(copied?.agent?.conversationId, report.agent?.conversationId)
-    assert.equal(copied?.agent?.executionId, report.agent?.executionId)
+    assert.equal(copied?.agent?.sessionId, report.agent?.sessionId)
+    assert.equal(copied?.agent?.turnId, report.agent?.turnId)
 
     await window.page
       .locator(chat.focusedPane)
@@ -185,7 +184,9 @@ export default story(
     )
     assert.equal(forkTurn.turn.status, "completed")
     assert.ok(
-      replyText(forkTurn.turn).includes(`"agent":${JSON.stringify(report.agent)}`),
+      replyText(forkTurn.turn).includes(
+        `"agent":${JSON.stringify({ conversationId: childId, executionId: childExecutionId })}`,
+      ),
       "the fork's first model input lost the copied report's typed agent origin",
     )
     assert.deepEqual(window.errors(), [])

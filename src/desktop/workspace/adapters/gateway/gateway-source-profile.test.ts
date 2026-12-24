@@ -30,7 +30,7 @@ function ready() {
       model: "claude-opus-5",
       approvalMode: "ask",
       connectorIds: [],
-      boundConversations: 0,
+      boundSessions: 0,
     },
     {
       profileId: "pf_two",
@@ -40,7 +40,7 @@ function ready() {
       model: "gpt-5",
       approvalMode: "ask",
       connectorIds: [],
-      boundConversations: 2,
+      boundSessions: 2,
     },
   )
   const source = gatewaySource({ connect: async () => gateway.client, clock, timing })
@@ -62,14 +62,14 @@ describe("team chat profiles", () => {
     async (lost) => {
       const { gateway, source } = ready()
       gateway.agentsCatalog = fixtureListing
-      const { channelId } = await gateway.createChannel({
+      const { projectId: channelId } = await gateway.createChannel({
         requestId: "team",
         name: "team",
         owner: { kind: "group", id: "g_team" },
         agent: "claude",
         model: first.model.modelId,
       })
-      gateway.rows.set(chat, { ...row(chat), channelId })
+      gateway.rows.set(chat, { ...row(chat), projectId: channelId })
       gateway.views.set(chat, view(chat, { model: first.model.modelId }))
       gateway.profileBindings.set(chat, "pf_one")
       const store = testStore(source)
@@ -104,7 +104,7 @@ describe("team chat profiles", () => {
       expect(gateway.count("send")).toBe(1)
       expect(gateway.calls.find((call) => call.method === "send")?.args[4]).toMatchObject(
         {
-          expectedSelection: { agent: "codex", model: "gpt-5" },
+          ifSelection: { agent: "codex", model: "gpt-5" },
         },
       )
       source.dispose()
@@ -211,7 +211,7 @@ describe("team chat profiles", () => {
       gateway.calls
         .filter((call) => call.method === "profilesFor")
         .map((call) => call.args),
-    ).toEqual([[{ channelId: team }], [{ conversationId: chat }]])
+    ).toEqual([[{ projectId: team }], [{ sessionId: chat }]])
     source.dispose()
   })
 })

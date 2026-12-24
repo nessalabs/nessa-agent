@@ -47,7 +47,7 @@ function view(
 ): ConversationView {
   return {
     questions: [],
-    conversationId,
+    sessionId: conversationId,
     artifacts: [],
     notes: [],
     unreadable: [],
@@ -63,7 +63,7 @@ function view(
     truncated: false,
     messages: [],
     pending: Array.from({ length: queued }, (_, index) => ({
-      executionId: `${conversationId}:queued:${index}`,
+      turnId: `${conversationId}:queued:${index}`,
       text: `Waiting ${index + 1}`,
       attachments: [],
       files: [],
@@ -127,7 +127,7 @@ function panel(choices?: ConversationChoices) {
           followConversationChoices: (show) => {
             show({
               catalog: choices?.catalog ?? {
-                agents: [],
+                items: [],
                 defaultAgent: "claude",
                 nativeHooks: { claude: "off", codex: "off" },
                 catalog: { revision: 1, source: "baseline", overrideState: "none" },
@@ -160,7 +160,7 @@ it("shows the catalog model beside the voice control on a new draft", async () =
       gatewayEpoch: "0123456789abcdef0123456789abcdef",
       launchSources: [],
       runtimes: [],
-      agents: [
+      items: [
         {
           agent: "claude",
           launchSource: "default",
@@ -237,7 +237,7 @@ it("binds the displayed catalog fallback when the host choice is stale", async (
       gatewayEpoch: "0123456789abcdef0123456789abcdef",
       launchSources: [],
       runtimes: [],
-      agents: [
+      items: [
         {
           agent: "codex",
           launchSource: "default",

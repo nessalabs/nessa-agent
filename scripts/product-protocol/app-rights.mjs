@@ -1,7 +1,7 @@
 const ACCESSES = ["read", "change"]
 const REACHES = ["own", "everywhere"]
 const EVERYTHING = "everything"
-const SCHEMA_REF = "#/$defs/AppRight"
+const SCHEMA_REF = "#/$defs/PluginRight"
 
 const pascal = (name) =>
   name
@@ -87,7 +87,7 @@ const startsOff = (right) => right.name === EVERYTHING || right.reach === "every
 const includedBy = (held, rights) => rights.filter((right) => includes(held, right))
 
 export function publishAppRights(schema, { rights }) {
-  schema.$defs.AppRight.enum = rights.map((right) => right.name)
+  schema.$defs.PluginRight.enum = rights.map((right) => right.name)
   const visit = (node) => {
     if (!node || typeof node !== "object") return
     if (node.type === "array" && node.items?.$ref === SCHEMA_REF)
@@ -142,11 +142,11 @@ pub struct AppMethodRight {
 
 /// One right an app asks for and its person allows.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum AppRight {
+pub enum PluginRight {
 ${rights.map((right) => `    /// \`${right.name}\`\n    ${pascal(right.name)},`).join("\n")}
 }
 
-impl AppRight {
+impl PluginRight {
     /// Every right, in manifest order.
     pub const ALL: [Self; ${rights.length}] = [
 ${rights.map((right) => `        Self::${pascal(right.name)},`).join("\n")}
@@ -213,11 +213,11 @@ export function appRightsIncludedTs({ rights }) {
       `${JSON.stringify(right.name)}: ${JSON.stringify(includedBy(right, rights).map((each) => each.name))},`,
   )
   return `/** Every right each right gives, itself among them. */
-export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> = {
+export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRight[]>> = {
 ${rows.join("\n")}
 }
 /** The rights that are off until the person turns them on. */
-export const appRightsStartOff: readonly AppRight[] = ${JSON.stringify(
+export const appRightsStartOff: readonly PluginRight[] = ${JSON.stringify(
     rights.filter(startsOff).map((right) => right.name),
   )}
 `
@@ -228,18 +228,18 @@ export function appRightConversionsRust({ rights }) {
     rights
       .map((right) => `${from}::${pascal(right.name)} => ${to}::${pascal(right.name)},`)
       .join("\n            ")
-  const held = "nessa_types::app_rights::AppRight"
-  return `impl From<${held}> for AppRight {
+  const held = "nessa_types::app_rights::PluginRight"
+  return `impl From<${held}> for PluginRight {
     fn from(right: ${held}) -> Self {
         match right {
             ${arms(held, "Self")}
         }
     }
 }
-impl From<AppRight> for ${held} {
-    fn from(right: AppRight) -> Self {
+impl From<PluginRight> for ${held} {
+    fn from(right: PluginRight) -> Self {
         match right {
-            ${arms("AppRight", "Self")}
+            ${arms("PluginRight", "Self")}
         }
     }
 }

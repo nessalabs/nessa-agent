@@ -4,7 +4,7 @@ use crate::product::{artifacts::own_session, socket::admit_now, state::ProductRo
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Access, NotRead, Refusal};
-use nessa_product_values::{ErrorCode, SharedRefusal};
+use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 use tokio::sync::SemaphorePermit;
 
@@ -59,7 +59,7 @@ pub(super) fn not_admitted(code: &'static str) -> NotRead {
         code,
         details: None,
     };
-    if code == SharedRefusal::Unavailable.code() {
+    if SharedRefusal::passes(code) {
         NotRead::Again(Some(refusal))
     } else {
         NotRead::Refused(refusal)

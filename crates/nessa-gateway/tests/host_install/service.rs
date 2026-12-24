@@ -475,7 +475,7 @@ impl RunningGateway for Machine {
     }
     fn login_code(&self, _: &ListenRecord) -> Result<Value, HostFailure> {
         self.step()?;
-        Ok(json!({"code": "c0de", "credentialId": "browser-1", "expiresAt": 120}))
+        Ok(json!({"code": "c0de", "credentialId": "browser-1", "expiresAtSeconds": 120}))
     }
 }
 

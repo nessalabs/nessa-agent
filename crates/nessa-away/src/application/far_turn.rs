@@ -8,7 +8,7 @@ use crate::domain::{AwayError, FarSession};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, MessageChunk};
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
-use nessa_contract_sessions::shapes::ConversationMessageStatus as Status;
+use nessa_contract_sessions::shapes::SessionMessageStatus as Status;
 use nessa_timer::clock;
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Value};
@@ -30,7 +30,7 @@ struct Range {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Review {
-    execution_id: String,
+    turn_id: String,
     permission_id: String,
     title: String,
     options: Vec<Choice>,
@@ -47,7 +47,7 @@ struct Choice {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Question {
-    execution_id: String,
+    turn_id: String,
     question_id: String,
     message: String,
 }
@@ -63,7 +63,7 @@ async fn asked_to_stop(stop: &mut watch::Receiver<bool>) {
 }
 
 fn read_params(conversation: &str) -> Value {
-    json!({ "conversationId": conversation })
+    json!({ "sessionId": conversation })
 }
 
 fn ended(message: &Message) -> Option<Result<ExecutionOutcome, AwayError>> {
@@ -139,7 +139,7 @@ impl Aways {
             "agent": agent,
             "key": key.expose(),
         });
-        let ended = self.ask(hand, "awayKey.lend", lent).await;
+        let ended = self.ask(hand, "awayKeys.lend", lent).await;
         let word = ended.as_ref().map(|_| ()).map_err(AwayError::word);
         let kept = self.sign_ins.lent(&ask, word).await;
         ended.and(kept)
@@ -185,7 +185,7 @@ impl Aways {
         let made = self
             .ask(
                 hand,
-                "channel.create",
+                "projects.create",
                 json!({
                     "requestId": conversation,
                     "name": hand.record.branch,
@@ -196,20 +196,20 @@ impl Aways {
                 }),
             )
             .await?;
-        let channel = made["channel"]["channelId"]
+        let channel = made["project"]["projectId"]
             .as_str()
             .ok_or_else(|| AwayError::Unreadable("its project has no id".into()))?
             .to_owned();
         self.ask(
             hand,
-            "conversation.create",
+            "sessions.create",
             json!({
-                "conversationId": conversation,
+                "sessionId": conversation,
                 "requestId": conversation,
                 "agent": turn.agent,
                 "model": turn.model,
                 "approvalMode": turn.mode,
-                "channelId": channel,
+                "projectId": channel,
             }),
         )
         .await?;
@@ -235,9 +235,9 @@ impl Aways {
             self.far_is(hand, |far| far.mode.clear())?;
             self.ask(
                 hand,
-                "conversation.setApprovalMode",
+                "sessions.setApprovalMode",
                 json!({
-                    "conversationId": far.conversation,
+                    "sessionId": far.conversation,
                     "requestId": format!("mode-{}", turn.execution),
                     "mode": turn.mode,
                 }),
@@ -249,9 +249,9 @@ impl Aways {
             self.far_is(hand, |far| far.model.clear())?;
             self.ask(
                 hand,
-                "conversation.setModel",
+                "sessions.setModel",
                 json!({
-                    "conversationId": far.conversation,
+                    "sessionId": far.conversation,
                     "requestId": format!("model-{}", turn.execution),
                     "agent": turn.agent,
                     "model": turn.model,
@@ -297,11 +297,11 @@ impl Aways {
         self.records.save(&hand.record)?;
         self.ask(
             hand,
-            "conversation.send",
+            "sessions.send",
             json!({
-                "conversationId": conversation,
+                "sessionId": conversation,
                 "requestId": turn.execution,
-                "executionId": turn.execution,
+                "turnId": turn.execution,
                 "text": text,
                 "attachments": [],
                 "files": [],
@@ -320,7 +320,7 @@ impl Aways {
                 stopping = true;
             }
             let view = self
-                .ask(hand, "conversation.read", read_params(&conversation))
+                .ask(hand, "sessions.get", read_params(&conversation))
                 .await?;
             let view: View = read(view)?;
             if let Some(message) = view.message(&turn.execution) {
@@ -359,11 +359,11 @@ impl Aways {
             let page: Page = read(
                 self.ask(
                     hand,
-                    "conversation.readEarlier",
+                    "sessions.getEarlier",
                     json!({
-                        "conversationId": conversation,
+                        "sessionId": conversation,
                         "before": {
-                            "executionId": turn.execution,
+                            "turnId": turn.execution,
                             "at": { "part": start.part, "byte": start.byte },
                         },
                     }),
@@ -373,7 +373,7 @@ impl Aways {
             let earlier = page
                 .messages
                 .into_iter()
-                .find(|message| message.execution_id == turn.execution);
+                .find(|message| message.turn_id == turn.execution);
             match earlier {
                 Some(earlier) if earlier.start() < start => {
                     start = earlier.start();
@@ -393,11 +393,11 @@ impl Aways {
     ) -> Result<(), AwayError> {
         self.ask(
             hand,
-            "conversation.stop",
+            "turns.stop",
             json!({
-                "conversationId": conversation,
+                "sessionId": conversation,
                 "requestId": format!("stop-{execution}"),
-                "executionId": execution,
+                "turnId": execution,
             }),
         )
         .await
@@ -413,11 +413,7 @@ impl Aways {
         let mut asked = false;
         for _ in 0..SETTLE_READS {
             let answer = self
-                .ask(
-                    hand,
-                    "conversation.read",
-                    read_params(&session.conversation),
-                )
+                .ask(hand, "sessions.get", read_params(&session.conversation))
                 .await;
             let running = match answer {
                 Err(AwayError::NoSession) => false,
@@ -465,7 +461,7 @@ impl Aways {
                     hand,
                     method,
                     json!({
-                        "conversationId": conversation,
+                        "sessionId": conversation,
                         name: key,
                         "offset": offset,
                         "maxBytes": RANGE,
@@ -496,15 +492,15 @@ impl Aways {
         declined: &mut HashSet<String>,
     ) -> Result<(), AwayError> {
         for waiting in &view.permissions {
-            if declined.contains(&waiting.review) {
+            if declined.contains(&waiting.review_id) {
                 continue;
             }
             match self
-                .decline_review(hand, conversation, &waiting.review)
+                .decline_review(hand, conversation, &waiting.review_id)
                 .await
             {
                 Ok(title) => {
-                    declined.insert(waiting.review.clone());
+                    declined.insert(waiting.review_id.clone());
                     told.tell(said(format!(
                         "\n\nDeclined on the other machine, since nobody can answer there: {title}\n\n"
                     )));
@@ -516,15 +512,15 @@ impl Aways {
             }
         }
         for waiting in &view.questions {
-            if declined.contains(&waiting.question) {
+            if declined.contains(&waiting.question_set_id) {
                 continue;
             }
             match self
-                .decline_question(hand, conversation, &waiting.question)
+                .decline_question(hand, conversation, &waiting.question_set_id)
                 .await
             {
                 Ok(message) => {
-                    declined.insert(waiting.question.clone());
+                    declined.insert(waiting.question_set_id.clone());
                     told.tell(said(format!(
                         "\n\nLeft unanswered on the other machine, since nobody can answer there: {message}\n\n"
                     )));
@@ -545,13 +541,7 @@ impl Aways {
         key: &str,
     ) -> Result<String, AwayError> {
         let bytes = self
-            .whole(
-                hand,
-                "conversation.permissionReview",
-                conversation,
-                "review",
-                key,
-            )
+            .whole(hand, "reviews.read", conversation, "reviewId", key)
             .await?;
         let review: Review = serde_json::from_slice(&bytes)
             .map_err(|error| AwayError::Unreadable(error.to_string()))?;
@@ -563,12 +553,12 @@ impl Aways {
             .ok_or_else(|| AwayError::Refused("a review can't be declined".into()))?;
         self.ask(
             hand,
-            "conversation.answer",
+            "reviews.answer",
             json!({
-                "conversationId": conversation,
+                "sessionId": conversation,
                 "requestId": format!("decline-{key}"),
-                "executionId": review.execution_id,
-                "review": key,
+                "turnId": review.turn_id,
+                "reviewId": key,
                 "permissionId": review.permission_id,
                 "optionId": option.id,
             }),
@@ -584,24 +574,18 @@ impl Aways {
         key: &str,
     ) -> Result<String, AwayError> {
         let bytes = self
-            .whole(
-                hand,
-                "conversation.questionReview",
-                conversation,
-                "question",
-                key,
-            )
+            .whole(hand, "questions.read", conversation, "questionSetId", key)
             .await?;
         let question: Question = serde_json::from_slice(&bytes)
             .map_err(|error| AwayError::Unreadable(error.to_string()))?;
         self.ask(
             hand,
-            "conversation.answerQuestion",
+            "questions.answer",
             json!({
-                "conversationId": conversation,
+                "sessionId": conversation,
                 "requestId": format!("decline-{key}"),
-                "executionId": question.execution_id,
-                "question": key,
+                "turnId": question.turn_id,
+                "questionSetId": key,
                 "questionId": question.question_id,
             }),
         )

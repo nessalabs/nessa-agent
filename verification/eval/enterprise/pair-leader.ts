@@ -83,7 +83,7 @@ export async function roleOf(world: World, slot: string): Promise<string | undef
 }
 
 export async function lastMessage(client: PersonClient, conversationId: string) {
-  return (await client.sessions.get({ conversationId })).messages.at(-1)
+  return (await client.sessions.get({ sessionId: conversationId })).messages.at(-1)
 }
 
 export function sentPrompt(frame: unknown): string[] {
@@ -140,7 +140,7 @@ export async function echo(
   abort: AbortSignal,
   text: string,
 ): Promise<string> {
-  const { conversationId } = await newChat(client, { agent: "codex" })
+  const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
   await sendText(client, conversationId, text)
   await waitFor(
     () => lastMessage(client, conversationId),

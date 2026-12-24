@@ -8,7 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_artifacts::application::Arranged;
 use nessa_contract_work::methods::{
-    FolderCreate, FolderDelete, FolderList, FolderMove, FolderRename,
+    FoldersCreate, FoldersDelete, FoldersList, FoldersMove, FoldersRename,
 };
 use nessa_conversation::application::{ConversationCaller, FoldersPage, LibraryChange};
 use nessa_conversation::domain::ChannelId;
@@ -70,11 +70,11 @@ impl FoldersArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<FolderList, _>(&area)
-            .on::<FolderCreate, _>(&area)
-            .on::<FolderRename, _>(&area)
-            .on::<FolderMove, _>(&area)
-            .on::<FolderDelete, _>(&area)
+            .on::<FoldersList, _>(&area)
+            .on::<FoldersCreate, _>(&area)
+            .on::<FoldersRename, _>(&area)
+            .on::<FoldersMove, _>(&area)
+            .on::<FoldersDelete, _>(&area)
     }
 }
 

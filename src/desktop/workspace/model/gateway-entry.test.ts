@@ -310,7 +310,7 @@ describe("gateway entry reducer against the models' rules", () => {
                   "lost",
                   "lost",
                   "authRefused",
-                  "wrongGateway",
+                  "wrong_gateway",
                 ] as const
               )[pick(pick(20) === 0 ? 6 : 4)]!
             : "lost"

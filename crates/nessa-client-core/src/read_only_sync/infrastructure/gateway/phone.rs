@@ -1,8 +1,8 @@
-//! `conversation.send` and `conversation.receipt` on the pinned session.
+//! `sessions.send` and `sessions.getReceipt` on the pinned session.
 //!
 //! ```text
-//! PhoneGateway::send --> product_command(conversation.send)
-//! PhoneGateway::lookup --> product_command(conversation.receipt)
+//! PhoneGateway::send --> product_command(sessions.send)
+//! PhoneGateway::lookup --> product_command(sessions.getReceipt)
 //! ```
 //!
 //! Arrows are calls. A typed refusal leaves the connection up. This adapter
@@ -14,16 +14,16 @@ use crate::outbox::{
     PhoneGateway, PhoneIntent, SendAnswer,
 };
 use crate::read_only_sync::application::GatewayError;
-use nessa_contract_sessions::shapes::{ConversationReceipt, ConversationReceiptResult};
+use nessa_contract_sessions::shapes::{SessionReceipt, SessionsGetReceiptResult};
 use serde::Serialize;
 
 impl PhoneGateway for Session {
     fn send(&mut self, intent: &PhoneIntent) -> SendAnswer {
         match self.exchange(
-            nessa_contract_sessions::methods::names::CONVERSATION_SEND,
+            nessa_contract_sessions::methods::names::SESSIONS_SEND,
             &send_params(intent),
         ) {
-            Ok(value) => match serde_json::from_value::<ConversationReceipt>(value) {
+            Ok(value) => match serde_json::from_value::<SessionReceipt>(value) {
                 Ok(receipt) => match send_answer(intent, receipt) {
                     Ok(answer) => answer,
                     Err(()) => self.broken(),
@@ -40,10 +40,10 @@ impl PhoneGateway for Session {
 
     fn lookup(&mut self, intent: &PhoneIntent) -> LookupAnswer {
         match self.exchange(
-            nessa_contract_sessions::methods::names::CONVERSATION_RECEIPT,
+            nessa_contract_sessions::methods::names::SESSIONS_GET_RECEIPT,
             &receipt_params(intent),
         ) {
-            Ok(value) => match serde_json::from_value::<ConversationReceiptResult>(value) {
+            Ok(value) => match serde_json::from_value::<SessionsGetReceiptResult>(value) {
                 Ok(result) => match lookup_answer(intent, result) {
                     Ok(answer) => answer,
                     Err(()) => {

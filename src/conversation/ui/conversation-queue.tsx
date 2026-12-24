@@ -58,7 +58,7 @@ export function ConversationQueue({
           <SheetBody>
             <ComposerQueue
               appearance="plain"
-              itemIds={waiting.map((turn) => turn.executionId)}
+              itemIds={waiting.map((turn) => turn.turnId)}
               onReorder={(executionIds) => {
                 if (
                   !gatewayAvailable ||
@@ -76,8 +76,8 @@ export function ConversationQueue({
             >
               {waiting.map((turn) => (
                 <ComposerQueueItem
-                  key={turn.executionId}
-                  id={turn.executionId}
+                  key={turn.turnId}
+                  id={turn.turnId}
                   // A waiting message of images alone still needs a name to be
                   // reordered or removed by.
                   itemLabel={`${writtenBy(turn)}${messageLabel(turn.text, turn.attachments.length)}`}
@@ -93,7 +93,7 @@ export function ConversationQueue({
                       ? undefined
                       : () => {
                           const peers = waiting.filter(
-                            (item) => item.executionId !== turn.executionId,
+                            (item) => item.turnId !== turn.turnId,
                           )
                           const ordered =
                             turn.mode === "steering"
@@ -108,7 +108,7 @@ export function ConversationQueue({
                               id: conversation.id,
                               control: {
                                 kind: "reorder",
-                                executionIds: ordered.map((item) => item.executionId),
+                                executionIds: ordered.map((item) => item.turnId),
                               },
                             }),
                           )
@@ -120,10 +120,10 @@ export function ConversationQueue({
                       : () => {
                           const target = conversation.serverConversationId
                             ? executionTargets({
-                                conversationId: conversation.serverConversationId,
+                                sessionId: conversation.serverConversationId,
                                 messages: [],
                                 pending: conversation.remote?.pending ?? [],
-                              }).find((target) => target.executionId === turn.executionId)
+                              }).find((target) => target.turnId === turn.turnId)
                             : undefined
                           if (!target) return
                           void dispatch(

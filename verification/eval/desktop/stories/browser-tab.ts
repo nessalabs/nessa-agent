@@ -48,8 +48,8 @@ export default story(
       label: string,
       holds: (panelState: WindowPanelSnapshot | undefined) => boolean,
     ): Promise<WindowReadResult> => {
-      const before = await client.sessions.get({ conversationId: chatId })
-      const seen = new Set(before.messages.map((message) => message.executionId))
+      const before = await client.sessions.get({ sessionId: chatId })
+      const seen = new Set(before.messages.map((message) => message.turnId))
       await agent.queueTurn({
         steps: [
           {
@@ -66,15 +66,15 @@ export default story(
       await dock.getByRole("textbox", { name: "Message" }).first().fill(label)
       await dock.getByRole("button", { name: "Send" }).first().click()
       const view = await waitFor(
-        () => client.sessions.get({ conversationId: chatId }),
+        () => client.sessions.get({ sessionId: chatId }),
         (current) =>
           current.messages.some(
-            (message) => !seen.has(message.executionId) && message.status === "completed",
+            (message) => !seen.has(message.turnId) && message.status === "completed",
           ),
         abort,
         `agent read_window turn (${label}) to complete`,
       )
-      const turn = view.messages.find((message) => !seen.has(message.executionId))
+      const turn = view.messages.find((message) => !seen.has(message.turnId))
       const text = (turn?.parts ?? []).map((part) => part.text ?? "").join("")
       const at = text.indexOf(WINDOW_PREFIX)
       assert.ok(at >= 0, `${label}: agent did not quote read_window output`)

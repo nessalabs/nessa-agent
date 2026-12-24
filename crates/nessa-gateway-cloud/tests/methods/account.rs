@@ -20,18 +20,18 @@ fn front_of(seat: &Seat) -> Front {
 #[tokio::test]
 async fn only_the_person_who_began_a_sign_in_sees_its_address() {
     let front = front_of(&Seat::of("maya").await);
-    let begun = asks(&front, "nessaCloud.signIn").await;
+    let begun = asks(&front, "cloud.signIn").await;
     assert_eq!(begun["payload"]["state"], "connected");
     assert_eq!(begun["payload"]["signIn"]["state"], "waiting");
     assert!(begun["payload"]["signIn"]["url"].is_string());
 
     let colleague = signed_in("colleague");
-    let seen = front.answers(&colleague, "nessaCloud.status", json!({}));
+    let seen = front.answers(&colleague, "cloud.getStatus", json!({}));
     let seen = seen.await;
     assert_eq!(seen["payload"]["signIn"]["state"], "waiting");
     assert!(seen["payload"]["signIn"].get("url").is_none());
 
-    let cancelled = asks(&front, "nessaCloud.cancelSignIn").await;
+    let cancelled = asks(&front, "cloud.cancelSignIn").await;
     assert!(cancelled["payload"]["signIn"].is_null());
 }
 
@@ -39,11 +39,11 @@ async fn only_the_person_who_began_a_sign_in_sees_its_address() {
 async fn an_account_call_takes_no_params() {
     let front = front_of(&Seat::of("maya").await);
     for method in [
-        "nessaCloud.status",
-        "nessaCloud.signIn",
-        "nessaCloud.cancelSignIn",
-        "nessaCloud.disconnect",
-        "nessaCloud.usage",
+        "cloud.getStatus",
+        "cloud.signIn",
+        "cloud.cancelSignIn",
+        "cloud.disconnect",
+        "cloud.getUsage",
     ] {
         for params in [json!([]), json!({"extra": true})] {
             let refused = front.answers(&signed_in("person"), method, params).await;
@@ -58,11 +58,11 @@ async fn a_call_that_waited_through_an_unlock_changes_nothing() {
     let front = Arc::new(front_of(&seat));
     seat.kept.stops_at_load.store(1, Ordering::SeqCst);
     let holding = front.clone();
-    let status = tokio::spawn(async move { asks(&holding, "nessaCloud.status").await });
+    let status = tokio::spawn(async move { asks(&holding, "cloud.getStatus").await });
     seat.kept.reached.notified().await;
 
     let recorded = seat.audit.events();
-    let mut disconnect = Box::pin(asks(&front, "nessaCloud.disconnect"));
+    let mut disconnect = Box::pin(asks(&front, "cloud.disconnect"));
     for _ in 0..64 {
         assert!(futures_util::poll!(disconnect.as_mut()).is_pending());
         tokio::task::yield_now().await;
@@ -90,12 +90,12 @@ async fn spec_ndev_055_nessa_cloud_status_names_the_directory_listing_when_conne
         ..Front::default()
     };
     assert_eq!(
-        asks(&front, "nessaCloud.status").await["payload"]["directory"],
+        asks(&front, "cloud.getStatus").await["payload"]["directory"],
         json!({"state": "notListed", "reason": "pending"})
     );
     directory.reconcile().await;
     assert_eq!(
-        asks(&front, "nessaCloud.status").await["payload"]["directory"],
+        asks(&front, "cloud.getStatus").await["payload"]["directory"],
         json!({"state": "listed", "listedAtMs": NOW_MS})
     );
 }

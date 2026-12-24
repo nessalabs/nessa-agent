@@ -1,22 +1,41 @@
 //! Grant-scoped catalogue replacements, through the actual socket owner.
-use crate::conversation::domain::Creation;
 use super::*;
 use crate::conversation::application::{
     ConversationSummaries, ShareGrantChange, ShareGrantTransition, ShareGrants,
     MAX_LISTED_CONVERSATIONS,
 };
+use crate::conversation::domain::Creation;
 use crate::conversation::domain::ShareAccess;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary,
+};
 use nessa_types::agents::AgentId;
-use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, ConversationSummary};
 
-pub(super) async fn stored_row(fixture: &SubscriptionFixture, at: u64, shared: bool) -> ConversationId {
+pub(super) async fn stored_row(
+    fixture: &SubscriptionFixture,
+    at: u64,
+    shared: bool,
+) -> ConversationId {
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     fixture
         .metadata
-        .create(
-            Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "fixture".into(), "seed".into(), 1)
-.unwrap(), AgentId::CLAUDE, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
-        )
+        .create(Conversation::new(
+            id.clone(),
+            Creation::new(
+                nessa_auth::domain::Owner::person(
+                    OrganizationId::new("organization").unwrap(),
+                    PrincipalId::new("principal").unwrap(),
+                ),
+                PrincipalId::new("principal").unwrap(),
+                "fixture".into(),
+                "seed".into(),
+                1,
+            )
+            .unwrap(),
+            AgentId::CLAUDE,
+            ConversationModelId::new("test").unwrap(),
+            ConversationApprovalMode::Ask,
+        ))
         .await
         .unwrap();
     fixture
@@ -24,7 +43,9 @@ pub(super) async fn stored_row(fixture: &SubscriptionFixture, at: u64, shared: b
         .record(
             &id,
             ConversationSummary::new(None, None, at, false).unwrap(),
-        "default", None)
+            "default",
+            None,
+        )
         .await
         .unwrap();
     if shared {
@@ -64,33 +85,41 @@ async fn paired_lists_filter_before_the_bound() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let shared = stored_row(&fixture, 1, true).await;
     for n in 0..=MAX_LISTED_CONVERSATIONS {
         stored_row(&fixture, 100 + n as u64, false).await;
     }
-    let listed = fixture.call("conversation.list", json!({})).await;
+    let listed = fixture.call("sessions.list", json!({})).await;
     assert_eq!(listed["ok"], true, "{listed}");
     assert_eq!(listed["payload"]["complete"], true, "{listed}");
     assert_eq!(
-        listed["payload"]["conversations"].as_array().unwrap().len(),
+        listed["payload"]["items"].as_array().unwrap().len(),
         1
     );
     assert_eq!(
-        listed["payload"]["conversations"][0]["conversationId"],
+        listed["payload"]["items"][0]["sessionId"],
         shared.to_string()
     );
-    let observed = fixture.call("conversation.observe", json!({})).await;
+    let observed = fixture.call("sessions.listAll", json!({})).await;
     assert_eq!(observed["ok"], true, "{observed}");
     assert_eq!(
-        observed["payload"]["conversations"]
+        observed["payload"]["items"]
             .as_array()
             .unwrap()
             .len(),
         1
     );
     assert_eq!(
-        observed["payload"]["conversations"][0]["conversationId"],
+        observed["payload"]["items"][0]["sessionId"],
         shared.to_string()
     );
     let mut client = fixture.connect();
@@ -104,7 +133,15 @@ async fn paired_lists_start_empty_without_grants() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     stored_row(&fixture, 1, false).await;
     let mut client = fixture.connect();
     let list = client.follow_list(json!({})).await;
@@ -126,7 +163,15 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let shared = stored_row(&fixture, 1, true).await;
     let hidden = stored_row(&fixture, 2, false).await;
     let private = fixture._directory.path().join("conversations");
@@ -145,7 +190,10 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
             .create(
                 Channel::new(
                     channel_id.clone(),
-                    nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()),
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new("organization").unwrap(),
+                        PrincipalId::new("principal").unwrap(),
+                    ),
                     ChannelParts {
                         name: ChannelName::new("Fixture channel").unwrap(),
                         folder: ChannelFolder {
@@ -169,28 +217,27 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
             .unwrap();
         channels.place(conversation, &channel_id).await.unwrap();
     }
-    for method in ["conversation.list", "conversation.observe"] {
+    for method in ["sessions.list", "sessions.listAll"] {
         let reply = fixture.call(method, json!({})).await;
         assert_eq!(reply["ok"], true, "{reply}");
-        let rows = reply["payload"]["conversations"].as_array().unwrap();
+        let rows = reply["payload"]["items"].as_array().unwrap();
         assert_eq!(rows.len(), 1, "{reply}");
-        assert_eq!(rows[0]["conversationId"], shared.to_string());
-        assert_eq!(rows[0]["channelId"], visible_channel.as_str());
+        assert_eq!(rows[0]["sessionId"], shared.to_string());
+        assert_eq!(rows[0]["projectId"], visible_channel.as_str());
     }
     let baseline = fixture.storage.committed_watches();
     let mut client = fixture.connect();
     let mut list = client.follow_list(json!({})).await;
     wait_for_watches(&fixture, baseline + 1).await;
-    assert_eq!(
-        list.row(&shared)["channelId"],
-        visible_channel.as_str()
-    );
+    assert_eq!(list.row(&shared)["projectId"], visible_channel.as_str());
     fixture
         .metadata
         .record(
             &hidden,
             ConversationSummary::new(None, None, 30, false).unwrap(),
-        "default", None)
+            "default",
+            None,
+        )
         .await
         .unwrap();
     client.list_rests(&list).await;
@@ -199,12 +246,14 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
         .record(
             &shared,
             ConversationSummary::new(None, None, 40, false).unwrap(),
-        "default", None)
+            "default",
+            None,
+        )
         .await
         .unwrap();
     client.list_moves(&mut list).await;
     assert_eq!(list.ids(), [shared.to_string()].into());
-    assert_eq!(list.row(&shared)["channelId"], visible_channel.as_str());
+    assert_eq!(list.row(&shared)["projectId"], visible_channel.as_str());
     assert_eq!(list.row(&shared)["updatedAtMs"], 40);
     client.close().await;
 }
@@ -214,7 +263,15 @@ async fn a_long_paired_list_ignores_ungranted_wakes() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let oldest = stored_row(&fixture, 1, true).await;
     for n in 0..=MAX_LISTED_CONVERSATIONS {
         stored_row(&fixture, 2 + n as u64, true).await;
@@ -229,7 +286,9 @@ async fn a_long_paired_list_ignores_ungranted_wakes() {
         .record(
             &oldest,
             ConversationSummary::new(None, None, 1, true).unwrap(),
-        "default", None)
+            "default",
+            None,
+        )
         .await
         .unwrap();
     client.list_moves(&mut list).await;
@@ -252,10 +311,10 @@ async fn a_paired_list_asks_for_access_again_after_waiting_for_its_turn() {
     let held = requests.clone().acquire_many_owned(permits as u32);
     let held = held.await.unwrap();
     let left = fixture.connect();
-    left.send("list", "conversation.followList", json!({"followId": "left"}));
+    left.send("list", "sessions.followList", json!({"followId": "left"}));
     let mut client = fixture.connect();
     let asked = json!({"followId": "list"});
-    let reply = client.ask("conversation.followList", asked).await;
+    let reply = client.ask("sessions.followList", asked).await;
     assert_eq!(reply["ok"], true, "{reply}");
     left.close().await;
     client.nothing_told("list").await;
@@ -263,7 +322,7 @@ async fn a_paired_list_asks_for_access_again_after_waiting_for_its_turn() {
     drop(held);
     let told = client.told("list").await;
     assert_eq!(told["event"], "follows.ended", "{told}");
-    assert_eq!(told["payload"]["refusal"]["code"], "forbidden", "{told}");
+    assert_eq!(told["payload"]["refusal"]["code"], "not_allowed", "{told}");
     client.close().await;
     wait_for_watches(&fixture, before).await;
     assert_eq!(requests.available_permits(), permits);
@@ -286,9 +345,17 @@ async fn a_paired_list_uses_the_configured_read_policy() {
         let fixture = SubscriptionFixture::new()
             .await
             .with_devices_asking(this_device(true), Arc::new(RefusedListRead(denial)));
-        grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+        grants(
+            &fixture.authority,
+            &[
+                "sessions.history",
+                "artifacts.read",
+                "machines.read",
+                "agents.read",
+            ],
+        );
         stored_row(&fixture, 1, true).await;
-        for method in ["conversation.list", "conversation.observe"] {
+        for method in ["sessions.list", "sessions.listAll"] {
             let reply = fixture.call(method, json!({})).await;
             assert_eq!(reply["ok"], false, "{reply}");
             assert!(reply.get("payload").is_none(), "{reply}");
@@ -296,7 +363,7 @@ async fn a_paired_list_uses_the_configured_read_policy() {
         let held = fixture.storage.committed_watches();
         let mut client = fixture.connect();
         let asked = json!({"followId": "list"});
-        let reply = client.ask("conversation.followList", asked).await;
+        let reply = client.ask("sessions.followList", asked).await;
         assert_eq!(reply["ok"], true, "{reply}");
         let told = client.told("list").await;
         assert_eq!(told["event"], "follows.ended", "{told}");
@@ -310,48 +377,61 @@ async fn a_paired_list_observation_keeps_its_scoped_cursor() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let mut expected = std::collections::HashSet::new();
     for at in 0..=nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES {
         expected.insert(stored_row(&fixture, at as u64, true).await.to_string());
     }
-    let first = fixture.call("conversation.observe", json!({})).await;
+    let first = fixture.call("sessions.listAll", json!({})).await;
     assert_eq!(first["ok"], true, "{first}");
     assert_eq!(first["payload"]["complete"], false, "{first}");
-    let cursor = first["payload"]["cursor"].clone();
-    let rows = first["payload"]["conversations"].as_array().unwrap();
+    let cursor = first["payload"]["next"].clone();
+    let rows = first["payload"]["items"].as_array().unwrap();
     assert_eq!(
         rows.len(),
         nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES
     );
     for row in rows {
-        assert!(expected.remove(row["conversationId"].as_str().unwrap()));
+        assert!(expected.remove(row["sessionId"].as_str().unwrap()));
     }
     stored_row(&fixture, 1000, false).await;
     let last = fixture
-        .call("conversation.observe", json!({"cursor": cursor}))
+        .call("sessions.listAll", json!({"after": cursor}))
         .await;
     assert_eq!(last["ok"], true, "{last}");
     assert_eq!(last["payload"]["complete"], true, "{last}");
-    assert!(last["payload"].get("cursor").is_none());
-    let rows = last["payload"]["conversations"].as_array().unwrap();
+    assert!(last["payload"].get("next").is_none());
+    let rows = last["payload"]["items"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
-    assert!(expected.remove(rows[0]["conversationId"].as_str().unwrap()));
+    assert!(expected.remove(rows[0]["sessionId"].as_str().unwrap()));
     assert!(expected.is_empty());
 }
 
 #[tokio::test]
 async fn a_paired_list_admits_its_scope_before_service_availability() {
-    for (owner, expected) in [
-        ("grantor", "forbidden"),
-        ("principal", "conversations_not_configured"),
-    ] {
+    for (owner, expected) in [("grantor", "not_allowed"), ("principal", "not_supported")] {
         let mut fixture = SubscriptionFixture::new()
             .await
             .with_devices(Devices::new(&[("credential", "receiver", owner, true)]));
-        grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+        grants(
+            &fixture.authority,
+            &[
+                "sessions.history",
+                "artifacts.read",
+                "machines.read",
+                "agents.read",
+            ],
+        );
         fixture.state.conversation.service = None;
-        for method in ["conversation.list", "conversation.observe"] {
+        for method in ["sessions.list", "sessions.listAll"] {
             let reply = fixture.call(method, json!({})).await;
             assert_eq!(reply["error"]["code"], expected, "{method}: {reply}");
             assert!(reply.get("payload").is_none(), "{reply}");
@@ -371,7 +451,15 @@ async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let shared = stored_row(&fixture, 1, true).await;
     let watch_baseline = fixture.storage.committed_watches();
     let mut client = fixture.connect();
@@ -400,7 +488,9 @@ async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
                 false,
             )
             .unwrap(),
-        "default", None)
+            "default",
+            None,
+        )
         .await
         .unwrap();
     let metadata = Connection::open(&path).unwrap();
@@ -414,9 +504,9 @@ async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
     assert_eq!(preview, "durable-after-fault");
     let ended = client.list_ends(&list).await;
     assert_eq!(ended["again"], true, "{ended}");
-    assert_eq!(ended["refusal"]["code"], "temporarily_unavailable", "{ended}");
+    assert_eq!(ended["refusal"]["code"], "unavailable", "{ended}");
     wait_for_watches(&fixture, watch_baseline).await;
-    let health = client.ask("server.health", json!({})).await;
+    let health = client.ask("gateway.getHealth", json!({})).await;
     assert_eq!(health["type"], "res", "the connection stays");
     client.close().await;
 }

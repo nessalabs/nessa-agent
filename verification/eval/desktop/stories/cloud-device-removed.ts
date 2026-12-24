@@ -45,7 +45,7 @@ export default story(
         },
         { requestId: "first" },
       )
-      const { pageId, link, change } = page.summary
+      const { pageId, link, revision: change } = page.summary
       assert.ok(link)
       const online = cloud.live(pageId)
 
@@ -57,7 +57,7 @@ export default story(
             artifactId,
             version: 2,
             pageId,
-            expectedChange,
+            ifRevision: expectedChange,
           },
           { requestId },
         )
@@ -80,7 +80,7 @@ export default story(
       await signInAgain(person, abort)
       const back = (await owner.cloud.getPage({ pageId })).page.summary
       assert.equal(back.link, link, "the link is the same")
-      await updates("third", back.change)
+      await updates("third", back.revision)
       assert.equal(cloud.switches.length, 2, "each version went online once")
       assert.equal(cloud.pages().length, 1)
     } finally {

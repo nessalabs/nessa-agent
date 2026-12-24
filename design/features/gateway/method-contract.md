@@ -17,14 +17,9 @@ of the wire, and the compiler should tell them when they disagree.
 - `protocol/product/manifest.json` is the only list of methods and
   `protocol/product/v1.json` the only owner of their shapes. Everything here is
   generated from those two, `method-facts.json` and `names.json`.
-- One field is new on the wire: `applied` on a refusal. Codes keep their
-  spelling. A shared refusal has its new name in code and is still spelled as today's answers spell it, so `busy` and `unavailable` are still one
-  code on the wire. Handlers spell some of them in other ways: a reused
-  request id is, for example, also `invalid_request`, `idempotency_conflict`,
-  `request_conflict` or `channel_request_conflict`, and a moved revision also
-  `stale_change` or `mcp_servers_revision_conflict`. A request too large for one
-  frame closes the socket. A handler that spells a refusal otherwise keeps
-  its own code until it goes through the shared frame.
+- One field is new on the wire: `applied` on a refusal. The refusals any method may
+  give are spelled one way everywhere. A request too large for one frame closes the
+  socket.
 - The details of a moved revision are the schema's `GroupRevisionConflictDetails`,
   which says the same as those of budgets, connectors, model accounts and
   profiles.
@@ -36,16 +31,16 @@ of the wire, and the compiler should tell them when they disagree.
   method gives exactly these is checked by the compiler only once its handler
   answers with the type. The group,
   person, owner, enterprise, organization rule and terminal methods have theirs, and so do
-  `directory.search`, `directory.teams`, `org.keys`, `org.attest*`, `share.offer*`,
-  `org.link*`, `org.unlink`, `org.gatewayProof`, `guest.key`, `guest.dial`,
-  `guest.hangUp`, `credential.*`, `browser.loginCode`, the rest of `share.*`,
-  `directory.share`, `directory.revoke`, `directory.grants`, `conversation.share`,
-  `conversation.unshare`, `conversation.shares`, `guest.refresh`, `owner.transfer`,
-  `visitor.statement`, `profile.*`, `connector.*` and `githubApp.*`. A method without that list has the enum
+  `enterprise.searchPeople`, `enterprise.listTeams`, `organization.listKeys`, `org.attest*`, `shareOffers.create*`,
+  `organization.link*`, `organization.unlink`, `organization.proveGateway`, `guests.getKey`, `guests.dial`,
+  `guests.hangUp`, `credentials.*`, `credentials.createLoginCode`, the rest of `share.*`,
+  `folderGrants.set`, `folderGrants.revoke`, `folderGrants.list`, `grants.set`,
+  `grants.revoke`, `grants.list`, `guests.refresh`, `owners.set`,
+  `visitors.attest`, `agentProfiles.*`, `connectors.*` and `githubApp.*`. A method without that list has the enum
   that `scripts/product-protocol/method-errors.mjs` names for its handler, or
   `UnlistedCode`. Such an enum can name codes the method never gives, and a
   handler can still give a code outside it, such as a shared one or
-  `conversations_not_configured`. A method whose codes are in several enums must
+  `not_supported`. A method whose codes are in several enums must
   have the list.
 - The one way in decodes params as the method's type. Handlers that have not moved
   behind it decode by hand.
@@ -68,7 +63,7 @@ of the wire, and the compiler should tell them when they disagree.
 - Owners keep what they answered for a while, not for ever: artifacts and folders
   the last 4096 requests, copies 30 days. A repeat comes soon after the first
   send, never days later.
-- Nineteen method names are also names of shapes (`person.invite` and
+- Nineteen method names are also names of shapes (`invites.create` and
   `PersonInvite`), so the method types have a module of their own.
 
 ## Requirements
@@ -79,7 +74,7 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: every-method-decodes
 - **CONTRACT-003**: A method without params takes an empty object and nothing else.
   Required scenarios: only-an-empty-object
-- **CONTRACT-004**: The refusals any method may give are declared once, in the manifest. Each has a name and a meaning, and is spelled on the wire as today.
+- **CONTRACT-004**: The refusals any method may give are declared once, in the manifest. Each has a name and a meaning, and one spelling.
   Required scenarios: todays-spelling, a-bad-declaration-is-refused
 - **CONTRACT-005**: Whether a refused call happened has two answers, `no` and `unknown`.
   Required scenarios: two-spellings

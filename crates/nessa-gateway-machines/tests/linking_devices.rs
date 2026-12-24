@@ -10,8 +10,8 @@ use nessa_auth::domain::pairing::{
 };
 use nessa_auth::domain::{OrganizationId, Resource, ResourceId};
 use nessa_contract_machines::methods::{
-    PairingApprove, PairingCancel, PairingCreate, PairingDeny, PairingPending, PairingSetLinking,
-    PairingSetTunnel, PairingStatus, PairingTunnel, PhoneEndpoint,
+    PairingsApprove, PairingsCancel, PairingsCreate, PairingsDeny, PairingsGet, PairingsGetTunnel,
+    PairingsList, PairingsSetLinking, PairingsSetTunnel, PhonesGetEndpoint,
 };
 use nessa_device_pairing::application::{
     Approval, LinkingApply, LinkingCaller, LinkingChange, LinkingError, NativeLinking, OwnerError,
@@ -192,26 +192,28 @@ async fn refusals(area: &DeviceLinkingArea) -> [Said; 6] {
     let invited = json!({"invitationId": vec![3; 16]});
     let approve = json!({"invitationId": vec![3; 16], "deviceKey": vec![7; 32]});
     [
-        ask::<PairingCreate>(
+        ask::<PairingsCreate>(
             area,
             &ada,
             json!({"enrollee": "gateway", "samePerson": true}),
         )
         .await
         .unwrap_err(),
-        ask::<PairingPending>(area, &ada, json!({}))
+        ask::<PairingsList>(area, &ada, json!({}))
             .await
             .unwrap_err(),
-        ask::<PairingStatus>(area, &ada, invited.clone())
+        ask::<PairingsGet>(area, &ada, invited.clone())
             .await
             .unwrap_err(),
-        ask::<PairingApprove>(area, &ada, approve)
+        ask::<PairingsApprove>(area, &ada, approve)
             .await
             .unwrap_err(),
-        ask::<PairingDeny>(area, &ada, invited.clone())
+        ask::<PairingsDeny>(area, &ada, invited.clone())
             .await
             .unwrap_err(),
-        ask::<PairingCancel>(area, &ada, invited).await.unwrap_err(),
+        ask::<PairingsCancel>(area, &ada, invited)
+            .await
+            .unwrap_err(),
     ]
 }
 
@@ -239,7 +241,7 @@ async fn refused(why: Why) -> [Said; 6] {
 #[tokio::test]
 async fn a_refusal_the_pairing_rules_made_changed_nothing() {
     let rules: [(Why, &str); 5] = [
-        (|| PairingRuntimeError::Busy, "pairing_busy"),
+        (|| PairingRuntimeError::Busy, "busy"),
         (|| PairingRuntimeError::NoInvitation, "pairing_not_found"),
         (
             || PairingRuntimeError::Owner(OwnerError::Domain(PairingError::Conflict)),
@@ -251,7 +253,7 @@ async fn a_refusal_the_pairing_rules_made_changed_nothing() {
         ),
         (
             || PairingRuntimeError::Owner(OwnerError::Authorization(AccessError::Denied)),
-            "forbidden",
+            "not_allowed",
         ),
     ];
     for (why, code) in rules {
@@ -270,7 +272,7 @@ async fn a_change_the_registry_did_not_answer_may_have_happened() {
     ];
     for why in lost {
         for said in refused(why).await {
-            assert_eq!(said, unknown("pairing_unavailable"));
+            assert_eq!(said, unknown("unavailable"));
         }
     }
 }
@@ -279,9 +281,9 @@ async fn a_change_the_registry_did_not_answer_may_have_happened() {
 async fn only_a_new_invitation_can_be_one_too_many() {
     let full: Why = || PairingRuntimeError::Owner(OwnerError::Domain(PairingError::Capacity));
     let [create, rest @ ..] = refused(full).await;
-    assert_eq!(create, nothing("pairing_capacity"));
+    assert_eq!(create, nothing("pairing_limit_reached"));
     for said in rest {
-        assert_eq!(said, unknown("temporarily_unavailable"));
+        assert_eq!(said, unknown("unavailable"));
     }
 }
 
@@ -289,15 +291,15 @@ async fn only_a_new_invitation_can_be_one_too_many() {
 async fn a_gateway_that_pairs_nothing_says_so() {
     let bare = area(None, None);
     for said in refusals(&bare).await {
-        assert_eq!(said, nothing("pairing_not_configured"));
+        assert_eq!(said, nothing("not_supported"));
     }
     let ada = owner(person("ada", "acme"));
-    let endpoint = ask::<PhoneEndpoint>(&bare, &ada, json!({})).await;
-    assert_eq!(endpoint.unwrap_err(), nothing("pairing_not_configured"));
-    let linking = ask::<PairingSetLinking>(&bare, &ada, json!({"enabled": true})).await;
-    assert_eq!(linking.unwrap_err(), nothing("pairing_unavailable"));
-    let tunnel = ask::<PairingTunnel>(&bare, &ada, json!({})).await;
-    assert_eq!(tunnel.unwrap_err(), nothing("pairing_unavailable"));
+    let endpoint = ask::<PhonesGetEndpoint>(&bare, &ada, json!({})).await;
+    assert_eq!(endpoint.unwrap_err(), nothing("not_supported"));
+    let linking = ask::<PairingsSetLinking>(&bare, &ada, json!({"enabled": true})).await;
+    assert_eq!(linking.unwrap_err(), nothing("unavailable"));
+    let tunnel = ask::<PairingsGetTunnel>(&bare, &ada, json!({})).await;
+    assert_eq!(tunnel.unwrap_err(), nothing("unavailable"));
 }
 
 #[tokio::test]
@@ -305,18 +307,20 @@ async fn linking_and_the_tunnel_change_in_the_callers_name() {
     let linking = Arc::new(Linking::default());
     let area = area(None, Some(linking.clone()));
     let ada = owner(person("ada", "acme"));
-    let set = ask::<PairingSetLinking>(&area, &ada, json!({"enabled": true})).await;
+    let set = ask::<PairingsSetLinking>(&area, &ada, json!({"enabled": true})).await;
     assert_eq!(
         set.unwrap(),
         json!({"enabled": true, "applies": "restarting"})
     );
     let request = json!({"enabled": true, "mode": "named", "hostname": "https://box.example"});
-    let tunnel = ask::<PairingSetTunnel>(&area, &ada, request).await;
+    let tunnel = ask::<PairingsSetTunnel>(&area, &ada, request).await;
     assert_eq!(
         tunnel.unwrap(),
         json!({"enabled": true, "mode": "named", "applies": "unchanged"})
     );
-    let saved = ask::<PairingTunnel>(&area, &ada, json!({})).await.unwrap();
+    let saved = ask::<PairingsGetTunnel>(&area, &ada, json!({}))
+        .await
+        .unwrap();
     assert_eq!(saved["hasToken"], true);
     assert_eq!(saved["status"], "off");
     assert_eq!(saved["ingress"], "127.0.0.1:4100");
@@ -329,7 +333,7 @@ async fn linking_and_the_tunnel_change_in_the_callers_name() {
         json!({"enabled": true, "hostname": "not an address"}),
         json!({"enabled": true, "token": "two words"}),
     ] {
-        let refused = ask::<PairingSetTunnel>(&area, &ada, wrong).await;
+        let refused = ask::<PairingsSetTunnel>(&area, &ada, wrong).await;
         assert_eq!(refused.unwrap_err(), nothing("invalid_request"));
     }
     assert_eq!(linking.asked.lock().unwrap().len(), 1);
@@ -341,7 +345,7 @@ async fn a_refused_tunnel_says_whether_the_choice_may_be_saved() {
     let area = area(None, Some(linking.clone()));
     let ada = owner(person("ada", "acme"));
     for (failure, said) in [
-        (LinkingError::Busy, nothing("pairing_busy")),
+        (LinkingError::Busy, nothing("busy")),
         (
             LinkingError::AddressInUse,
             nothing("pairing_address_in_use"),
@@ -351,17 +355,14 @@ async fn a_refused_tunnel_says_whether_the_choice_may_be_saved() {
             LinkingError::TunnelIncomplete,
             nothing("pairing_tunnel_incomplete"),
         ),
-        (LinkingError::Unavailable, unknown("pairing_unavailable")),
-        (
-            LinkingError::AuditUnavailable,
-            unknown("pairing_audit_unavailable"),
-        ),
+        (LinkingError::Unavailable, unknown("unavailable")),
+        (LinkingError::AuditUnavailable, unknown("audit_unavailable")),
     ] {
         *linking.fails.lock().unwrap() = Some(failure);
-        let refused = ask::<PairingSetTunnel>(&area, &ada, json!({"enabled": false})).await;
+        let refused = ask::<PairingsSetTunnel>(&area, &ada, json!({"enabled": false})).await;
         assert_eq!(refused.unwrap_err(), said, "{failure:?}");
     }
     *linking.fails.lock().unwrap() = Some(LinkingError::Unavailable);
-    let read = ask::<PairingTunnel>(&area, &ada, json!({})).await;
-    assert_eq!(read.unwrap_err(), nothing("pairing_unavailable"));
+    let read = ask::<PairingsGetTunnel>(&area, &ada, json!({})).await;
+    assert_eq!(read.unwrap_err(), nothing("unavailable"));
 }

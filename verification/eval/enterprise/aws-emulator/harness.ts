@@ -126,7 +126,7 @@ export type TeamProject = {
   readonly rootId: string
   readonly groupId: string
   readonly profileId: string
-  readonly channelId: string
+  readonly projectId: string
   readonly model: string
   readonly account: string
 }
@@ -1453,11 +1453,11 @@ export async function openAwsEmulator(
             role,
             displayName,
           })
-          assert.ok(invited.inviteId, `person.invite returned inviteId for ${email}`)
+          assert.ok(invited.inviteId, `invites.create returned inviteId for ${email}`)
           const waiting = await admin.client.organization.listInvites()
           assert.ok(
-            waiting.invites.some((each) => each.email === email),
-            `person.invites lists ${email}`,
+            waiting.items.some((each) => each.email === email),
+            `invites.list lists ${email}`,
           )
           if (gwOptions.identityProvider === "oidc") {
             await awsJsonAt(
@@ -1488,23 +1488,23 @@ export async function openAwsEmulator(
         },
         async createTeamProject(admin, projectOptions) {
           const listed = await admin.client.organization.listGroups()
-          const root = listed.groups.find((each) => each.parentId === null)
+          const root = listed.items.find((each) => each.parentId === null)
           assert.ok(root, "organization has a root group")
           await setOrgOpenAiKey(
             admin.client,
-            root.id,
+            root.groupId,
             `org-key-${projectOptions.account}-${randomUUID()}`,
           )
 
           const team = await admin.client.organization.createGroup({
-            revision: (await admin.client.organization.listGroups()).revision,
-            parentId: root.id,
+            ifRevision: (await admin.client.organization.listGroups()).revision,
+            parentId: root.groupId,
             name: projectOptions.name,
           })
           let revision = team.revision
           for (const member of projectOptions.members) {
             const added = await admin.client.organization.addGroupMember({
-              revision,
+              ifRevision: revision,
               groupId: team.groupId,
               membershipId: member.membershipId,
             })
@@ -1519,7 +1519,7 @@ export async function openAwsEmulator(
             ownerId: team.groupId,
           })
           const savedProfile = await admin.client.organization.saveAgentProfile({
-            revision: profiles.revision,
+            ifRevision: profiles.revision,
             ownerId: team.groupId,
             name: `${projectOptions.name} profile`,
             agent: projectOptions.agent.kind,
@@ -1530,7 +1530,7 @@ export async function openAwsEmulator(
           })
           await admin.client.account.setModelKey(
             {
-              revision: teamAccount.revision,
+              ifRevision: teamAccount.revision,
               groupId: team.groupId,
               provider: "openai",
               apiKey: liveModelProvider.key(projectOptions.account),
@@ -1547,20 +1547,20 @@ export async function openAwsEmulator(
               },
               { requestId: `channel-${randomUUID()}` },
             )
-          ).channel
+          ).project
           await admin.client.organization.setOwner(
             {
-              channelId: channel.channelId,
+              projectId: channel.projectId,
               to: { kind: "group", id: team.groupId },
               profileId: savedProfile.profileId,
             },
             { requestId: `transfer-${randomUUID()}` },
           )
           return {
-            rootId: root.id,
+            rootId: root.groupId,
             groupId: team.groupId,
             profileId: savedProfile.profileId,
-            channelId: channel.channelId,
+            projectId: channel.projectId,
             model,
             account: projectOptions.account,
           }

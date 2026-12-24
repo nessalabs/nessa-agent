@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::*;
 
-fn params(value: serde_json::Value) -> ChannelCreateParams {
+fn params(value: serde_json::Value) -> ProjectsCreateParams {
     serde_json::from_value(value).unwrap()
 }
 
@@ -44,7 +44,7 @@ fn spec_sessarea_062_a_create_that_is_not_a_channel_is_refused_before_the_servic
     ] {
         assert!(project(&params(refused.clone())).is_none(), "{refused}");
     }
-    assert!(serde_json::from_value::<ChannelCreateParams>(
+    assert!(serde_json::from_value::<ProjectsCreateParams>(
         json!({"requestId": "r", "name": "x", "agent": "builder", "model": "m", "threadPlacement": "local"})
     )
     .is_err());
@@ -54,11 +54,11 @@ fn spec_sessarea_062_a_create_that_is_not_a_channel_is_refused_before_the_servic
 fn spec_sessarea_063_a_home_or_a_root_that_is_not_one_is_refused_before_the_service() {
     let box_id = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
     let read = |value: serde_json::Value| twin(&serde_json::from_value::<WireTwin>(value).unwrap());
-    assert!(read(json!({ "box": box_id, "channel": "ch_bbbbbbbbbb" })).is_some());
+    assert!(read(json!({ "box": box_id, "project": "ch_bbbbbbbbbb" })).is_some());
     for refused in [
-        json!({ "box": box_id.to_uppercase(), "channel": "ch_bbbbbbbbbb" }),
-        json!({ "box": "box", "channel": "ch_bbbbbbbbbb" }),
-        json!({ "box": box_id, "channel": "default" }),
+        json!({ "box": box_id.to_uppercase(), "project": "ch_bbbbbbbbbb" }),
+        json!({ "box": "box", "project": "ch_bbbbbbbbbb" }),
+        json!({ "box": box_id, "project": "default" }),
     ] {
         assert!(read(refused.clone()).is_none(), "{refused}");
     }
@@ -68,13 +68,13 @@ fn spec_sessarea_063_a_home_or_a_root_that_is_not_one_is_refused_before_the_serv
         })))
     };
     assert_eq!(
-        rooted(json!({ "gateway": "gw_mac", "channel": "default" }))
+        rooted(json!({ "gateway": "gw_mac", "project": "default" }))
             .unwrap()
             .twin_of,
         Some(TwinOf::new("gw_mac", ChannelId::default_channel()).unwrap())
     );
-    assert!(rooted(json!({ "gateway": "gw\nmac", "channel": "default" })).is_none());
-    assert!(rooted(json!({ "gateway": "g".repeat(201), "channel": "default" })).is_none());
+    assert!(rooted(json!({ "gateway": "gw\nmac", "project": "default" })).is_none());
+    assert!(rooted(json!({ "gateway": "g".repeat(201), "project": "default" })).is_none());
 }
 
 #[test]

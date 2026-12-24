@@ -14,7 +14,7 @@ Each gateway a person works in — **This Mac** (local) or a joined organization
 - **Workspace list & remote clients:** Owned by `DesktopGatewayRegistry` (`src/desktop/workspace/adapters/gateway/gateway-registry-adapter.ts`). No second gateway client or subscription stream is opened.
 - **Active workspace & first-launch choice:** Owned by `ActiveWorkspaceController` (`src/desktop/workspace/application/active-workspace.ts`) backed by `activeWorkspaceStore` (`src/desktop/workspace/adapters/storage/active-workspace-store.ts`), mirrored into `workspaceSlice.activeGatewayId` in Redux (just like `gateways` is mirrored from `gatewayRegistry.subscribe`).
 - **Workspace-scoped gateway routing:** Owned by `activeWorkspaceClient()` in `src/desktop/dependencies.ts`, which resolves to local `source.connected()` when `activeWorkspaceId === LOCAL_GATEWAY_ID` or `gatewayRegistry.remoteClient(activeWorkspaceId)` when an organization workspace is active. Workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`, `mcpServers`, `nessaCloudWebhooks`, `decisionSettings`, `replyStyle`, `nessaCloud`, `github`, `voiceKey`, `boat`, `agent37`) route through this single seam.
-- **Policy & invite capability:** Owned by the active workspace's gateway (Cedar authorization + `person.membership` RPC). The frontend never checks local roles or predicts Cedar permissions.
+- **Policy & invite capability:** Owned by the active workspace's gateway (Cedar authorization + `organization.getMembershipSource` RPC). The frontend never checks local roles or predicts Cedar permissions.
 
 ## State and ordering table (Gate 15)
 
@@ -40,7 +40,7 @@ Each gateway a person works in — **This Mac** (local) or a joined organization
   Required scenarios: switch-workspaces, sign-out-org
 - **WORKSP-004**: Settings lists **This device** settings apart from **Workspace** settings, names the environment a page changes once, in the picker on the page title's row ([Settings for all environments or one](settings-environments.md)), keeps **This device** settings unchanged across workspace switches, and routes **Workspace** settings (People, Teams, Usage & limits, Installed agents, MCP servers, Webhooks, Chat, Accounts) to the active workspace's gateway, or to the environment picked there.
   Required scenarios: settings-device-vs-workspace-split, hosted-org-people-and-teams
-- **WORKSP-005**: On **This Mac** (a local-only gateway where `person.membership` reports `managed: false, source: undefined`), Settings › People and Settings › Teams (and the team "Add people" dialog) show no invite action, explain there is no one else to add on This Mac, and provide a direct action to **Join an organization**.
+- **WORKSP-005**: On **This Mac** (a local-only gateway where `organization.getMembershipSource` reports `managed: false, source: undefined`), Settings › People and Settings › Teams (and the team "Add people" dialog) show no invite action, explain there is no one else to add on This Mac, and provide a direct action to **Join an organization**.
   Required scenarios: local-workspace-no-invite-action
 - **WORKSP-006**: End-to-end desktop story covers the full journey: first launch → join a hosted mock organization → invite from People (verified on the hosted gateway's invite list) → switch to This Mac (verifying local workspace and no invite action) → switch back to the organization without signing in again.
   Required scenarios: first-launch-join-invite-switch

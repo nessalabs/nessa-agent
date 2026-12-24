@@ -21,16 +21,16 @@ export default story(
           startLead: { agent: LEAD_AGENT },
         })
       ).issue
-      const lead = created.lead?.threadId
+      const lead = created.lead?.sessionId
       assert.ok(lead, "created issue has no lead thread")
       const briefView = await waitForBrief(client, lead, created, abort)
       await client.issues.addComment({
-        issue: created.issueId,
+        issueId: created.issueId,
         body: `${marker} before the crash`,
       })
       return {
         leadId: lead,
-        seen: new Set(briefView.messages.map((each) => each.executionId)),
+        seen: new Set(briefView.messages.map((each) => each.turnId)),
       }
     })
 
@@ -39,7 +39,7 @@ export default story(
 
     await asOwner(people, async (client) => {
       await waitFor(
-        async () => (await client.sessions.get({ conversationId: leadId })).notes ?? [],
+        async () => (await client.sessions.get({ sessionId: leadId })).notes ?? [],
         (notes) =>
           notes.some(
             (n) =>
@@ -51,7 +51,7 @@ export default story(
       )
       await sendAndSettle(client, leadId, "Take note after restart", seen, abort)
       const notes = (
-        (await client.sessions.get({ conversationId: leadId })).notes ?? []
+        (await client.sessions.get({ sessionId: leadId })).notes ?? []
       ).filter((n) => n.text.includes(`${marker} `))
       assert.equal(notes.length, 1, `expected 1 note, saw ${notes.length}`)
       assert.equal(notes[0]?.deliveryState, "assigned")

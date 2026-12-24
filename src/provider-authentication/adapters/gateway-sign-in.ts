@@ -1,11 +1,11 @@
 import type {
-  AgentAccountListResult,
-  AgentAccountSignInCommandResult,
+  AgentAccountsListResult,
+  AgentAccountsGetSignInCommandResult,
   ClientGroups,
 } from "@nessa/client/internal"
 import type { SignInAgent } from "../model/recovery"
 
-export type SignInCommand = AgentAccountSignInCommandResult
+export type SignInCommand = AgentAccountsGetSignInCommandResult
 
 export type SignInCalls = Pick<ClientGroups, "agents">
 
@@ -19,10 +19,8 @@ export interface GatewaySignIn {
   available(provider: SignInAgent): Promise<boolean>
 }
 
-function defaultAccount(listed: AgentAccountListResult, provider: SignInAgent) {
-  return listed.accounts.find(
-    (account) => account.agent === provider && account.isDefault,
-  )
+function defaultAccount(listed: AgentAccountsListResult, provider: SignInAgent) {
+  return listed.items.find((account) => account.agent === provider && account.isDefault)
 }
 
 export function gatewaySignIn(
@@ -34,7 +32,10 @@ export function gatewaySignIn(
     if (held === undefined) return undefined
     const chosen = defaultAccount(await held.agents.listAccounts(), provider)
     if (chosen === undefined || chosen.kind !== "default") return undefined
-    return held.agents.getAccountSignInCommand({ agent: provider, id: chosen.id })
+    return held.agents.getAccountSignInCommand({
+      agent: provider,
+      accountId: chosen.accountId,
+    })
   }
   return {
     async signIn(provider) {

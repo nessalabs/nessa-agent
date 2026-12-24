@@ -331,7 +331,7 @@ impl Setup {
 
     async fn open(&self, window: &Window, request: &str) -> String {
         let opened = self
-            .call::<TerminalOpen>(window, shell(request))
+            .call::<TerminalsOpen>(window, shell(request))
             .await
             .unwrap();
         opened["terminal"]["terminalId"]
@@ -342,7 +342,7 @@ impl Setup {
 
     async fn attached(&self, window: &Window, request: &str) -> String {
         let id = self.open(window, request).await;
-        self.call::<TerminalAttach>(window, view(&id, "pane"))
+        self.call::<TerminalsAttach>(window, view(&id, "pane"))
             .await
             .unwrap();
         self.engine.asked();
@@ -382,13 +382,13 @@ where
 async fn opens_a_shell_in_the_channels_folder() {
     let setup = setup();
     let window = setup.window("ada");
-    let params = json!({ "requestId": "ask-1", "channelId": "design", "cols": 80, "rows": 24 });
-    let opened = setup.call::<TerminalOpen>(&window, params).await.unwrap();
+    let params = json!({ "requestId": "ask-1", "projectId": "design", "cols": 80, "rows": 24 });
+    let opened = setup.call::<TerminalsOpen>(&window, params).await.unwrap();
     let terminal = &opened["terminal"];
     assert_eq!(terminal["kind"], "shell");
     assert_eq!(terminal["folder"], "/work");
-    assert_eq!(terminal["channelId"], "design");
-    assert_eq!(terminal["requestId"], "ask-1");
+    assert_eq!(terminal["projectId"], "design");
+    assert_eq!(terminal["ofRequestId"], "ask-1");
     assert_eq!(terminal["runsOn"], "here");
     assert_eq!(terminal["state"], "running");
     assert_eq!(
@@ -406,11 +406,11 @@ async fn runs_a_command_where_its_chat_works() {
     let setup = setup();
     let window = setup.window("ada");
     let params = json!({
-        "requestId": "run", "conversationId": CHAT, "command": "make", "cols": 80, "rows": 24,
+        "requestId": "run", "sessionId": CHAT, "command": "make", "cols": 80, "rows": 24,
     });
-    let opened = setup.call::<TerminalOpen>(&window, params).await.unwrap();
+    let opened = setup.call::<TerminalsOpen>(&window, params).await.unwrap();
     assert_eq!(opened["terminal"]["kind"], "run");
-    assert_eq!(opened["terminal"]["conversationId"], CHAT);
+    assert_eq!(opened["terminal"]["sessionId"], CHAT);
     assert!(matches!(
         setup.places.asked.lock().unwrap()[0].2,
         StartsIn::Conversation(_)
@@ -435,17 +435,17 @@ async fn an_open_that_names_no_one_place_starts_nothing() {
         json!({ "requestId": "r", "cols": 0, "rows": 24 }),
         json!({ "requestId": "r", "cols": 80, "rows": 100_000 }),
         json!({ "requestId": "r", "cols": 80, "rows": 24, "command": "make" }),
-        json!({ "requestId": "r", "cols": 80, "rows": 24, "conversationId": CHAT }),
-        json!({ "requestId": "r", "cols": 80, "rows": 24, "conversationId": CHAT, "command": " " }),
-        json!({ "requestId": "r", "cols": 80, "rows": 24, "conversationId": CHAT, "command": "a\u{0}" }),
-        json!({ "requestId": "r", "cols": 80, "rows": 24, "conversationId": "odd", "command": "a" }),
+        json!({ "requestId": "r", "cols": 80, "rows": 24, "sessionId": CHAT }),
+        json!({ "requestId": "r", "cols": 80, "rows": 24, "sessionId": CHAT, "command": " " }),
+        json!({ "requestId": "r", "cols": 80, "rows": 24, "sessionId": CHAT, "command": "a\u{0}" }),
+        json!({ "requestId": "r", "cols": 80, "rows": 24, "sessionId": "odd", "command": "a" }),
         json!({
             "requestId": "r", "cols": 80, "rows": 24,
-            "channelId": "design", "conversationId": CHAT, "command": "make",
+            "projectId": "design", "sessionId": CHAT, "command": "make",
         }),
     ] {
         assert_eq!(
-            refused::<TerminalOpen>(&setup, &window, odd.clone()).await,
+            refused::<TerminalsOpen>(&setup, &window, odd.clone()).await,
             ("invalid_request", NO),
             "{odd}"
         );
@@ -460,14 +460,14 @@ async fn an_open_with_no_place_starts_nothing() {
     let window = setup.window("ada");
     for (place, code) in [
         (Err(NoPlace::Unreadable), "invalid_request"),
-        (Err(NoPlace::ChannelNotFound), "channel_not_found"),
-        (Err(NoPlace::ConversationNotFound), "conversation_not_found"),
-        (Err(NoPlace::Unavailable), "terminal_unavailable"),
+        (Err(NoPlace::ChannelNotFound), "project_not_found"),
+        (Err(NoPlace::ConversationNotFound), "session_not_found"),
+        (Err(NoPlace::Unavailable), "unavailable"),
         (Ok("/gone".into()), "terminal_folder_missing"),
     ] {
         *setup.places.answer.lock().unwrap() = place;
         assert_eq!(
-            refused::<TerminalOpen>(&setup, &window, shell("r")).await,
+            refused::<TerminalsOpen>(&setup, &window, shell("r")).await,
             (code, NO)
         );
     }
@@ -479,7 +479,7 @@ async fn an_open_says_nothing_happened_only_when_no_program_may_have_run() {
     let setup = setup();
     let window = setup.window("ada");
     for (error, code, happened) in [
-        (TerminalError::Unavailable, "terminal_unavailable", NO),
+        (TerminalError::Unavailable, "unavailable", NO),
         (
             TerminalError::Spawn("no shell".into()),
             "terminal_start_failed",
@@ -490,12 +490,12 @@ async fn an_open_says_nothing_happened_only_when_no_program_may_have_run() {
             "terminal_start_failed",
             UNKNOWN,
         ),
-        (TerminalError::Unknown, "terminal_unavailable", UNKNOWN),
+        (TerminalError::Unknown, "unavailable", UNKNOWN),
         (TerminalError::NotFound, "terminal_not_found", UNKNOWN),
     ] {
         *setup.engine.next_start.lock().unwrap() = Some(error.clone());
         assert_eq!(
-            refused::<TerminalOpen>(&setup, &window, shell("r")).await,
+            refused::<TerminalsOpen>(&setup, &window, shell("r")).await,
             (code, happened),
             "{error:?}"
         );
@@ -519,16 +519,16 @@ async fn a_person_holds_only_so_many_terminals_and_a_terminal_so_many_views() {
         id = setup.open(&window, &format!("r{number}")).await;
     }
     assert_eq!(
-        refused::<TerminalOpen>(&setup, &window, shell("more")).await,
-        ("terminal_limit", NO)
+        refused::<TerminalsOpen>(&setup, &window, shell("more")).await,
+        ("terminal_limit_reached", NO)
     );
     for number in 0..MAX_VIEWS_PER_TERMINAL {
         let shown = view(&id, &format!("pane-{number}"));
-        setup.call::<TerminalAttach>(&window, shown).await.unwrap();
+        setup.call::<TerminalsAttach>(&window, shown).await.unwrap();
     }
     assert_eq!(
-        refused::<TerminalAttach>(&setup, &window, view(&id, "more")).await,
-        ("terminal_limit", NO)
+        refused::<TerminalsAttach>(&setup, &window, view(&id, "more")).await,
+        ("terminal_limit_reached", NO)
     );
 }
 
@@ -539,23 +539,26 @@ async fn a_view_is_shown_sized_typed_in_scrolled_and_put_away() {
     let id = setup.open(&window, "r").await;
     let sized = |cols: u64| json!({ "terminalId": id, "viewId": "pane", "cols": cols, "rows": 24 });
     setup
-        .call::<TerminalAttach>(&window, sized(80))
+        .call::<TerminalsAttach>(&window, sized(80))
         .await
         .unwrap();
-    setup.call::<TerminalFit>(&window, sized(90)).await.unwrap();
     setup
-        .call::<TerminalFocus>(&window, sized(100))
+        .call::<TerminalsFit>(&window, sized(90))
+        .await
+        .unwrap();
+    setup
+        .call::<TerminalsFocus>(&window, sized(100))
         .await
         .unwrap();
     let typed = json!({ "terminalId": id, "data": "bHM=" });
-    setup.call::<TerminalInput>(&window, typed).await.unwrap();
+    setup.call::<TerminalsWrite>(&window, typed).await.unwrap();
     let scrolled = json!({ "terminalId": id, "viewId": "pane", "start": 3, "count": 9_000 });
     setup
-        .call::<TerminalHistory>(&window, scrolled)
+        .call::<TerminalsGetHistory>(&window, scrolled)
         .await
         .unwrap();
     let put_away = json!({ "terminalId": id, "viewId": "pane" });
-    let answer = setup.call::<TerminalDetach>(&window, put_away).await;
+    let answer = setup.call::<TerminalsDetach>(&window, put_away).await;
     assert_eq!(answer.unwrap(), json!({}));
     assert_eq!(
         setup.engine.asked(),
@@ -576,25 +579,31 @@ async fn what_a_view_asks_of_a_helper_that_is_gone_is_not_known_to_have_failed()
     let window = setup.window("ada");
     let id = setup.attached(&window, "r").await;
     setup.engine.helper_gone.store(true, Ordering::SeqCst);
-    let lost = ("terminal_unavailable", UNKNOWN);
+    let lost = ("unavailable", UNKNOWN);
     let fit = json!({ "terminalId": id, "viewId": "pane", "cols": 90, "rows": 24 });
     let typed = json!({ "terminalId": id, "data": "bHM=" });
     let scrolled = json!({ "terminalId": id, "viewId": "pane", "start": 0, "count": 1 });
     let put_away = json!({ "terminalId": id, "viewId": "pane" });
     let next = view(&id, "next");
-    assert_eq!(refused::<TerminalAttach>(&setup, &window, next).await, lost);
     assert_eq!(
-        refused::<TerminalFocus>(&setup, &window, fit.clone()).await,
-        lost
-    );
-    assert_eq!(refused::<TerminalFit>(&setup, &window, fit).await, lost);
-    assert_eq!(refused::<TerminalInput>(&setup, &window, typed).await, lost);
-    assert_eq!(
-        refused::<TerminalHistory>(&setup, &window, scrolled).await,
+        refused::<TerminalsAttach>(&setup, &window, next).await,
         lost
     );
     assert_eq!(
-        refused::<TerminalDetach>(&setup, &window, put_away).await,
+        refused::<TerminalsFocus>(&setup, &window, fit.clone()).await,
+        lost
+    );
+    assert_eq!(refused::<TerminalsFit>(&setup, &window, fit).await, lost);
+    assert_eq!(
+        refused::<TerminalsWrite>(&setup, &window, typed).await,
+        lost
+    );
+    assert_eq!(
+        refused::<TerminalsGetHistory>(&setup, &window, scrolled).await,
+        lost
+    );
+    assert_eq!(
+        refused::<TerminalsDetach>(&setup, &window, put_away).await,
         lost
     );
 }
@@ -607,22 +616,22 @@ async fn a_view_of_an_odd_size_or_typing_that_is_not_base64_is_refused() {
     let odd = json!({ "terminalId": id, "viewId": "pane", "cols": 1, "rows": 24 });
     let refusal = ("invalid_request", NO);
     assert_eq!(
-        refused::<TerminalAttach>(&setup, &window, odd.clone()).await,
+        refused::<TerminalsAttach>(&setup, &window, odd.clone()).await,
         refusal
     );
     assert_eq!(
-        refused::<TerminalFocus>(&setup, &window, odd.clone()).await,
+        refused::<TerminalsFocus>(&setup, &window, odd.clone()).await,
         refusal
     );
-    assert_eq!(refused::<TerminalFit>(&setup, &window, odd).await, refusal);
+    assert_eq!(refused::<TerminalsFit>(&setup, &window, odd).await, refusal);
     let typed = json!({ "terminalId": id, "data": "*" });
     assert_eq!(
-        refused::<TerminalInput>(&setup, &window, typed).await,
+        refused::<TerminalsWrite>(&setup, &window, typed).await,
         refusal
     );
     let unnamed = json!({ "terminalId": id, "title": " " });
     assert_eq!(
-        refused::<TerminalRename>(&setup, &window, unnamed).await,
+        refused::<TerminalsRename>(&setup, &window, unnamed).await,
         refusal
     );
     assert!(setup.engine.asked().is_empty());
@@ -638,15 +647,15 @@ macro_rules! each_on_a_terminal {
         let scrolled = json!({ "terminalId": id, "viewId": "pane", "start": 0, "count": 1 });
         let named = json!({ "terminalId": id, "title": "logs" });
         for (method, got) in [
-            ("attach", refused::<TerminalAttach>($setup, $window, size.clone()).await),
-            ("focus", refused::<TerminalFocus>($setup, $window, size.clone()).await),
-            ("fit", refused::<TerminalFit>($setup, $window, size).await),
-            ("detach", refused::<TerminalDetach>($setup, $window, pane).await),
-            ("input", refused::<TerminalInput>($setup, $window, typed).await),
-            ("history", refused::<TerminalHistory>($setup, $window, scrolled).await),
-            ("close", refused::<TerminalClose>($setup, $window, only.clone()).await),
-            ("rename", refused::<TerminalRename>($setup, $window, named).await),
-            ("forgetSaved", refused::<TerminalForgetSaved>($setup, $window, only).await),
+            ("attach", refused::<TerminalsAttach>($setup, $window, size.clone()).await),
+            ("focus", refused::<TerminalsFocus>($setup, $window, size.clone()).await),
+            ("fit", refused::<TerminalsFit>($setup, $window, size).await),
+            ("detach", refused::<TerminalsDetach>($setup, $window, pane).await),
+            ("input", refused::<TerminalsWrite>($setup, $window, typed).await),
+            ("history", refused::<TerminalsGetHistory>($setup, $window, scrolled).await),
+            ("close", refused::<TerminalsClose>($setup, $window, only.clone()).await),
+            ("rename", refused::<TerminalsRename>($setup, $window, named).await),
+            ("forgetSaved", refused::<TerminalsDeleteSaved>($setup, $window, only).await),
         ] {
             assert_eq!(got, $expected, "{method}");
         }
@@ -661,8 +670,8 @@ async fn another_persons_terminal_is_not_found() {
     let grace = setup.window("grace");
     each_on_a_terminal!(&setup, &grace, &id, ("terminal_not_found", NO));
     each_on_a_terminal!(&setup, &grace, "t_kept", ("terminal_not_found", NO));
-    let hers = setup.call::<TerminalList>(&grace, json!({})).await;
-    assert_eq!(hers.unwrap(), json!({ "terminals": [] }));
+    let hers = setup.call::<TerminalsList>(&grace, json!({})).await;
+    assert_eq!(hers.unwrap(), json!({ "items": [] }));
     assert!(setup.engine.asked().is_empty());
     assert_eq!(setup.store.saved().len(), 1);
 }
@@ -677,15 +686,15 @@ async fn a_view_belongs_to_the_window_that_shows_it() {
     let size = view(&id, "pane");
     let scrolled = json!({ "terminalId": id, "viewId": "pane", "start": 0, "count": 1 });
     assert_eq!(
-        refused::<TerminalFocus>(&setup, &second, size.clone()).await,
+        refused::<TerminalsFocus>(&setup, &second, size.clone()).await,
         not_found
     );
     assert_eq!(
-        refused::<TerminalFit>(&setup, &second, size).await,
+        refused::<TerminalsFit>(&setup, &second, size).await,
         not_found
     );
     assert_eq!(
-        refused::<TerminalHistory>(&setup, &second, scrolled).await,
+        refused::<TerminalsGetHistory>(&setup, &second, scrolled).await,
         not_found
     );
 }
@@ -697,23 +706,23 @@ async fn nothing_is_asked_for_a_window_that_has_gone() {
     let id = setup.open(&window, "r").await;
     window.close();
     setup.engine.asked();
-    let gone = ("terminal_unavailable", NO);
+    let gone = ("unavailable", NO);
     each_on_a_terminal!(&setup, &window, &id, gone);
     let settings = json!({ "enabled": false, "rules": [] });
     assert_eq!(
-        refused::<TerminalOpen>(&setup, &window, shell("s")).await,
+        refused::<TerminalsOpen>(&setup, &window, shell("s")).await,
         gone
     );
     assert_eq!(
-        refused::<TerminalList>(&setup, &window, json!({})).await,
+        refused::<TerminalsList>(&setup, &window, json!({})).await,
         gone
     );
     assert_eq!(
-        refused::<TerminalResumeSettings>(&setup, &window, json!({})).await,
+        refused::<TerminalsGetResumeSettings>(&setup, &window, json!({})).await,
         gone
     );
     assert_eq!(
-        refused::<TerminalSetResumeSettings>(&setup, &window, settings).await,
+        refused::<TerminalsSetResumeSettings>(&setup, &window, settings).await,
         gone
     );
     assert!(setup.engine.asked().is_empty());
@@ -733,17 +742,20 @@ async fn a_window_is_told_what_its_views_show_and_that_the_list_changed() {
     })
     .unwrap();
     let shown = json!({ "terminalId": id, "viewId": "pane", "message": "{}" });
-    assert_eq!(window.told().await, ("terminal.output".to_owned(), shown));
+    assert_eq!(
+        window.told().await,
+        ("terminals.outputAdded".to_owned(), shown)
+    );
 
     let listed = setup
-        .call::<TerminalList>(&window, json!({}))
+        .call::<TerminalsList>(&window, json!({}))
         .await
         .unwrap();
-    assert_eq!(listed["terminals"][0]["terminalId"], json!(id));
+    assert_eq!(listed["items"][0]["terminalId"], json!(id));
     let named = json!({ "terminalId": id, "title": " logs " });
-    setup.call::<TerminalRename>(&window, named).await.unwrap();
+    setup.call::<TerminalsRename>(&window, named).await.unwrap();
     let (name, payload) = window.told().await;
-    assert_eq!(name, "terminal.listed");
+    assert_eq!(name, "terminals.listChanged");
     assert_eq!(payload["terminals"][0]["title"], "logs");
 }
 
@@ -776,8 +788,8 @@ async fn a_window_that_goes_takes_its_views_and_leaves_its_terminals() {
     window.close();
     assert_eq!(setup.engine.asked(), ["detach pane"]);
     let next = setup.window("ada");
-    let listed = setup.call::<TerminalList>(&next, json!({})).await.unwrap();
-    assert_eq!(listed["terminals"][0]["terminalId"], json!(id));
+    let listed = setup.call::<TerminalsList>(&next, json!({})).await.unwrap();
+    assert_eq!(listed["items"][0]["terminalId"], json!(id));
 }
 
 #[tokio::test]
@@ -793,13 +805,13 @@ async fn a_close_ends_the_terminal_or_says_what_is_known() {
     ] {
         *setup.engine.next_close.lock().unwrap() = Some(error.clone());
         assert_eq!(
-            refused::<TerminalClose>(&setup, &window, only.clone()).await,
-            ("terminal_unavailable", happened),
+            refused::<TerminalsClose>(&setup, &window, only.clone()).await,
+            ("unavailable", happened),
             "{error:?}"
         );
         assert_eq!(setup.hub.list(&owner("ada")).len(), 1);
     }
-    setup.call::<TerminalClose>(&window, only).await.unwrap();
+    setup.call::<TerminalsClose>(&window, only).await.unwrap();
     assert!(setup.hub.list(&owner("ada")).is_empty());
 }
 
@@ -816,8 +828,8 @@ async fn a_rename_the_helper_did_not_confirm_is_not_known() {
     ] {
         *setup.engine.next_rename.lock().unwrap() = Some(error);
         assert_eq!(
-            refused::<TerminalRename>(&setup, &window, named.clone()).await,
-            ("terminal_unavailable", UNKNOWN)
+            refused::<TerminalsRename>(&setup, &window, named.clone()).await,
+            ("unavailable", UNKNOWN)
         );
     }
 }
@@ -827,7 +839,7 @@ async fn settings_and_kept_programs_are_read_changed_and_forgotten() {
     let setup = keeping(&[("t_kept", "ada"), ("t_hers", "grace")]);
     let window = setup.window("ada");
     let read = setup
-        .call::<TerminalResumeSettings>(&window, json!({}))
+        .call::<TerminalsGetResumeSettings>(&window, json!({}))
         .await;
     let read = read.unwrap();
     assert_eq!(read["settings"]["enabled"], true);
@@ -837,12 +849,12 @@ async fn settings_and_kept_programs_are_read_changed_and_forgotten() {
     let rules = json!([{ "program": "nvim", "action": "allow" }]);
     let wanted = json!({ "enabled": true, "rules": rules });
     let set = setup
-        .call::<TerminalSetResumeSettings>(&window, wanted.clone())
+        .call::<TerminalsSetResumeSettings>(&window, wanted.clone())
         .await;
     assert_eq!(set.unwrap()["settings"], wanted);
 
     let kept = json!({ "terminalId": "t_kept" });
-    let forgotten = setup.call::<TerminalForgetSaved>(&window, kept).await;
+    let forgotten = setup.call::<TerminalsDeleteSaved>(&window, kept).await;
     assert_eq!(forgotten.unwrap()["saved"], json!([]));
     assert_eq!(setup.store.saved().len(), 1);
 }
@@ -864,7 +876,7 @@ async fn a_rule_that_can_not_match_says_which_part() {
     ] {
         let settings = json!({ "enabled": true, "rules": [rule] });
         let refusal = setup
-            .call::<TerminalSetResumeSettings>(&window, settings)
+            .call::<TerminalsSetResumeSettings>(&window, settings)
             .await
             .unwrap_err();
         let Refused::Because(error) = refusal else {
@@ -876,8 +888,8 @@ async fn a_rule_that_can_not_match_says_which_part() {
     let many =
         json!({ "enabled": true, "rules": vec![json!({ "program": "x", "action": "allow" }); 65] });
     assert_eq!(
-        refused::<TerminalSetResumeSettings>(&setup, &window, many).await,
-        ("terminal_resume_rules_limit", NO)
+        refused::<TerminalsSetResumeSettings>(&setup, &window, many).await,
+        ("terminal_resume_rule_limit_reached", NO)
     );
 }
 
@@ -886,15 +898,15 @@ async fn a_disk_that_fails_leaves_it_unsure_what_is_kept() {
     let setup = keeping(&[("t_kept", "ada")]);
     let window = setup.window("ada");
     setup.store.full.store(true, Ordering::SeqCst);
-    let unsure = ("terminal_resume_storage_unavailable", UNKNOWN);
+    let unsure = ("terminal_resume_unavailable", UNKNOWN);
     let settings = json!({ "enabled": false, "rules": [] });
     let kept = json!({ "terminalId": "t_kept" });
     assert_eq!(
-        refused::<TerminalSetResumeSettings>(&setup, &window, settings).await,
+        refused::<TerminalsSetResumeSettings>(&setup, &window, settings).await,
         unsure
     );
     assert_eq!(
-        refused::<TerminalForgetSaved>(&setup, &window, kept).await,
+        refused::<TerminalsDeleteSaved>(&setup, &window, kept).await,
         unsure
     );
 }
@@ -905,28 +917,28 @@ async fn a_gateway_without_terminals_says_so() {
     let mut setup = setup();
     setup.area = TerminalsArea::new(hub, Arc::new(Host), setup.places.clone());
     let window = setup.window("ada");
-    let none = ("terminal_unavailable", NO);
+    let none = ("unavailable", NO);
     let settings = json!({ "enabled": true, "rules": [] });
     let kept = json!({ "terminalId": "t_kept" });
     each_on_a_terminal!(&setup, &window, "t_kept", none);
     assert_eq!(
-        refused::<TerminalOpen>(&setup, &window, shell("r")).await,
+        refused::<TerminalsOpen>(&setup, &window, shell("r")).await,
         none
     );
     assert_eq!(
-        refused::<TerminalList>(&setup, &window, json!({})).await,
+        refused::<TerminalsList>(&setup, &window, json!({})).await,
         none
     );
     assert_eq!(
-        refused::<TerminalResumeSettings>(&setup, &window, json!({})).await,
+        refused::<TerminalsGetResumeSettings>(&setup, &window, json!({})).await,
         none
     );
     assert_eq!(
-        refused::<TerminalSetResumeSettings>(&setup, &window, settings).await,
+        refused::<TerminalsSetResumeSettings>(&setup, &window, settings).await,
         none
     );
     assert_eq!(
-        refused::<TerminalForgetSaved>(&setup, &window, kept).await,
+        refused::<TerminalsDeleteSaved>(&setup, &window, kept).await,
         none
     );
 }
@@ -947,7 +959,9 @@ async fn a_caller_cedar_refuses_reaches_no_terminal() {
         deletions: 1,
     });
     let mut gate = StandInGate::default();
-    gate.refuses = Some(NotAdmitted { code: "forbidden" });
+    gate.refuses = Some(NotAdmitted {
+        code: "not_allowed",
+    });
     let methods = [
         "open",
         "list",
@@ -955,20 +969,20 @@ async fn a_caller_cedar_refuses_reaches_no_terminal() {
         "focus",
         "fit",
         "detach",
-        "input",
-        "history",
+        "write",
+        "getHistory",
         "close",
         "rename",
-        "resumeSettings",
+        "getResumeSettings",
         "setResumeSettings",
-        "forgetSaved",
+        "deleteSaved",
     ];
     for method in methods {
         let mut from = connected(person("ada", "acme"));
         from.connection = window.connection.id();
         let request = way_in
             .request(
-                &format!("terminal.{method}"),
+                &format!("terminals.{method}"),
                 "frame".into(),
                 json!({ "terminalId": id }),
                 from,
@@ -981,7 +995,7 @@ async fn a_caller_cedar_refuses_reaches_no_terminal() {
         let Told::Refusal(refusal) = way_in.answer(admitted, &gate).await else {
             panic!("{method} was let in");
         };
-        assert_eq!((refusal.code, refusal.happened), ("forbidden", NO));
+        assert_eq!((refusal.code, refusal.happened), ("not_allowed", NO));
     }
     assert!(setup.engine.asked().is_empty());
     assert!(setup.places.asked.lock().unwrap().len() == 1);
@@ -1006,32 +1020,32 @@ async fn spec_appright_017_a_plugin_works_on_its_persons_terminals_under_its_own
     let (notes, strangers) = (app("ada"), app("bob"));
     let id = setup.open(&notes, "r").await;
     let listed = setup
-        .call::<TerminalList>(&window, json!({}))
+        .call::<TerminalsList>(&window, json!({}))
         .await
         .unwrap();
-    assert_eq!(listed["terminals"][0]["terminalId"], id);
+    assert_eq!(listed["items"][0]["terminalId"], id);
     let named = json!({ "terminalId": id, "title": "Notes" });
     let not_found = ("terminal_not_found", NO);
     assert_eq!(
-        refused::<TerminalRename>(&setup, &strangers, named.clone()).await,
+        refused::<TerminalsRename>(&setup, &strangers, named.clone()).await,
         not_found
     );
     let read = json!({ "terminalId": id, "count": 5 });
     assert_eq!(
-        refused::<TerminalRead>(&setup, &strangers, read).await,
+        refused::<TerminalsGetText>(&setup, &strangers, read).await,
         not_found
     );
     setup
-        .call::<TerminalAttach>(&window, view(&id, "pane"))
+        .call::<TerminalsAttach>(&window, view(&id, "pane"))
         .await
         .unwrap();
     setup.engine.asked();
-    setup.call::<TerminalRename>(&notes, named).await.unwrap();
+    setup.call::<TerminalsRename>(&notes, named).await.unwrap();
     let typed = json!({ "terminalId": id, "data": "bHM=" });
-    setup.call::<TerminalInput>(&notes, typed).await.unwrap();
+    setup.call::<TerminalsWrite>(&notes, typed).await.unwrap();
     assert_eq!(setup.engine.asked(), ["input ls"]);
     setup
-        .call::<TerminalClose>(&notes, json!({ "terminalId": id }))
+        .call::<TerminalsClose>(&notes, json!({ "terminalId": id }))
         .await
         .unwrap();
     let audits = setup.store.kept.audits();

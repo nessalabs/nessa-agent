@@ -3,7 +3,7 @@ use nessa_app_package::{
 };
 use nessa_apps_core::record::{Cursor, Expected, RecordRefusal};
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use uuid::Uuid;
 
 use super::application::{
@@ -82,7 +82,7 @@ fn delete_reason(error: RecordsError) -> &'static str {
 }
 
 impl InstalledApps {
-    pub async fn holds(&self, app: &ExtensionAppId) -> Result<Vec<AppRight>, AppsError> {
+    pub async fn holds(&self, app: &ExtensionAppId) -> Result<Vec<PluginRight>, AppsError> {
         match self.admits(app).await {
             Ok(()) => {}
             Err(AppsError::NotInstalled | AppsError::Blocked) => return Ok(Vec::new()),

@@ -582,10 +582,10 @@ mod tests {
         // Both serde_json failures: a lone leading surrogate (`\ud800`,
         // unexpected end of the pair) and a lone trailing one (`\udfff`).
         for text in [
-            r#"{"type":"req","id":"request-9","method":"mcp.callTool","params":{"argumentsJson":"\ud800"}}"#,
-            r#"{"type":"req","method":"server.health","params":{"note":"\ud800"},"id":"request-9"}"#,
-            r#"{"params":{"note":"\udfff"},"id":"request-9","method":"conversation.send","type":"req"}"#,
-            r#"{"type":"req","id":"request-9","method":"mcp.readResource","params":{"uri":"\uD800\uD800"}}"#,
+            r#"{"type":"req","id":"request-9","method":"mcpApps.callTool","params":{"argumentsJson":"\ud800"}}"#,
+            r#"{"type":"req","method":"gateway.getHealth","params":{"note":"\ud800"},"id":"request-9"}"#,
+            r#"{"params":{"note":"\udfff"},"id":"request-9","method":"sessions.send","type":"req"}"#,
+            r#"{"type":"req","id":"request-9","method":"mcpApps.getResource","params":{"uri":"\uD800\uD800"}}"#,
             r#"{"type":"req","\ud800":1,"id":"request-9","method":"m","params":{}}"#,
             r#"{"type":"req","method":"\ud800","id":"request-9","params":{}}"#,
             // The byte after the surrogate is what serde discards while

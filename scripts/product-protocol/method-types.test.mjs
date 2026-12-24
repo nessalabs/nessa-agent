@@ -156,13 +156,13 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   const expected = errorEnumsByMethod(names, $defs)
   for (const { name, error } of published.filter((method) => !facts[method.name].errors))
     assert.equal(error.split("::").at(-1), expected[name][0] ?? "UnlistedCode", name)
-  assert.deepEqual(expected["group.rename"], ["GroupErrorCode"])
-  assert.deepEqual(expected["org.policy.set"], ["OrgPolicyErrorCode"])
-  assert.deepEqual(expected["apps.install"], ["AppsErrorCode"])
-  assert.deepEqual(expected["issue.create"], ["IssueErrorCode"])
+  assert.deepEqual(expected["groups.rename"], ["GroupErrorCode"])
+  assert.deepEqual(expected["organization.setPolicy"], ["OrganizationPolicyErrorCode"])
+  assert.deepEqual(expected["plugins.install"], ["PluginErrorCode"])
+  assert.deepEqual(expected["issues.create"], ["IssueErrorCode"])
   assert.deepEqual(expected["agents.list"], ["AgentRuntimeCommandErrorCode"])
-  assert.deepEqual(expected["apps.trusted"], [])
-  assert.deepEqual(expected["devices.list"], [])
+  assert.deepEqual(expected["plugins.listTrusted"], [])
+  assert.deepEqual(expected["machines.getOverview"], [])
 })
 
 const UNLISTED_METHODS = 7
@@ -232,12 +232,12 @@ test("[CONTRACT-004|test|a-bad-declaration-is-refused] a shared refusal has a na
 })
 
 test("a part of the followed list holds as many chats as the list itself", () => {
-  const most = $defs.ConversationListResult.properties.conversations.maxItems
+  const most = $defs.SessionsListResult.properties.items.maxItems
   assert.ok(most > 0)
   for (const [type, field] of [
-    ["ConversationsLive", "conversations"],
-    ["ConversationsShared", "conversations"],
-    ["ConversationListFollowed", "rows"],
+    ["SessionsLive", "sessions"],
+    ["SessionsShared", "sessions"],
+    ["SessionsListFollowed", "rows"],
   ])
     assert.equal($defs[type].properties[field].maxItems, most, `${type}.${field}`)
 })

@@ -54,7 +54,7 @@ async fn setup(
 }
 
 async fn check(client: &mut Client, params: Value) -> Value {
-    client.send("bound", "providers.probe", params);
+    client.send("bound", "issueProviders.check", params);
     let (reply, events) = client.reply("bound").await;
     assert!(events.is_empty());
     assert!(!reply.to_string().contains("synthetic"));
@@ -70,10 +70,7 @@ async fn spec_provider_011_binding_owner() {
         json!({"binding":{"providerId":"other","projectId":"default"}}),
         json!({"binding":{"providerId":"qa-tracker","projectId":"ch_aaaaaaaaaa"}}),
     ] {
-        assert_eq!(
-            check(&mut client, wrong).await["error"]["code"],
-            "temporarily_unavailable"
-        );
+        assert_eq!(check(&mut client, wrong).await["error"]["code"], "unavailable");
     }
     for malformed in [
         json!({"binding":null}),
@@ -90,19 +87,16 @@ async fn spec_provider_011_binding_owner() {
         check(&mut client, binding()).await["payload"],
         json!({"readable":true})
     );
-    client.send("source", "issue.readSource", json!({"projectId":"default"}));
+    client.send("source", "issues.getSource", json!({"projectId":"default"}));
     let source = client.reply("source").await.0;
-    assert_eq!(source["payload"]["sync"]["sourceVersion"], 0);
-    client.send("sync", "issue.sync", json!({"projectId":"default"}));
+    assert_eq!(source["payload"]["sync"]["sourceRevision"], 0);
+    client.send("sync", "issues.syncSource", json!({"projectId":"default"}));
     assert_eq!(
         client.reply("sync").await.0["error"]["code"],
-        "issue_project_not_external"
+        "project_issues_not_external"
     );
     fs::write(root.path().join("scenario"), "local").unwrap();
-    assert_eq!(
-        check(&mut client, binding()).await["error"]["code"],
-        "temporarily_unavailable"
-    );
+    assert_eq!(check(&mut client, binding()).await["error"]["code"], "busy");
     assert!(records(&root)
         .iter()
         .all(|r| !r.to_string().contains("qa-tracker")));
@@ -112,7 +106,10 @@ async fn spec_provider_011_binding_owner() {
 #[tokio::test]
 async fn spec_provider_011_binding_denied() {
     for (project, actions) in [
-        ("default", &nessa_types::permissions::manage_and(&["machines.read", "agents.read"])[..]),
+        (
+            "default",
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"])[..],
+        ),
         ("ch_aaaaaaaaaa", &full()),
     ] {
         let (root, state, session, authority) = setup("read", project).await;
@@ -120,7 +117,7 @@ async fn spec_provider_011_binding_denied() {
         let mut client = connect(state, &session);
         let params = json!({"binding":{"projectId":project,"providerId":"qa-tracker"}});
         let denied = check(&mut client, params).await;
-        assert_eq!(denied["error"]["code"], "forbidden");
+        assert_eq!(denied["error"]["code"], "not_allowed");
         failed_attempt(&root, "NotLaunched");
         client.close().await;
     }
@@ -131,16 +128,19 @@ async fn spec_provider_011_binding_recheck() {
     for revoke in [true, false] {
         let (root, state, session, authority) = setup("held", "default").await;
         let mut client = connect(state.clone(), &session);
-        client.send("held", "providers.probe", binding());
+        client.send("held", "issueProviders.check", binding());
         started(&root).await;
         let expected = if revoke {
-            grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
-            "forbidden"
+            grants(
+                &authority,
+                &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+            );
+            "not_allowed"
         } else {
             let mut writer = connect(state, &session);
             select_source(&mut writer).await;
             writer.close().await;
-            "temporarily_unavailable"
+            "busy"
         };
         fs::write(root.path().join("release"), "").unwrap();
         let held = client.reply("held").await.0;
@@ -168,11 +168,11 @@ fn malformed_configuration_cannot_register_a_project() {
 async fn select_source(writer: &mut Client) {
     writer.send(
         "set",
-        "issue.setSource",
-        json!({"projectId":"default","source":{"kind":"nessa"},"sourceVersion":0}),
+        "issues.setSource",
+        json!({"projectId":"default","source":{"kind":"nessa"},"ifSourceRevision":0}),
     );
     assert_eq!(
-        writer.reply("set").await.0["payload"]["sync"]["sourceVersion"],
+        writer.reply("set").await.0["payload"]["sync"]["sourceRevision"],
         1
     );
 }
@@ -196,7 +196,10 @@ impl PolicyEvaluator for RevokeDuringCheck {
             && self.audit.is_dir()
             && matches!(decision, Decision::Allow)
         {
-            grants(&self.authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
+            grants(
+                &self.authority,
+                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
+            );
             self.authority.snapshot.lock().unwrap().revision += 1;
         }
         Ok(decision)
@@ -213,7 +216,7 @@ async fn a_revision_change_between_cedar_checks_prevents_launch() {
     let mut client = connect(state, &session);
     assert_eq!(
         check(&mut client, binding()).await["error"]["code"],
-        "forbidden"
+        "not_allowed"
     );
     failed_attempt(&root, "NotLaunched");
     client.close().await;
@@ -225,17 +228,11 @@ async fn a_stored_source_blocks_launch_but_allows_an_authorized_release() {
     let probe = Arc::into_inner(state.provider_probe.take().unwrap()).unwrap();
     let (probe, calls) = probe.uncertain_cleanups(1);
     let mut client = connect(state.with_provider_probe(probe), &session);
-    assert_eq!(
-        check(&mut client, binding()).await["error"]["code"],
-        "temporarily_unavailable"
-    );
+    assert_eq!(check(&mut client, binding()).await["error"]["code"], "busy");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     select_source(&mut client).await;
     for _ in 0..2 {
-        assert_eq!(
-            check(&mut client, binding()).await["error"]["code"],
-            "temporarily_unavailable"
-        );
+        assert_eq!(check(&mut client, binding()).await["error"]["code"], "busy");
     }
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     let rows = records(&root);
@@ -253,11 +250,11 @@ async fn a_stored_source_blocks_launch_but_allows_an_authorized_release() {
 }
 
 fn selection(version: u64) -> Value {
-    json!({"projectId":"default","source":{"kind":"provider","providerId":"qa-tracker"},"sourceVersion":version})
+    json!({"projectId":"default","source":{"kind":"provider","providerId":"qa-tracker"},"ifSourceRevision":version})
 }
 
 async fn select(client: &mut Client, params: Value) -> Value {
-    client.send("select", "issue.setSource", params);
+    client.send("select", "issues.setSource", params);
     let reply = client.reply("select").await.0;
     assert!(!reply.to_string().contains("synthetic"));
     reply
@@ -278,11 +275,11 @@ async fn spec_provider_012_source_selection() {
         wrong[key] = value;
         assert_eq!(
             select(&mut client, wrong).await["error"]["code"],
-            "issue_not_permitted"
+            "not_allowed"
         );
     }
     let mut missing = selection(0);
-    missing.as_object_mut().unwrap().remove("sourceVersion");
+    missing.as_object_mut().unwrap().remove("ifSourceRevision");
     assert_eq!(
         select(&mut client, missing).await["error"]["code"],
         "invalid_request"
@@ -296,30 +293,27 @@ async fn spec_provider_012_source_selection() {
         );
     }
     assert!(!root.path().join("started").exists());
-    let expected = json!({"projectId":"default","source":{"kind":"provider","state":"armed"},"sync":{"state":"off","sourceVersion":1}});
+    let expected = json!({"projectId":"default","source":{"kind":"provider","state":"armed"},"sync":{"state":"off","sourceRevision":1}});
     assert_eq!(select(&mut client, selection(0)).await["payload"], expected);
     assert_eq!(select(&mut client, selection(1)).await["payload"], expected);
     assert_eq!(
         select(&mut client, selection(0)).await["error"]["code"],
-        "issue_source_stale"
+        "revision_moved"
     );
-    client.send("sync", "issue.sync", json!({"projectId":"default"}));
-    assert_eq!(
-        client.reply("sync").await.0["error"]["code"],
-        "issues_unavailable"
-    );
+    client.send("sync", "issues.syncSource", json!({"projectId":"default"}));
+    assert_eq!(client.reply("sync").await.0["error"]["code"], "unavailable");
     client.send(
         "create",
-        "issue.create",
+        "issues.create",
         json!({"projectId":"default","title":"local"}),
     );
     assert_eq!(
         client.reply("create").await.0["error"]["code"],
-        "issue_project_external"
+        "project_issues_external"
     );
-    let release = json!({"projectId":"default","source":{"kind":"nessa"},"sourceVersion":1});
+    let release = json!({"projectId":"default","source":{"kind":"nessa"},"ifSourceRevision":1});
     assert_eq!(
-        select(&mut client, release).await["payload"]["sync"]["sourceVersion"],
+        select(&mut client, release).await["payload"]["sync"]["sourceRevision"],
         2
     );
     client.close().await;
@@ -332,11 +326,11 @@ async fn spec_provider_012_restricted_selection() {
         let mut client = connect(state, &session);
         assert_eq!(
             select(&mut client, selection(0)).await["error"]["code"],
-            "issues_unavailable"
+            "unavailable"
         );
-        client.send("read", "issue.readSource", json!({"projectId":"default"}));
+        client.send("read", "issues.getSource", json!({"projectId":"default"}));
         assert_eq!(
-            client.reply("read").await.0["payload"]["sync"]["sourceVersion"],
+            client.reply("read").await.0["payload"]["sync"]["sourceRevision"],
             0
         );
         client.close().await;
@@ -364,20 +358,23 @@ async fn spec_provider_012_stale_selection() {
     for revoke in [true, false] {
         let (root, state, session, authority) = setup("held", "default").await;
         let mut client = connect(state.clone(), &session);
-        client.send("select", "issue.setSource", selection(0));
+        client.send("select", "issues.setSource", selection(0));
         started(&root).await;
         let expected = if revoke {
-            grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
-            "issue_not_permitted"
+            grants(
+                &authority,
+                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
+            );
+            "not_allowed"
         } else {
             let mut writer = connect(state, &session);
             select_source(&mut writer).await;
             writer.close().await;
-            "issue_source_stale"
+            "revision_moved"
         };
         fs::write(root.path().join("release"), "").unwrap();
         assert_eq!(client.reply("select").await.0["error"]["code"], expected);
-        client.send("read", "issue.readSource", json!({"projectId":"default"}));
+        client.send("read", "issues.getSource", json!({"projectId":"default"}));
         assert_eq!(
             client.reply("read").await.0["payload"]["source"]["kind"],
             "nessa"
@@ -423,10 +420,13 @@ async fn registry_change_before_selection_commit_prevents_the_write() {
         state.accounts.group_admission = Some(admission.clone());
         let (entered, resume) = admission.wait.as_ref().unwrap();
         let mut client = connect(state, &session);
-        client.send("select", "issue.setSource", selection(0));
+        client.send("select", "issues.setSource", selection(0));
         started(&root).await;
         if regrant {
-            grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
+            grants(
+                &authority,
+                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
+            );
             grants(&authority, &full());
             authority.snapshot.lock().unwrap().revision += 2;
         }
@@ -435,16 +435,19 @@ async fn registry_change_before_selection_commit_prevents_the_write() {
             .await
             .unwrap();
         if !regrant {
-            grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
+            grants(
+                &authority,
+                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
+            );
         }
         resume.notify_one();
         assert_eq!(
             client.reply("select").await.0["error"]["code"],
-            "issue_not_permitted"
+            "not_allowed"
         );
-        client.send("read", "issue.readSource", json!({"projectId":"default"}));
+        client.send("read", "issues.getSource", json!({"projectId":"default"}));
         assert_eq!(
-            client.reply("read").await.0["payload"]["sync"]["sourceVersion"],
+            client.reply("read").await.0["payload"]["sync"]["sourceRevision"],
             0
         );
         client.close().await;
@@ -482,7 +485,7 @@ async fn registry_hold_is_released_only_after_the_source_commit() {
     }));
     let mut client = connect(state, &session);
     assert_eq!(
-        select(&mut client, selection(0)).await["payload"]["sync"]["sourceVersion"],
+        select(&mut client, selection(0)).await["payload"]["sync"]["sourceRevision"],
         1
     );
     assert!(observed.committed.load(Ordering::SeqCst));
@@ -494,18 +497,18 @@ async fn a_provider_must_be_released_under_fresh_authority_before_github_resolut
     let (_root, state, session, authority) = setup("read", "default").await;
     let mut client = connect(state.clone(), &session);
     assert_eq!(
-        select(&mut client, selection(0)).await["payload"]["sync"]["sourceVersion"],
+        select(&mut client, selection(0)).await["payload"]["sync"]["sourceRevision"],
         1
     );
     let unversioned = json!({"projectId":"default","source":{"kind":"nessa"}});
     assert_eq!(
         select(&mut client, unversioned).await["error"]["code"],
-        "issue_source_stale"
+        "revision_moved"
     );
-    let github = json!({"projectId":"default","source":{"kind":"github","repository":"example/qa"},"sourceVersion":1});
+    let github = json!({"projectId":"default","source":{"kind":"github","repository":"example/qa"},"ifSourceRevision":1});
     assert_eq!(
         select(&mut client, github).await["error"]["code"],
-        "issue_not_permitted"
+        "not_allowed"
     );
     client.close().await;
 
@@ -519,21 +522,21 @@ async fn a_provider_must_be_released_under_fresh_authority_before_github_resolut
     detached.accounts.group_admission = Some(admission.clone());
     let (entered, resume) = admission.wait.as_ref().unwrap();
     let mut writer = connect(detached, &session);
-    let release = json!({"projectId":"default","source":{"kind":"nessa"},"sourceVersion":1});
-    writer.send("release", "issue.setSource", release.clone());
+    let release = json!({"projectId":"default","source":{"kind":"nessa"},"ifSourceRevision":1});
+    writer.send("release", "issues.setSource", release.clone());
     timeout(EXPECTED, entered.notified()).await.unwrap();
     grants(&authority, &["machines.read", "agents.read"]);
     resume.notify_one();
     assert_eq!(
         writer.reply("release").await.0["error"]["code"],
-        "issue_not_permitted"
+        "not_allowed"
     );
     grants(&authority, &full());
-    writer.send("again", "issue.setSource", release);
+    writer.send("again", "issues.setSource", release);
     timeout(EXPECTED, entered.notified()).await.unwrap();
     resume.notify_one();
     assert_eq!(
-        writer.reply("again").await.0["payload"]["sync"]["sourceVersion"],
+        writer.reply("again").await.0["payload"]["sync"]["sourceRevision"],
         2
     );
     writer.close().await;
@@ -544,29 +547,32 @@ async fn spec_provider_013_board_delivery() {
     let (root, state, session, authority) = setup("board", "default").await;
     let mut client = connect(state, &session);
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);
-    let params = json!({"projectId":"default","providerSourceVersion":1});
-    client.send("sync", "issue.sync", params.clone());
+    let params = json!({"projectId":"default","ifSourceRevision":1});
+    client.send("sync", "issues.syncSource", params.clone());
     assert_eq!(
         client.reply("sync").await.0["payload"]["status"]["lastOutcome"],
         "complete"
     );
-    client.send("list", "issue.list", params.clone());
+    client.send("list", "issues.list", params.clone());
     let listing = client.reply("list").await.0;
     let card = &listing["payload"]["providerBoard"]["issues"][0];
     assert_eq!(card["title"], "synthetic card");
     assert_eq!(card["native"], "Second reader");
     assert_eq!(card["status"], "review");
     assert_eq!(card["labels"], json!(["sev-2"]));
-    client.send("ordinary", "issue.list", json!({"projectId":"default"}));
+    client.send("ordinary", "issues.list", json!({"projectId":"default"}));
     let ordinary = client.reply("ordinary").await.0;
     assert_eq!(ordinary["ok"], true);
     assert!(ordinary["payload"].get("providerBoard").is_none());
     for mode in ["restricted-read", "hold-read"] {
         fs::write(root.path().join("scenario"), mode).unwrap();
-        client.send(mode, "issue.list", params.clone());
+        client.send(mode, "issues.list", params.clone());
         if mode == "hold-read" {
             started(&root).await;
-            grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
+            grants(
+                &authority,
+                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
+            );
             fs::write(root.path().join("release"), "").unwrap();
         }
         let (reply, events) = client.reply(mode).await;
@@ -582,13 +588,16 @@ async fn revoked_after_visible_request_prevents_the_read() {
     let (root, state, session, authority) = setup("board", "default").await;
     let mut client = connect(state, &session);
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);
-    let params = json!({"projectId":"default","providerSourceVersion":1});
-    client.send("sync", "issue.sync", params.clone());
+    let params = json!({"projectId":"default","ifSourceRevision":1});
+    client.send("sync", "issues.syncSource", params.clone());
     assert_eq!(client.reply("sync").await.0["ok"], true);
     fs::write(root.path().join("scenario"), "hold-visible").unwrap();
-    client.send("list", "issue.list", params);
+    client.send("list", "issues.list", params);
     started(&root).await;
-    grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
+    );
     fs::write(root.path().join("release"), "").unwrap();
     assert_eq!(client.reply("list").await.0["ok"], false);
     assert!(!root.path().join("read-hold-visible").exists());
@@ -604,11 +613,11 @@ async fn sync_receipt_failure_has_a_correlated_unconfirmed_outcome() {
     let path = root.path().join("private/issues.sqlite3");
     let db = Connection::open(path).unwrap();
     db.execute_batch("CREATE TRIGGER interrupt BEFORE INSERT ON provider_receipts BEGIN SELECT RAISE(ABORT,'stop'); END").unwrap();
-    let params = json!({"projectId":"default","providerSourceVersion":1});
-    client.send("abort", "issue.sync", params.clone());
+    let params = json!({"projectId":"default","ifSourceRevision":1});
+    client.send("abort", "issues.syncSource", params.clone());
     assert_eq!(
         client.reply("abort").await.0["error"]["code"],
-        "issues_unavailable"
+        "unavailable"
     );
     let rows = records(&root);
     let failed = operation(
@@ -624,7 +633,7 @@ async fn sync_receipt_failure_has_a_correlated_unconfirmed_outcome() {
         .any(|r| operation(r) == failed && r["phase"]["Ran"]["exchange"] == "Readable"));
     assert!(!json!(rows).to_string().contains("opaque+cursor"));
     db.execute_batch("DROP TRIGGER interrupt").unwrap();
-    client.send("retry", "issue.sync", params);
+    client.send("retry", "issues.syncSource", params);
     assert_eq!(client.reply("retry").await.0["ok"], true);
     let saved = db
         .query_row("SELECT operation FROM provider_receipts", [], |row| {
@@ -643,18 +652,18 @@ async fn buffered_revocation_fences_changed_and_read() {
     let (root, state, session, _) = setup("board", "default").await;
     let mut client = connect(state, &session);
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);
-    let params = json!({"projectId":"default","providerSourceVersion":1});
+    let params = json!({"projectId":"default","ifSourceRevision":1});
     let mode = root.path().join("scenario");
     fs::write(&mode, "hint-open").unwrap();
-    client.send("poll", "issue.sync", params.clone());
+    client.send("poll", "issues.syncSource", params.clone());
     assert_eq!(client.reply("poll").await.0["ok"], false);
     assert!(!root.path().join("changed-hint-open").exists());
     fs::write(&mode, "board").unwrap();
-    client.send("sync", "issue.sync", params.clone());
+    client.send("sync", "issues.syncSource", params.clone());
     assert_eq!(client.reply("sync").await.0["ok"], true);
     assert!(root.path().join("changed-board").exists());
     fs::write(&mode, "hint-visible").unwrap();
-    client.send("list", "issue.list", params);
+    client.send("list", "issues.list", params);
     assert_eq!(client.reply("list").await.0["ok"], false);
     assert!(!root.path().join("read-hint-visible").exists());
     client.close().await;
@@ -665,8 +674,8 @@ async fn pending_board_holds_the_registration_through_delivery() {
     let (root, mut state, session, authority) = setup("board", "default").await;
     let mut second = connect(state.clone(), &session);
     assert_eq!(select(&mut second, selection(0)).await["ok"], true);
-    let params = json!({"projectId":"default","providerSourceVersion":1});
-    second.send("sync", "issue.sync", params.clone());
+    let params = json!({"projectId":"default","ifSourceRevision":1});
+    second.send("sync", "issues.syncSource", params.clone());
     assert_eq!(second.reply("sync").await.0["ok"], true);
     let admission = Arc::new(SelectionAdmission {
         authority,
@@ -676,26 +685,23 @@ async fn pending_board_holds_the_registration_through_delivery() {
     state.accounts.group_admission = Some(admission.clone());
     let (entered, resume) = admission.wait.as_ref().unwrap();
     let mut first = connect(state, &session);
-    first.send("pending", "issue.list", params.clone());
+    first.send("pending", "issues.list", params.clone());
     timeout(EXPECTED, entered.notified()).await.unwrap();
     let mode = root.path().join("scenario");
     fs::write(&mode, "restricted-read").unwrap();
-    for method in ["issue.sync", "issue.list"] {
+    for method in ["issues.syncSource", "issues.list"] {
         second.send(method, method, params.clone());
-        assert_eq!(
-            second.reply(method).await.0["error"]["code"],
-            "issues_unavailable"
-        );
+        assert_eq!(second.reply(method).await.0["error"]["code"], "unavailable");
     }
     assert!(!root.path().join("changed-restricted-read").exists());
     assert!(!root.path().join("read-restricted-read").exists());
     resume.notify_one();
     assert_eq!(first.reply("pending").await.0["ok"], true);
-    second.send("restricted", "issue.list", params.clone());
+    second.send("restricted", "issues.list", params.clone());
     assert_eq!(second.reply("restricted").await.0["ok"], false);
     assert!(root.path().join("read-restricted-read").exists());
     fs::write(&mode, "board").unwrap();
-    second.send("again", "issue.list", params);
+    second.send("again", "issues.list", params);
     assert_eq!(second.reply("again").await.0["ok"], true);
     first.close().await;
     second.close().await;
@@ -706,16 +712,24 @@ async fn spec_provider_014_picker_admission() {
     let (root, state, session, authority) = setup("board", "default").await;
     let mut client = connect(state, &session);
     for (id, actions, expected) in [
-        ("off", &nessa_types::permissions::work_and(&["machines.read", "agents.read"])[..], None),
+        (
+            "off",
+            &nessa_types::permissions::work_and(&["machines.read", "agents.read"])[..],
+            None,
+        ),
         ("on", &full(), Some("qa-tracker")),
     ] {
         grants(&authority, actions);
-        client.send(id, "issue.readSource", json!({"projectId":"default"}));
+        client.send(id, "issues.getSource", json!({"projectId":"default"}));
         let read = client.reply(id).await.0;
         assert_eq!(read["ok"], true);
         assert_eq!(read["payload"]["availableProvider"].as_str(), expected);
         assert!(!read.to_string().contains("synthetic-team"));
-        client.send(&format!("follow-{id}"), "issue.follow", json!({"followId":id,"projectId":"default"}));
+        client.send(
+            &format!("follow-{id}"),
+            "issues.follow",
+            json!({"followId":id,"projectId":"default"}),
+        );
         let told = loop {
             let message = client.next().await;
             let payload = &message["payload"];
@@ -727,12 +741,16 @@ async fn spec_provider_014_picker_admission() {
         assert_eq!(told["availableProvider"].as_str(), expected);
         assert_eq!(told["source"], read["payload"]["source"]);
         assert!(!told.to_string().contains("synthetic-team"));
-        client.send(&format!("stop-{id}"), "follows.stop", json!({"followId":id}));
+        client.send(
+            &format!("stop-{id}"),
+            "follows.stop",
+            json!({"followId":id}),
+        );
         client.reply(&format!("stop-{id}")).await;
     }
     assert!(!root.path().join("audit").exists());
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);
-    client.send("after", "issue.readSource", json!({"projectId":"default"}));
+    client.send("after", "issues.getSource", json!({"projectId":"default"}));
     let after = client.reply("after").await.0;
     assert_eq!(after["payload"]["availableProvider"], "qa-tracker");
     assert_eq!(after["payload"]["source"]["kind"], "provider");
@@ -765,7 +783,10 @@ async fn spec_provider_014_not_known_now_is_not_the_same_as_none_on_offer() {
     };
     let on_offer = offered(state.clone()).await;
     assert_eq!(on_offer.ok().flatten().as_deref(), Some("qa-tracker"));
-    grants(&authority, &nessa_types::permissions::work_and(&["machines.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::work_and(&["machines.read"]),
+    );
     assert!(matches!(offered(state.clone()).await, Ok(None)));
     state.access = Arc::new(NoAccessNow);
     assert!(offered(state).await.is_err());
@@ -779,9 +800,9 @@ async fn durable_source_requires_poll_while_a_read_probe_does_not() {
     assert_eq!(check(&mut client, binding()).await["ok"], true);
     assert_eq!(
         select(&mut client, selection(0)).await["error"]["code"],
-        "issues_unavailable"
+        "unavailable"
     );
-    client.send("after", "issue.readSource", json!({"projectId":"default"}));
+    client.send("after", "issues.getSource", json!({"projectId":"default"}));
     assert_eq!(
         client.reply("after").await.0["payload"]["source"]["kind"],
         "nessa"
@@ -794,15 +815,15 @@ async fn spec_provider_015_linked_reviews() {
     let (root, state, session, authority) = setup("board", "default").await;
     let mut client = connect(state, &session);
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);
-    let params = json!({"projectId":"default","providerSourceVersion":1});
+    let params = json!({"projectId":"default","ifSourceRevision":1});
     let scenario = root.path().join("scenario");
     fs::write(&scenario, "links-cross").unwrap();
-    client.send("cross", "issue.sync", params.clone());
+    client.send("cross", "issues.syncSource", params.clone());
     assert_eq!(client.reply("cross").await.0["ok"], false);
     fs::write(&scenario, "links-ok").unwrap();
-    client.send("sync", "issue.sync", params.clone());
+    client.send("sync", "issues.syncSource", params.clone());
     assert_eq!(client.reply("sync").await.0["ok"], true);
-    client.send("board", "issue.list", params.clone());
+    client.send("board", "issues.list", params.clone());
     let listing = client.reply("board").await.0;
     let cards = listing["payload"]["providerBoard"]["issues"]
         .as_array()
@@ -815,7 +836,7 @@ async fn spec_provider_015_linked_reviews() {
         assert!(card.get("reviews").is_none());
         query["providerReviewsFor"] = card["issueId"].clone();
         let id = format!("open-{index}");
-        client.send(&id, "issue.list", query.clone());
+        client.send(&id, "issues.list", query.clone());
         let (reply, events) = client.reply(&id).await;
         let projected = &reply["payload"]["providerBoard"]["issues"];
         let reviews = projected[index]["reviews"].as_array().unwrap();
@@ -873,14 +894,14 @@ async fn spec_provider_015_linked_reviews() {
         "links-hold",
     ] {
         fs::write(&scenario, mode).unwrap();
-        client.send(mode, "issue.list", query.clone());
+        client.send(mode, "issues.list", query.clone());
         if mode == "links-hold" {
             started(&root).await;
             grants(&authority, &["machines.read", "agents.read"]);
             fs::write(root.path().join("release"), "").unwrap();
         }
         let (reply, events) = client.reply(mode).await;
-        assert_eq!(reply["error"]["code"], "issues_unavailable", "{mode}");
+        assert_eq!(reply["error"]["code"], "unavailable", "{mode}");
         assert_eq!(reply["error"]["applied"], "no", "{mode}");
         assert!(reply.get("payload").is_none());
         assert!(!json!([reply, events])
@@ -906,10 +927,10 @@ async fn board_access_does_not_grant_provider_reviews() {
     let mut client = connect(state.with_issues(service), &session);
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);
     fs::write(root.path().join("scenario"), "links-snapshots").unwrap();
-    let params = json!({"projectId":"default","providerSourceVersion":1});
-    client.send("sync", "issue.sync", params.clone());
+    let params = json!({"projectId":"default","ifSourceRevision":1});
+    client.send("sync", "issues.syncSource", params.clone());
     assert_eq!(client.reply("sync").await.0["ok"], true);
-    client.send("board", "issue.list", params.clone());
+    client.send("board", "issues.list", params.clone());
     let board = client.reply("board").await.0;
     assert_eq!(
         board["payload"]["providerBoard"]["issues"]
@@ -922,14 +943,14 @@ async fn board_access_does_not_grant_provider_reviews() {
     let mut query = params.clone();
     query["providerReviewsFor"] = board["payload"]["providerBoard"]["issues"][0]["issueId"].clone();
     assert!(query["providerReviewsFor"].is_string());
-    client.send("denied", "issue.list", query);
+    client.send("denied", "issues.list", query);
     let (denied, events) = client.reply("denied").await;
-    assert_eq!(denied["error"]["code"], "forbidden");
+    assert_eq!(denied["error"]["code"], "not_allowed");
     assert!(denied.get("payload").is_none());
     assert!(!json!([denied, events])
         .to_string()
         .contains("Private canary"));
-    client.send("still", "issue.list", params);
+    client.send("still", "issues.list", params);
     assert_eq!(
         client.reply("still").await.0["payload"]["providerBoard"]["issues"],
         board["payload"]["providerBoard"]["issues"]
@@ -944,16 +965,16 @@ async fn spec_provider_023_gateway_discussion() {
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);
     let scenario = root.path().join("scenario");
     fs::write(&scenario, "talk").unwrap();
-    let params = json!({"projectId":"default","providerSourceVersion":1});
-    client.send("sync", "issue.sync", params.clone());
+    let params = json!({"projectId":"default","ifSourceRevision":1});
+    client.send("sync", "issues.syncSource", params.clone());
     assert_eq!(client.reply("sync").await.0["ok"], true);
-    client.send("board", "issue.list", params.clone());
+    client.send("board", "issues.list", params.clone());
     let board = client.reply("board").await.0;
     let card = &board["payload"]["providerBoard"]["issues"][0];
     assert!(card.get("discussion").is_none());
     let mut query = params.clone();
     query["providerDiscussionFor"] = card["issueId"].clone();
-    client.send("talk", "issue.list", query.clone());
+    client.send("talk", "issues.list", query.clone());
     let talk = client.reply("talk").await.0;
     let opened = &talk["payload"]["providerBoard"]["issues"][0];
     assert_eq!(
@@ -966,25 +987,25 @@ async fn spec_provider_023_gateway_discussion() {
     assert!(opened.get("reviews").is_none());
     let mut both = query.clone();
     both["providerReviewsFor"] = card["issueId"].clone();
-    client.send("both", "issue.list", both);
+    client.send("both", "issues.list", both);
     assert_eq!(
         client.reply("both").await.0["error"]["code"],
         "invalid_request"
     );
     for (mode, code) in [
-        ("talk-duplicate", "issues_unavailable"),
-        ("talk-revoked", "forbidden"),
+        ("talk-duplicate", "unavailable"),
+        ("talk-revoked", "not_allowed"),
     ] {
         fs::write(&scenario, mode).unwrap();
-        client.send(mode, "issue.list", query.clone());
+        client.send(mode, "issues.list", query.clone());
         let (reply, events) = client.reply(mode).await;
         assert_eq!(reply["error"]["code"], code);
         assert!(!json!([reply, events]).to_string().contains("First"));
     }
-    client.send("plain", "issue.list", params);
+    client.send("plain", "issues.list", params);
     assert_eq!(
         client.reply("plain").await.0["error"]["code"],
-        "issues_unavailable"
+        "unavailable"
     );
     client.close().await;
 }
@@ -1004,18 +1025,15 @@ async fn source_told(client: &mut Client) -> Value {
 #[tokio::test]
 async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data() {
     let (root, state, session, authority) = setup("board", "default").await;
-    grants(
-        &authority,
-        &nessa_types::permissions::owner(),
-    );
+    grants(&authority, &nessa_types::permissions::owner());
     let mut writer = connect(state.clone(), &session);
     let mut viewer = connect(state, &session);
     assert_eq!(select(&mut writer, selection(0)).await["ok"], true);
     let scenario = root.path().join("scenario");
     fs::write(&scenario, "contract-feed").unwrap();
-    let params = json!({"projectId":"default","providerSourceVersion":1});
+    let params = json!({"projectId":"default","ifSourceRevision":1});
     let follow = json!({"followId":"board","projectId":"default"});
-    viewer.send("follow", "issue.follow", follow);
+    viewer.send("follow", "issues.follow", follow);
     assert_eq!(viewer.reply("follow").await.0["ok"], true);
     source_told(&mut viewer).await;
     let mut complete = None;
@@ -1028,12 +1046,12 @@ async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data()
     ] {
         if step == "move" {
             fs::write(&scenario, "contract-partial").unwrap();
-            writer.send("failed", "issue.sync", params.clone());
+            writer.send("failed", "issues.syncSource", params.clone());
             assert_eq!(writer.reply("failed").await.0["ok"], false);
             assert!(viewer.within(QUIET).await.is_none());
             fs::write(&scenario, "contract-feed").unwrap();
         }
-        writer.send(step, "issue.sync", params.clone());
+        writer.send(step, "issues.syncSource", params.clone());
         assert_eq!(writer.reply(step).await.0["ok"], true);
         let payload = source_told(&mut viewer).await;
         assert!(!payload.to_string().contains("opaque"));
@@ -1043,7 +1061,7 @@ async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data()
             let sync = payload["sync"].clone();
             assert_eq!(complete.get_or_insert_with(|| sync.clone()), &sync);
         }
-        viewer.send(step, "issue.list", params.clone());
+        viewer.send(step, "issues.list", params.clone());
         let (reply, _) = viewer.reply(step).await;
         let mut titles = reply["payload"]["providerBoard"]["issues"]
             .as_array()
@@ -1055,7 +1073,10 @@ async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data()
         expected.sort_unstable();
         assert_eq!(titles, expected);
     }
-    assert!(readings.windows(2).all(|two| two[0] < two[1]), "{readings:?}");
+    assert!(
+        readings.windows(2).all(|two| two[0] < two[1]),
+        "{readings:?}"
+    );
     viewer.close().await;
     writer.close().await;
 }
@@ -1067,17 +1088,20 @@ async fn overlapping_board_reads_wait_for_the_slot_and_recheck_authority() {
         let mut first = connect(state.clone(), &session);
         let mut second = connect(state, &session);
         assert_eq!(select(&mut first, selection(0)).await["ok"], true);
-        let params = json!({"projectId":"default","providerSourceVersion":1});
-        first.send("sync", "issue.sync", params.clone());
+        let params = json!({"projectId":"default","ifSourceRevision":1});
+        first.send("sync", "issues.syncSource", params.clone());
         assert_eq!(first.reply("sync").await.0["ok"], true);
         fs::write(root.path().join("scenario"), "hold-read").unwrap();
-        first.send("held", "issue.list", params.clone());
+        first.send("held", "issues.list", params.clone());
         started(&root).await;
         let previous: Vec<_> = records(&root).iter().map(operation).collect();
-        second.send("next", "issue.list", params);
+        second.send("next", "issues.list", params);
         assert!(second.within(QUIET).await.is_none());
         if revoked {
-            grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
+            grants(
+                &authority,
+                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
+            );
         }
         fs::write(root.path().join("release"), "").unwrap();
         let (reply, _) = second.reply("next").await;

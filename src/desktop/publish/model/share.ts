@@ -117,7 +117,7 @@ export function nextStepToPrivate(
         kind: "remove_person",
         pageId,
         personId: person.personId,
-        overPerson: person.change,
+        overPerson: person.revision,
       },
     }
   return isPrivate

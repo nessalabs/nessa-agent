@@ -59,7 +59,7 @@ export default story(
       assert.ok(report.includes(REPORT), report)
       assert.equal(machine, "new")
       assert.equal(cloud.machines().length, 1)
-      const { boxes } = await client.machines.listBoxes()
+      const { items: boxes } = await client.machines.listBoxes()
       assert.equal(boxes.length, 1)
       assert.equal(readFileSync(join(folder, "made.txt"), "utf8"), "made there")
       assert.equal(readFileSync(join(folder, "kept.txt"), "utf8"), "not committed\n")

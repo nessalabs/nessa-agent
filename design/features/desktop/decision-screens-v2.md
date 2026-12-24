@@ -97,8 +97,8 @@ helper-change; `&theme=light`).
 
 ## Left to the backend
 
-The backend replaces each stub with the gateway: `decision.explain`,
-`decision.overview`, `decision.log`, `rule.change`, `project.rules`, the
+The backend replaces each stub with the gateway: `decisions.explain`,
+`decisions.getOverview`, `decisions.listSettled`, `projects.changeRule`, `projects.listRules`, the
 helper's queue, and the one voice grant over the queue
 (`voice.startCall({place: "decisions"})`), as the handoff doc lays out. Its
 eval stories and stress scenarios land with it; these screens have no
@@ -127,13 +127,13 @@ Contracts the stubs fix for the backend:
   settings object. The helper's answers and auto-pick both answer without the
   person, so they are one setting, `easyChoices`, kept with the helper's.
   Settings (`DecisionSettingsGateway`) and the Overview edit that record.
-- **Rules.** `project.rules` is the only read of a project's rules; the
+- **Rules.** `projects.listRules` is the only read of a project's rules; the
   Overview's rule list and Rules tile, the assumption lines and "Now a rule"
   all derive from it. A rule made from an ask carries `from {askId,
   assumption?}`, and "Now a rule" matches on that, never on text. The
   per-project rule counts in the All projects table are the overview's.
 - **Waiting.** How many asks wait in a project comes from the gateway's
-  waiting list (`selectWaitingDecisions` by `channelId`), not from the
+  waiting list (`selectWaitingDecisions` by `projectId`), not from the
   overview.
 - **Change of plan.** The gateway decides whether a change still has a decision
   to follow (`followUpOf`, [DHLP-012](../agents/decision-helper.md#requirements)).

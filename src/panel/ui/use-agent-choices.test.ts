@@ -90,7 +90,7 @@ it("replaces the choices with each catalog the follow sends, and stops it on unm
   act(() =>
     show?.({
       catalog: {
-        agents: [],
+        items: [],
         defaultAgent: "claude",
         nativeHooks: OFF,
         catalog: { revision: 1, source: "baseline", overrideState: "none" },
@@ -106,7 +106,7 @@ it("replaces the choices with each catalog the follow sends, and stops it on unm
   act(() =>
     show?.({
       catalog: {
-        agents: [],
+        items: [],
         defaultAgent: "claude",
         nativeHooks: { ...OFF, claude: "on" },
         catalog: { revision: 1, source: "baseline", overrideState: "none" },
@@ -138,7 +138,7 @@ it("stops the follow and offers nothing while the gateway is unavailable", () =>
   act(() =>
     show?.({
       catalog: {
-        agents: [],
+        items: [],
         defaultAgent: "claude",
         nativeHooks: OFF,
         catalog: { revision: 1, source: "baseline", overrideState: "none" },

@@ -16,7 +16,7 @@ export default story(
     withAccountKey(
       context,
       async ({ code, newCode, owner, becomesAnotherComputer, inSettings }) => {
-        const holding = async () => (await owner().cloud.listAccountKeyDevices()).devices
+        const holding = async () => (await owner().cloud.listAccountKeyDevices()).items
         const [first] = await holding()
         assert.ok(first?.thisDevice)
         await becomesAnotherComputer()

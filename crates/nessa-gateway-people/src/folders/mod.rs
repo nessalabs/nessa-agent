@@ -5,15 +5,16 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::domain::CredentialId;
-use nessa_contract_people::methods::{DirectoryGrants, DirectoryRevoke, DirectoryShare};
+use nessa_contract_people::methods::{FolderGrantsList, FolderGrantsRevoke, FolderGrantsSet};
 use nessa_contract_people::methods::{
-    DirectoryGrantsError, DirectoryRevokeError, DirectoryShareError,
+    FolderGrantsListError, FolderGrantsRevokeError, FolderGrantsSetError,
 };
 use nessa_contract_people::{
     limits::MAX_LISTED_DIRECTORY_GRANTS,
     shapes::{
-        DirectoryCapability as Wire, DirectoryGrant, DirectoryGrantsParams, DirectoryGrantsResult,
-        DirectoryRevokeParams, DirectoryRevokeResult, DirectoryShareParams, DirectoryShareResult,
+        DirectoryCapability as Wire, DirectoryGrant, FolderGrantsListParams,
+        FolderGrantsListResult, FolderGrantsRevokeParams, FolderGrantsRevokeResult,
+        FolderGrantsSetParams, FolderGrantsSetResult,
     },
 };
 use nessa_conversation::application::{DirectoryTarget, FolderGrantError, ReceiverAuthority};
@@ -66,14 +67,14 @@ impl FoldersArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<DirectoryShare, _>(&area)
-            .on::<DirectoryRevoke, _>(&area)
-            .on::<DirectoryGrants, _>(&area)
+            .on::<FolderGrantsSet, _>(&area)
+            .on::<FolderGrantsRevoke, _>(&area)
+            .on::<FolderGrantsList, _>(&area)
     }
 
     fn grants<E: FromFolders>(&self) -> Result<&dyn FolderGrants, Refused<E>> {
         let grants = self.grants.as_deref();
-        grants.ok_or(Refused::Because(E::UNAVAILABLE))
+        grants.ok_or(Refused::Shared(SharedRefusal::Unavailable))
     }
 
     async fn ask<'a, E>(
@@ -103,7 +104,7 @@ impl FoldersArea {
         };
         let credential = CredentialId::new(credential).map_err(|_| invalid())?;
         let binding = devices.resolve(&credential).await;
-        let binding = binding.map_err(|_| Refused::Because(E::UNAVAILABLE))?;
+        let binding = binding.map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
         let binding = binding.ok_or(not_paired)?;
         let target = DirectoryTarget {
             owned: &binding.owner_id == caller.principal()
@@ -115,12 +116,12 @@ impl FoldersArea {
 }
 
 #[async_trait]
-impl Handle<DirectoryShare> for FoldersArea {
+impl Handle<FolderGrantsSet> for FoldersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: DirectoryShareParams,
-    ) -> Result<DirectoryShareResult, Refused<DirectoryShareError>> {
+        params: FolderGrantsSetParams,
+    ) -> Result<FolderGrantsSetResult, Refused<FolderGrantsSetError>> {
         let grants = self.grants()?;
         let ask = self.ask(caller, params.request_id).await?;
         let (receiver, target) = self.device(caller, &params.credential_id).await?;
@@ -133,34 +134,34 @@ impl Handle<DirectoryShare> for FoldersArea {
             });
         let capabilities = capabilities.collect();
         let shared = grants.share(ask, &receiver, target, params.path, capabilities);
-        let revision = shared.await.map_err(DirectoryShareError::asked)?;
-        Ok(DirectoryShareResult { revision })
+        let revision = shared.await.map_err(FolderGrantsSetError::asked)?;
+        Ok(FolderGrantsSetResult { revision })
     }
 }
 
 #[async_trait]
-impl Handle<DirectoryRevoke> for FoldersArea {
+impl Handle<FolderGrantsRevoke> for FoldersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: DirectoryRevokeParams,
-    ) -> Result<DirectoryRevokeResult, Refused<DirectoryRevokeError>> {
+        params: FolderGrantsRevokeParams,
+    ) -> Result<FolderGrantsRevokeResult, Refused<FolderGrantsRevokeError>> {
         let grants = self.grants()?;
         let ask = self.ask(caller, params.request_id).await?;
         let (receiver, target) = self.device(caller, &params.credential_id).await?;
         let revoked = grants.revoke(ask, &receiver, target).await;
-        let revision = revoked.map_err(DirectoryRevokeError::asked)?;
-        Ok(DirectoryRevokeResult { revision })
+        let revision = revoked.map_err(FolderGrantsRevokeError::asked)?;
+        Ok(FolderGrantsRevokeResult { revision })
     }
 }
 
 #[async_trait]
-impl Handle<DirectoryGrants> for FoldersArea {
+impl Handle<FolderGrantsList> for FoldersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: DirectoryGrantsParams,
-    ) -> Result<DirectoryGrantsResult, Refused<DirectoryGrantsError>> {
+        params: FolderGrantsListParams,
+    ) -> Result<FolderGrantsListResult, Refused<FolderGrantsListError>> {
         let after = params.after.as_deref();
         if after.is_some_and(|after| !is_a_key(after)) {
             return Err(invalid());
@@ -168,17 +169,17 @@ impl Handle<DirectoryGrants> for FoldersArea {
         let grants = self.grants()?;
         let ask = self.ask(caller, caller.frame().to_owned()).await?;
         let rows = grants.list(ask).await;
-        let rows = rows.map_err(DirectoryGrantsError::asked)?;
+        let rows = rows.map_err(FolderGrantsListError::asked)?;
         let rows = rows.into_iter().map(|(subject, constraint)| {
             let revision = u64::try_from(constraint.revision());
             let revision = revision.map_err(|_| FolderGrantError::Unavailable)?;
             Ok((key(&subject), row(&subject, revision, constraint)))
         });
         let rows = rows.collect::<Result<_, _>>();
-        let rows = rows.map_err(DirectoryGrantsError::asked)?;
+        let rows = rows.map_err(FolderGrantsListError::asked)?;
         let page = page(rows, after, MAX_LISTED_DIRECTORY_GRANTS, LISTED_ROOM_BYTES);
-        let (grants, next) = page.ok_or(Refused::Shared(SharedRefusal::TooLarge))?;
-        Ok(DirectoryGrantsResult { grants, next })
+        let (items, next) = page.ok_or(Refused::Shared(SharedRefusal::TooLarge))?;
+        Ok(FolderGrantsListResult { items, next })
     }
 }
 

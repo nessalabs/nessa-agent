@@ -19,7 +19,7 @@ impl ChatDecisions for ServiceDecisions {
         self.0
             .decisions(chat.chat, chat.acting)
             .await
-            .map_err(not_read(names::CONVERSATION_DECISIONS))
+            .map_err(not_read(names::SESSIONS_LIST_DECISIONS))
     }
 
     async fn pause_pick(&self, chat: Opened, ask: &str, paused: bool) -> Result<bool, Failed> {
@@ -27,7 +27,7 @@ impl ChatDecisions for ServiceDecisions {
             .pause_auto_pick(chat.chat, chat.acting, ask, paused)
             .await
             .map_err(not_changed(
-                names::CONVERSATION_PAUSE_AUTO_PICK,
+                names::DECISIONS_SET_AUTO_PICK,
                 ChatCommand::Other,
             ))
     }
@@ -43,7 +43,7 @@ impl DecisionHistory for ServiceDecisions {
         self.0
             .decision_log(by, page.project, page.cursor, page.limit)
             .await
-            .map_err(not_read(names::DECISION_LOG))
+            .map_err(not_read(names::DECISIONS_LIST_SETTLED))
     }
 
     async fn overview(
@@ -54,7 +54,7 @@ impl DecisionHistory for ServiceDecisions {
         self.0
             .decision_overview(by, project)
             .await
-            .map_err(not_read(names::DECISION_OVERVIEW))
+            .map_err(not_read(names::DECISIONS_GET_OVERVIEW))
     }
 
     async fn explain(
@@ -65,7 +65,7 @@ impl DecisionHistory for ServiceDecisions {
         self.0
             .explain_decision(by, why.chat, why.ask, why.reason)
             .await
-            .map_err(not_changed(names::DECISION_EXPLAIN, ChatCommand::Other))
+            .map_err(not_changed(names::DECISIONS_EXPLAIN, ChatCommand::Other))
     }
 }
 
@@ -79,7 +79,7 @@ impl DecisionHelper for ServiceDecisions {
         self.0
             .helper_settings(by, project)
             .await
-            .map_err(not_read(names::DECISION_HELPER_SETTINGS))
+            .map_err(not_read(names::DECISIONS_GET_HELPER))
     }
 
     async fn set(
@@ -92,7 +92,7 @@ impl DecisionHelper for ServiceDecisions {
         self.0
             .set_helper_settings(by, project, change, base_rev)
             .await
-            .map_err(not_changed(names::DECISION_SET_HELPER, ChatCommand::Other))
+            .map_err(not_changed(names::DECISIONS_SET_HELPER, ChatCommand::Other))
     }
 
     async fn queue(
@@ -103,7 +103,7 @@ impl DecisionHelper for ServiceDecisions {
         self.0
             .helper_queue(by, project)
             .await
-            .map_err(not_read(names::DECISION_HELPER_QUEUE))
+            .map_err(not_read(names::DECISIONS_GET_HELPER_QUEUE))
     }
 
     async fn show_anyway(
@@ -116,7 +116,7 @@ impl DecisionHelper for ServiceDecisions {
             .show_decision_anyway(by, chat, ask)
             .await
             .map_err(not_changed(
-                names::DECISION_SHOW_ANYWAY,
+                names::DECISIONS_SHOW_ANYWAY,
                 ChatCommand::ShowAnyway,
             ))
     }
@@ -125,6 +125,9 @@ impl DecisionHelper for ServiceDecisions {
         self.0
             .forget_helper_note(by, note)
             .await
-            .map_err(not_changed(names::DECISION_FORGET_NOTE, ChatCommand::Other))
+            .map_err(not_changed(
+                names::DECISIONS_DELETE_HELPER_NOTE,
+                ChatCommand::Other,
+            ))
     }
 }

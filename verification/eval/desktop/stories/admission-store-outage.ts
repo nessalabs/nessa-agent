@@ -14,8 +14,7 @@ const closedToRetry = (error: unknown): boolean =>
     error.retryable === true) ||
     ("cause" in error && closedToRetry(error.cause)))
 
-const aWait = (error: unknown) =>
-  closedToRetry(error) || answered("temporarily_unavailable")(error)
+const aWait = (error: unknown) => closedToRetry(error) || answered("busy")(error)
 
 export default story(
   {

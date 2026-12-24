@@ -1,12 +1,12 @@
 use async_trait::async_trait;
-use nessa_contract_sessions::methods::{ProjectRules, RuleChange};
+use nessa_contract_sessions::methods::{ProjectsChangeRule, ProjectsListRules};
 use nessa_contract_sessions::shapes::{
-    ProjectRuleSource, ProjectRulesParams, ProjectRulesResult, RuleChangeAction, RuleChangeParams,
-    RuleChangeResult,
+    ProjectRuleSource, ProjectsChangeRuleParams, ProjectsChangeRuleResult, ProjectsListRulesParams,
+    ProjectsListRulesResult, RuleChangeAction,
 };
 use nessa_conversation::application::{RuleChangeOp, RuleChangeRequest, StoredRuleSource};
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::SharedRefusal;
 
 use super::{answers, fit, ProjectRulesArea, RulesAsked};
@@ -24,7 +24,7 @@ fn op(action: RuleChangeAction) -> RuleChangeOp {
     }
 }
 
-fn source(told: ProjectRuleSource) -> Result<StoredRuleSource, Refused<ConversationErrorCode>> {
+fn source(told: ProjectRuleSource) -> Result<StoredRuleSource, Refused<SessionErrorCode>> {
     let assumption = told.assumption.map(u8::try_from).transpose();
     Ok(StoredRuleSource {
         kind: told.kind,
@@ -37,12 +37,12 @@ fn source(told: ProjectRuleSource) -> Result<StoredRuleSource, Refused<Conversat
 }
 
 #[async_trait]
-impl Handle<ProjectRules> for ProjectRulesArea {
+impl Handle<ProjectsListRules> for ProjectRulesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ProjectRulesParams,
-    ) -> Result<ProjectRulesResult, Refused<ConversationErrorCode>> {
+        params: ProjectsListRulesParams,
+    ) -> Result<ProjectsListRulesResult, Refused<SessionErrorCode>> {
         let asked = RulesAsked {
             project: params.project_id,
             rule: params.rule_id,
@@ -50,9 +50,9 @@ impl Handle<ProjectRules> for ProjectRulesArea {
             with_history: params.include_history.unwrap_or(false),
         };
         let read = self.rules.read(this_request(caller), asked).await?;
-        let answer = ProjectRulesResult {
+        let answer = ProjectsListRulesResult {
             project_id: read.project_id,
-            rules: read.rules.into_iter().map(answers::rule).collect(),
+            items: read.rules.into_iter().map(answers::rule).collect(),
             proposals: read.proposals.into_iter().map(answers::proposal).collect(),
             truncated: false,
         };
@@ -61,23 +61,23 @@ impl Handle<ProjectRules> for ProjectRulesArea {
 }
 
 #[async_trait]
-impl Handle<RuleChange> for ProjectRulesArea {
+impl Handle<ProjectsChangeRule> for ProjectRulesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: RuleChangeParams,
-    ) -> Result<RuleChangeResult, Refused<ConversationErrorCode>> {
+        params: ProjectsChangeRuleParams,
+    ) -> Result<ProjectsChangeRuleResult, Refused<SessionErrorCode>> {
         let change = RuleChangeRequest {
             project_id: params.project_id,
             op: op(params.action),
             rule_id: params.rule_id,
             proposal_id: params.proposal_id,
-            base_rev: params.base_rev,
+            base_rev: params.if_revision,
             text: params.text,
             source: params.source.map(source).transpose()?,
         };
         let changed = self.rules.change(this_request(caller), change).await?;
-        let answer = RuleChangeResult {
+        let answer = ProjectsChangeRuleResult {
             project_id: changed.project_id,
             rule: changed.rule.map(answers::rule),
             proposal: changed.proposal.map(answers::proposal),

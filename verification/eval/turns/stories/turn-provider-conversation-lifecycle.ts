@@ -61,7 +61,7 @@ export default story(
     try {
       for (const provider of PROVIDERS) {
         const agent = world.agent(provider)
-        const { conversationId } = await newChat(client, {
+        const { sessionId: conversationId } = await newChat(client, {
           agent: provider,
           approvalMode: "ask",
         })
@@ -142,7 +142,7 @@ export default story(
         sessions.set(provider, {
           conversationId,
           sessionId,
-          turns: new Set(afterTool.messages.map((each) => each.executionId)),
+          turns: new Set(afterTool.messages.map((each) => each.turnId)),
         })
       }
       assert.deepEqual(window.errors(), [])
@@ -177,14 +177,14 @@ export default story(
       assert.equal(afterReopen.runtime?.agent, provider)
       assert.equal(replyText(resumedTurn), `provider-session:resume ${state.sessionId}`)
       for (const oldId of state.turns) {
-        assert.ok(afterReopen.messages.some((each) => each.executionId === oldId))
+        assert.ok(afterReopen.messages.some((each) => each.turnId === oldId))
       }
     }
 
     const kiroState = sessions.get("kiro")
     assert.ok(kiroState)
     const kiroView = await client.sessions.get({
-      conversationId: kiroState.conversationId,
+      sessionId: kiroState.conversationId,
     })
     const listed = await listedModels(client)
     const kiroCurrent = listed.find(
@@ -202,7 +202,7 @@ export default story(
     writeFileSync(modeElsewhere, "")
     try {
       await client.sessions
-        .setModel({ conversationId: kiroState.conversationId, model: kiroOther.modelId })
+        .setModel({ sessionId: kiroState.conversationId, model: kiroOther.modelId })
         .then(
           () => undefined,
           (error: { readonly code?: string }) => {
@@ -214,7 +214,7 @@ export default story(
     }
 
     const kiroAfter = await waitFor(
-      () => client.sessions.get({ conversationId: kiroState.conversationId }),
+      () => client.sessions.get({ sessionId: kiroState.conversationId }),
       (view) =>
         view.modelChange === undefined && view.runtime?.model === kiroOther.modelId,
       abort,

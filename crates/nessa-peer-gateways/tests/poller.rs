@@ -861,10 +861,10 @@ fn a_status_change_outcome_is_what_its_store_did() {
     assert_eq!(status_outcome(Some(SlotOutcome::Landed)), Ok(()));
     assert_eq!(
         status_outcome(Some(SlotOutcome::NotLanded)),
-        Err("peer_unavailable")
+        Err("unavailable")
     );
     // Begun and never returned: not confirmed.
-    assert_eq!(status_outcome(None), Err("peer_unavailable"));
+    assert_eq!(status_outcome(None), Err("unavailable"));
 }
 
 /// A read whose worker panics after it withdrew a conversation still reports
@@ -1388,7 +1388,7 @@ async fn local_follow_recovery_audits_deletion_even_when_directory_sync_fails() 
                 replica_reset_durable: false,
                 ..
             },
-            outcome: Err("peer_unavailable"),
+            outcome: Err("unavailable"),
             ..
         })
     ));

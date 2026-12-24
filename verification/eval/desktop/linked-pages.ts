@@ -126,11 +126,11 @@ export async function projectChatInWindow(
 ): Promise<void> {
   const named = randomUUID()
   const channelId = await makeChannel(owner, named)
-  const { conversationId } = await newChat(owner, {
-    conversationId: randomUUID(),
+  const { sessionId: conversationId } = await newChat(owner, {
+    sessionId: randomUUID(),
     requestId: randomUUID(),
     agent: agent.kind,
-    channelId,
+    projectId: channelId,
   })
   await runTurn(owner, agent, conversationId, "Where is it written?", [], reply, abort)
   await page.evaluate(() =>

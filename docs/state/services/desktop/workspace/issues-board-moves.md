@@ -25,7 +25,7 @@ The copy it works on, and its rules, are on
 
 ## A dragged card is a request, not a fact
 
-Moving a card to another column sends `issue.setStatus` or `issue.handOff`
+Moving a card to another column sends `issues.setStatus` or `issues.setLead`
 with the version the card was drawn at. Until the gateway answers, the card
 is drawn at its new place from a **pending move** kept beside the copy. The
 copy itself is not touched.
@@ -38,7 +38,7 @@ copy itself is not touched.
   the answer goes into the copy by the change-number rule, so an answer that
   lands after a newer frame changes nothing. If it is refused, the card goes
   back to where the copy has it, and the refusal is said once, in the column's
-  words (`issue_stale`: it changed since, `issue_status_move`: that move does
+  words (`revision_moved`: it changed since, `issue_status_move`: that move does
   not exist from there). Other cards' pending moves stay as they are.
 - **A lost answer is not sent again.** When the connection drops before the
   answer, the card goes back. The move may still have been taken: the feed
@@ -57,7 +57,7 @@ desktop contract. A column the person may not drop on refuses during the drag
 
 The peek and the issue page show the description and the newest entries,
 which the card does not carry. They come from the peek's own reads
-(`issue.read`, then `issue.entries` for older ones), and the slice keeps one
+(`issues.get`, then `issue.entries` for older ones), and the slice keeps one
 detail per open issue. Every comment and every entry moves the issue's
 change number, so a frame for the card says the peek is behind. Then the
 slice reads the issue again. Two reads can be out at once and answer in either
@@ -72,12 +72,12 @@ sequenceDiagram
     P->>B: drag 5 to Backlog
     B->>S: move 5 from version 3
     S-->>B: card 5 drawn in Backlog, not draggable
-    S->>G: issue.setStatus(5, version 3, park)
+    S->>G: issues.setStatus(5, version 3, park)
     G-)S: the follow brings 5 at a newer number
     G-->>S: answer, 5 at version 4
     S-->>B: pending move cleared, card 5 from the copy
     G-)S: frame, 5 has a new comment
-    S->>G: issue.read(5) for the open peek
+    S->>G: issues.get(5) for the open peek
     G-->>S: description and newest entries
 ```
 

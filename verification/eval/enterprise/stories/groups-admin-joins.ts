@@ -19,15 +19,15 @@ export default story(
       "the window signs in as its own surface",
     )
     const listed = await owner.organization.listGroups()
-    const [root] = listed.groups
+    const [root] = listed.items
     assert.ok(root && root.parentId === null, "the groups are listed root first")
     const team = await owner.organization.createGroup({
-      revision: listed.revision,
-      parentId: root.id,
+      ifRevision: listed.revision,
+      parentId: root.groupId,
       name: "team",
     })
     const offeredFor = async () =>
-      (await window.organization.listOwners()).owners.some(
+      (await window.organization.listOwners()).items.some(
         (choice) => choice.owner.id === team.groupId,
       )
     assert.equal(
@@ -36,12 +36,12 @@ export default story(
       "a group the admin is not in is not offered to them",
     )
     const joined = await window.organization.addGroupMember({
-      revision: team.revision,
+      ifRevision: team.revision,
       groupId: team.groupId,
       membershipId: surface.membershipId,
     })
     const members = (await owner.organization.listGroupMembers({ groupId: team.groupId }))
-      .members
+      .items
     assert.deepEqual(
       members.map((each) => [each.membershipId, each.principalId]),
       [[person.membershipId, person.principalId]],
@@ -49,12 +49,12 @@ export default story(
     )
     assert.equal(await offeredFor(), true, "the admin is offered the group they joined")
     await window.organization.removeGroupMember({
-      revision: joined.revision,
+      ifRevision: joined.revision,
       groupId: team.groupId,
       membershipId: surface.membershipId,
     })
     assert.deepEqual(
-      (await owner.organization.listGroupMembers({ groupId: team.groupId })).members,
+      (await owner.organization.listGroupMembers({ groupId: team.groupId })).items,
       [],
     )
     assert.equal(

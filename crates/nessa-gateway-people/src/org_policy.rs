@@ -5,12 +5,14 @@ use nessa_auth::application::org_publication::{
     OrganizationRegistry, RuleChangeError, RuleChangeRequest,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{DirectoryListing, OrganizationRule};
+use nessa_auth::domain::{DirectoryListing, OrganizationRule as Rule};
 use nessa_contract_people::methods::{
-    OrgPolicyGet, OrgPolicyGetError, OrgPolicySet, OrgPolicySetError,
+    OrganizationGetPolicy, OrganizationGetPolicyError, OrganizationSetPolicy,
+    OrganizationSetPolicyError,
 };
 use nessa_contract_people::shapes::{
-    OrgDirectoryListing, OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
+    OrganizationDirectoryListing, OrganizationGetPolicyResult, OrganizationRule,
+    OrganizationSetPolicyParams, OrganizationSetPolicyResult,
 };
 use nessa_enterprise::domain::OrgPolicy;
 use nessa_enterprise::link::application::LinkedOrganization;
@@ -33,11 +35,11 @@ impl OrgPolicyArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<OrgPolicyGet, _>(&area)
-            .on::<OrgPolicySet, _>(&area)
+            .on::<OrganizationGetPolicy, _>(&area)
+            .on::<OrganizationSetPolicy, _>(&area)
     }
 
-    fn rule_unless_chosen(&self) -> OrganizationRule {
+    fn rule_unless_chosen(&self) -> Rule {
         let linked = self.linked.as_ref();
         let view = linked.and_then(|linked| linked.link.cache().held());
         rule_of(view.map_or(OrgPolicy::OPEN, |view| view.policy()))
@@ -45,16 +47,16 @@ impl OrgPolicyArea {
 }
 
 #[async_trait]
-impl Handle<OrgPolicyGet> for OrgPolicyArea {
+impl Handle<OrganizationGetPolicy> for OrgPolicyArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<OrgPolicyGetResult, Refused<OrgPolicyGetError>> {
+    ) -> Result<OrganizationGetPolicyResult, Refused<OrganizationGetPolicyError>> {
         let held = self.registry.snapshot(caller.organization()).await;
-        let held = held.map_err(|_| Refused::Because(OrgPolicyGetError::OrgPolicyUnavailable))?;
+        let held = held.map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
         let rule = held.rule.unwrap_or_else(|| self.rule_unless_chosen());
-        Ok(OrgPolicyGetResult {
+        Ok(OrganizationGetPolicyResult {
             revision: held.revision,
             rule: wire_rule(rule),
             chosen: held.rule.is_some(),
@@ -63,16 +65,16 @@ impl Handle<OrgPolicyGet> for OrgPolicyArea {
 }
 
 #[async_trait]
-impl Handle<OrgPolicySet> for OrgPolicyArea {
+impl Handle<OrganizationSetPolicy> for OrgPolicyArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: OrgPolicySetParams,
-    ) -> Result<OrgPolicySetResult, Refused<OrgPolicySetError>> {
+        params: OrganizationSetPolicyParams,
+    ) -> Result<OrganizationSetPolicyResult, Refused<OrganizationSetPolicyError>> {
         let request = RuleChangeRequest {
             organization: caller.organization().clone(),
             initiator: caller.principal().clone(),
-            base_revision: params.revision,
+            base_revision: params.if_revision,
             rule: params.rule.as_ref().map(stored_rule),
             at: self.clock.unix_seconds(),
         };
@@ -82,34 +84,36 @@ impl Handle<OrgPolicySet> for OrgPolicyArea {
         }
         let revision = set.map_err(|error| match error {
             RuleChangeError::RevisionConflict { revision } => {
-                Refused::Shared(SharedRefusal::RevisionMoved { revision })
+                Refused::Shared(SharedRefusal::RevisionMoved {
+                    revision: Some(revision),
+                })
             }
             RuleChangeError::NotMember => Refused::Shared(SharedRefusal::NotAllowed),
-            RuleChangeError::Capacity => Refused::Because(OrgPolicySetError::OrgPolicyCapacity),
-            RuleChangeError::Unavailable => {
-                Refused::Unknown(OrgPolicySetError::OrgPolicyUnavailable)
+            RuleChangeError::Capacity => {
+                Refused::Because(OrganizationSetPolicyError::OrganizationPolicyLimitReached)
             }
+            RuleChangeError::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
         })?;
-        Ok(OrgPolicySetResult { revision })
+        Ok(OrganizationSetPolicyResult { revision })
     }
 }
 
-fn wire_rule(rule: OrganizationRule) -> OrgRule {
-    OrgRule {
+fn wire_rule(rule: Rule) -> OrganizationRule {
+    OrganizationRule {
         directory: match rule.directory {
-            DirectoryListing::Listed => OrgDirectoryListing::Listed,
-            DirectoryListing::Hidden => OrgDirectoryListing::Hidden,
+            DirectoryListing::Listed => OrganizationDirectoryListing::Listed,
+            DirectoryListing::Hidden => OrganizationDirectoryListing::Hidden,
         },
         sharing_out: rule.sharing_out,
         sharing_in: rule.sharing_in,
     }
 }
 
-pub(crate) fn stored_rule(rule: &OrgRule) -> OrganizationRule {
-    OrganizationRule {
+pub(crate) fn stored_rule(rule: &OrganizationRule) -> Rule {
+    Rule {
         directory: match rule.directory {
-            OrgDirectoryListing::Listed => DirectoryListing::Listed,
-            OrgDirectoryListing::Hidden => DirectoryListing::Hidden,
+            OrganizationDirectoryListing::Listed => DirectoryListing::Listed,
+            OrganizationDirectoryListing::Hidden => DirectoryListing::Hidden,
         },
         sharing_out: rule.sharing_out,
         sharing_in: rule.sharing_in,

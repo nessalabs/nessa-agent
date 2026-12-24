@@ -93,9 +93,9 @@ export function reachedPorts<W extends GuestSource>(
         organizationId: found.organizationId,
         offers: async () => {
           const { gatewayKey: own } = await laptop.organization.getLink()
-          const { offers } = await found.client.sharing.listShareOffers()
+          const { items: offers } = await found.client.sharing.listShareOffers()
           return {
-            offers: offers.filter((offer) => offer.gatewayKey !== own),
+            items: offers.filter((offer) => offer.gatewayKey !== own),
           }
         },
         reaches: (changed) =>

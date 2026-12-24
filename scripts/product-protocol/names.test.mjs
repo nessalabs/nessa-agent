@@ -25,99 +25,64 @@ test("[NAMES-001|test|table-as-it-is] the table holds for this checkout", () => 
 
 test("[NAMES-001|test|row-missing] a thing on the wire needs a row", () => {
   finds(({ manifest }) => {
-    manifest.methods["group.merge"] = { params: null, grant: null }
-  }, /method group\.merge has no row/)
+    manifest.methods["groups.merge"] = { params: null, grant: null }
+  }, /method groups\.merge has no row/)
   finds(({ manifest }) => {
-    manifest.events["group.merged"] = "GroupView"
-  }, /event group\.merged has no row/)
+    manifest.events["groups.merged"] = "GroupView"
+  }, /event groups\.merged has no row/)
 })
 
 test("[NAMES-001|test|row-left-over] a row for something gone is refused", () => {
   finds(
-    ({ manifest }) => delete manifest.methods["group.rename"],
-    /method group\.rename, which is gone/,
-  )
-  finds(({ names }) => (names.moving["group.merge"] = "Soon."), /was moving and is gone/)
-  finds(({ names }) => (names.types.NoSuchType = "Other"), /type NoSuchType is not/)
-  finds(
-    ({ names }) => (names.fields.Issue.noSuchField = "other"),
-    /field Issue\.noSuchField is not/,
+    ({ manifest }) => delete manifest.methods["groups.rename"],
+    /method groups\.rename, which is gone/,
   )
   finds(
-    ({ names }) => (names.errors.IssueErrorCode.no_such_code = "other"),
-    /IssueErrorCode no_such_code is not/,
+    ({ manifest }) => delete manifest.events["docs.changed"],
+    /event docs\.changed, which is gone/,
   )
-  finds(({ names }) => {
-    names.values.TabKind.no_such_kind = "other"
-  }, /TabKind no_such_kind is not/)
-  finds(({ names }) => {
-    names.undeclaredEvents["browser.agent"] = { name: "window.other", area: "desk" }
-  }, /browser\.agent is declared now/)
 })
 
-test("[NAMES-002|test|one-name-twice] two things never get one name", () => {
+test("[NAMES-002|test|one-name-twice] two methods never get one client call", () => {
   finds(({ names }) => {
-    names.methods["issue.read"].name = "issues.list"
-  }, /methods .*would all be called issues\.list/)
-  finds(({ names }) => {
-    names.methods["issue.read"].client = "issues.list"
+    names.methods["issues.get"].client = "issues.list"
   }, /client calls of .*would all be called issues\.list/)
-  finds(({ names }) => {
-    names.events["browser.agent"].name = "pairings.waitingChanged"
-  }, /events .*would all be called pairings\.waitingChanged/)
-  finds(({ names }) => {
-    names.values.WorkspacePaneKind.widget = "plugin"
-  }, /values of WorkspacePaneKind: .*would all be called plugin/)
-  finds(({ names }) => {
-    names.types.Issue = "SessionView"
-  }, /types .*would all be called SessionView/)
-  finds(({ names }) => {
-    names.fields.Issue.title = "status"
-  }, /fields of Issue:.*would all be called status/)
-  finds(({ names }) => {
-    names.errors.GroupErrorCode = { group_not_found: "box_not_found" }
-  }, /error codes .*would all be called box_not_found/)
 })
 
-test("[NAMES-002|test|listed-merge] a listed merge is allowed, and only as listed", () => {
-  const merge = ({ names }) => {
-    const row = names.methods["conversation.observe"]
-    Object.assign(row, { name: "sessions.list", client: "sessions.list" })
-    names.mergedMethods["sessions.list"] = ["conversation.list", "conversation.observe"]
+const renamed = (list, before, after) => {
+  list[after] = list[before]
+  delete list[before]
+}
+
+const calledOtherwise =
+  (before, after) =>
+  ({ names, manifest }) => {
+    renamed(names.methods, before, after)
+    renamed(manifest.methods, before, after)
   }
-  assert.deepEqual(broken(merge), [])
-  finds((input) => {
-    merge(input)
-    input.names.mergedMethods["sessions.list"].push("conversation.read")
-  }, /would all be called sessions\.list/)
-  finds((input) => {
-    merge(input)
-    input.names.mergedMethods["sessions.list"] = ["conversation.list", "issue.list"]
-  }, /would all be called sessions\.list/)
-})
 
 test("[NAMES-003|test|unknown-words] a name is a listed noun and a listed verb", () => {
+  finds(
+    calledOtherwise("issues.get", "issues.fetch"),
+    /issues\.fetch is not a listed noun with a listed verb/,
+  )
+  finds(calledOtherwise("issues.get", "issue.get"), /issue\.get is not a listed noun/)
   finds(({ names }) => {
-    names.methods["issue.read"].name = "issues.fetch"
-  }, /issues\.fetch is not a listed noun with a listed verb/)
-  finds(({ names }) => {
-    names.methods["issue.read"].name = "issue.get"
-  }, /issue\.get is not a listed noun/)
-  finds(({ names }) => {
-    names.events["pairing.waiting"].area = "desk"
-  }, /event pairing\.waiting: pairings\.waitingChanged is not a noun/)
+    names.events["pairings.waitingChanged"].area = "desk"
+  }, /event pairings\.waitingChanged is not a noun/)
   finds(({ names }) => (names.verbs.fetch = "Get."), /verb fetch is explained but/)
-  finds(({ names }) => {
-    names.events["pairing.waiting"].name = "pairings.change"
+  finds(({ names, manifest }) => {
+    renamed(names.events, "pairings.waitingChanged", "pairings.change")
+    renamed(manifest.events, "pairings.waitingChanged", "pairings.change")
   }, /pairings\.change is not a noun and something that happened/)
 })
 
 test("[NAMES-003|test|area-and-client] the area and the client call follow the name", () => {
   finds(({ names }) => {
-    names.methods["issue.read"].area = "desk"
+    names.methods["issues.get"].area = "desk"
   }, /issues\.get belongs to work, not desk/)
   finds(({ names }) => {
-    names.methods["group.rename"].client = "organization.rename"
+    names.methods["groups.rename"].client = "organization.rename"
   }, /the client call is organization\.renameGroup/)
   finds(({ names }) => {
     names.nouns.issues.area = "desk"
@@ -137,8 +102,8 @@ test("[NAMES-003|test|client-calls] calls read as one phrase", () => {
 })
 
 test("[NAMES-003|test|list-answers-items] what is called a list answers items", () => {
-  finds(({ names }) => {
-    delete names.fields[real.manifest.methods["conversation.list"].result]
+  finds(({ definitions, manifest }) => {
+    delete definitions[manifest.methods["sessions.list"].result].properties.items
   }, /sessions\.list lists, but its answer has no items/)
 })
 
@@ -158,49 +123,73 @@ test("[NAMES-003|test|retired-words] no old word survives in a new name", () => 
       },
       new RegExp(`field Issue\\.${word} keeps a retired word`),
     )
-  finds(({ names }) => delete names.types.ConversationView, /type ConversationView keeps/)
-  finds(({ names }) => delete names.values.TabKind, /value TabKind chat keeps/)
+  finds(({ definitions }) => {
+    definitions.ConversationView = { type: "object" }
+  }, /type ConversationView keeps/)
+  finds(({ definitions }) => definitions.TabKind.enum.push("chat"), /TabKind chat keeps/)
   finds(
-    ({ names }) => delete names.values["IssueActor.kind"],
+    ({ definitions }) => definitions.IssueActor.properties.kind.enum.push("thread"),
     /value IssueActor\.kind thread keeps/,
   )
 })
 
 test("[NAMES-003|test|one-spelling] guards, pages and moments are spelled one way", () => {
-  const unnamed = (type, problem) =>
-    finds(({ names }) => delete names.fields[type], problem)
-  unnamed("GroupRenameParams", /GroupRenameParams\.revision: revision is a guard/)
-  unnamed(
-    "DecisionSetHelperParams",
-    /DecisionSetHelperParams\.baseRev: baseRev is a guard/,
+  const spelled = (type, before, after, problem) =>
+    finds(
+      ({ definitions }) => renamed(definitions[type].properties, before, after),
+      problem,
+    )
+  spelled(
+    "GroupsRenameParams",
+    "ifRevision",
+    "revision",
+    /GroupsRenameParams\.revision: a guard is called if/,
   )
-  unnamed("ConversationObserveParams", /ConversationObserveParams\.cursor: a guard is if/)
-  unnamed(
-    "ConversationObserveResult",
-    /ConversationObserveResult\.cursor: an answer goes on/,
+  spelled(
+    "GroupsRenameParams",
+    "ifRevision",
+    "expectedRevision",
+    /GroupsRenameParams\.expectedRevision: a guard is if/,
   )
-  unnamed("SessionChallenge", /SessionChallenge\.expiresAt is in seconds/)
-  finds(({ names }) => {
-    names.fields.SessionChallenge.expiresAt = "expiresAtMs"
-  }, /SessionChallenge\.expiresAt is in seconds and is called expiresAtMs/)
+  spelled(
+    "SessionsListAllParams",
+    "after",
+    "cursor",
+    /SessionsListAllParams\.cursor: a guard is if/,
+  )
+  spelled(
+    "SessionsListAllResult",
+    "next",
+    "cursor",
+    /SessionsListAllResult\.cursor: an answer goes on/,
+  )
+  spelled(
+    "ConnectionChallenge",
+    "expiresAtSeconds",
+    "expiresAt",
+    /ConnectionChallenge\.expiresAt: a moment ends in/,
+  )
+  spelled(
+    "ConnectionChallenge",
+    "expiresAtSeconds",
+    "expiresAtMs",
+    /ConnectionChallenge\.expiresAtMs is in seconds/,
+  )
   finds(({ definitions }) => {
-    definitions.SessionChallenge.properties.expiresAt.description = "Later."
-  }, /names no unit/)
-  finds(({ definitions }) => {
-    definitions.GroupRenameParams.properties.pageSize = { type: "integer" }
-  }, /GroupRenameParams\.pageSize: a guard is if/)
+    definitions.GroupsRenameParams.properties.pageSize = { type: "integer" }
+  }, /GroupsRenameParams\.pageSize: a guard is if/)
   finds(({ names }) => {
-    names.notGuards["GroupRenameParams.revision"] = "No reason."
-  }, /GroupRenameParams\.revision: ifRevision is a guard/)
+    names.notGuards["GroupsRenameParams.ifRevision"] = "No reason."
+  }, /GroupsRenameParams\.ifRevision: a guard is called if/)
 })
 
 test("[NAMES-003|test|earlier-request] a read doesn't call another request its own", () => {
+  finds(({ definitions }) => {
+    renamed(definitions.SessionsGetReceiptParams.properties, "ofRequestId", "requestId")
+  }, /sessions\.getReceipt: a read names an earlier request ofRequestId/)
   finds(({ names }) => {
-    delete names.fields.ConversationReceiptParams.requestId
-  }, /conversation\.receipt: a read names an earlier request ofRequestId/)
-  finds(({ names }) => {
-    names.ownRequestIds["conversation.send"] = "It sends."
-  }, /conversation\.send: a read names/)
+    names.ownRequestIds["sessions.send"] = "It sends."
+  }, /sessions\.send: a read names/)
 })
 
 test("[NAMES-004|test|right-fits] a permission is about the thing and what is done to it", () => {
@@ -208,13 +197,13 @@ test("[NAMES-004|test|right-fits] a permission is about the thing and what is do
     finds(({ names }) => {
       names.methods[method].permission = name
     }, problem)
-  permission("conversation.send", "sessions.read", /sessions.read for sessions\.send/)
-  permission("conversation.read", "sessions.write", /sessions.write for sessions\.get/)
-  permission("conversation.send", "projects.write", /projects.write is not about/)
-  permission("conversation.send", "sessions.talk", /sessions.talk is not a listed/)
-  permission("conversation.send", null, /exactly when it has a grant/)
+  permission("sessions.send", "sessions.read", /sessions.read for sessions\.send/)
+  permission("sessions.get", "sessions.write", /sessions.write for sessions\.get/)
+  permission("sessions.send", "projects.write", /projects.write is not about/)
+  permission("sessions.send", "sessions.talk", /sessions.talk is not a listed/)
+  permission("sessions.send", null, /exactly when it has a grant/)
   finds(({ names }) => {
-    names.unexpectedRights["conversation.send"] = "No reason."
+    names.unexpectedRights["sessions.send"] = "No reason."
   }, /unexpectedRights says why, or goes/)
   finds(({ names }) => {
     names.permissions["sessions.talk"] = { means: "Talk.", holder: "read" }
@@ -223,11 +212,11 @@ test("[NAMES-004|test|right-fits] a permission is about the thing and what is do
 
 test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of today's policy", () => {
   finds(({ names }) => {
-    names.methods["conversation.read"].permission = "sessions.history"
-  }, /conversation\.read: sessions.history is not what the method asks for, sessions\.read/)
+    names.methods["sessions.get"].permission = "sessions.history"
+  }, /sessions\.get: sessions.history is not what the method asks for, sessions\.read/)
   finds(({ manifest }) => {
-    manifest.methods["conversation.send"].grant = "issues.change"
-  }, /conversation\.send: sessions.change is not what the method asks for, issues\.change/)
+    manifest.methods["sessions.send"].grant = "issues.change"
+  }, /sessions\.send: sessions.change is not what the method asks for, issues\.change/)
   finds(({ policy }) => delete policy["pages.share"], /never permits pages\.share/)
   finds(({ names }) => {
     names.secondChecks["second_right.rs"]["artifacts.change"] = "artifacts.burn"
@@ -239,7 +228,7 @@ test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of t
     ({ paired }) => paired.reads.delete("grants.follow"),
     /paired read grants\.follow/,
   )
-  finds(({ paired }) => paired.commands.add("issue.read"), /paired command issue\.read/)
+  finds(({ paired }) => paired.commands.add("issues.get"), /paired command issues\.get/)
   finds(({ names }) => {
     names.paired.permission = "sessions.peek"
   }, /paired: sessions.peek is not listed/)
@@ -255,110 +244,61 @@ test("[NAMES-004|test|policy-actions] every action of the policy has a row", () 
   }, /policy action page\.burn is gone/)
 })
 
-function withRights({ manifest, names }) {
-  const today = Object.fromEntries(
-    Object.entries(names.rightGroups).map(([before, after]) => [after, before]),
-  )
-  manifest.rightGroups = {}
-  for (const [method, { right }] of Object.entries(names.methods)) {
-    if (!right) continue
-    const [group, ...rest] = right.split(".")
-    manifest.methods[method].right = [today[group] ?? group, ...rest].join(".")
-  }
-}
-
 test("[NAMES-005|test|plugin-rights] the table and the manifest agree on plugins", () => {
-  assert.deepEqual(broken(withRights), [])
   finds((input) => {
-    withRights(input)
-    input.manifest.methods["group.rename"].right = "projects.change"
-  }, /group\.rename: its right is projects\.change, not null/)
+    input.manifest.methods["groups.rename"].right = "projects.change"
+  }, /groups\.rename: its right is projects\.change, not null/)
   finds((input) => {
-    withRights(input)
-    input.manifest.methods["conversation.send"].right = "chats.read"
-  }, /conversation\.send: its right is sessions\.read/)
+    input.manifest.methods["sessions.send"].right = "sessions.read"
+  }, /sessions\.send: its right is sessions\.read/)
   finds(({ names }) => {
-    names.methods["conversation.send"].right = "issues.change"
+    names.methods["sessions.send"].right = "issues.change"
   }, /issues\.change and sessions\.change name two groups/)
   finds(({ names }) => {
-    names.methods["conversation.send"].right = "sessions.read"
+    names.methods["sessions.send"].right = "sessions.read"
   }, /sessions\.read beside sessions\.change; rightsApart/)
   finds(({ names }) => {
-    names.methods["conversation.send"].right = "sessions.send"
+    names.methods["sessions.send"].right = "sessions.send"
   }, /sessions\.send is not a right/)
-})
-
-test("[NAMES-001|test|coming] a method that has come moves to its place", () => {
-  const comes = ({ names, manifest }) => {
-    names.comingMethods["compute.run"] = names.methods["compute.run"]
-    delete names.methods["compute.run"]
-    delete manifest.methods["compute.run"]
-  }
-  assert.deepEqual(broken(comes), [])
-  finds((input) => {
-    const row = input.manifest.methods["compute.run"]
-    comes(input)
-    input.manifest.methods["compute.run"] = row
-  }, /method compute\.run has come/)
-  finds((input) => {
-    comes(input)
-    input.names.comingMethods["compute.run"].permission = "machines.use"
-  }, /compute\.run: machines\.use is not a listed permission/)
-  finds((input) => {
-    comes(input)
-    input.names.comingMethods["compute.run"].name = "computeGroups.launch"
-  }, /computeGroups\.launch is not a listed noun/)
 })
 
 test("[NAMES-005|test|own-callers] what our plugins and examples call is marked", () => {
   finds(
-    ({ calls }) => calls.get("experiments").add("issue.read"),
-    /issue\.read: is called/,
+    ({ calls }) => calls.get("experiments").add("issues.get"),
+    /issues\.get: is called/,
   )
-  finds(({ calls }) => calls.get("side-chat").add("group.rename"), /which plugins cannot/)
+  finds(
+    ({ calls }) => calls.get("side-chat").add("groups.rename"),
+    /which plugins cannot/,
+  )
   finds(({ programs }) => programs.push("examples/new"), /examples\/new is not among/)
   finds(({ calls }) => calls.set("side-chat", new Set()), /side-chat calls nothing/)
 })
 
-test("[NAMES-006|test|two-sessions] a sign-in never keeps the word session", () => {
-  finds(({ names }) => {
-    names.methods["auth.session"].name = "sessions.get"
-  }, /auth\.session said session before/)
-  finds(({ names }) => {
-    names.events["session.challenge"].name = "sessions.challenged"
-  }, /session\.challenge said session before/)
-  finds(({ names }) => {
-    names.types.SessionCloseReason = "SessionEndReason"
-  }, /type SessionCloseReason said session/)
-  finds(
-    ({ names }) => delete names.errors.VaultErrorCode.vault_session_closed,
-    /value vault_session_closed said session/,
-  )
-})
-
 test("[NAMES-005|test|reading-sources] calls are read, and an unknown one is not skipped", () => {
-  const methods = new Set(["issue.read", "conversation.create"])
-  const flat = { createThread: ["conversation.create"] }
+  const methods = new Set(["issues.get", "sessions.create"])
+  const flat = { createThread: ["sessions.create"] }
   const byTopic = {
-    "sessions.create": "conversation.create",
-    "sessions.delete": "conversation.delete",
+    "issues.get": "issues.get",
+    "sessions.create": "sessions.create",
+    "sessions.delete": "sessions.delete",
   }
   const read = (source) => [...callsIn(source, methods, flat, byTopic)]
-  assert.deepEqual(read('call("issue.read"); x("a.b")'), ["issue.read"])
-  assert.deepEqual(read("nessa.open(chat)"), ["reference.open"])
-  assert.deepEqual(read("client.issues.read(); client.close()"), ["issue.read"])
-  assert.deepEqual(read("client.sessions.create({})"), ["conversation.create"])
+  assert.deepEqual(read('call("issues.get"); x("a.b")'), ["issues.get"])
+  assert.deepEqual(read("nessa.open(chat)"), ["window.show"])
+  assert.deepEqual(read("client.issues.get(); client.close()"), ["issues.get"])
+  assert.deepEqual(read("client.sessions.create({})"), ["sessions.create"])
   assert.deepEqual(read("const { sessions } = client; sessions.create({})"), [
-    "conversation.create",
+    "sessions.create",
   ])
   assert.throws(() => read("client.sessions.fetch()"), /sessions\.fetch/)
-  assert.deepEqual(read("client.createThread()"), ["conversation.create"])
-  assert.deepEqual(read("let{issues:n}=e.client;n.read();n.bind()"), ["issue.read"])
+  assert.deepEqual(read("client.createThread()"), ["sessions.create"])
+  assert.deepEqual(read("let{issues:n}=e.client;n.get();n.bind()"), ["issues.get"])
   assert.deepEqual(
     read("{let{sessions:n}=e.client;n.create()}{let n=new Set;n.delete()}"),
-    ["conversation.create"],
+    ["sessions.create"],
   )
-  assert.deepEqual(read("e.open({kind:`chat`})"), ["reference.open"])
+  assert.deepEqual(read("e.open({kind:`chat`})"), ["window.show"])
   assert.throws(() => read("const { other } = client"), /other/)
   assert.throws(() => read("const { issues } = client; issues.other()"), /issues/)
   assert.throws(() => read("client.other()"), /client\.other/)

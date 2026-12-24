@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    Agent37Disconnect, Agent37Save, Agent37Status, BoatCancelSignIn, BoatDisconnect, BoatSave,
-    BoatSignIn as SignIn, BoatStatus, CloudChoose, CloudRead,
+    Agent37Connect, Agent37Disconnect, Agent37GetStatus, BoatCancelSignIn, BoatConnect,
+    BoatDisconnect, BoatGetStatus, BoatSignIn as SignIn, BoxesGetProvider, BoxesSetProvider,
 };
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
@@ -308,7 +308,7 @@ fn every_method_of_the_cloud_accounts_has_its_handler() {
     for name in manifest["methods"].as_object().unwrap().keys() {
         let own = name.starts_with("boat.")
             || name.starts_with("agent37.")
-            || ["cloud.read", "cloud.choose"].contains(&name.as_str());
+            || ["boxes.getProvider", "boxes.setProvider"].contains(&name.as_str());
         assert_eq!(routes.answers(name), own, "{name}");
     }
 }
@@ -316,7 +316,7 @@ fn every_method_of_the_cloud_accounts_has_its_handler() {
 #[tokio::test]
 async fn boats_state_names_how_it_was_connected_and_never_the_token() {
     let status = |world: World| async move {
-        let status = ask::<BoatStatus>(&world.area, &caller(), json!({})).await;
+        let status = ask::<BoatGetStatus>(&world.area, &caller(), json!({})).await;
         status.unwrap()
     };
     assert_eq!(
@@ -351,26 +351,26 @@ async fn boats_state_names_how_it_was_connected_and_never_the_token() {
 #[tokio::test]
 async fn a_boat_state_that_cannot_be_read_is_refused() {
     for (failure, code) in [
-        (Failure::Storage, "boat_storage_unavailable"),
+        (Failure::Storage, "unavailable"),
         (Failure::Provider, "boat_unreachable"),
     ] {
         let world = world(None, None, ALL);
         fails(&world.boat.reads, failure);
-        let status = ask::<BoatStatus>(&world.area, &caller(), json!({})).await;
+        let status = ask::<BoatGetStatus>(&world.area, &caller(), json!({})).await;
         assert_eq!(status, nothing(code));
         let cancelled = ask::<BoatCancelSignIn>(&world.area, &caller(), json!({})).await;
         assert_eq!(cancelled, unknown(code));
     }
     let mixed = world(Some(agent37_key().await), None, ALL);
-    let status = ask::<BoatStatus>(&mixed.area, &caller(), json!({})).await;
-    assert_eq!(status, nothing("boat_storage_unavailable"));
+    let status = ask::<BoatGetStatus>(&mixed.area, &caller(), json!({})).await;
+    assert_eq!(status, nothing("unavailable"));
 }
 
 #[tokio::test]
 async fn a_boat_token_is_saved_once_boat_takes_it() {
     let world = world(None, None, ALL);
     let token = json!({ "token": "token" });
-    let saved = ask::<BoatSave>(&world.area, &caller(), token).await;
+    let saved = ask::<BoatConnect>(&world.area, &caller(), token).await;
     let saved = saved.unwrap();
     assert_eq!(saved["state"], "connected");
     assert_eq!(saved["via"], "token");
@@ -391,7 +391,7 @@ async fn a_boat_token_that_is_not_saved_says_why_and_whether_it_may_be() {
     ] {
         let world = world(None, None, ALL);
         fails(&world.provider.0, failure);
-        let refused = ask::<BoatSave>(&world.area, &caller(), token()).await;
+        let refused = ask::<BoatConnect>(&world.area, &caller(), token()).await;
         assert_eq!(refused, refusal);
         assert!(world.boat.saved.lock().unwrap().is_none());
     }
@@ -403,20 +403,20 @@ async fn a_boat_token_that_is_not_saved_says_why_and_whether_it_may_be() {
             ..ALL
         },
     );
-    let refused = ask::<BoatSave>(&unbuilt.area, &caller(), token()).await;
-    assert_eq!(refused, nothing("boat_worker_unavailable"));
+    let refused = ask::<BoatConnect>(&unbuilt.area, &caller(), token()).await;
+    assert_eq!(refused, nothing("unavailable"));
     let locked = world(None, None, ALL);
     fails(&locked.boat.generation, Failure::Locked);
-    let refused = ask::<BoatSave>(&locked.area, &caller(), token()).await;
+    let refused = ask::<BoatConnect>(&locked.area, &caller(), token()).await;
     assert_eq!(refused, unknown("vault_locked"));
     let lost = world(None, None, ALL);
     fails(&lost.boat.writes, Failure::Storage);
-    let refused = ask::<BoatSave>(&lost.area, &caller(), token()).await;
-    assert_eq!(refused, unknown("boat_storage_unavailable"));
+    let refused = ask::<BoatConnect>(&lost.area, &caller(), token()).await;
+    assert_eq!(refused, unknown("unavailable"));
     let unread = world(None, None, ALL);
     fails(&unread.boat.reads, Failure::Storage);
-    let refused = ask::<BoatSave>(&unread.area, &caller(), token()).await;
-    assert_eq!(refused, unknown("boat_storage_unavailable"));
+    let refused = ask::<BoatConnect>(&unread.area, &caller(), token()).await;
+    assert_eq!(refused, unknown("unavailable"));
     assert!(unread.boat.saved.lock().unwrap().is_some());
 }
 
@@ -460,7 +460,7 @@ async fn boat_is_disconnected_or_may_have_been() {
     assert_eq!(refused, nothing("vault_locked"));
     fails(&world.boat.writes, Failure::Storage);
     let refused = ask::<BoatDisconnect>(&world.area, &by, json!({})).await;
-    assert_eq!(refused, unknown("boat_storage_unavailable"));
+    assert_eq!(refused, unknown("unavailable"));
     *world.boat.writes.lock().unwrap() = None;
     let gone = ask::<BoatDisconnect>(&world.area, &by, json!({})).await;
     assert_eq!(gone.unwrap()["state"], "disconnected");
@@ -470,17 +470,17 @@ async fn boat_is_disconnected_or_may_have_been() {
 async fn an_agent37_key_is_saved_with_its_template_and_never_answered() {
     let world = world(None, None, ALL);
     let by = caller();
-    let before = ask::<Agent37Status>(&world.area, &by, json!({})).await;
+    let before = ask::<Agent37GetStatus>(&world.area, &by, json!({})).await;
     assert_eq!(before.unwrap(), json!({ "state": "disconnected" }));
-    let saved = ask::<Agent37Save>(&world.area, &by, json!({ "key": "sk_live_1" })).await;
+    let saved = ask::<Agent37Connect>(&world.area, &by, json!({ "key": "sk_live_1" })).await;
     let connected = json!({ "state": "connected", "template": "nessa-runtime@1" });
     assert_eq!(saved.unwrap(), connected);
     fails(&world.agent37.reads, Failure::Locked);
-    let locked = ask::<Agent37Status>(&world.area, &by, json!({})).await;
+    let locked = ask::<Agent37GetStatus>(&world.area, &by, json!({})).await;
     assert_eq!(locked.unwrap(), json!({ "state": "locked" }));
     fails(&world.agent37.reads, Failure::Storage);
-    let unread = ask::<Agent37Status>(&world.area, &by, json!({})).await;
-    assert_eq!(unread, nothing("agent37_storage_unavailable"));
+    let unread = ask::<Agent37GetStatus>(&world.area, &by, json!({})).await;
+    assert_eq!(unread, nothing("unavailable"));
 }
 
 #[tokio::test]
@@ -498,7 +498,7 @@ async fn an_agent37_key_that_is_not_saved_says_why_and_whether_it_may_be() {
     ] {
         let world = world(None, None, ALL);
         fails(&world.provider.0, failure);
-        let refused = ask::<Agent37Save>(&world.area, &caller(), key()).await;
+        let refused = ask::<Agent37Connect>(&world.area, &caller(), key()).await;
         assert_eq!(refused, refusal);
         assert!(world.agent37.saved.lock().unwrap().is_none());
     }
@@ -507,28 +507,28 @@ async fn an_agent37_key_that_is_not_saved_says_why_and_whether_it_may_be() {
         ..ALL
     };
     let closed = world(None, None, closed);
-    let refused = ask::<Agent37Save>(&closed.area, &caller(), key()).await;
-    assert_eq!(refused, nothing("agent37_not_configured"));
+    let refused = ask::<Agent37Connect>(&closed.area, &caller(), key()).await;
+    assert_eq!(refused, nothing("agent37_not_connected"));
     let locked = world(None, None, ALL);
     fails(&locked.agent37.generation, Failure::Locked);
-    let refused = ask::<Agent37Save>(&locked.area, &caller(), key()).await;
+    let refused = ask::<Agent37Connect>(&locked.area, &caller(), key()).await;
     assert_eq!(refused, unknown("vault_locked"));
     let lost = world(None, None, ALL);
     fails(&lost.agent37.writes, Failure::Storage);
-    let refused = ask::<Agent37Save>(&lost.area, &caller(), key()).await;
-    assert_eq!(refused, unknown("agent37_storage_unavailable"));
+    let refused = ask::<Agent37Connect>(&lost.area, &caller(), key()).await;
+    assert_eq!(refused, unknown("unavailable"));
 }
 
 #[tokio::test]
 async fn leaving_the_chosen_cloud_sends_new_boxes_to_boat_even_when_leaving_fails() {
     let world = world(Some(boat_token()), Some(agent37_key().await), ALL);
     let by = caller();
-    let chosen = ask::<CloudChoose>(&world.area, &by, json!({ "cloud": "agent37" })).await;
+    let chosen = ask::<BoxesSetProvider>(&world.area, &by, json!({ "cloud": "agent37" })).await;
     assert_eq!(chosen.unwrap(), json!({ "cloud": "agent37" }));
     fails(&world.agent37.writes, Failure::Locked);
     let refused = ask::<Agent37Disconnect>(&world.area, &by, json!({})).await;
     assert_eq!(refused, unknown("vault_locked"));
-    let now = ask::<CloudRead>(&world.area, &by, json!({})).await;
+    let now = ask::<BoxesGetProvider>(&world.area, &by, json!({})).await;
     assert_eq!(now.unwrap(), json!({ "cloud": "boat" }));
     *world.agent37.writes.lock().unwrap() = None;
     let gone = ask::<Agent37Disconnect>(&world.area, &by, json!({})).await;
@@ -546,24 +546,24 @@ async fn a_cloud_is_chosen_only_while_it_is_connected() {
     let world = world(Some(boat_token()), None, ALL);
     let by = caller();
     let agent37 = || json!({ "cloud": "agent37" });
-    let refused = ask::<CloudChoose>(&world.area, &by, agent37()).await;
-    assert_eq!(refused, nothing("cloud_not_configured"));
+    let refused = ask::<BoxesSetProvider>(&world.area, &by, agent37()).await;
+    assert_eq!(refused, nothing("box_provider_not_connected"));
     fails(&world.boat.reads, Failure::NotConfigured);
     let boat = json!({ "cloud": "boat" });
-    let refused = ask::<CloudChoose>(&world.area, &by, boat).await;
-    assert_eq!(refused, unknown("cloud_not_configured"));
+    let refused = ask::<BoxesSetProvider>(&world.area, &by, boat).await;
+    assert_eq!(refused, unknown("box_provider_not_connected"));
     fails(&world.agent37.reads, Failure::Locked);
-    let refused = ask::<CloudChoose>(&world.area, &by, agent37()).await;
+    let refused = ask::<BoxesSetProvider>(&world.area, &by, agent37()).await;
     assert_eq!(refused, nothing("vault_locked"));
     fails(&world.agent37.reads, Failure::Provider);
-    let refused = ask::<CloudChoose>(&world.area, &by, agent37()).await;
-    assert_eq!(refused, nothing("cloud_storage_unavailable"));
+    let refused = ask::<BoxesSetProvider>(&world.area, &by, agent37()).await;
+    assert_eq!(refused, nothing("unavailable"));
     *world.agent37.reads.lock().unwrap() = None;
     *world.agent37.saved.lock().unwrap() = Some(agent37_key().await);
     fails(&world.choice.writes, Failure::Storage);
-    let refused = ask::<CloudChoose>(&world.area, &by, agent37()).await;
-    assert_eq!(refused, unknown("cloud_storage_unavailable"));
+    let refused = ask::<BoxesSetProvider>(&world.area, &by, agent37()).await;
+    assert_eq!(refused, unknown("unavailable"));
     fails(&world.choice.reads, Failure::Storage);
-    let unread = ask::<CloudRead>(&world.area, &by, json!({})).await;
-    assert_eq!(unread, nothing("cloud_storage_unavailable"));
+    let unread = ask::<BoxesGetProvider>(&world.area, &by, json!({})).await;
+    assert_eq!(unread, nothing("unavailable"));
 }

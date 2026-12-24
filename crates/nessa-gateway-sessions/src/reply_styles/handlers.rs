@@ -1,11 +1,11 @@
 use async_trait::async_trait;
-use nessa_contract_sessions::methods::{ReplyStyleRead, ReplyStyleSet};
+use nessa_contract_sessions::methods::{ReplyStylesGet, ReplyStylesSet};
 use nessa_contract_sessions::shapes::{
-    ReplyStyleReadParams, ReplyStyleRole, ReplyStyleSelection, ReplyStyleSetParams, ReplyStyles,
+    ReplyStyleRole, ReplyStyleSelection, ReplyStyles, ReplyStylesGetParams, ReplyStylesSetParams,
 };
 use nessa_conversation::domain::{ChannelId, ReplyStyle, StyleRole};
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::SharedRefusal;
 use nessa_product_values::UnlistedCode;
 
@@ -14,9 +14,7 @@ use super::{ReplyStyleArea, StylesFailed};
 use crate::door::themselves;
 
 fn channel_not_found() -> Refused<UnlistedCode> {
-    Refused::Because(UnlistedCode(
-        ConversationErrorCode::ChannelNotFound.as_str(),
-    ))
+    Refused::Because(UnlistedCode(SessionErrorCode::ProjectNotFound.as_str()))
 }
 
 const UNAVAILABLE: UnlistedCode = UnlistedCode("reply_style_unavailable");
@@ -45,19 +43,19 @@ fn chosen(
 fn role(role: ReplyStyleRole) -> StyleRole {
     match role {
         ReplyStyleRole::Coordinator => StyleRole::Coordinator,
-        ReplyStyleRole::Thread => StyleRole::Thread,
+        ReplyStyleRole::Session => StyleRole::Thread,
     }
 }
 
 #[async_trait]
-impl Handle<ReplyStyleRead> for ReplyStyleArea {
+impl Handle<ReplyStylesGet> for ReplyStyleArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ReplyStyleReadParams,
+        params: ReplyStylesGetParams,
     ) -> Result<ReplyStyles, Refused<UnlistedCode>> {
         let by = themselves(caller, caller.frame().to_owned());
-        match self.styles.read(by, channel(params.channel_id)?).await {
+        match self.styles.read(by, channel(params.project_id)?).await {
             Ok(settings) => Ok(answer(&settings)),
             Err(StylesFailed::ChannelNotFound) => Err(channel_not_found()),
             Err(StylesFailed::NotConfigured | StylesFailed::Unavailable) => {
@@ -68,14 +66,14 @@ impl Handle<ReplyStyleRead> for ReplyStyleArea {
 }
 
 #[async_trait]
-impl Handle<ReplyStyleSet> for ReplyStyleArea {
+impl Handle<ReplyStylesSet> for ReplyStyleArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ReplyStyleSetParams,
+        params: ReplyStylesSetParams,
     ) -> Result<ReplyStyles, Refused<UnlistedCode>> {
         let by = themselves(caller, caller.frame().to_owned());
-        let channel = channel(params.channel_id)?;
+        let channel = channel(params.project_id)?;
         let choice = chosen(params.mode, params.text)?;
         let kept = self.styles.choose(by, channel, role(params.role), choice);
         match kept.await {

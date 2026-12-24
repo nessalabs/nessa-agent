@@ -16,13 +16,11 @@ use crate::product::{
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_contract_sessions::{
-    methods::names::CONVERSATION_FOLLOW_VIEW, shapes::ConversationViewFollowed,
-};
+use nessa_contract_sessions::{methods::names::SESSIONS_FOLLOW_VIEW, shapes::SessionViewFollowed};
 use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Refusal, Then, Woken};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
-use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_product_values::shapes::ConversationViewCursor;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_product_values::shapes::SessionViewCursor;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 use serde_json::Value;
@@ -46,7 +44,7 @@ impl Access for ViewAccess {
 
     async fn admit(&self) -> Result<Viewer, NotRead> {
         let _turn = request_turn(&self.state).await?;
-        let session = admit_now(&self.state, &self.session, CONVERSATION_FOLLOW_VIEW)
+        let session = admit_now(&self.state, &self.session, SESSIONS_FOLLOW_VIEW)
             .await
             .map_err(not_admitted)?;
         let granted = admit_conversation(&self.state, &session, &self.conversation)
@@ -71,7 +69,7 @@ async fn may_see(
     if shared_chat::may_be_copied(state, session, conversation).await? {
         return Ok(());
     }
-    let caller = caller(session, CONVERSATION_FOLLOW_VIEW.to_owned());
+    let caller = caller(session, SESSIONS_FOLLOW_VIEW.to_owned());
     service.authorize_read(conversation, &caller).await
 }
 
@@ -88,8 +86,7 @@ impl HowFar {
 }
 
 pub(super) fn service(state: &ProductRouteState) -> Result<&Arc<ConversationService>, NotRead> {
-    let not_offered =
-        || NotRead::Refused(refusal(ConversationErrorCode::ConversationsNotConfigured));
+    let not_offered = || NotRead::Refused(refusal(SessionErrorCode::NotSupported));
     state.conversation.service.as_ref().ok_or_else(not_offered)
 }
 
@@ -132,7 +129,7 @@ impl ChatView {
         }
     }
 
-    fn told(&mut self, followed: ConversationViewFollowed) -> Value {
+    fn told(&mut self, followed: SessionViewFollowed) -> Value {
         let told = serde_json::to_value(followed).expect("a view is JSON");
         let seen = what_is_seen(&told);
         if self.shown.as_ref().is_none_or(|shown| shown.seen != seen) {
@@ -153,9 +150,7 @@ impl ChatView {
         match now {
             Some(now) if granted.same_grant(&now) => Ok(()),
             Some(_) => Err(NotRead::Again(None)),
-            None => Err(not_admitted(
-                ConversationErrorCode::ConversationNotFound.as_str(),
-            )),
+            None => Err(not_admitted(SessionErrorCode::SessionNotFound.as_str())),
         }
     }
 }
@@ -243,7 +238,7 @@ impl Followed for ChatView {
                 &kept.service,
                 &viewer.session,
                 &self.conversation,
-                CONVERSATION_FOLLOW_VIEW,
+                SESSIONS_FOLLOW_VIEW,
                 ReadOpening::LiveOnly,
                 viewer.granted.as_ref(),
             )
@@ -280,8 +275,8 @@ impl Followed for ChatView {
         let reads_on = self
             .got_to
             .reads_on(unfinished, &cursor.incarnation, got_to);
-        let told = self.told(ConversationViewFollowed {
-            cursor: ConversationViewCursor {
+        let told = self.told(SessionViewFollowed {
+            cursor: SessionViewCursor {
                 incarnation: self.state.follow_name.mark_history(&cursor.incarnation),
                 position: cursor.position.to_string(),
             },
@@ -302,19 +297,19 @@ impl Followed for ChatView {
 pub(super) fn not_read(error: &ConversationError) -> NotRead {
     let code = error_code(error);
     match code {
-        ConversationErrorCode::ConversationNotFound
-        | ConversationErrorCode::ConversationDeleted
-        | ConversationErrorCode::ConversationStateUnreadable
-        | ConversationErrorCode::ConversationsNotConfigured
-        | ConversationErrorCode::ConversationConfigurationChanged
-        | ConversationErrorCode::DeferredSourceChanged
-        | ConversationErrorCode::AgentUnsupported
-        | ConversationErrorCode::InvalidRequest => NotRead::Refused(refusal(code)),
+        SessionErrorCode::SessionNotFound
+        | SessionErrorCode::SessionDeleted
+        | SessionErrorCode::SessionUnreadable
+        | SessionErrorCode::NotSupported
+        | SessionErrorCode::SessionSetupChanged
+        | SessionErrorCode::DeferredSourceChanged
+        | SessionErrorCode::AgentUnsupported
+        | SessionErrorCode::InvalidRequest => NotRead::Refused(refusal(code)),
         _ => NotRead::Again(Some(refusal(code))),
     }
 }
 
-fn refusal(code: ConversationErrorCode) -> Refusal {
+fn refusal(code: SessionErrorCode) -> Refusal {
     Refusal {
         code: code.as_str(),
         details: None,

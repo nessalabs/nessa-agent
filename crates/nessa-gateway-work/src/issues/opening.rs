@@ -1,6 +1,6 @@
 use async_trait::async_trait;
-use nessa_contract_work::methods::{IssueCreate, IssueCreateError};
-use nessa_contract_work::shapes::{Issue as ToldIssue, IssueCreateParams, IssueCreateResult};
+use nessa_contract_work::methods::{IssuesCreate, IssuesCreateError};
+use nessa_contract_work::shapes::{Issue as ToldIssue, IssuesCreateParams, IssuesCreateResult};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
 use nessa_issues::application::CreateIssue;
 use nessa_issues::domain::{Actor, Description, ProjectId, Title};
@@ -24,8 +24,8 @@ fn author(caller: &Caller) -> Actor {
     }
 }
 
-fn asked(params: &IssueCreateParams) -> Result<CreateIssue, Malformed> {
-    if params.lead_thread_id.is_some() && params.start_lead.is_some() {
+fn asked(params: &IssuesCreateParams) -> Result<CreateIssue, Malformed> {
+    if params.lead_session_id.is_some() && params.start_lead.is_some() {
         return Err(Malformed);
     }
     let description = params.description.as_deref().unwrap_or_default();
@@ -35,7 +35,11 @@ fn asked(params: &IssueCreateParams) -> Result<CreateIssue, Malformed> {
         description: Description::new(description).map_err(|_| Malformed)?,
         priority: params.priority.map(priority).unwrap_or_default(),
         labels: labels(params.labels.clone().unwrap_or_default())?,
-        parent: params.parent.as_deref().map(issue_ref).transpose()?,
+        parent: params
+            .parent_issue_id
+            .as_deref()
+            .map(issue_ref)
+            .transpose()?,
         external: params
             .external
             .iter()
@@ -51,7 +55,7 @@ impl IssuesArea {
         &self,
         opened: &Opened<'_>,
         create: CreateIssue,
-    ) -> Result<ToldIssue, Refused<IssueCreateError>> {
+    ) -> Result<ToldIssue, Refused<IssuesCreateError>> {
         let _unstopped = opened
             .door
             .unstopped(opened.caller)
@@ -74,28 +78,28 @@ impl IssuesArea {
 }
 
 #[async_trait]
-impl Handle<IssueCreate> for IssuesArea {
+impl Handle<IssuesCreate> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueCreateParams,
-    ) -> Result<IssueCreateResult, Refused<IssueCreateError>> {
+        params: IssuesCreateParams,
+    ) -> Result<IssuesCreateResult, Refused<IssuesCreateError>> {
         let mut create = asked(&params).map_err(malformed)?;
         let (opened, _held) = self
-            .open_to_apps(IssueCreate::NAME, caller, params.owner.as_ref())
+            .open_to_apps(IssuesCreate::NAME, caller, params.owner.as_ref())
             .await?;
         opened.project(&create.project).await.map_err(refused)?;
         let plugin = matches!(caller.admitted_as(), AdmittedAs::App { .. });
-        if let Some(parent) = params.parent.as_deref().filter(|_| plugin) {
+        if let Some(parent) = params.parent_issue_id.as_deref().filter(|_| plugin) {
             opened.issue(parent).await?;
         }
-        if let Some(thread) = &params.lead_thread_id {
+        if let Some(thread) = &params.lead_session_id {
             let thread = opened.door.thread(caller, thread).await;
             create.lead = Some(thread.map_err(refused)?);
         }
         let Some(start) = &params.start_lead else {
             let issue = self.land(&opened, create).await?;
-            return Ok(IssueCreateResult { issue });
+            return Ok(IssuesCreateResult { issue });
         };
         let thread = opened
             .door
@@ -104,7 +108,7 @@ impl Handle<IssueCreate> for IssuesArea {
             .map_err(not_started)?;
         create.lead = Some(thread.clone());
         match self.land(&opened, create).await {
-            Ok(issue) => Ok(IssueCreateResult { issue }),
+            Ok(issue) => Ok(IssuesCreateResult { issue }),
             Err(refused) => Err(opened.without_a_lead(thread, refused).await),
         }
     }

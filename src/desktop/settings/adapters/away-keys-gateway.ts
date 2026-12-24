@@ -21,7 +21,7 @@ export function awayKeysGateway(
     call: (agents: ClientGroups["agents"]) => Promise<AwayKeys>,
   ): Promise<AwayKeysTold> => {
     try {
-      return { ok: true, keys: (await call((await connected()).agents)).keys }
+      return { ok: true, keys: (await call((await connected()).agents)).items }
     } catch (cause) {
       return { ok: false, refusal: refusalOf(cause) ?? "unanswered" }
     }

@@ -10,7 +10,7 @@ export default story(
   {
     rule: "ARTIFACT-009",
     scenario: "comment-thread-retry-makes-one",
-    needs: ["world.local", "agent.mock", "artifact.comments"],
+    needs: ["world.local", "agent.mock", "artifacts.listComments"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -28,7 +28,7 @@ export default story(
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
     const asked = {
-      conversationId: chat,
+      sessionId: chat,
       requestId: randomUUID(),
       artifactId: plan.artifactId,
       version: 1,
@@ -43,7 +43,7 @@ export default story(
     )
     const replyId = randomUUID()
     const reply = {
-      conversationId: chat,
+      sessionId: chat,
       requestId: replyId,
       artifactId: plan.artifactId,
       commentId: first.comment.commentId,
@@ -61,8 +61,8 @@ export default story(
       "comment_target_gone",
       "a reply names an existing thread",
     )
-    const { comments } = await owner.artifacts.listComments({
-      conversationId: chat,
+    const { items: comments } = await owner.artifacts.listComments({
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.equal(comments.length, 1, "one thread")

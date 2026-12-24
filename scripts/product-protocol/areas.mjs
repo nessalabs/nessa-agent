@@ -16,17 +16,6 @@ export function shapesNamedBy(node, found = new Set()) {
   return found
 }
 
-const withNewNames = (rows) => ({
-  ...Object.fromEntries(Object.values(rows).map((row) => [row.name, row])),
-  ...rows,
-})
-
-export const byEitherName = (table) => ({
-  ...table,
-  methods: withNewNames(table.methods),
-  events: withNewNames(table.events),
-})
-
 function areaOf(table, name) {
   if (!Object.hasOwn(table, name)) throw new Error(`names.json gives ${name} no area`)
   return table[name].area

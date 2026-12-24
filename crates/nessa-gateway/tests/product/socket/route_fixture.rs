@@ -3,14 +3,10 @@
 // the passive-read substitutes.
 use super::*;
 use crate::conversation::application::{
-    ConversationRepository, ReceiverAuthority, ReceiverBinding, RecordReadError,
-    RecordReadFuture, RecordReadOperation, RecordReadResponse, RecordReadSource,
-    ReviewNoticeAuditor,
+    ConversationRepository, ReceiverAuthority, ReceiverBinding, RecordReadError, RecordReadFuture,
+    RecordReadOperation, RecordReadResponse, RecordReadSource, ReviewNoticeAuditor,
 };
 use crate::conversation::domain::Conversation;
-use nessa_conversation_stores::infrastructure::{
-    LocalConversationStore, MonotonicReviewNoticeClock,
-};
 use crate::product::ProductDependencies;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::{
@@ -18,26 +14,31 @@ use nessa_auth::application::ports::{
     VerifiedCredential,
 };
 use nessa_auth::domain::{
-    Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId,
-    MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
+    Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole,
+    MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
 };
-use nessa_types::agents::AgentId;
-use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
-use nessa_product_values::NoParams;
 use nessa_contract_desk::shapes::{
-    GatewayRuntimeStatus, ServerActivityResult, ServerDrainResult, ServerHealthResult,
-    ServerReachResult,
+    GatewayDrainResult, GatewayGetActivityResult, GatewayGetReachResult, GatewayRuntimeStatus,
+    ServerHealthResult,
 };
+use nessa_conversation_stores::infrastructure::{
+    LocalConversationStore, MonotonicReviewNoticeClock,
+};
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::shapes::EmptyResult;
+use nessa_product_values::NoParams;
+use nessa_protocol::clock::Clock as UptimeClock;
+use nessa_types::agents::AgentId;
 
+use crate::conversation_test_support::RecordStorage;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+use nessa_agent_ports::agent_execution::sessions::{
+    ProviderContext, SessionChange, SessionSaveUnit, SessionStorage,
+};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
-use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
-use nessa_agent_ports::agent_execution::sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage};
-use nessa_agent_domain::agent_execution::sessions::SessionId;
-use crate::conversation_test_support::RecordStorage;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -179,7 +180,11 @@ pub fn test_product_origin(
 }
 
 pub fn snapshot(role: MembershipRole, status: MembershipStatus) -> AccessSnapshot {
-    snapshot_with(role, status, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]))
+    snapshot_with(
+        role,
+        status,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    )
 }
 
 #[cfg(test)]
@@ -227,7 +232,10 @@ pub fn snapshot_with(
             revocation: None,
             credential,
             membership,
-            principal_kind: nessa_auth::domain::PrincipalKind::Human, standing: nessa_auth::application::ports::PersonStanding::Active, view_revision: None, revision,
+            principal_kind: nessa_auth::domain::PrincipalKind::Human,
+            standing: nessa_auth::application::ports::PersonStanding::Active,
+            view_revision: None,
+            revision,
             origin,
         }
     }
@@ -249,21 +257,22 @@ impl nessa_auth::application::pairing::OwnerPhonePurposeSource for Authority {
 
 struct AnswersForTheGateway(Arc<dyn UptimeClock>);
 
-const IDLE: ServerActivityResult = ServerActivityResult {
+const IDLE: GatewayGetActivityResult = GatewayGetActivityResult {
     busy: false,
-    running_conversations: 0,
+    running_sessions: 0,
     background_commands: 0,
     app_calls: 0,
     open_terminals: 0,
 };
 
 #[async_trait::async_trait]
-impl Handle<nessa_contract_desk::methods::ServerHealth> for AnswersForTheGateway {
+impl Handle<nessa_contract_desk::methods::GatewayGetHealth> for AnswersForTheGateway {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerHealthResult, Refused<nessa_contract_desk::methods::ServerHealthError>> {
+    ) -> Result<ServerHealthResult, Refused<nessa_contract_desk::methods::GatewayGetHealthError>>
+    {
         Ok(ServerHealthResult {
             ok: true,
             runtime_status: GatewayRuntimeStatus::Ready,
@@ -274,13 +283,14 @@ impl Handle<nessa_contract_desk::methods::ServerHealth> for AnswersForTheGateway
 }
 
 #[async_trait::async_trait]
-impl Handle<nessa_contract_desk::methods::ServerReach> for AnswersForTheGateway {
+impl Handle<nessa_contract_desk::methods::GatewayGetReach> for AnswersForTheGateway {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerReachResult, Refused<nessa_contract_desk::methods::ServerReachError>> {
-        Ok(ServerReachResult {
+    ) -> Result<GatewayGetReachResult, Refused<nessa_contract_desk::methods::GatewayGetReachError>>
+    {
+        Ok(GatewayGetReachResult {
             tunnel: None,
             relay: None,
         })
@@ -288,24 +298,25 @@ impl Handle<nessa_contract_desk::methods::ServerReach> for AnswersForTheGateway 
 }
 
 #[async_trait::async_trait]
-impl Handle<nessa_contract_desk::methods::ServerActivity> for AnswersForTheGateway {
+impl Handle<nessa_contract_desk::methods::GatewayGetActivity> for AnswersForTheGateway {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerActivityResult, Refused<nessa_contract_desk::methods::ServerActivityError>> {
+    ) -> Result<GatewayGetActivityResult, Refused<nessa_contract_desk::methods::GatewayGetActivityError>>
+    {
         Ok(IDLE)
     }
 }
 
 #[async_trait::async_trait]
-impl Handle<nessa_contract_desk::methods::ServerDrain> for AnswersForTheGateway {
+impl Handle<nessa_contract_desk::methods::GatewayDrain> for AnswersForTheGateway {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerDrainResult, Refused<nessa_contract_desk::methods::ServerDrainError>> {
-        Ok(ServerDrainResult {
+    ) -> Result<GatewayDrainResult, Refused<nessa_contract_desk::methods::GatewayDrainError>> {
+        Ok(GatewayDrainResult {
             drained: true,
             activity: IDLE,
         })
@@ -313,12 +324,12 @@ impl Handle<nessa_contract_desk::methods::ServerDrain> for AnswersForTheGateway 
 }
 
 #[async_trait::async_trait]
-impl Handle<nessa_contract_desk::methods::ServerReopen> for AnswersForTheGateway {
+impl Handle<nessa_contract_desk::methods::GatewayReopen> for AnswersForTheGateway {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<EmptyResult, Refused<nessa_contract_desk::methods::ServerReopenError>> {
+    ) -> Result<EmptyResult, Refused<nessa_contract_desk::methods::GatewayReopenError>> {
         Ok(EmptyResult {})
     }
 }
@@ -326,11 +337,11 @@ impl Handle<nessa_contract_desk::methods::ServerReopen> for AnswersForTheGateway
 pub fn about_this_gateway(clock: Arc<dyn UptimeClock>) -> Routes {
     let area = Arc::new(AnswersForTheGateway(clock));
     Routes::new()
-        .on::<nessa_contract_desk::methods::ServerHealth, _>(&area)
-        .on::<nessa_contract_desk::methods::ServerReach, _>(&area)
-        .on::<nessa_contract_desk::methods::ServerActivity, _>(&area)
-        .on::<nessa_contract_desk::methods::ServerDrain, _>(&area)
-        .on::<nessa_contract_desk::methods::ServerReopen, _>(&area)
+        .on::<nessa_contract_desk::methods::GatewayGetHealth, _>(&area)
+        .on::<nessa_contract_desk::methods::GatewayGetReach, _>(&area)
+        .on::<nessa_contract_desk::methods::GatewayGetActivity, _>(&area)
+        .on::<nessa_contract_desk::methods::GatewayDrain, _>(&area)
+        .on::<nessa_contract_desk::methods::GatewayReopen, _>(&area)
 }
 
 pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {

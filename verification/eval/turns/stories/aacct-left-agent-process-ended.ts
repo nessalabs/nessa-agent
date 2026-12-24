@@ -27,12 +27,11 @@ export default story(
       ],
     })
     const created = await newChat(client, { agent: "codex" })
-    await sendText(client, created.conversationId, "hold a harness")
+    await sendText(client, created.sessionId, "hold a harness")
     await waitFor(
       async () =>
-        (
-          await client.sessions.get({ conversationId: created.conversationId })
-        ).messages.at(-1)?.status,
+        (await client.sessions.get({ sessionId: created.sessionId })).messages.at(-1)
+          ?.status,
       (status) => status === "completed",
       abort,
       "the turn that starts the outliving command to end",

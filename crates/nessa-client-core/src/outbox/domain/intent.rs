@@ -28,7 +28,7 @@ pub enum IntentError {
     Bytes,
 }
 
-/// The command id. One per principal, shared with `conversation.receipt`.
+/// The command id. One per principal, shared with `sessions.getReceipt`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PhoneCommandId(ExecutionId);
 impl PhoneCommandId {
@@ -40,7 +40,7 @@ impl PhoneCommandId {
             Err(_) => Err(IntentError::EmptyId),
         }
     }
-    /// The id as `conversation.send` will carry it.
+    /// The id as `sessions.send` will carry it.
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
@@ -95,7 +95,7 @@ impl PhoneIntent {
     /// Validate and freeze the send.
     ///
     /// Text may be empty only when `images` is not. The text bound is
-    /// [`MAX_MCP_MESSAGE_BYTES`], the published ceiling `conversation.send`
+    /// [`MAX_MCP_MESSAGE_BYTES`], the published ceiling `sessions.send`
     /// is held to. Files are empty, as the phone send contract requires.
     pub fn new(
         conversation: &str,
@@ -150,7 +150,7 @@ impl PhoneIntent {
     pub fn command(&self) -> &PhoneCommandId {
         &self.command
     }
-    /// The turn id `conversation.send` calls `executionId`.
+    /// The turn id `sessions.send` calls `turnId`.
     pub fn turn(&self) -> &ExecutionId {
         &self.turn
     }

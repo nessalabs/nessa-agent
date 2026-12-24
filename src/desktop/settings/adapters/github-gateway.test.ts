@@ -7,11 +7,11 @@ const installUrl = "https://github.com/apps/nessa-agent/installations/new"
 
 function over(answer: () => GithubConnection) {
   const { calls, asked } = answeringClient({
-    "github.status": answer,
+    "github.getStatus": answer,
     "github.connect": answer,
-    "github.cancel": answer,
+    "github.cancelConnect": answer,
     "github.disconnect": answer,
-    "github.liveEvents": answer,
+    "github.setLiveEvents": answer,
   })
   return Object.assign(githubGateway({ connected: async () => calls }), { asked })
 }
@@ -122,9 +122,9 @@ it("turns live events on, and says when missed events are fine", async () => {
   await gateway.cancel()
   await gateway.disconnect()
   expect(gateway.asked).toEqual([
-    { method: "github.liveEvents", params: { enabled: true, acceptGaps: false } },
-    { method: "github.liveEvents", params: { enabled: true, acceptGaps: true } },
-    { method: "github.cancel", params: {} },
+    { method: "github.setLiveEvents", params: { enabled: true, acceptGaps: false } },
+    { method: "github.setLiveEvents", params: { enabled: true, acceptGaps: true } },
+    { method: "github.cancelConnect", params: {} },
     { method: "github.disconnect", params: {} },
   ])
 })

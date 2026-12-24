@@ -37,7 +37,7 @@ describe("the Outputs menu", () => {
       for (const name of names)
         for (const mimeType of types)
           for (const size of sizes) {
-            const file = { name, mimeType, size }
+            const file = { name, mediaType: mimeType, size }
             const groups = outputActions(file, host)
             const flat = groups.flat()
             expect(groups.every((group) => group.length > 0)).toBe(true)
@@ -64,7 +64,9 @@ describe("the Outputs menu", () => {
             /\.html?$/i.test(name) &&
             !name.startsWith(".") &&
             mimeType.startsWith("text/html")
-          expect(installablePage({ name, mimeType, size })).toBe(html && size > 0)
+          expect(installablePage({ name, mediaType: mimeType, size })).toBe(
+            html && size > 0,
+          )
         }
   })
 
@@ -97,7 +99,7 @@ describe("the Outputs menu", () => {
 const file = (n: number) => ({
   artifactId: `a${n % 5}`,
   name: `f${n % 5}.html`,
-  mimeType: "text/html",
+  mediaType: "text/html",
   size: n,
 })
 

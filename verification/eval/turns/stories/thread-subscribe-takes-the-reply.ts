@@ -16,7 +16,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const created = await newChat(client, { agent: "codex" })
-    const parentId = created.conversationId
+    const parentId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
@@ -107,7 +107,7 @@ export default story(
     assert.equal(
       followUp.view.messages.some(
         (each) =>
-          !seenBeforeAwait.has(each.executionId) &&
+          !seenBeforeAwait.has(each.turnId) &&
           each.userText.startsWith("[Thread report]") &&
           each.userText.includes(childId),
       ),

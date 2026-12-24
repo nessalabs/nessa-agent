@@ -20,8 +20,8 @@ export default story(
     try {
       const seen = await reader.agents.list()
       assert.deepEqual(
-        seen.agents.map(({ agent }) => agent),
-        (await owner.agents.list()).agents.map(({ agent }) => agent),
+        seen.items.map(({ agent }) => agent),
+        (await owner.agents.list()).items.map(({ agent }) => agent),
       )
       const before = seen.nativeHooks[AGENT]
       const other = before !== "on"
@@ -32,7 +32,7 @@ export default story(
             { requestId: randomUUID() },
           ),
         ),
-        "forbidden",
+        "not_allowed",
       )
       assert.equal((await owner.agents.list()).nativeHooks[AGENT], before)
 
@@ -41,7 +41,7 @@ export default story(
         { requestId: randomUUID() },
       )
       assert.notEqual((await owner.agents.list()).nativeHooks[AGENT], before)
-      assert.equal(await refusal(changer.agents.listAccounts()), "forbidden")
+      assert.equal(await refusal(changer.agents.listAccounts()), "not_allowed")
     } finally {
       reader.close()
       changer.close()

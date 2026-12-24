@@ -72,7 +72,7 @@ export function inMemoryChannels({
         made.set(requestId, changed)
         return Promise.resolve(changed)
       }
-      return Promise.reject(new ChannelCreationError("forbidden"))
+      return Promise.reject(new ChannelCreationError("not_allowed"))
     },
     setDefaults(channelId, model) {
       for (const [requestId, channel] of made) {
@@ -81,7 +81,7 @@ export function inMemoryChannels({
         made.set(requestId, changed)
         return Promise.resolve(changed)
       }
-      return Promise.reject(new ChannelCreationError("forbidden"))
+      return Promise.reject(new ChannelCreationError("not_allowed"))
     },
   }
 }

@@ -48,7 +48,7 @@ export default story(
 
       const team = await waitFor(
         async () =>
-          (await ada.organization.listGroups()).groups.find(
+          (await ada.organization.listGroups()).items.find(
             (each) => each.name === teamName,
           ),
         (found) => found !== undefined,
@@ -61,8 +61,8 @@ export default story(
         .waitFor({ timeout: 10_000 })
 
       const beaOffered = async () =>
-        (await bea.organization.listOwners()).owners.some(
-          (each) => each.owner.id === team.id,
+        (await bea.organization.listOwners()).items.some(
+          (each) => each.owner.id === team.groupId,
         )
       assert.equal(await beaOffered(), false)
 
@@ -98,8 +98,8 @@ export default story(
       await deleteSelectedTeam(page)
       await waitFor(
         async () =>
-          !(await ada.organization.listGroups()).groups.some(
-            (each) => each.id === team.id,
+          !(await ada.organization.listGroups()).items.some(
+            (each) => each.groupId === team.groupId,
           ),
         (gone) => gone,
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
@@ -107,8 +107,8 @@ export default story(
       )
       const after = await ada.organization.listGroups()
       assert.deepEqual(
-        after.groups.map((each) => each.id).sort(),
-        before.groups.map((each) => each.id).sort(),
+        after.items.map((each) => each.groupId).sort(),
+        before.items.map((each) => each.groupId).sort(),
       )
     } finally {
       await window.close()

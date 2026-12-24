@@ -6,17 +6,17 @@ import type {
   IssueEntry,
   IssueEntryAck,
   IssueGithubRefresh,
-  IssueReadGithubResult,
-  IssueReadResult,
-  IssueChildrenResult,
-  IssueFollowed,
+  IssuesGetGithubResult,
+  IssuesGetResult,
+  IssuesListChildrenResult,
+  IssuesFollowed,
   IssueProjectCount,
   FollowOptions,
   IssueSourceResult,
   ProviderBoard,
-  GithubRepositoriesResult,
+  GithubListRepositoriesResult,
   IssueSlotCall,
-  IssueSlotCallResult,
+  IssuesCallSlotResult,
   IssueSlotRead,
 } from "@nessa/client/internal"
 import type { McpAppPorts } from "../../widgets"
@@ -26,7 +26,7 @@ export interface StartLead {
   readonly model?: string
 }
 
-export type LeadPick = { readonly threadId: string } | { readonly startLead: StartLead }
+export type LeadPick = { readonly sessionId: string } | { readonly startLead: StartLead }
 
 export {
   nessaSource,
@@ -39,7 +39,7 @@ import type { IssueTextBounds } from "../model/issue-text"
 
 export interface Followed {
   readonly start: boolean
-  readonly changes: readonly IssueFollowed[]
+  readonly changes: readonly IssuesFollowed[]
 }
 
 export interface IssuesGateway {
@@ -51,10 +51,10 @@ export interface IssuesGateway {
       closedSince: number
     },
   ): AsyncIterable<Followed>
-  children(issueId: string, cursor?: number): Promise<IssueChildrenResult>
-  read(issueId: string, options?: { before?: string }): Promise<IssueReadResult>
+  children(issueId: string, cursor?: number): Promise<IssuesListChildrenResult>
+  read(issueId: string, options?: { before?: string }): Promise<IssuesGetResult>
   readText(params: {
-    issue: string
+    issueId: string
     entryId?: string
     field?: "description" | "body" | "from" | "to"
   }): Promise<{ text: string; bytes: number }>
@@ -62,22 +62,22 @@ export interface IssuesGateway {
     project: string
     title: string
     description?: string
-    parent?: string
-    leadThreadId?: string
+    parentIssueId?: string
+    leadSessionId?: string
     startLead?: StartLead
   }): Promise<Issue>
   setStatus(params: {
-    issue: string
-    version: number
+    issueId: string
+    ifRevision: number
     action: "close" | "cancel" | "reopen" | "park" | "unpark"
   }): Promise<Issue>
   handOff(params: {
-    issue: string
-    version: number
-    threadId?: string | null
+    issueId: string
+    ifRevision: number
+    sessionId?: string | null
     startLead?: StartLead
   }): Promise<Issue>
-  comment(params: { issue: string; body: string }): Promise<IssueEntryAck>
+  comment(params: { issueId: string; body: string }): Promise<IssueEntryAck>
   setSource(params: {
     project: string
     source: {
@@ -85,7 +85,7 @@ export interface IssuesGateway {
       repository?: string
       providerId?: string
     }
-    sourceVersion?: number
+    ifSourceRevision?: number
   }): Promise<IssueSourceResult>
   sync(project: string): Promise<unknown>
   providerBoard?(
@@ -94,10 +94,10 @@ export interface IssuesGateway {
     poll: boolean,
     open?: ProviderOpen,
   ): Promise<ProviderBoard | undefined>
-  repositories(): Promise<GithubRepositoriesResult>
-  readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
+  repositories(): Promise<GithubListRepositoriesResult>
+  readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssuesGetGithubResult>
   slot?(issueId: string): Promise<IssueSlotRead>
-  slotCall?(params: { page: string; call: IssueSlotCall }): Promise<IssueSlotCallResult>
+  slotCall?(params: { page: string; call: IssueSlotCall }): Promise<IssuesCallSlotResult>
   slotClose?(pageId: string): Promise<void>
 }
 

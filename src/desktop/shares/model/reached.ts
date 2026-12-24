@@ -50,11 +50,9 @@ export interface ReachedGateway {
   /** A read asked in this generation failed, and none has been taken since. */
   readonly unread?: true
   readonly shown: ReachShown
-  /** The newest `share.received` answer taken in this generation, and its number. */
   readonly read?: { readonly seq: number; readonly value: SharesRead }
   /** The chats that read reaches, with the chats of the projects it shares. */
   readonly chats: readonly GuestChatEntry[]
-  /** Each shared project's chats, as `share.chats` answered over this reach. */
   readonly projects: ProjectChats
 }
 
@@ -191,11 +189,6 @@ export function reachedShown(
   return new Map(held).set(gatewayKey, next)
 }
 
-/**
- * A `share.received` answer, numbered `seq`, asked in `generation`. Taken
- * only while that generation is held and live, and only when newer than the
- * read held; the chats move as `guestChats` says.
- */
 export function reachedAnswered(
   held: Reached,
   gatewayKey: string,
@@ -221,12 +214,6 @@ export function reachedAnswered(
   })
 }
 
-/**
- * One shared project's `share.chats` answer (or its failure), numbered
- * `seq`, asked over the reach of `generation`: taken only while that reach is
- * held and has not ended, and as `projectChatsSettled` says against the
- * gateway's newest read; the chats move with it.
- */
 export function reachedProjectChats(
   held: Reached,
   gatewayKey: string,

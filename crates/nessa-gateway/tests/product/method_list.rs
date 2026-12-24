@@ -78,22 +78,22 @@ fn spec_contract_001_every_method_once() {
         assert_eq!(M::LANE, method.lane(), "{}", M::NAME);
         assert_eq!(M::GRANT, method.grant(), "{}", M::NAME);
     }
-    declared::<nessa_contract_desk::methods::SessionAuthenticate>();
-    declared::<nessa_contract_people::methods::GroupRename>();
-    declared::<nessa_contract_sessions::methods::ConversationDelete>();
+    declared::<nessa_contract_desk::methods::ConnectionAuthenticate>();
+    declared::<nessa_contract_people::methods::GroupsRename>();
+    declared::<nessa_contract_sessions::methods::SessionsDelete>();
     let changing = [
-        nessa_contract_people::methods::GroupRename::CHANGES,
+        nessa_contract_people::methods::GroupsRename::CHANGES,
         nessa_contract_people::methods::GrantsFollow::CHANGES,
-        nessa_contract_people::methods::GroupList::CHANGES,
+        nessa_contract_people::methods::GroupsList::CHANGES,
     ];
     assert_eq!(changing, [true, false, false]);
-    let refusal: <nessa_contract_people::methods::GroupRename as Method>::Error =
-        nessa_contract_people::methods::GroupRenameError::GroupNotFound;
+    let refusal: <nessa_contract_people::methods::GroupsRename as Method>::Error =
+        nessa_contract_people::methods::GroupsRenameError::GroupNotFound;
     assert_eq!(refusal.code(), "group_not_found");
     assert_eq!(refusal.details(), None);
-    let unlisted: <nessa_contract_desk::methods::SessionRefresh as Method>::Error =
-        nessa_product_values::UnlistedCode("forbidden");
-    assert_eq!(unlisted.code(), "forbidden");
-    let answer: <nessa_contract_desk::methods::ServerReopen as Method>::Answer = EmptyResult {};
+    let unlisted: <nessa_contract_desk::methods::ConnectionRefresh as Method>::Error =
+        nessa_product_values::UnlistedCode("not_allowed");
+    assert_eq!(unlisted.code(), "not_allowed");
+    let answer: <nessa_contract_desk::methods::GatewayReopen as Method>::Answer = EmptyResult {};
     assert_eq!(serde_json::to_value(answer).unwrap(), json!({}));
 }

@@ -40,7 +40,7 @@ export default story(
         await ownerClient.account.unlockVault({ passphrase })
       }
 
-      const conversationId = (await newChat(ownerApp, { agent: "codex" })).conversationId
+      const conversationId = (await newChat(ownerApp, { agent: "codex" })).sessionId
       await sendText(ownerApp, conversationId, "Webhook target chat")
       assert.equal(
         await settled(ownerApp, conversationId, "Webhook target chat", abort),
@@ -136,7 +136,7 @@ export default story(
 
       await waitFor(
         async () => {
-          const read = await ownerApp.sessions.get({ conversationId })
+          const read = await ownerApp.sessions.get({ sessionId: conversationId })
           return JSON.stringify(read)
         },
         (serialized) => serialized.includes("Live webhook delivery"),
@@ -144,7 +144,9 @@ export default story(
         "the chat to have the webhook's message",
       )
 
-      const chat = JSON.stringify(await ownerApp.sessions.get({ conversationId }))
+      const chat = JSON.stringify(
+        await ownerApp.sessions.get({ sessionId: conversationId }),
+      )
       assert.ok(!chat.includes("Forged webhook"), "a forged webhook starts nothing")
 
       await openSettingsTab(page, abort, "Connections", "Accounts")

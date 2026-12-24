@@ -11,7 +11,7 @@ export default story(
   {
     rule: "LIBRARY-005",
     scenario: "drops-expired-share",
-    needs: ["world.local", "people.many", "agent.mock", "artifact.library"],
+    needs: ["world.local", "people.many", "agent.mock", "artifacts.list"],
     world: {
       gateway: gateway.local(),
       people: { owner: person({ role: "owner" }), reader: person() },
@@ -40,7 +40,7 @@ export default story(
 
     await owner.sharing.setShare(
       {
-        resource: { kind: "conversation", id: chat },
+        resource: { kind: "session", id: chat },
         subject: { kind: "person", id: people.reader.principalId },
         access: "read",
         endsAtMs: world.clock.wallNow() + EXPIRY_LEAD_MS,

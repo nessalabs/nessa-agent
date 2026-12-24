@@ -51,7 +51,7 @@ export default story(
     writeFileSync(join(folder, "README.md"), "# Iconic\n")
     const name = `Iconic ${randomUUID().slice(0, 6)}`
     await asApp(people, async (client) => {
-      const lead = (await client.agents.list()).agents.find(
+      const lead = (await client.agents.list()).items.find(
         (each) => each.agent === LEAD_AGENT,
       )
       assert.ok(lead, `the gateway has no ${LEAD_AGENT} agent configured`)
@@ -66,8 +66,8 @@ export default story(
           },
           { requestId: randomUUID() },
         )
-      ).channel
-      const icon = (await client.projects.getIcon({ channelId: made.channelId })).icon
+      ).project
+      const icon = (await client.projects.getIcon({ projectId: made.projectId })).icon
       assert.equal(icon?.mediaType, "image/png", "the gateway finds the folder's favicon")
     })
 

@@ -124,12 +124,6 @@ pub fn scaffold_inline_page_package(
     encode_inline_package(&scaffold_page_package(app_id, package_version, page)?)
 }
 
-/// Encode verified bytes in the inline profile, as `apps.read` hands an
-/// installed package back. A package larger than the profile is refused
-/// rather than cut.
-///
-/// # Errors
-/// Rejects a package outside the small inline profile.
 pub fn encode_inline_package(package: &VerifiedPackage) -> Result<InlinePackage, InlineRefusal> {
     let mut total = package.manifest().json().len();
     let mut count = 0;
@@ -273,9 +267,9 @@ mod tests {
             serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
         let defs = &schema["$defs"];
         for bound in [
-            &defs["AppPackage"]["properties"]["manifest"]["maxLength"],
-            &defs["AppPackageAsset"]["properties"]["bytes"]["maxLength"],
-            &defs["AppsStarterParams"]["properties"]["page"]["maxLength"],
+            &defs["PluginPackage"]["properties"]["manifest"]["maxLength"],
+            &defs["PluginPackageAsset"]["properties"]["bytes"]["maxLength"],
+            &defs["PluginsCreateStarterParams"]["properties"]["page"]["maxLength"],
         ] {
             assert_eq!(bound.as_u64(), Some(MAX_ENCODED_BYTES as u64));
         }

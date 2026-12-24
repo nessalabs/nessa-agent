@@ -8,12 +8,12 @@ import {
 import { clientChat, type ClientChat } from "../application/client-chat.js"
 const first = "00000000-0000-4000-8000-000000000001"
 const second = "00000000-0000-4000-8000-000000000002"
-function source(conversationId = first) {
+function source(sessionId = first) {
   return {
-    conversationId,
+    sessionId: sessionId,
     questions: ["a", "b"].map((suffix) => ({
-      question: suffix.repeat(32),
-      executionId: `turn-${suffix}`,
+      questionSetId: suffix.repeat(32),
+      turnId: `turn-${suffix}`,
       questionId: `ask-${suffix}`,
       message: `Ask ${suffix}`,
       questions: [
@@ -45,23 +45,23 @@ it("QT1/QT5: answers and declines retain each original conversation, turn and as
   await api.answerQuestion(other!, null)
   expect(request.mock.calls.map((call) => call[1])).toEqual([
     {
-      conversationId: first,
-      executionId: "turn-a",
-      question: "a".repeat(32),
+      sessionId: first,
+      turnId: "turn-a",
+      questionSetId: "a".repeat(32),
       questionId: "ask-a",
       choices: [{ key: "field-a", values: ["value-a"] }],
     },
     {
-      conversationId: first,
-      executionId: "turn-b",
-      question: "b".repeat(32),
+      sessionId: first,
+      turnId: "turn-b",
+      questionSetId: "b".repeat(32),
       questionId: "ask-b",
       choices: null,
     },
     {
-      conversationId: second,
-      executionId: "turn-a",
-      question: "a".repeat(32),
+      sessionId: second,
+      turnId: "turn-a",
+      questionSetId: "a".repeat(32),
       questionId: "ask-a",
       choices: null,
     },
@@ -70,9 +70,9 @@ it("QT1/QT5: answers and declines retain each original conversation, turn and as
 it("QT2: source mutation cannot alter captured identity, rendering or offered choices", async () => {
   const view = source()
   const [target] = questionTargets(view)
-  view.conversationId = second
+  view.sessionId = second
   Object.assign(view.questions[0]!, {
-    executionId: "turn-b",
+    turnId: "turn-b",
     questionId: "ask-b",
     message: "Replacement",
   })
@@ -91,15 +91,15 @@ it("QT2: source mutation cannot alter captured identity, rendering or offered ch
     target!.questions[0]!.options[0]!,
   ])
     expect(Object.isFrozen(object)).toBe(true)
-  expect(() => Object.assign(target!, { conversationId: second })).toThrow(TypeError)
+  expect(() => Object.assign(target!, { sessionId: second })).toThrow(TypeError)
   expect(() =>
     Object.assign(target!.questions[0]!.options[0]!, { value: "value-b" }),
   ).toThrow(TypeError)
   const { api, request } = requester()
   await api.answerQuestion(target!, [{ key: "field-a", values: ["value-a"] }])
   expect(request.mock.calls[0]![1]).toMatchObject({
-    conversationId: first,
-    executionId: "turn-a",
+    sessionId: first,
+    turnId: "turn-a",
     questionId: "ask-a",
   })
 })
@@ -108,8 +108,8 @@ it("QT3: copied, forged and mixed valid identities fail before RPC", async () =>
   const { api, request } = requester()
   for (const forged of [
     { ...target },
-    { ...target, conversationId: second },
-    { ...target, executionId: "turn-b" },
+    { ...target, sessionId: second },
+    { ...target, turnId: "turn-b" },
     { ...target, questionId: "ask-b" },
     JSON.parse(JSON.stringify(target)) as QuestionTarget,
   ])
@@ -139,8 +139,8 @@ it("QT5: semantic answer rules stay with the SDK rather than the capture primiti
 function rejectedSignatures(api: ClientChat, target: QuestionTarget) {
   // @ts-expect-error a private brand excludes arbitrary identity tuples
   const forged: QuestionTarget = {
-    conversationId: first,
-    executionId: "turn-a",
+    sessionId: first,
+    turnId: "turn-a",
     questionId: "ask-a",
     message: "Ask",
     questions: [],
@@ -180,9 +180,9 @@ it("QT11: queued serialization retains the exact answer snapshot that passed cor
   await expect(pending).resolves.toEqual({ requestId: "action", applied: true })
   expect(request).toHaveBeenCalledTimes(1)
   expect(serialized).toEqual({
-    conversationId: first,
-    executionId: "turn-a",
-    question: "a".repeat(32),
+    sessionId: first,
+    turnId: "turn-a",
+    questionSetId: "a".repeat(32),
     questionId: "ask-a",
     choices: [{ key: "field-a", values: ["value-a"], ownWords: "Original" }],
   })
@@ -264,8 +264,8 @@ it.each(["asks", "fields"] as const)(
     else view.questions[0]!.questions = new SourceArray(...view.questions[0]!.questions)
     const [target] = questionTargets(view)
     expect(target).toMatchObject({
-      conversationId: first,
-      executionId: "turn-a",
+      sessionId: first,
+      turnId: "turn-a",
       questionId: "ask-a",
     })
     view.questions[0]!.questions[0]!.key = "changed"
@@ -361,12 +361,12 @@ it("QT12: serialization hooks on source records do not replace captured choice d
 it("QT12: one enclosing conversation identity is read for the whole projection", async () => {
   const view = source()
   let reads = 0
-  Object.defineProperty(view, "conversationId", {
+  Object.defineProperty(view, "sessionId", {
     get: () => (++reads === 1 ? first : second),
   })
   const targets = questionTargets(view)
   expect(reads).toBe(1)
-  expect(targets.map((target) => target.conversationId)).toEqual([first, first])
+  expect(targets.map((target) => target.sessionId)).toEqual([first, first])
   const { api, request } = requester()
   await api.answerQuestion(targets[0]!, null)
   await api.answerQuestion(targets[1]!, null)
@@ -448,9 +448,9 @@ it("QT14: choice capture rejects boxed scalars and preserves primitive/null repl
 })
 
 it.each([
-  "conversationId",
-  "question",
-  "executionId",
+  "sessionId",
+  "questionSetId",
+  "turnId",
   "questionId",
   "message",
   "key",
@@ -470,8 +470,8 @@ it.each([
     const ask = view.questions[0]!
     const question = ask.questions[0]!
     const option = question.options[0]!
-    if (field === "conversationId") Object.assign(view, { [field]: mutable })
-    else if (["question", "executionId", "questionId", "message"].includes(field))
+    if (field === "sessionId") Object.assign(view, { [field]: mutable })
+    else if (["questionSetId", "turnId", "questionId", "message"].includes(field))
       Object.assign(ask, { [field]: mutable })
     else if (["value", "label", "description"].includes(field))
       Object.assign(option, { [field]: mutable })

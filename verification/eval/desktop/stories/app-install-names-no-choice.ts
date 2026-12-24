@@ -5,7 +5,7 @@ import { appWorld, changedStarter, connectApp } from "../apps.ts"
 import { refusal } from "../conversations.ts"
 
 const DAY_MS = 86_400_000
-const ASKS = ["chats.read", "usage.read.everywhere"]
+const ASKS = ["sessions.read", "usage.read.everywhere"]
 
 export default story(
   {
@@ -32,17 +32,17 @@ export default story(
       )
       const transfer = await sentPackage(owner, pkg)
       await owner.plugins.install({ transfer, reviewedDigest: review.digest, ...choice })
-      const issued = await owner.plugins.issueCredential({ appId })
+      const issued = await owner.plugins.issueCredential({ pluginId: appId })
       return connectApp(world, issued.credential)
     }
 
     const unnamed = await connected("unnamed")
     try {
       assert.deepEqual(
-        (await owner.plugins.getPermissions({ appId: "unnamed" })).turnedOff,
+        (await owner.plugins.getPermissions({ pluginId: "unnamed" })).turnedOff,
         ["usage.read.everywhere"],
       )
-      assert.equal(await refusal(unnamed.account.getUsageSummary(window)), "forbidden")
+      assert.equal(await refusal(unnamed.account.getUsageSummary(window)), "not_allowed")
       await unnamed.sessions.list({})
     } finally {
       unnamed.close()
@@ -51,7 +51,7 @@ export default story(
     const chosen = await connected("chosen", { turnedOff: [] })
     try {
       assert.deepEqual(
-        (await owner.plugins.getPermissions({ appId: "chosen" })).turnedOff,
+        (await owner.plugins.getPermissions({ pluginId: "chosen" })).turnedOff,
         [],
       )
       await chosen.account.getUsageSummary(window)

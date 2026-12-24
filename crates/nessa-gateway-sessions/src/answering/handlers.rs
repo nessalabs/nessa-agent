@@ -3,17 +3,15 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use nessa_agent_ports::agent_execution::permissions::{is_remember_option, PermissionCaller};
 use nessa_contract_sessions::limits::MAX_REVIEW_RANGE_BYTES;
 use nessa_contract_sessions::methods::{
-    ConversationAnswer, ConversationAnswerQuestion, ConversationCancel,
-    ConversationPermissionReview, ConversationQuestionReview,
+    QuestionsAnswer, QuestionsRead, ReviewsAnswer, ReviewsCancel, ReviewsRead,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationAnswerParams, ConversationAnswerQuestionParams, ConversationCancelParams,
-    ConversationPermissionReviewParams, ConversationPermissionReviewResult,
-    ConversationQuestionChoice, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
+    QuestionsAnswerParams, QuestionsReadParams, QuestionsReadResult, ReviewsAnswerParams,
+    ReviewsCancelParams, ReviewsReadParams, ReviewsReadResult, SessionQuestionChoice,
 };
 use nessa_conversation::application::{AccessAction, QuestionChoiceInput, RulePrincipal};
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::shapes::SessionMutationResult;
 use nessa_product_values::{Method, ReadBack, SharedRefusal};
 use nessa_session_view::view::is_interaction_key;
 
@@ -44,7 +42,7 @@ fn range<E>(offset: u64, most: u64) -> Result<Range, Refused<E>> {
         .ok_or_else(invalid)
 }
 
-fn choice(choice: ConversationQuestionChoice) -> QuestionChoiceInput {
+fn choice(choice: SessionQuestionChoice) -> QuestionChoiceInput {
     QuestionChoiceInput {
         key: choice.key,
         values: choice.values,
@@ -52,8 +50,8 @@ fn choice(choice: ConversationQuestionChoice) -> QuestionChoiceInput {
     }
 }
 
-const fn answered(request_id: String) -> ConversationMutationResult {
-    ConversationMutationResult {
+const fn answered(request_id: String) -> SessionMutationResult {
+    SessionMutationResult {
         request_id,
         applied: true,
     }
@@ -114,19 +112,15 @@ impl AnsweringArea {
 }
 
 #[async_trait]
-impl Handle<ConversationAnswer> for AnsweringArea {
-    async fn handle(
-        &self,
-        caller: &Caller,
-        params: ConversationAnswerParams,
-    ) -> Answer<ConversationAnswer> {
+impl Handle<ReviewsAnswer> for AnsweringArea {
+    async fn handle(&self, caller: &Caller, params: ReviewsAnswerParams) -> Answer<ReviewsAnswer> {
         let by = self
-            .commanded::<ConversationAnswer>(caller, &params.conversation_id, &params.request_id)
+            .commanded::<ReviewsAnswer>(caller, &params.session_id, &params.request_id)
             .await?;
         let review = Asked {
-            turn: params.execution_id,
+            turn: params.turn_id,
             id: params.permission_id,
-            key: key(params.review)?,
+            key: key(params.review_id)?,
         };
         let standing = if is_remember_option(&params.option_id) {
             self.may_remember(caller).await?
@@ -140,19 +134,15 @@ impl Handle<ConversationAnswer> for AnsweringArea {
 }
 
 #[async_trait]
-impl Handle<ConversationCancel> for AnsweringArea {
-    async fn handle(
-        &self,
-        caller: &Caller,
-        params: ConversationCancelParams,
-    ) -> Answer<ConversationCancel> {
+impl Handle<ReviewsCancel> for AnsweringArea {
+    async fn handle(&self, caller: &Caller, params: ReviewsCancelParams) -> Answer<ReviewsCancel> {
         let by = self
-            .commanded::<ConversationCancel>(caller, &params.conversation_id, &params.request_id)
+            .commanded::<ReviewsCancel>(caller, &params.session_id, &params.request_id)
             .await?;
         let review = Asked {
-            turn: params.execution_id,
+            turn: params.turn_id,
             id: params.permission_id,
-            key: key(params.review)?,
+            key: key(params.review_id)?,
         };
         let done = self.reviews.cancel(by, review, params.reason);
         done.await.map_err(refused)?;
@@ -161,20 +151,20 @@ impl Handle<ConversationCancel> for AnsweringArea {
 }
 
 #[async_trait]
-impl Handle<ConversationAnswerQuestion> for AnsweringArea {
+impl Handle<QuestionsAnswer> for AnsweringArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationAnswerQuestionParams,
-    ) -> Answer<ConversationAnswerQuestion> {
-        let (chat, request_id) = (&params.conversation_id, params.request_id);
+        params: QuestionsAnswerParams,
+    ) -> Answer<QuestionsAnswer> {
+        let (chat, request_id) = (&params.session_id, params.request_id);
         let by = self
-            .commanded::<ConversationAnswerQuestion>(caller, chat, &request_id)
+            .commanded::<QuestionsAnswer>(caller, chat, &request_id)
             .await?;
         let question = Asked {
-            turn: params.execution_id,
+            turn: params.turn_id,
             id: params.question_id,
-            key: key(params.question)?,
+            key: key(params.question_set_id)?,
         };
         let choices = params
             .choices
@@ -186,19 +176,18 @@ impl Handle<ConversationAnswerQuestion> for AnsweringArea {
 }
 
 #[async_trait]
-impl Handle<ConversationPermissionReview> for AnsweringArea {
-    async fn handle(
-        &self,
-        caller: &Caller,
-        params: ConversationPermissionReviewParams,
-    ) -> Answer<ConversationPermissionReview> {
+impl Handle<ReviewsRead> for AnsweringArea {
+    async fn handle(&self, caller: &Caller, params: ReviewsReadParams) -> Answer<ReviewsRead> {
         let chat = self
-            .opened::<ConversationPermissionReview>(caller, &params.conversation_id)
+            .opened::<ReviewsRead>(caller, &params.session_id)
             .await?;
-        let (range, key) = (range(params.offset, params.max_bytes)?, key(params.review)?);
+        let (range, key) = (
+            range(params.offset, params.max_bytes)?,
+            key(params.review_id)?,
+        );
         let shown = self.reviews.show(chat, key, range).await;
         let shown = shown.map_err(refused)?;
-        Ok(ConversationPermissionReviewResult {
+        Ok(ReviewsReadResult {
             offset: params.offset,
             total_bytes: shown.total,
             data: STANDARD.encode(shown.bytes),
@@ -207,22 +196,18 @@ impl Handle<ConversationPermissionReview> for AnsweringArea {
 }
 
 #[async_trait]
-impl Handle<ConversationQuestionReview> for AnsweringArea {
-    async fn handle(
-        &self,
-        caller: &Caller,
-        params: ConversationQuestionReviewParams,
-    ) -> Answer<ConversationQuestionReview> {
+impl Handle<QuestionsRead> for AnsweringArea {
+    async fn handle(&self, caller: &Caller, params: QuestionsReadParams) -> Answer<QuestionsRead> {
         let chat = self
-            .opened::<ConversationQuestionReview>(caller, &params.conversation_id)
+            .opened::<QuestionsRead>(caller, &params.session_id)
             .await?;
         let (range, key) = (
             range(params.offset, params.max_bytes)?,
-            key(params.question)?,
+            key(params.question_set_id)?,
         );
         let shown = self.questions.show(chat, key, range).await;
         let shown = shown.map_err(refused)?;
-        Ok(ConversationQuestionReviewResult {
+        Ok(QuestionsReadResult {
             offset: params.offset,
             total_bytes: shown.total,
             data: STANDARD.encode(shown.bytes),

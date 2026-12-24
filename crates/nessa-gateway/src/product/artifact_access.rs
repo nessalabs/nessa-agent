@@ -76,8 +76,8 @@ impl ArtifactAccess {
                     .conversation
                     .service
                     .as_deref()
-                    .ok_or("temporarily_unavailable")?;
-                let person = SharedInitiator::new(person.clone()).map_err(|_| "forbidden")?;
+                    .ok_or("unavailable")?;
+                let person = SharedInitiator::new(person.clone()).map_err(|_| "not_allowed")?;
                 ActsAs::through_a_share(service, chat, person)
                     .await
                     .map_err(|error| code(method, &error))?

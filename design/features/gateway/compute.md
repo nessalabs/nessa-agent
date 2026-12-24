@@ -59,7 +59,7 @@ private protocol that Modal may change at any time.
   no such thing, so the gateway's leader ends them with `stop_expired`, once a
   minute. The sweep takes no turn: it names exact machines, so a long start
   cannot hold it up. It needs a gateway that runs with its vault unlocked, and
-  `compute.accounts` says so (`endsMachinesItself` is false for Lambda).
+  `computeAccounts.list` says so (`endsMachinesItself` is false for Lambda).
 - **A group starts whole or not at all.** A failure stops what this start
   started. Machines that ran before it are kept.
 - **The record comes before the money, and never keeps a machine running.** A
@@ -89,11 +89,11 @@ private protocol that Modal may change at any time.
   the account, Nessa can neither list nor end them, so the caller has to say
   `leaveMachines`. A new key of the same account finds them again by their tags,
   and is swept at once.
-- **A sweep that fails is told.** `compute.accounts` carries the last problem, and
+- **A sweep that fails is told.** `computeAccounts.list` carries the last problem, and
   the evidence has when it began and when it was over.
 - **A call goes on when its caller goes away.** The gateway runs each one to its
   end, so a closed window leaves no half-started group. Asking again answers the
-  same group or job; only `compute.run` runs twice.
+  same group or job; only `computeGroups.runScript` runs twice.
 
 ## Order
 
@@ -233,7 +233,7 @@ live run, which costs money and needs Saurav's keys, has to check:
   Nothing there starts a machine; a screen that does has to show the same
   overrun warning (`overrunWarning`).
 - [x] `boat` Boat as a provider (`crates/nessa-compute/src/infrastructure/boat.rs`).
-- [x] `prices` The price list and `compute.prices`.
+- [x] `prices` The price list and `computePrices.list`.
 - [x] `plugins` The `compute` rights, the agents' tools, and Experiments, which
   suggests a place, rents once its plan is approved, and gives it back.
 - [ ] `live` The first run on real accounts, with Saurav's go-ahead.

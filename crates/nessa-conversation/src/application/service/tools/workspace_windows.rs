@@ -1,33 +1,3 @@
-//! What an agent reads of its person's open windows (`read_window`): the
-//! windows as they published themselves, and, for each conversation a pane
-//! shows, what the gateway says it is.
-//!
-//! ```text
-//! read_window ──▶ admit_agent_tool (source turn acts as its person)
-//!   ──▶ workspace.read on that person's workspace (Cedar) ── Deny ──▶ refused
-//!   ──▶ WorkspaceWindows::of(person) ──▶ each conversation pane:
-//!         metadata ──▶ conversation.read for the person (Cedar)
-//!           ── Allow ──▶ title (summary), agent, model
-//!           └─ Deny / missing ──▶ unavailable
-//! ```
-//!
-//! And what an agent, or the person's own CLI, changes in one of those
-//! windows (`control_window`): one path for both, the tools and the
-//! methods only decoding their arguments into a [`WindowAction`].
-//!
-//! ```text
-//! control_window(caller, via, target, action)
-//!   ──▶ workspace.control on the person's workspace (Cedar) ── Deny ──▶ audited, refused
-//!   ──▶ a conversation the action names ──▶ conversation.read for the person ── Deny ──▶ audited, refused
-//!   ──▶ the window: named, else the newest showing the caller's conversation, else the newest
-//!   ──▶ audit Requested ──▶ WorkspaceWindows::command ──▶ `workspace.command` to its connection
-//!   ──▶ the window's answer, within WINDOW_ANSWER_TIMEOUT
-//!         Applied / Unchanged { revision } ──▶ wait until that revision is held (or the
-//!           window is withdrawn, or WINDOW_HELD_WAIT) ──▶ audit outcome: the change is made
-//!         Refused { code } ──▶ audit refused ──▶ refused
-//!         no answer in time, or the connection gone ──▶ audit unconfirmed (it may
-//!           have happened) ──▶ window_not_answering / window_unavailable
-//! ```
 use super::super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
@@ -96,7 +66,7 @@ impl WindowControlError {
     pub fn code(&self) -> String {
         match self {
             Self::Conversation(error) => crate::application::error_code(error).as_str().to_owned(),
-            Self::ConversationNotFound => "conversation_not_found".into(),
+            Self::ConversationNotFound => "session_not_found".into(),
             Self::NoWindow => "window_unavailable".into(),
             Self::Busy => "window_busy".into(),
             Self::NotAnswering => "window_not_answering".into(),

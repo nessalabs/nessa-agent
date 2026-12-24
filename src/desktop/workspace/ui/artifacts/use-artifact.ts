@@ -53,7 +53,7 @@ export function versionOfFile(file: FilePart): ArtifactVersion {
     name: file.name,
     ...(file.title === undefined ? {} : { title: file.title }),
     digest: file.digest,
-    mimeType: file.mimeType,
+    mediaType: file.mediaType,
     size: file.size,
     author: { kind: "agent", person: "" },
     recordedAt: 0,

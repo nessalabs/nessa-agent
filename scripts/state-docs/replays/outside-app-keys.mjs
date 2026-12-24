@@ -22,8 +22,8 @@ function credentialFor(key, index) {
   return {
     id: key,
     principalId: `${OUTSIDE_PRINCIPAL}${key}:Outside app`,
-    revokedAt: null,
-    issuedAt: index + 1,
+    revokedAtSeconds: null,
+    issuedAtSeconds: index + 1,
     grants: [{ action: "machines.read" }, { action: "agents.read" }],
   }
 }
@@ -53,7 +53,7 @@ function stepWith(reducer) {
     )
     if (revokedKey) {
       const credentials = impl.credentials.map((entry) =>
-        entry.id === revokedKey ? { ...entry, revokedAt: 1 } : entry,
+        entry.id === revokedKey ? { ...entry, revokedAtSeconds: 1 } : entry,
       )
       return { action: `Revoke:${revokedKey}`, state: { ...impl, credentials } }
     }

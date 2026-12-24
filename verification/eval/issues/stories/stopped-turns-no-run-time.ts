@@ -22,12 +22,12 @@ export default story(
     const leadId = randomUUID()
     const title = "Stopped lead shows no run time"
     await asApp(people, async (client) => {
-      await newChat(client, { conversationId: leadId, agent: LEAD_AGENT })
+      await newChat(client, { sessionId: leadId, agent: LEAD_AGENT })
       const created = (
         await client.issues.create({
           projectId: "default",
           title,
-          leadThreadId: leadId,
+          leadSessionId: leadId,
         })
       ).issue
       await waitForBrief(client, leadId, created, abort)
@@ -40,9 +40,7 @@ export default story(
       await sendText(client, leadId, "Run until stopped")
       await waitFor(
         async () =>
-          (await client.sessions.list()).conversations.find(
-            (each) => each.conversationId === leadId,
-          ),
+          (await client.sessions.list()).items.find((each) => each.sessionId === leadId),
         (found) => found?.runningSinceMs !== undefined,
         abort,
         "lead turn to appear running",
@@ -65,10 +63,10 @@ export default story(
     )
 
     await asApp(people, async (client) => {
-      const view = await client.sessions.get({ conversationId: leadId })
+      const view = await client.sessions.get({ sessionId: leadId })
       const running = view.messages.find((turn) => turn.status === "running")
       const target = executionTargets(view).find(
-        (candidate) => candidate.executionId === running?.executionId,
+        (candidate) => candidate.turnId === running?.turnId,
       )
       assert.ok(target, "running turn target not found")
       await stopTurnOf(client, target)

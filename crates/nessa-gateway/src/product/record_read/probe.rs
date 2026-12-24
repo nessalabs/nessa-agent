@@ -10,7 +10,7 @@ use nessa_auth::application::{
 };
 use nessa_contract_sessions::{
     limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
-    methods::names::{CONVERSATION_RECORDS_HEAD, CONVERSATION_RECORDS_PAGE},
+    methods::names::{SESSIONS_GET_RECORDS_HEAD, SESSIONS_LIST_RECORDS},
 };
 use nessa_device_pairing::infrastructure::{
     NativeConnectionError, NativeConnectionFailure, PendingRecordCarrier,
@@ -318,11 +318,11 @@ impl RecordOperationAuthorizer for Probe<'_> {
         let (method, read) = match operation {
             // #121 asks Head independently for binding as well as HEAD_CAP.
             RecordOperation::Bind => return Access::Allowed(scope.clone()),
-            RecordOperation::Head => (CONVERSATION_RECORDS_HEAD, PassiveRead::RecordHead),
+            RecordOperation::Head => (SESSIONS_GET_RECORDS_HEAD, PassiveRead::RecordHead),
             RecordOperation::Authorize | RecordOperation::Page
                 if self.mode != RecordCarrierMode::Head =>
             {
-                (CONVERSATION_RECORDS_PAGE, PassiveRead::RecordPage)
+                (SESSIONS_LIST_RECORDS, PassiveRead::RecordPage)
             }
             RecordOperation::Authorize | RecordOperation::Page => return Access::Denied,
         };

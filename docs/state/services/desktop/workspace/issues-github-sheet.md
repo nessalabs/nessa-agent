@@ -50,13 +50,13 @@ Cedar's `readGithub` decides that, and agents are not allowed it.
 
 The board and the list never read GitHub. Only an issue's page or peek
 asks, and only when the issue has GitHub links, with
-`issue.readGithub {issueId, refresh}`; the chip shows the first pull
+`issues.getGithub {issueId, refresh}`; the chip shows the first pull
 request's roll from that answer, and the sheet shows the same answer. The gateway's side, its held read,
 its one fetch per issue, the rate limit and the sign-in generation, is in
 [Read an issue's linked GitHub work](../../gateway/issue-linked-work.md).
 When a fetch reads something new, every follow of the project tells its owner
 which issues were read again last, each with a mark (`github` of
-`issue.follow`). The window compares the marks with the ones it saw, and a
+`issues.follow`). The window compares the marks with the ones it saw, and a
 sheet whose mark is new asks again.
 
 ```mermaid
@@ -65,19 +65,19 @@ sequenceDiagram
     participant G as Gateway
     participant L as LinkedWork
     participant H as GitHub
-    W->>G: issue.readGithub(issue, cached), seq 3
+    W->>G: issues.getGithub(issue, cached), seq 3
     G->>L: read(issue)
     alt held read is fresh
         L-->>G: held read
     else no fetch running
         L->>H: issue, timeline, pull, check runs, reviews
         H-->>L: answers
-        L-->>G: new read, readAt now
+        L-->>G: new read, readAtMs now
         L-)G: changed, wake the project's feeds
         G-)W: the issue with a new mark, on other open sheets
     end
-    G-->>W: read, readAt, fresh
-    W->>W: keep only if seq 3 is the newest asked and readAt is not older
+    G-->>W: read, readAtMs, fresh
+    W->>W: keep only if seq 3 is the newest asked and readAtMs is not older
 ```
 
 ## The window's chart
@@ -111,7 +111,7 @@ The slice holds one sheet. Each ask takes the next sequence number; an
 answer for any other number is dropped. One ask is out at a time: a
 new mark or a poll that comes while one is out marks `again`, and
 one more ask goes when the answer lands. A held read is replaced only by
-one whose `readAt` is not older. A refusal drops what was held. The poll
+one whose `readAtMs` is not older. A refusal drops what was held. The poll
 runs only while the issue's page or peek is open, on the injected clock: 30 seconds while
 a check runs, 5 minutes otherwise.
 

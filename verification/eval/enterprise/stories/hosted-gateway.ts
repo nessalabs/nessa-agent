@@ -49,11 +49,11 @@ export default story(
 
     const ada = await people.ada.client()
     const listed = await ada.organization.listGroups()
-    const root = listed.groups.find((group) => group.parentId === null)
+    const root = listed.items.find((group) => group.parentId === null)
     assert.ok(root, "hosted admin sees the organization root group")
     const created = await ada.organization.createGroup({
-      revision: listed.revision,
-      parentId: root.id,
+      ifRevision: listed.revision,
+      parentId: root.groupId,
       name: "hosted-team",
     })
     assert.ok(created.groupId, "hosted admin can create a group")
@@ -61,8 +61,8 @@ export default story(
     const bea = await people.bea.client()
     await assert.rejects(
       bea.organization.createGroup({
-        revision: created.revision,
-        parentId: root.id,
+        ifRevision: created.revision,
+        parentId: root.groupId,
         name: "member-team",
       }),
       "hosted member cannot create a group",

@@ -20,12 +20,12 @@ const answered: NessaCloudUsage = {
   publishesToday: { used: 1, limit: 50 },
   liveBytes: 10,
   pageBytes: 20,
-  readAt: 30,
+  readAtMs: 30,
 }
 
 const source = (usage: () => Promise<NessaCloudUsage>) =>
   gatewayUsage({
-    connected: async () => answeringClient({ "nessaCloud.usage": usage }).calls,
+    connected: async () => answeringClient({ "cloud.getUsage": usage }).calls,
     changes: [],
   })
 
@@ -40,7 +40,7 @@ const refusedWith = async (cause: unknown) =>
 
 describe("usage read through the gateway", () => {
   it("[DEVRUN-008|test|usage] an outage keeps its run", async () => {
-    const outage = new NessaRpcError("nessa_cloud_upstream_unavailable", "No.", {}, "R1")
+    const outage = new NessaRpcError("cloud_unreachable", "No.", {}, "R1")
     expect(await refusedWith(outage)).toEqual({
       kind: "unavailable",
       runId: "R1",
@@ -69,11 +69,11 @@ describe("usage read through the gateway", () => {
 
   it.each([
     ["vault_locked", "locked"],
-    ["nessa_cloud_not_connected", "signed_out"],
-    ["nessa_cloud_not_configured", "not_available"],
-    ["nessa_cloud_upstream_unavailable", "unavailable"],
+    ["cloud_not_connected", "signed_out"],
+    ["cloud_not_set_up", "not_available"],
+    ["cloud_unreachable", "unavailable"],
     ["invalid_request", "malformed"],
-    ["temporarily_unavailable", "unavailable"],
+    ["busy", "unavailable"],
     ["a_code_from_later", "unanswered"],
   ])("[CLOUDPLAN-007|test|gateway-refusals] %s is %s", async (code, kind) => {
     expect(await refusedWith(refusing(code))).toEqual({ kind })

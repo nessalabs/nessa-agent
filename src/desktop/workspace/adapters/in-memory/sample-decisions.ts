@@ -69,7 +69,7 @@ export function sampleDecisions({
         askedAtMs: at(34),
         outcome: {
           state: "decided",
-          settledBy: "chat",
+          settledBy: "session",
           text: "Four",
           choice: 0,
           atMs: at(31),
@@ -92,7 +92,7 @@ export function sampleDecisions({
         askedAtMs: at(52),
         outcome: {
           state: "decided",
-          settledBy: "chat",
+          settledBy: "session",
           text: "Beside the target. Keep the drop line visible while dragging.",
           choice: 0,
           atMs: at(47),
@@ -138,7 +138,7 @@ export function sampleDecisions({
         askedAtMs: at(80),
         outcome: {
           state: "decided",
-          settledBy: "chat",
+          settledBy: "session",
           text: "Whatever keeps the sidebar steady.",
           atMs: at(76),
         },

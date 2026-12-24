@@ -15,7 +15,7 @@ use nessa_client_core::retained::{
     ArtifactFreshness, ArtifactOpenError, ArtifactRequest, FetchFiles, FileStep,
 };
 use nessa_local_storage::create_directory_beneath;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use std::fs;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
@@ -466,13 +466,13 @@ fn a_refused_artifact_is_an_authority_failure_and_a_transport_failure_is_not() {
     let fresh = ArtifactFetch::decided(Ok(ArtifactFreshness::LocalMatch { bytes: 2 }), 1);
     assert!(!super::artifact_authority_refused(fresh.outcome()));
     for code in [
-        ConversationErrorCode::ConversationDeleted,
-        ConversationErrorCode::ConversationNotFound,
-        ConversationErrorCode::AttachmentNotFound,
-        ConversationErrorCode::AttachmentUnavailable,
-        ConversationErrorCode::ConversationsNotConfigured,
-        ConversationErrorCode::InvalidRequest,
-        ConversationErrorCode::AttachmentCapacity,
+        SessionErrorCode::SessionDeleted,
+        SessionErrorCode::SessionNotFound,
+        SessionErrorCode::AttachmentNotFound,
+        SessionErrorCode::AttachmentUnavailable,
+        SessionErrorCode::NotSupported,
+        SessionErrorCode::InvalidRequest,
+        SessionErrorCode::AttachmentLimitReached,
     ] {
         let terminal = ArtifactFetch::decided(
             Err(ArtifactFault::progress(

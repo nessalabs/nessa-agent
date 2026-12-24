@@ -366,7 +366,7 @@ with it.
 
 `revoke --credential browser-<id>` revokes one browser credential a login code
 issued, under the flock, and answers whether the code was ever claimed. The
-gateway's `credential.revoke` first withdraws any waiting code the caller
+gateway's `credentials.revoke` first withdraws any waiting code the caller
 minted for that credential, after a claim already under way has issued it, so
 a code nobody claimed can no longer be claimed and a browser that signed in is
 signed out. `nessa host open` calls it when it closes.
@@ -407,7 +407,7 @@ is stopped: `repair` starts current again, and an `activate` updates from it.
 `--purge` takes the namespace flock and removes everything.
 `--gateway ID` (what `nessa host remove --uninstall` sends for a registered
 host) first checks, under the flock, that the gateway this namespace
-published is that id, and refuses `wrongGateway` without changing anything
+published is that id, and refuses `wrong_gateway` without changing anything
 otherwise, including when it published none.
 
 ## What prune keeps

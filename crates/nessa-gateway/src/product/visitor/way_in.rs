@@ -15,11 +15,11 @@ pub(super) async fn standing(
     frame: &RequestFrame,
 ) -> Result<Initiation, &'static str> {
     match frame.method.as_str() {
-        "share.received" | "share.chats" => Ok(Initiation::owner()),
-        "artifact.read" if crate::product::artifacts::names_no_chat(frame) => {
+        "shares.listReceived" | "shares.listSessions" => Ok(Initiation::owner()),
+        "artifacts.read" if crate::product::artifacts::names_no_chat(frame) => {
             Err("invalid_request")
         }
-        "artifact.read" => Ok(Initiation::owner()),
+        "artifacts.read" => Ok(Initiation::owner()),
         _ => shared_standing(state, visitor, frame).await,
     }
 }
@@ -66,7 +66,11 @@ impl Gate for VisitorCalls<'_> {
                 person: connected.context().principal_id().clone(),
             },
             Some(by_a_share) => by_a_share,
-            None => return Err(NotAdmitted { code: "forbidden" }),
+            None => {
+                return Err(NotAdmitted {
+                    code: "not_allowed",
+                })
+            }
         };
         Ok(Allowed {
             session: connected.clone(),

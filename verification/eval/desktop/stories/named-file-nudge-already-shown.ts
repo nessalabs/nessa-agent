@@ -20,7 +20,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const { conversationId } = await newChat(client, { agent: "codex" })
+    const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
     const run = async (prompt: string, steps: readonly unknown[], then?: unknown) => {
       await codex.queueTurn({ steps: [...steps, end] })
       const seen = await send(client, conversationId, prompt)
@@ -34,7 +34,7 @@ export default story(
         prompt,
       )
       assert.equal(turn.status, "completed")
-      return turn.executionId
+      return turn.turnId
     }
 
     const first = await run("write and show the report", [
@@ -63,7 +63,7 @@ export default story(
     assert.equal(changed.decision, "queued")
 
     assert.deepEqual(
-      (await nudgeTurns(client, conversationId)).map((each) => each.executionId),
+      (await nudgeTurns(client, conversationId)).map((each) => each.turnId),
       [`nudge-${third}`],
       "only the changed file made a nudge",
     )

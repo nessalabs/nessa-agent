@@ -356,7 +356,7 @@ function GroupRow({
             setConfirming(false)
             void act(
               (each) => each.stop({ cloud: cloud.id, group: group.group }),
-              () => setStopped({ endsAt: group.endsAt, atMs: now }),
+              () => setStopped({ endsAt: group.endsAtSeconds, atMs: now }),
             )
           }}
         />

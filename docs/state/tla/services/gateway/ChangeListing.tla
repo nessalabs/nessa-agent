@@ -1,6 +1,6 @@
 ---- MODULE ChangeListing ----
 \* The gateway's listings of one repository root, shared by every request
-\* (changes.read, changes.guide.set, set_change_guide, read_changes), and the
+\* (changes.list, changes.setGuide, set_change_guide, read_changes), and the
 \* stored guide. One listing runs at a time and reads the disk as it starts.
 \* A request joins only a listing that starts after it arrived. Guide writers
 \* hold the root's guide lock from before they wait until they store, so
@@ -42,7 +42,7 @@ Lock(r) ==
   /\ req' = [req EXCEPT ![r].state = "waiting"]
   /\ UNCHANGED <<disk, run, runs, reader, stored, bad>>
 
-\* A read (changes.read, read_changes, or the listing changes.file never
+\* A read (changes.list, read_changes, or the listing changes.readFile never
 \* needs) arrives; it takes no lock.
 Read ==
   /\ reader = "idle" /\ reader' = "waiting"
@@ -70,7 +70,7 @@ Finish ==
   /\ reader' = IF reader = "joined" THEN "idle" ELSE reader
   /\ UNCHANGED <<disk, runs, lock, stored, bad>>
 
-\* A guide that passed is stored; one that did not is refused guide_stale.
+\* A guide that passed is stored; one that did not is refused revision_moved.
 \* Either way the writer lets go of the lock.
 Store(r) ==
   /\ req[r].state = "checked" /\ lock = r

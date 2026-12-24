@@ -78,15 +78,15 @@ export async function drawnIconsInTheWindow(
   const owner = await people.owner.app()
   const channelId = await makeChannel(owner, randomUUID())
   const project = (await everyProject(owner)).channels.find(
-    (each) => each.channelId === channelId,
+    (each) => each.projectId === channelId,
   )?.name
   assert.ok(project, "the project has a name")
   for (const agent of AGENTS) {
-    const { conversationId } = await newChat(owner, {
-      conversationId: randomUUID(),
+    const { sessionId: conversationId } = await newChat(owner, {
+      sessionId: randomUUID(),
       requestId: randomUUID(),
       agent,
-      channelId,
+      projectId: channelId,
     })
     await runTurn(
       owner,

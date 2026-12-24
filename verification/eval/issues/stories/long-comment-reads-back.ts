@@ -20,17 +20,17 @@ export default story(
       ).issue
       const head = `Seed ${seed}: the whole of it. `
       const body = head + "é".repeat(Math.floor((COMMENT_BYTES - head.length) / 2))
-      const ack = await client.issues.addComment({ issue: issue.issueId, body })
+      const ack = await client.issues.addComment({ issueId: issue.issueId, body })
       for (let index = 0; index < NEWER; index += 1)
         await client.issues.addComment({
-          issue: issue.issueId,
+          issueId: issue.issueId,
           body: `${index}`.repeat(COMMENT_BYTES),
         })
       let shown
       let before: string | undefined
       do {
         const page = await client.issues.get({
-          issue: issue.issueId,
+          issueId: issue.issueId,
           ...(before === undefined ? {} : { before }),
         })
         shown = page.entries.find((entry) => entry.entryId === ack.entryId)
@@ -49,7 +49,7 @@ export default story(
         "the preview is the comment's start",
       )
       const whole = await client.issues.getText({
-        issue: issue.issueId,
+        issueId: issue.issueId,
         entryId: ack.entryId,
       })
       assert.equal(whole.text, body)

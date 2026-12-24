@@ -42,10 +42,12 @@ export default story(
         "the copies to rest with nothing to send",
       )
 
-      const { conversationId } = await newChat(owner, { agent: "codex" })
+      const { sessionId: conversationId } = await newChat(owner, { agent: "codex" })
       const publishes = async (text: string, over: object = {}) => {
-        const before = await owner.sessions.get({ conversationId })
-        const seen = new Set(before.messages.map(({ executionId }) => executionId))
+        const before = await owner.sessions.get({ sessionId: conversationId })
+        const seen = new Set(
+          before.messages.map(({ turnId: executionId }) => executionId),
+        )
         await world.agent("codex").queueTurn({
           steps: [
             { do: "write", path: PATH, text },
@@ -73,7 +75,7 @@ export default story(
           abort,
           "the publishing turn",
         )
-        const { artifacts = [] } = await owner.sessions.get({ conversationId })
+        const { artifacts = [] } = await owner.sessions.get({ sessionId: conversationId })
         assert.equal(artifacts.length, 1)
         return artifacts[0]?.artifactId ?? ""
       }

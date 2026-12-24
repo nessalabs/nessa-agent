@@ -41,7 +41,7 @@ export default story(
       1,
       "running its program is a red card of its own",
     )
-    await sheet.locator('[data-setup-ask="chats.change"] [role="switch"]').click()
+    await sheet.locator('[data-setup-ask="sessions.change"] [role="switch"]').click()
     await sheet.locator('[data-setup-ask="localCode"] [role="switch"]').click()
     const digest = await sheet.getAttribute("data-setup-digest")
     await sheet.locator("[data-setup-accept]").click()
@@ -60,18 +60,18 @@ export default story(
       "the computer is told only what was left on",
     )
     const installed = await waitFor(
-      () => owner.plugins.list().then(({ apps }) => apps),
-      (apps) => apps.find((app) => app.appId === appId)?.setup?.step === "live",
+      () => owner.plugins.list().then(({ items: apps }) => apps),
+      (apps) => apps.find((app) => app.pluginId === appId)?.setup?.step === "live",
       abort,
       "the app's setup to reach live",
     )
-    const setup = installed.find((app) => app.appId === appId)?.setup
+    const setup = installed.find((app) => app.pluginId === appId)?.setup
     assert.ok(setup?.projectId, "setup made the app's own project")
     assert.equal(
       await refusal(
-        owner.plugins.issueCredential({ appId }, { requestId: randomUUID() }),
+        owner.plugins.issueCredential({ pluginId: appId }, { requestId: randomUUID() }),
       ),
-      "app_requests_nothing",
+      "plugin_requests_nothing",
       "what was turned off on the sheet is not issued",
     )
     assert.deepEqual(window.errors(), [])

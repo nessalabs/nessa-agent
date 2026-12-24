@@ -4,14 +4,14 @@
       "ArtifactAnchor",
       "ArtifactComment",
       "ArtifactCommentReply",
-      "ArtifactCommentsResult",
-      "ConversationViewCursor",
-      "ProductSessionReady",
+      "ArtifactsListCommentsResult",
+      "SessionViewCursor",
+      "ConnectionReady",
       "RecordScope",
-      "SessionAuthenticateParams",
-      "SessionChallenge",
-      "SessionRefreshParams",
-      "SessionTermination"
+      "ConnectionAuthenticateParams",
+      "ConnectionChallenge",
+      "ConnectionRefreshParams",
+      "ConnectionEnded"
     ],
     "people": [
       "ConnectorRevisionConflictDetails",
@@ -28,10 +28,10 @@
     ],
     "sessions": [
       "ChangesErrorDetails",
-      "ConversationPermission",
-      "ConversationPermissionAnswerErrorDetails",
-      "ConversationQuestion",
-      "ConversationSelectionErrorDetails",
+      "SessionPermission",
+      "SessionPermissionAnswerErrorDetails",
+      "SessionQuestion",
+      "SessionSelectionErrorDetails",
       "VoiceToolName"
     ],
     "work": ["IssueEntryAck"]
@@ -119,6 +119,6 @@
     "cloud": ["MAX_CLOUD_REQUEST_ID_BYTES"]
   },
   "events": {
-    "shared": ["session.challenge", "session.terminated"]
+    "shared": ["connection.challenged", "connection.ended"]
   }
 }

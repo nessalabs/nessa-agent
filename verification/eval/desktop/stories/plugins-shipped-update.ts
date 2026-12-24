@@ -18,12 +18,12 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.client()
-    const catalogue = (await owner.plugins.listCatalog()).entries
-    const shipped = catalogue.find((each) => each.appId === STUDENT)
+    const catalogue = (await owner.plugins.listCatalog()).items
+    const shipped = catalogue.find((each) => each.pluginId === STUDENT)
     assert.ok(shipped, "the gateway offers Student workspace")
     const bundled = await openedPackage(
       owner,
-      owner.plugins.getCatalogPackage({ appId: STUDENT, digest: shipped.digest }),
+      owner.plugins.getCatalogPackage({ pluginId: STUDENT, digest: shipped.digest }),
     )
     await owner.plugins.install(
       {

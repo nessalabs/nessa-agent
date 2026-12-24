@@ -57,7 +57,7 @@ impl GrantFollow {
         let bytes = change.to_string().len();
         let grant: GrantFollowed =
             serde_json::from_value(change).map_err(|_| GatewayError::Protocol)?;
-        let id = grant.conversation_id.clone();
+        let id = grant.session_id.clone();
         let replaced = self.grants.insert(id, (bytes, grant));
         self.bytes = self.bytes + bytes - replaced.map_or(0, |(bytes, _)| bytes);
         if self.bytes > WAITING_GRANT_BYTES {

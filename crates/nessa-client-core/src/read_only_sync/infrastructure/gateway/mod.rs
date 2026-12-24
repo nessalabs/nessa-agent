@@ -4,7 +4,7 @@
 //! Enrollment uses `nessa_protocol::pairing::socket` instead: its phase/wake loop
 //! retries tick-sized reads and transfers to buffered I/O for the gateway.
 //! These distinct policies share the monotonic clock port, not a second owner.
-//! `held_files` reads `artifact.read` ranges on the same connection, one
+//! `held_files` reads `artifacts.read` ranges on the same connection, one
 //! operation per range.
 mod grant_follow;
 pub(crate) use grant_follow::GrantDelivery;

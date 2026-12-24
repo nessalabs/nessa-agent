@@ -63,17 +63,17 @@ mod tests {
 
     #[test]
     fn spec_contract_020_a_handler_that_cannot_tell_leaves_a_change_unknown() {
-        let refused = || failure("1", "group_store_unavailable");
-        let stopped = || nothing_done("1", "forbidden");
+        let refused = || failure("1", "unavailable");
+        let stopped = || nothing_done("1", "not_allowed");
         assert_eq!(
-            applied(from_handler("group.rename", refused())),
+            applied(from_handler("groups.rename", refused())),
             Applied::Unknown
         );
         assert_eq!(
-            applied(from_handler("group.rename", stopped())),
+            applied(from_handler("groups.rename", stopped())),
             Applied::No
         );
-        assert_eq!(applied(from_handler("group.list", refused())), Applied::No);
+        assert_eq!(applied(from_handler("groups.list", refused())), Applied::No);
         assert_eq!(
             applied(from_handler("nobody.knows", refused())),
             Applied::Unknown

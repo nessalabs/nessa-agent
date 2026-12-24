@@ -69,7 +69,7 @@ export default story(
       await stack.typeInChat(conversationId, cutPrompt, abort)
       await waitFor(
         async () =>
-          (await stack.client.sessions.get({ conversationId })).messages.some(
+          (await stack.client.sessions.get({ sessionId: conversationId })).messages.some(
             (each) => each.userText === cutPrompt && each.status === "running",
           ),
         (running) => running,
@@ -86,7 +86,7 @@ export default story(
       const reopened = await waitFor(
         async () => {
           try {
-            const view = await stack.client.sessions.get({ conversationId })
+            const view = await stack.client.sessions.get({ sessionId: conversationId })
             return refusals > 0 &&
               view.messages.some(
                 (each) => each.userText === cutPrompt && each.status !== "running",
@@ -95,7 +95,7 @@ export default story(
               : null
           } catch (error) {
             const code = await refusalCode(Promise.reject(error))
-            if (!code.includes("conversation_closed")) throw error
+            if (!code.includes("session_closed")) throw error
             refusals += 1
             return null
           }
@@ -141,7 +141,7 @@ export default story(
       assert.equal(existsSync(join(restoredWorkspace, MARKER)), true)
       assert.equal(readFileSync(join(restoredWorkspace, MARKER), "utf8"), kept)
 
-      const after = await stack.client.sessions.get({ conversationId })
+      const after = await stack.client.sessions.get({ sessionId: conversationId })
       const cutAgain = after.messages.filter((each) => each.userText.endsWith(cutPrompt))
       assert.equal(cutAgain.length, 1)
       assert.notEqual(cutAgain[0]!.status, "completed")

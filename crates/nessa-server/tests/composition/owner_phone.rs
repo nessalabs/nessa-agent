@@ -4,7 +4,7 @@ use nessa_auth::{
     adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
     domain::pairing::OwnerPhoneRequestId,
 };
-use nessa_contract_machines::shapes::{PhoneAuthorizeParams, PhoneDiscovery};
+use nessa_contract_machines::shapes::{PhoneDiscovery, PhonesAuthorizeParams};
 use nessa_product_codecs::owner_phone;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
@@ -51,7 +51,7 @@ fn credential(registry: &LocalCredentialStore) -> String {
 
 fn signed(client: &mut ProductClient, nonce: u8) -> Value {
     let discovery: PhoneDiscovery =
-        serde_json::from_value(client.ok("phone.endpoint", json!({}))).unwrap();
+        serde_json::from_value(client.ok("phones.getEndpoint", json!({}))).unwrap();
     let context = owner_phone::context(discovery).unwrap();
     let identity =
         NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([nonce; 32]))).unwrap();
@@ -61,7 +61,7 @@ fn signed(client: &mut ProductClient, nonce: u8) -> Value {
             identity.device_key(),
         )
         .unwrap();
-    serde_json::to_value(PhoneAuthorizeParams {
+    serde_json::to_value(PhonesAuthorizeParams {
         original: owner_phone::original(&request).unwrap(),
         signature: identity
             .sign_owner_phone_request(&request)
@@ -110,7 +110,7 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
             json!([params["original"], params["signature"]]),
         ] {
             assert_eq!(
-                client.refused("phone.authorize", malformed),
+                client.refused("phones.authorize", malformed),
                 "invalid_request"
             );
         }
@@ -118,19 +118,19 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
             std::fs::read(&registry_path).unwrap() == before,
             "malformed input leaves the complete registry revision and bytes unchanged"
         );
-        let initial = client.ok("phone.authorize", params.clone());
+        let initial = client.ok("phones.authorize", params.clone());
         assert_eq!(initial["phase"], "active", "{initial}");
         assert_eq!(initial["original"], params["original"]);
         assert!(initial["credentialId"].is_string());
         assert!(initial["receiver"]["accessEpoch"].is_u64());
-        let replay = client.ok("phone.authorize", params);
+        let replay = client.ok("phones.authorize", params);
         assert_eq!(
             replay, initial,
             "same original must not replace invitation, stage or receiver"
         );
         let read = client.ok(
-            "phone.status",
-            json!({ "requestId": initial["original"]["requestId"],
+            "phones.getAuthorization",
+            json!({ "ofRequestId": initial["original"]["requestId"],
             "originalDigest": initial["originalDigest"] }),
         );
         assert_eq!(read, initial);
@@ -138,8 +138,8 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
         changed[0] = json!((changed[0].as_u64().unwrap() + 1) % 256);
         assert_eq!(
             client.refused(
-                "phone.status",
-                json!({ "requestId": initial["original"]["requestId"],
+                "phones.getAuthorization",
+                json!({ "ofRequestId": initial["original"]["requestId"],
             "originalDigest": changed })
             ),
             "pairing_conflict"
@@ -218,9 +218,9 @@ async fn exact_replay_returns_the_stored_original_when_entropy_is_unavailable() 
     tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
         let params = signed(&mut client, 62);
-        let initial = client.ok("phone.authorize", params.clone());
+        let initial = client.ok("phones.authorize", params.clone());
         assert_eq!(initial["phase"], "active", "{initial}");
-        let replay = client.ok("phone.authorize", params);
+        let replay = client.ok("phones.authorize", params);
         assert_eq!(replay, initial);
         assert_eq!(draws.load(Ordering::SeqCst), 0);
         assert_eq!(calls.load(Ordering::SeqCst), 2);

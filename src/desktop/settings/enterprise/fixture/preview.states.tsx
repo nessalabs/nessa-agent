@@ -4,7 +4,7 @@ import { previewStates } from "./states"
 export default {
   title: "Settings/Enterprise",
   about:
-    "Settings › Enterprise from enterprise.status answers: alone, in an enterprise, a view too old, more organizations than shown, and each refusal.",
+    "Settings › Enterprise from enterprise.get answers: alone, in an enterprise, a view too old, more organizations than shown, and each refusal.",
   widths: [1000],
 } satisfies Feature
 

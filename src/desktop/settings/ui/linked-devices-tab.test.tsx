@@ -278,7 +278,7 @@ describe("Linked devices", () => {
     expect(host.textContent).not.toContain("config.json")
     expect(host.textContent).not.toContain("restarts the gateway")
     expect(host.querySelector('[data-slot="settings-group-title"]')).toBeNull()
-    expect(host.textContent).not.toContain("pairing_not_configured")
+    expect(host.textContent).not.toContain("not_supported")
     const pair = host.querySelector<HTMLButtonElement>("[data-linked-action='pair']")
     expect(pair?.disabled).toBe(false)
   })

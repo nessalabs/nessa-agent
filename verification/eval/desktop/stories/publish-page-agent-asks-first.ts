@@ -64,9 +64,9 @@ export default story(
       assert.equal(cloud.switches.length, 1, "a lost answer does not publish twice")
       assert.equal(cloud.served(made.page, "index.html"), FIRST)
 
-      const artifact = (
-        await client.sessions.get({ conversationId: chat })
-      ).artifacts?.find((each) => each.name === "trip.html")
+      const artifact = (await client.sessions.get({ sessionId: chat })).artifacts?.find(
+        (each) => each.name === "trip.html",
+      )
       assert.ok(artifact, "the chat keeps the page's artifact")
       await agent.queueTurn({
         steps: [

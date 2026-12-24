@@ -6,6 +6,7 @@ use crate::conversation::application::{
 };
 use crate::product::method_list::action_for_method;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_product_values::SharedRefusal;
 use nessa_session_view::read_scope::ReadRefusal;
 
 /// One shared application factory owns classification and current original holding.
@@ -28,16 +29,16 @@ pub(super) async fn current(
 
 fn refusal_code(refusal: ReadRefusal) -> &'static str {
     match refusal {
-        ReadRefusal::Unverifiable => "temporarily_unavailable",
-        ReadRefusal::Unauthorized => "unauthorized",
-        _ => "forbidden",
+        ReadRefusal::Unverifiable => "busy",
+        ReadRefusal::Unauthorized => "not_signed_in",
+        _ => "not_allowed",
     }
 }
 
 pub(super) fn refusal_of_code(code: &'static str) -> ReadRefusal {
     match code {
-        "temporarily_unavailable" => ReadRefusal::Unverifiable,
-        "unauthorized" => ReadRefusal::Unauthorized,
+        code if SharedRefusal::passes(code) => ReadRefusal::Unverifiable,
+        "not_signed_in" => ReadRefusal::Unauthorized,
         _ => ReadRefusal::Forbidden,
     }
 }

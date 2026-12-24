@@ -68,8 +68,9 @@ impl<W: Wire> WayIn<W> {
         ends: Arc<dyn Ends>,
     ) -> Option<Request> {
         let route = self.routes.find(method)?.clone();
-        let named = params
-            .get("requestId")
+        let named = ["requestId", "ofRequestId"]
+            .iter()
+            .find_map(|name| params.get(name))
             .and_then(Value::as_str)
             .filter(|id| id.len() <= REQUEST_ID_BYTES)
             .map(str::to_owned);

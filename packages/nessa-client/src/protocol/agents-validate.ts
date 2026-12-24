@@ -9,10 +9,10 @@ import {
 } from "../generated/product.js"
 import type {
   AgentRuntimeStatus,
-  AgentsDescribeResult,
+  AgentsListDetailsResult,
   AgentsListResult,
-  AgentsRecheckRuntimesResult,
-  AgentsRuntimeStatusResult,
+  AgentsCheckRuntimesResult,
+  AgentsListRuntimesResult,
   AgentsSetExecutablePathResult,
   ApprovalModeChoice,
 } from "../generated/product.js"
@@ -60,10 +60,10 @@ export function agentsList(value: unknown): AgentsListResult {
   const result = object(value)
   const hooks = object(result.nativeHooks)
   for (const agent of Object.values(NativeHooksAgent)) hooksChoice(hooks[agent])
-  if (!Array.isArray(result.agents) || result.agents.length > bounds.maxConfiguredAgents)
+  if (!Array.isArray(result.items) || result.items.length > bounds.maxConfiguredAgents)
     throw new Error("Invalid configured agents")
   const agents = new Set<string>()
-  for (const entry of result.agents) {
+  for (const entry of result.items) {
     const agent = object(entry)
     const name = text(agent, "agent", 32)
     if (agents.has(name)) throw new Error("Repeated configured agent")
@@ -121,12 +121,12 @@ const accountKinds = new Set<string>(Object.values(AgentAccountKind))
 
 /** Validate the agents this gateway's build knows before any surface reads
  * their facts. */
-export function agentsDescribe(value: unknown): AgentsDescribeResult {
+export function agentsDescribe(value: unknown): AgentsListDetailsResult {
   const result = object(value)
-  if (!Array.isArray(result.agents) || !result.agents.length)
+  if (!Array.isArray(result.items) || !result.items.length)
     throw new Error("Invalid agent descriptions")
   const names = new Set<string>()
-  for (const entry of result.agents) {
+  for (const entry of result.items) {
     const agent = object(entry)
     const name = text(agent, "name", 32)
     if (names.has(name)) throw new Error("Repeated agent description")
@@ -170,7 +170,7 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
       throw new Error("Invalid agent launch")
     if (agent.launch !== undefined) launch(agent.launch)
   }
-  return value as AgentsDescribeResult
+  return value as AgentsListDetailsResult
 }
 
 function launch(value: unknown): void {
@@ -233,14 +233,14 @@ function runtimeStatuses(value: unknown): void {
   }
 }
 
-export function agentsRuntimeStatus(value: unknown): AgentsRuntimeStatusResult {
+export function agentsRuntimeStatus(value: unknown): AgentsListRuntimesResult {
   const result = object(value)
-  runtimeStatuses(result.agents)
-  return result as unknown as AgentsRuntimeStatusResult
+  runtimeStatuses(result.items)
+  return result as unknown as AgentsListRuntimesResult
 }
 
-export function agentsRecheckRuntimes(value: unknown): AgentsRecheckRuntimesResult {
-  const result = object(value) as unknown as AgentsRecheckRuntimesResult
+export function agentsRecheckRuntimes(value: unknown): AgentsCheckRuntimesResult {
+  const result = object(value) as unknown as AgentsCheckRuntimesResult
   const agents = new Set(result.generations.map((each) => each.agent))
   if (agents.size !== result.generations.length)
     throw new Error("Repeated runtime generation")

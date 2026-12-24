@@ -20,7 +20,6 @@ export function methodFacts({
   methods,
   defs,
   hints,
-  names,
   sharedErrors,
   errorEnums,
   errorGroups = {},
@@ -112,16 +111,12 @@ export function methodFacts({
           refuse("a change is safe to repeat for its guard or for what it ends")
         if (!required.includes(guard ?? ends))
           refuse(`${guard ?? ends} is not a required param`)
-        if (
-          guard !== undefined &&
-          (names.fields[params]?.[guard] ?? guard) !== "ifRevision"
-        )
-          refuse(`${guard} is not a revision guard in names.json`)
+        if (guard !== undefined && guard !== "ifRevision")
+          refuse(`${guard} is not a revision guard`)
         if (guard !== undefined && takes[guard].type !== "integer")
           refuse(`${guard} is not a number that only grows, so it can come back`)
-        const name = names.methods[method]?.name ?? method
-        if (ends !== undefined && !endingVerb.test(name.split(".").at(-1)))
-          refuse(`${name} does not end anything`)
+        if (ends !== undefined && !endingVerb.test(method.split(".").at(-1)))
+          refuse(`${method} does not end anything`)
       }
       if (repeat === "remembered") {
         if (

@@ -73,10 +73,10 @@ impl<E: ReadBack> From<Refusal> for Refused<E> {
             Reason::Own { code, details } => match E::from_wire(code, details) {
                 Some(own) if nothing_happened => return Self::Because(own),
                 Some(own) => return Self::Unknown(own),
-                None => {
+                None => SharedRefusal::from_code(code).unwrap_or_else(|| {
                     tracing::error!(code, "a method gave a reason that it does not list");
                     SharedRefusal::Unavailable
-                }
+                }),
             },
             Reason::Shared(shared) => shared,
         };

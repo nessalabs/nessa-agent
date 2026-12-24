@@ -3,16 +3,16 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_contract_sessions::methods::{
-    VoiceEndCall, VoiceForgetKey, VoiceRead, VoiceRenewCall, VoiceSaveKey, VoiceStartCall,
-    VoiceStatus,
+    VoiceCallTool, VoiceDeleteKey, VoiceEndCall, VoiceGetStatus, VoiceRenewCall, VoiceSetKey,
+    VoiceStartCall,
 };
 use nessa_contract_sessions::methods::{
-    VoiceEndCallError, VoiceForgetKeyError, VoiceReadError, VoiceRenewCallError, VoiceSaveKeyError,
-    VoiceStartCallError, VoiceStatusError,
+    VoiceCallToolError, VoiceDeleteKeyError, VoiceEndCallError, VoiceGetStatusError,
+    VoiceRenewCallError, VoiceSetKeyError, VoiceStartCallError,
 };
 use nessa_contract_sessions::shapes::{
-    VoiceCall, VoiceCallLeaseParams, VoiceCallPlace, VoiceReadArguments, VoiceReadParams,
-    VoiceReadResult, VoiceReadTool, VoiceSaveKeyParams, VoiceStartCallParams,
+    VoiceCall, VoiceCallLeaseParams, VoiceCallPlace, VoiceCallToolParams, VoiceCallToolResult,
+    VoiceReadArguments, VoiceReadTool, VoiceSetKeyParams, VoiceStartCallParams,
 };
 use nessa_conversation::application::{
     ConversationCaller, DecisionForCall, VoiceRead as Read, VoiceReadAnswer,
@@ -203,7 +203,7 @@ type Started = Result<Call, Refused<VoiceStartCallError>>;
 
 async fn start(setup: &Setup, id: Option<&str>, place: Option<VoiceCallPlace>) -> Started {
     let params = VoiceStartCallParams {
-        conversation_id: id.map(ToOwned::to_owned),
+        session_id: id.map(ToOwned::to_owned),
         place,
     };
     let started: VoiceCall =
@@ -211,7 +211,7 @@ async fn start(setup: &Setup, id: Option<&str>, place: Option<VoiceCallPlace>) -
     Ok(Call {
         secret_handed_over: started.client_secret == "short-lived",
         grant_id: started.grant_id,
-        lease_expires_at: started.lease_expires_at,
+        lease_expires_at: started.lease_expires_at_ms,
     })
 }
 
@@ -236,7 +236,7 @@ fn no_arguments() -> VoiceReadArguments {
     }
 }
 
-type Answered = Result<(String, Option<u64>), Refused<VoiceReadError>>;
+type Answered = Result<(String, Option<u64>), Refused<VoiceCallToolError>>;
 
 async fn read_with(
     setup: &Setup,
@@ -246,14 +246,14 @@ async fn read_with(
     tool: VoiceReadTool,
     arguments: VoiceReadArguments,
 ) -> Answered {
-    let params = VoiceReadParams {
+    let params = VoiceCallToolParams {
         grant_id: grant_id.to_owned(),
         ask_id: ask.to_owned(),
         tool,
         arguments,
     };
-    let answered: VoiceReadResult =
-        Handle::<VoiceRead>::handle(&setup.area, &caller(principal), params).await?;
+    let answered: VoiceCallToolResult =
+        Handle::<VoiceCallTool>::handle(&setup.area, &caller(principal), params).await?;
     Ok((answered.text, answered.next))
 }
 
@@ -298,26 +298,26 @@ async fn renew(
 ) -> Result<u64, Refused<VoiceRenewCallError>> {
     Handle::<VoiceRenewCall>::handle(&setup.area, &caller(principal), lease(id))
         .await
-        .map(|renewed| renewed.expires_at)
+        .map(|renewed| renewed.expires_at_ms)
 }
 
-async fn save(setup: &Setup, key: &str) -> Result<bool, Refused<VoiceSaveKeyError>> {
-    let params = VoiceSaveKeyParams {
+async fn save(setup: &Setup, key: &str) -> Result<bool, Refused<VoiceSetKeyError>> {
+    let params = VoiceSetKeyParams {
         key: key.to_owned(),
     };
-    Handle::<VoiceSaveKey>::handle(&setup.area, &caller("person"), params)
+    Handle::<VoiceSetKey>::handle(&setup.area, &caller("person"), params)
         .await
         .map(|status| status.key_saved)
 }
 
-async fn forget(setup: &Setup) -> Result<bool, Refused<VoiceForgetKeyError>> {
-    Handle::<VoiceForgetKey>::handle(&setup.area, &caller("person"), NoParams {})
+async fn forget(setup: &Setup) -> Result<bool, Refused<VoiceDeleteKeyError>> {
+    Handle::<VoiceDeleteKey>::handle(&setup.area, &caller("person"), NoParams {})
         .await
         .map(|status| status.key_saved)
 }
 
-async fn status(setup: &Setup) -> Result<bool, Refused<VoiceStatusError>> {
-    Handle::<VoiceStatus>::handle(&setup.area, &caller("person"), NoParams {})
+async fn status(setup: &Setup) -> Result<bool, Refused<VoiceGetStatusError>> {
+    Handle::<VoiceGetStatus>::handle(&setup.area, &caller("person"), NoParams {})
         .await
         .map(|status| status.key_saved)
 }
@@ -358,16 +358,16 @@ async fn spec_sessarea_017_shut() {
         (Shut::NotSignedIn, shared(SharedRefusal::NotSignedIn)),
         (Shut::Unavailable, shared(SharedRefusal::Unavailable)),
         (
-            Shut::Because("conversation_not_found"),
-            because(VoiceStartCallError::ConversationNotFound),
+            Shut::Because("session_not_found"),
+            because(VoiceStartCallError::SessionNotFound),
         ),
         (
-            Shut::Because("conversation_deleted"),
-            because(VoiceStartCallError::ConversationDeleted),
+            Shut::Because("session_deleted"),
+            because(VoiceStartCallError::SessionDeleted),
         ),
         (
-            Shut::Because("conversations_not_configured"),
-            because(VoiceStartCallError::ConversationsNotConfigured),
+            Shut::Because("not_supported"),
+            shared(SharedRefusal::NotSupported),
         ),
         (
             Shut::Because("a_code_nobody_listed"),
@@ -439,7 +439,7 @@ async fn spec_sessarea_018_a_grant_not_recorded() {
     *setup.audit.room_for.lock().unwrap() = Some(2);
     assert_eq!(
         over_decisions(&setup).await,
-        Err(Refused::Unknown(VoiceStartCallError::VoiceAuditUnavailable))
+        Err(Refused::Unknown(VoiceStartCallError::AuditUnavailable))
     );
     assert_eq!(setup.provider.told.lock().unwrap().len(), 1);
     assert!(setup.decisions.paused().is_empty());
@@ -492,7 +492,7 @@ async fn spec_sessarea_019_each_tool_reads_what_it_names() {
     let path = || "src".to_owned();
     for (tool, arguments, asked, target) in [
         (
-            VoiceReadTool::ReadChat,
+            VoiceReadTool::ReadSession,
             named(None, Some(2), None),
             Read::Chat { skip: 2 },
             None,
@@ -550,14 +550,14 @@ async fn spec_sessarea_019_no_live_grant() {
     let setup = open();
     asks(&setup, CHAT, 'a');
     let grant_id = grant(&setup).await;
-    let unknown = Err(Refused::Because(VoiceReadError::VoiceGrantUnknown));
+    let unknown = Err(Refused::Because(VoiceCallToolError::VoiceGrantUnknown));
     assert_eq!(read_file(&setup, NO_GRANT, &ask_id('a')).await, unknown);
     let last = setup.audit.events().pop();
     let refused = a_file_read(NO_GRANT, None, ReadOutcome::NoGrant);
     assert_eq!(last, Some(refused));
 
     let ask = ask_id('a');
-    let tool = VoiceReadTool::ReadChat;
+    let tool = VoiceReadTool::ReadSession;
     let theirs = read_with(&setup, "another", &grant_id, &ask, tool, no_arguments()).await;
     assert_eq!(theirs, unknown);
     end(&setup, "person", &grant_id).await.expect("it ends");
@@ -567,8 +567,8 @@ async fn spec_sessarea_019_no_live_grant() {
 
 #[tokio::test]
 async fn spec_sessarea_019_nothing_to_read() {
-    let not_waiting = VoiceReadError::DecisionNotWaiting;
-    let not_found = VoiceReadError::ConversationNotFound;
+    let not_waiting = VoiceCallToolError::DecisionNotWaiting;
+    let not_found = VoiceCallToolError::SessionNotFound;
     let shared = SharedRefusal::Unavailable;
     for (unread, told, outcome) in [
         (
@@ -579,7 +579,7 @@ async fn spec_sessarea_019_nothing_to_read() {
         (
             DecisionsUnread::NotFound,
             Refused::Because(not_found),
-            ReadOutcome::Refused("conversation_not_found"),
+            ReadOutcome::Refused("session_not_found"),
         ),
         (
             DecisionsUnread::Unavailable,
@@ -600,21 +600,15 @@ async fn spec_sessarea_019_nothing_to_read() {
 
 #[tokio::test]
 async fn spec_sessarea_019_a_chat_not_theirs_to_read() {
-    let setup = setup(StandInCallDoor::shut(Shut::Because(
-        "conversation_not_found",
-    )));
+    let setup = setup(StandInCallDoor::shut(Shut::Because("session_not_found")));
     asks(&setup, CHAT, 'a');
     let grant_id = grant(&setup).await;
     assert_eq!(
         read_file(&setup, &grant_id, &ask_id('a')).await,
-        Err(Refused::Because(VoiceReadError::ConversationNotFound))
+        Err(Refused::Because(VoiceCallToolError::SessionNotFound))
     );
     assert!(setup.decisions.read().is_empty());
-    let recorded = a_file_read(
-        &grant_id,
-        None,
-        ReadOutcome::Refused("conversation_not_found"),
-    );
+    let recorded = a_file_read(&grant_id, None, ReadOutcome::Refused("session_not_found"));
     assert_eq!(setup.audit.events().pop(), Some(recorded));
 }
 
@@ -626,7 +620,7 @@ async fn spec_sessarea_019_not_recorded_not_answered() {
     *setup.audit.room_for.lock().unwrap() = Some(0);
     assert_eq!(
         read_file(&setup, &grant_id, &ask_id('a')).await,
-        Err(Refused::Because(VoiceReadError::VoiceAuditUnavailable))
+        Err(Refused::Because(VoiceCallToolError::AuditUnavailable))
     );
 }
 
@@ -735,7 +729,7 @@ async fn spec_sessarea_020_an_end_that_is_not_recorded() {
     *setup.audit.room_for.lock().unwrap() = Some(0);
     assert_eq!(
         end(&setup, "person", &grant_id).await,
-        Err(Refused::Unknown(VoiceEndCallError::VoiceAuditUnavailable))
+        Err(Refused::Unknown(VoiceEndCallError::AuditUnavailable))
     );
     assert_eq!(stamps(&setup), 1);
 }
@@ -765,15 +759,15 @@ async fn spec_sessarea_021_locked() {
     *setup.secret.refuses.lock().unwrap() = Some(SecretUnavailable::Locked);
     assert_eq!(
         status(&setup).await,
-        Err(Refused::Because(VoiceStatusError::VaultLocked))
+        Err(Refused::Because(VoiceGetStatusError::VaultLocked))
     );
     assert_eq!(
         save(&setup, "sk-2").await,
-        Err(Refused::Because(VoiceSaveKeyError::VaultLocked))
+        Err(Refused::Because(VoiceSetKeyError::VaultLocked))
     );
     assert_eq!(
         forget(&setup).await,
-        Err(Refused::Because(VoiceForgetKeyError::VaultLocked))
+        Err(Refused::Because(VoiceDeleteKeyError::VaultLocked))
     );
     assert_eq!(
         about(&setup, CHAT).await,
@@ -787,23 +781,19 @@ async fn spec_sessarea_021_storage_gone() {
     *setup.secret.refuses.lock().unwrap() = Some(SecretUnavailable::Unavailable);
     assert_eq!(
         status(&setup).await,
-        Err(Refused::Because(VoiceStatusError::VoiceStorageUnavailable))
+        Err(Refused::Shared(SharedRefusal::Unavailable))
     );
     assert_eq!(
         save(&setup, "sk-2").await,
-        Err(Refused::Unknown(VoiceSaveKeyError::VoiceStorageUnavailable))
+        Err(Refused::UnknownShared(SharedRefusal::Unavailable))
     );
     assert_eq!(
         forget(&setup).await,
-        Err(Refused::Unknown(
-            VoiceForgetKeyError::VoiceStorageUnavailable
-        ))
+        Err(Refused::UnknownShared(SharedRefusal::Unavailable))
     );
     assert_eq!(
         about(&setup, CHAT).await,
-        Err(Refused::Because(
-            VoiceStartCallError::VoiceStorageUnavailable
-        ))
+        Err(Refused::Shared(SharedRefusal::Unavailable))
     );
 }
 
@@ -813,13 +803,13 @@ async fn spec_sessarea_021_a_change_not_recorded() {
     *setup.audit.room_for.lock().unwrap() = Some(1);
     assert_eq!(
         save(&setup, "sk-2").await,
-        Err(Refused::Unknown(VoiceSaveKeyError::VoiceAuditUnavailable))
+        Err(Refused::Unknown(VoiceSetKeyError::AuditUnavailable))
     );
     assert_eq!(status(&setup).await, Ok(true));
     *setup.audit.room_for.lock().unwrap() = Some(1);
     assert_eq!(
         forget(&setup).await,
-        Err(Refused::Unknown(VoiceForgetKeyError::VoiceAuditUnavailable))
+        Err(Refused::Unknown(VoiceDeleteKeyError::AuditUnavailable))
     );
     assert_eq!(status(&setup).await, Ok(false));
 }
@@ -830,7 +820,7 @@ async fn spec_sessarea_021_a_call_that_may_have_been_made() {
     *setup.audit.room_for.lock().unwrap() = Some(1);
     assert_eq!(
         about(&setup, CHAT).await,
-        Err(Refused::Unknown(VoiceStartCallError::VoiceAuditUnavailable))
+        Err(Refused::Unknown(VoiceStartCallError::AuditUnavailable))
     );
     assert_eq!(setup.provider.told.lock().unwrap().len(), 1);
     *setup.audit.room_for.lock().unwrap() = None;
@@ -847,31 +837,31 @@ async fn spec_sessarea_012_no_voice() {
     setup.area.calls = None;
     assert_eq!(
         status(&setup).await,
-        Err(Refused::Because(VoiceStatusError::VoiceNotConfigured))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         save(&setup, "sk-2").await,
-        Err(Refused::Because(VoiceSaveKeyError::VoiceNotConfigured))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         forget(&setup).await,
-        Err(Refused::Because(VoiceForgetKeyError::VoiceNotConfigured))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         about(&setup, CHAT).await,
-        Err(Refused::Because(VoiceStartCallError::VoiceNotConfigured))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         read_file(&setup, NO_GRANT, &ask_id('a')).await,
-        Err(Refused::Because(VoiceReadError::VoiceNotConfigured))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         renew(&setup, "person", NO_GRANT).await,
-        Err(Refused::Because(VoiceRenewCallError::VoiceNotConfigured))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         end(&setup, "person", NO_GRANT).await,
-        Err(Refused::Because(VoiceEndCallError::VoiceNotConfigured))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
 }
 
@@ -883,9 +873,7 @@ async fn spec_sessarea_012_voice_without_chats() {
     setup.area.pause = Arc::new(NoConversations);
     assert_eq!(
         over_decisions(&setup).await,
-        Err(Refused::Because(
-            VoiceStartCallError::ConversationsNotConfigured
-        ))
+        Err(Refused::Shared(SharedRefusal::NotSupported))
     );
     assert_eq!(
         read_file(&setup, &grant_id, &ask_id('a')).await,

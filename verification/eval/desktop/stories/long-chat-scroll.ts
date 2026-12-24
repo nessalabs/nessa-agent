@@ -63,7 +63,7 @@ export default story(
     await page.setViewportSize({ width: 1280, height: 760 })
 
     const conversationId = randomUUID()
-    await newChat(client, { conversationId, agent: agent.kind })
+    await newChat(client, { sessionId: conversationId, agent: agent.kind })
     const sentPrompts: string[] = []
     for (let turn = 1; turn <= TOTAL_TURNS; turn += 1) {
       const prompt = `Long chat turn ${turn} prompt line`

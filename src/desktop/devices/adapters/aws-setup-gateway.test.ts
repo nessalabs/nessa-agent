@@ -22,14 +22,14 @@ function aws(answers: Answers) {
 it("names the setup and the attempt a press was made on", async () => {
   const answered = () => ({ setup })
   const { gateway, asked } = aws({
-    "cloud.aws.begin": answered,
-    "cloud.aws.plan": answered,
-    "cloud.aws.back": answered,
-    "cloud.aws.approve": answered,
-    "cloud.aws.remove": answered,
-    "cloud.aws.again": answered,
-    "cloud.aws.close": () => ({}),
-    "cloud.aws.gateway": () => ({ recorded: true }),
+    "awsSetup.begin": answered,
+    "awsSetup.plan": answered,
+    "awsSetup.goBack": answered,
+    "awsSetup.approve": answered,
+    "awsSetup.delete": answered,
+    "awsSetup.retry": answered,
+    "awsSetup.close": () => ({}),
+    "awsSetup.getGateway": () => ({ recorded: true }),
   })
   for (const press of [
     () => gateway.begin("work"),
@@ -45,36 +45,36 @@ it("names the setup and the attempt a press was made on", async () => {
   expect(await gateway.close(setup)).toEqual({ ok: true, value: undefined })
   const seen = { setup: 7, run: 2 }
   expect(asked).toEqual([
-    { method: "cloud.aws.begin", params: { profile: "work" } },
-    { method: "cloud.aws.begin", params: { profile: "work", region: "eu-west-1" } },
-    { method: "cloud.aws.plan", params: seen },
-    { method: "cloud.aws.back", params: seen },
-    { method: "cloud.aws.approve", params: seen },
-    { method: "cloud.aws.remove", params: seen },
-    { method: "cloud.aws.again", params: seen },
-    { method: "cloud.aws.gateway", params: { setup: 7 } },
-    { method: "cloud.aws.close", params: { setup: 7 } },
+    { method: "awsSetup.begin", params: { profile: "work" } },
+    { method: "awsSetup.begin", params: { profile: "work", region: "eu-west-1" } },
+    { method: "awsSetup.plan", params: seen },
+    { method: "awsSetup.goBack", params: seen },
+    { method: "awsSetup.approve", params: seen },
+    { method: "awsSetup.delete", params: seen },
+    { method: "awsSetup.retry", params: seen },
+    { method: "awsSetup.getGateway", params: { setup: 7 } },
+    { method: "awsSetup.close", params: { setup: 7 } },
   ])
 })
 
 it("reads the profiles on the gateway's computer", async () => {
   const read = {
-    profiles: [{ name: "work", kind: "singleSignOn" as const }],
+    items: [{ name: "work", kind: "singleSignOn" as const }],
     truncated: false,
   }
-  const { gateway } = aws({ "cloud.aws.profiles": () => read })
+  const { gateway } = aws({ "awsSetup.listProfiles": () => read })
   expect(await gateway.profiles()).toEqual({ ok: true, value: read })
 })
 
 it("reads no open setup as none", async () => {
-  const { gateway } = aws({ "cloud.aws.read": () => ({}) })
+  const { gateway } = aws({ "awsSetup.get": () => ({}) })
   expect(await gateway.read()).toEqual({ ok: true, value: undefined })
 })
 
 it("keeps a refusal the page has words for, and calls anything else unanswered", async () => {
   const failing = (error: () => Error) =>
     aws({
-      "cloud.aws.approve": () => {
+      "awsSetup.approve": () => {
         throw error()
       },
     }).gateway.approve(setup)

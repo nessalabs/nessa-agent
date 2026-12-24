@@ -3,7 +3,7 @@
 ## User intent
 
 External turns submitted to an open conversation stream live into the desktop
-transcript without opening another `conversation.followView` during
+transcript without opening another `sessions.followView` during
 active delivery.
 
 Sources, each quoted where a rule below rests on it:
@@ -21,7 +21,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **MSGSYNC-001**: Live external turns render in the open desktop transcript without opening another `conversation.followView`.
+- **MSGSYNC-001**: Live external turns render in the open desktop transcript without opening another `sessions.followView`.
   Required scenarios: live-message-sync-without-extra-subscriptions
 
 ## Plan

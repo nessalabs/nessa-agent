@@ -3,12 +3,12 @@ use nessa_agent_ports::agent_execution::sessions::ArtifactName;
 use nessa_artifacts::application::Arranged;
 use nessa_artifacts::domain::{FolderId, Place};
 use nessa_contract_work::methods::{
-    FolderCreate, FolderCreateError, FolderDelete, FolderDeleteError, FolderMove, FolderMoveError,
-    FolderRename, FolderRenameError,
+    FoldersCreate, FoldersCreateError, FoldersDelete, FoldersDeleteError, FoldersMove,
+    FoldersMoveError, FoldersRename, FoldersRenameError,
 };
 use nessa_contract_work::shapes::{
-    FolderChangeResult, FolderCreateParams, FolderDeleteParams, FolderMoveParams, FolderPlacement,
-    FolderRenameParams, LibraryChangeResult,
+    FolderChangeResult, FolderPlacement, FoldersCreateParams, FoldersDeleteParams,
+    FoldersMoveParams, FoldersRenameParams, LibraryChangeResult,
 };
 use nessa_conversation::application::{ConversationCaller, LibraryChange};
 use nessa_conversation::library_wire::{place_asked, place_told};
@@ -45,18 +45,18 @@ fn answer(request_id: String, arranged: Arranged) -> FolderChangeResult {
             folder_id: arranged.item,
             name: arranged.name.as_str().to_owned(),
             place: place_told(&arranged.place),
-            change: arranged.change,
+            revision: arranged.change,
         },
     }
 }
 
 #[async_trait]
-impl Handle<FolderCreate> for FoldersArea {
+impl Handle<FoldersCreate> for FoldersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: FolderCreateParams,
-    ) -> Result<FolderChangeResult, Refused<FolderCreateError>> {
+        params: FoldersCreateParams,
+    ) -> Result<FolderChangeResult, Refused<FoldersCreateError>> {
         let (by, library) = self.acting(caller, &params.request_id).await?;
         let change = LibraryChange::NewFolder {
             name: name(params.name)?,
@@ -68,16 +68,16 @@ impl Handle<FolderCreate> for FoldersArea {
 }
 
 #[async_trait]
-impl Handle<FolderRename> for FoldersArea {
+impl Handle<FoldersRename> for FoldersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: FolderRenameParams,
-    ) -> Result<FolderChangeResult, Refused<FolderRenameError>> {
+        params: FoldersRenameParams,
+    ) -> Result<FolderChangeResult, Refused<FoldersRenameError>> {
         let (by, library) = self.acting(caller, &params.request_id).await?;
         let change = LibraryChange::RenameFolder {
             id: folder(&params.folder_id)?,
-            expected: name(params.expected_name)?,
+            expected: name(params.if_name)?,
             name: name(params.name)?,
         };
         let arranged = arrange(library, by, change).await?;
@@ -86,12 +86,12 @@ impl Handle<FolderRename> for FoldersArea {
 }
 
 #[async_trait]
-impl Handle<FolderMove> for FoldersArea {
+impl Handle<FoldersMove> for FoldersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: FolderMoveParams,
-    ) -> Result<FolderChangeResult, Refused<FolderMoveError>> {
+        params: FoldersMoveParams,
+    ) -> Result<FolderChangeResult, Refused<FoldersMoveError>> {
         let (by, library) = self.acting(caller, &params.request_id).await?;
         let change = LibraryChange::MoveFolder {
             id: folder(&params.folder_id)?,
@@ -103,12 +103,12 @@ impl Handle<FolderMove> for FoldersArea {
 }
 
 #[async_trait]
-impl Handle<FolderDelete> for FoldersArea {
+impl Handle<FoldersDelete> for FoldersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: FolderDeleteParams,
-    ) -> Result<LibraryChangeResult, Refused<FolderDeleteError>> {
+        params: FoldersDeleteParams,
+    ) -> Result<LibraryChangeResult, Refused<FoldersDeleteError>> {
         let (by, library) = self.acting(caller, &params.request_id).await?;
         let change = LibraryChange::DeleteFolder {
             id: folder(&params.folder_id)?,

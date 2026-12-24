@@ -15,9 +15,10 @@ use nessa_auth::domain::{
     OwnerRef, PersonName, PrincipalId,
 };
 use nessa_contract_people::methods::{
-    ShareCandidates, ShareChats, ShareGrant, ShareList, ShareReceived, ShareRevoke,
+    SharesGetCandidates, SharesList, SharesListReceived, SharesListSessions, SharesRevoke,
+    SharesSet,
 };
-use nessa_contract_people::shapes::ShareChatsResult;
+use nessa_contract_people::shapes::SharesListSessionsResult;
 use nessa_conversation::application::{
     OrgQualifiedShareSubject, ReceivedCursor, ResourceShare, ResourceShareReceipt,
     ResourceShareTransition, ShareAnswer, ShareAsk, SharedTarget, SharedWork, MAX_RECEIVED_PAGE,
@@ -160,12 +161,16 @@ struct Chats(Option<NotShared>);
 
 #[async_trait]
 impl SharedChats for Chats {
-    async fn in_project(&self, _: &Caller, project: &str) -> Result<ShareChatsResult, NotShared> {
+    async fn in_project(
+        &self,
+        _: &Caller,
+        project: &str,
+    ) -> Result<SharesListSessionsResult, NotShared> {
         assert_eq!(project, "roadmap");
         self.0.map_or_else(
             || {
-                Ok(ShareChatsResult {
-                    chats: Vec::new(),
+                Ok(SharesListSessionsResult {
+                    items: Vec::new(),
                     complete: true,
                 })
             },
@@ -306,20 +311,20 @@ fn grant(kind: &str, id: &str) -> Value {
     let mut params = revoke(kind, id);
     params["access"] = "comment".into();
     params["endsAtMs"] = 9_000.into();
-    params["expectedRevision"] = 3.into();
+    params["ifRevision"] = 3.into();
     params
 }
 
 fn revoke(kind: &str, id: &str) -> Value {
     json!({
         "requestId": "r1",
-        "resource": {"kind": "conversation", "id": "c1"},
+        "resource": {"kind": "session", "id": "c1"},
         "subject": {"kind": kind, "id": id},
     })
 }
 
 fn listing() -> Value {
-    json!({"resource": {"kind": "conversation", "id": "c1"}})
+    json!({"resource": {"kind": "session", "id": "c1"}})
 }
 
 fn share(id: &str, ends_at_ms: Option<u64>) -> ResourceShare {
@@ -358,7 +363,7 @@ async fn work_is_shared_with_an_active_person_or_a_live_team() {
     for (kind, id, taken) in cases {
         let world = World::of(Shares::default());
         let shares = world.shares.clone();
-        let answer = ask::<ShareGrant>(&world.area(), &ada(), grant(kind, id)).await;
+        let answer = ask::<SharesSet>(&world.area(), &ada(), grant(kind, id)).await;
         let done = json!({"requestId": "r1", "applied": true, "revision": 4});
         let expected = if taken {
             Ok(done)
@@ -387,7 +392,7 @@ async fn work_is_shared_with_an_active_person_or_a_live_team() {
 async fn a_share_is_taken_back_from_someone_who_has_left() {
     let world = World::of(Shares::default());
     let shares = world.shares.clone();
-    let answer = ask::<ShareRevoke>(&world.area(), &ada(), revoke("person", "left")).await;
+    let answer = ask::<SharesRevoke>(&world.area(), &ada(), revoke("person", "left")).await;
     assert!(answer.is_ok(), "{answer:?}");
     let asked = shares.asked.lock().unwrap();
     assert_eq!(asked[0].1.transition, ResourceShareTransition::Revoke);
@@ -402,7 +407,7 @@ async fn only_the_linked_organization_is_shared_with_without_an_enterprise() {
         };
         let mut params = grant("person", "kai");
         params["subject"]["organizationId"] = theirs.into();
-        let answer = ask::<ShareGrant>(&World::of(linked).area(), &ada(), params).await;
+        let answer = ask::<SharesSet>(&World::of(linked).area(), &ada(), params).await;
         assert_eq!(answer.is_ok(), taken, "{theirs}: {answer:?}");
     }
     let unreadable = Shares {
@@ -413,8 +418,8 @@ async fn only_the_linked_organization_is_shared_with_without_an_enterprise() {
     let shares = world.shares.clone();
     let mut params = grant("person", "kai");
     params["subject"]["organizationId"] = "beta".into();
-    let answer = ask::<ShareGrant>(&world.area(), &ada(), params).await;
-    assert_eq!(answer, nothing("share_store_unavailable"));
+    let answer = ask::<SharesSet>(&world.area(), &ada(), params).await;
+    assert_eq!(answer, nothing("unavailable"));
     assert!(shares.asked.lock().unwrap().is_empty());
 }
 
@@ -422,7 +427,7 @@ async fn only_the_linked_organization_is_shared_with_without_an_enterprise() {
 async fn what_no_work_or_subject_can_be_is_refused_before_anything_is_asked() {
     let wrong = [
         ("resource", json!({"kind": "galaxy", "id": "c1"})),
-        ("resource", json!({"kind": "conversation", "id": ""})),
+        ("resource", json!({"kind": "session", "id": ""})),
         ("subject", json!({"kind": "galaxy", "id": "grace"})),
         ("subject", json!({"kind": "person", "id": ""})),
         ("subject", json!({"kind": "person", "id": "org:beta/kai"})),
@@ -437,11 +442,11 @@ async fn what_no_work_or_subject_can_be_is_refused_before_anything_is_asked() {
         let world = World::of(Shares::default());
         let shares = world.shares.clone();
         let area = world.area();
-        let refused = ask::<ShareGrant>(&area, &ada(), params.clone()).await;
+        let refused = ask::<SharesSet>(&area, &ada(), params.clone()).await;
         assert_eq!(refused, nothing("invalid_request"), "{value}");
         params.as_object_mut().unwrap().remove("access");
         params.as_object_mut().unwrap().remove("endsAtMs");
-        let refused = ask::<ShareRevoke>(&area, &ada(), params).await;
+        let refused = ask::<SharesRevoke>(&area, &ada(), params).await;
         assert_eq!(refused, nothing("invalid_request"), "{value}");
         assert!(shares.asked.lock().unwrap().is_empty());
     }
@@ -452,21 +457,21 @@ async fn spec_gwcall_002_a_share_refusal_says_whether_it_happened() {
     let cases = [
         (NotShared::Invalid, nothing("invalid_request")),
         (NotShared::NotFound, nothing("share_not_found")),
-        (NotShared::Changed, nothing("share_changed")),
-        (NotShared::Unavailable, unknown("share_store_unavailable")),
+        (NotShared::Changed, nothing("revision_moved")),
+        (NotShared::Unavailable, unknown("unavailable")),
     ];
     for (error, expected) in cases {
         let area = World::of(Shares::failing(error)).area();
-        let granted = ask::<ShareGrant>(&area, &ada(), grant("person", "grace")).await;
+        let granted = ask::<SharesSet>(&area, &ada(), grant("person", "grace")).await;
         assert_eq!(granted, expected, "{error:?}");
-        let revoked = ask::<ShareRevoke>(&area, &ada(), revoke("person", "grace")).await;
+        let revoked = ask::<SharesRevoke>(&area, &ada(), revoke("person", "grace")).await;
         assert_eq!(revoked, expected, "{error:?}");
     }
     let full = World::of(Shares::failing(NotShared::Full)).area();
-    let refused = ask::<ShareGrant>(&full, &ada(), grant("person", "grace")).await;
-    assert_eq!(refused, nothing("share_capacity"));
+    let refused = ask::<SharesSet>(&full, &ada(), grant("person", "grace")).await;
+    assert_eq!(refused, nothing("share_limit_reached"));
     let missing = World::of(Shares::failing(NotShared::NotFound)).area();
-    let refused = ask::<ShareList>(&missing, &ada(), listing()).await;
+    let refused = ask::<SharesList>(&missing, &ada(), listing()).await;
     assert_eq!(refused, nothing("share_not_found"));
 }
 
@@ -474,23 +479,23 @@ async fn spec_gwcall_002_a_share_refusal_says_whether_it_happened() {
 async fn teams_that_cannot_be_read_stop_a_share_before_it_is_saved() {
     let mut world = World::of(Shares::default());
     world.teams.groups = Some(GroupAdminError::Unavailable);
-    let refused = ask::<ShareGrant>(&world.area(), &ada(), grant("group", "design")).await;
-    assert_eq!(refused, nothing("share_store_unavailable"));
+    let refused = ask::<SharesSet>(&world.area(), &ada(), grant("group", "design")).await;
+    assert_eq!(refused, nothing("unavailable"));
 }
 
 #[tokio::test]
 async fn a_read_that_fails_says_the_shares_are_unavailable() {
-    let unavailable = Err("share_store_unavailable");
+    let unavailable = Err("unavailable");
     let code = |answer: Result<Value, Said>| answer.map(drop).map_err(|(_, code, _)| code);
     let area = World::of(Shares::failing(NotShared::Unavailable)).area();
-    let listed = ask::<ShareList>(&area, &ada(), listing()).await;
+    let listed = ask::<SharesList>(&area, &ada(), listing()).await;
     assert_eq!(code(listed), unavailable);
-    let received = ask::<ShareReceived>(&area, &ada(), json!({})).await;
+    let received = ask::<SharesListReceived>(&area, &ada(), json!({})).await;
     assert_eq!(code(received), unavailable);
     let mut world = World::of(Shares::default());
     world.chats = Chats(Some(NotShared::Unavailable));
-    let project = json!({"channelId": "roadmap"});
-    let chats = ask::<ShareChats>(&world.area(), &ada(), project).await;
+    let project = json!({"projectId": "roadmap"});
+    let chats = ask::<SharesListSessions>(&world.area(), &ada(), project).await;
     assert_eq!(code(chats), unavailable);
 }
 
@@ -501,19 +506,19 @@ async fn a_gateway_without_conversations_can_still_say_who_is_here() {
         chats: None,
         ..World::of(Shares::default()).area()
     };
-    let unavailable = nothing("share_store_unavailable");
-    let granted = ask::<ShareGrant>(&area, &ada(), grant("person", "grace")).await;
+    let unavailable = nothing("unavailable");
+    let granted = ask::<SharesSet>(&area, &ada(), grant("person", "grace")).await;
     assert_eq!(granted, unavailable);
-    let revoked = ask::<ShareRevoke>(&area, &ada(), revoke("person", "grace")).await;
+    let revoked = ask::<SharesRevoke>(&area, &ada(), revoke("person", "grace")).await;
     assert_eq!(revoked, unavailable);
-    let listed = ask::<ShareList>(&area, &ada(), listing()).await;
+    let listed = ask::<SharesList>(&area, &ada(), listing()).await;
     assert_eq!(listed, unavailable);
-    let received = ask::<ShareReceived>(&area, &ada(), json!({})).await;
+    let received = ask::<SharesListReceived>(&area, &ada(), json!({})).await;
     assert_eq!(received, unavailable);
-    let project = json!({"channelId": "roadmap"});
-    let chats = ask::<ShareChats>(&area, &ada(), project).await;
+    let project = json!({"projectId": "roadmap"});
+    let chats = ask::<SharesListSessions>(&area, &ada(), project).await;
     assert_eq!(chats, unavailable);
-    let found = ask::<ShareCandidates>(&area, &ada(), json!({})).await;
+    let found = ask::<SharesGetCandidates>(&area, &ada(), json!({})).await;
     assert!(found.is_ok(), "{found:?}");
 }
 
@@ -524,10 +529,10 @@ async fn every_change_holds_the_callers_sign_in_until_it_is_saved() {
     world.admission = Some(Arc::new(Admission(Some(shares.sign_in.clone()))));
     let area = world.area();
     for (kind, id) in [("person", "grace"), ("group", "design")] {
-        let granted = ask::<ShareGrant>(&area, &ada(), grant(kind, id)).await;
+        let granted = ask::<SharesSet>(&area, &ada(), grant(kind, id)).await;
         assert!(granted.is_ok(), "{granted:?}");
     }
-    let revoked = ask::<ShareRevoke>(&area, &ada(), revoke("person", "grace")).await;
+    let revoked = ask::<SharesRevoke>(&area, &ada(), revoke("person", "grace")).await;
     assert!(revoked.is_ok(), "{revoked:?}");
     let idle = Arc::strong_count(&shares.sign_in) - 1;
     assert_eq!(idle, 1, "only the admission itself still has the sign-in");
@@ -536,8 +541,8 @@ async fn every_change_holds_the_callers_sign_in_until_it_is_saved() {
     let mut world = World::of(Shares::default());
     world.admission = Some(Arc::new(Admission(None)));
     let shares = world.shares.clone();
-    let refused = ask::<ShareGrant>(&world.area(), &ada(), grant("person", "grace")).await;
-    assert_eq!(refused, nothing("share_store_unavailable"));
+    let refused = ask::<SharesSet>(&world.area(), &ada(), grant("person", "grace")).await;
+    assert_eq!(refused, nothing("unavailable"));
     assert!(shares.asked.lock().unwrap().is_empty());
 }
 
@@ -548,9 +553,9 @@ async fn a_list_shows_each_share_with_the_work_it_opens() {
         ..Shares::default()
     };
     let area = World::of(held).area();
-    let listed = ask::<ShareList>(&area, &ada(), listing()).await.unwrap();
+    let listed = ask::<SharesList>(&area, &ada(), listing()).await.unwrap();
     let shown = json!({
-        "resource": {"kind": "conversation", "id": "c1"},
+        "resource": {"kind": "session", "id": "c1"},
         "owner": {"kind": "person", "id": "ada"},
         "title": "Plan",
         "subject": {"kind": "person", "id": "grace"},
@@ -560,7 +565,7 @@ async fn a_list_shows_each_share_with_the_work_it_opens() {
         "sharedAtMs": 500,
         "revision": 2,
     });
-    assert_eq!(listed, json!({"shares": [shown], "serverNowMs": NOW}));
+    assert_eq!(listed, json!({"items": [shown], "serverNowMs": NOW}));
 }
 
 #[tokio::test]
@@ -570,12 +575,12 @@ async fn a_share_that_has_ended_tells_its_receiver_nothing_of_the_work() {
         ..Shares::default()
     };
     let area = World::of(held).area();
-    let received = ask::<ShareReceived>(&area, &ada(), json!({}))
+    let received = ask::<SharesListReceived>(&area, &ada(), json!({}))
         .await
         .unwrap();
-    assert_eq!(received["shares"][0].get("title"), None);
-    assert_eq!(received["shares"][0].get("owner"), None);
-    assert_eq!(received["shares"][1]["title"], "Plan");
+    assert_eq!(received["items"][0].get("title"), None);
+    assert_eq!(received["items"][0].get("owner"), None);
+    assert_eq!(received["items"][1]["title"], "Plan");
     assert_eq!(received.get("next"), None);
 }
 
@@ -588,38 +593,38 @@ async fn a_full_page_of_received_shares_names_where_to_go_on() {
     });
     let shares = world.shares.clone();
     let area = world.area();
-    let received = ask::<ShareReceived>(&area, &ada(), json!({}))
+    let received = ask::<SharesListReceived>(&area, &ada(), json!({}))
         .await
         .unwrap();
     let next = received["next"].clone();
     let last = format!("c{}", MAX_RECEIVED_PAGE - 1);
-    let resource = json!({"kind": "conversation", "id": last});
+    let resource = json!({"kind": "session", "id": last});
     let subject = json!({"kind": "person", "id": "grace"});
     assert_eq!(next, json!({"resource": resource, "subject": subject}));
-    let more = ask::<ShareReceived>(&area, &ada(), json!({ "cursor": next })).await;
+    let more = ask::<SharesListReceived>(&area, &ada(), json!({ "after": next })).await;
     assert!(more.is_ok());
     let after = shares.after.lock().unwrap().clone();
     assert_eq!(after[0], None);
     let after = after[1].as_ref().unwrap();
     assert_eq!((after.kind, &after.id), (SharedKind::Conversation, &last));
     assert_eq!(after.subject.id(), "grace");
-    let wrong = json!({"cursor": {"resource": {"kind": "galaxy", "id": "c"}, "subject": subject}});
-    let refused = ask::<ShareReceived>(&area, &ada(), wrong).await;
+    let wrong = json!({"after": {"resource": {"kind": "galaxy", "id": "c"}, "subject": subject}});
+    let refused = ask::<SharesListReceived>(&area, &ada(), wrong).await;
     assert_eq!(refused, nothing("invalid_request"));
 }
 
 #[tokio::test]
 async fn a_shared_project_lists_its_chats() {
     let area = World::of(Shares::default()).area();
-    let chats = ask::<ShareChats>(&area, &ada(), json!({"channelId": "roadmap"})).await;
-    assert_eq!(chats, Ok(json!({"chats": [], "complete": true})));
+    let chats = ask::<SharesListSessions>(&area, &ada(), json!({"projectId": "roadmap"})).await;
+    assert_eq!(chats, Ok(json!({"items": [], "complete": true})));
 }
 
 #[tokio::test]
 async fn candidates_are_the_people_and_live_teams_you_first() {
     let area = World::of(Shares::default()).area();
     let grace = owner(person("grace", "acme"));
-    let found = ask::<ShareCandidates>(&area, &grace, json!({})).await;
+    let found = ask::<SharesGetCandidates>(&area, &grace, json!({})).await;
     let people = json!([
         {"principalId": "grace", "displayName": "Grace", "you": true},
         {"principalId": "ada", "displayName": "Ada", "you": false},
@@ -632,7 +637,7 @@ async fn candidates_are_the_people_and_live_teams_you_first() {
     ]);
     let everyone = json!({"people": people, "teams": teams, "complete": true});
     assert_eq!(found, Ok(everyone));
-    let found = ask::<ShareCandidates>(&area, &grace, json!({"query": "GRA"})).await;
+    let found = ask::<SharesGetCandidates>(&area, &grace, json!({"query": "GRA"})).await;
     let found = found.unwrap();
     assert_eq!(found["people"], json!([people[0]]));
     assert_eq!(found["teams"], json!([]));
@@ -652,11 +657,11 @@ async fn a_plugin_reads_what_its_person_may_share_and_was_sent() {
         admitted(person("app:notes", "acme"), app)
     };
     for acts_for in ["ada", "grace"] {
-        let found = ask::<ShareCandidates>(&area, &plugin(acts_for), json!({})).await;
+        let found = ask::<SharesGetCandidates>(&area, &plugin(acts_for), json!({})).await;
         let found = found.unwrap();
         assert_eq!(found["people"][0]["principalId"], acts_for);
         assert_eq!(found["people"][0]["you"], true);
-        let received = ask::<ShareReceived>(&area, &plugin(acts_for), json!({})).await;
+        let received = ask::<SharesListReceived>(&area, &plugin(acts_for), json!({})).await;
         assert!(received.is_ok());
     }
     assert_eq!(*shares.named.lock().unwrap(), ["ada", "grace"]);
@@ -667,14 +672,14 @@ async fn candidates_that_cannot_be_read_are_told_apart() {
     let ends = |teams| async move {
         let mut world = World::of(Shares::default());
         world.teams = teams;
-        ask::<ShareCandidates>(&world.area(), &ada(), json!({})).await
+        ask::<SharesGetCandidates>(&world.area(), &ada(), json!({})).await
     };
     let away = Some(AccessError::Unavailable);
     let away = ends(Teams {
         reach: away,
         groups: None,
     });
-    assert_eq!(away.await, nothing("share_store_unavailable"));
+    assert_eq!(away.await, nothing("unavailable"));
     let gone = Some(AccessError::Denied);
     let gone = ends(Teams {
         reach: gone,
@@ -686,5 +691,5 @@ async fn candidates_that_cannot_be_read_are_told_apart() {
         reach: None,
         groups,
     });
-    assert_eq!(groups.await, nothing("share_store_unavailable"));
+    assert_eq!(groups.await, nothing("unavailable"));
 }

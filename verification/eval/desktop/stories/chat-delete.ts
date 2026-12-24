@@ -13,8 +13,8 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const kept = (await newChat(owner, { agent: "codex" })).conversationId
-    const gone = (await newChat(owner, { agent: "codex" })).conversationId
+    const kept = (await newChat(owner, { agent: "codex" })).sessionId
+    const gone = (await newChat(owner, { agent: "codex" })).sessionId
     for (const id of [kept, gone]) {
       await sendText(owner, id, `first in ${id}`)
       assert.equal(await settled(owner, id, `first in ${id}`, abort), "completed")
@@ -30,20 +30,18 @@ export default story(
     const asked = window.page.locator("[data-delete-session]")
     await asked.waitFor({ timeout: 15_000 })
     assert.equal(
-      await refusal(owner.sessions.get({ conversationId: gone })),
+      await refusal(owner.sessions.get({ sessionId: gone })),
       "allowed",
       "nothing is deleted before the person confirms",
     )
     await asked.locator('[data-delete-action="confirm"]').click({ timeout: 15_000 })
     await waitFor(
-      () => refusal(owner.sessions.get({ conversationId: gone })),
-      (code) => code === "conversation_deleted",
+      () => refusal(owner.sessions.get({ sessionId: gone })),
+      (code) => code === "session_deleted",
       abort,
       "the gateway to refuse the deleted chat",
     )
-    const listed = (await owner.sessions.list()).conversations.map(
-      (row) => row.conversationId,
-    )
+    const listed = (await owner.sessions.list()).items.map((row) => row.sessionId)
     assert.ok(!listed.includes(gone), "the gateway's list drops the deleted chat")
     assert.ok(listed.includes(kept), "the other chat stays listed")
     await waitFor(

@@ -34,7 +34,7 @@ The orders of steps are on two state pages:
   files. Nessa publishes apps as `index.html` and docs as `index.md`.
 - Nessa pages knows who made each release and has no notes. A note is known only
   on the gateway that published.
-- An answer can be lost after the change was made. `temporarily_unavailable`
+- An answer can be lost after the change was made. `busy`
   says no more than that.
 - Closing or replacing a draft doesn't move the page's change number. So the
   switch says that it puts the draft live, and Nessa pages refuses it when that
@@ -57,7 +57,7 @@ The orders of steps are on two state pages:
   an ordinary message to combine the two into a third. There is no agent inside
   the gateway call, so nothing is lost when the window closes.
 - **Asked over a named version.** Adding over unpublished work needs the number
-  of the version the person saw. A newer one makes the answer `stale_change`.
+  of the version the person saw. A newer one makes the answer `page_changed`.
 - **The draft says which live release it has in it.** Any builder may put it live
   while that is still the live one, without having the artifact here.
 - **A request is remembered.** Taking in, copying, trying out a draft and
@@ -110,7 +110,7 @@ The orders of steps are on two state pages:
   Required scenarios: the-name-after-the-hash-goes-nowhere, not-a-page-link, a-link-is-of-the-pages-service-this-gateway-uses
 - **PAGEBUILD-012**: A copy is a new artifact with no page, in the folder or project the person chose. The Library's own rules say who may put something there and whose it is then ([FOLDER-009](library-folders.md)). When that place is gone or not theirs to change, the answer is `folder_not_found` or `project_not_found` and nothing is made. When the owner does not allow copies the answer is `copies_off` and nothing is made. A repeat gets its first answer, which names the copy and shows nothing of it.
   Required scenarios: a-copy-has-no-page, a-copy-is-made-in-the-folder-that-was-chosen-or-not-at-all, a-place-that-is-gone-makes-nothing-and-can-be-tried-again, copies-are-off, the-same-copy-again, the-same-copy-after-a-new-release, a-removed-release-does-not-block-a-copy
-- **PAGEBUILD-013**: Trying out a version replaces the draft the person saw or none, and a draft someone else set meanwhile is answered with `stale_change`. A repeated request is done, and when it arrives twice at once both use the release that was remembered first. Closing another draft than the one there is `draft_not_found` and closes nothing.
+- **PAGEBUILD-013**: Trying out a version replaces the draft the person saw or none, and a draft someone else set meanwhile is answered with `page_changed`. A repeated request is done, and when it arrives twice at once both use the release that was remembered first. Closing another draft than the one there is `draft_not_found` and closes nothing.
   Required scenarios: the-first-draft, replaces-the-one-seen, someone-else-set-one, the-same-draft-again, the-same-draft-after-someone-published, closing-an-older-draft, a-closed-or-replaced-draft-does-not-go-live, a-draft-without-the-live-version-does-not-go-live, a-refused-draft-can-be-decided-again
 - **PAGEBUILD-014**: Each person on the list is shown as invited, joined or waiting for the key. When it is not known whether they have the key, they are shown as joined with no check code.
   Required scenarios: who-waits-for-the-key, key-state-not-known, a-public-page-has-no-key
@@ -122,7 +122,7 @@ The orders of steps are on two state pages:
   Required scenarios: puts-a-copy-back, changed-meanwhile, a-copy-that-is-gone
 - **PAGEBUILD-018**: Every change is written to the audit log before it is asked for and after it ended, with who asked, the page and what happened, also when it was refused or not confirmed. If the first record can't be written, nothing is asked. If the last one can't, the answer is that it is not confirmed. An email address is not in it.
   Required scenarios: before-and-after, refused-is-recorded, audit-unavailable, an-ending-that-cannot-be-recorded-is-not-confirmed, the-role-before-stays-in-the-audit, a-role-that-was-not-known-stays-not-known, a-change-that-could-not-be-remembered-is-done, no-email-in-the-audit
-- **PAGEBUILD-020**: Taking a page in passes on whether the person saw it public or private, when an artifact is made, gets a version, or already has the live one. A page that is now the other is refused with `stale_change` and nothing is made. Nessa pages' word alone never makes it public here.
+- **PAGEBUILD-020**: Taking a page in passes on whether the person saw it public or private, when an artifact is made, gets a version, or already has the live one. A page that is now the other is refused with `page_changed` and nothing is made. Nessa pages' word alone never makes it public here.
   Required scenarios: what-was-seen-goes-along, seen-the-other-way
 - **PAGEBUILD-021**: Someone just invited can start building with no other step: reading the live page accepts the invitation. Someone who was not invited gets `page_not_found`.
   Required scenarios: the-first-use-accepts, not-invited
@@ -159,7 +159,7 @@ Nessa pages' revision and the artifact's newest version, not by this gateway.
 - [x] `core` `nessa-builders-core` with its proofs.
 - [x] `steps` `nessa-builders`: ports, stand-ins, the record of releases, people, taking in, copying, drafts and saves.
 - [x] `adapter` The same port tests on the stand-in and through the requests and answers of the contract. The HTTP client itself is the publishing part's.
-- [x] `gateway` The handlers in `crates/nessa-gateway-cloud/src/methods/`, and `page.standing`.
+- [x] `gateway` The handlers in `crates/nessa-gateway-cloud/src/methods/`, and `pages.getStanding`.
 - [x] `join` The server builds `PageBuilders` over the artifact store, publishing and the signed-in account.
 - [x] `keys` Private pages: `BuilderKeys` of shared documents answers `PageKeys`. When shared documents could not start, `PageKeysNotReady` refuses what needs a key.
 

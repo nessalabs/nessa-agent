@@ -277,7 +277,7 @@ export const probes = [
           '  /\\ IF TRUE\n     THEN /\\ Effect("mint")',
         )
         .replace(
-          '             [] hgid # pin -> Refuse("wrongGateway") /\\ UNCHANGED conf\n',
+          '             [] hgid # pin -> Refuse("wrong_gateway") /\\ UNCHANGED conf\n',
           "",
         ),
   },

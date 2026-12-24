@@ -456,7 +456,7 @@ fn activity(view: &Value) -> Value {
         .iter()
         .map(|message| {
             serde_json::json!({
-                "executionId": field(message, "executionId"),
+                "turnId": field(message, "turnId"),
                 "userText": field(message, "userText"),
                 "status": field(message, "status"),
             })
@@ -468,7 +468,7 @@ fn activity(view: &Value) -> Value {
         .iter()
         .map(|message| {
             serde_json::json!({
-                "executionId": field(message, "executionId"),
+                "turnId": field(message, "turnId"),
                 "text": field(message, "text"),
             })
         })
@@ -492,7 +492,7 @@ fn activity(view: &Value) -> Value {
             serde_json::json!({
                 "name": field(artifact, "name"),
                 "digest": field(artifact, "digest"),
-                "mimeType": field(artifact, "mimeType"),
+                "mediaType": field(artifact, "mediaType"),
                 "size": field(artifact, "size"),
             })
         })

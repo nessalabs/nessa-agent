@@ -163,13 +163,13 @@ async fn receive(State(state): State<Arc<Ingress>>, request: Request<Body>) -> R
     match result {
         Ok(receipt) => (
             StatusCode::ACCEPTED,
-            Json(json!({"executionId": receipt.execution_id, "status": "dispatched"})),
+            Json(json!({"turnId": receipt.execution_id, "status": "dispatched"})),
         )
             .into_response(),
         Err(AdmissionFailure::Access(error)) if error.is_momentary() => {
             failure(StatusCode::SERVICE_UNAVAILABLE, "authority_unavailable")
         }
-        Err(AdmissionFailure::Access(_)) => failure(StatusCode::FORBIDDEN, "forbidden"),
+        Err(AdmissionFailure::Access(_)) => failure(StatusCode::FORBIDDEN, "not_allowed"),
         Err(AdmissionFailure::Submit(MutationFailure::Conflict)) => {
             failure(StatusCode::CONFLICT, "event_conflict")
         }

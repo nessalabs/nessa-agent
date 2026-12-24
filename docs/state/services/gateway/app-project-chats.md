@@ -67,7 +67,7 @@ stateDiagram-v2
   its project, so it is the person's chat made for the app: counted as the
   app's work and removed with the project. When the issue is refused after
   the lead started, the lead stays, since the app's own delete leaves it.
-- **So is a saved artifact's chat.** `artifact.save` (PLUGIN-003, 010)
+- **So is a saved artifact's chat.** `artifacts.create` (PLUGIN-003, 010)
   starts its chat the same way and records the file there for the person,
   with the app beside them. A save whose name, type or size is refused
   starts no chat. The chat's id comes from the app and the save's
@@ -101,8 +101,8 @@ stateDiagram-v2
 - **Only the app's project.** Uninstall removes nothing outside the
   project made for the install, and the app cannot act on a chat in any
   other project of the person's, even while that chat exists. The exception
-  is a permission the person turns on, `chats.read.everywhere` or
-  `chats.change.everywhere`
+  is a permission the person turns on, `sessions.read.everywhere` or
+  `sessions.change.everywhere`
   ([full chat access](../../../../design/features/gateway/plugin-chat-access.md)):
   it is a separate permit read from the app's live credential, and a chat
   reached only that way is not the app's work. Uninstall leaves it, and the

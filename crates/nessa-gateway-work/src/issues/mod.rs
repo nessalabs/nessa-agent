@@ -14,10 +14,10 @@ use async_trait::async_trait;
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::Owner;
 use nessa_contract_work::methods::{
-    IssueChildren, IssueComment, IssueCreate, IssueHandOff, IssueLinkExternal, IssueList,
-    IssueRead, IssueReadGithub, IssueReadSource, IssueReadText, IssueSetHelper, IssueSetSource,
-    IssueSetStatus, IssueSlot, IssueSlotCall, IssueSlotClose, IssueSync, IssueUpdate,
-    ProvidersCloseIssue, ProvidersProbe,
+    IssueProvidersCheck, IssueProvidersCloseIssue, IssuesAddComment, IssuesCallSlot,
+    IssuesCloseSlot, IssuesCreate, IssuesGet, IssuesGetGithub, IssuesGetSource, IssuesGetText,
+    IssuesList, IssuesListChildren, IssuesOpenSlot, IssuesSetExternalLink, IssuesSetHelper,
+    IssuesSetLead, IssuesSetSource, IssuesSetStatus, IssuesSyncSource, IssuesUpdate,
 };
 use nessa_contract_work::shapes::{IssueErrorCode, IssueStartLead};
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
@@ -103,26 +103,26 @@ impl IssuesArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<IssueCreate, _>(&area)
-            .on::<IssueList, _>(&area)
-            .on::<IssueRead, _>(&area)
-            .on::<IssueReadText, _>(&area)
-            .on::<IssueChildren, _>(&area)
-            .on::<IssueReadGithub, _>(&area)
-            .on::<IssueUpdate, _>(&area)
-            .on::<IssueSetStatus, _>(&area)
-            .on::<IssueHandOff, _>(&area)
-            .on::<IssueSetHelper, _>(&area)
-            .on::<IssueComment, _>(&area)
-            .on::<IssueLinkExternal, _>(&area)
-            .on::<IssueReadSource, _>(&area)
-            .on::<IssueSetSource, _>(&area)
-            .on::<IssueSync, _>(&area)
-            .on::<IssueSlot, _>(&area)
-            .on::<IssueSlotCall, _>(&area)
-            .on::<IssueSlotClose, _>(&area)
-            .on::<ProvidersProbe, _>(&area)
-            .on::<ProvidersCloseIssue, _>(&area)
+            .on::<IssuesCreate, _>(&area)
+            .on::<IssuesList, _>(&area)
+            .on::<IssuesGet, _>(&area)
+            .on::<IssuesGetText, _>(&area)
+            .on::<IssuesListChildren, _>(&area)
+            .on::<IssuesGetGithub, _>(&area)
+            .on::<IssuesUpdate, _>(&area)
+            .on::<IssuesSetStatus, _>(&area)
+            .on::<IssuesSetLead, _>(&area)
+            .on::<IssuesSetHelper, _>(&area)
+            .on::<IssuesAddComment, _>(&area)
+            .on::<IssuesSetExternalLink, _>(&area)
+            .on::<IssuesGetSource, _>(&area)
+            .on::<IssuesSetSource, _>(&area)
+            .on::<IssuesSyncSource, _>(&area)
+            .on::<IssuesOpenSlot, _>(&area)
+            .on::<IssuesCallSlot, _>(&area)
+            .on::<IssuesCloseSlot, _>(&area)
+            .on::<IssueProvidersCheck, _>(&area)
+            .on::<IssueProvidersCloseIssue, _>(&area)
     }
 
     async fn open<'a, E: Told>(
@@ -136,7 +136,7 @@ impl IssuesArea {
                 self.open_board(method, caller, owner).await
             }
             AdmittedAs::App { .. } | AdmittedAs::Visitor { .. } => {
-                Err(refused(IssueErrorCode::IssueNotPermitted))
+                Err(refused(IssueErrorCode::NotAllowed))
             }
         }
     }
@@ -167,7 +167,7 @@ impl IssuesArea {
         let issues = self
             .issues
             .as_deref()
-            .ok_or_else(|| refused(IssueErrorCode::IssuesUnavailable))?;
+            .ok_or_else(|| refused(IssueErrorCode::Unavailable))?;
         let (board, held) = self
             .door
             .open(method, caller, owner)

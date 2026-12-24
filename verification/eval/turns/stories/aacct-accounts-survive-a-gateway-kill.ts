@@ -32,14 +32,14 @@ export default story(
     )
     await accounts.renameAccount({
       agent: "codex",
-      id: home.id,
+      accountId: home.accountId,
       label: "Personal",
-      expectedRevision: home.revision,
+      ifRevision: home.revision,
     })
-    await accounts.setAccountDefault({ agent: "codex", id: work.id })
+    await accounts.setAccountDefault({ agent: "codex", accountId: work.accountId })
     const folders = await world.records.read<AccountFolder>(ACCOUNT_FOLDERS)
-    const workFolder = folders.find((row) => row.value.id === work.id)
-    assert.ok(workFolder, `${work.id} has no folder`)
+    const workFolder = folders.find((row) => row.value.id === work.accountId)
+    assert.ok(workFolder, `${work.accountId} has no folder`)
     const orphan = join(dirname(workFolder.value.path), "acct_zzzzzzzzzz")
 
     await world.faults.kill("gateway", "SIGKILL")
@@ -47,21 +47,30 @@ export default story(
     await world.faults.restart("gateway")
 
     const after = await people.owner.app()
-    const listed = (await after.agents.listAccounts()).accounts
-    const mine = listed.filter((row) => row.id === work.id || row.id === home.id)
+    const listed = (await after.agents.listAccounts()).items
+    const mine = listed.filter(
+      (row) => row.accountId === work.accountId || row.accountId === home.accountId,
+    )
     assert.equal(mine.length, 2, "the accounts did not survive the kill")
-    assert.equal(listed.find((row) => row.id === work.id)?.isDefault, true)
+    assert.equal(listed.find((row) => row.accountId === work.accountId)?.isDefault, true)
     assert.equal(
-      listed.find((row) => row.agent === "codex" && row.id === "default")?.isDefault,
+      listed.find((row) => row.agent === "codex" && row.accountId === "default")
+        ?.isDefault,
       false,
       "two codex accounts are the default",
     )
-    assert.equal(listed.find((row) => row.id === home.id)?.label, "Personal")
+    assert.equal(
+      listed.find((row) => row.accountId === home.accountId)?.label,
+      "Personal",
+    )
     const kept = (await world.records.read<AccountFolder>(ACCOUNT_FOLDERS)).map(
       (row) => row.value.id,
     )
     for (const made of [work, home])
-      assert.ok(kept.includes(made.id), `the start sweep deleted ${made.id}'s folder`)
+      assert.ok(
+        kept.includes(made.accountId),
+        `the start sweep deleted ${made.accountId}'s folder`,
+      )
     assert.ok(
       !kept.includes("acct_zzzzzzzzzz"),
       "the start sweep kept a folder with no account",

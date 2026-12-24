@@ -32,7 +32,7 @@ export interface RetryCaption {
 
 /** What the fold reads of one attempt in a chain. */
 export interface RetryAttempt {
-  readonly executionId: string
+  readonly turnId: string
   readonly resumedFrom?: string
   readonly resumeAttempt?: number
   readonly status:
@@ -62,7 +62,7 @@ export function retryChains<T extends RetryAttempt>(turns: readonly T[]): T[][] 
     const chain = found ?? []
     if (!found) chains.push(chain)
     chain.push(turn)
-    chainOf.set(turn.executionId, chain)
+    chainOf.set(turn.turnId, chain)
   }
   return chains
 }
@@ -119,7 +119,7 @@ export function answeringTurns<
   for (;;) {
     if (seen.has(current)) return undefined
     seen.add(current)
-    executions.push(...current.map((attempt) => attempt.executionId))
+    executions.push(...current.map((attempt) => attempt.turnId))
     const newest = current[current.length - 1]
     if (!newest) return undefined
     if (newest.status !== "injected" || !newest.steeringTarget)
@@ -132,7 +132,7 @@ export function answeringTurns<
       }
     const target = newest.steeringTarget
     const next = chains.find((other) =>
-      other.some((attempt) => attempt.executionId === target),
+      other.some((attempt) => attempt.turnId === target),
     )
     if (!next) return undefined
     current = next

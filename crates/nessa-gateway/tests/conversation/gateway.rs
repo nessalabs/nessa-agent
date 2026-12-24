@@ -5,9 +5,9 @@ mod gateway {
     use super::super::conversation_support;
     use super::*;
     use crate::conversation::application::ConversationLimits;
+    use nessa_protocol::protocol::ResponseFrame;
     use nessa_session_view::domain::ConversationId;
     use nessa_session_view::view::RaisedAccess;
-    use nessa_protocol::protocol::ResponseFrame;
     use std::collections::HashMap;
     use tokio::sync::oneshot;
 
@@ -85,7 +85,7 @@ mod gateway {
             })
             .collect();
         {
- let credential = Credential::new(
+            let credential = Credential::new(
                 CredentialId::new(credential).unwrap(),
                 principal.clone(),
                 organization.clone(),
@@ -95,24 +95,48 @@ mod gateway {
                 grants,
             )
             .unwrap();
- let membership = Membership::new(
+            let membership = Membership::new(
                 MembershipId::new(format!("member-{}", principal.as_str())).unwrap(),
                 principal,
                 organization,
                 MembershipRole::Member,
                 MembershipStatus::Active,
             );
- let revision = 1;
- // This fixture explicitly creates its own original product issuance.
- let original = nessa_auth::domain::CredentialTransition::new(
- credential.id().clone(), None,
- nessa_auth::domain::CredentialLifecycle { issued_at: credential.issued_at(), expires_at: credential.expires_at(), revoked_at: None },
- nessa_auth::domain::TransitionCause::Issued(nessa_auth::domain::IssuanceCause::AdminIssue),
- nessa_auth::domain::Initiator::LocalOperator, credential.issued_at()).unwrap();
- let origin = nessa_auth::application::origin::CredentialOrigin::restore(
- nessa_auth::application::dto::CredentialTransitionDto::record(&original, 1, 1, None), &credential).unwrap();
- AccessSnapshot { revocation: None, credential, membership, principal_kind: nessa_auth::domain::PrincipalKind::Human, standing: nessa_auth::application::ports::PersonStanding::Active, view_revision: None, revision, origin }
-}
+            let revision = 1;
+            // This fixture explicitly creates its own original product issuance.
+            let original = nessa_auth::domain::CredentialTransition::new(
+                credential.id().clone(),
+                None,
+                nessa_auth::domain::CredentialLifecycle {
+                    issued_at: credential.issued_at(),
+                    expires_at: credential.expires_at(),
+                    revoked_at: None,
+                },
+                nessa_auth::domain::TransitionCause::Issued(
+                    nessa_auth::domain::IssuanceCause::AdminIssue,
+                ),
+                nessa_auth::domain::Initiator::LocalOperator,
+                credential.issued_at(),
+            )
+            .unwrap();
+            let origin = nessa_auth::application::origin::CredentialOrigin::restore(
+                nessa_auth::application::dto::CredentialTransitionDto::record(
+                    &original, 1, 1, None,
+                ),
+                &credential,
+            )
+            .unwrap();
+            AccessSnapshot {
+                revocation: None,
+                credential,
+                membership,
+                principal_kind: nessa_auth::domain::PrincipalKind::Human,
+                standing: nessa_auth::application::ports::PersonStanding::Active,
+                view_revision: None,
+                revision,
+                origin,
+            }
+        }
     }
     pub(super) fn chat_state() -> ProductRouteState {
         let (mut state, _) = fixture(MembershipRole::Member);
@@ -133,7 +157,7 @@ mod gateway {
         state.verifier = authority;
         state.with_shown_agents(Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
             serde_json::from_value(serde_json::json!({
-                "agents": [{
+                "items": [{
                     "agent": "claude",
                     "launchSource": "default",
                     "defaultModel": "test",
@@ -163,7 +187,7 @@ mod gateway {
         credential: &str,
     ) -> AuthenticatedSession {
         AuthenticateSession {
-policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+            policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             verifier: state.verifier.as_ref(),
             access: state.access.as_ref(),
             clock: state.clock.as_ref(),
@@ -183,7 +207,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     ) -> ResponseFrame {
         let mut frame = request("command", method);
         frame.params = params;
-        let OutgoingMessage::Response(response) = Box::pin(dispatch(state, session, frame)).await else {
+        let OutgoingMessage::Response(response) = Box::pin(dispatch(state, session, frame)).await
+        else {
             panic!("response expected")
         };
         response
@@ -195,10 +220,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     fn bind_command_store(service: &crate::conversation::application::ConversationService) {
         let directory = tempfile::tempdir().expect("command store");
         let storage = Arc::new(
-            nessa_session_store::RecordStorage::new(
-                directory.path().join("records"),
-            )
-            .expect("command store"),
+            nessa_session_store::RecordStorage::new(directory.path().join("records"))
+                .expect("command store"),
         );
         service.bind_commands(storage);
         std::mem::forget(directory);
@@ -217,60 +240,61 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     async fn conversation_requires_chat_grant_and_a_gateway_that_runs_conversations() {
         let state = chat_state();
         for (credential, expected) in [
-            ("reader", "forbidden"),
-            ("owner-phone", "conversations_not_configured"),
-            ("foreign", "forbidden"),
+            ("reader", "not_allowed"),
+            ("owner-phone", "not_supported"),
+            ("foreign", "not_allowed"),
         ] {
             let session = chat_session(&state, credential).await;
             for method in [
-                "conversation.create",
-                "conversation.read",
-                "conversation.list",
-                "conversation.send",
-                "conversation.steer",
-                "conversation.remove",
-                "conversation.reorder",
-                "conversation.answer",
-                "conversation.cancel",
-                "conversation.close",
-                "conversation.stop",
-                "conversation.receipt",
-                "conversation.archive",
-                "conversation.unarchive",
-                "conversation.rename",
-                "conversation.delete",
-                "conversation.setApprovalMode",
+                "sessions.create",
+                "sessions.get",
+                "sessions.list",
+                "sessions.send",
+                "sessions.steer",
+                "turns.remove",
+                "sessions.reorderTurns",
+                "reviews.answer",
+                "reviews.cancel",
+                "sessions.close",
+                "turns.stop",
+                "sessions.getReceipt",
+                "sessions.archive",
+                "sessions.unarchive",
+                "sessions.rename",
+                "sessions.delete",
+                "sessions.setApprovalMode",
             ] {
                 let mut params = json!({});
-                if method != "conversation.list" {
-                    params["conversationId"] = json!("00000000-0000-4000-8000-000000000001");
+                if method != "sessions.list" {
+                    params["sessionId"] = json!("00000000-0000-4000-8000-000000000001");
                 }
-                if !["conversation.list", "conversation.read"].contains(&method) {
+                if !["sessions.list", "sessions.get", "sessions.getReceipt"].contains(&method) {
                     params["requestId"] = json!("control");
                 }
-                if method == "conversation.rename" {
+                if method == "sessions.rename" {
                     params["title"] = json!("Lisbon");
                 }
                 match method {
-                    "conversation.remove" => params["executionId"] = json!("turn"),
-                    "conversation.reorder" => params["executionIds"] = json!(["turn"]),
-                    "conversation.setApprovalMode" => params["mode"] = json!("ask"),
-                    "conversation.stop" => params["executionId"] = json!("turn"),
-                    "conversation.receipt" => {
-                        params["executionId"] = json!("turn");
+                    "turns.remove" => params["turnId"] = json!("turn"),
+                    "sessions.reorderTurns" => params["turnIds"] = json!(["turn"]),
+                    "sessions.setApprovalMode" => params["mode"] = json!("ask"),
+                    "turns.stop" => params["turnId"] = json!("turn"),
+                    "sessions.getReceipt" => {
+                        params["ofRequestId"] = json!("control");
+                        params["turnId"] = json!("turn");
                         params["operation"] = json!("submit");
                     }
-                    "conversation.send" | "conversation.steer" => {
-                        params["executionId"] = json!("turn");
+                    "sessions.send" | "sessions.steer" => {
+                        params["turnId"] = json!("turn");
                         params["text"] = json!("hello");
                         params["attachments"] = json!([]);
                         params["files"] = json!([]);
                     }
-                    "conversation.answer" | "conversation.cancel" => {
-                        params["executionId"] = json!("turn");
-                        params["review"] = json!("0123456789abcdef0123456789abcdef");
+                    "reviews.answer" | "reviews.cancel" => {
+                        params["turnId"] = json!("turn");
+                        params["reviewId"] = json!("0123456789abcdef0123456789abcdef");
                         params["permissionId"] = json!("p");
-                        if method == "conversation.answer" {
+                        if method == "reviews.answer" {
                             params["optionId"] = json!("allow");
                         } else {
                             params["reason"] = json!("no");
@@ -298,9 +322,9 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             let response = chat_request(&state, &session, "agents.list", json!({})).await;
             assert_eq!(response.ok, allowed, "{credential}");
             if allowed {
-                assert_eq!(response.payload.unwrap()["agents"][0]["agent"], "claude");
+                assert_eq!(response.payload.unwrap()["items"][0]["agent"], "claude");
             } else {
-                assert_eq!(response.error.unwrap().code, "forbidden");
+                assert_eq!(response.error.unwrap().code, "not_allowed");
             }
         }
     }
@@ -330,7 +354,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     async fn normal_capacity_cannot_consume_reserved_conversation_control_capacity() {
         let state = chat_state();
         let held = state
-            .admission.requests()
+            .admission
+            .requests()
             .clone()
             .acquire_many_owned(128)
             .await
@@ -338,37 +363,34 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let session = chat_session(&state, "owner-phone").await;
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
-        send_command(&peer, "normal", "server.health", json!({}));
-        assert_eq!(
-            response(&mut peer).await["error"]["code"],
-            "temporarily_unavailable"
-        );
+        send_command(&peer, "normal", "gateway.getHealth", json!({}));
+        assert_eq!(response(&mut peer).await["error"]["code"], "busy");
         // Archiving is a control too: a person tidying their list is not made
         // to wait behind reads and provider opens. So is deleting, in a pool
         // of its own.
         for method in [
-            "conversation.close",
-            "conversation.stop",
-            "conversation.archive",
-            "conversation.unarchive",
-            "conversation.rename",
-            "conversation.delete",
+            "sessions.close",
+            "turns.stop",
+            "sessions.archive",
+            "sessions.unarchive",
+            "sessions.rename",
+            "sessions.delete",
         ] {
             let mut params = json!({
-                "conversationId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "00000000-0000-4000-8000-000000000001",
                 "requestId": "control",
             });
-            if method == "conversation.rename" {
+            if method == "sessions.rename" {
                 params["title"] = json!("Lisbon");
             }
-            if method == "conversation.stop" {
-                params["executionId"] = json!("turn");
+            if method == "turns.stop" {
+                params["turnId"] = json!("turn");
             }
             send_command(&peer, method, method, params);
             let value = response(&mut peer).await;
             assert_eq!(value["id"], method);
             assert_eq!(
-                value["error"]["code"], "conversations_not_configured",
+                value["error"]["code"], "not_supported",
                 "reserved control capacity must reach the handler for {method}"
             );
         }
@@ -383,28 +405,31 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let session = chat_session(&state, "owner-phone").await;
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
-        let target = |request: &str| json!({"conversationId":"00000000-0000-4000-8000-000000000001","requestId":request});
-        let answer = json!({"conversationId":"00000000-0000-4000-8000-000000000001","requestId":"answer","executionId":"turn","review":"0123456789abcdef0123456789abcdef","permissionId":"p","optionId":"allow"});
-        let cancel = json!({"conversationId":"00000000-0000-4000-8000-000000000001","requestId":"cancel","executionId":"turn","review":"0123456789abcdef0123456789abcdef","permissionId":"p","reason":"no"});
+        let target = |request: &str| json!({"sessionId":"00000000-0000-4000-8000-000000000001","requestId":request});
+        let answer = json!({"sessionId":"00000000-0000-4000-8000-000000000001","requestId":"answer","turnId":"turn","reviewId":"0123456789abcdef0123456789abcdef","permissionId":"p","optionId":"allow"});
+        let cancel = json!({"sessionId":"00000000-0000-4000-8000-000000000001","requestId":"cancel","turnId":"turn","reviewId":"0123456789abcdef0123456789abcdef","permissionId":"p","reason":"no"});
 
         // Every delete slot taken, as a burst of slow deletes would leave
         // them: another delete is turned away, and a permission answer, a
         // cancel and a close are still admitted and reach the service.
-        let deletes = state.admission.deletions().clone().acquire_many_owned(8).await.unwrap();
-        send_command(&peer, "delete", "conversation.delete", target("delete"));
-        assert_eq!(
-            response(&mut peer).await["error"]["code"],
-            "temporarily_unavailable"
-        );
+        let deletes = state
+            .admission
+            .deletions()
+            .clone()
+            .acquire_many_owned(8)
+            .await
+            .unwrap();
+        send_command(&peer, "delete", "sessions.delete", target("delete"));
+        assert_eq!(response(&mut peer).await["error"]["code"], "busy");
         for (id, method, params) in [
-            ("answer", "conversation.answer", answer.clone()),
-            ("cancel", "conversation.cancel", cancel),
-            ("close", "conversation.close", target("close")),
+            ("answer", "reviews.answer", answer.clone()),
+            ("cancel", "reviews.cancel", cancel),
+            ("close", "sessions.close", target("close")),
         ] {
             send_command(&peer, id, method, params);
             assert_eq!(
                 response(&mut peer).await["error"]["code"],
-                "conversations_not_configured",
+                "not_supported",
                 "{method} was not admitted"
             );
         }
@@ -413,31 +438,27 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
 
         // And the other way about: with every control slot taken, a delete is
         // still admitted.
-        let controls = state.admission.controls().clone().acquire_many_owned(32).await.unwrap();
-        send_command(&peer, "answer-2", "conversation.answer", answer);
-        assert_eq!(
-            response(&mut peer).await["error"]["code"],
-            "temporarily_unavailable"
-        );
+        let controls = state
+            .admission
+            .controls()
+            .clone()
+            .acquire_many_owned(32)
+            .await
+            .unwrap();
+        send_command(&peer, "answer-2", "reviews.answer", answer);
+        assert_eq!(response(&mut peer).await["error"]["code"], "busy");
         // Archiving, unarchiving and renaming are controls: they wait for the
         // control pool, not the requests' or the deletes'.
-        for method in [
-            "conversation.archive",
-            "conversation.unarchive",
-            "conversation.rename",
-        ] {
+        for method in ["sessions.archive", "sessions.unarchive", "sessions.rename"] {
             send_command(&peer, method, method, target(method));
             assert_eq!(
                 response(&mut peer).await["error"]["code"],
-                "temporarily_unavailable",
+                "busy",
                 "{method} is a control"
             );
         }
-        send_command(&peer, "delete-2", "conversation.delete", target("delete-2"));
-        assert_eq!(
-            response(&mut peer).await["error"]["code"],
-            "conversations_not_configured"
-        );
+        send_command(&peer, "delete-2", "sessions.delete", target("delete-2"));
+        assert_eq!(response(&mut peer).await["error"]["code"], "not_supported");
         drop(controls);
         drop(peer.input);
         task.await.unwrap();
@@ -458,7 +479,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             send_command(
                 &peer,
                 "authenticate",
-                "session.authenticate",
+                "connection.authenticate",
                 json!({"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":"owner-phone","client":client,"surface":{"kind":"cli","instance":"probe"}}),
             );
             let reply = response(&mut peer).await;
@@ -484,8 +505,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &phone,
-                "conversation.create",
-                json!({"conversationId":id,"requestId":"owner-phone"})
+                "sessions.create",
+                json!({"sessionId":id,"requestId":"owner-phone"})
             )
             .await
             .ok
@@ -495,22 +516,17 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &panel,
-                "conversation.create",
-                json!({"conversationId":id,"requestId":"owner-panel"}),
+                "sessions.create",
+                json!({"sessionId":id,"requestId":"owner-panel"}),
             )
             .await
             .ok
         );
         for session in [&phone, &panel] {
             assert!(
-                chat_request(
-                    &state,
-                    session,
-                    "conversation.read",
-                    json!({"conversationId":id})
-                )
-                .await
-                .ok
+                chat_request(&state, session, "sessions.get", json!({"sessionId":id}))
+                    .await
+                    .ok
             );
         }
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
@@ -524,18 +540,10 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         assert_eq!(record.owner().subject().id(), "owner");
         assert_eq!(record.creation().surface(), "owner-phone");
         assert_eq!(record.creation().action(), "owner-phone");
-        for (credential, code) in [
-            ("other", "conversation_not_found"),
-            ("foreign", "forbidden"),
-        ] {
+        for (credential, code) in [("other", "session_not_found"), ("foreign", "not_allowed")] {
             let session = chat_session(&state, credential).await;
-            let reply = chat_request(
-                &state,
-                &session,
-                "conversation.read",
-                json!({"conversationId":id}),
-            )
-            .await;
+            let reply =
+                chat_request(&state, &session, "sessions.get", json!({"sessionId":id})).await;
             assert!(!reply.ok);
             assert!(reply.payload.is_none());
             assert_eq!(reply.error.unwrap().code, code);
@@ -547,7 +555,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let (_, provider, repository, storage) = chat_fixture();
         let service = crate::conversation::application::ConversationService::new(
             crate::conversation::application::ConversationDependencies {
- input_files: None,
+                input_files: None,
                 access_policy: crate::conversation_test_support::access_policy(),
                 agents: conversation_support::only(Arc::new(conversation_support::Provider::new(
                     provider,
@@ -557,7 +565,9 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 creation_audit: Arc::new(conversation_support::AcceptingCreationAudit),
                 mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
                 file_link_audit: Arc::new(conversation_support::RecordingFileLinkAudit::default()),
-                turn_origin_audit: Arc::new(conversation_support::RecordingTurnOriginAudit::default()),
+                turn_origin_audit: Arc::new(
+                    conversation_support::RecordingTurnOriginAudit::default(),
+                ),
                 deletion_audit: Arc::new(conversation_support::AcceptingDeletionAudit),
                 attachments: None,
                 summaries: Arc::new(conversation_support::MemorySummaries::default()),
@@ -569,7 +579,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                     nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(conversation_support::TestClock),
-                environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
+                environment: nessa_conversation_stores::infrastructure::in_process_environment()
+                    .into(),
             },
             ConversationLimits::default(),
             Some("/workspace".into()),
@@ -589,19 +600,13 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &owner,
-                "conversation.create",
-                json!({"conversationId": id, "requestId": "create"}),
+                "sessions.create",
+                json!({"sessionId": id, "requestId": "create"}),
             )
             .await
             .ok
         );
-        let response = chat_request(
-            &state,
-            &owner,
-            "conversation.read",
-            json!({"conversationId": id}),
-        )
-        .await;
+        let response = chat_request(&state, &owner, "sessions.get", json!({"sessionId": id})).await;
         let mut payload = response.payload.unwrap();
         let runtime = &payload["runtime"];
         assert_eq!(runtime["agent"], "claude");
@@ -644,26 +649,20 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &owner,
-                "conversation.create",
-                json!({"conversationId":id,"requestId":"create"}),
+                "sessions.create",
+                json!({"sessionId":id,"requestId":"create"}),
             )
             .await
             .ok
         );
         // Nothing said yet: nothing to list, and a read says there is no
         // title yet — `null`, not left out.
-        let listed = chat_request(&state, &owner, "conversation.list", json!({})).await;
+        let listed = chat_request(&state, &owner, "sessions.list", json!({})).await;
         assert_eq!(
             without_clock(&listed.payload.unwrap()),
-            json!({"conversations": [], "complete": true})
+            json!({"items": [], "complete": true})
         );
-        let read = chat_request(
-            &state,
-            &owner,
-            "conversation.read",
-            json!({"conversationId":id}),
-        )
-        .await;
+        let read = chat_request(&state, &owner, "sessions.get", json!({"sessionId":id})).await;
         let view = read.payload.unwrap();
         assert_eq!(view["title"], serde_json::Value::Null);
         assert_eq!(view["approvalMode"], "ask");
@@ -672,8 +671,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &owner,
-                "conversation.send",
-                json!({"conversationId":id,"requestId":"send","executionId":"turn","text":"Plan the trip","attachments":[],"files":[]}),
+                "sessions.send",
+                json!({"sessionId":id,"requestId":"send","turnId":"turn","text":"Plan the trip","attachments":[],"files":[]}),
             )
             .await
             .ok
@@ -683,45 +682,37 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         // the title a read of it carries too.
         for credential in ["owner-phone", "owner-panel"] {
             let session = chat_session(&state, credential).await;
-            let listed = chat_request(&state, &session, "conversation.list", json!({})).await;
+            let listed = chat_request(&state, &session, "sessions.list", json!({})).await;
             assert!(listed.ok, "{credential}");
             let payload = listed.payload.unwrap();
-            assert_eq!(payload["conversations"].as_array().unwrap().len(), 1);
-            let row = &payload["conversations"][0];
-            assert_eq!(row["conversationId"], id);
+            assert_eq!(payload["items"].as_array().unwrap().len(), 1);
+            let row = &payload["items"][0];
+            assert_eq!(row["sessionId"], id);
             assert_eq!(row["title"], "Plan the trip");
             assert!(row["preview"].is_string());
             assert_eq!(row["archived"], false);
-            let read = chat_request(
-                &state,
-                &session,
-                "conversation.read",
-                json!({"conversationId":id}),
-            )
-            .await;
+            let read =
+                chat_request(&state, &session, "sessions.get", json!({"sessionId":id})).await;
             assert_eq!(read.payload.unwrap()["title"], "Plan the trip");
         }
         // Another principal in the same organization is told of none, and an
         // organization this grant is not for is refused before the service.
         let other = chat_session(&state, "other").await;
-        let listed = chat_request(&state, &other, "conversation.list", json!({})).await;
+        let listed = chat_request(&state, &other, "sessions.list", json!({})).await;
         assert_eq!(
             without_clock(&listed.payload.unwrap()),
-            json!({"conversations": [], "complete": true})
+            json!({"items": [], "complete": true})
         );
         let foreign = chat_session(&state, "foreign").await;
-        let refused = chat_request(&state, &foreign, "conversation.list", json!({})).await;
-        assert_eq!(refused.error.unwrap().code, "forbidden");
+        let refused = chat_request(&state, &foreign, "sessions.list", json!({})).await;
+        assert_eq!(refused.error.unwrap().code, "not_allowed");
         // Parameters are the generated shape, decoded strictly: nothing else
         // may be named in them, and the filter is a boolean or absent.
-        for params in [
-            json!({"conversationId":id}),
-            json!({"archived":"yes"}),
-        ] {
-            let refused = chat_request(&state, &owner, "conversation.list", params).await;
+        for params in [json!({"sessionId":id}), json!({"archived":"yes"})] {
+            let refused = chat_request(&state, &owner, "sessions.list", params).await;
             assert_eq!(refused.error.unwrap().code, "invalid_request");
         }
-        let unnamed = chat_request(&state, &owner, "conversation.list", json!(null)).await;
+        let unnamed = chat_request(&state, &owner, "sessions.list", json!(null)).await;
         assert!(unnamed.ok);
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), opened);
     }
@@ -732,14 +723,14 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let state = chat_state().with_conversations(Arc::new(service));
         let owner = chat_session(&state, "owner-phone").await;
         let id = "00000000-0000-4000-8000-000000000009";
-        let target = |request: &str| json!({"conversationId":id,"requestId":request});
+        let target = |request: &str| json!({"sessionId":id,"requestId":request});
         assert!(
-            chat_request(&state, &owner, "conversation.create", target("create"))
+            chat_request(&state, &owner, "sessions.create", target("create"))
                 .await
                 .ok
         );
         // Nothing said yet, so nothing listed, and nothing to archive.
-        let reply = chat_request(&state, &owner, "conversation.archive", target("archive-0")).await;
+        let reply = chat_request(&state, &owner, "sessions.archive", target("archive-0")).await;
         assert_eq!(
             reply.payload,
             Some(json!({"requestId": "archive-0", "applied": false}))
@@ -748,17 +739,17 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &owner,
-                "conversation.send",
-                json!({"conversationId":id,"requestId":"send","executionId":"turn","text":"hello","attachments":[],"files":[]}),
+                "sessions.send",
+                json!({"sessionId":id,"requestId":"send","turnId":"turn","text":"hello","attachments":[],"files":[]}),
             )
             .await
             .ok
         );
         for (method, request, applied) in [
-            ("conversation.archive", "archive-1", true),
-            ("conversation.archive", "archive-1", false),
-            ("conversation.unarchive", "unarchive-1", true),
-            ("conversation.archive", "archive-2", true),
+            ("sessions.archive", "archive-1", true),
+            ("sessions.archive", "archive-1", false),
+            ("sessions.unarchive", "unarchive-1", true),
+            ("sessions.archive", "archive-2", true),
         ] {
             let reply = chat_request(&state, &owner, method, target(request)).await;
             assert_eq!(
@@ -767,28 +758,23 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 "{method} {request}"
             );
         }
-        let listed = chat_request(&state, &owner, "conversation.list", json!({})).await;
+        let listed = chat_request(&state, &owner, "sessions.list", json!({})).await;
         assert_eq!(
             without_clock(&listed.payload.unwrap()),
-            json!({"conversations": [], "complete": true})
+            json!({"items": [], "complete": true})
         );
-        let listed = chat_request(
-            &state,
-            &owner,
-            "conversation.list",
-            json!({"archived": true}),
-        )
-        .await
-        .payload
-        .unwrap();
-        assert_eq!(listed["conversations"][0]["conversationId"], id);
-        assert_eq!(listed["conversations"][0]["archived"], true);
+        let listed = chat_request(&state, &owner, "sessions.list", json!({"archived": true}))
+            .await
+            .payload
+            .unwrap();
+        assert_eq!(listed["items"][0]["sessionId"], id);
+        assert_eq!(listed["items"][0]["archived"], true);
 
         // Somebody else cannot delete it, and is told nothing about it.
         let other = chat_session(&state, "other").await;
-        let refused = chat_request(&state, &other, "conversation.delete", target("delete")).await;
-        assert_eq!(refused.error.unwrap().code, "conversation_not_found");
-        let deleted = chat_request(&state, &owner, "conversation.delete", target("delete-1")).await;
+        let refused = chat_request(&state, &other, "sessions.delete", target("delete")).await;
+        assert_eq!(refused.error.unwrap().code, "session_not_found");
+        let deleted = chat_request(&state, &owner, "sessions.delete", target("delete-1")).await;
         assert_eq!(
             deleted.payload,
             Some(json!({"requestId": "delete-1", "applied": true}))
@@ -797,44 +783,39 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         // refused by name, so a surface holding it knows to let it go.
         let panel = chat_session(&state, "owner-panel").await;
         for (method, params) in [
-            ("conversation.create", target("create-again")),
-            ("conversation.read", json!({"conversationId":id})),
+            ("sessions.create", target("create-again")),
+            ("sessions.get", json!({"sessionId":id})),
             (
-                "conversation.send",
-                json!({"conversationId":id,"requestId":"send","executionId":"turn","text":"hi","attachments":[],"files":[]}),
+                "sessions.send",
+                json!({"sessionId":id,"requestId":"send","turnId":"turn","text":"hi","attachments":[],"files":[]}),
             ),
-            ("conversation.close", target("close")),
-            ("conversation.archive", target("archive-3")),
+            ("sessions.close", target("close")),
+            ("sessions.archive", target("archive-3")),
             (
-                "conversation.rename",
-                json!({"conversationId":id,"requestId":"rename","title":"Gone"}),
+                "sessions.rename",
+                json!({"sessionId":id,"requestId":"rename","title":"Gone"}),
             ),
         ] {
             let refused = chat_request(&state, &panel, method, params).await;
-            assert_eq!(
-                refused.error.unwrap().code,
-                "conversation_deleted",
-                "{method}"
-            );
+            assert_eq!(refused.error.unwrap().code, "session_deleted", "{method}");
         }
         for archived in [false, true] {
             let listed = chat_request(
                 &state,
                 &panel,
-                "conversation.list",
+                "sessions.list",
                 json!({"archived": archived}),
             )
             .await;
             assert_eq!(
                 without_clock(&listed.payload.unwrap()),
-                json!({"conversations": [], "complete": true})
+                json!({"items": [], "complete": true})
             );
         }
         // The deciding request, repeated, answers as it did; a later one did
         // not delete it.
         for (request, applied) in [("delete-1", true), ("delete-2", false)] {
-            let repeated =
-                chat_request(&state, &owner, "conversation.delete", target(request)).await;
+            let repeated = chat_request(&state, &owner, "sessions.delete", target(request)).await;
             assert_eq!(
                 repeated.payload,
                 Some(json!({"requestId": request, "applied": applied}))
@@ -842,8 +823,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         }
         let mut otherwise = target("delete-1");
         otherwise["deleteArtifacts"] = json!(true);
-        let refused = chat_request(&state, &owner, "conversation.delete", otherwise).await;
-        assert_eq!(refused.error.unwrap().code, "idempotency_conflict");
+        let refused = chat_request(&state, &owner, "sessions.delete", otherwise).await;
+        assert_eq!(refused.error.unwrap().code, "request_reused");
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     }
 
@@ -856,61 +837,105 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let conversation = ConversationId::new(id).unwrap();
         let person = PrincipalId::new("owner").unwrap();
         let ask = |key: &str| RaisedAccess::Full.ask(key.repeat(32), "Run the checks.".into());
-        let reply = |request: &str, key: &str| json!({
-            "conversationId":id,"requestId":request,"executionId":request,
-            "text":"Wait","attachments":[],"files":[],"expectedAskId":key.repeat(32)
-        });
-        let decisions = || chat_request(&state, &owner, "conversation.decisions", json!({"conversationId":id}));
-        assert!(chat_request(&state, &owner, "conversation.create", json!({"conversationId":id,"requestId":"create"})).await.ok);
-        service.ask_owner(&conversation, &person, ask("a")).await.unwrap();
+        let reply = |request: &str, key: &str| {
+            json!({
+                "sessionId":id,"requestId":request,"turnId":request,
+                "text":"Wait","attachments":[],"files":[],"ifAskId":key.repeat(32)
+            })
+        };
+        let decisions = || {
+            chat_request(
+                &state,
+                &owner,
+                "sessions.listDecisions",
+                json!({"sessionId":id}),
+            )
+        };
+        assert!(
+            chat_request(
+                &state,
+                &owner,
+                "sessions.create",
+                json!({"sessionId":id,"requestId":"create"})
+            )
+            .await
+            .ok
+        );
+        service
+            .ask_owner(&conversation, &person, ask("a"))
+            .await
+            .unwrap();
         for invalid in [json!(null), json!("A".repeat(32)), json!("a".repeat(31))] {
             let mut malformed = reply("malformed", "a");
-            malformed["expectedAskId"] = invalid;
-            let refused = chat_request(&state, &owner, "conversation.send", malformed).await;
+            malformed["ifAskId"] = invalid;
+            let refused = chat_request(&state, &owner, "sessions.send", malformed).await;
             assert_eq!(refused.error.unwrap().code, "invalid_request");
         }
         for invalid in [json!(null), json!("A".repeat(32))] {
             let mut malformed = reply("malformed", "a");
-            malformed.as_object_mut().unwrap().remove("expectedAskId");
+            malformed.as_object_mut().unwrap().remove("ifAskId");
             malformed["followUpOf"] = invalid;
-            let refused = chat_request(&state, &owner, "conversation.send", malformed).await;
+            let refused = chat_request(&state, &owner, "sessions.send", malformed).await;
             assert_eq!(refused.error.unwrap().code, "invalid_request");
         }
         let queued = reply("queued", "a");
-        service.ask_owner(&conversation, &person, ask("b")).await.unwrap();
+        service
+            .ask_owner(&conversation, &person, ask("b"))
+            .await
+            .unwrap();
         let before = decisions().await.payload.unwrap();
         for (method, operation, params) in [
-            ("conversation.send", "submit", queued.clone()),
-            ("conversation.steer", "steer", reply("steering", "a")),
+            ("sessions.send", "submit", queued.clone()),
+            ("sessions.steer", "steer", reply("steering", "a")),
         ] {
             let refused = chat_request(&state, &owner, method, params.clone()).await;
             assert_eq!(refused.error.unwrap().code, "stale_permission");
             let mut receipt = params;
             receipt["operation"] = json!(operation);
-            let saved = chat_request(&state, &owner, "conversation.receipt", receipt.clone()).await.payload.unwrap();
+            let request = receipt.as_object_mut().unwrap().remove("requestId").unwrap();
+            receipt["ofRequestId"] = request;
+            let saved = chat_request(&state, &owner, "sessions.getReceipt", receipt.clone())
+                .await
+                .payload
+                .unwrap();
             assert_eq!(saved["stage"], "settled");
             assert_eq!(saved["outcome"], "no_effect");
-            receipt.as_object_mut().unwrap().remove("expectedAskId");
-            let conflict = chat_request(&state, &owner, "conversation.receipt", receipt).await;
-            assert_eq!(conflict.error.unwrap().code, "submission_conflict");
+            receipt.as_object_mut().unwrap().remove("ifAskId");
+            let conflict = chat_request(&state, &owner, "sessions.getReceipt", receipt).await;
+            assert_eq!(conflict.error.unwrap().code, "request_reused");
         }
-        let rebound = chat_request(&state, &owner, "conversation.send", reply("queued", "b")).await;
-        assert_eq!(rebound.error.unwrap().code, "submission_conflict");
+        let rebound = chat_request(&state, &owner, "sessions.send", reply("queued", "b")).await;
+        assert_eq!(rebound.error.unwrap().code, "request_reused");
         assert_eq!(decisions().await.payload.unwrap(), before);
         assert!(provider.executions.lock().unwrap().is_empty());
         let answer = reply("answer", "b");
-        assert!(chat_request(&state, &owner, "conversation.send", answer.clone()).await.ok);
-        service.ask_owner(&conversation, &person, ask("c")).await.unwrap();
+        assert!(
+            chat_request(&state, &owner, "sessions.send", answer.clone())
+                .await
+                .ok
+        );
+        service
+            .ask_owner(&conversation, &person, ask("c"))
+            .await
+            .unwrap();
         let after = decisions().await.payload.unwrap();
-        assert!(chat_request(&state, &owner, "conversation.send", answer).await.ok);
-        let replay = chat_request(&state, &owner, "conversation.send", queued).await;
+        assert!(
+            chat_request(&state, &owner, "sessions.send", answer)
+                .await
+                .ok
+        );
+        let replay = chat_request(&state, &owner, "sessions.send", queued).await;
         assert_eq!(replay.error.unwrap().code, "stale_permission");
         assert_eq!(decisions().await.payload.unwrap(), after);
         let mut ordinary = reply("ordinary", "c");
-        ordinary.as_object_mut().unwrap().remove("expectedAskId");
-        assert!(chat_request(&state, &owner, "conversation.send", ordinary).await.ok);
+        ordinary.as_object_mut().unwrap().remove("ifAskId");
+        assert!(
+            chat_request(&state, &owner, "sessions.send", ordinary)
+                .await
+                .ok
+        );
         let decided = decisions().await.payload.unwrap();
-        assert_eq!(decided["decisions"][0]["outcome"]["text"], "Wait");
+        assert_eq!(decided["items"][0]["outcome"]["text"], "Wait");
     }
 
     #[tokio::test]
@@ -921,21 +946,23 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let state = chat_state().with_conversations(Arc::new(service));
         let owner = chat_session(&state, "owner-phone").await;
         let id = "00000000-0000-4000-8000-00000000000d";
-        let decisions = || json!({"conversationId":id});
+        let decisions = || json!({"sessionId":id});
         assert!(
             chat_request(
                 &state,
                 &owner,
-                "conversation.create",
-                json!({"conversationId":id,"requestId":"create"}),
+                "sessions.create",
+                json!({"sessionId":id,"requestId":"create"}),
             )
             .await
             .ok
         );
-        let none = chat_request(&state, &owner, "conversation.decisions", decisions()).await;
-        assert_eq!(none.payload, Some(json!({"decisions": [], "complete": true})));
-        let conversation =
-            nessa_session_view::domain::ConversationId::new(id).unwrap();
+        let none = chat_request(&state, &owner, "sessions.listDecisions", decisions()).await;
+        assert_eq!(
+            none.payload,
+            Some(json!({"items": [], "complete": true}))
+        );
+        let conversation = nessa_session_view::domain::ConversationId::new(id).unwrap();
         asks.ask_owner(
             &conversation,
             &nessa_auth::domain::PrincipalId::new("owner").unwrap(),
@@ -982,61 +1009,64 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         )
         .await
         .unwrap();
-        let waiting = chat_request(&state, &owner, "conversation.decisions", decisions())
+        let waiting = chat_request(&state, &owner, "sessions.listDecisions", decisions())
             .await
             .payload
             .unwrap();
-        assert_eq!(waiting["decisions"].as_array().unwrap().len(), 1);
-        assert_eq!(waiting["decisions"][0]["ask"]["question"], "Ship it?");
-        assert!(waiting["decisions"][0].get("outcome").is_none());
+        assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
+        assert_eq!(waiting["items"][0]["ask"]["question"], "Ship it?");
+        assert!(waiting["items"][0].get("outcome").is_none());
         // Allowed, it is picked after the owner's five minutes, unless paused.
-        let asked_at = waiting["decisions"][0]["ask"]["askedAtMs"].as_u64().unwrap();
-        assert_eq!(waiting["decisions"][0]["autoPickDueAtMs"], asked_at + 300_000);
-        assert_eq!(waiting["decisions"][0]["ask"]["autoPick"], "allowed");
-        assert_eq!(waiting["decisions"][0]["ask"]["choices"][0]["undo"], "easy");
-        let pause = |paused: bool| {
-            json!({"conversationId":id,"askId":"0123456789abcdef0123456789abcdef","paused":paused})
-        };
-        let paused = chat_request(&state, &owner, "conversation.pauseAutoPick", pause(true)).await;
+        let asked_at = waiting["items"][0]["ask"]["askedAtMs"]
+            .as_u64()
+            .unwrap();
+        assert_eq!(
+            waiting["items"][0]["autoPickDueAtMs"],
+            asked_at + 300_000
+        );
+        assert_eq!(waiting["items"][0]["ask"]["autoPick"], "allowed");
+        assert_eq!(waiting["items"][0]["ask"]["choices"][0]["undo"], "easy");
+        let pause = |paused: bool| json!({"sessionId":id,"askId":"0123456789abcdef0123456789abcdef","paused":paused});
+        let paused = chat_request(&state, &owner, "decisions.setAutoPick", pause(true)).await;
         assert_eq!(paused.payload, Some(json!({"applied": true})));
-        let held = chat_request(&state, &owner, "conversation.decisions", decisions())
+        let held = chat_request(&state, &owner, "sessions.listDecisions", decisions())
             .await
             .payload
             .unwrap();
-        assert_eq!(held["decisions"][0]["autoPickPaused"], true);
-        assert!(held["decisions"][0].get("autoPickDueAtMs").is_none());
+        assert_eq!(held["items"][0]["autoPickPaused"], true);
+        assert!(held["items"][0].get("autoPickDueAtMs").is_none());
         let other = chat_session(&state, "other").await;
-        let refused = chat_request(&state, &other, "conversation.pauseAutoPick", pause(false)).await;
-        assert_eq!(refused.error.unwrap().code, "conversation_not_found");
+        let refused = chat_request(&state, &other, "decisions.setAutoPick", pause(false)).await;
+        assert_eq!(refused.error.unwrap().code, "session_not_found");
         let malformed = chat_request(
             &state,
             &owner,
-            "conversation.pauseAutoPick",
-            json!({"conversationId":id,"askId":"0123456789abcdef0123456789abcdef"}),
+            "decisions.setAutoPick",
+            json!({"sessionId":id,"askId":"0123456789abcdef0123456789abcdef"}),
         )
         .await;
         assert_eq!(malformed.error.unwrap().code, "invalid_request");
-        let resumed = chat_request(&state, &owner, "conversation.pauseAutoPick", pause(false)).await;
+        let resumed = chat_request(&state, &owner, "decisions.setAutoPick", pause(false)).await;
         assert_eq!(resumed.payload, Some(json!({"applied": true})));
-        let send = json!({"conversationId":id,"requestId":"send-1","executionId":"send-1","text":"Wait. Monday is fine.","attachments":[],"files":[]});
-        assert!(chat_request(&state, &owner, "conversation.send", send).await.ok);
-        let decided = chat_request(&state, &owner, "conversation.decisions", decisions())
+        let send = json!({"sessionId":id,"requestId":"send-1","turnId":"send-1","text":"Wait. Monday is fine.","attachments":[],"files":[]});
+        assert!(chat_request(&state, &owner, "sessions.send", send).await.ok);
+        let decided = chat_request(&state, &owner, "sessions.listDecisions", decisions())
             .await
             .payload
             .unwrap();
-        let outcome = &decided["decisions"][0]["outcome"];
+        let outcome = &decided["items"][0]["outcome"];
         assert_eq!(outcome["state"], "decided");
         assert_eq!(outcome["text"], "Wait. Monday is fine.");
         assert_eq!(outcome["choice"], 1);
         assert!(outcome.get("by").is_none());
         assert!(outcome.get("auto").is_none());
-        assert!(decided["decisions"][0].get("autoPickDueAtMs").is_none());
+        assert!(decided["items"][0].get("autoPickDueAtMs").is_none());
         // Answered, there is nothing left to pause.
-        let late = chat_request(&state, &owner, "conversation.pauseAutoPick", pause(true)).await;
+        let late = chat_request(&state, &owner, "decisions.setAutoPick", pause(true)).await;
         assert_eq!(late.payload, Some(json!({"applied": false})));
         // Somebody else is told nothing about it.
-        let refused = chat_request(&state, &other, "conversation.decisions", decisions()).await;
-        assert_eq!(refused.error.unwrap().code, "conversation_not_found");
+        let refused = chat_request(&state, &other, "sessions.listDecisions", decisions()).await;
+        assert_eq!(refused.error.unwrap().code, "session_not_found");
     }
 
     #[tokio::test]
@@ -1046,19 +1076,28 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let owner = chat_session(&state, "owner-phone").await;
         let other = chat_session(&state, "other").await;
         let easy = async |session: &_| {
-            let read = chat_request(&state, session, "decision.helperSettings", json!({})).await;
+            let read = chat_request(&state, session, "decisions.getHelper", json!({})).await;
             let kept = read.payload.unwrap()["defaults"].clone();
-            (kept["easyChoices"].clone(), kept["easyAfterSeconds"].clone())
+            (
+                kept["easyChoices"].clone(),
+                kept["easyAfterSeconds"].clone(),
+            )
         };
         let default = (json!("wait"), json!(300));
         assert_eq!(easy(&owner).await, default);
         let set = |level: serde_json::Value, seconds: serde_json::Value| {
             json!({
-                "baseRev": 1,
+                "ifRevision": 1,
                 "change": {"kind": "setEasyChoices", "easyChoices": level, "easyAfterSeconds": seconds}
             })
         };
-        let saved = chat_request(&state, &owner, "decision.setHelper", set(json!("helper"), json!(3600))).await;
+        let saved = chat_request(
+            &state,
+            &owner,
+            "decisions.setHelper",
+            set(json!("helper"), json!(3600)),
+        )
+        .await;
         assert!(saved.ok, "{:?}", saved.error);
         let hour = (json!("helper"), json!(3600));
         assert_eq!(easy(&owner).await, hour);
@@ -1072,11 +1111,11 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             (json!("wait"), json!(null)),
         ] {
             let refused = set(level, seconds);
-            let reply = chat_request(&state, &owner, "decision.setHelper", refused.clone()).await;
+            let reply = chat_request(&state, &owner, "decisions.setHelper", refused.clone()).await;
             assert_eq!(reply.error.unwrap().code, "invalid_request", "{refused}");
         }
         assert_eq!(easy(&owner).await, hour);
-        let extra = chat_request(&state, &owner, "decision.helperSettings", json!({"x": 1})).await;
+        let extra = chat_request(&state, &owner, "decisions.getHelper", json!({"x": 1})).await;
         assert_eq!(extra.error.unwrap().code, "invalid_request");
     }
 
@@ -1091,75 +1130,67 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &owner,
-                "conversation.create",
-                json!({"conversationId":id,"requestId":"create"})
+                "sessions.create",
+                json!({"sessionId":id,"requestId":"create"})
             )
             .await
             .ok
         );
-        assert!(chat_request(&state,&owner,"conversation.send",json!({"conversationId":id,"requestId":"send","executionId":"send","text":"Proof","attachments":[],"files":[]})).await.ok);
+        assert!(chat_request(&state,&owner,"sessions.send",json!({"sessionId":id,"requestId":"send","turnId":"send","text":"Proof","attachments":[],"files":[]})).await.ok);
         let owner = chat_session(&state, "owner-device").await;
-        let who = json!({"conversationId":id});
-        let identity = chat_request(&state, &owner, "conversation.whoami", who.clone())
+        let who = json!({"sessionId":id});
+        let identity = chat_request(&state, &owner, "sessions.getIdentity", who.clone())
             .await
             .payload
             .unwrap();
-        assert_eq!(identity["conversationId"], id);
-        assert_eq!(identity["rootConversationId"], id);
+        assert_eq!(identity["sessionId"], id);
+        assert_eq!(identity["rootSessionId"], id);
         assert_eq!(
-            chat_request(&state, &other, "conversation.whoami", who)
+            chat_request(&state, &other, "sessions.getIdentity", who)
                 .await
                 .error
                 .unwrap()
                 .code,
-            "conversation_not_found"
+            "session_not_found"
         );
         for (method, params) in [
+            ("sessions.getTranscript", json!({"sessionId":id,"limit":1})),
             (
-                "conversation.readTranscript",
-                json!({"conversationId":id,"limit":1}),
-            ),
-            (
-                "conversation.searchTranscript",
-                json!({"conversationId":id,"query":"proof"}),
+                "sessions.searchTranscript",
+                json!({"sessionId":id,"query":"proof"}),
             ),
         ] {
             let page = chat_request(&state, &owner, method, params.clone())
                 .await
                 .payload
                 .unwrap();
-            assert_eq!(page["rootConversationId"], id);
-            assert_eq!(page["turns"][0]["said"], "Proof");
+            assert_eq!(page["rootSessionId"], id);
+            assert_eq!(page["items"][0]["said"], "Proof");
             assert_eq!(
                 chat_request(&state, &other, method, params)
                     .await
                     .error
                     .unwrap()
                     .code,
-                "conversation_not_found"
+                "session_not_found"
             );
         }
-        let params = json!({"conversationId":id,"attachmentId":format!("sha256:{}","a".repeat(64))});
+        let params = json!({"sessionId":id,"attachmentId":format!("sha256:{}","a".repeat(64))});
         assert_eq!(
-            chat_request(
-                &state,
-                &owner,
-                "conversation.readAttachment",
-                params.clone()
-            )
-            .await
-            .error
-            .unwrap()
-            .code,
-            "attachment_not_found"
-        );
-        assert_eq!(
-            chat_request(&state, &other, "conversation.readAttachment", params)
+            chat_request(&state, &owner, "attachments.read", params.clone())
                 .await
                 .error
                 .unwrap()
                 .code,
-            "conversation_not_found"
+            "attachment_not_found"
+        );
+        assert_eq!(
+            chat_request(&state, &other, "attachments.read", params)
+                .await
+                .error
+                .unwrap()
+                .code,
+            "session_not_found"
         );
     }
 
@@ -1169,30 +1200,33 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let state = chat_state().with_conversations(Arc::new(service));
         let owner = chat_session(&state, "owner-phone").await;
         let id = "00000000-0000-4000-8000-00000000000b";
-        let rename = |request: &str, title: &str| {
-            json!({"conversationId":id,"requestId":request,"title":title})
-        };
+        let rename =
+            |request: &str, title: &str| json!({"sessionId":id,"requestId":request,"title":title});
         assert!(
             chat_request(
                 &state,
                 &owner,
-                "conversation.create",
-                json!({"conversationId":id,"requestId":"create"}),
+                "sessions.create",
+                json!({"sessionId":id,"requestId":"create"}),
             )
             .await
             .ok
         );
         // Nothing said yet, so nothing listed, and nothing to rename.
-        let reply = chat_request(&state, &owner, "conversation.rename", rename("rename-0", "Lisbon")).await;
+        let reply = chat_request(
+            &state,
+            &owner,
+            "sessions.rename",
+            rename("rename-0", "Lisbon"),
+        )
+        .await;
         assert_eq!(
             reply.payload,
             Some(json!({"requestId": "rename-0", "applied": false}))
         );
-        let send = |request: &str, text: &str| {
-            json!({"conversationId":id,"requestId":request,"executionId":request,"text":text,"attachments":[],"files":[]})
-        };
+        let send = |request: &str, text: &str| json!({"sessionId":id,"requestId":request,"turnId":request,"text":text,"attachments":[],"files":[]});
         assert!(
-            chat_request(&state, &owner, "conversation.send", send("send-1", "hello"))
+            chat_request(&state, &owner, "sessions.send", send("send-1", "hello"))
                 .await
                 .ok
         );
@@ -1203,7 +1237,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             ("rename-3", "Lisbon in May", true),
         ] {
             let reply =
-                chat_request(&state, &owner, "conversation.rename", rename(request, title)).await;
+                chat_request(&state, &owner, "sessions.rename", rename(request, title)).await;
             assert_eq!(
                 reply.payload,
                 Some(json!({"requestId": request, "applied": applied})),
@@ -1213,44 +1247,67 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         // What the domain would not hold as a title is refused before anything
         // is read: the gateway does not tidy a title up for the client.
         let too_long = "a".repeat(49);
-        for title in ["", " Lisbon", "Lisbon ", "Lisbon  in May", "Lisbon\nin May", too_long.as_str()] {
+        for title in [
+            "",
+            " Lisbon",
+            "Lisbon ",
+            "Lisbon  in May",
+            "Lisbon\nin May",
+            too_long.as_str(),
+        ] {
             let refused =
-                chat_request(&state, &owner, "conversation.rename", rename("bad", title)).await;
+                chat_request(&state, &owner, "sessions.rename", rename("bad", title)).await;
             assert_eq!(refused.error.unwrap().code, "invalid_request", "{title:?}");
         }
         let untitled = chat_request(
             &state,
             &owner,
-            "conversation.rename",
-            json!({"conversationId":id,"requestId":"bad"}),
+            "sessions.rename",
+            json!({"sessionId":id,"requestId":"bad"}),
         )
         .await;
         assert_eq!(untitled.error.unwrap().code, "invalid_request");
         // At its bound in characters, not bytes.
         let widest = "😀".repeat(48);
-        let reply = chat_request(&state, &owner, "conversation.rename", rename("rename-4", &widest)).await;
+        let reply = chat_request(
+            &state,
+            &owner,
+            "sessions.rename",
+            rename("rename-4", &widest),
+        )
+        .await;
         assert_eq!(
             reply.payload,
             Some(json!({"requestId": "rename-4", "applied": true}))
         );
         assert!(
-            chat_request(&state, &owner, "conversation.rename", rename("rename-5", "Lisbon in May"))
-                .await
-                .ok
+            chat_request(
+                &state,
+                &owner,
+                "sessions.rename",
+                rename("rename-5", "Lisbon in May")
+            )
+            .await
+            .ok
         );
         // A later message keeps the title somebody chose.
         assert!(
-            chat_request(&state, &owner, "conversation.send", send("send-2", "And Porto?"))
-                .await
-                .ok
+            chat_request(
+                &state,
+                &owner,
+                "sessions.send",
+                send("send-2", "And Porto?")
+            )
+            .await
+            .ok
         );
-        let listed = chat_request(&state, &owner, "conversation.list", json!({}))
+        let listed = chat_request(&state, &owner, "sessions.list", json!({}))
             .await
             .payload
             .unwrap();
-        assert_eq!(listed["conversations"][0]["conversationId"], id);
-        assert_eq!(listed["conversations"][0]["title"], "Lisbon in May");
-        let read = chat_request(&state, &owner, "conversation.read", json!({"conversationId":id}))
+        assert_eq!(listed["items"][0]["sessionId"], id);
+        assert_eq!(listed["items"][0]["title"], "Lisbon in May");
+        let read = chat_request(&state, &owner, "sessions.get", json!({"sessionId":id}))
             .await
             .payload
             .unwrap();
@@ -1258,16 +1315,17 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         // Somebody else cannot rename it, and is told nothing about it; nor
         // can anyone rename what was never created.
         let other = chat_session(&state, "other").await;
-        let refused = chat_request(&state, &other, "conversation.rename", rename("theirs", "Mine")).await;
-        assert_eq!(refused.error.unwrap().code, "conversation_not_found");
+        let refused =
+            chat_request(&state, &other, "sessions.rename", rename("theirs", "Mine")).await;
+        assert_eq!(refused.error.unwrap().code, "session_not_found");
         let unknown = chat_request(
             &state,
             &owner,
-            "conversation.rename",
-            json!({"conversationId":"00000000-0000-4000-8000-00000000000c","requestId":"unknown","title":"Lisbon"}),
+            "sessions.rename",
+            json!({"sessionId":"00000000-0000-4000-8000-00000000000c","requestId":"unknown","title":"Lisbon"}),
         )
         .await;
-        assert_eq!(unknown.error.unwrap().code, "conversation_not_found");
+        assert_eq!(unknown.error.unwrap().code, "session_not_found");
     }
 
     #[tokio::test]
@@ -1280,35 +1338,35 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &session,
-                "conversation.create",
-                json!({"conversationId":id,"requestId":"create"}),
+                "sessions.create",
+                json!({"sessionId":id,"requestId":"create"}),
             )
             .await
             .ok
         );
         for params in [
-            json!({"conversationId":"00000000-0000-4000-8000-00000000000A","requestId":"send","executionId":"execution","text":"hello","attachments":[],"files":[]}),
-            json!({"conversationId":id,"requestId":"😀".repeat(65),"executionId":"execution","text":"hello","attachments":[],"files":[]}),
-            json!({"conversationId":id,"requestId":"send","executionId":"😀".repeat(65),"text":"hello","attachments":[],"files":[]}),
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":"😀".repeat(2049),"attachments":[],"files":[]}),
+            json!({"sessionId":"00000000-0000-4000-8000-00000000000A","requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[]}),
+            json!({"sessionId":id,"requestId":"😀".repeat(65),"turnId":"execution","text":"hello","attachments":[],"files":[]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"😀".repeat(65),"text":"hello","attachments":[],"files":[]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"😀".repeat(2049),"attachments":[],"files":[]}),
             // One contract: the attachment list is always present, and a message is never empty.
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":"hello"}),
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":" \n","attachments":[],"files":[]}),
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":"hello","attachments":[{"digest":"sha256:00","mimeType":"image/png","size":1}],"files":[]}),
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":"hello","attachments":[{"digest":format!("sha256:{}", "0".repeat(64)),"mimeType":"image/svg+xml","size":1}],"files":[]}),
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":"hello","attachments":[{"digest":format!("sha256:{}", "0".repeat(64)),"mimeType":"image/png","size":0}],"files":[]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello"}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":" \n","attachments":[],"files":[]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[{"digest":"sha256:00","mediaType":"image/png","size":1}],"files":[]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[{"digest":format!("sha256:{}", "0".repeat(64)),"mediaType":"image/svg+xml","size":1}],"files":[]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[{"digest":format!("sha256:{}", "0".repeat(64)),"mediaType":"image/png","size":0}],"files":[]}),
             // A linked file names an absolute path that can be carried in a
             // link, and nothing else reaches the agent.
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":"hello","attachments":[],"files":[{"path":"report.pdf"}]}),
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/a\nb.pdf"}]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[{"path":"report.pdf"}]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/a\nb.pdf"}]}),
             // Shaped like a path the schema accepts, but naming a directory,
             // which only the gateway's domain rule refuses.
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/"}]}),
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/.."}]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/"}]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/.."}]}),
             // A name beside the path would be a second thing to disagree with it.
-            json!({"conversationId":id,"requestId":"send","executionId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/a.pdf","name":"a.pdf"}]}),
+            json!({"sessionId":id,"requestId":"send","turnId":"execution","text":"hello","attachments":[],"files":[{"path":"/tmp/a.pdf","name":"a.pdf"}]}),
         ] {
-            let response = chat_request(&state, &session, "conversation.send", params).await;
+            let response = chat_request(&state, &session, "sessions.send", params).await;
             assert!(!response.ok);
             assert_eq!(response.error.unwrap().code, "invalid_request");
         }
@@ -1316,8 +1374,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &session,
-                "conversation.send",
-                json!({"conversationId":id,"requestId":"😀".repeat(64),"executionId":"😀".repeat(64),"text":"😀".repeat(2048),"attachments":[],"files":[]}),
+                "sessions.send",
+                json!({"sessionId":id,"requestId":"😀".repeat(64),"turnId":"😀".repeat(64),"text":"😀".repeat(2048),"attachments":[],"files":[]}),
             )
             .await
             .ok
@@ -1337,8 +1395,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         send_command(
             &peer,
             "create",
-            "conversation.create",
-            json!({"conversationId":id,"requestId":"create"}),
+            "sessions.create",
+            json!({"sessionId":id,"requestId":"create"}),
         );
         timeout(Duration::from_secs(10), provider.opening.notified())
             .await
@@ -1346,18 +1404,13 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         // Readiness waits for the original attachment, so this response is
         // still outstanding. The socket stays responsive, and the request
         // permit stays with the creation task.
-        send_command(&peer, "health", "server.health", json!({}));
+        send_command(&peer, "health", "gateway.getHealth", json!({}));
         assert_eq!(response(&mut peer).await["id"], "health");
         assert_eq!(state.admission.requests().available_permits(), 127);
         let second = chat_session(&state, "owner-panel").await;
         let read = timeout(
             Duration::from_secs(1),
-            chat_request(
-                &state,
-                &second,
-                "conversation.read",
-                json!({"conversationId":id}),
-            ),
+            chat_request(&state, &second, "sessions.get", json!({"sessionId":id})),
         )
         .await
         .unwrap();
@@ -1393,21 +1446,16 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &session,
-                "conversation.create",
-                json!({"conversationId":id,"requestId":"create"}),
+                "sessions.create",
+                json!({"sessionId":id,"requestId":"create"}),
             )
             .await
             .ok
         );
         timeout(Duration::from_secs(1), async {
             loop {
-                let read = chat_request(
-                    &state,
-                    &session,
-                    "conversation.read",
-                    json!({"conversationId":id}),
-                )
-                .await;
+                let read =
+                    chat_request(&state, &session, "sessions.get", json!({"sessionId":id})).await;
                 if read
                     .payload
                     .as_ref()
@@ -1431,8 +1479,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         send_command(
             &peer,
             "stop",
-            "conversation.close",
-            json!({"conversationId":id,"requestId":"stop"}),
+            "sessions.close",
+            json!({"sessionId":id,"requestId":"stop"}),
         );
         timeout(Duration::from_secs(1), async {
             while provider.close_calls.load(Ordering::SeqCst) == 0 {
@@ -1464,8 +1512,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         send_command(
             &peer,
             "create",
-            "conversation.create",
-            json!({"conversationId":id,"requestId":"create"}),
+            "sessions.create",
+            json!({"sessionId":id,"requestId":"create"}),
         );
         timeout(Duration::from_secs(10), provider.opening.notified())
             .await
@@ -1475,8 +1523,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             send_command(
                 &peer,
                 &format!("read-{n}"),
-                "conversation.read",
-                json!({"conversationId":id}),
+                "sessions.get",
+                json!({"sessionId":id}),
             );
         }
         for n in 0..15 {
@@ -1485,19 +1533,19 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             assert_eq!(read["ok"], true);
         }
         assert_eq!(state.admission.requests().available_permits(), 127);
-        send_command(&peer, "full", "server.health", json!({}));
+        send_command(&peer, "full", "gateway.getHealth", json!({}));
         assert_eq!(response(&mut peer).await["id"], "full");
         // An unrelated missing conversation proves the control is dispatched,
         // without waiting for this deliberately blocked provider context.
         send_command(
             &peer,
             "close",
-            "conversation.close",
-            json!({"conversationId":"00000000-0000-4000-8000-000000000005","requestId":"close"}),
+            "sessions.close",
+            json!({"sessionId":"00000000-0000-4000-8000-000000000005","requestId":"close"}),
         );
         let control = response(&mut peer).await;
         assert_eq!(control["id"], "close");
-        assert_eq!(control["error"]["code"], "conversation_not_found");
+        assert_eq!(control["error"]["code"], "session_not_found");
         assert_eq!(state.admission.requests().available_permits(), 127);
         release.send(()).unwrap();
         let created = response(&mut peer).await;
@@ -1518,8 +1566,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         send_command(
             &peer,
             "create",
-            "conversation.create",
-            json!({"conversationId":id,"requestId":"create"}),
+            "sessions.create",
+            json!({"sessionId":id,"requestId":"create"}),
         );
         assert_eq!(response(&mut peer).await["ok"], true);
         let (release, gate) = oneshot::channel();
@@ -1528,8 +1576,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             send_command(
                 &peer,
                 execution,
-                "conversation.send",
-                json!({"conversationId":id,"requestId":execution,"executionId":execution,"text":execution,"attachments":[],"files":[]}),
+                "sessions.send",
+                json!({"sessionId":id,"requestId":execution,"turnId":execution,"text":execution,"attachments":[],"files":[]}),
             );
             assert_eq!(response(&mut peer).await["ok"], true);
             if execution == "running" {
@@ -1543,22 +1591,23 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         }
         // Another principal cannot reorder a known conversation identity.
         let other = chat_session(&state, "other").await;
-        let denied = chat_request(&state, &other, "conversation.reorder", json!({"conversationId":id,"requestId":"foreign-reorder","executionIds":["second","first"]})).await;
+        let denied = chat_request(
+            &state,
+            &other,
+            "sessions.reorderTurns",
+            json!({"sessionId":id,"requestId":"foreign-reorder","turnIds":["second","first"]}),
+        )
+        .await;
         assert!(!denied.ok);
-        assert_eq!(denied.error.unwrap().code, "conversation_not_found");
-        send_command(
-            &peer,
-            "before",
-            "conversation.read",
-            json!({"conversationId":id}),
-        );
+        assert_eq!(denied.error.unwrap().code, "session_not_found");
+        send_command(&peer, "before", "sessions.get", json!({"sessionId":id}));
         let before = response(&mut peer).await;
         assert_eq!(
             before["payload"]["pending"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|entry| entry["executionId"].as_str().unwrap())
+                .map(|entry| entry["turnId"].as_str().unwrap())
                 .collect::<Vec<_>>(),
             ["first", "second"]
         );
@@ -1566,8 +1615,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         send_command(
             &peer,
             "reorder",
-            "conversation.reorder",
-            json!({"conversationId":id,"requestId":"reorder-action","executionIds":["second","first"]}),
+            "sessions.reorderTurns",
+            json!({"sessionId":id,"requestId":"reorder-action","turnIds":["second","first"]}),
         );
         let reordered = response(&mut peer).await;
         assert_eq!(
@@ -1577,26 +1626,21 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         send_command(
             &peer,
             "stale",
-            "conversation.reorder",
-            json!({"conversationId":id,"requestId":"stale-action","executionIds":["first"]}),
+            "sessions.reorderTurns",
+            json!({"sessionId":id,"requestId":"stale-action","turnIds":["first"]}),
         );
         assert_eq!(
             response(&mut peer).await["payload"]["outcome"],
             "queue_changed"
         );
-        send_command(
-            &peer,
-            "after",
-            "conversation.read",
-            json!({"conversationId":id}),
-        );
+        send_command(&peer, "after", "sessions.get", json!({"sessionId":id}));
         let after = response(&mut peer).await;
         assert_eq!(
             after["payload"]["pending"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|entry| entry["executionId"].as_str().unwrap())
+                .map(|entry| entry["turnId"].as_str().unwrap())
                 .collect::<Vec<_>>(),
             ["second", "first"]
         );
@@ -1631,8 +1675,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &session,
-                "conversation.create",
-                json!({"conversationId":id,"requestId":"create"}),
+                "sessions.create",
+                json!({"sessionId":id,"requestId":"create"}),
             )
             .await
             .ok
@@ -1642,8 +1686,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let created = chat_request(
             &state,
             &session,
-            "conversation.receipt",
-            json!({"conversationId":id,"requestId":"create","operation":"create"}),
+            "sessions.getReceipt",
+            json!({"sessionId":id,"ofRequestId":"create","operation":"create"}),
         )
         .await;
         assert_eq!(
@@ -1654,8 +1698,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let elsewhere = chat_request(
             &state,
             &session,
-            "conversation.receipt",
-            json!({"conversationId":id,"requestId":"create","operation":"create","environment":"devbox"}),
+            "sessions.getReceipt",
+            json!({"sessionId":id,"ofRequestId":"create","operation":"create","environment":"devbox"}),
         )
         .await;
         assert!(!elsewhere.ok, "{elsewhere:?}");
@@ -1665,8 +1709,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &session,
-                "conversation.send",
-                json!({"conversationId":id,"requestId":"running","executionId":"running","text":"running","attachments":[],"files":[]}),
+                "sessions.send",
+                json!({"sessionId":id,"requestId":"running","turnId":"running","text":"running","attachments":[],"files":[]}),
             )
             .await
             .ok
@@ -1674,8 +1718,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let looked_up = chat_request(
             &state,
             &session,
-            "conversation.receipt",
-            json!({"conversationId":id,"requestId":"running","operation":"submit","executionId":"running","text":"running"}),
+            "sessions.getReceipt",
+            json!({"sessionId":id,"ofRequestId":"running","operation":"submit","turnId":"running","text":"running"}),
         )
         .await;
         assert!(looked_up.ok, "{looked_up:?}");
@@ -1683,11 +1727,11 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         // An environment is a creation's hint: on any other operation's
         // receipt it is malformed, never quietly left out of the lookup.
         for receipt in [
-            json!({"conversationId":id,"requestId":"running","operation":"submit","executionId":"running","text":"running","environment":"devbox"}),
-            json!({"conversationId":id,"requestId":"running","operation":"steer","executionId":"running","text":"running","environment":"devbox"}),
-            json!({"conversationId":id,"requestId":"running","operation":"stop","executionId":"running","environment":"devbox"}),
+            json!({"sessionId":id,"ofRequestId":"running","operation":"submit","turnId":"running","text":"running","environment":"devbox"}),
+            json!({"sessionId":id,"ofRequestId":"running","operation":"steer","turnId":"running","text":"running","environment":"devbox"}),
+            json!({"sessionId":id,"ofRequestId":"running","operation":"stop","turnId":"running","environment":"devbox"}),
         ] {
-            let refused = chat_request(&state, &session, "conversation.receipt", receipt).await;
+            let refused = chat_request(&state, &session, "sessions.getReceipt", receipt).await;
             assert!(!refused.ok, "{refused:?}");
             assert_eq!(refused.error.unwrap().code, "invalid_request");
         }
@@ -1701,8 +1745,8 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             chat_request(
                 &state,
                 &session,
-                "conversation.send",
-                json!({"conversationId":id,"requestId":"queued","executionId":"queued","text":"queued","attachments":[],"files":[]}),
+                "sessions.send",
+                json!({"sessionId":id,"requestId":"queued","turnId":"queued","text":"queued","attachments":[],"files":[]}),
             )
             .await
             .ok
@@ -1710,20 +1754,20 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let absent = chat_request(
             &state,
             &session,
-            "conversation.receipt",
-            json!({"conversationId":id,"requestId":"stop-queued","operation":"stop","executionId":"queued"}),
+            "sessions.getReceipt",
+            json!({"sessionId":id,"ofRequestId":"stop-queued","operation":"stop","turnId":"queued"}),
         )
         .await;
         assert!(absent.ok, "{absent:?}");
         assert_eq!(
             absent.payload.unwrap(),
-            json!({"found": false, "requestId": "stop-queued"})
+            json!({"found": false, "ofRequestId": "stop-queued"})
         );
         let stopped = chat_request(
             &state,
             &session,
-            "conversation.stop",
-            json!({"conversationId":id,"requestId":"stop-queued","executionId":"queued"}),
+            "turns.stop",
+            json!({"sessionId":id,"requestId":"stop-queued","turnId":"queued"}),
         )
         .await;
         assert!(stopped.ok, "{stopped:?}");
@@ -1732,36 +1776,30 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let again = chat_request(
             &state,
             &session,
-            "conversation.stop",
-            json!({"conversationId":id,"requestId":"stop-queued","executionId":"queued"}),
+            "turns.stop",
+            json!({"sessionId":id,"requestId":"stop-queued","turnId":"queued"}),
         )
         .await;
         assert_eq!(again.payload.unwrap(), withdrawn);
         let found = chat_request(
             &state,
             &session,
-            "conversation.receipt",
-            json!({"conversationId":id,"requestId":"stop-queued","operation":"stop","executionId":"queued"}),
+            "sessions.getReceipt",
+            json!({"sessionId":id,"ofRequestId":"stop-queued","operation":"stop","turnId":"queued"}),
         )
         .await;
         assert_eq!(
             found.payload.unwrap(),
-            json!({"found": true, "requestId": "stop-queued", "stage": "settled", "outcome": "withdrawn"})
+            json!({"found": true, "ofRequestId": "stop-queued", "stage": "settled", "outcome": "withdrawn"})
         );
         assert_eq!(provider.close_calls.load(Ordering::SeqCst), 0);
         assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);
-        let read = chat_request(
-            &state,
-            &session,
-            "conversation.read",
-            json!({"conversationId":id}),
-        )
-        .await;
+        let read = chat_request(&state, &session, "sessions.get", json!({"sessionId":id})).await;
         let pending = read.payload.unwrap()["pending"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|entry| entry["executionId"].as_str().unwrap().to_owned())
+            .map(|entry| entry["turnId"].as_str().unwrap().to_owned())
             .collect::<Vec<_>>();
         assert!(pending.is_empty(), "{pending:?}");
         assert_eq!(*provider.executions.lock().unwrap(), ["running"]);

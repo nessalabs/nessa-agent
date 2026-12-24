@@ -19,7 +19,7 @@ use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, ModelChange, ModelChangeCause, ModelChangeTiming, ProviderOperationStage,
 };
 use nessa_conversation_core::selection::{next_step, Cause, Evidence, Facts, Reason, Step};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_projection::IntoView;
 use nessa_projection::{bound_view, CommittedCursor};
 use nessa_session_view::domain::ConversationApprovalMode;
@@ -367,10 +367,10 @@ impl ConversationService {
                     | ConversationError::ApprovalModeUnavailable
                     | ConversationError::AgentUnsupported),
                 ) => error_code(&error),
-                Err(ConversationError::TurnRunning) => ConversationErrorCode::ModelChangeNotApplied,
+                Err(ConversationError::TurnRunning) => SessionErrorCode::ModelChangeNotApplied,
                 Err(error) => return Err(error),
             },
-            Step::NotApplied(_) => ConversationErrorCode::ModelChangeNotApplied,
+            Step::NotApplied(_) => SessionErrorCode::ModelChangeNotApplied,
             _ => return Err(ConversationError::ModelChangeUncertain),
         };
         self.finish_native(m, Some(code)).await
@@ -417,7 +417,7 @@ impl ConversationService {
     async fn finish_native(
         &self,
         observed: &ConversationModelRequest,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> Result<(), ConversationError> {
         let id = &observed.conversation_id;
         let state = if terminal_failure_code.is_some() {
@@ -943,7 +943,7 @@ fn saved_selection(
             ConversationModelRequestState::NotApplied,
             Some(ConversationModelApplication::Refused(_)),
         ) => match request.terminal_failure_code {
-            Some(code) if code != ConversationErrorCode::ModelChangeNotApplied => {
+            Some(code) if code != SessionErrorCode::ModelChangeNotApplied => {
                 Err(ConversationError::SelectionNotApplied { code })
             }
             _ => Err(ConversationError::ModelChangeNotApplied),

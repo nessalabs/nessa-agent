@@ -101,7 +101,7 @@ export type Part =
       readonly name: string
       readonly title?: string
       readonly digest: string
-      readonly mimeType: string
+      readonly mediaType: string
       readonly size: number
     }
 
@@ -354,7 +354,7 @@ export interface UnreadableMessage {
   readonly role: "unreadable"
   readonly at: number
   readonly parts: readonly Part[]
-  readonly unreadable: { readonly id: string; readonly afterExecutionId?: string }
+  readonly unreadable: { readonly id: string; readonly afterTurnId?: string }
   readonly note?: never
   readonly observedInput?: never
   readonly delivery?: never

@@ -6,7 +6,7 @@ use nessa_auth::application::group_admin::{
 };
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName, PrincipalId};
-use nessa_contract_people::methods::{OwnerChoices, OwnerPeople};
+use nessa_contract_people::methods::{OwnersList, OwnersListPeople};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_people::OwnersArea;
@@ -98,7 +98,7 @@ fn both_owner_reads_have_their_handler() {
     for name in nessa_contract_people::methods::names::ALL {
         assert_eq!(
             routes.answers(name),
-            ["owner.choices", "owner.people"].contains(name),
+            ["owners.list", "owners.listPeople"].contains(name),
             "{name}"
         );
     }
@@ -106,13 +106,13 @@ fn both_owner_reads_have_their_handler() {
 
 #[tokio::test]
 async fn the_caller_comes_first_then_the_deepest_groups_by_name() {
-    let choices = ask::<OwnerChoices>(Ok(teams()), json!({})).await.unwrap();
+    let choices = ask::<OwnersList>(Ok(teams()), json!({})).await.unwrap();
     let group = |id: &str, name: &str, people: u64| json!({ "owner": { "kind": "group", "id": id }, "name": name, "people": people });
     assert_eq!(
         choices,
         json!({
             "revision": 7,
-            "owners": [
+            "items": [
                 { "owner": { "kind": "person", "id": "ada" }, "name": null, "people": 1 },
                 group("design", "Design", 2),
                 group("web", "Web", 1),
@@ -124,30 +124,30 @@ async fn the_caller_comes_first_then_the_deepest_groups_by_name() {
 
 #[tokio::test]
 async fn who_reaches_an_owner_is_read_from_what_the_caller_reaches() {
-    let everyone = ask::<OwnerPeople>(Ok(teams()), of("group", "root")).await;
+    let everyone = ask::<OwnersListPeople>(Ok(teams()), of("group", "root")).await;
     assert_eq!(
         everyone.unwrap(),
         json!({
-            "people": [
+            "items": [
                 { "principalId": "ada", "displayName": "Ada", "you": true },
                 { "principalId": "ben", "displayName": "Ben", "you": false },
             ],
             "complete": true,
         })
     );
-    let yours = ask::<OwnerPeople>(Ok(teams()), of("person", "ada")).await;
+    let yours = ask::<OwnersListPeople>(Ok(teams()), of("person", "ada")).await;
     assert_eq!(
-        yours.unwrap()["people"],
+        yours.unwrap()["items"],
         json!([{ "principalId": "ada", "displayName": "Ada", "you": true }])
     );
     for elsewhere in [of("group", "sales"), of("person", "ben")] {
         assert_eq!(
-            ask::<OwnerPeople>(Ok(teams()), elsewhere).await,
+            ask::<OwnersListPeople>(Ok(teams()), elsewhere).await,
             Err(Refused::Shared(SharedRefusal::NotAllowed))
         );
     }
     assert_eq!(
-        ask::<OwnerPeople>(Ok(teams()), of("team", "root")).await,
+        ask::<OwnersListPeople>(Ok(teams()), of("team", "root")).await,
         Err(Refused::Shared(SharedRefusal::InvalidRequest))
     );
 }
@@ -159,11 +159,11 @@ async fn a_registry_that_does_not_answer_is_told_from_one_that_refuses() {
         (AccessError::Denied, SharedRefusal::NotAllowed),
     ] {
         assert_eq!(
-            ask::<OwnerChoices>(Err(error), json!({})).await,
+            ask::<OwnersList>(Err(error), json!({})).await,
             Err(Refused::Shared(refused))
         );
         assert_eq!(
-            ask::<OwnerPeople>(Err(error), of("group", "root")).await,
+            ask::<OwnersListPeople>(Err(error), of("group", "root")).await,
             Err(Refused::Shared(refused))
         );
     }
@@ -177,11 +177,11 @@ async fn a_list_too_long_for_one_answer_is_cut_and_says_so() {
         you: false,
     };
     let many = vec![group("root", "All", 0, (0..300).map(wide).collect())];
-    let page = ask::<OwnerPeople>(Ok(many), of("group", "root"))
+    let page = ask::<OwnersListPeople>(Ok(many), of("group", "root"))
         .await
         .unwrap();
     assert_eq!(page["complete"], false);
-    let listed = page["people"].as_array().unwrap().len();
+    let listed = page["items"].as_array().unwrap().len();
     assert!((1..=128).contains(&listed), "{listed}");
     assert!(page.to_string().len() <= MAX_PAYLOAD_BYTES as usize - 900);
 }

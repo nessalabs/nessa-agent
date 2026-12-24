@@ -7,7 +7,7 @@
 //!                                         ◀── NativeHostedBrowser: the sheet's answer
 //!                                         ──▶ NativeHostedKeychain (tokens by origin)
 //! Swift ──open_product──▶ current token ──▶ ProductSession over the gateway's WebSocket
-//! Swift ──session_refresh_params──▶ current token ──▶ Swift sends session.refresh on that session
+//! Swift ──session_refresh_params──▶ current token ──▶ Swift sends connection.refresh on that session
 //! ```
 //!
 //! Arrows are calls. Tokens go only to the origin they were kept under.
@@ -24,7 +24,7 @@ use nessa_client_core::local_product::HostedAddress;
 use nessa_client_core::product::{
     LocalProductConnector, ProductLimits, ProductSession, ThreadProductWake,
 };
-use nessa_product_values::shapes::SessionRefreshParams;
+use nessa_product_values::shapes::ConnectionRefreshParams;
 use std::cell::RefCell;
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FormatResult};
@@ -268,7 +268,7 @@ impl NativeHostedGateway {
             .saturating_sub(now_seconds())
             .saturating_mul(1_000))
     }
-    /// The parameters of a `session.refresh` that moves a session's end to
+    /// The parameters of a `connection.refresh` that moves a session's end to
     /// a current token's, renewed first when it is near its end. The app
     /// sends them on its own product session, so every request still goes
     /// through that session's one submission path. Blocks for the renewal.
@@ -276,7 +276,7 @@ impl NativeHostedGateway {
     /// # Errors
     /// No sign-in is kept, or the provider ended it.
     pub fn session_refresh_params(&self) -> Result<String, NativeHostedError> {
-        serde_json::to_string(&SessionRefreshParams {
+        serde_json::to_string(&ConnectionRefreshParams {
             identity_token: self.token()?,
         })
         .map_err(|_| NativeHostedError::Session)

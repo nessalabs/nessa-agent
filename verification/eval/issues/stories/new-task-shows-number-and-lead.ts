@@ -60,7 +60,7 @@ export default story(
       "the window's number is the gateway's",
     )
     assert.equal(listed.status, "working")
-    assert.ok(listed.lead?.threadId, "the task has no lead thread")
+    assert.ok(listed.lead?.sessionId, "the task has no lead thread")
     const through = await sessionsThrough(agent, title, abort)
     assert.deepEqual(
       madeSince(before, through.sessions),

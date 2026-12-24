@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { following, Refusal, type ArtifactFollowed } from "@nessa/client/internal"
+import { following, Refusal, type ArtifactsFollowed } from "@nessa/client/internal"
 import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import { artifactIn, type ArtifactChange } from "../../model/artifacts"
 import { qualifyEntityId } from "../../model/gateway-id"
@@ -12,10 +12,10 @@ import {
 const conversationId = "6f0c3c1e-6a8f-4f4e-9b38-1c5f1b0a2d11"
 const artifactId = "a".repeat(32)
 
-type Link = FakeFollowGateway<ArtifactFollowed, unknown>
+type Link = FakeFollowGateway<ArtifactsFollowed, unknown>
 
 const refused = (code: string) =>
-  new Refusal("artifact.follow", code, "no", { message: code, listed: true })
+  new Refusal("artifacts.follow", code, "no", { message: code, listed: true })
 
 function gateway() {
   const opened: { artifactId: string; conversationId?: string; link: Link }[] = []
@@ -23,7 +23,7 @@ function gateway() {
   let answer: (link: Link) => void = (link) => stands(link, 1)
   const connect = (): ArtifactFollowClient => ({
     artifacts: {
-      follow: (followed, { conversationId: through, ...options } = {}) => {
+      follow: (followed, { sessionId: through, ...options } = {}) => {
         const link: Link = new FakeFollowGateway()
         link.whenOpened = () => queueMicrotask(() => answer(link))
         opened.push({ artifactId: followed, conversationId: through, link })
@@ -56,7 +56,7 @@ function gateway() {
 }
 
 const stands = (link: Link, change: number) =>
-  link.tell({ whole: true, change: { version: 1, change } })
+  link.tell({ whole: true, change: { version: 1, revision: change } })
 const refuses = (code: string) => (link: Link) =>
   link.end({ again: false, refusal: refused(code) })
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
@@ -131,7 +131,7 @@ describe("an artifact followed by itself", () => {
   it("[ARTIFACT-023|test|refused-and-asked-again] asks again after a refusal, on the same connection or the next, for everyone who looks", async () => {
     const { hub, opened, waits, answers, passWait, reconnect } = gateway()
     const heard: ArtifactChange[] = []
-    answers(refuses("unauthorized"))
+    answers(refuses("not_signed_in"))
     hub.follow(alone, (change) => heard.push(change))
     await vi.waitFor(() => expect(waits.map(({ ms }) => ms)).toEqual([1_000]))
     hub.follow(alone, (change) => heard.push(change))

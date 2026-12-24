@@ -1,6 +1,6 @@
 use nessa_auth::domain::GroupId;
 use nessa_contract_people::shapes::{
-    AgentProfile, ConnectorAuthorizeResult, ConnectorKind as WireKind, ConnectorStatus,
+    AgentProfile, ConnectorKind as WireKind, ConnectorStatus, ConnectorsAuthorizeResult,
     TeamConnector,
 };
 use nessa_conversation::application::{ListedConnector, ListedProfile};
@@ -43,7 +43,7 @@ pub(super) fn profile(listed: ListedProfile) -> AgentProfile {
         model: profile.model.as_str().to_owned(),
         approval_mode: told_mode(profile.approval_mode),
         connector_ids: connectors.map(|id| id.as_str().to_owned()).collect(),
-        bound_conversations: bound,
+        bound_sessions: bound,
     }
 }
 
@@ -81,8 +81,8 @@ pub(super) fn connector(listed: ListedConnector, status: TeamConnectorStatus) ->
     }
 }
 
-pub(super) fn authorized(answer: TeamAuthorize) -> ConnectorAuthorizeResult {
-    let settled = |status: &str, generation| ConnectorAuthorizeResult {
+pub(super) fn authorized(answer: TeamAuthorize) -> ConnectorsAuthorizeResult {
+    let settled = |status: &str, generation| ConnectorsAuthorizeResult {
         status: status.to_owned(),
         attempt_id: None,
         consent_url: None,
@@ -96,7 +96,7 @@ pub(super) fn authorized(answer: TeamAuthorize) -> ConnectorAuthorizeResult {
             attempt_id,
             start_url,
             deadline_ms,
-        } => ConnectorAuthorizeResult {
+        } => ConnectorsAuthorizeResult {
             status: "pending_consent".to_owned(),
             attempt_id: Some(attempt_id),
             consent_url: Some(start_url),

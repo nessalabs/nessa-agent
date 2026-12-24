@@ -1,14 +1,14 @@
 import {
-  ConversationErrorCode,
+  SessionErrorCode,
   refusalCode,
   type ClientGroups,
   type DecisionHelperFlags,
-  type DecisionHelperQueueResult,
+  type DecisionsGetHelperQueueResult,
   type DecisionHelperSettingsState,
   type ProjectRuleProposal,
   type ProjectRuleRecord,
   type RuleChanged,
-  type RuleChangeParams,
+  type ProjectsChangeRuleParams,
 } from "@nessa/client/internal"
 import type { DecisionInsightsSource, WorkspaceUpdate } from "../../application/ports"
 import {
@@ -62,8 +62,8 @@ function ruleFromWire(rule: ProjectRuleRecord): ProjectRule {
             : { assumption: rule.source.assumption }),
         }
   return {
-    id: rule.id,
-    rev: rule.rev,
+    id: rule.ruleId,
+    rev: rule.revision,
     text: rule.text,
     source: rule.source.label,
     ...(from === undefined ? {} : { from }),
@@ -72,11 +72,11 @@ function ruleFromWire(rule: ProjectRuleRecord): ProjectRule {
 
 function proposalFromWire(proposal: ProjectRuleProposal): RuleProposal {
   return {
-    id: proposal.id,
+    id: proposal.proposalId,
     text: proposal.text,
     source: proposal.source.label,
     ...(proposal.ruleId === undefined ? {} : { ruleId: proposal.ruleId }),
-    baseRev: proposal.baseRev,
+    baseRev: proposal.baseRevision,
     stale: proposal.stale,
   }
 }
@@ -85,7 +85,7 @@ function helperFromWire(helper: DecisionHelperSettingsState): HelperScopeState {
   return {
     defaults: helperFlagsFromWire(helper.defaults),
     ...(helper.own === undefined ? {} : { own: helperFlagsFromWire(helper.own) }),
-    rev: helper.rev,
+    rev: helper.revision,
   }
 }
 
@@ -97,12 +97,12 @@ interface HeldQueue {
 
 function queueFromWire(
   gatewayId: string,
-  result: DecisionHelperQueueResult,
+  result: DecisionsGetHelperQueueResult,
 ): HelperQueue {
   return {
     screening: result.screening,
     answered: result.answered.map((item) => ({
-      sessionId: qualifyEntityId(gatewayId, item.conversationId),
+      sessionId: qualifyEntityId(gatewayId, item.sessionId),
       askId: item.askId,
       question: item.question,
       answer: item.choice,
@@ -110,7 +110,7 @@ function queueFromWire(
       atMs: item.atMs,
     })),
     returned: result.returned.map((item) => ({
-      sessionId: qualifyEntityId(gatewayId, item.conversationId),
+      sessionId: qualifyEntityId(gatewayId, item.sessionId),
       askId: item.askId,
       question: item.question,
       why: item.why,
@@ -134,7 +134,7 @@ export interface DecisionInsightsClient {
   >
   readonly projects: Pick<ClientGroups["projects"], "listRules" | "changeRule">
   readonly on?: (
-    event: "rule.changed",
+    event: "projects.ruleChanged",
     handler: (payload: RuleChanged) => void,
   ) => () => void
 }
@@ -256,7 +256,7 @@ export function decisionInsightsGateway({
         const existing = pushSubs.get(gatewayId)
         if (existing?.client === client) return
         existing?.off()
-        const off = client.on("rule.changed", () => {
+        const off = client.on("projects.ruleChanged", () => {
           if (matchesWorkspace(gatewayId)) {
             refreshQueue(gatewayId)
             notify()
@@ -377,23 +377,23 @@ export function decisionInsightsGateway({
                   value: change.on,
                 }
               : change,
-          baseRev,
+          ifRevision: baseRev,
         })
         notify()
         return { status: "done", helper: helperFromWire(helper) }
       } catch (error) {
         const code = refusalCode(error)
         if (code !== undefined) {
-          if (code === ConversationErrorCode.RuleStale) {
+          if (code === SessionErrorCode.RevisionMoved) {
             notify()
             return { status: "stale" }
           }
           if (
-            code === ConversationErrorCode.ChannelNotFound ||
-            code === ConversationErrorCode.AgentUnsupported ||
-            code === ConversationErrorCode.ModelUnavailable ||
-            code === ConversationErrorCode.InvalidRequest ||
-            code === "forbidden"
+            code === SessionErrorCode.ProjectNotFound ||
+            code === SessionErrorCode.AgentUnsupported ||
+            code === SessionErrorCode.ModelUnavailable ||
+            code === SessionErrorCode.InvalidRequest ||
+            code === "not_allowed"
           ) {
             return { status: "refused" }
           }
@@ -426,7 +426,7 @@ export function decisionInsightsGateway({
         })),
         helper: helperFromWire(overview.helper),
         notes: overview.notes.map((note) => ({
-          id: qualifyEntityId(target.gatewayId, note.id),
+          id: qualifyEntityId(target.gatewayId, note.noteId),
           text: note.text,
           source: note.source,
           ...(note.projectId === undefined
@@ -443,7 +443,7 @@ export function decisionInsightsGateway({
               nextQuestion: {
                 sessionId: qualifyEntityId(
                   target.gatewayId,
-                  overview.nextQuestion.conversationId,
+                  overview.nextQuestion.sessionId,
                 ),
                 askId: overview.nextQuestion.askId,
                 question: overview.nextQuestion.question,
@@ -451,9 +451,9 @@ export function decisionInsightsGateway({
             }),
         recent: overview.recent.map((row) => ({
           askId: row.askId,
-          ...(row.conversationId === undefined
+          ...(row.sessionId === undefined
             ? {}
-            : { sessionId: qualifyEntityId(target.gatewayId, row.conversationId) }),
+            : { sessionId: qualifyEntityId(target.gatewayId, row.sessionId) }),
           question: row.question,
           answer: row.answer,
           by: row.by,
@@ -475,7 +475,7 @@ export function decisionInsightsGateway({
         projectId: gatewayChannelRef(rawId),
       })
       return {
-        rules: result.rules
+        rules: result.items
           .filter((rule) => rule.state === "confirmed")
           .map(ruleFromWire),
         truncated: result.truncated,
@@ -495,19 +495,19 @@ export function decisionInsightsGateway({
         await calls.sessions.explainDecision({
           askId,
           reason: reason.trim(),
-          conversationId: rawId,
+          sessionId: rawId,
         })
         notify()
         return "saved"
       } catch (error) {
         const code = refusalCode(error)
         if (code !== undefined) {
-          if (code === ConversationErrorCode.ExplainWindowExpired) return "late"
+          if (code === SessionErrorCode.ExplainWindowExpired) return "late"
           if (
-            code === ConversationErrorCode.AskNotSettled ||
-            code === ConversationErrorCode.ConversationNotFound ||
-            code === "forbidden" ||
-            code === ConversationErrorCode.InvalidRequest
+            code === SessionErrorCode.AskNotSettled ||
+            code === SessionErrorCode.SessionNotFound ||
+            code === "not_allowed" ||
+            code === SessionErrorCode.InvalidRequest
           ) {
             return "refused"
           }
@@ -519,7 +519,7 @@ export function decisionInsightsGateway({
     async changeRule(projectId, change): Promise<RuleAnswer> {
       const { gatewayId, rawId } = parseQualifiedId(projectId)
       const wireProject = gatewayChannelRef(rawId)
-      let params: RuleChangeParams
+      let params: ProjectsChangeRuleParams
       switch (change.kind) {
         case "confirm":
           params = {
@@ -551,7 +551,7 @@ export function decisionInsightsGateway({
             proposalId: change.proposalId,
             text: change.text,
             ...(change.ruleId === undefined ? {} : { ruleId: change.ruleId }),
-            ...(change.baseRev === undefined ? {} : { baseRev: change.baseRev }),
+            ...(change.baseRev === undefined ? {} : { ifRevision: change.baseRev }),
           }
           break
         case "edit":
@@ -559,7 +559,7 @@ export function decisionInsightsGateway({
             projectId: wireProject,
             action: "edit",
             ruleId: change.ruleId,
-            baseRev: change.baseRev,
+            ifRevision: change.baseRev,
             text: change.text,
           }
           break
@@ -568,7 +568,7 @@ export function decisionInsightsGateway({
             projectId: wireProject,
             action: "retire",
             ruleId: change.ruleId,
-            baseRev: change.baseRev,
+            ifRevision: change.baseRev,
           }
           break
         case "reject":
@@ -583,7 +583,7 @@ export function decisionInsightsGateway({
             projectId: wireProject,
             action: "decline",
             ...(change.ruleId === undefined ? {} : { ruleId: change.ruleId }),
-            ...(change.baseRev === undefined ? {} : { baseRev: change.baseRev }),
+            ...(change.baseRev === undefined ? {} : { ifRevision: change.baseRev }),
             ...(change.text === undefined ? {} : { text: change.text }),
             ...(change.askId === undefined
               ? {}
@@ -607,18 +607,18 @@ export function decisionInsightsGateway({
       } catch (error) {
         const code = refusalCode(error)
         if (code !== undefined) {
-          if (code === ConversationErrorCode.RuleStale) {
+          if (code === SessionErrorCode.RevisionMoved) {
             notify()
             return "stale"
           }
           if (
-            code === ConversationErrorCode.RuleNotFound ||
-            code === ConversationErrorCode.RuleLimitReached ||
-            code === ConversationErrorCode.RuleQuestionNotAllowed ||
-            code === ConversationErrorCode.StaleRuleBasis ||
-            code === ConversationErrorCode.ChannelNotFound ||
-            code === ConversationErrorCode.InvalidRequest ||
-            code === "forbidden" ||
+            code === SessionErrorCode.RuleNotFound ||
+            code === SessionErrorCode.RuleLimitReached ||
+            code === SessionErrorCode.RuleQuestionNotAllowed ||
+            code === SessionErrorCode.RuleBasisMoved ||
+            code === SessionErrorCode.ProjectNotFound ||
+            code === SessionErrorCode.InvalidRequest ||
+            code === "not_allowed" ||
             code === "owner_required"
           ) {
             return "refused"
@@ -644,7 +644,7 @@ export function decisionInsightsGateway({
       } catch (error) {
         const code = refusalCode(error)
         if (code !== undefined) {
-          if (code === ConversationErrorCode.InvalidRequest || code === "forbidden") {
+          if (code === SessionErrorCode.InvalidRequest || code === "not_allowed") {
             return "refused"
           }
         }
@@ -658,7 +658,7 @@ export function decisionInsightsGateway({
       try {
         const calls = await connected(gatewayId)
         const { ask } = await calls.sessions.showDecisionAnyway({
-          conversationId: rawId,
+          sessionId: rawId,
           askId,
         })
         refreshQueue(gatewayId)
@@ -667,20 +667,19 @@ export function decisionInsightsGateway({
       } catch (error) {
         const code = refusalCode(error)
         if (code !== undefined) {
-          if (code === ConversationErrorCode.StalePermission)
-            return { answer: "another-open" }
-          if (code === ConversationErrorCode.AskNotReturned) {
+          if (code === SessionErrorCode.StalePermission) return { answer: "another-open" }
+          if (code === SessionErrorCode.AskNotReturned) {
             refreshQueue(gatewayId)
             return { answer: "not-returned" }
           }
           if (
-            code === ConversationErrorCode.ConversationNotFound ||
-            code === ConversationErrorCode.ConversationDeleted
+            code === SessionErrorCode.SessionNotFound ||
+            code === SessionErrorCode.SessionDeleted
           ) {
             refreshQueue(gatewayId)
             return { answer: "deleted" }
           }
-          if (code === ConversationErrorCode.InvalidRequest || code === "forbidden") {
+          if (code === SessionErrorCode.InvalidRequest || code === "not_allowed") {
             return { answer: "refused" }
           }
         }

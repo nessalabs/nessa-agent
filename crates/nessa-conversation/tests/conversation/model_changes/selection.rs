@@ -17,7 +17,7 @@ use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
 use nessa_agent_ports::agent_execution::sessions::{CurrentLease, LeaseRecord};
 use nessa_conversation_core::selection::Cause;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::ConversationModelId;
 use std::sync::Mutex as StdMutex;
 use uuid::Uuid;
@@ -486,13 +486,13 @@ async fn spec_model_040_lost_answer_replays_failure_code() {
         assert!(matches!(
             c.change().await,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::AgentSignInRequired
+                code: SessionErrorCode::AgentSignInRequired
             })
         ));
     }
     assert_eq!(
         c.saved().await.unwrap().switch().unwrap().failure_code,
-        Some(ConversationErrorCode::AgentSignInRequired)
+        Some(SessionErrorCode::AgentSignInRequired)
     );
     c.service.shutdown().await.unwrap();
 }
@@ -627,7 +627,7 @@ async fn busy_selection(direct: bool) {
         assert_eq!(m.state, ConversationModelRequestState::NotApplied);
         assert_eq!(
             m.terminal_failure_code,
-            Some(ConversationErrorCode::ModelChangeNotApplied)
+            Some(SessionErrorCode::ModelChangeNotApplied)
         );
     }
     assert_eq!(c.provider.close_calls.load(Ordering::SeqCst), 0);
@@ -869,7 +869,7 @@ impl Case {
         issued.clone()
     }
 
-    async fn assert_refusal(&self, code: ConversationErrorCode) {
+    async fn assert_refusal(&self, code: SessionErrorCode) {
         let result = self.change().await;
         assert!(
             matches!(result, Err(ConversationError::SelectionNotApplied { code: saved }) if saved == code),
@@ -892,14 +892,14 @@ async fn spec_model_050_verify_mismatch_clean_close() {
         let c = Case::admitted_switch().await;
         let code = if let Some(phase) = phase {
             *c.audit.refuse_switch_phase.lock().unwrap() = Some(phase);
-            ConversationErrorCode::AuditUnavailable
+            SessionErrorCode::AuditUnavailable
         } else {
             if wrong_model {
                 *c.provider.target_model_override.lock().unwrap() = Some("different-model".into());
             } else {
                 *c.provider.target_mode_override.lock().unwrap() = Some(ApprovalMode::Auto);
             }
-            ConversationErrorCode::ApprovalModeUncertain
+            SessionErrorCode::ApprovalModeUncertain
         };
         let before = c.provider.open_calls.load(Ordering::SeqCst);
         c.assert_refusal(code).await;
@@ -1075,7 +1075,7 @@ async fn spec_model_050_catalog_drops_target_before_save() {
             matches!(
                 result,
                 Err(ConversationError::SelectionNotApplied {
-                    code: ConversationErrorCode::ApprovalModeUnavailable
+                    code: SessionErrorCode::ApprovalModeUnavailable
                 })
             ),
             "{result:?}"
@@ -1135,7 +1135,7 @@ async fn spec_model_060_opening_fails_while_initiator_holds_guard() {
         matches!(
             result,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::ApprovalModeUnavailable
+                code: SessionErrorCode::ApprovalModeUnavailable
             })
         ),
         "{result:?}"
@@ -1283,7 +1283,7 @@ async fn spec_model_050_verify_mismatch_cleanup_uncertain() {
         .await
         .contains_key(&c.id));
     *host.release.lock().unwrap() = Some(LeaseCleanup::Confirmed { forced: false });
-    c.assert_refusal(ConversationErrorCode::ApprovalModeUncertain)
+    c.assert_refusal(SessionErrorCode::ApprovalModeUncertain)
         .await;
     let accounted = c.issued_target().await;
     assert_eq!(accounted.held().unwrap().id(), held.id());
@@ -1384,11 +1384,10 @@ async fn issued_cleanup_retries_the_evidence_writer() {
     assert_eq!(pending.state, ConversationAgentSwitchState::Pending);
     assert_eq!(
         pending.failure_code,
-        Some(ConversationErrorCode::AuditUnavailable)
+        Some(SessionErrorCode::AuditUnavailable)
     );
     *storage.failing.lock().unwrap() = None;
-    c.assert_refusal(ConversationErrorCode::AuditUnavailable)
-        .await;
+    c.assert_refusal(SessionErrorCode::AuditUnavailable).await;
     assert_eq!(&c.assert_closed().await, lease.held().unwrap().id());
     assert_eq!(storage.opens(), before + 1);
     c.service.shutdown().await.unwrap();
@@ -1421,8 +1420,7 @@ async fn failed_opening_keeps_its_diagnostic_until_recorded() {
             .await
             .contains_key(&c.id));
         fault.store(false, Ordering::SeqCst);
-        c.assert_refusal(ConversationErrorCode::AuditUnavailable)
-            .await;
+        c.assert_refusal(SessionErrorCode::AuditUnavailable).await;
         assert_eq!(c.assert_closed().await, lease);
         c.service.shutdown().await.unwrap();
     }
@@ -1440,7 +1438,7 @@ async fn a_missing_audit_sink_blocks_the_handoff_and_replays_the_refusal_after_r
     let pending = c.saved().await.unwrap().switch().unwrap();
     assert_eq!(
         pending.failure_code,
-        Some(ConversationErrorCode::AuditUnavailable)
+        Some(SessionErrorCode::AuditUnavailable)
     );
     assert_eq!(pending.state, ConversationAgentSwitchState::Pending);
     c.audit.refuse_switch.store(false, Ordering::SeqCst);
@@ -1448,7 +1446,7 @@ async fn a_missing_audit_sink_blocks_the_handoff_and_replays_the_refusal_after_r
         assert!(matches!(
             c.change().await,
             Err(ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::AuditUnavailable
+                code: SessionErrorCode::AuditUnavailable
             })
         ));
     }

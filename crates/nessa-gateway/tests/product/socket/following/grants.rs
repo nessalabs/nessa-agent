@@ -92,7 +92,7 @@ async fn spec_follow_028_a_paired_gateway_is_told_each_grant_and_goes_on_after_a
     assert_eq!(client.follow_grants("grants", None).await["ok"], true);
     let start = client.grant_told("grants").await;
     assert_eq!(start["whole"], true, "{start}");
-    assert_eq!(start["change"]["conversationId"], id, "{start}");
+    assert_eq!(start["change"]["sessionId"], id, "{start}");
     assert_eq!(start["change"]["grant"]["capabilities"], "read", "{start}");
     let first = start["change"]["grant"]["policyRevision"].clone();
 
@@ -102,7 +102,7 @@ async fn spec_follow_028_a_paired_gateway_is_told_each_grant_and_goes_on_after_a
     assert!(changed["whole"].is_null(), "{changed}");
     let grant = &changed["change"]["grant"];
     assert_eq!(grant["capabilities"], "read+comment", "{changed}");
-    assert_ne!(grant["policyRevision"], first, "{changed}");
+    assert_ne!(grant["revision"], first, "{changed}");
     let place = changed["place"].clone();
     client.close().await;
 
@@ -112,15 +112,17 @@ async fn spec_follow_028_a_paired_gateway_is_told_each_grant_and_goes_on_after_a
     client.follow_grants("again", Some(&place)).await;
     let revoked = client.grant_told("again").await;
     assert!(revoked["whole"].is_null(), "{revoked}");
-    assert_eq!(revoked["change"], json!({"conversationId": id}));
+    assert_eq!(revoked["change"], json!({"sessionId": id}));
     let given = client.grant_told("again").await;
-    assert_eq!(given["change"]["conversationId"], second.to_string());
+    assert_eq!(given["change"]["sessionId"], second.to_string());
     let place = given["place"].clone();
     client.follow_grants("caught-up", Some(&place)).await;
     let quiet = client.grant_told("caught-up").await;
     assert!(quiet["whole"].is_null() && quiet["change"].is_null());
     assert_eq!(quiet["place"], place);
-    client.follow_grants("foreign", Some(&json!("elsewhere:1"))).await;
+    client
+        .follow_grants("foreign", Some(&json!("elsewhere:1")))
+        .await;
     let over = client.grant_told("foreign").await;
     assert_eq!(over["whole"], true, "{over}");
     client.close().await;
@@ -132,14 +134,14 @@ async fn spec_follow_028_only_a_paired_gateway_follows_and_only_while_it_is_let_
     let mut client = fixture.connect();
     client.follow_grants("mine", None).await;
     let told = client.told("mine").await;
-    assert_eq!(refusal(&told), "unknown_method");
+    assert_eq!(refusal(&told), "not_supported");
     client.close().await;
 
     let fixture = fixture.with_devices(Devices::new(&[]));
     let mut client = fixture.connect();
     client.follow_grants("mine", None).await;
     let told = client.told("mine").await;
-    assert_eq!(refusal(&told), "forbidden");
+    assert_eq!(refusal(&told), "not_allowed");
     client.close().await;
 
     let policy = nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new();
@@ -147,7 +149,7 @@ async fn spec_follow_028_only_a_paired_gateway_follows_and_only_while_it_is_let_
     let mut client = connect(feed.state.clone(), &feed.phone.session);
     client.follow_grants("mine", None).await;
     let told = client.told("mine").await;
-    assert_eq!(refusal(&told), "forbidden");
+    assert_eq!(refusal(&told), "not_allowed");
     client.close().await;
 
     let fixture = fixture.with_devices(this_device(true));
@@ -161,6 +163,6 @@ async fn spec_follow_028_only_a_paired_gateway_follows_and_only_while_it_is_let_
     grants(&fixture.authority, &["server.read"]);
     fixture.grant_to(read()).await;
     let told = client.told("grants").await;
-    assert_eq!(refusal(&told), "unauthorized");
+    assert_eq!(refusal(&told), "not_signed_in");
     client.close().await;
 }

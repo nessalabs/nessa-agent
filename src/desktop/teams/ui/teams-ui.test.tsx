@@ -19,7 +19,7 @@ const group = (
   name: string,
   memberCount = 2,
 ): GroupView => ({
-  id,
+  groupId: id,
   parentId,
   name,
   memberCount,
@@ -180,7 +180,7 @@ describe("TeamPage", () => {
   }
 
   it("leaves every rule to the gateway: any team can be sent anywhere, and deleted", async () => {
-    const every = [...tree.byId.values()].map((each) => each.id)
+    const every = [...tree.byId.values()].map((each) => each.groupId)
     const names = every.map((id) => tree.byId.get(id)?.name)
     for (const id of every) {
       for (const into of every) {
@@ -404,7 +404,7 @@ describe("TeamPage", () => {
     await act(async () => item?.click())
     click(button("Delete team"))
     render(page({ teamId: "design", onChange }))
-    await act(async () => refuse(new NessaRpcError("revision_conflict", "stale")))
+    await act(async () => refuse(new NessaRpcError("revision_moved", "stale")))
     expect(texts(".teams-title")).toEqual(["Design"])
     expect(document.querySelector(".teams-refusal")?.textContent).toBe("")
     expect(document.querySelector("[role=dialog]")).toBeNull()
@@ -431,7 +431,7 @@ describe("TeamPage", () => {
     await act(async () => item?.click())
     click(button("Delete team"))
     expect(changes).toEqual([{ kind: "delete" }])
-    await act(async () => refuse(new NessaRpcError("revision_conflict", "stale")))
+    await act(async () => refuse(new NessaRpcError("revision_moved", "stale")))
     expect(document.querySelector(".teams-refusal")?.textContent).toBe(
       "Teams changed just now. Try again.",
     )

@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_people::methods::{GithubAppRead, GithubAppRegister};
-use nessa_contract_people::methods::{GithubAppReadError, GithubAppRegisterError};
+use nessa_contract_people::methods::{GithubAppGet, GithubAppRegister};
+use nessa_contract_people::methods::{GithubAppGetError, GithubAppRegisterError};
 use nessa_contract_people::shapes::{
-    GithubAppReadParams, GithubAppReadResult, GithubAppRegisterParams, GithubAppRegisterResult,
+    GithubAppGetParams, GithubAppGetResult, GithubAppRegisterParams, GithubAppRegisterResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_github_access::{
@@ -78,27 +78,27 @@ impl TeamGithub for OrganizationApp {
 }
 
 #[async_trait]
-impl Handle<GithubAppRead> for TeamArea {
+impl Handle<GithubAppGet> for TeamArea {
     async fn handle(
         &self,
         caller: &Caller,
-        _: GithubAppReadParams,
-    ) -> Result<GithubAppReadResult, Refused<GithubAppReadError>> {
-        let unavailable = || Refused::Because(GithubAppReadError::GithubAppUnavailable);
+        _: GithubAppGetParams,
+    ) -> Result<GithubAppGetResult, Refused<GithubAppGetError>> {
+        let unavailable = || Refused::Because(GithubAppGetError::GithubAppUnavailable);
         let github = self.github.as_deref().ok_or_else(unavailable)?;
         let registry = self.registry()?;
         let asking = self.asking(caller).await?;
         let allowed = registry.may_manage_github_app(asking.who()).await;
-        allowed.map_err(GithubAppReadError::refused)?;
+        allowed.map_err(GithubAppGetError::refused)?;
         let app = github.app().await.map_err(|_| unavailable())?;
         let registered = app.is_some();
         let [slug, owner, install_url] = match &app {
             Some(app) => [&app.slug, &app.owner, &app.install_url].map(|text| Some(text.clone())),
             None => [None, None, None],
         };
-        Ok(GithubAppReadResult {
+        Ok(GithubAppGetResult {
             registered,
-            app_id: app.map(|app| app.app_id),
+            github_app_id: app.map(|app| app.app_id),
             slug,
             owner,
             install_url,

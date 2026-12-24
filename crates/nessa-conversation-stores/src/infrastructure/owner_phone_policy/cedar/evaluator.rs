@@ -132,7 +132,7 @@ impl CedarOwnerPhonePolicyEvaluator {
                 if let Some(mode) = requested_mode {
                     context["requestedMode"] = mode.into();
                 }
-                ("conversation.create", context)
+                ("sessions.create", context)
             }
             OwnerPhoneOperation::SubmissionInput { linked_files } => {
                 let count = i64::try_from(linked_files).map_err(|_| AccessError::Unavailable)?;

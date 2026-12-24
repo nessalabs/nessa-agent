@@ -1061,7 +1061,7 @@ fn spec_library_005_every_policy_that_permits_artifact_read_names_its_reach() {
             OWNER_ARTIFACT_READ,
             SHARE_READ
         ],
-        "a new person permit of artifact.read needs its Library reach in library_reach"
+        "a new person permit of artifacts.read needs its Library reach in library_reach"
     );
 }
 

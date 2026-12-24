@@ -83,7 +83,7 @@ pub(super) fn wire_summary(group: &Group) -> ComputeGroupSummary {
         group: group.name.to_string(),
         machines: group.machines.len() as u64,
         ready: group.ready(),
-        ends_at: group
+        ends_at_seconds: group
             .machines
             .iter()
             .map(|machine| machine.until)
@@ -115,7 +115,7 @@ fn wire_machine(machine: Machine) -> ComputeMachine {
             MachineState::Stopping => ComputeMachineState::Stopping,
             MachineState::Broken => ComputeMachineState::Broken,
         },
-        ends_at: machine.until,
+        ends_at_seconds: machine.until,
     }
 }
 

@@ -144,7 +144,7 @@ export class VaultController {
       return
     await this.attempt({ ...view, busy: true, fingerprint: true }, async () => {
       if ((await biometrics.unlock()) !== "unlocked")
-        throw new VaultRefusal("vault_unavailable")
+        throw new VaultRefusal("unavailable")
       return "open"
     })
   }
@@ -155,7 +155,7 @@ export class VaultController {
     const sent = { ...view, busy: true, needsCode: undefined }
     await this.attempt(sent, async () => {
       if ((await this.source[view.kind](passphrase, keep)) !== "unlocked")
-        throw new VaultRefusal("vault_unavailable")
+        throw new VaultRefusal("unavailable")
       return "open"
     })
   }
@@ -164,7 +164,7 @@ export class VaultController {
     if (view.kind !== "unlock" || view.way !== "code" || view.busy) return
     await this.attempt({ ...view, busy: true }, async () => {
       if ((await this.source.unlockWithRecoveryCode(code)) !== "unlocked")
-        throw new VaultRefusal("vault_unavailable")
+        throw new VaultRefusal("unavailable")
       return "new-password"
     })
   }
@@ -173,10 +173,10 @@ export class VaultController {
     if (view.kind !== "new-password" || view.busy) return
     await this.attempt({ ...view, busy: true }, async (current) => {
       if ((await this.source.changePassphrase(passphrase)) !== "locked")
-        throw new VaultRefusal("vault_change_not_confirmed")
+        throw new VaultRefusal("vault_change_unconfirmed")
       if (!current()) return "new-password"
       if ((await this.source.unlock(passphrase)) !== "unlocked")
-        throw new VaultRefusal("vault_unavailable")
+        throw new VaultRefusal("unavailable")
       return "open"
     })
   }
@@ -260,14 +260,14 @@ function refused(
   return byCode ? { ...form, way: "code" } : form
 }
 const passing: ReadonlySet<VaultFailure> = new Set([
-  "vault_unavailable",
-  "vault_busy",
-  "vault_session_closed",
-  "vault_session_owned",
+  "unavailable",
+  "busy",
+  "vault_connection_closed",
+  "vault_held_elsewhere",
 ])
 function lasting(failure: VaultFailure | undefined): VaultFailure | undefined {
   return failure && !passing.has(failure) ? failure : undefined
 }
 function reason(cause: unknown): VaultFailure {
-  return cause instanceof VaultRefusal ? cause.code : "vault_unavailable"
+  return cause instanceof VaultRefusal ? cause.code : "unavailable"
 }

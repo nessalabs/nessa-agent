@@ -23,7 +23,7 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -56,7 +56,7 @@ export default story(
     assert.deepEqual(await tabNames(page), ["Library", "About plan.md"])
     await waitFor(
       () => libraryRows(owner, { sort: "recent" }),
-      (read) => read.rows[0]?.name === "plan.md" && read.rows[0].openedAt !== undefined,
+      (read) => read.rows[0]?.name === "plan.md" && read.rows[0].openedAtMs !== undefined,
       abort,
       "the gateway to hear that the plan was opened",
     )
@@ -91,13 +91,13 @@ export default story(
 
     await openCard(page, "notes.md")
     await page.getByRole("button", { name: "Show chat" }).waitFor()
-    await owner.sessions.archive({ conversationId: chat })
+    await owner.sessions.archive({ sessionId: chat })
     const unlisted = page.getByRole("button", { name: "This chat isn't in your list" })
     await unlisted.waitFor()
     assert.equal(await unlisted.isDisabled(), true, "an archived chat is not deleted")
-    await owner.sessions.unarchive({ conversationId: chat })
+    await owner.sessions.unarchive({ sessionId: chat })
     await page.getByRole("button", { name: "Show chat" }).waitFor()
-    await owner.sessions.delete({ conversationId: chat })
+    await owner.sessions.delete({ sessionId: chat })
     const missing = page.getByRole("button", { name: "Show chat" })
     await waitFor(
       () => missing.isEnabled(),

@@ -46,7 +46,7 @@ still works. The sources:
   once, not refused as closed
   ([cleanup proof](../../../docs/state/services/sdk/cleanup-proof.md), #1720).
 - A client signed in as the owner connects to the gateway over the product
-  profile and is answered `server.health` ready, and does so again after the
+  profile and is answered `gateway.getHealth` ready, and does so again after the
   gateway restarts
   ([local-auth gateway review](../../../docs/reviews/local-auth-gateway.md):
   "authenticated product connection and health request"; the restart half is

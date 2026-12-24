@@ -6,7 +6,7 @@ use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::SessionStorage;
 use nessa_auth::domain::MembershipRole;
 use nessa_contract_sessions::methods::{
-    ConversationSend, ConversationSetApprovalMode, ConversationSetModel, ConversationSteer,
+    SessionsSend, SessionsSetApprovalMode, SessionsSetModel, SessionsSteer,
 };
 use nessa_conversation::application::{
     ConversationCaller, ConversationService, RequestedConversation,
@@ -57,13 +57,13 @@ fn running(service: &ConversationService) -> RunningArea {
 
 async fn choose(area: &RunningArea, agent: &str) -> Result<Value, Said> {
     let params = json!({
-        "conversationId": CHAT,
+        "sessionId": CHAT,
         "requestId": "model",
         "agent": agent,
         "model": "second-model",
     });
     let me = owner(person("person", "org"));
-    ask::<ConversationSetModel>(area, &me, params).await
+    ask::<SessionsSetModel>(area, &me, params).await
 }
 
 #[tokio::test]
@@ -80,18 +80,18 @@ async fn spec_model_070_selection_changed_send_steer_set_model() {
         ("steer", "codex", MutationOutcome::AgentChangedBeforeAttempt),
     ] {
         let params = json!({
-            "conversationId": CHAT,
+            "sessionId": CHAT,
             "requestId": method,
-            "executionId": method,
+            "turnId": method,
             "text": "stale",
             "attachments": [],
             "files": [],
-            "expectedSelection": { "agent": agent, "model": "second-model" },
+            "ifSelection": { "agent": agent, "model": "second-model" },
         });
         for _ in 0..2 {
             let sent = match method {
-                "send" => ask::<ConversationSend>(&area, &me, params.clone()).await,
-                _ => ask::<ConversationSteer>(&area, &me, params.clone()).await,
+                "send" => ask::<SessionsSend>(&area, &me, params.clone()).await,
+                _ => ask::<SessionsSteer>(&area, &me, params.clone()).await,
             };
             let (_, code, _) = sent.expect_err("a stale choice is refused");
             assert_eq!(code, "selection_changed", "{method}");
@@ -128,9 +128,9 @@ async fn spec_model_070_settled_mode_mismatch_is_distinct_from_an_unsettled_chan
         assert_eq!(code, "approval_mode_uncertain");
         assert_eq!(details, Some(json!({ "selectionOutcome": "notApplied" })));
 
-        let auto = json!({ "conversationId": CHAT, "requestId": "mode", "mode": "auto" });
+        let auto = json!({ "sessionId": CHAT, "requestId": "mode", "mode": "auto" });
         let area = running(&changing);
-        let asked = ask::<ConversationSetApprovalMode>(&area, &me, auto).await;
+        let asked = ask::<SessionsSetApprovalMode>(&area, &me, auto).await;
         let (_, code, details) = asked.unwrap_err();
         assert_eq!((code, details), ("approval_mode_uncertain", None));
     }

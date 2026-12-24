@@ -16,7 +16,7 @@ use nessa_agent_domain::mcp_apps::{ToolHints, ToolUi, UiCsp, UiResource, UiVisib
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_auth::domain::PrincipalId;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_projection::{
     question_entry, review_entry, MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_BYTES,
     MAX_REVIEW_ENTRY_TOOL_NAME_BYTES, MAX_VIEW_BYTES,
@@ -178,9 +178,7 @@ async fn each_policy_refusal_is_its_code_on_record_and_nothing_is_sent() {
     ));
     assert_eq!(
         fixture.audit.phases().last(),
-        Some(&McpAppAuditPhase::Refused(
-            ConversationErrorCode::InvalidRequest
-        ))
+        Some(&McpAppAuditPhase::Refused(SessionErrorCode::InvalidRequest))
     );
     assert_eq!(fixture.apps.calls(), 0);
     // Exactly at the bound is taken.
@@ -356,8 +354,6 @@ async fn releasing_one_mount_cancels_only_its_own_calls_and_lets_go_of_its_resou
         .await
         .unwrap();
     assert_eq!(refused(mine.await.unwrap()), McpAppError::Cancelled);
-    // The release is the releaser's: the caller of `mcp.releaseApp`, by its
-    // own request.
     let releaser = person_by("release");
     assert_eq!(
         fixture.tickets.released_apps.lock().unwrap().clone(),
@@ -599,7 +595,7 @@ async fn a_resource_is_read_once_and_held_behind_a_ticket_on_record() {
     assert_eq!(
         fixture.audit.phases().last(),
         Some(&McpAppAuditPhase::Completed(McpAppOutcome::Failed(
-            ConversationErrorCode::TemporarilyUnavailable
+            SessionErrorCode::Busy
         )))
     );
 }
@@ -774,7 +770,7 @@ async fn a_released_mount_is_admitted_nothing_and_nothing_reaches_its_server() {
         .map(|record| (record.phase.clone(), record.initiator.clone()))
         .collect();
     let refused_so = (
-        McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled),
+        McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled),
         McpAppInitiator::System,
     );
     assert_eq!(refusals, vec![refused_so; 3]);
@@ -840,7 +836,7 @@ async fn a_resource_read_when_its_conversation_closes_is_never_held() {
     assert_eq!(
         (last.phase, last.initiator),
         (
-            McpAppAuditPhase::Completed(McpAppOutcome::Failed(ConversationErrorCode::McpCancelled)),
+            McpAppAuditPhase::Completed(McpAppOutcome::Failed(SessionErrorCode::McpCancelled)),
             McpAppInitiator::System
         )
     );
@@ -945,7 +941,7 @@ async fn a_tool_changed_during_its_review_is_not_called_once_allowed() {
         phases[phases.len() - 2..],
         [
             McpAppAuditPhase::Approved { .. },
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpToolNotForApp)
+            McpAppAuditPhase::Refused(SessionErrorCode::McpToolNotForApp)
         ]
     ));
 }
@@ -986,7 +982,7 @@ async fn a_review_past_its_share_of_the_view_is_refused_before_it_is_asked_for()
     assert_eq!(
         fixture.audit.phases(),
         [McpAppAuditPhase::Refused(
-            ConversationErrorCode::McpRequestTooLarge
+            SessionErrorCode::McpRequestTooLarge
         )]
     );
     assert!(fixture.app_reviews().await.is_empty());
@@ -1024,12 +1020,12 @@ async fn a_session_with_nothing_open_or_too_busy_refuses_before_sending() {
         (
             McpAppFailure::NoSession,
             McpAppError::SessionUnavailable,
-            ConversationErrorCode::McpSessionUnavailable,
+            SessionErrorCode::McpServerUnavailable,
         ),
         (
             McpAppFailure::Busy,
             McpAppError::Busy,
-            ConversationErrorCode::TemporarilyUnavailable,
+            SessionErrorCode::Busy,
         ),
     ] {
         *fixture.apps.listing_fails.lock().unwrap() = Some(failure);
@@ -1228,7 +1224,7 @@ async fn a_busy_session_is_refused_and_on_record_as_nothing_sent() {
         fixture.audit.phases(),
         [
             McpAppAuditPhase::Admitted,
-            McpAppAuditPhase::Refused(ConversationErrorCode::TemporarilyUnavailable)
+            McpAppAuditPhase::Refused(SessionErrorCode::Busy)
         ]
     );
     *fixture.apps.resource.lock().unwrap() = Some(Err(McpAppFailure::Busy));
@@ -1243,9 +1239,7 @@ async fn a_busy_session_is_refused_and_on_record_as_nothing_sent() {
     );
     assert_eq!(
         fixture.audit.phases().last(),
-        Some(&McpAppAuditPhase::Refused(
-            ConversationErrorCode::TemporarilyUnavailable
-        ))
+        Some(&McpAppAuditPhase::Refused(SessionErrorCode::Busy))
     );
 }
 
@@ -1280,7 +1274,7 @@ async fn a_resource_no_answer_could_carry_is_refused_and_never_held() {
     assert_eq!(
         fixture.audit.phases().last(),
         Some(&McpAppAuditPhase::Completed(McpAppOutcome::Failed(
-            ConversationErrorCode::McpResultTooLarge
+            SessionErrorCode::McpResultTooLarge
         )))
     );
 }
@@ -1399,7 +1393,7 @@ async fn a_release_during_admission_opens_no_review_and_issues_no_ticket() {
     assert_eq!(
         call_records[2],
         (
-            McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled),
+            McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled),
             McpAppInitiator::System,
         )
     );
@@ -1464,11 +1458,11 @@ async fn a_release_during_admission_opens_no_review_and_issues_no_ticket() {
                 },
             ),
             (
-                McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled),
+                McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled),
                 McpAppInitiator::System,
             ),
             (
-                McpAppAuditPhase::Refused(ConversationErrorCode::McpCancelled),
+                McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled),
                 McpAppInitiator::System,
             ),
         ]
@@ -1493,9 +1487,7 @@ async fn a_mount_released_after_its_call_was_allowed_is_not_sent() {
     assert_eq!(fixture.apps.calls(), 0);
     assert_eq!(
         fixture.audit.phases().last(),
-        Some(&McpAppAuditPhase::Refused(
-            ConversationErrorCode::McpCancelled
-        ))
+        Some(&McpAppAuditPhase::Refused(SessionErrorCode::McpCancelled))
     );
 }
 

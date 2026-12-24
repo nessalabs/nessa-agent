@@ -17,19 +17,19 @@ export default story(
     const { app, principal } = await installedApp(world, owner, "bounded")
     try {
       const own = randomUUID()
-      await newChat(app, { conversationId: own, agent: AGENT })
+      await newChat(app, { sessionId: own, agent: AGENT })
       const attempts: [string, () => Promise<unknown>][] = [
-        ["apps.installed", () => app.plugins.list().then(({ apps }) => apps)],
+        ["plugins.list", () => app.plugins.list().then(({ items: apps }) => apps)],
         [
-          "conversation.rename",
-          () => app.sessions.rename({ conversationId: own, title: "renamed" }),
+          "sessions.rename",
+          () => app.sessions.rename({ sessionId: own, title: "renamed" }),
         ],
-        ["conversation.delete", () => app.sessions.delete({ conversationId: own })],
+        ["sessions.delete", () => app.sessions.delete({ sessionId: own })],
       ]
       for (const [method, attempt] of attempts)
         assert.equal(
           await refusal(attempt()),
-          "forbidden",
+          "not_allowed",
           `the app's ${method} is forbidden`,
         )
       await waitFor(

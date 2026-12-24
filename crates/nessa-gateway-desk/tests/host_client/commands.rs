@@ -131,11 +131,11 @@ fn a_name_that_reaches_another_gateway_is_neither_uninstalled_nor_opened() {
     let mut link = Link(RefCell::default());
     let mut laptop = Laptop(vec![moved.clone()]);
     let receipt = remove_host("box", Some((true, &mut link)), &mut laptop);
-    assert_eq!(receipt.refusal(), Some("wrongGateway"), "{receipt:?}");
+    assert_eq!(receipt.refusal(), Some("wrong_gateway"), "{receipt:?}");
     assert_eq!(laptop.0.len(), 1);
     let browser = Browser(RefCell::default(), true);
     let refused = open_host("box", &mut link, &browser, &mut Laptop(vec![moved])).unwrap_err();
-    assert_eq!(refused.refusal(), Some("wrongGateway"));
+    assert_eq!(refused.refusal(), Some("wrong_gateway"));
     assert!(link.0.borrow().calls.is_empty());
     assert!(browser.0.borrow().is_empty());
 }

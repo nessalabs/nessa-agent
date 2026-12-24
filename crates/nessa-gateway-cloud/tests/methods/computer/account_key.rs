@@ -14,13 +14,13 @@ async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show()
     assert_eq!(second.state().await["state"], "missing");
     first.names.calls(&second.device(), "Studio");
     let (approval, number) = shows_numbers(&first, &second).await;
-    let listed = first.asks("accountKey.approvals", json!({})).await;
-    let row = &listed["approvals"][0];
+    let listed = first.asks("accountKey.listApprovals", json!({})).await;
+    let row = &listed["items"][0];
     assert_eq!(row["approvalId"], approval);
     assert_eq!(row["number"], number);
     assert_eq!(row["deviceName"], "Studio");
     assert_eq!(row["kind"], "computer");
-    assert_eq!(row["askedAt"], NOW_MS);
+    assert_eq!(row["askedAtMs"], NOW_MS);
     assert!(listed.get("next").is_none());
     assert!(listed.get("numberPending").is_none());
 
@@ -40,7 +40,7 @@ async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show()
     assert_eq!(second.state().await["state"], "changing");
     second.settles().await;
 
-    let devices = first.asks("accountKey.devices", json!({})).await["devices"].clone();
+    let devices = first.asks("accountKey.listDevices", json!({})).await["items"].clone();
     let find = |computer: &Computer| {
         let rows = devices.as_array().unwrap().iter();
         rows.filter(|one| one["deviceId"] == computer.device())
@@ -108,24 +108,24 @@ async fn spec_keyrun_005_each_refusal_has_its_own_code() {
         first.refuses("accountKey.removeDevice", itself).await,
         "last_device"
     );
-    let without_the_key = second.asks("accountKey.devices", json!({})).await;
-    assert_eq!(without_the_key["devices"], json!([]));
+    let without_the_key = second.asks("accountKey.listDevices", json!({})).await;
+    assert_eq!(without_the_key["items"], json!([]));
     first.service.fail_next([Fault::Offline]);
     assert_eq!(
-        first.refuses("accountKey.status", json!({})).await,
-        "nessa_cloud_upstream_unavailable"
+        first.refuses("accountKey.getStatus", json!({})).await,
+        "cloud_unreachable"
     );
     first.vault.lock(&first.window.lease()).unwrap();
     assert_eq!(
-        first.refuses("accountKey.status", json!({})).await,
+        first.refuses("accountKey.getStatus", json!({})).await,
         "vault_locked"
     );
     first.front.account_key = None;
     has_code(
         &first,
-        "accountKey.status",
+        "accountKey.getStatus",
         json!({}),
-        "nessa_cloud_not_configured",
+        "cloud_not_set_up",
     )
     .await;
 }
@@ -149,7 +149,7 @@ async fn spec_keyrun_005_params_outside_the_contract_are_refused() {
     let long = "x".repeat(257);
     let number = |number: &str| json!({"requestId": "a", "approvalId": "b", "number": number});
     for (method, params) in [
-        ("accountKey.status", json!({"extra": 1})),
+        ("accountKey.getStatus", json!({"extra": 1})),
         ("accountKey.create", json!({"requestId": ""})),
         ("accountKey.create", json!({"requestId": long})),
         ("accountKey.approve", number("12345")),
@@ -162,8 +162,8 @@ async fn spec_keyrun_005_params_outside_the_contract_are_refused() {
             "accountKey.recover",
             json!({"requestId": "a", "recoveryCode": "short"}),
         ),
-        ("accountKey.devices", json!({"cursor": "not a cursor"})),
-        ("accountKey.approvals", json!({"cursor": ""})),
+        ("accountKey.listDevices", json!({"after": "not a cursor"})),
+        ("accountKey.listApprovals", json!({"after": ""})),
         (
             "accountKey.removeDevice",
             json!({"requestId": "a", "deviceId": "b", "code": "short"}),
@@ -218,7 +218,7 @@ async fn spec_keyrun_012_a_lost_code_is_replaced_and_the_other_computer_says_yes
         (&json!("replaced"), &json!(2))
     );
     second.names.calls("device_phone", "Pixel");
-    let listed = second.asks("accountKey.devices", json!({})).await["devices"].clone();
+    let listed = second.asks("accountKey.listDevices", json!({})).await["items"].clone();
     let phone = json!({"deviceId": "device_phone", "name": "Pixel", "kind": "computer", "thisDevice": false, "signedIn": true});
     assert_eq!(
         listed,
@@ -275,7 +275,7 @@ async fn spec_keyrun_006_a_request_sent_twice_changes_the_key_once() {
         &first,
         "accountKey.setServerAccess",
         other,
-        "request_conflict",
+        "request_reused",
     )
     .await;
 }
@@ -353,9 +353,9 @@ async fn spec_keyrun_001_signing_out_ends_what_the_methods_answer_for() {
     first.connections.disconnect(cloud_caller()).await.unwrap();
     has_code(
         &first,
-        "accountKey.status",
+        "accountKey.getStatus",
         json!({}),
-        "nessa_cloud_not_connected",
+        "cloud_not_connected",
     )
     .await;
 }
@@ -372,9 +372,9 @@ async fn spec_keyrun_001_a_sign_out_whose_history_failed_still_ends_the_answers(
     assert!(first.token().await.is_none());
     has_code(
         &first,
-        "accountKey.status",
+        "accountKey.getStatus",
         json!({}),
-        "nessa_cloud_not_connected",
+        "cloud_not_connected",
     )
     .await;
 }
@@ -385,15 +385,10 @@ async fn spec_keyrun_009_names_never_hold_up_an_approval_and_are_asked_for_spari
     has_a_key(&first).await;
     shows_numbers(&first, &second).await;
     first.names.asked.store(0, Ordering::SeqCst);
-    let name = |rows: &Value| {
-        rows["approvals"][0]["deviceName"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-    };
+    let name = |rows: &Value| rows["items"][0]["deviceName"].as_str().unwrap().to_owned();
     let device = second.device();
     let fallback = format!("Device {}", &device[device.len() - 4..]);
-    let asks = || first.asks("accountKey.approvals", json!({}));
+    let asks = || first.asks("accountKey.listApprovals", json!({}));
     let asked = || first.names.asked.load(Ordering::SeqCst);
     assert_eq!(name(&asks().await), fallback);
     assert_eq!(asked(), 0);
@@ -428,7 +423,7 @@ async fn spec_ndev_070_a_device_without_the_key_is_signed_out_from_settings() {
     let (first, _, _) = two_computers().await;
     has_a_key(&first).await;
     first.names.calls("device_phone", "Pixel");
-    let shown = first.asks("accountKey.devices", json!({})).await["devices"].clone();
+    let shown = first.asks("accountKey.listDevices", json!({})).await["items"].clone();
     let phone = json!({"deviceId": "device_phone", "name": "Pixel", "kind": "computer", "thisDevice": false, "opens": false, "signedIn": true});
     assert_eq!(shown.as_array().unwrap().len(), 2);
     assert_eq!(shown[1], phone);
@@ -437,7 +432,7 @@ async fn spec_ndev_070_a_device_without_the_key_is_signed_out_from_settings() {
     let done = first.asks("accountKey.signOutDevice", asked).await;
     assert_eq!(done["requestId"], "out");
     assert_eq!(done["status"]["state"], "ready");
-    let left = first.asks("accountKey.devices", json!({})).await["devices"].clone();
+    let left = first.asks("accountKey.listDevices", json!({})).await["items"].clone();
     assert_eq!(left.as_array().unwrap().len(), 1);
     let own = json!({"requestId": "own", "deviceId": first.device()});
     let refused = first.answers("accountKey.signOutDevice", own).await;
@@ -454,11 +449,11 @@ async fn spec_ndev_071_a_colleague_signs_no_device_out_and_that_is_on_record() {
     first.names.calls("device_phone", "Pixel");
     first.is_used_by_a_colleague();
     let asked = json!({"requestId": "out", "deviceId": "device_phone"});
-    has_code(&first, "accountKey.signOutDevice", asked, "forbidden").await;
+    has_code(&first, "accountKey.signOutDevice", asked, "not_allowed").await;
     assert_eq!(first.names.listed.lock().unwrap().len(), 1);
     let refused = CloudAuditEvent::DeviceRemovalFailed {
         device: "device_phone".into(),
-        cause: "forbidden",
+        cause: "not_allowed",
     };
     assert_eq!(
         first.cloud_audit.events.lock().unwrap().last(),
@@ -473,12 +468,12 @@ async fn spec_keyrun_001_no_list_is_given_after_signing_out_while_names_were_rea
     lets_in(&first, &second).await;
     first.time.set(NOW_MS + 30_000);
     first.names.at_list.store(true, Ordering::SeqCst);
-    let (refused, ()) = tokio::join!(first.refuses("accountKey.devices", json!({})), async {
+    let (refused, ()) = tokio::join!(first.refuses("accountKey.listDevices", json!({})), async {
         first.names.reached.notified().await;
         first.connections.disconnect(cloud_caller()).await.unwrap();
         first.names.go_on.notify_one();
     });
-    assert_eq!(refused, "nessa_cloud_not_connected");
+    assert_eq!(refused, "cloud_not_connected");
 }
 
 #[test]

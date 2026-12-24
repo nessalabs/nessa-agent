@@ -21,21 +21,21 @@ export default story(
     const helperId = randomUUID()
     const title = "Helper shows plan progress"
     await asApp(people, async (client) => {
-      await newChat(client, { conversationId: leadId, agent: LEAD_AGENT })
-      await newChat(client, { conversationId: helperId, agent: LEAD_AGENT })
+      await newChat(client, { sessionId: leadId, agent: LEAD_AGENT })
+      await newChat(client, { sessionId: helperId, agent: LEAD_AGENT })
       const created = (
         await client.issues.create({
           projectId: "default",
           title,
-          leadThreadId: leadId,
+          leadSessionId: leadId,
         })
       ).issue
       await waitForBrief(client, leadId, created, abort)
-      const current = await client.issues.get({ issue: created.issueId })
+      const current = await client.issues.get({ issueId: created.issueId })
       await client.issues.setHelper({
-        issue: created.issueId,
-        version: current.issue.version,
-        threadId: helperId,
+        issueId: created.issueId,
+        ifRevision: current.issue.revision,
+        sessionId: helperId,
         helping: true,
       })
       await agent.queueTurn({
@@ -55,12 +55,12 @@ export default story(
       await sendText(client, helperId, "Run helper plan")
       const listed = await waitFor(
         async () =>
-          (await client.sessions.list()).conversations.find(
-            (each) => each.conversationId === helperId,
+          (await client.sessions.list()).items.find(
+            (each) => each.sessionId === helperId,
           ),
         (found) => found?.plan !== undefined,
         abort,
-        "helper plan to appear in conversation.list",
+        "helper plan to appear in sessions.list",
       )
       assert.equal(listed?.plan?.completed, 1)
       assert.equal(listed?.plan?.total, 3)
@@ -87,10 +87,10 @@ export default story(
       assert.deepEqual(window.errors(), [])
     } finally {
       await asApp(people, async (client) => {
-        const view = await client.sessions.get({ conversationId: helperId })
+        const view = await client.sessions.get({ sessionId: helperId })
         const running = view.messages.find((turn) => turn.status === "running")
         const target = executionTargets(view).find(
-          (candidate) => candidate.executionId === running?.executionId,
+          (candidate) => candidate.turnId === running?.turnId,
         )
         if (target) await stopTurnOf(client, target)
       })

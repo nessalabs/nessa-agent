@@ -22,23 +22,26 @@ export function decisionsGateway({
 }): DecisionSource {
   const reach = async (sessionId: string) => {
     const { gatewayId, rawId } = parseQualifiedId(sessionId)
-    return { sessions: (await connected(gatewayId)).sessions, conversationId: rawId }
+    return { sessions: (await connected(gatewayId)).sessions, sessionId: rawId }
   }
   return {
     async decisions(sessionId) {
-      const { sessions, conversationId } = await reach(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
       try {
-        const { decisions } = await sessions.listDecisions({ conversationId })
+        const { items: decisions } = await sessions.listDecisions({
+          sessionId: conversationId,
+        })
         return decisions.map(decisionFrom)
       } catch (error) {
-        if (refusalCode(error) === "conversation_not_found") return []
+        if (refusalCode(error) === "session_not_found") return []
         throw error
       }
     },
     async pauseAutoPick(sessionId, askId, paused) {
-      const { sessions, conversationId } = await reach(sessionId)
-      return (await sessions.setDecisionAutoPick({ conversationId, askId, paused }))
-        .applied
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
+      return (
+        await sessions.setDecisionAutoPick({ sessionId: conversationId, askId, paused })
+      ).applied
     },
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { UsageSummaryParams, UsageSummaryResult } from "@nessa/client/internal"
+import type { UsageGetSummaryParams, UsageGetSummaryResult } from "@nessa/client/internal"
 import { answeringClient } from "@nessa/client/testing"
 import { usageGateway } from "./usage-gateway"
 
@@ -8,17 +8,17 @@ const zero = {
   costMicros: 0,
   requests: 0,
   turns: 0,
-  chatsActive: 0,
-  chatsCreated: 0,
+  sessionsActive: 0,
+  sessionsCreated: 0,
   issuesCreated: 0,
   issuesClosed: 0,
 }
 
-function over(answer: (params: UsageSummaryParams) => Partial<UsageSummaryResult>) {
+function over(answer: (params: UsageGetSummaryParams) => Partial<UsageGetSummaryResult>) {
   const { calls, asked } = answeringClient({
-    "budget.list": () => ({
+    "budgets.list": () => ({
       revision: 7,
-      limits: [
+      items: [
         {
           scope: { kind: "team", id: "design" },
           period: "month",
@@ -39,9 +39,9 @@ function over(answer: (params: UsageSummaryParams) => Partial<UsageSummaryResult
         },
       ],
     }),
-    "budget.set": () => ({ revision: 8 }),
-    "budget.remove": () => ({ revision: 9 }),
-    "usage.summary": (params) => ({
+    "budgets.set": () => ({ revision: 8 }),
+    "budgets.delete": () => ({ revision: 9 }),
+    "usage.getSummary": (params) => ({
       from: params.from,
       to: params.to,
       asOfMs: 1,
@@ -95,10 +95,10 @@ describe("usage gateway", () => {
       }),
     ).toBe(9)
     expect(asked()).toEqual([
-      { requestId: "id-1", revision: 7, scope, period: "day", limitMicros: 5_000_000 },
+      { requestId: "id-1", ifRevision: 7, scope, period: "day", limitMicros: 5_000_000 },
       {
         requestId: "id-2",
-        revision: 8,
+        ifRevision: 8,
         scope: { kind: "organization" },
         period: "month",
       },
@@ -110,7 +110,7 @@ describe("usage gateway", () => {
       total: {
         ...zero,
         costMicros: 90,
-        chatsCreated: 3,
+        sessionsCreated: 3,
         issuesCreated: 2,
         issuesClosed: 1,
       },
@@ -119,7 +119,7 @@ describe("usage gateway", () => {
           ...zero,
           subject: { kind: params.by === "team" ? "team" : "person", id: "a" },
           costMicros: 60,
-          chatsCreated: 2,
+          sessionsCreated: 2,
         },
       ],
       ...(params.by === "team" ? { unattributedMicros: 5, next: "more" } : {}),

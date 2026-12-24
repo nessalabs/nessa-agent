@@ -85,7 +85,7 @@ it("answers once in green when the gateway has the image", async () => {
   await show({ status: "uploading" })
   await show({
     status: "stored",
-    image: { digest: "sha256:0", mimeType: "image/png", size: 1 },
+    image: { digest: "sha256:0", mediaType: "image/png", size: 1 },
   })
   expect(ring()?.getAttribute("data-state")).toBe("settled")
   // Green is an answer, not a label: unlike the band that says an upload is
@@ -97,7 +97,7 @@ it("takes the green back as soon as the file is doing something else", async () 
   await show({ status: "uploading" })
   await show({
     status: "stored",
-    image: { digest: "sha256:0", mimeType: "image/png", size: 1 },
+    image: { digest: "sha256:0", mediaType: "image/png", size: 1 },
   })
   expect(ring()?.getAttribute("data-state")).toBe("settled")
   // Its own animation ending is what usually takes it away. This is the other
@@ -115,7 +115,7 @@ it("says nothing on a tile that was already stored when it arrived", async () =>
   // happened, every time the tile came back.
   await show({
     status: "stored",
-    image: { digest: "sha256:0", mimeType: "image/png", size: 1 },
+    image: { digest: "sha256:0", mediaType: "image/png", size: 1 },
   })
   expect(ring()).toBeNull()
   await show({ status: "not-started" })

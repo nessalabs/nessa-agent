@@ -6,19 +6,19 @@ use nessa_aws_setup::application::{
 };
 use nessa_aws_setup::domain::{Failure, Offer, Profile, ProfileKind, Step};
 use nessa_contract_machines::methods::{
-    CloudAwsAgain, CloudAwsApprove, CloudAwsBack, CloudAwsBegin, CloudAwsClose, CloudAwsGateway,
-    CloudAwsPlan, CloudAwsProfiles, CloudAwsRead, CloudAwsRemove,
+    AwsSetupApprove, AwsSetupBegin, AwsSetupClose, AwsSetupDelete, AwsSetupGet, AwsSetupGetGateway,
+    AwsSetupGoBack, AwsSetupListProfiles, AwsSetupPlan, AwsSetupRetry,
 };
 use nessa_contract_machines::methods::{
-    CloudAwsAgainError, CloudAwsApproveError, CloudAwsBackError, CloudAwsBeginError,
-    CloudAwsCloseError, CloudAwsGatewayError, CloudAwsPlanError, CloudAwsProfilesError,
-    CloudAwsReadError, CloudAwsRemoveError,
+    AwsSetupApproveError, AwsSetupBeginError, AwsSetupCloseError, AwsSetupDeleteError,
+    AwsSetupGetError, AwsSetupGetGatewayError, AwsSetupGoBackError, AwsSetupListProfilesError,
+    AwsSetupPlanError, AwsSetupRetryError,
 };
 use nessa_contract_machines::shapes::{
-    AwsChange, AwsChangeAction, AwsProfile, AwsProfileKind, AwsProfilesResult, AwsSetupBeginParams,
-    AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupGatewayParams, AwsSetupGatewayResult,
-    AwsSetupOffer, AwsSetupPlanParams, AwsSetupPressParams, AwsSetupReadResult, AwsSetupResult,
-    AwsSetupStep, AwsSetupTrouble, AwsSetupView,
+    AwsChange, AwsChangeAction, AwsProfile, AwsProfileKind, AwsSetupBeginParams,
+    AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupGetGatewayParams, AwsSetupGetGatewayResult,
+    AwsSetupGetResult, AwsSetupListProfilesResult, AwsSetupOffer, AwsSetupPlanParams,
+    AwsSetupPressParams, AwsSetupResult, AwsSetupStep, AwsSetupTrouble, AwsSetupView,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::shapes::EmptyResult;
@@ -35,16 +35,16 @@ impl TeamSetupArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<CloudAwsProfiles, _>(&area)
-            .on::<CloudAwsBegin, _>(&area)
-            .on::<CloudAwsRead, _>(&area)
-            .on::<CloudAwsPlan, _>(&area)
-            .on::<CloudAwsBack, _>(&area)
-            .on::<CloudAwsApprove, _>(&area)
-            .on::<CloudAwsRemove, _>(&area)
-            .on::<CloudAwsAgain, _>(&area)
-            .on::<CloudAwsClose, _>(&area)
-            .on::<CloudAwsGateway, _>(&area)
+            .on::<AwsSetupListProfiles, _>(&area)
+            .on::<AwsSetupBegin, _>(&area)
+            .on::<AwsSetupGet, _>(&area)
+            .on::<AwsSetupPlan, _>(&area)
+            .on::<AwsSetupGoBack, _>(&area)
+            .on::<AwsSetupApprove, _>(&area)
+            .on::<AwsSetupDelete, _>(&area)
+            .on::<AwsSetupRetry, _>(&area)
+            .on::<AwsSetupClose, _>(&area)
+            .on::<AwsSetupGetGateway, _>(&area)
     }
 
     fn desk(&self) -> Result<&Desk, NotOffered> {
@@ -58,43 +58,43 @@ macro_rules! not_offered {
     ($($error:ident)*) => {$(
         impl From<NotOffered> for Refused<$error> {
             fn from(_: NotOffered) -> Self {
-                Self::Because($error::AwsSetupUnavailable)
+                Refused::Shared(SharedRefusal::NotSupported)
             }
         }
     )*};
 }
 
 not_offered! {
-    CloudAwsProfilesError CloudAwsBeginError CloudAwsReadError CloudAwsPlanError CloudAwsBackError
-    CloudAwsApproveError CloudAwsRemoveError CloudAwsAgainError CloudAwsCloseError
-    CloudAwsGatewayError
+    AwsSetupListProfilesError AwsSetupBeginError AwsSetupGetError AwsSetupPlanError AwsSetupGoBackError
+    AwsSetupApproveError AwsSetupDeleteError AwsSetupRetryError AwsSetupCloseError
+    AwsSetupGetGatewayError
 }
 
 fn never<E>() -> Refused<E> {
     Refused::UnknownShared(SharedRefusal::Unavailable)
 }
 
-fn not_begun(error: DeskError) -> Refused<CloudAwsBeginError> {
+fn not_begun(error: DeskError) -> Refused<AwsSetupBeginError> {
     match error {
-        DeskError::UnknownProfile => Refused::Because(CloudAwsBeginError::AwsProfileUnknown),
-        DeskError::NoRegion => Refused::Because(CloudAwsBeginError::AwsRegionNeeded),
+        DeskError::UnknownProfile => Refused::Because(AwsSetupBeginError::AwsProfileUnknown),
+        DeskError::NoRegion => Refused::Because(AwsSetupBeginError::AwsRegionNeeded),
         DeskError::Trouble(StackError::Denied(_)) => {
-            Refused::Because(CloudAwsBeginError::AwsDenied)
+            Refused::Because(AwsSetupBeginError::AwsDenied)
         }
         DeskError::Trouble(StackError::Unavailable(_)) => {
-            Refused::Because(CloudAwsBeginError::AwsUnavailable)
+            Refused::Because(AwsSetupBeginError::AwsUnavailable)
         }
         DeskError::Trouble(StackError::Stuck(_)) => {
-            Refused::Because(CloudAwsBeginError::AwsStackStuck)
+            Refused::Because(AwsSetupBeginError::AwsStackStuck)
         }
-        DeskError::Unrecorded(_) => Refused::Unknown(CloudAwsBeginError::AwsAuditUnavailable),
+        DeskError::Unrecorded(_) => Refused::Unknown(AwsSetupBeginError::AuditUnavailable),
         DeskError::NoSetup | DeskError::Stale => never(),
     }
 }
 
-fn not_closed(error: DeskError) -> Refused<CloudAwsCloseError> {
+fn not_closed(error: DeskError) -> Refused<AwsSetupCloseError> {
     match error {
-        DeskError::Unrecorded(_) => Refused::Unknown(CloudAwsCloseError::AwsAuditUnavailable),
+        DeskError::Unrecorded(_) => Refused::Unknown(AwsSetupCloseError::AuditUnavailable),
         DeskError::UnknownProfile
         | DeskError::NoRegion
         | DeskError::NoSetup
@@ -103,18 +103,18 @@ fn not_closed(error: DeskError) -> Refused<CloudAwsCloseError> {
     }
 }
 
-fn not_told(error: DeskError) -> Refused<CloudAwsGatewayError> {
+fn not_told(error: DeskError) -> Refused<AwsSetupGetGatewayError> {
     match error {
-        DeskError::NoSetup => Refused::Because(CloudAwsGatewayError::AwsSetupNotOpen),
-        DeskError::Stale => Refused::Because(CloudAwsGatewayError::AwsSetupMovedOn),
+        DeskError::NoSetup => Refused::Because(AwsSetupGetGatewayError::AwsSetupNotOpen),
+        DeskError::Stale => Refused::Because(AwsSetupGetGatewayError::AwsSetupMovedOn),
         DeskError::Trouble(StackError::Denied(_)) => {
-            Refused::Because(CloudAwsGatewayError::AwsDenied)
+            Refused::Because(AwsSetupGetGatewayError::AwsDenied)
         }
         DeskError::Trouble(StackError::Unavailable(_)) => {
-            Refused::Because(CloudAwsGatewayError::AwsUnavailable)
+            Refused::Because(AwsSetupGetGatewayError::AwsUnavailable)
         }
         DeskError::Trouble(StackError::Stuck(_)) => {
-            Refused::Because(CloudAwsGatewayError::AwsStackStuck)
+            Refused::Because(AwsSetupGetGatewayError::AwsStackStuck)
         }
         DeskError::UnknownProfile | DeskError::NoRegion | DeskError::Unrecorded(_) => never(),
     }
@@ -134,12 +134,12 @@ macro_rules! not_pressed {
 }
 
 #[async_trait]
-impl Handle<CloudAwsPlan> for TeamSetupArea {
+impl Handle<AwsSetupPlan> for TeamSetupArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: AwsSetupPlanParams,
-    ) -> Result<AwsSetupResult, Refused<CloudAwsPlanError>> {
+    ) -> Result<AwsSetupResult, Refused<AwsSetupPlanError>> {
         let form = params.form.map(|form| Form {
             gateway_address: form.gateway_address,
             admin_email: form.admin_email,
@@ -149,69 +149,69 @@ impl Handle<CloudAwsPlan> for TeamSetupArea {
             run: params.run,
         };
         let pressed = pressed(self.desk()?, caller, &seen, Press::Plan(form));
-        pressed.map_err(not_pressed!(CloudAwsPlanError))
+        pressed.map_err(not_pressed!(AwsSetupPlanError))
     }
 }
 
 #[async_trait]
-impl Handle<CloudAwsBack> for TeamSetupArea {
+impl Handle<AwsSetupGoBack> for TeamSetupArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: AwsSetupPressParams,
-    ) -> Result<AwsSetupResult, Refused<CloudAwsBackError>> {
+    ) -> Result<AwsSetupResult, Refused<AwsSetupGoBackError>> {
         let pressed = pressed(self.desk()?, caller, &params, Press::Back);
-        pressed.map_err(not_pressed!(CloudAwsBackError))
+        pressed.map_err(not_pressed!(AwsSetupGoBackError))
     }
 }
 
 #[async_trait]
-impl Handle<CloudAwsApprove> for TeamSetupArea {
+impl Handle<AwsSetupApprove> for TeamSetupArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: AwsSetupPressParams,
-    ) -> Result<AwsSetupResult, Refused<CloudAwsApproveError>> {
+    ) -> Result<AwsSetupResult, Refused<AwsSetupApproveError>> {
         let pressed = pressed(self.desk()?, caller, &params, Press::Approve);
-        pressed.map_err(not_pressed!(CloudAwsApproveError))
+        pressed.map_err(not_pressed!(AwsSetupApproveError))
     }
 }
 
 #[async_trait]
-impl Handle<CloudAwsRemove> for TeamSetupArea {
+impl Handle<AwsSetupDelete> for TeamSetupArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: AwsSetupPressParams,
-    ) -> Result<AwsSetupResult, Refused<CloudAwsRemoveError>> {
+    ) -> Result<AwsSetupResult, Refused<AwsSetupDeleteError>> {
         let pressed = pressed(self.desk()?, caller, &params, Press::Remove);
-        pressed.map_err(not_pressed!(CloudAwsRemoveError))
+        pressed.map_err(not_pressed!(AwsSetupDeleteError))
     }
 }
 
 #[async_trait]
-impl Handle<CloudAwsAgain> for TeamSetupArea {
+impl Handle<AwsSetupRetry> for TeamSetupArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: AwsSetupPressParams,
-    ) -> Result<AwsSetupResult, Refused<CloudAwsAgainError>> {
+    ) -> Result<AwsSetupResult, Refused<AwsSetupRetryError>> {
         let pressed = pressed(self.desk()?, caller, &params, Press::Again);
-        pressed.map_err(not_pressed!(CloudAwsAgainError))
+        pressed.map_err(not_pressed!(AwsSetupRetryError))
     }
 }
 
 #[async_trait]
-impl Handle<CloudAwsProfiles> for TeamSetupArea {
+impl Handle<AwsSetupListProfiles> for TeamSetupArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<AwsProfilesResult, Refused<CloudAwsProfilesError>> {
+    ) -> Result<AwsSetupListProfilesResult, Refused<AwsSetupListProfilesError>> {
         let found = self.desk()?.profiles().await;
-        Ok(AwsProfilesResult {
+        Ok(AwsSetupListProfilesResult {
             truncated: found.len() > LISTED_PROFILES,
-            profiles: found
+            items: found
                 .into_iter()
                 .take(LISTED_PROFILES)
                 .map(profile)
@@ -221,25 +221,25 @@ impl Handle<CloudAwsProfiles> for TeamSetupArea {
 }
 
 #[async_trait]
-impl Handle<CloudAwsRead> for TeamSetupArea {
+impl Handle<AwsSetupGet> for TeamSetupArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<AwsSetupReadResult, Refused<CloudAwsReadError>> {
-        Ok(AwsSetupReadResult {
+    ) -> Result<AwsSetupGetResult, Refused<AwsSetupGetError>> {
+        Ok(AwsSetupGetResult {
             setup: self.desk()?.read().map(view),
         })
     }
 }
 
 #[async_trait]
-impl Handle<CloudAwsBegin> for TeamSetupArea {
+impl Handle<AwsSetupBegin> for TeamSetupArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: AwsSetupBeginParams,
-    ) -> Result<AwsSetupResult, Refused<CloudAwsBeginError>> {
+    ) -> Result<AwsSetupResult, Refused<AwsSetupBeginError>> {
         let by = caller.principal().as_str();
         let begun = self
             .desk()?
@@ -250,12 +250,12 @@ impl Handle<CloudAwsBegin> for TeamSetupArea {
 }
 
 #[async_trait]
-impl Handle<CloudAwsClose> for TeamSetupArea {
+impl Handle<AwsSetupClose> for TeamSetupArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: AwsSetupCloseParams,
-    ) -> Result<EmptyResult, Refused<CloudAwsCloseError>> {
+    ) -> Result<EmptyResult, Refused<AwsSetupCloseError>> {
         let closed = self
             .desk()?
             .close(params.setup, caller.principal().as_str());
@@ -264,14 +264,14 @@ impl Handle<CloudAwsClose> for TeamSetupArea {
 }
 
 #[async_trait]
-impl Handle<CloudAwsGateway> for TeamSetupArea {
+impl Handle<AwsSetupGetGateway> for TeamSetupArea {
     async fn handle(
         &self,
         _: &Caller,
-        params: AwsSetupGatewayParams,
-    ) -> Result<AwsSetupGatewayResult, Refused<CloudAwsGatewayError>> {
+        params: AwsSetupGetGatewayParams,
+    ) -> Result<AwsSetupGetGatewayResult, Refused<AwsSetupGetGatewayError>> {
         let served = self.desk()?.served(params.setup).await.map_err(not_told)?;
-        Ok(AwsSetupGatewayResult {
+        Ok(AwsSetupGetGatewayResult {
             recorded: served.as_ref().is_some_and(|served| served.recorded),
             point_at: served.as_ref().and_then(|served| served.address.clone()),
             origin: served.map(|served| served.origin),
@@ -364,7 +364,7 @@ fn view(desk: DeskView) -> AwsSetupView {
             .view
             .unrecorded
             .map(|message| AwsSetupTrouble {
-                code: AwsSetupErrorCode::AwsAuditUnavailable.as_str().to_owned(),
+                code: AwsSetupErrorCode::AuditUnavailable.as_str().to_owned(),
                 message,
             })
             .or_else(|| desk.view.trouble.as_ref().map(trouble)),

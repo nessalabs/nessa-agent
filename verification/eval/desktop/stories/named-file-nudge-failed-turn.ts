@@ -27,7 +27,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const { conversationId } = await newChat(client, { agent: "codex" })
+    const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
 
     const failTurn = {
       steps: [
@@ -62,18 +62,13 @@ export default story(
       abort,
       after,
     )
-    const decision = await decisionFor(
-      world.records,
-      conversationId,
-      turn.executionId,
-      abort,
-    )
+    const decision = await decisionFor(world.records, conversationId, turn.turnId, abort)
     assert.equal(decision.decision, "queued")
     assert.equal((await nudgeDecisions(world.records, conversationId)).length, 1)
     for (const failed of tries)
       assert.equal(
         (await nudgeTurns(client, conversationId)).some(
-          (each) => each.executionId === `nudge-${failed.executionId}`,
+          (each) => each.turnId === `nudge-${failed.turnId}`,
         ),
         false,
       )

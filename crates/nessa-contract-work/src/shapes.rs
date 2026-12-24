@@ -2,36 +2,36 @@
 use nessa_product_values::shapes::{
     ArtifactActorKind, ArtifactAnchor, ArtifactComment, ArtifactCommentCursor, ArtifactCommentId,
     ArtifactCommentReply, ArtifactFolderId, ArtifactId, ArtifactKind, ArtifactPlace,
-    ArtifactVersion, ConversationArtifact, FollowId, FollowPlace, IssueSource, IssueSourceView,
-    ListCursor, ReferenceKind, WorkOwner,
+    ArtifactVersion, FollowId, FollowPlace, IssueSource, IssueSourceView, ListCursor,
+    ReferenceKind, SessionArtifact, WorkOwner,
 };
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactReadParams {
+pub struct ArtifactsReadParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact_id: Option<ArtifactId>,
     pub digest: String,
-    pub mime_type: String,
+    pub media_type: String,
     pub size: u64,
     pub offset: u64,
     pub max_bytes: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactGetParams {
+pub struct ArtifactsGetParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     pub artifact_id: ArtifactId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactGetResult {
-    pub artifact: ConversationArtifact,
-    pub change: u64,
+pub struct ArtifactsGetResult {
+    pub artifact: SessionArtifact,
+    pub revision: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ArtifactReach {
@@ -72,18 +72,18 @@ pub struct ArtifactLibraryCursor {
     pub incarnation: String,
     pub seq: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at: Option<u64>,
+    pub at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactLibraryParams {
+pub struct ArtifactsListParams {
     pub sort: ArtifactLibrarySort,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ArtifactLibraryCursor>,
+    pub after: Option<ArtifactLibraryCursor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder_id: Option<ArtifactFolderId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,7 +91,7 @@ pub struct ArtifactLibraryParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ArtifactKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<String>,
+    pub plugin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
 }
@@ -99,73 +99,73 @@ pub struct ArtifactLibraryParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactLibraryRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     pub artifact_id: ArtifactId,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    pub mime_type: String,
+    pub media_type: String,
     pub kind: ArtifactKind,
     pub size: u64,
     pub version: ArtifactVersion,
     pub digest: String,
-    pub recorded_at: u64,
+    pub recorded_at_ms: u64,
     pub publisher: ArtifactActorKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<String>,
+    pub plugin: Option<String>,
     pub reach: ArtifactReach,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<ArtifactPlace>,
-    pub change: u64,
+    pub revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chat_title: Option<String>,
+    pub session_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub opened_at: Option<u64>,
+    pub opened_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recent_at: Option<u64>,
+    pub recent_at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactLibraryResult {
-    pub rows: Vec<ArtifactLibraryRow>,
+pub struct ArtifactsListResult {
+    pub items: Vec<ArtifactLibraryRow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ArtifactLibraryCursor>,
     pub whole: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kinds: Option<Vec<ArtifactKind>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub apps: Option<Vec<String>>,
+    pub plugins: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactOpenedParams {
+pub struct ArtifactsMarkOpenedParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     pub artifact_id: ArtifactId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactOpenedResult {
+pub struct ArtifactsMarkOpenedResult {
     pub marked: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactVersionsParams {
+pub struct ArtifactsListVersionsParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     pub artifact_id: ArtifactId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<ArtifactVersion>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactVersionsResult {
+pub struct ArtifactsListVersionsResult {
     pub artifact_id: ArtifactId,
-    pub versions: Vec<ConversationArtifact>,
+    pub items: Vec<SessionArtifact>,
     pub more: bool,
-    pub change: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -175,25 +175,25 @@ pub struct ArtifactUpload {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactReviseParams {
-    pub conversation_id: String,
+pub struct ArtifactsAddVersionParams {
+    pub session_id: String,
     pub request_id: String,
     pub artifact_id: ArtifactId,
-    pub base_version: ArtifactVersion,
+    pub if_version: ArtifactVersion,
     pub upload: ArtifactUpload,
     pub replace: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactWriteResult {
+pub struct ArtifactsAddVersionResult {
     pub request_id: String,
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
-    pub change: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactSaveParams {
+pub struct ArtifactsCreateParams {
     pub project_id: String,
     pub request_id: String,
     pub name: String,
@@ -202,45 +202,45 @@ pub struct ArtifactSaveParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactSaveResult {
+pub struct ArtifactsCreateResult {
     pub request_id: String,
-    pub conversation_id: String,
+    pub session_id: String,
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactCommentsParams {
+pub struct ArtifactsListCommentsParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     pub artifact_id: ArtifactId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ArtifactCommentCursor>,
+    pub after: Option<ArtifactCommentCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactRepliesParams {
+pub struct ArtifactsListRepliesParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
-    pub artifact_id: ArtifactId,
-    pub comment_id: ArtifactCommentId,
-    pub before: ArtifactCommentCursor,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactRepliesResult {
+    pub session_id: Option<String>,
     pub artifact_id: ArtifactId,
     pub comment_id: ArtifactCommentId,
-    pub replies: Vec<ArtifactCommentReply>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub earlier: Option<ArtifactCommentCursor>,
-    pub change: u64,
+    pub after: ArtifactCommentCursor,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactCommentParams {
+pub struct ArtifactsListRepliesResult {
+    pub artifact_id: ArtifactId,
+    pub comment_id: ArtifactCommentId,
+    pub items: Vec<ArtifactCommentReply>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub next: Option<ArtifactCommentCursor>,
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactsAddCommentParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
     pub request_id: String,
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
@@ -250,9 +250,9 @@ pub struct ArtifactCommentParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactReplyParams {
+pub struct ArtifactsAddReplyParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     pub request_id: String,
     pub artifact_id: ArtifactId,
     pub comment_id: ArtifactCommentId,
@@ -260,9 +260,9 @@ pub struct ArtifactReplyParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactResolveParams {
+pub struct ArtifactsResolveCommentParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     pub request_id: String,
     pub artifact_id: ArtifactId,
     pub comment_id: ArtifactCommentId,
@@ -273,48 +273,48 @@ pub struct ArtifactResolveParams {
 pub struct ArtifactCommentResult {
     pub request_id: String,
     pub comment: ArtifactComment,
-    pub change: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactReadResult {
+pub struct ArtifactsReadResult {
     pub offset: u64,
     pub data: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpAppReference {
-    pub execution_id: String,
+    pub turn_id: String,
     pub tool_id: String,
     pub instance_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpReleaseAppParams {
-    pub conversation_id: String,
+pub struct McpAppsReleaseParams {
+    pub session_id: String,
     pub request_id: String,
-    pub app: McpAppReference,
+    pub mount_id: McpAppReference,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpSendMessageParams {
-    pub conversation_id: String,
+pub struct McpAppsSendMessageParams {
+    pub session_id: String,
     pub request_id: String,
-    pub app: McpAppReference,
+    pub mount_id: McpAppReference,
     pub server: String,
     pub text: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpSendMessageResult {
-    pub execution_id: String,
+pub struct McpAppsSendMessageResult {
+    pub turn_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpUpdateModelContextParams {
-    pub conversation_id: String,
+pub struct McpAppsSetModelContextParams {
+    pub session_id: String,
     pub request_id: String,
-    pub app: McpAppReference,
+    pub mount_id: McpAppReference,
     pub server: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -323,10 +323,10 @@ pub struct McpUpdateModelContextParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpCallToolParams {
-    pub conversation_id: String,
+pub struct McpAppsCallToolParams {
+    pub session_id: String,
     pub request_id: String,
-    pub app: McpAppReference,
+    pub mount_id: McpAppReference,
     pub server: String,
     pub tool: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -334,15 +334,15 @@ pub struct McpCallToolParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpCallToolResult {
+pub struct McpAppsCallToolResult {
     pub result_json: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpReadResourceParams {
-    pub conversation_id: String,
+pub struct McpAppsGetResourceParams {
+    pub session_id: String,
     pub request_id: String,
-    pub app: McpAppReference,
+    pub mount_id: McpAppReference,
     pub server: String,
     pub uri: String,
 }
@@ -364,9 +364,9 @@ pub struct McpUiPermissions {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpReadResourceResult {
+pub struct McpAppsGetResourceResult {
     pub uri: String,
-    pub mime_type: String,
+    pub media_type: String,
     pub size: u64,
     pub sha256: String,
     pub ticket: String,
@@ -407,7 +407,7 @@ pub struct McpServerListEntry {
     pub enabled: bool,
     pub managed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
+    pub mcp_server_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -480,8 +480,8 @@ pub struct McpServerAuthorization {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersAuthorizeParams {
-    pub revision: String,
-    pub id: String,
+    pub if_revision: String,
+    pub mcp_server_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -498,41 +498,41 @@ pub struct McpServersAuthorizeResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsTrustedResult {
-    pub servers: Vec<String>,
+pub struct PluginsListTrustedResult {
+    pub items: Vec<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsUntrustParams {
+pub struct PluginsRevokeTrustParams {
     pub request_id: String,
     pub server: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsUntrustResult {
+pub struct PluginsRevokeTrustResult {
     pub request_id: String,
     pub applied: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppPackageAsset {
+pub struct PluginPackageAsset {
     pub path: String,
     pub bytes: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppPackage {
+pub struct PluginPackage {
     pub manifest: String,
-    pub assets: Vec<AppPackageAsset>,
+    pub assets: Vec<PluginPackageAsset>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppViewPlace {
+pub enum PluginViewPlace {
     #[serde(rename = "sidebar")]
     Sidebar,
     #[serde(rename = "pane")]
     Pane,
 }
-impl AppViewPlace {
+impl PluginViewPlace {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Sidebar => "sidebar",
@@ -541,13 +541,13 @@ impl AppViewPlace {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppViewOpens {
+pub enum PluginViewOpens {
     #[serde(rename = "here")]
     Here,
     #[serde(rename = "beside")]
     Beside,
 }
-impl AppViewOpens {
+impl PluginViewOpens {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Here => "here",
@@ -557,16 +557,16 @@ impl AppViewOpens {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppView {
+pub struct PluginView {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    pub places: Vec<AppViewPlace>,
-    pub opens: AppViewOpens,
+    pub places: Vec<PluginViewPlace>,
+    pub opens: PluginViewOpens,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppCommand {
+pub struct PluginCommand {
     pub id: String,
     pub title: String,
     pub on: Vec<ReferenceKind>,
@@ -574,29 +574,29 @@ pub struct AppCommand {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppReview {
-    pub app_id: String,
+pub struct PluginReview {
+    pub plugin_id: String,
     pub package_version: String,
     pub entrypoint: String,
     pub asset_count: u64,
     pub digest: String,
-    pub requested_capabilities: Vec<AppRight>,
+    pub requested_capabilities: Vec<PluginRight>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server: Option<AppServer>,
-    pub desktop: Vec<AppDesktopRequest>,
-    pub trust: AppTrust,
+    pub server: Option<PluginServer>,
+    pub desktop: Vec<PluginDesktopRequest>,
+    pub trust: PluginTrust,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<AppSource>,
-    pub views: Vec<AppView>,
+    pub source: Option<PluginSource>,
+    pub views: Vec<PluginView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppServer {
+pub struct PluginServer {
     pub entry: String,
-    pub runtime: AppServerRuntime,
+    pub runtime: PluginServerRuntime,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppTrust {
+pub enum PluginTrust {
     #[serde(rename = "nessa")]
     Nessa,
     #[serde(rename = "team")]
@@ -606,7 +606,7 @@ pub enum AppTrust {
     #[serde(rename = "blocked")]
     Blocked,
 }
-impl AppTrust {
+impl PluginTrust {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Nessa => "nessa",
@@ -617,7 +617,7 @@ impl AppTrust {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppDesktopRequest {
+pub enum PluginDesktopRequest {
     #[serde(rename = "localCode")]
     LocalCode,
     #[serde(rename = "notifications")]
@@ -625,7 +625,7 @@ pub enum AppDesktopRequest {
     #[serde(rename = "tray")]
     Tray,
 }
-impl AppDesktopRequest {
+impl PluginDesktopRequest {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::LocalCode => "localCode",
@@ -635,13 +635,13 @@ impl AppDesktopRequest {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppServerRuntime {
+pub enum PluginServerRuntime {
     #[serde(rename = "node")]
     Node,
     #[serde(rename = "bun")]
     Bun,
 }
-impl AppServerRuntime {
+impl PluginServerRuntime {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Node => "node",
@@ -650,15 +650,15 @@ impl AppServerRuntime {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppRight {
-    #[serde(rename = "chats.read")]
-    ChatsRead,
-    #[serde(rename = "chats.change")]
-    ChatsChange,
-    #[serde(rename = "chats.read.everywhere")]
-    ChatsReadEverywhere,
-    #[serde(rename = "chats.change.everywhere")]
-    ChatsChangeEverywhere,
+pub enum PluginRight {
+    #[serde(rename = "sessions.read")]
+    SessionsRead,
+    #[serde(rename = "sessions.change")]
+    SessionsChange,
+    #[serde(rename = "sessions.read.everywhere")]
+    SessionsReadEverywhere,
+    #[serde(rename = "sessions.change.everywhere")]
+    SessionsChangeEverywhere,
     #[serde(rename = "issues.read")]
     IssuesRead,
     #[serde(rename = "issues.change")]
@@ -679,16 +679,16 @@ pub enum AppRight {
     RecordsRead,
     #[serde(rename = "records.change")]
     RecordsChange,
-    #[serde(rename = "workspace.change")]
-    WorkspaceChange,
-    #[serde(rename = "workspace.read.everywhere")]
-    WorkspaceReadEverywhere,
-    #[serde(rename = "workspace.change.everywhere")]
-    WorkspaceChangeEverywhere,
-    #[serde(rename = "devices.read.everywhere")]
-    DevicesReadEverywhere,
-    #[serde(rename = "devices.change.everywhere")]
-    DevicesChangeEverywhere,
+    #[serde(rename = "window.change")]
+    WindowChange,
+    #[serde(rename = "window.read.everywhere")]
+    WindowReadEverywhere,
+    #[serde(rename = "window.change.everywhere")]
+    WindowChangeEverywhere,
+    #[serde(rename = "machines.read.everywhere")]
+    MachinesReadEverywhere,
+    #[serde(rename = "machines.change.everywhere")]
+    MachinesChangeEverywhere,
     #[serde(rename = "terminals.read.everywhere")]
     TerminalsReadEverywhere,
     #[serde(rename = "terminals.change.everywhere")]
@@ -728,13 +728,13 @@ pub enum AppRight {
     #[serde(rename = "everything")]
     Everything,
 }
-impl AppRight {
+impl PluginRight {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::ChatsRead => "chats.read",
-            Self::ChatsChange => "chats.change",
-            Self::ChatsReadEverywhere => "chats.read.everywhere",
-            Self::ChatsChangeEverywhere => "chats.change.everywhere",
+            Self::SessionsRead => "sessions.read",
+            Self::SessionsChange => "sessions.change",
+            Self::SessionsReadEverywhere => "sessions.read.everywhere",
+            Self::SessionsChangeEverywhere => "sessions.change.everywhere",
             Self::IssuesRead => "issues.read",
             Self::IssuesChange => "issues.change",
             Self::IssuesReadEverywhere => "issues.read.everywhere",
@@ -745,11 +745,11 @@ impl AppRight {
             Self::ArtifactsChangeEverywhere => "artifacts.change.everywhere",
             Self::RecordsRead => "records.read",
             Self::RecordsChange => "records.change",
-            Self::WorkspaceChange => "workspace.change",
-            Self::WorkspaceReadEverywhere => "workspace.read.everywhere",
-            Self::WorkspaceChangeEverywhere => "workspace.change.everywhere",
-            Self::DevicesReadEverywhere => "devices.read.everywhere",
-            Self::DevicesChangeEverywhere => "devices.change.everywhere",
+            Self::WindowChange => "window.change",
+            Self::WindowReadEverywhere => "window.read.everywhere",
+            Self::WindowChangeEverywhere => "window.change.everywhere",
+            Self::MachinesReadEverywhere => "machines.read.everywhere",
+            Self::MachinesChangeEverywhere => "machines.change.everywhere",
             Self::TerminalsReadEverywhere => "terminals.read.everywhere",
             Self::TerminalsChangeEverywhere => "terminals.change.everywhere",
             Self::SharingRead => "sharing.read",
@@ -774,49 +774,49 @@ impl AppRight {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecordCursor {
+pub struct PluginRecordCursor {
     pub revision: u64,
     pub deletions: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecord {
+pub struct PluginRecord {
     pub key: String,
     pub json: String,
     pub revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecordListParams {
+pub struct RecordsListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after: Option<AppRecordCursor>,
+    pub after: Option<PluginRecordCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecordListResult {
-    pub records: Vec<AppRecord>,
-    pub cursor: AppRecordCursor,
+pub struct RecordsListResult {
+    pub items: Vec<PluginRecord>,
+    pub place: PluginRecordCursor,
     pub more: bool,
     pub restarted: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecordReadParams {
+pub struct RecordsGetParams {
     pub key: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecordReadResult {
+pub struct RecordsGetResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub record: Option<AppRecord>,
+    pub record: Option<PluginRecord>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecordWriteParams {
+pub struct RecordsSetParams {
     pub key: String,
     pub json: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -824,53 +824,48 @@ pub struct AppRecordWriteParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecordWriteResult {
+pub struct RecordsSetResult {
     pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecordDeleteParams {
+pub struct RecordsDeleteParams {
     pub key: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub if_revision: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecordDeleteResult {
+pub struct RecordsDeleteResult {
     pub deleted: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppRecordErrorCode {
-    #[serde(rename = "app_record_conflict")]
-    AppRecordConflict,
-    #[serde(rename = "app_records_full")]
-    AppRecordsFull,
+pub enum PluginRecordErrorCode {
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
+    #[serde(rename = "record_limit_reached")]
+    RecordLimitReached,
 }
-impl AppRecordErrorCode {
+impl PluginRecordErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::AppRecordConflict => "app_record_conflict",
-            Self::AppRecordsFull => "app_records_full",
+            Self::RevisionMoved => "revision_moved",
+            Self::RecordLimitReached => "record_limit_reached",
         }
     }
 }
-impl nessa_product_values::ErrorCode for AppRecordErrorCode {
+impl nessa_product_values::ErrorCode for PluginRecordErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppRecordConflict {
-    pub revision: u64,
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsStarterParams {
-    pub app_id: String,
+pub struct PluginsCreateStarterParams {
+    pub plugin_id: String,
     pub package_version: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server: Option<AppServerRuntime>,
+    pub server: Option<PluginServerRuntime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -878,164 +873,164 @@ pub struct AppsStarterParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsPackageResult {
+pub struct PluginPackageResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub package: Option<AppPackage>,
+    pub package: Option<PluginPackage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transfer: Option<AppTransfer>,
-    pub review: AppReview,
+    pub transfer: Option<PluginTransfer>,
+    pub review: PluginReview,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsReviewParams {
+pub struct PluginsReviewParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub package: Option<AppPackage>,
+    pub package: Option<PluginPackage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsInstallParams {
+pub struct PluginsInstallParams {
     pub request_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub package: Option<AppPackage>,
+    pub package: Option<PluginPackage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer: Option<String>,
     pub reviewed_digest: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turned_off: Option<Vec<AppRight>>,
+    pub turned_off: Option<Vec<PluginRight>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounted_sidebar: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppSetupView {
+pub struct PluginSetupView {
     pub step: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
-    pub trust: AppTrust,
+    pub trust: PluginTrust,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct InstalledApp {
-    pub app_id: String,
+pub struct InstalledPlugin {
+    pub plugin_id: String,
     pub package_version: String,
-    pub digest: AppDigest,
+    pub digest: PluginDigest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<AppSource>,
-    pub views: Vec<AppView>,
-    pub commands: Vec<AppCommand>,
+    pub source: Option<PluginSource>,
+    pub views: Vec<PluginView>,
+    pub commands: Vec<PluginCommand>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversations: Option<u64>,
+    pub sessions: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounted_sidebar: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub setup: Option<AppSetupView>,
+    pub setup: Option<PluginSetupView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsSetMountedParams {
+pub struct PluginsSetPinnedParams {
     pub request_id: String,
-    pub app_id: String,
+    pub plugin_id: String,
     pub sidebar: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsPermissionsParams {
-    pub app_id: String,
+pub struct PluginsGetPermissionsParams {
+    pub plugin_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsPermissionsResult {
-    pub requested: Vec<AppRight>,
-    pub turned_off: Vec<AppRight>,
+pub struct PluginsGetPermissionsResult {
+    pub requested: Vec<PluginRight>,
+    pub turned_off: Vec<PluginRight>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsSetPermissionParams {
+pub struct PluginsSetPermissionParams {
     pub request_id: String,
-    pub app_id: String,
-    pub permission: AppRight,
+    pub plugin_id: String,
+    pub permission: PluginRight,
     pub on: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsSetPermissionResult {
+pub struct PluginsSetPermissionResult {
     pub request_id: String,
-    pub turned_off: Vec<AppRight>,
+    pub turned_off: Vec<PluginRight>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsSetMountedResult {
+pub struct PluginsSetPinnedResult {
     pub request_id: String,
-    pub app: InstalledApp,
+    pub plugin: InstalledPlugin,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsInstallResult {
+pub struct PluginsInstallResult {
     pub request_id: String,
-    pub app: InstalledApp,
+    pub plugin: InstalledPlugin,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsUpdateParams {
+pub struct PluginsUpdateParams {
     pub request_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub package: Option<AppPackage>,
+    pub package: Option<PluginPackage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewed_digest: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turned_off: Option<Vec<AppRight>>,
+    pub turned_off: Option<Vec<PluginRight>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsUpdateResult {
+pub struct PluginsUpdateResult {
     pub request_id: String,
-    pub review: AppReview,
+    pub review: PluginReview,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<InstalledApp>,
+    pub plugin: Option<InstalledPlugin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turned_off: Option<Vec<AppRight>>,
+    pub turned_off: Option<Vec<PluginRight>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub added: Option<Vec<AppRight>>,
+    pub added: Option<Vec<PluginRight>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsInstalledResult {
-    pub apps: Vec<InstalledApp>,
+pub struct PluginsListResult {
+    pub items: Vec<InstalledPlugin>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsReadParams {
-    pub app_id: String,
+pub struct PluginsGetPackageParams {
+    pub plugin_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppCatalogueEntry {
-    pub app_id: String,
+pub struct PluginCatalogueEntry {
+    pub plugin_id: String,
     pub name: String,
     pub package_version: String,
-    pub digest: AppDigest,
+    pub digest: PluginDigest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    pub trust: AppCatalogueTrust,
-    pub requested_capabilities: Vec<AppRight>,
-    pub desktop: Vec<AppDesktopRequest>,
+    pub trust: PluginCatalogueTrust,
+    pub requested_capabilities: Vec<PluginRight>,
+    pub desktop: Vec<PluginDesktopRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replaces: Option<AppDigest>,
+    pub replaces: Option<PluginDigest>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppCatalogueTrust {
+pub enum PluginCatalogueTrust {
     #[serde(rename = "nessa")]
     Nessa,
     #[serde(rename = "team")]
     Team,
 }
-impl AppCatalogueTrust {
+impl PluginCatalogueTrust {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Nessa => "nessa",
@@ -1045,125 +1040,125 @@ impl AppCatalogueTrust {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsCatalogueResult {
-    pub entries: Vec<AppCatalogueEntry>,
+pub struct PluginsListCatalogResult {
+    pub items: Vec<PluginCatalogueEntry>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsCatalogueReadParams {
-    pub app_id: String,
-    pub digest: AppDigest,
+pub struct PluginsGetCatalogPackageParams {
+    pub plugin_id: String,
+    pub digest: PluginDigest,
 }
-pub type AppDigest = String;
-pub type AppSource = String;
+pub type PluginDigest = String;
+pub type PluginSource = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsApproveVersionParams {
+pub struct PluginsSetVersionApprovedParams {
     pub request_id: String,
-    pub app_id: String,
-    pub digest: AppDigest,
+    pub plugin_id: String,
+    pub digest: PluginDigest,
     pub approved: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub package: Option<AppPackage>,
+    pub package: Option<PluginPackage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsApproveVersionResult {
+pub struct PluginsSetVersionApprovedResult {
     pub request_id: String,
     pub changed: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsBlockSourceParams {
+pub struct PluginsSetSourceBlockedParams {
     pub request_id: String,
-    pub source: AppSource,
+    pub source: PluginSource,
     pub blocked: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsBlockSourceResult {
+pub struct PluginsSetSourceBlockedResult {
     pub request_id: String,
     pub ended: Vec<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsUninstallParams {
+pub struct PluginsUninstallParams {
     pub request_id: String,
-    pub app_id: String,
+    pub plugin_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsUninstallResult {
+pub struct PluginsUninstallResult {
     pub request_id: String,
-    pub app_id: String,
+    pub plugin_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsIssueCredentialParams {
+pub struct PluginsIssueCredentialParams {
     pub request_id: String,
-    pub app_id: String,
+    pub plugin_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub digest: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsIssueCredentialResult {
+pub struct PluginsIssueCredentialResult {
     pub request_id: String,
-    pub app_id: String,
+    pub plugin_id: String,
     pub credential_id: String,
     pub credential: String,
-    pub expires_at: u64,
-    pub capabilities: Vec<AppRight>,
+    pub expires_at_seconds: u64,
+    pub capabilities: Vec<PluginRight>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsRevokeCredentialsParams {
+pub struct PluginsRevokeCredentialsParams {
     pub request_id: String,
-    pub app_id: String,
+    pub plugin_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsRevokeCredentialsResult {
+pub struct PluginsRevokeCredentialsResult {
     pub request_id: String,
-    pub app_id: String,
+    pub plugin_id: String,
     pub revoked: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsStopParams {
+pub struct PluginsStopSessionsParams {
     pub request_id: String,
-    pub app_id: String,
+    pub plugin_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsStopResult {
+pub struct PluginsStopSessionsResult {
     pub request_id: String,
-    pub app_id: String,
+    pub plugin_id: String,
     pub stopped: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppTransfer {
+pub struct PluginTransfer {
     pub transfer_id: String,
     pub size: u64,
     pub digest: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsTransferBeginParams {
+pub struct PluginsBeginTransferParams {
     pub size: u64,
     pub digest: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsTransferBeginResult {
+pub struct PluginsBeginTransferResult {
     pub transfer_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsTransferWriteParams {
+pub struct PluginsWriteTransferParams {
     pub transfer_id: String,
     pub offset: u64,
     pub data: String,
@@ -1171,96 +1166,90 @@ pub struct AppsTransferWriteParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsTransferWriteResult {
+pub struct PluginsWriteTransferResult {
     pub received: u64,
     pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsTransferReadParams {
+pub struct PluginsReadTransferParams {
     pub transfer_id: String,
     pub offset: u64,
     pub max_bytes: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppsTransferReadResult {
+pub struct PluginsReadTransferResult {
     pub offset: u64,
     pub data: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppsErrorCode {
-    #[serde(rename = "apps_not_configured")]
-    AppsNotConfigured,
-    #[serde(rename = "app_package_invalid")]
-    AppPackageInvalid,
-    #[serde(rename = "app_package_too_large")]
-    AppPackageTooLarge,
-    #[serde(rename = "app_review_stale")]
-    AppReviewStale,
-    #[serde(rename = "app_already_installed")]
-    AppAlreadyInstalled,
-    #[serde(rename = "apps_limit_reached")]
-    AppsLimitReached,
-    #[serde(rename = "app_not_installed")]
-    AppNotInstalled,
-    #[serde(rename = "apps_storage_unavailable")]
-    AppsStorageUnavailable,
-    #[serde(rename = "apps_audit_unavailable")]
-    AppsAuditUnavailable,
-    #[serde(rename = "app_requests_nothing")]
-    AppRequestsNothing,
-    #[serde(rename = "app_credential_conflict")]
-    AppCredentialConflict,
-    #[serde(rename = "app_credentials_unavailable")]
-    AppCredentialsUnavailable,
-    #[serde(rename = "app_conversations_unavailable")]
-    AppConversationsUnavailable,
-    #[serde(rename = "app_transfer_not_found")]
-    AppTransferNotFound,
-    #[serde(rename = "app_transfer_mismatch")]
-    AppTransferMismatch,
-    #[serde(rename = "app_transfer_capacity")]
-    AppTransferCapacity,
-    #[serde(rename = "app_blocked")]
-    AppBlocked,
-    #[serde(rename = "app_team_rules_full")]
-    AppTeamRulesFull,
-    #[serde(rename = "app_source_missing")]
-    AppSourceMissing,
-    #[serde(rename = "app_request_conflict")]
-    AppRequestConflict,
-    #[serde(rename = "app_permission_not_requested")]
-    AppPermissionNotRequested,
+pub enum PluginErrorCode {
+    #[serde(rename = "not_supported")]
+    NotSupported,
+    #[serde(rename = "plugin_package_invalid")]
+    PluginPackageInvalid,
+    #[serde(rename = "plugin_package_too_large")]
+    PluginPackageTooLarge,
+    #[serde(rename = "plugin_review_stale")]
+    PluginReviewStale,
+    #[serde(rename = "plugin_exists")]
+    PluginExists,
+    #[serde(rename = "plugin_limit_reached")]
+    PluginLimitReached,
+    #[serde(rename = "plugin_not_installed")]
+    PluginNotInstalled,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+    #[serde(rename = "plugin_requests_nothing")]
+    PluginRequestsNothing,
+    #[serde(rename = "plugin_credential_conflict")]
+    PluginCredentialConflict,
+    #[serde(rename = "plugin_transfer_not_found")]
+    PluginTransferNotFound,
+    #[serde(rename = "plugin_transfer_mismatch")]
+    PluginTransferMismatch,
+    #[serde(rename = "plugin_transfer_limit_reached")]
+    PluginTransferLimitReached,
+    #[serde(rename = "plugin_blocked")]
+    PluginBlocked,
+    #[serde(rename = "plugin_rule_limit_reached")]
+    PluginRuleLimitReached,
+    #[serde(rename = "plugin_source_missing")]
+    PluginSourceMissing,
+    #[serde(rename = "request_reused")]
+    RequestReused,
+    #[serde(rename = "plugin_permission_not_requested")]
+    PluginPermissionNotRequested,
 }
-impl AppsErrorCode {
+impl PluginErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppPackageInvalid => "app_package_invalid",
-            Self::AppPackageTooLarge => "app_package_too_large",
-            Self::AppReviewStale => "app_review_stale",
-            Self::AppAlreadyInstalled => "app_already_installed",
-            Self::AppsLimitReached => "apps_limit_reached",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
-            Self::AppRequestsNothing => "app_requests_nothing",
-            Self::AppCredentialConflict => "app_credential_conflict",
-            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
-            Self::AppConversationsUnavailable => "app_conversations_unavailable",
-            Self::AppTransferNotFound => "app_transfer_not_found",
-            Self::AppTransferMismatch => "app_transfer_mismatch",
-            Self::AppTransferCapacity => "app_transfer_capacity",
-            Self::AppBlocked => "app_blocked",
-            Self::AppTeamRulesFull => "app_team_rules_full",
-            Self::AppSourceMissing => "app_source_missing",
-            Self::AppRequestConflict => "app_request_conflict",
-            Self::AppPermissionNotRequested => "app_permission_not_requested",
+            Self::NotSupported => "not_supported",
+            Self::PluginPackageInvalid => "plugin_package_invalid",
+            Self::PluginPackageTooLarge => "plugin_package_too_large",
+            Self::PluginReviewStale => "plugin_review_stale",
+            Self::PluginExists => "plugin_exists",
+            Self::PluginLimitReached => "plugin_limit_reached",
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::PluginRequestsNothing => "plugin_requests_nothing",
+            Self::PluginCredentialConflict => "plugin_credential_conflict",
+            Self::PluginTransferNotFound => "plugin_transfer_not_found",
+            Self::PluginTransferMismatch => "plugin_transfer_mismatch",
+            Self::PluginTransferLimitReached => "plugin_transfer_limit_reached",
+            Self::PluginBlocked => "plugin_blocked",
+            Self::PluginRuleLimitReached => "plugin_rule_limit_reached",
+            Self::PluginSourceMissing => "plugin_source_missing",
+            Self::RequestReused => "request_reused",
+            Self::PluginPermissionNotRequested => "plugin_permission_not_requested",
         }
     }
 }
-impl nessa_product_values::ErrorCode for AppsErrorCode {
+impl nessa_product_values::ErrorCode for PluginErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -1268,8 +1257,8 @@ impl nessa_product_values::ErrorCode for AppsErrorCode {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersRevokeParams {
-    pub revision: String,
-    pub id: String,
+    pub if_revision: String,
+    pub mcp_server_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1291,7 +1280,7 @@ pub struct McpServersAuthorizationHeldDetails {
 pub struct McpServersListResult {
     pub complete: bool,
     pub revision: String,
-    pub servers: Vec<McpServerListEntry>,
+    pub items: Vec<McpServerListEntry>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1318,15 +1307,15 @@ pub struct McpServerInput {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersSaveParams {
-    pub revision: String,
+    pub if_revision: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_name: Option<String>,
     pub server: McpServerInput,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpServersRemoveParams {
-    pub revision: String,
+pub struct McpServersDeleteParams {
+    pub if_revision: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -1413,7 +1402,7 @@ pub struct McpServersStorageUnavailableDetails {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpServersInspectParams {
+pub struct McpServersCheckParams {
     pub name: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -1457,7 +1446,7 @@ pub struct McpInspectedTool {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpServersInspectResult {
+pub struct McpServersCheckResult {
     pub complete: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<McpServersInspectCut>,
@@ -1465,28 +1454,28 @@ pub struct McpServersInspectResult {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum McpServersErrorCode {
-    #[serde(rename = "mcp_servers_not_configured")]
-    McpServersNotConfigured,
-    #[serde(rename = "mcp_servers_invalid")]
-    McpServersInvalid,
-    #[serde(rename = "mcp_servers_reserved_name")]
-    McpServersReservedName,
-    #[serde(rename = "mcp_servers_not_found")]
-    McpServersNotFound,
-    #[serde(rename = "mcp_servers_revision_conflict")]
-    McpServersRevisionConflict,
-    #[serde(rename = "mcp_servers_busy")]
-    McpServersBusy,
-    #[serde(rename = "mcp_servers_config_invalid")]
-    McpServersConfigInvalid,
-    #[serde(rename = "mcp_servers_config_too_large")]
-    McpServersConfigTooLarge,
-    #[serde(rename = "mcp_servers_storage_unavailable")]
-    McpServersStorageUnavailable,
+    #[serde(rename = "not_supported")]
+    NotSupported,
+    #[serde(rename = "mcp_server_invalid")]
+    McpServerInvalid,
+    #[serde(rename = "mcp_server_reserved_name")]
+    McpServerReservedName,
+    #[serde(rename = "mcp_server_not_found")]
+    McpServerNotFound,
+    #[serde(rename = "mcp_config_moved")]
+    McpConfigMoved,
+    #[serde(rename = "busy")]
+    Busy,
+    #[serde(rename = "mcp_config_invalid")]
+    McpConfigInvalid,
+    #[serde(rename = "mcp_config_too_large")]
+    McpConfigTooLarge,
+    #[serde(rename = "mcp_config_unavailable")]
+    McpConfigUnavailable,
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
-    #[serde(rename = "mcp_servers_stopping")]
-    McpServersStopping,
+    #[serde(rename = "mcp_server_stopping")]
+    McpServerStopping,
     #[serde(rename = "mcp_server_start_failed")]
     McpServerStartFailed,
     #[serde(rename = "mcp_server_timed_out")]
@@ -1503,33 +1492,33 @@ pub enum McpServersErrorCode {
     McpServerUnauthorized,
     #[serde(rename = "mcp_server_insufficient_scope")]
     McpServerInsufficientScope,
-    #[serde(rename = "mcp_server_session_collision")]
-    McpServerSessionCollision,
-    #[serde(rename = "mcp_servers_authorization_held")]
-    McpServersAuthorizationHeld,
-    #[serde(rename = "mcp_servers_store_unavailable")]
-    McpServersStoreUnavailable,
-    #[serde(rename = "mcp_servers_registration_unsupported")]
-    McpServersRegistrationUnsupported,
-    #[serde(rename = "mcp_servers_discovery_failed")]
-    McpServersDiscoveryFailed,
-    #[serde(rename = "mcp_servers_authorization_incomplete")]
-    McpServersAuthorizationIncomplete,
+    #[serde(rename = "mcp_server_connection_collision")]
+    McpServerConnectionCollision,
+    #[serde(rename = "mcp_server_authorization_held")]
+    McpServerAuthorizationHeld,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "mcp_server_registration_unsupported")]
+    McpServerRegistrationUnsupported,
+    #[serde(rename = "mcp_server_discovery_failed")]
+    McpServerDiscoveryFailed,
+    #[serde(rename = "mcp_server_authorization_incomplete")]
+    McpServerAuthorizationIncomplete,
 }
 impl McpServersErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::McpServersNotConfigured => "mcp_servers_not_configured",
-            Self::McpServersInvalid => "mcp_servers_invalid",
-            Self::McpServersReservedName => "mcp_servers_reserved_name",
-            Self::McpServersNotFound => "mcp_servers_not_found",
-            Self::McpServersRevisionConflict => "mcp_servers_revision_conflict",
-            Self::McpServersBusy => "mcp_servers_busy",
-            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
-            Self::McpServersConfigTooLarge => "mcp_servers_config_too_large",
-            Self::McpServersStorageUnavailable => "mcp_servers_storage_unavailable",
+            Self::NotSupported => "not_supported",
+            Self::McpServerInvalid => "mcp_server_invalid",
+            Self::McpServerReservedName => "mcp_server_reserved_name",
+            Self::McpServerNotFound => "mcp_server_not_found",
+            Self::McpConfigMoved => "mcp_config_moved",
+            Self::Busy => "busy",
+            Self::McpConfigInvalid => "mcp_config_invalid",
+            Self::McpConfigTooLarge => "mcp_config_too_large",
+            Self::McpConfigUnavailable => "mcp_config_unavailable",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::McpServersStopping => "mcp_servers_stopping",
+            Self::McpServerStopping => "mcp_server_stopping",
             Self::McpServerStartFailed => "mcp_server_start_failed",
             Self::McpServerTimedOut => "mcp_server_timed_out",
             Self::McpServerGone => "mcp_server_gone",
@@ -1538,12 +1527,12 @@ impl McpServersErrorCode {
             Self::McpServerUnreachable => "mcp_server_unreachable",
             Self::McpServerUnauthorized => "mcp_server_unauthorized",
             Self::McpServerInsufficientScope => "mcp_server_insufficient_scope",
-            Self::McpServerSessionCollision => "mcp_server_session_collision",
-            Self::McpServersAuthorizationHeld => "mcp_servers_authorization_held",
-            Self::McpServersStoreUnavailable => "mcp_servers_store_unavailable",
-            Self::McpServersRegistrationUnsupported => "mcp_servers_registration_unsupported",
-            Self::McpServersDiscoveryFailed => "mcp_servers_discovery_failed",
-            Self::McpServersAuthorizationIncomplete => "mcp_servers_authorization_incomplete",
+            Self::McpServerConnectionCollision => "mcp_server_connection_collision",
+            Self::McpServerAuthorizationHeld => "mcp_server_authorization_held",
+            Self::Unavailable => "unavailable",
+            Self::McpServerRegistrationUnsupported => "mcp_server_registration_unsupported",
+            Self::McpServerDiscoveryFailed => "mcp_server_discovery_failed",
+            Self::McpServerAuthorizationIncomplete => "mcp_server_authorization_incomplete",
         }
     }
 }
@@ -1560,9 +1549,9 @@ pub struct ProviderProjectBinding {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProviderCloseParams {
+pub struct IssueProvidersCloseIssueParams {
     pub project_id: String,
-    pub provider_source_version: u64,
+    pub if_source_revision: u64,
     pub issue_id: String,
     pub close_token: String,
 }
@@ -1589,12 +1578,12 @@ impl ProviderCloseOutcome {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProviderCloseResult {
+pub struct IssueProvidersCloseIssueResult {
     pub outcome: ProviderCloseOutcome,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProviderProbeParams {
+pub struct IssueProvidersCheckParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -1604,7 +1593,7 @@ pub struct ProviderProbeParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProviderProbeResult {
+pub struct IssueProvidersCheckResult {
     pub readable: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -1677,7 +1666,7 @@ pub struct GithubLiveEvents {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubLiveEventsParams {
+pub struct GithubSetLiveEventsParams {
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accept_gaps: Option<bool>,
@@ -1700,20 +1689,20 @@ pub struct GithubConnection {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum GithubErrorCode {
-    #[serde(rename = "github_not_configured")]
-    GithubNotConfigured,
+    #[serde(rename = "not_supported")]
+    NotSupported,
     #[serde(rename = "github_unreachable")]
     GithubUnreachable,
     #[serde(rename = "github_rejected")]
     GithubRejected,
-    #[serde(rename = "github_storage_unavailable")]
-    GithubStorageUnavailable,
-    #[serde(rename = "github_audit_unavailable")]
-    GithubAuditUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
     #[serde(rename = "github_live_unavailable")]
     GithubLiveUnavailable,
-    #[serde(rename = "github_live_capacity")]
-    GithubLiveCapacity,
+    #[serde(rename = "github_live_limit_reached")]
+    GithubLiveLimitReached,
     #[serde(rename = "vault_locked")]
     VaultLocked,
     #[serde(rename = "github_not_connected")]
@@ -1722,13 +1711,13 @@ pub enum GithubErrorCode {
 impl GithubErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::GithubNotConfigured => "github_not_configured",
+            Self::NotSupported => "not_supported",
             Self::GithubUnreachable => "github_unreachable",
             Self::GithubRejected => "github_rejected",
-            Self::GithubStorageUnavailable => "github_storage_unavailable",
-            Self::GithubAuditUnavailable => "github_audit_unavailable",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
             Self::GithubLiveUnavailable => "github_live_unavailable",
-            Self::GithubLiveCapacity => "github_live_capacity",
+            Self::GithubLiveLimitReached => "github_live_limit_reached",
             Self::VaultLocked => "vault_locked",
             Self::GithubNotConnected => "github_not_connected",
         }
@@ -1749,14 +1738,14 @@ pub struct GithubRepository {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubRepositoriesResult {
-    pub repositories: Vec<GithubRepository>,
+pub struct GithubListRepositoriesResult {
+    pub items: Vec<GithubRepository>,
     pub complete: bool,
     pub install_url: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubFeedParams {
+pub struct GithubGetFeedParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repositories: Option<Vec<String>>,
 }
@@ -1818,7 +1807,7 @@ pub struct GithubFeedPull {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubFeedResult {
+pub struct GithubGetFeedResult {
     pub viewer_login: String,
     pub repositories: Vec<String>,
     pub issues: Vec<GithubFeedIssue>,
@@ -1828,7 +1817,7 @@ pub struct GithubFeedResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubCommentsParams {
+pub struct GithubListCommentsParams {
     pub repository: String,
     pub number: u64,
 }
@@ -1848,8 +1837,8 @@ pub struct GithubFeedComment {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubCommentsResult {
-    pub comments: Vec<GithubFeedComment>,
+pub struct GithubListCommentsResult {
+    pub items: Vec<GithubFeedComment>,
     pub truncated: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -1866,28 +1855,28 @@ pub struct GithubAddCommentResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubReactCommentParams {
+pub struct GithubAddReactionParams {
     pub repository: String,
     pub comment_id: u64,
     pub content: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubReactCommentResult {
+pub struct GithubAddReactionResult {
     pub id: u64,
     pub content: String,
     pub created: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubUnreactCommentParams {
+pub struct GithubRemoveReactionParams {
     pub repository: String,
     pub comment_id: u64,
     pub reaction_id: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GithubUnreactCommentResult {
+pub struct GithubRemoveReactionResult {
     pub removed: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -1985,8 +1974,8 @@ pub struct IssueExternal {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueAssignment {
-    pub thread_id: String,
-    pub started_at: u64,
+    pub session_id: String,
+    pub started_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2009,9 +1998,9 @@ pub struct Issue {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirror_of: Option<IssueExternal>,
     pub created_by: IssueActor,
-    pub created_at: u64,
-    pub updated_at: u64,
-    pub version: u64,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+    pub revision: u64,
     pub change_seq: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead: Option<IssueAssignment>,
@@ -2019,7 +2008,7 @@ pub struct Issue {
     pub child_count: u64,
     pub done_children: u64,
     pub entry_count: u64,
-    pub last_entry_at: u64,
+    pub last_entry_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2042,7 +2031,7 @@ pub struct IssueEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_labels: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thread_id: Option<String>,
+    pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2057,14 +2046,14 @@ pub struct IssueEvent {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueDecision {
-    pub thread_id: String,
+    pub session_id: String,
     pub decision_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueEntry {
     pub entry_id: String,
-    pub at: u64,
+    pub at_ms: u64,
     pub author: IssueActor,
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2086,28 +2075,28 @@ pub enum IssueErrorCode {
     InvalidRequest,
     #[serde(rename = "issue_not_found")]
     IssueNotFound,
-    #[serde(rename = "issue_stale")]
-    IssueStale,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "issue_closed")]
     IssueClosed,
     #[serde(rename = "issue_status_move")]
     IssueStatusMove,
-    #[serde(rename = "issue_already_there")]
-    IssueAlreadyThere,
-    #[serde(rename = "issue_not_there")]
-    IssueNotThere,
+    #[serde(rename = "already_linked")]
+    AlreadyLinked,
+    #[serde(rename = "not_linked")]
+    NotLinked,
     #[serde(rename = "issue_unchanged")]
     IssueUnchanged,
     #[serde(rename = "issue_own_parent")]
     IssueOwnParent,
-    #[serde(rename = "issue_too_many_links")]
-    IssueTooManyLinks,
-    #[serde(rename = "issue_thread_not_found")]
-    IssueThreadNotFound,
-    #[serde(rename = "issue_project_external")]
-    IssueProjectExternal,
-    #[serde(rename = "issue_project_not_external")]
-    IssueProjectNotExternal,
+    #[serde(rename = "issue_link_limit_reached")]
+    IssueLinkLimitReached,
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
+    #[serde(rename = "project_issues_external")]
+    ProjectIssuesExternal,
+    #[serde(rename = "project_issues_not_external")]
+    ProjectIssuesNotExternal,
     #[serde(rename = "issue_source_not_connected")]
     IssueSourceNotConnected,
     #[serde(rename = "issue_source_not_found")]
@@ -2116,66 +2105,63 @@ pub enum IssueErrorCode {
     IssueSourceUnauthorized,
     #[serde(rename = "issue_source_unreachable")]
     IssueSourceUnreachable,
-    #[serde(rename = "issue_not_permitted")]
-    IssueNotPermitted,
-    #[serde(rename = "issues_unavailable")]
-    IssuesUnavailable,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "unavailable")]
+    Unavailable,
     #[serde(rename = "issue_parent_cycle")]
     IssueParentCycle,
     #[serde(rename = "issue_parent_too_deep")]
     IssueParentTooDeep,
     #[serde(rename = "issue_parent_other_project")]
     IssueParentOtherProject,
-    #[serde(rename = "issue_too_many_helpers")]
-    IssueTooManyHelpers,
+    #[serde(rename = "issue_helper_limit_reached")]
+    IssueHelperLimitReached,
     #[serde(rename = "issue_mirror_field")]
     IssueMirrorField,
-    #[serde(rename = "issue_source_stale")]
-    IssueSourceStale,
     #[serde(rename = "issue_source_pending")]
     IssueSourcePending,
     #[serde(rename = "issue_source_rate_limited")]
     IssueSourceRateLimited,
-    #[serde(rename = "issue_thread_not_started")]
-    IssueThreadNotStarted,
+    #[serde(rename = "session_not_started")]
+    SessionNotStarted,
     #[serde(rename = "issue_slot_closed")]
     IssueSlotClosed,
-    #[serde(rename = "issue_slot_capacity")]
-    IssueSlotCapacity,
+    #[serde(rename = "issue_slot_limit_reached")]
+    IssueSlotLimitReached,
 }
 impl IssueErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueStale => "issue_stale",
+            Self::RevisionMoved => "revision_moved",
             Self::IssueClosed => "issue_closed",
             Self::IssueStatusMove => "issue_status_move",
-            Self::IssueAlreadyThere => "issue_already_there",
-            Self::IssueNotThere => "issue_not_there",
+            Self::AlreadyLinked => "already_linked",
+            Self::NotLinked => "not_linked",
             Self::IssueUnchanged => "issue_unchanged",
             Self::IssueOwnParent => "issue_own_parent",
-            Self::IssueTooManyLinks => "issue_too_many_links",
-            Self::IssueThreadNotFound => "issue_thread_not_found",
-            Self::IssueProjectExternal => "issue_project_external",
-            Self::IssueProjectNotExternal => "issue_project_not_external",
+            Self::IssueLinkLimitReached => "issue_link_limit_reached",
+            Self::SessionNotFound => "session_not_found",
+            Self::ProjectIssuesExternal => "project_issues_external",
+            Self::ProjectIssuesNotExternal => "project_issues_not_external",
             Self::IssueSourceNotConnected => "issue_source_not_connected",
             Self::IssueSourceNotFound => "issue_source_not_found",
             Self::IssueSourceUnauthorized => "issue_source_unauthorized",
             Self::IssueSourceUnreachable => "issue_source_unreachable",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
+            Self::NotAllowed => "not_allowed",
+            Self::Unavailable => "unavailable",
             Self::IssueParentCycle => "issue_parent_cycle",
             Self::IssueParentTooDeep => "issue_parent_too_deep",
             Self::IssueParentOtherProject => "issue_parent_other_project",
-            Self::IssueTooManyHelpers => "issue_too_many_helpers",
+            Self::IssueHelperLimitReached => "issue_helper_limit_reached",
             Self::IssueMirrorField => "issue_mirror_field",
-            Self::IssueSourceStale => "issue_source_stale",
             Self::IssueSourcePending => "issue_source_pending",
             Self::IssueSourceRateLimited => "issue_source_rate_limited",
-            Self::IssueThreadNotStarted => "issue_thread_not_started",
+            Self::SessionNotStarted => "session_not_started",
             Self::IssueSlotClosed => "issue_slot_closed",
-            Self::IssueSlotCapacity => "issue_slot_capacity",
+            Self::IssueSlotLimitReached => "issue_slot_limit_reached",
         }
     }
 }
@@ -2186,7 +2172,7 @@ impl nessa_product_values::ErrorCode for IssueErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueCreateParams {
+pub struct IssuesCreateParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2218,7 +2204,7 @@ pub struct IssueCreateParams {
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
-    pub parent: Option<String>,
+    pub parent_issue_id: Option<String>,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2230,7 +2216,7 @@ pub struct IssueCreateParams {
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
-    pub lead_thread_id: Option<String>,
+    pub lead_session_id: Option<String>,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2240,18 +2226,18 @@ pub struct IssueCreateParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueCreateResult {
+pub struct IssuesCreateResult {
     pub issue: Issue,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueListParams {
+pub struct IssuesListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_reviews_for: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_discussion_for: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider_source_version: Option<u64>,
+    pub if_source_revision: Option<u64>,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2281,7 +2267,7 @@ pub struct IssueListParams {
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
-    pub before: Option<IssueCursor>,
+    pub after: Option<IssueCursor>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ProviderReviewLifecycle {
@@ -2387,18 +2373,18 @@ pub struct ProviderBoardCard {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProviderBoard {
-    pub source_version: u64,
+    pub source_revision: u64,
     pub more: bool,
     pub issues: Vec<ProviderBoardCard>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueListResult {
+pub struct IssuesListResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_board: Option<ProviderBoard>,
-    pub issues: Vec<IssueCard>,
+    pub items: Vec<IssueCard>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub before: Option<IssueCursor>,
+    pub next: Option<IssueCursor>,
     pub head: IssueCursor,
     pub more: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2406,35 +2392,35 @@ pub struct IssueListResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueReadParams {
+pub struct IssuesGetParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
+    pub issue_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueReadResult {
+pub struct IssuesGetResult {
     pub issue: Issue,
     pub entries: Vec<IssueEntry>,
     pub more_entries: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueUpdateParams {
+pub struct IssuesUpdateParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
-    pub version: u64,
+    pub issue_id: String,
+    pub if_revision: u64,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2464,48 +2450,48 @@ pub struct IssueUpdateParams {
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
-    pub parent: Option<Option<String>>,
+    pub parent_issue_id: Option<Option<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueUpdateResult {
+pub struct IssuesUpdateResult {
     pub issue: Issue,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSetStatusParams {
+pub struct IssuesSetStatusParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
-    pub version: u64,
+    pub issue_id: String,
+    pub if_revision: u64,
     pub action: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSetStatusResult {
+pub struct IssuesSetStatusResult {
     pub issue: Issue,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueHandOffParams {
+pub struct IssuesSetLeadParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
-    pub version: u64,
+    pub issue_id: String,
+    pub if_revision: u64,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
-    pub thread_id: Option<Option<String>>,
+    pub session_id: Option<Option<String>>,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2515,26 +2501,26 @@ pub struct IssueHandOffParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueHandOffResult {
+pub struct IssuesSetLeadResult {
     pub issue: Issue,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSetHelperParams {
+pub struct IssuesSetHelperParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
-    pub version: u64,
-    pub thread_id: String,
+    pub issue_id: String,
+    pub if_revision: u64,
+    pub session_id: String,
     pub helping: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSetHelperResult {
+pub struct IssuesSetHelperResult {
     pub issue: Issue,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -2551,27 +2537,27 @@ impl IssueSlotName {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSlotParams {
+pub struct IssuesOpenSlotParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
+    pub issue_id: String,
     pub slot: IssueSlotName,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSlotResult {
-    pub issue_version: u64,
-    pub source_version: u64,
+pub struct IssuesOpenSlotResult {
+    pub issue_revision: u64,
+    pub source_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<IssueSlotPage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transfer: Option<AppTransfer>,
+    pub transfer: Option<PluginTransfer>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2584,7 +2570,7 @@ pub struct IssueSlotPage {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSlotCallParams {
+pub struct IssuesCallSlotParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2596,7 +2582,7 @@ pub struct IssueSlotCallParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSlotCloseParams {
+pub struct IssuesCloseSlotParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2647,21 +2633,21 @@ pub struct IssueSlotReactionTarget {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSlotCallResult {
+pub struct IssuesCallSlotResult {
     pub outcome: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueCommentParams {
+pub struct IssuesAddCommentParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
+    pub issue_id: String,
     pub body: String,
     #[serde(
         default,
@@ -2672,45 +2658,45 @@ pub struct IssueCommentParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueCommentResult {
+pub struct IssuesAddCommentResult {
     pub entry_id: String,
     pub issue_id: String,
-    pub at: u64,
+    pub at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueLinkExternalParams {
+pub struct IssuesSetExternalLinkParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
-    pub version: u64,
+    pub issue_id: String,
+    pub if_revision: u64,
     pub external: IssueExternal,
     pub linked: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueLinkExternalResult {
+pub struct IssuesSetExternalLinkResult {
     pub issue: Issue,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSyncStatus {
     pub state: String,
-    pub source_version: u64,
+    pub source_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_synced_at: Option<u64>,
+    pub last_synced_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_outcome: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_attempt_at: Option<u64>,
+    pub last_attempt_at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueReadSourceParams {
+pub struct IssuesGetSourceParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2721,7 +2707,7 @@ pub struct IssueReadSourceParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSetSourceParams {
+pub struct IssuesSetSourceParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2735,7 +2721,7 @@ pub struct IssueSetSourceParams {
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
-    pub source_version: Option<u64>,
+    pub if_source_revision: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2748,13 +2734,13 @@ pub struct IssueSourceResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSyncParams {
+pub struct IssuesSyncSourceParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
-    pub provider_source_version: Option<u64>,
+    pub if_source_revision: Option<u64>,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2765,7 +2751,7 @@ pub struct IssueSyncParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueSyncResult {
+pub struct IssuesSyncSourceResult {
     pub status: IssueSyncStatus,
 }
 #[derive(Deserialize, Serialize)]
@@ -2791,9 +2777,9 @@ pub struct IssueCard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirror_of: Option<IssueExternal>,
     pub created_by: IssueActor,
-    pub created_at: u64,
-    pub updated_at: u64,
-    pub version: u64,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+    pub revision: u64,
     pub change_seq: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead: Option<IssueAssignment>,
@@ -2802,7 +2788,7 @@ pub struct IssueCard {
     pub done_children: u64,
     pub helper_count: u64,
     pub entry_count: u64,
-    pub last_entry_at: u64,
+    pub last_entry_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2819,25 +2805,25 @@ pub struct IssueOpenedValues {
     pub parent_id: Option<String>,
     pub external: Vec<IssueExternal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lead_thread_id: Option<String>,
+    pub lead_session_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueEntryAck {
     pub entry_id: String,
     pub issue_id: String,
-    pub at: u64,
+    pub at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueReadTextParams {
+pub struct IssuesGetTextParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
+    pub issue_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2845,13 +2831,13 @@ pub struct IssueReadTextParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueReadTextResult {
+pub struct IssuesGetTextResult {
     pub text: String,
     pub bytes: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueFollowParams {
+pub struct IssuesFollowParams {
     pub follow_id: FollowId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<FollowPlace>,
@@ -2864,7 +2850,7 @@ pub struct IssueFollowParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueFollowed {
+pub struct IssuesFollowed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue: Option<IssueCard>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2905,8 +2891,8 @@ pub struct IssueChildrenCursor {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueChildrenParams {
-    pub issue: String,
+pub struct IssuesListChildrenParams {
+    pub parent_issue_id: String,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -2914,15 +2900,15 @@ pub struct IssueChildrenParams {
     )]
     pub owner: Option<WorkOwner>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<IssueChildrenCursor>,
+    pub after: Option<IssueChildrenCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueChildrenResult {
-    pub issues: Vec<IssueCard>,
+pub struct IssuesListChildrenResult {
+    pub items: Vec<IssueCard>,
     pub complete: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<IssueChildrenCursor>,
+    pub next: Option<IssueChildrenCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2952,14 +2938,14 @@ impl IssueGithubRefresh {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueReadGithubParams {
+pub struct IssuesGetGithubParams {
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
+    pub issue_id: String,
     pub refresh: IssueGithubRefresh,
 }
 #[derive(Deserialize, Serialize)]
@@ -2998,12 +2984,12 @@ pub struct IssueGithubIssue {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct IssueReadGithubResult {
+pub struct IssuesGetGithubResult {
     pub issue_id: String,
-    pub read_at: u64,
+    pub read_at_ms: u64,
     pub fresh: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retry_at: Option<u64>,
+    pub retry_at_ms: Option<u64>,
     pub pull_requests: Vec<IssueGithubPull>,
     pub issues: Vec<IssueGithubIssue>,
     pub truncated: bool,
@@ -3020,8 +3006,8 @@ pub struct IssueStartLead {
 pub enum ArtifactErrorCode {
     #[serde(rename = "artifact_not_found")]
     ArtifactNotFound,
-    #[serde(rename = "conversation_not_found")]
-    ConversationNotFound,
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
     #[serde(rename = "capabilities_refused")]
     CapabilitiesRefused,
     #[serde(rename = "comment_target_gone")]
@@ -3030,16 +3016,16 @@ pub enum ArtifactErrorCode {
     Quota,
     #[serde(rename = "rate_limited")]
     RateLimited,
-    #[serde(rename = "idempotency_conflict")]
-    IdempotencyConflict,
-    #[serde(rename = "stale_version")]
-    StaleVersion,
+    #[serde(rename = "request_reused")]
+    RequestReused,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "replace_required")]
     ReplaceRequired,
     #[serde(rename = "not_a_document")]
     NotADocument,
-    #[serde(rename = "version_cap")]
-    VersionCap,
+    #[serde(rename = "version_limit_reached")]
+    VersionLimitReached,
     #[serde(rename = "attachment_not_found")]
     AttachmentNotFound,
 }
@@ -3047,16 +3033,16 @@ impl ArtifactErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::CapabilitiesRefused => "capabilities_refused",
             Self::CommentTargetGone => "comment_target_gone",
             Self::Quota => "quota",
             Self::RateLimited => "rate_limited",
-            Self::IdempotencyConflict => "idempotency_conflict",
-            Self::StaleVersion => "stale_version",
+            Self::RequestReused => "request_reused",
+            Self::RevisionMoved => "revision_moved",
             Self::ReplaceRequired => "replace_required",
             Self::NotADocument => "not_a_document",
-            Self::VersionCap => "version_cap",
+            Self::VersionLimitReached => "version_limit_reached",
             Self::AttachmentNotFound => "attachment_not_found",
         }
     }
@@ -3076,10 +3062,10 @@ pub enum LibraryErrorCode {
     FolderNotFound,
     #[serde(rename = "project_not_found")]
     ProjectNotFound,
-    #[serde(rename = "conversation_not_found")]
-    ConversationNotFound,
-    #[serde(rename = "stale_change")]
-    StaleChange,
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "folder_cycle")]
     FolderCycle,
     #[serde(rename = "different_owner")]
@@ -3090,12 +3076,12 @@ pub enum LibraryErrorCode {
     LibraryLimitReached,
     #[serde(rename = "artifact_storage_full")]
     ArtifactStorageFull,
-    #[serde(rename = "links_full")]
-    LinksFull,
-    #[serde(rename = "request_conflict")]
-    RequestConflict,
-    #[serde(rename = "library_storage_unavailable")]
-    LibraryStorageUnavailable,
+    #[serde(rename = "link_limit_reached")]
+    LinkLimitReached,
+    #[serde(rename = "request_reused")]
+    RequestReused,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
 impl LibraryErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -3104,16 +3090,16 @@ impl LibraryErrorCode {
             Self::ArtifactNotFound => "artifact_not_found",
             Self::FolderNotFound => "folder_not_found",
             Self::ProjectNotFound => "project_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::StaleChange => "stale_change",
+            Self::SessionNotFound => "session_not_found",
+            Self::RevisionMoved => "revision_moved",
             Self::FolderCycle => "folder_cycle",
             Self::DifferentOwner => "different_owner",
             Self::TypeChanged => "type_changed",
             Self::LibraryLimitReached => "library_limit_reached",
             Self::ArtifactStorageFull => "artifact_storage_full",
-            Self::LinksFull => "links_full",
-            Self::RequestConflict => "request_conflict",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+            Self::LinkLimitReached => "link_limit_reached",
+            Self::RequestReused => "request_reused",
+            Self::Unavailable => "unavailable",
         }
     }
 }
@@ -3129,33 +3115,33 @@ pub struct ArtifactPlacement {
     pub artifact_id: ArtifactId,
     pub name: String,
     pub place: ArtifactPlace,
-    pub change: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactCreateParams {
+pub struct ArtifactsCreateBlankParams {
     pub request_id: String,
     pub name: String,
     pub place: ArtifactPlace,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactRenameParams {
+pub struct ArtifactsRenameParams {
     pub request_id: String,
     pub artifact_id: ArtifactId,
-    pub expected_name: String,
+    pub if_name: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactMoveParams {
+pub struct ArtifactsMoveParams {
     pub request_id: String,
     pub artifact_id: ArtifactId,
     pub place: ArtifactPlace,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactDeleteParams {
+pub struct ArtifactsDeleteParams {
     pub request_id: String,
     pub artifact_id: ArtifactId,
 }
@@ -3167,25 +3153,25 @@ pub struct LibraryChangeResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactChatsParams {
+pub struct ArtifactsListSessionsParams {
     pub artifact_id: ArtifactId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactChat {
-    pub conversation_id: String,
+pub struct ArtifactSession {
+    pub session_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub made: bool,
-    pub linked_at: u64,
+    pub linked_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactChatsResult {
+pub struct ArtifactsListSessionsResult {
     pub artifact_id: ArtifactId,
-    pub chats: Vec<ArtifactChat>,
+    pub items: Vec<ArtifactSession>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
@@ -3194,21 +3180,21 @@ pub struct ArtifactChatsResult {
 pub struct ArtifactLinkParams {
     pub request_id: String,
     pub artifact_id: ArtifactId,
-    pub conversation_id: String,
+    pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactFollowParams {
+pub struct ArtifactsFollowParams {
     pub follow_id: FollowId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     pub artifact_id: ArtifactId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactFollowed {
+pub struct ArtifactsFollowed {
     pub version: ArtifactVersion,
-    pub change: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3217,9 +3203,9 @@ pub struct ArtifactFolder {
     pub name: String,
     pub place: ArtifactPlace,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
+    pub project_id: Option<String>,
     pub reach: ArtifactReach,
-    pub change: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3227,48 +3213,48 @@ pub struct FolderPlacement {
     pub folder_id: ArtifactFolderId,
     pub name: String,
     pub place: ArtifactPlace,
-    pub change: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FolderListParams {
+pub struct FoldersListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FolderListResult {
-    pub folders: Vec<ArtifactFolder>,
+pub struct FoldersListResult {
+    pub items: Vec<ArtifactFolder>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FolderCreateParams {
+pub struct FoldersCreateParams {
     pub request_id: String,
     pub name: String,
     pub place: ArtifactPlace,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FolderRenameParams {
+pub struct FoldersRenameParams {
     pub request_id: String,
     pub folder_id: ArtifactFolderId,
-    pub expected_name: String,
+    pub if_name: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FolderMoveParams {
+pub struct FoldersMoveParams {
     pub request_id: String,
     pub folder_id: ArtifactFolderId,
     pub place: ArtifactPlace,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FolderDeleteParams {
+pub struct FoldersDeleteParams {
     pub request_id: String,
     pub folder_id: ArtifactFolderId,
 }
@@ -3295,117 +3281,133 @@ impl nessa_product_values::ErrorCode for ProviderProbeErrorCode {
         self.as_str()
     }
 }
-impl From<nessa_types::app_rights::AppRight> for AppRight {
-    fn from(right: nessa_types::app_rights::AppRight) -> Self {
+impl From<nessa_types::app_rights::PluginRight> for PluginRight {
+    fn from(right: nessa_types::app_rights::PluginRight) -> Self {
         match right {
-            nessa_types::app_rights::AppRight::ChatsRead => Self::ChatsRead,
-            nessa_types::app_rights::AppRight::ChatsChange => Self::ChatsChange,
-            nessa_types::app_rights::AppRight::ChatsReadEverywhere => Self::ChatsReadEverywhere,
-            nessa_types::app_rights::AppRight::ChatsChangeEverywhere => Self::ChatsChangeEverywhere,
-            nessa_types::app_rights::AppRight::IssuesRead => Self::IssuesRead,
-            nessa_types::app_rights::AppRight::IssuesChange => Self::IssuesChange,
-            nessa_types::app_rights::AppRight::IssuesReadEverywhere => Self::IssuesReadEverywhere,
-            nessa_types::app_rights::AppRight::IssuesChangeEverywhere => {
+            nessa_types::app_rights::PluginRight::SessionsRead => Self::SessionsRead,
+            nessa_types::app_rights::PluginRight::SessionsChange => Self::SessionsChange,
+            nessa_types::app_rights::PluginRight::SessionsReadEverywhere => {
+                Self::SessionsReadEverywhere
+            }
+            nessa_types::app_rights::PluginRight::SessionsChangeEverywhere => {
+                Self::SessionsChangeEverywhere
+            }
+            nessa_types::app_rights::PluginRight::IssuesRead => Self::IssuesRead,
+            nessa_types::app_rights::PluginRight::IssuesChange => Self::IssuesChange,
+            nessa_types::app_rights::PluginRight::IssuesReadEverywhere => {
+                Self::IssuesReadEverywhere
+            }
+            nessa_types::app_rights::PluginRight::IssuesChangeEverywhere => {
                 Self::IssuesChangeEverywhere
             }
-            nessa_types::app_rights::AppRight::ArtifactsRead => Self::ArtifactsRead,
-            nessa_types::app_rights::AppRight::ArtifactsChange => Self::ArtifactsChange,
-            nessa_types::app_rights::AppRight::ArtifactsReadEverywhere => {
+            nessa_types::app_rights::PluginRight::ArtifactsRead => Self::ArtifactsRead,
+            nessa_types::app_rights::PluginRight::ArtifactsChange => Self::ArtifactsChange,
+            nessa_types::app_rights::PluginRight::ArtifactsReadEverywhere => {
                 Self::ArtifactsReadEverywhere
             }
-            nessa_types::app_rights::AppRight::ArtifactsChangeEverywhere => {
+            nessa_types::app_rights::PluginRight::ArtifactsChangeEverywhere => {
                 Self::ArtifactsChangeEverywhere
             }
-            nessa_types::app_rights::AppRight::RecordsRead => Self::RecordsRead,
-            nessa_types::app_rights::AppRight::RecordsChange => Self::RecordsChange,
-            nessa_types::app_rights::AppRight::WorkspaceChange => Self::WorkspaceChange,
-            nessa_types::app_rights::AppRight::WorkspaceReadEverywhere => {
-                Self::WorkspaceReadEverywhere
+            nessa_types::app_rights::PluginRight::RecordsRead => Self::RecordsRead,
+            nessa_types::app_rights::PluginRight::RecordsChange => Self::RecordsChange,
+            nessa_types::app_rights::PluginRight::WindowChange => Self::WindowChange,
+            nessa_types::app_rights::PluginRight::WindowReadEverywhere => {
+                Self::WindowReadEverywhere
             }
-            nessa_types::app_rights::AppRight::WorkspaceChangeEverywhere => {
-                Self::WorkspaceChangeEverywhere
+            nessa_types::app_rights::PluginRight::WindowChangeEverywhere => {
+                Self::WindowChangeEverywhere
             }
-            nessa_types::app_rights::AppRight::DevicesReadEverywhere => Self::DevicesReadEverywhere,
-            nessa_types::app_rights::AppRight::DevicesChangeEverywhere => {
-                Self::DevicesChangeEverywhere
+            nessa_types::app_rights::PluginRight::MachinesReadEverywhere => {
+                Self::MachinesReadEverywhere
             }
-            nessa_types::app_rights::AppRight::TerminalsReadEverywhere => {
+            nessa_types::app_rights::PluginRight::MachinesChangeEverywhere => {
+                Self::MachinesChangeEverywhere
+            }
+            nessa_types::app_rights::PluginRight::TerminalsReadEverywhere => {
                 Self::TerminalsReadEverywhere
             }
-            nessa_types::app_rights::AppRight::TerminalsChangeEverywhere => {
+            nessa_types::app_rights::PluginRight::TerminalsChangeEverywhere => {
                 Self::TerminalsChangeEverywhere
             }
-            nessa_types::app_rights::AppRight::SharingRead => Self::SharingRead,
-            nessa_types::app_rights::AppRight::SharingChange => Self::SharingChange,
-            nessa_types::app_rights::AppRight::SharingReadEverywhere => Self::SharingReadEverywhere,
-            nessa_types::app_rights::AppRight::SharingChangeEverywhere => {
+            nessa_types::app_rights::PluginRight::SharingRead => Self::SharingRead,
+            nessa_types::app_rights::PluginRight::SharingChange => Self::SharingChange,
+            nessa_types::app_rights::PluginRight::SharingReadEverywhere => {
+                Self::SharingReadEverywhere
+            }
+            nessa_types::app_rights::PluginRight::SharingChangeEverywhere => {
                 Self::SharingChangeEverywhere
             }
-            nessa_types::app_rights::AppRight::VoiceReadEverywhere => Self::VoiceReadEverywhere,
-            nessa_types::app_rights::AppRight::VoiceChangeEverywhere => Self::VoiceChangeEverywhere,
-            nessa_types::app_rights::AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
-            nessa_types::app_rights::AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
-            nessa_types::app_rights::AppRight::AgentsRead => Self::AgentsRead,
-            nessa_types::app_rights::AppRight::AgentsChangeEverywhere => {
+            nessa_types::app_rights::PluginRight::VoiceReadEverywhere => Self::VoiceReadEverywhere,
+            nessa_types::app_rights::PluginRight::VoiceChangeEverywhere => {
+                Self::VoiceChangeEverywhere
+            }
+            nessa_types::app_rights::PluginRight::UsageReadEverywhere => Self::UsageReadEverywhere,
+            nessa_types::app_rights::PluginRight::UsageChangeEverywhere => {
+                Self::UsageChangeEverywhere
+            }
+            nessa_types::app_rights::PluginRight::AgentsRead => Self::AgentsRead,
+            nessa_types::app_rights::PluginRight::AgentsChangeEverywhere => {
                 Self::AgentsChangeEverywhere
             }
-            nessa_types::app_rights::AppRight::ProjectsRead => Self::ProjectsRead,
-            nessa_types::app_rights::AppRight::ProjectsChange => Self::ProjectsChange,
-            nessa_types::app_rights::AppRight::ProjectsReadEverywhere => {
+            nessa_types::app_rights::PluginRight::ProjectsRead => Self::ProjectsRead,
+            nessa_types::app_rights::PluginRight::ProjectsChange => Self::ProjectsChange,
+            nessa_types::app_rights::PluginRight::ProjectsReadEverywhere => {
                 Self::ProjectsReadEverywhere
             }
-            nessa_types::app_rights::AppRight::ProjectsChangeEverywhere => {
+            nessa_types::app_rights::PluginRight::ProjectsChangeEverywhere => {
                 Self::ProjectsChangeEverywhere
             }
-            nessa_types::app_rights::AppRight::ComputeReadEverywhere => Self::ComputeReadEverywhere,
-            nessa_types::app_rights::AppRight::ComputeChangeEverywhere => {
+            nessa_types::app_rights::PluginRight::ComputeReadEverywhere => {
+                Self::ComputeReadEverywhere
+            }
+            nessa_types::app_rights::PluginRight::ComputeChangeEverywhere => {
                 Self::ComputeChangeEverywhere
             }
-            nessa_types::app_rights::AppRight::Everything => Self::Everything,
+            nessa_types::app_rights::PluginRight::Everything => Self::Everything,
         }
     }
 }
-impl From<AppRight> for nessa_types::app_rights::AppRight {
-    fn from(right: AppRight) -> Self {
+impl From<PluginRight> for nessa_types::app_rights::PluginRight {
+    fn from(right: PluginRight) -> Self {
         match right {
-            AppRight::ChatsRead => Self::ChatsRead,
-            AppRight::ChatsChange => Self::ChatsChange,
-            AppRight::ChatsReadEverywhere => Self::ChatsReadEverywhere,
-            AppRight::ChatsChangeEverywhere => Self::ChatsChangeEverywhere,
-            AppRight::IssuesRead => Self::IssuesRead,
-            AppRight::IssuesChange => Self::IssuesChange,
-            AppRight::IssuesReadEverywhere => Self::IssuesReadEverywhere,
-            AppRight::IssuesChangeEverywhere => Self::IssuesChangeEverywhere,
-            AppRight::ArtifactsRead => Self::ArtifactsRead,
-            AppRight::ArtifactsChange => Self::ArtifactsChange,
-            AppRight::ArtifactsReadEverywhere => Self::ArtifactsReadEverywhere,
-            AppRight::ArtifactsChangeEverywhere => Self::ArtifactsChangeEverywhere,
-            AppRight::RecordsRead => Self::RecordsRead,
-            AppRight::RecordsChange => Self::RecordsChange,
-            AppRight::WorkspaceChange => Self::WorkspaceChange,
-            AppRight::WorkspaceReadEverywhere => Self::WorkspaceReadEverywhere,
-            AppRight::WorkspaceChangeEverywhere => Self::WorkspaceChangeEverywhere,
-            AppRight::DevicesReadEverywhere => Self::DevicesReadEverywhere,
-            AppRight::DevicesChangeEverywhere => Self::DevicesChangeEverywhere,
-            AppRight::TerminalsReadEverywhere => Self::TerminalsReadEverywhere,
-            AppRight::TerminalsChangeEverywhere => Self::TerminalsChangeEverywhere,
-            AppRight::SharingRead => Self::SharingRead,
-            AppRight::SharingChange => Self::SharingChange,
-            AppRight::SharingReadEverywhere => Self::SharingReadEverywhere,
-            AppRight::SharingChangeEverywhere => Self::SharingChangeEverywhere,
-            AppRight::VoiceReadEverywhere => Self::VoiceReadEverywhere,
-            AppRight::VoiceChangeEverywhere => Self::VoiceChangeEverywhere,
-            AppRight::UsageReadEverywhere => Self::UsageReadEverywhere,
-            AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
-            AppRight::AgentsRead => Self::AgentsRead,
-            AppRight::AgentsChangeEverywhere => Self::AgentsChangeEverywhere,
-            AppRight::ProjectsRead => Self::ProjectsRead,
-            AppRight::ProjectsChange => Self::ProjectsChange,
-            AppRight::ProjectsReadEverywhere => Self::ProjectsReadEverywhere,
-            AppRight::ProjectsChangeEverywhere => Self::ProjectsChangeEverywhere,
-            AppRight::ComputeReadEverywhere => Self::ComputeReadEverywhere,
-            AppRight::ComputeChangeEverywhere => Self::ComputeChangeEverywhere,
-            AppRight::Everything => Self::Everything,
+            PluginRight::SessionsRead => Self::SessionsRead,
+            PluginRight::SessionsChange => Self::SessionsChange,
+            PluginRight::SessionsReadEverywhere => Self::SessionsReadEverywhere,
+            PluginRight::SessionsChangeEverywhere => Self::SessionsChangeEverywhere,
+            PluginRight::IssuesRead => Self::IssuesRead,
+            PluginRight::IssuesChange => Self::IssuesChange,
+            PluginRight::IssuesReadEverywhere => Self::IssuesReadEverywhere,
+            PluginRight::IssuesChangeEverywhere => Self::IssuesChangeEverywhere,
+            PluginRight::ArtifactsRead => Self::ArtifactsRead,
+            PluginRight::ArtifactsChange => Self::ArtifactsChange,
+            PluginRight::ArtifactsReadEverywhere => Self::ArtifactsReadEverywhere,
+            PluginRight::ArtifactsChangeEverywhere => Self::ArtifactsChangeEverywhere,
+            PluginRight::RecordsRead => Self::RecordsRead,
+            PluginRight::RecordsChange => Self::RecordsChange,
+            PluginRight::WindowChange => Self::WindowChange,
+            PluginRight::WindowReadEverywhere => Self::WindowReadEverywhere,
+            PluginRight::WindowChangeEverywhere => Self::WindowChangeEverywhere,
+            PluginRight::MachinesReadEverywhere => Self::MachinesReadEverywhere,
+            PluginRight::MachinesChangeEverywhere => Self::MachinesChangeEverywhere,
+            PluginRight::TerminalsReadEverywhere => Self::TerminalsReadEverywhere,
+            PluginRight::TerminalsChangeEverywhere => Self::TerminalsChangeEverywhere,
+            PluginRight::SharingRead => Self::SharingRead,
+            PluginRight::SharingChange => Self::SharingChange,
+            PluginRight::SharingReadEverywhere => Self::SharingReadEverywhere,
+            PluginRight::SharingChangeEverywhere => Self::SharingChangeEverywhere,
+            PluginRight::VoiceReadEverywhere => Self::VoiceReadEverywhere,
+            PluginRight::VoiceChangeEverywhere => Self::VoiceChangeEverywhere,
+            PluginRight::UsageReadEverywhere => Self::UsageReadEverywhere,
+            PluginRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
+            PluginRight::AgentsRead => Self::AgentsRead,
+            PluginRight::AgentsChangeEverywhere => Self::AgentsChangeEverywhere,
+            PluginRight::ProjectsRead => Self::ProjectsRead,
+            PluginRight::ProjectsChange => Self::ProjectsChange,
+            PluginRight::ProjectsReadEverywhere => Self::ProjectsReadEverywhere,
+            PluginRight::ProjectsChangeEverywhere => Self::ProjectsChangeEverywhere,
+            PluginRight::ComputeReadEverywhere => Self::ComputeReadEverywhere,
+            PluginRight::ComputeChangeEverywhere => Self::ComputeChangeEverywhere,
+            PluginRight::Everything => Self::Everything,
         }
     }
 }

@@ -27,8 +27,8 @@ one mechanism:
   guessing. A turn refused before anything was sent leaves it for the next;
   a take lost to a crash before its save gives the next turn the history
   again.
-- The view lists each handoff (`ConversationView.handoffs`,
-  `ConversationHandoff::of`), and every transcript draws it as one line
+- The view lists each handoff (`SessionView.handoffs`,
+  `SessionHandoff::of`), and every transcript draws it as one line
   (`TranscriptDivider`): a switch after the turn it followed, a fork's copied
   turns first and its line after them. A side chat's fork is not listed: the
   view names its source as `sideOf` instead. Copied agent input retains its source
@@ -40,12 +40,12 @@ follows the history.
 
 ## Switch
 
-`conversation.switchAgent {conversationId, requestId, agent, model}` carries a
+`sessions.setAgent {sessionId, requestId, agent, model}` carries a
 conversation across agents (`origin='switch_agent'`). A model of the same agent
-is `conversation.setModel`'s, so asking `switchAgent` for the agent the
+is `sessions.setModel`'s, so asking `switchAgent` for the agent the
 conversation already runs on is refused `invalid_request` (checked after the
 single selection resolver `metadata.selection(id, R)` so settled retries still
-replay). Same-agent handoffs exist only inside `conversation.setModel`
+replay). Same-agent handoffs exist only inside `sessions.setModel`
 (`origin='set_model_direct'` when live change is unsupported, or
 `origin='set_model_fallback'` via atomic T-fallback after an eligible live
 refusal).
@@ -59,7 +59,7 @@ with the current agent to choose `setModel` or `switchAgent`.
 An applied receipt confirms that request. Before releasing the queue the
 window requests a fresh view by following the chat again and uses the
 latest accepted transcript for the current agent and model. The original
-message still carries its captured `expectedSelection`
+message still carries its captured `ifSelection`
 ([model-switching](../../design/features/agents/model-switching.md)).
 
 ```mermaid
@@ -71,7 +71,7 @@ sequenceDiagram
     participant A as Agent being left
     participant B as New agent (SDK)
     Note over W: picker stages selection; the committed agent determines the first RPC
-    W->>G: conversation.switchAgent(agent, model, requestId)
+    W->>G: sessions.setAgent(agent, model, requestId)
     G->>G: authorize, take SelectionHeld (mode_changes lock)
     G->>J: metadata.selection(id, R): same request already? answer as it did
     G->>G: settle any prior pending selection (S19), refuse same agent / busy
@@ -102,7 +102,7 @@ sequenceDiagram
         W->>G: follow the chat again
         G-->>W: send the current conversation view
         W->>W: accept the transcript before releasing the queued message
-        W->>G: next message (with expectedSelection)
+        W->>G: next message (with ifSelection)
         G->>B: first admitted turn takes the handoff, given the earlier turns first
     end
 ```
@@ -144,10 +144,10 @@ the switch pending and prevents admission of a newer turn until settlement.
 
 ## Fork
 
-`conversation.fork {conversationId, requestId, sourceConversationId, title?, side?}`. The
+`sessions.fork {sessionId, requestId, sourceSessionId, title?, side?}`. The
 source must be the caller's own: a fork copies everything it said, so the
 same admission as acting on it, not only reading it. The target must be a
-conversation this request creates; any other is `request_conflict`, never
+conversation this request creates; any other is `request_reused`, never
 reopened as if it were the fork. The new conversation is created by
 the ordinary creation command, on the source's agent, model, approval preset
 and environment placement, so a retry of one request answers as the first
@@ -156,8 +156,8 @@ did. Its seed, the fork intent with the copied turns, waits in memory
 the new history. The seed is not saved: creation answers only after that
 opening saved the fork, so a gateway that stops before then has answered
 nothing, and the caller's retry of the same request seeds it again. The summary is the source's, as of the fork
-(`ConversationSummary::after_forking`), so the list shows it at once, under
-`title` when the request gave one. The title follows `conversation.rename`'s
+(`SessionSummary::after_forking`), so the list shows it at once, under
+`title` when the request gave one. The title follows `sessions.rename`'s
 rule, and one that breaks it is refused before anything is copied. A retry does
 not rename the fork. A fork given a title is listed by it even when its source
 has no summary, and a retry lists one that a stop left unlisted. A side chat's
@@ -172,14 +172,14 @@ sequenceDiagram
     participant G as Gateway
     participant S as Source history
     participant N as New conversation (SDK)
-    W->>G: conversation.fork(sourceConversationId, conversationId)
+    W->>G: sessions.fork(sourceSessionId, sessionId)
     G->>G: admit, source is the caller's own, target new or this request's
     G->>S: carried_history() of the committed snapshot
-    G->>G: seed Inner.forks[conversationId] = Fork{source, history}
+    G->>G: seed Inner.forks[sessionId] = Fork{source, history}
     G->>N: create_command(source's agent, model, preset, placement)
     N->>N: prepare: history records the fork first
     G->>G: drop the seed, copy the source's summary
-    G-->>W: {conversationId}
+    G-->>W: {sessionId}
     W->>W: open it: copied turns, then the fork line
     W->>G: first message
     G->>N: first turn takes the fork, given the copied turns first
@@ -187,7 +187,7 @@ sequenceDiagram
 
 ## Restart (Start fresh)
 
-`conversation.startFresh {conversationId, requestId}`. Opening a used chat
+`sessions.startFresh {sessionId, requestId}`. Opening a used chat
 asks the agent to resume its saved session. When the agent answers
 `session/resume` with an error, or offers no resume, the SDK worker fails the
 open with `AgentError::ContextNotRestored`. The session manager then opens
@@ -238,7 +238,7 @@ Each row has at least one test (gate 15).
 | W5 | The new agent's history does not hold the handoff (it failed to open, or stopped before saving) | Journal not applied (keeping persisted `failure_code`), the conversation stays on its agent, any agent of the requested provider is stopped, its next turn runs there given nothing; first answer and replay return the same typed refusal | `spec_model_033_s15_handoff_not_applied`, `spec_model_040_lost_answer_replays_failure_code` |
 
 An approval-mode change begun while a switch is pending is refused
-`request_conflict` (S20, `store.rs`). A new `setModel` or `switchAgent` while
+`request_reused` (S20, `store.rs`). A new `setModel` or `switchAgent` while
 another selection request is pending settles the pending request first and then
 evaluates the new request (S19).
 
@@ -273,9 +273,9 @@ interleavings checked by `ModelChangeSettle.tla` and `ConversationAccount.tla`.
 | S15 | handoff pending | nothing running can save it and history does not hold it | **NotApplied** | S `not_applied` (keeps `failure_code`) | `spec_model_033_s15_handoff_not_applied` |
 | S16 | any pending | retry of `R` / restart then a request allowed to open a session | resumes the same operation | none new | `spec_model_033_s16_resume_pending` |
 | S17 | terminal | retry of `R`, same method and target | saved outcome | none | `spec_model_033_s17_replay_terminal` |
-| S18 | any | `R` reused with another target, initiator, surface, or method | `request_conflict` | none | `spec_model_033_s18_request_conflict` |
+| S18 | any | `R` reused with another target, initiator, surface, or method | `request_reused` | none | `spec_model_033_s18_request_conflict` |
 | S19 | another request pending | new request `R2` | settle pending first, re-read, evaluate `R2` from S1; cannot settle -> `model_change_uncertain` | — | `spec_model_033_s19_settle_before_new_request` |
-| S20 | switch pending | approval-mode request | `request_conflict` | none | `spec_model_033_s20_mode_change_conflict` |
+| S20 | switch pending | approval-mode request | `request_reused` | none | `spec_model_033_s20_mode_change_conflict` |
 
 ### Approval mode on a switch (M)
 
@@ -329,13 +329,13 @@ interleavings checked by `ModelChangeSettle.tla` and `ConversationAccount.tla`.
 | Gateway: `switchAgent` applied carries `approvalMode`, not-applied carries none, for both first answer and replay | `spec_model_070_switch_agent_result_applied_and_not_applied` |
 | Gateway: `selection_changed` for `send`, for `steer`, and for `setModel` with a stale `agent` | `spec_model_070_selection_changed_send_steer_set_model` |
 | Schema fixture: rejects `{applied: true}` without `approvalMode` and `{applied: false, approvalMode}` | `spec_model_070_schema_rejects_invalid_switch_result` |
-| Client (`answers-fit.test.ts`): rejects both invalid switch result pairs and decodes the other `ConversationMutationResult` users unchanged | `[MODEL-070\|test\|client-decodes-switch-result-and-mutation-users]` |
+| Client (`answers-fit.test.ts`): rejects both invalid switch result pairs and decodes the other `SessionMutationResult` users unchanged | `[MODEL-070\|test\|client-decodes-switch-result-and-mutation-users]` |
 
 ### Desktop intent, attempt identity, and retry (D)
 
 | Case | Behaviour | Check |
 | --- | --- | --- |
-| Entry's `selection` equals the session's selection, nothing unknown | No selection RPC; sent with `expectedSelection` | `[MODEL-080\|test\|selection-matches-no-rpc]` |
+| Entry's `selection` equals the session's selection, nothing unknown | No selection RPC; sent with `ifSelection` | `[MODEL-080\|test\|selection-matches-no-rpc]` |
 | Send with a pick while a turn runs or waits | Held locally, shown waiting; asked when idle; later entries queue behind it in order, none is steered | `[MODEL-080\|test\|send-while-turn-runs-waits]` |
 | Queued follower inherits B, then the change is refused or unknown | Keep the follower unsent with the same reason. A later deliberate pick, even of B again, has its own place in the queue. | `[MODEL-080\|test\|queued-pickless-inherits-selection]` |
 | B applies, C becomes current, and the first submission succeeds or returns `selection_changed` | Leave the follower unsent with its B guard. Only an explicit “Send on B” can request B for that row after refreshing. | `[MODEL-080\|test\|queued-pickless-inherits-selection]` |
@@ -345,7 +345,7 @@ interleavings checked by `ModelChangeSettle.tla` and `ConversationAccount.tla`.
 | Existing team chat with a picked or bound profile | Resolve the outgoing selection alongside the binding through the profile picker. A lost binding reply reuses the binding request. No model control competes with the profile | `profile-commands.test.ts` |
 | Queued A → B → A′, B receipt before or after its view | Refresh the subscription after the receipt. Compare the deliberate A′ pick with the latest accepted transcript. If B is current on another agent, switch back even when A′ is A. | `[MODEL-080\|test\|repick-while-waiting]` |
 | Another window changes Auto to Ask before a switch that keeps Ask | The shield reports only the confirmed mode, without attributing the change or inferring support | `model-commands.test.ts` |
-| Retry after `selection_changed` (from `send`, `steer`, or `setModel`) | Follow the chat again first. A failed refresh leaves the row unsent. Old receipt is not replayed; Retry starts a new attempt for the entry's own `selection` (new `requestId`, method chosen again; no RPC if current again), then sends with the same `expectedSelection` | `[MODEL-080\|test\|retry-selection-changed-retargets]` |
+| Retry after `selection_changed` (from `send`, `steer`, or `setModel`) | Follow the chat again first. A failed refresh leaves the row unsent. Old receipt is not replayed; Retry starts a new attempt for the entry's own `selection` (new `requestId`, method chosen again; no RPC if current again), then sends with the same `ifSelection` | `[MODEL-080\|test\|retry-selection-changed-retargets]` |
 | Repick C while M (target B) waits | M keeps B; C stages for the next message | `[MODEL-080\|test\|repick-while-waiting]` |
 | Retry reads an idle snapshot with a missing or inconsistent personal selection while a sibling waits | Reject the snapshot before publication. Keep the failed row, sibling and prior transcript unchanged. | `[MODEL-080\|test\|retry-invalid-snapshot-keeps-queue]` |
 | Pick a different model before sending | Show a pending switch beside the composer with the current and staged models and their provider marks. A new pick replaces the preview. Picking the current model clears it. Send initiates the switch. | `[MODEL-033\|test\|s14-handoff-applied]` |
@@ -378,7 +378,7 @@ interleavings checked by `ModelChangeSettle.tla` and `ConversationAccount.tla`.
 | --- | --- | --- | --- |
 | F1 | A source of the caller's own, with turns | A new conversation on the source's agent and model, its history first a fork of the copied turns, listed under the source's title, or the one the request gave | `a_fork_starts_a_new_conversation_from_the_sources_turns`, `a_fork_is_listed_under_the_title_it_was_given`, `a_side_chat_names_its_source_and_shows_only_what_is_said_in_it`, `a_fork_starts_a_conversation_from_the_turns_it_copied` |
 | F2 | The same request again, or one after a stop before the fork was saved | The creation command answers as it did; an opening of an empty history still records the fork; a retry while the first runs is answered as a running request, and the fork is saved once | `a_fork_left_unlisted_is_listed_by_a_retry_under_its_title`, `a_fork_is_saved_by_a_later_opening_while_nothing_came_before_it`, `a_fork_retried_while_the_first_runs_is_saved_once` |
-| F3 | Source is the target, or not the caller's own; target a conversation another request created | `invalid_request`, the source's refusal, or `request_conflict`; nothing is created or copied | `a_fork_starts_a_new_conversation_from_the_sources_turns`, `a_fork_of_a_source_not_its_own_or_into_a_conversation_with_turns_is_refused` |
+| F3 | Source is the target, or not the caller's own; target a conversation another request created | `invalid_request`, the source's refusal, or `request_reused`; nothing is created or copied | `a_fork_starts_a_new_conversation_from_the_sources_turns`, `a_fork_of_a_source_not_its_own_or_into_a_conversation_with_turns_is_refused` |
 
 ### History (H)
 
@@ -423,9 +423,9 @@ the mock refusing `session/resume` and goes on with Start fresh.
 
 A switch keeps the Nessa conversation ID. A fork gets its own ID and saves
 the source ID and root ID with its copied history. Read and search pages
-return `conversationId`, `rootConversationId` and, for forks,
-`parentConversationId`. An original is its own root. A nested fork retains
-these IDs even after an ancestor is deleted. An issue's `threadId` continues
+return `sessionId`, `rootSessionId` and, for forks,
+`parentSessionId`. An original is its own root. A nested fork retains
+these IDs even after an ancestor is deleted. An issue's `sessionId` continues
 to identify the assigned conversation. Forking does not move that assignment.
 
 Inside a chat, the `nessa-agents` MCP tools `read_transcript`,
@@ -434,9 +434,9 @@ API and the signed-in CLI and MCP catalog use explicit conversation IDs.
 For example, replace the example ID and use a returned attachment digest.
 
 ```sh
-nessa call conversation.readTranscript --params '{"conversationId":"00000000-0000-4000-8000-000000000001","includeTools":true}'
-nessa call conversation.searchTranscript --params '{"conversationId":"00000000-0000-4000-8000-000000000001","query":"build"}'
-nessa call conversation.readAttachment --params '{"conversationId":"00000000-0000-4000-8000-000000000001","attachmentId":"sha256:<digest>","offset":0}'
+nessa call sessions.getTranscript --params '{"sessionId":"00000000-0000-4000-8000-000000000001","includeTools":true}'
+nessa call sessions.searchTranscript --params '{"sessionId":"00000000-0000-4000-8000-000000000001","query":"build"}'
+nessa call attachments.read --params '{"sessionId":"00000000-0000-4000-8000-000000000001","attachmentId":"sha256:<digest>","offset":0}'
 ```
 
 Read newest first. The default limit is 10 turns and the allowed range is

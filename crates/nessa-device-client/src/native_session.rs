@@ -498,7 +498,7 @@ impl NativeRefresh {
         })
     }
 }
-/// One admitted `conversation.followView` read. The view replaces what the
+/// One admitted `sessions.followView` read. The view replaces what the
 /// device shows; it does not advance a physical checkpoint.
 #[derive(uniffi::Object)]
 pub struct NativeFollow {
@@ -1082,11 +1082,11 @@ pub struct NativeDeviceSession {
 impl NativeDeviceSession {
     /// Compose numeric address and an existing private directory. No port offset,
     /// hostname-derived origin, socket connect or enrollment is performed.
-    /// `tunnel` is the origin `server.reach` last named (`https://host`), which
+    /// `tunnel` is the origin `gateway.getReach` last named (`https://host`), which
     /// status and product dials fall back on when the direct one does not
     /// connect. One this build cannot read is left out rather than refused:
-    /// the local network still works, and the next `server.reach` replaces it.
-    /// The relay `server.reach` names is given separately, by `remember_relay`.
+    /// the local network still works, and the next `gateway.getReach` replaces it.
+    /// The relay `gateway.getReach` names is given separately, by `remember_relay`.
     #[uniffi::constructor]
     pub fn open(
         root: String,
@@ -1107,10 +1107,10 @@ impl NativeDeviceSession {
             })
             .map_err(Into::into)
     }
-    /// Remember the relay the paired gateway's `server.reach` last named, or
+    /// Remember the relay the paired gateway's `gateway.getReach` last named, or
     /// forget it when `relay` is empty because the answer named none. The
     /// session opens with none and dials no relay until one is remembered;
-    /// the host calls this after each `server.reach`, as it keeps `tunnel`.
+    /// the host calls this after each `gateway.getReach`, as it keeps `tunnel`.
     /// A relay this build cannot read is an invalid argument and changes
     /// nothing.
     pub fn remember_relay(&self, relay: String) -> Result<(), NativeCallError> {
@@ -1185,7 +1185,7 @@ impl NativeDeviceSession {
             .map(|value| value.map(|value| Arc::new(NativeLocalEnrollment { value })))
             .map_err(Into::into)
     }
-    /// Run status, binding, one `conversation.followView`, and an authority
+    /// Run status, binding, one `sessions.followView`, and an authority
     /// recheck. `shown` says that the caller already shows a whole view of
     /// this conversation, so an unfinished one is not returned. One view is
     /// returned and the follow is stopped. Checkpoints stay on

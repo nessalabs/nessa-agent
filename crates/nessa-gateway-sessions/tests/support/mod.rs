@@ -20,7 +20,7 @@ use nessa_conversation_stores::infrastructure::{
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 
 pub const NOW_MS: u64 = 1_700_000_000_123;
 
@@ -54,7 +54,7 @@ impl AppReaches for NotesApps {
         Ok(Some(AppReach {
             app: ExtensionAppId::new(app).unwrap(),
             acts_for: PrincipalId::new(person).unwrap(),
-            rights: AppRights::new(AppRight::ProjectsChangeEverywhere, &[]),
+            rights: AppRights::new(PluginRight::ProjectsChangeEverywhere, &[]),
         }))
     }
 }

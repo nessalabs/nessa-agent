@@ -531,7 +531,7 @@ impl HostService<'_> {
             "gatewayId": record.gateway_id,
             "code": answer["code"],
             "credentialId": answer["credentialId"],
-            "expiresAt": answer["expiresAt"],
+            "expiresAtSeconds": answer["expiresAtSeconds"],
         }))
     }
 

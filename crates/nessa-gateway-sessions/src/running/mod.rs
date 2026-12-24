@@ -6,9 +6,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::{
-    ConversationClose, ConversationRemove, ConversationReorder, ConversationResetSandbox,
-    ConversationSetApprovalMode, ConversationSetModel, ConversationStartFresh,
-    ConversationSwitchAgent,
+    SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
+    SessionsSetApprovalMode, SessionsSetModel, SessionsStartFresh, TurnsRemove,
 };
 use nessa_conversation::application::ConversationModelSelection;
 use nessa_gateway_frame::Routes;
@@ -73,13 +72,13 @@ impl RunningArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ConversationSetModel, _>(&area)
-            .on::<ConversationSwitchAgent, _>(&area)
-            .on::<ConversationSetApprovalMode, _>(&area)
-            .on::<ConversationStartFresh, _>(&area)
-            .on::<ConversationResetSandbox, _>(&area)
-            .on::<ConversationReorder, _>(&area)
-            .on::<ConversationRemove, _>(&area)
-            .on::<ConversationClose, _>(&area)
+            .on::<SessionsSetModel, _>(&area)
+            .on::<SessionsSetAgent, _>(&area)
+            .on::<SessionsSetApprovalMode, _>(&area)
+            .on::<SessionsStartFresh, _>(&area)
+            .on::<SessionsResetSandbox, _>(&area)
+            .on::<SessionsReorderTurns, _>(&area)
+            .on::<TurnsRemove, _>(&area)
+            .on::<SessionsClose, _>(&area)
     }
 }

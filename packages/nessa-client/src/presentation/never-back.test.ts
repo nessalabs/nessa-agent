@@ -3,9 +3,9 @@ import fixtures from "../../../../protocol/product/fixtures.json"
 import { clientFollows } from "./client-follows.js"
 import { followed } from "./testing/followed.js"
 
-const view = fixtures.ConversationView
+const view = fixtures.SessionView
 const cursor = { incarnation: "one", position: "1" }
-const { conversationId } = view
+const { sessionId } = view
 const at = (position: string, incarnation = cursor.incarnation) => ({
   incarnation,
   position,
@@ -21,7 +21,7 @@ describe("following a chat's view", () => {
   it("[FOLLOW-033|test|never-taken-back] passes over a view behind the whole one shown, also a whole one", async () => {
     const { connection, follower } = followed()
     const api = clientFollows(follower).sessions
-    const views = api.followView(conversationId, { shown: at("500") })
+    const views = api.followView(sessionId, { shown: at("500") })
     const positions: string[] = []
     let answers = 0
     const reading = (async () => {
@@ -49,14 +49,14 @@ describe("following a chat's view", () => {
   })
 
   it.each([
-    { cursor, view: { ...view, conversationId: "00000000-0000-4000-8000-000000000099" } },
+    { cursor, view: { ...view, sessionId: "00000000-0000-4000-8000-000000000099" } },
     { cursor: at("x"), view },
     { cursor, view: { ...view, messages: "none" } },
   ])(
     "[FOLLOW-033|test|never-taken-back] throws what is no view of this chat: %#",
     async (change) => {
       const { connection, follower } = followed()
-      const next = clientFollows(follower).sessions.followView(conversationId).next()
+      const next = clientFollows(follower).sessions.followView(sessionId).next()
       connection.say("changed", told(change))
       await expect(next).rejects.toThrow()
     },

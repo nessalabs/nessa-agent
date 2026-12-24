@@ -1,11 +1,11 @@
 use async_trait::async_trait;
 use nessa_auth::domain::{GroupId, PrincipalId};
 use nessa_contract_machines::methods::{
-    BudgetList, BudgetListError, BudgetRemove, BudgetRemoveError, BudgetSet, BudgetSetError,
+    BudgetsDelete, BudgetsDeleteError, BudgetsList, BudgetsListError, BudgetsSet, BudgetsSetError,
 };
 use nessa_contract_machines::shapes::{
-    BudgetChangeResult, BudgetLimitView, BudgetListResult, BudgetRemoveParams, BudgetScopeRef,
-    BudgetSetParams,
+    BudgetChangeResult, BudgetLimitView, BudgetScopeRef, BudgetsDeleteParams, BudgetsListResult,
+    BudgetsSetParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_model_egress::application::{AccountsAt, EgressStoreError, LimitApplied};
@@ -23,30 +23,30 @@ fn invalid<E>() -> Refused<E> {
 }
 
 #[async_trait]
-impl Handle<BudgetList> for BudgetsArea {
+impl Handle<BudgetsList> for BudgetsArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<BudgetListResult, Refused<BudgetListError>> {
+    ) -> Result<BudgetsListResult, Refused<BudgetsListError>> {
         let ledger = self.ledger()?;
         let set = ledger.limits.list().await.map_err(unread)?;
         let spend = ledger.usage.spend().await.map_err(unread)?;
         let views = set.limits.iter().map(|limit| limit_view(limit, &spend));
-        Ok(BudgetListResult {
+        Ok(BudgetsListResult {
             revision: set.revision,
-            limits: views.collect::<Option<Vec<_>>>().ok_or(Unread)?,
+            items: views.collect::<Option<Vec<_>>>().ok_or(Unread)?,
         })
     }
 }
 
 #[async_trait]
-impl Handle<BudgetSet> for BudgetsArea {
+impl Handle<BudgetsSet> for BudgetsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: BudgetSetParams,
-    ) -> Result<BudgetChangeResult, Refused<BudgetSetError>> {
+        params: BudgetsSetParams,
+    ) -> Result<BudgetChangeResult, Refused<BudgetsSetError>> {
         let limits = &self.ledger()?.limits;
         let limit = asked(&params, caller).ok_or_else(invalid)?;
         let request = &params.request_id;
@@ -55,28 +55,28 @@ impl Handle<BudgetSet> for BudgetsArea {
             return set(Ok(repeated));
         }
         if !self.has_subject(caller, &limit.scope).await? {
-            return Err(Refused::Because(BudgetSetError::BudgetSubjectNotFound));
+            return Err(Refused::Because(BudgetsSetError::BudgetSubjectNotFound));
         }
-        set(limits.put(request, params.revision, &limit).await)
+        set(limits.put(request, params.if_revision, &limit).await)
     }
 }
 
 #[async_trait]
-impl Handle<BudgetRemove> for BudgetsArea {
+impl Handle<BudgetsDelete> for BudgetsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: BudgetRemoveParams,
-    ) -> Result<BudgetChangeResult, Refused<BudgetRemoveError>> {
+        params: BudgetsDeleteParams,
+    ) -> Result<BudgetChangeResult, Refused<BudgetsDeleteError>> {
         let limits = &self.ledger()?.limits;
-        let fits = command_fits(&params.request_id, params.revision);
+        let fits = command_fits(&params.request_id, params.if_revision);
         let scope = scope_of(&params.scope)
             .filter(|_| fits)
             .ok_or_else(invalid)?;
         let removed = limits
             .remove(
                 &params.request_id,
-                params.revision,
+                params.if_revision,
                 &scope,
                 period_of(params.period),
                 caller.principal().as_str(),
@@ -85,7 +85,9 @@ impl Handle<BudgetRemove> for BudgetsArea {
         match removed.map_err(unsaved)? {
             LimitApplied::Applied { revision } => Ok(BudgetChangeResult { revision }),
             LimitApplied::Stale { revision } => {
-                Err(Refused::Shared(SharedRefusal::RevisionMoved { revision }))
+                Err(Refused::Shared(SharedRefusal::RevisionMoved {
+                    revision: Some(revision),
+                }))
             }
             LimitApplied::Reused => Err(Refused::Shared(SharedRefusal::RequestReused)),
             LimitApplied::Full => Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
@@ -95,13 +97,13 @@ impl Handle<BudgetRemove> for BudgetsArea {
 
 fn set(
     outcome: Result<LimitApplied, EgressStoreError>,
-) -> Result<BudgetChangeResult, Refused<BudgetSetError>> {
+) -> Result<BudgetChangeResult, Refused<BudgetsSetError>> {
     match outcome.map_err(unsaved)? {
         LimitApplied::Applied { revision } => Ok(BudgetChangeResult { revision }),
-        LimitApplied::Stale { revision } => {
-            Err(Refused::Shared(SharedRefusal::RevisionMoved { revision }))
-        }
-        LimitApplied::Full => Err(Refused::Because(BudgetSetError::BudgetCapacity)),
+        LimitApplied::Stale { revision } => Err(Refused::Shared(SharedRefusal::RevisionMoved {
+            revision: Some(revision),
+        })),
+        LimitApplied::Full => Err(Refused::Because(BudgetsSetError::BudgetLimitReached)),
         LimitApplied::Reused => Err(Refused::Shared(SharedRefusal::RequestReused)),
     }
 }
@@ -115,8 +117,8 @@ fn command_fits(request: &str, revision: u64) -> bool {
     (1..=MAX_REQUEST_ID_BYTES).contains(&request.len()) && revision <= MAX_WIRE_INTEGER
 }
 
-fn asked(params: &BudgetSetParams, caller: &Caller) -> Option<CostLimit> {
-    let fits = command_fits(&params.request_id, params.revision)
+fn asked(params: &BudgetsSetParams, caller: &Caller) -> Option<CostLimit> {
+    let fits = command_fits(&params.request_id, params.if_revision)
         && params.limit_micros <= MAX_WIRE_INTEGER;
     if !fits {
         return None;

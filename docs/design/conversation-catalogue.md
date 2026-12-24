@@ -58,8 +58,8 @@ explicit epoch reset retaining deletion evidence while live absence is unknown.
 
 ## Authenticated product transport (#297)
 
-The implemented transport exposes `conversation.catalogueHead`,
-`conversation.catalogueManifest`, and `conversation.catalogueResolve` to `/session`.
+The implemented transport exposes `sessions.getCatalogHead`,
+`sessions.listCatalog`, and `sessions.getCatalogEntry` to `/connection`.
 Head accepts the bound receiver and current access epoch, authorizes them first,
 and then discovers the metadata incarnation. Manifest and resolve carry the exact
 returned scope and a saved finite pass. Owner and gateway origin are derived from
@@ -97,8 +97,8 @@ response ceiling shared by passive reads.
 | Delayed live resolve arrives after a deletion was committed | Receiver catalogue transaction owns revision and deletion fence | Old response cannot resurrect the entry. |
 | Receiver resets under a new authorized scope | Receiver reset owns live-value removal and retained deletion evidence | Absence is unknown; deletion requires an explicit retained marker. |
 | Resolved payload exceeds caller budget | Catalogue source owns exported payload ceiling | `oversized_entry`; no truncation or cursor advancement. |
-| Actual encoded envelope exceeds the shared response ceiling | Capped JSON writer owns allocation and wire bound | `response_too_large`; no oversized frame is queued. |
-| Four passive workers remain physically gated, one caller disconnects, and close stops an active provider | Socket reserves separate control admission; provider confirmed close unblocks its execution future | Real `/session` close invokes provider cleanup once while all four read permits remain retained. The fixture keeps execute pending until `close_finished`, then publishes Cancelled settlement, as required by the provider contract; `socket_close_stops_active_provider_while_catalogue_workers_are_full_and_a_caller_disconnects` checks effect and release order. |
+| Actual encoded envelope exceeds the shared response ceiling | Capped JSON writer owns allocation and wire bound | `too_large`; no oversized frame is queued. |
+| Four passive workers remain physically gated, one caller disconnects, and close stops an active provider | Socket reserves separate control admission; provider confirmed close unblocks its execution future | Real `/connection` close invokes provider cleanup once while all four read permits remain retained. The fixture keeps execute pending until `close_finished`, then publishes Cancelled settlement, as required by the provider contract; `socket_close_stops_active_provider_while_catalogue_workers_are_full_and_a_caller_disconnects` checks effect and release order. |
 | Caller disconnects or read deadline expires while blocking source work runs | Source worker retains admitted work lease until it finishes | Detached work continues to consume capacity; reconnect cannot multiply source workers. |
 | Source finishes but socket send stalls | Queued response retains work lease and absolute send deadline | Bounded timeout closes the socket and releases completed source capacity. |
 | First source shutdown waiter is cancelled while workers drain | Shared worker owner retains one watch completion for all shutdown callers | A second caller waits for the same physical completion; no early success. |
@@ -111,7 +111,7 @@ response ceiling shared by passive reads.
 ```mermaid
 sequenceDiagram
     participant R as Receiver process
-    participant G as Gateway /session
+    participant G as Gateway /connection
     participant A as Current credential and receiver authority
     participant C as Owner catalogue source
     R->>G: catalogueHead(receiver, epoch)

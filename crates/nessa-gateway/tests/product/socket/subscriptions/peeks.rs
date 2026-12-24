@@ -37,7 +37,15 @@ async fn paired_read_credential_peeks_then_stops_only_a_current_drive_target() {
     .await
     .unwrap();
     let fixture = fixture.with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let mut client = fixture.connect();
     for (name, access) in [
         ("unshared", None),
@@ -49,36 +57,36 @@ async fn paired_read_credential_peeks_then_stops_only_a_current_drive_target() {
         }
         client.send(
             "peek",
-            "conversation.peek",
-            json!({"conversationId": fixture.id.to_string()}),
+            "sessions.getActiveTurn",
+            json!({"sessionId": fixture.id.to_string()}),
         );
         let (peek, before) = client.reply("peek").await;
         assert!(before.is_empty());
         if name == "unshared" {
-            assert_eq!(peek["error"]["code"], "conversation_not_found", "{peek}");
+            assert_eq!(peek["error"]["code"], "session_not_found", "{peek}");
         } else {
             assert_eq!(peek["ok"], true, "{name}: {peek}");
-            assert_eq!(peek["payload"]["executionId"], "drive-running");
+            assert_eq!(peek["payload"]["turnId"], "drive-running");
         }
         let execution = if name == "drive" {
-            peek["payload"]["executionId"].clone()
+            peek["payload"]["turnId"].clone()
         } else {
             json!("drive-running")
         };
         client.send(
             "stop",
-            "conversation.stop",
+            "turns.stop",
             json!({
-                "conversationId": fixture.id.to_string(),
+                "sessionId": fixture.id.to_string(),
                 "requestId": format!("stop-{name}"),
-                "executionId": execution,
+                "turnId": execution,
             }),
         );
         let (stop, before) = client.reply("stop").await;
         assert!(before.is_empty());
         match name {
-            "unshared" => assert_eq!(stop["error"]["code"], "conversation_not_found", "{stop}"),
-            "read" => assert_eq!(stop["error"]["code"], "forbidden", "{stop}"),
+            "unshared" => assert_eq!(stop["error"]["code"], "session_not_found", "{stop}"),
+            "read" => assert_eq!(stop["error"]["code"], "not_allowed", "{stop}"),
             "drive" => {
                 assert_eq!(stop["ok"], true, "{stop}");
                 assert_eq!(stop["payload"]["outcome"], "cancelled", "{stop}");
@@ -96,24 +104,21 @@ async fn paired_read_credential_peeks_then_stops_only_a_current_drive_target() {
     );
     client.send(
         "admin",
-        "conversation.create",
+        "sessions.create",
         json!({
-            "conversationId": Uuid::new_v4().to_string(), "requestId": "paired-admin",
+            "sessionId": Uuid::new_v4().to_string(), "requestId": "paired-admin",
         }),
     );
     let (admin, _) = client.reply("admin").await;
-    assert_eq!(admin["error"]["code"], "forbidden", "{admin}");
+    assert_eq!(admin["error"]["code"], "not_allowed", "{admin}");
     fixture.grant_to(ShareGrantTransition::Revoke).await;
     client.send(
         "revoked",
-        "conversation.peek",
-        json!({"conversationId": fixture.id.to_string()}),
+        "sessions.getActiveTurn",
+        json!({"sessionId": fixture.id.to_string()}),
     );
     let (revoked, _) = client.reply("revoked").await;
-    assert_eq!(
-        revoked["error"]["code"], "conversation_not_found",
-        "{revoked}"
-    );
+    assert_eq!(revoked["error"]["code"], "session_not_found", "{revoked}");
     client.close().await;
     drop(release);
 }
@@ -121,14 +126,22 @@ async fn paired_read_credential_peeks_then_stops_only_a_current_drive_target() {
 #[tokio::test]
 async fn unpaired_read_credential_keeps_manifest_peek_admission() {
     let fixture = SubscriptionFixture::new().await;
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let mut client = fixture.connect();
     client.send(
         "peek",
-        "conversation.peek",
-        json!({"conversationId": fixture.id.to_string()}),
+        "sessions.getActiveTurn",
+        json!({"sessionId": fixture.id.to_string()}),
     );
     let (peek, _) = client.reply("peek").await;
-    assert_eq!(peek["error"]["code"], "forbidden", "{peek}");
+    assert_eq!(peek["error"]["code"], "not_allowed", "{peek}");
     client.close().await;
 }

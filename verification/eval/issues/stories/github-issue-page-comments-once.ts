@@ -28,7 +28,7 @@ export default story(
           "GitHub project sync to complete",
         )
         const listed = await client.issues.list({ projectId })
-        const issue = listed.issues.find(
+        const issue = listed.items.find(
           (each) => each.title === "Declare two gateways the same person",
         )
         assert.ok(issue, "the synced GitHub issue is listed")
@@ -39,7 +39,7 @@ export default story(
         )
 
         const shown = await openSlot(client, {
-          issue: issue.issueId,
+          issueId: issue.issueId,
           slot: "issue.details",
         })
         assert.ok(

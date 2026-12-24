@@ -14,8 +14,8 @@ use nessa_artifacts::domain::CommentId;
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::domain::{PersonName, PrincipalId};
 use nessa_contract_work::methods::{
-    ArtifactComment, ArtifactComments, ArtifactGet, ArtifactReplies, ArtifactReply,
-    ArtifactResolve, ArtifactRevise, ArtifactVersions,
+    ArtifactsAddComment, ArtifactsAddReply, ArtifactsAddVersion, ArtifactsGet,
+    ArtifactsListComments, ArtifactsListReplies, ArtifactsListVersions, ArtifactsResolveComment,
 };
 use nessa_conversation::application::{
     ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView,
@@ -113,9 +113,9 @@ pub enum Closed {
 impl Closed {
     pub fn told(code: &str) -> Self {
         match code {
-            "conversation_not_found" | "conversation_deleted" => Self::NoChat,
+            "session_not_found" | "session_deleted" => Self::NoChat,
             "capabilities_refused" => Self::OthersChat,
-            "conversations_not_configured" => Self::Shared(SharedRefusal::NotSupported),
+            "not_supported" => Self::Shared(SharedRefusal::NotSupported),
             code => {
                 Self::Shared(SharedRefusal::from_code(code).unwrap_or(SharedRefusal::Unavailable))
             }
@@ -165,14 +165,14 @@ impl ContentsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ArtifactGet, _>(&area)
-            .on::<ArtifactVersions, _>(&area)
-            .on::<ArtifactComments, _>(&area)
-            .on::<ArtifactReplies, _>(&area)
-            .on::<ArtifactComment, _>(&area)
-            .on::<ArtifactReply, _>(&area)
-            .on::<ArtifactResolve, _>(&area)
-            .on::<ArtifactRevise, _>(&area)
+            .on::<ArtifactsGet, _>(&area)
+            .on::<ArtifactsListVersions, _>(&area)
+            .on::<ArtifactsListComments, _>(&area)
+            .on::<ArtifactsListReplies, _>(&area)
+            .on::<ArtifactsAddComment, _>(&area)
+            .on::<ArtifactsAddReply, _>(&area)
+            .on::<ArtifactsResolveComment, _>(&area)
+            .on::<ArtifactsAddVersion, _>(&area)
     }
 
     fn contents<E>(&self) -> Result<&dyn Contents, Refused<E>> {

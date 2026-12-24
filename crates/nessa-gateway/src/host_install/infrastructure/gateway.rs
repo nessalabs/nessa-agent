@@ -4,7 +4,7 @@ use crate::host_install::application::{
     HostFailure, IssuedCredential, Pause, Revoked, RunningGateway,
 };
 use crate::server::listen_record::{self, ListenRecord};
-use nessa_contract_people::shapes::CredentialListResult;
+use nessa_contract_people::shapes::CredentialsListResult;
 use nessa_host_core::client::{host_client_credential_prefix, legacy_client_principal};
 use nessa_host_core::install::VersionName;
 use serde_json::{json, Value};
@@ -94,12 +94,12 @@ impl RunningGateway for LocalRunningGateway {
     }
 
     fn drain(&self, record: &ListenRecord) -> Result<bool, HostFailure> {
-        let answer = self.call(record, "server.drain", json!({}))?;
+        let answer = self.call(record, "gateway.drain", json!({}))?;
         Ok(answer.get("drained") == Some(&Value::Bool(true)))
     }
 
     fn reopen(&self, record: &ListenRecord) -> Result<(), HostFailure> {
-        self.call(record, "server.reopen", json!({})).map(drop)
+        self.call(record, "gateway.reopen", json!({})).map(drop)
     }
 
     fn issue_credential(
@@ -109,14 +109,14 @@ impl RunningGateway for LocalRunningGateway {
     ) -> Result<IssuedCredential, HostFailure> {
         let mut session = self.session(record)?;
         let answer = session
-            .call("credential.issueWindow", json!({ "client": client }))
-            .map_err(|error| HostFailure(format!("credential.issueWindow: {error:?}")))?;
+            .call("credentials.issueForWindow", json!({ "client": client }))
+            .map_err(|error| HostFailure(format!("credentials.issueForWindow: {error:?}")))?;
         let secret = answer["secret"]
             .as_str()
-            .ok_or_else(|| HostFailure("credential.issueWindow returned no secret".into()))?;
+            .ok_or_else(|| HostFailure("credentials.issueForWindow returned no secret".into()))?;
         let credential_id = answer["credential"]["id"]
             .as_str()
-            .ok_or_else(|| HostFailure("credential.issueWindow returned no id".into()))?;
+            .ok_or_else(|| HostFailure("credentials.issueForWindow returned no id".into()))?;
         Ok(IssuedCredential {
             credential_id: credential_id.to_owned(),
             secret: secret.to_owned(),
@@ -129,7 +129,7 @@ impl RunningGateway for LocalRunningGateway {
         credential_id: &str,
     ) -> Result<Revoked, HostFailure> {
         let answer = self.session(record)?.call(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId": uuid::Uuid::new_v4().to_string(), "credentialId": credential_id}),
         );
         match answer {
@@ -137,7 +137,7 @@ impl RunningGateway for LocalRunningGateway {
             Err(GatewayCallError::Refused { code }) if code == "credential_not_found" => {
                 Ok(Revoked::NeverIssued)
             }
-            Err(error) => Err(HostFailure(format!("credential.revoke: {error:?}"))),
+            Err(error) => Err(HostFailure(format!("credentials.revoke: {error:?}"))),
         }
     }
 
@@ -150,21 +150,21 @@ impl RunningGateway for LocalRunningGateway {
         client_credential_ids(client, |after| {
             let params = after.map_or_else(|| json!({}), |id| json!({"after":id}));
             let answer = session
-                .call("credential.list", params)
-                .map_err(|error| HostFailure(format!("credential.list: {error:?}")))?;
+                .call("credentials.list", params)
+                .map_err(|error| HostFailure(format!("credentials.list: {error:?}")))?;
             serde_json::from_value(answer)
-                .map_err(|error| HostFailure(format!("invalid credential.list answer: {error}")))
+                .map_err(|error| HostFailure(format!("invalid credentials.list answer: {error}")))
         })
     }
 
     fn login_code(&self, record: &ListenRecord) -> Result<Value, HostFailure> {
-        self.call(record, "browser.loginCode", json!({}))
+        self.call(record, "credentials.createLoginCode", json!({}))
     }
 }
 
 fn client_credential_ids(
     client: &str,
-    mut read: impl FnMut(Option<&str>) -> Result<CredentialListResult, HostFailure>,
+    mut read: impl FnMut(Option<&str>) -> Result<CredentialsListResult, HostFailure>,
 ) -> Result<Vec<String>, HostFailure> {
     let prefix = host_client_credential_prefix(client);
     let legacy = legacy_client_principal(client);
@@ -175,22 +175,23 @@ fn client_credential_ids(
         let ordered = after
             .as_deref()
             .into_iter()
-            .chain(page.credentials.iter().map(|row| row.id.as_str()))
+            .chain(page.items.iter().map(|row| row.id.as_str()))
             .is_sorted_by(|left, right| left < right);
         if !ordered
-            || page.next.as_deref().is_some_and(|next| {
-                page.credentials.last().map(|row| row.id.as_str()) != Some(next)
-            })
+            || page
+                .next
+                .as_deref()
+                .is_some_and(|next| page.items.last().map(|row| row.id.as_str()) != Some(next))
         {
             return Err(HostFailure(
-                "credential.list returned an invalid continuation".into(),
+                "credentials.list returned an invalid continuation".into(),
             ));
         }
         ids.extend(
-            page.credentials
+            page.items
                 .into_iter()
                 .filter(|row| {
-                    row.revoked_at.is_none()
+                    row.revoked_at_seconds.is_none()
                         && (row.id.starts_with(&prefix) || row.principal_id == legacy)
                 })
                 .map(|row| row.id),
@@ -226,13 +227,13 @@ mod tests {
         let row = |id: &str, principal: &str, revoked: Option<u64>| {
             json!({
                 "id":id, "principalId":principal, "audienceId":"gateway", "organizationId":"org",
-                "issuedAt":1, "expiresAt":null, "revokedAt":revoked, "grants": []
+                "issuedAtSeconds":1, "expiresAtSeconds":null, "revokedAtSeconds":revoked, "grants": []
             })
         };
         let pages = [
             (
                 None,
-                json!({"credentials":[
+                json!({"items":[
                     row("browser-1","surface:nessa-panel",None),
                     row("host-client:laptop-2:1","surface:nessa-panel",None),
                     row("host-client:laptop:1","surface:nessa-panel",None),
@@ -241,7 +242,7 @@ mod tests {
             ),
             (
                 Some("host-client:laptop:2"),
-                json!({"credentials":[
+                json!({"items":[
                     row("host-client:laptop:3","surface:nessa-panel",None),
                     row("legacy-1","host-client:laptop",None),
                     row("panel-1","surface:nessa-panel",None),
@@ -260,8 +261,8 @@ mod tests {
             ["host-client:laptop:1", "host-client:laptop:3", "legacy-1"]
         );
         let mut bad = [
-            json!({"credentials":[row("host-client:laptop:b","surface:nessa-panel",None)], "next":"host-client:laptop:b"}),
-            json!({"credentials":[row("host-client:laptop:a","surface:nessa-panel",None),row("host-client:laptop:b","surface:nessa-panel",None)]}),
+            json!({"items":[row("host-client:laptop:b","surface:nessa-panel",None)], "next":"host-client:laptop:b"}),
+            json!({"items":[row("host-client:laptop:a","surface:nessa-panel",None),row("host-client:laptop:b","surface:nessa-panel",None)]}),
         ]
         .into_iter();
         assert!(client_credential_ids("laptop", |_| {
@@ -270,7 +271,7 @@ mod tests {
         .is_err());
         let unicode = client_credential_ids("laptop", |_| {
             Ok(serde_json::from_value(
-                json!({"credentials":[row("host-client:laptop:\u{e000}", "surface:nessa-panel", None), row("host-client:laptop:😀","surface:nessa-panel",None)]}),
+                json!({"items":[row("host-client:laptop:\u{e000}", "surface:nessa-panel", None), row("host-client:laptop:😀","surface:nessa-panel",None)]}),
             )
             .unwrap())
         })
@@ -281,7 +282,7 @@ mod tests {
         );
         assert!(client_credential_ids("laptop", |_| {
             Ok(
-                serde_json::from_value(json!({"credentials":[row("host-client:laptop:a","surface:nessa-panel",None)], "next":"host-client:laptop:a"}))
+                serde_json::from_value(json!({"items":[row("host-client:laptop:a","surface:nessa-panel",None)], "next":"host-client:laptop:a"}))
                     .unwrap(),
             )
         })

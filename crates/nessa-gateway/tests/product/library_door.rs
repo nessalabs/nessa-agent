@@ -103,10 +103,10 @@ pub(crate) fn with_library_areas(state: ProductRouteState) -> ProductRouteState 
 #[test]
 fn an_answer_the_door_does_not_know_is_not_a_yes() {
     for (code, refusal) in [
-        ("forbidden", SharedRefusal::NotAllowed),
-        ("unauthorized", SharedRefusal::NotSignedIn),
-        ("temporarily_unavailable", SharedRefusal::Unavailable),
-        ("conversation_not_found", SharedRefusal::Unavailable),
+        ("not_allowed", SharedRefusal::NotAllowed),
+        ("not_signed_in", SharedRefusal::NotSignedIn),
+        ("busy", SharedRefusal::Unavailable),
+        ("session_not_found", SharedRefusal::Unavailable),
     ] {
         assert_eq!(shared(code), refusal, "{code}");
     }

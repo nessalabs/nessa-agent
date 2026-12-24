@@ -93,13 +93,13 @@ fn main() {
                     let ready: serde_json::Value =
                         serde_json::from_str(&ready.json().unwrap_or_default()).unwrap_or_default();
                     outcome["principalId"] = ready["principalId"].clone();
-                    outcome["expiresAt"] = ready["expiresAt"].clone();
+                    outcome["expiresAt"] = ready["expiresAtSeconds"].clone();
                     let refreshed = gateway
                         .session_refresh_params()
                         .map_err(|error| format!("{error:?}"))
                         .and_then(|params| {
                             session
-                                .request("session.refresh".into(), params)
+                                .request("connection.refresh".into(), params)
                                 .map_err(|error| format!("{error:?}"))
                         });
                     outcome["refresh"] = match refreshed {

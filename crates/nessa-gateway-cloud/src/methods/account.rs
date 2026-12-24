@@ -34,11 +34,11 @@ pub struct AccountArea {
 
 answers! {
     AccountArea {
-        NessaCloudStatus => status,
-        NessaCloudSignIn => sign_in,
-        NessaCloudCancelSignIn => cancel_sign_in,
-        NessaCloudDisconnect => disconnect,
-        NessaCloudUsage => used,
+        CloudGetStatus => status,
+        CloudSignIn => sign_in,
+        CloudCancelSignIn => cancel_sign_in,
+        CloudDisconnect => disconnect,
+        CloudGetUsage => used,
     }
 }
 
@@ -84,18 +84,18 @@ async fn used(area: &AccountArea, _: &Caller, _: NoParams) -> Result<CloudUsage,
     let account = read.map_err(|why| {
         refused(match why {
             UsageRefusal::VaultLocked => CloudUsageErrorCode::VaultLocked,
-            UsageRefusal::NotConnected => CloudUsageErrorCode::NessaCloudNotConnected,
-            UsageRefusal::Unavailable => CloudUsageErrorCode::NessaCloudUpstreamUnavailable,
+            UsageRefusal::NotConnected => CloudUsageErrorCode::CloudNotConnected,
+            UsageRefusal::Unavailable => CloudUsageErrorCode::CloudUnreachable,
         })
     })?;
-    usage(account).ok_or(refused(CloudUsageErrorCode::NessaCloudUpstreamUnavailable))
+    usage(account).ok_or(refused(CloudUsageErrorCode::CloudUnreachable))
 }
 
 impl AccountArea {
     fn cloud(&self) -> Result<&ConnectedCloud, Refusal> {
-        self.cloud.as_ref().ok_or(Refusal::own(
-            NessaCloudErrorCode::NessaCloudNotConfigured.as_str(),
-        ))
+        self.cloud
+            .as_ref()
+            .ok_or(Refusal::own(NessaCloudErrorCode::CloudNotSetUp.as_str()))
     }
 
     async fn shown(
@@ -129,9 +129,9 @@ fn refused(error: CloudError) -> Refusal {
     Refusal::own(
         match error {
             CloudError::VaultLocked => NessaCloudErrorCode::VaultLocked,
-            CloudError::StorageUnavailable => NessaCloudErrorCode::NessaCloudStorageUnavailable,
-            CloudError::AuditUnavailable => NessaCloudErrorCode::NessaCloudAuditUnavailable,
-            CloudError::CallbackUnavailable => NessaCloudErrorCode::NessaCloudCallbackUnavailable,
+            CloudError::StorageUnavailable => NessaCloudErrorCode::Unavailable,
+            CloudError::AuditUnavailable => NessaCloudErrorCode::AuditUnavailable,
+            CloudError::CallbackUnavailable => NessaCloudErrorCode::CloudSignInUnavailable,
         }
         .as_str(),
     )
@@ -247,7 +247,7 @@ fn usage(account: Account) -> Option<CloudUsage> {
         publishes_today: amount(used.publishes_today, guards.publishes_per_day)?,
         live_bytes: carried(guards.live_bytes)?,
         page_bytes: carried(guards.page_bytes)?,
-        read_at: carried(read_at_ms)?,
+        read_at_ms: carried(read_at_ms)?,
     })
 }
 

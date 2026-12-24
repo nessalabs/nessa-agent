@@ -58,7 +58,7 @@ limits of 10,000 kept and 32 at work. It sends a message to its chat:
 5. Anything that spends asks Cedar `appCredential.use` (policy
    `app_use.limits`) with those counts, of the app's current credential. A
    revoked credential, or a fenced app, is refused. Over a limit, the call is
-   answered `app_limit_reached` and nothing is written.
+   answered `plugin_limit_reached` and nothing is written.
 6. Admitted, a send counts its chat busy at once, before the agent has the
    message, and the call keeps the gate until its record or message has
    landed. Only then can the next call be counted.

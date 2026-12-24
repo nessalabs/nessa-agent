@@ -28,7 +28,7 @@ export default story(
           `#${opened[index].number} opened after #${opened[index - 1].number}`,
         )
       for (const issue of opened) {
-        const read = await client.issues.get({ issue: String(issue.number) })
+        const read = await client.issues.get({ issueId: String(issue.number) })
         assert.equal(read.issue.issueId, issue.issueId, `#${issue.number} reads back`)
         assert.equal(read.issue.title, issue.title)
       }

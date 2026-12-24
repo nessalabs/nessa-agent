@@ -1741,7 +1741,7 @@ export const screens = [
       await page
         .locator('[data-plugin="app:lab-notes"] [data-slot="plugin-tile"]')
         .click()
-      await page.locator('[data-app-permission="chats.change.everywhere"]').waitFor()
+      await page.locator('[data-app-permission="sessions.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/app-permissions.ts",
@@ -1865,7 +1865,7 @@ export const screens = [
         .first()
         .click()
       await page.locator("[data-plugin-page] [data-plugin-add]").click()
-      await page.locator('[data-setup-critical="chats.change.everywhere"]').waitFor()
+      await page.locator('[data-setup-critical="sessions.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/setup-sheet.ts",

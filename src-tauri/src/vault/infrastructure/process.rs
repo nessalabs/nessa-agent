@@ -86,7 +86,7 @@ impl NativeVault {
         let address = url
             .strip_prefix("ws://")
             .ok_or(Failure::VaultUnavailable)?
-            .trim_end_matches("/session");
+            .trim_end_matches("/connection");
         let address: std::net::SocketAddr =
             address.parse().map_err(|_| Failure::VaultUnavailable)?;
         let mut child = ProcessCommand::new(&self.binary)
@@ -252,9 +252,9 @@ fn connection_unusable(result: &Result<serde_json::Value, Failure>) -> bool {
                 && matches!(
                     reply["code"].as_str(),
                     Some(
-                        "vault_unavailable"
-                            | "vault_change_not_confirmed"
-                            | "vault_change_not_confirmed_audit_unavailable"
+                        "unavailable"
+                            | "vault_change_unconfirmed"
+                            | "vault_change_unconfirmed_unrecorded"
                             | "vault_recovery_code_not_confirmed"
                     )
                 )
@@ -290,7 +290,7 @@ fn reply(pipe: &mut BufReader<ChildStdout>, operation: &str) -> Result<serde_jso
                     VAULT_PASSPHRASE_CHANGE_STATES.contains(&status.state.as_str())
                         && status.short_password.is_none()
                         && status.retry_after_seconds.is_none()
-                        && status.recovery_code_set_at.is_none()
+                        && status.recovery_code_set_at_ms.is_none()
                 } else {
                     VAULT_STATES.contains(&status.state.as_str())
                         && status.short_password.is_some()
@@ -346,7 +346,7 @@ struct ReplyStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     retry_after_seconds: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    recovery_code_set_at: Option<u64>,
+    recovery_code_set_at_ms: Option<u64>,
 }
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]

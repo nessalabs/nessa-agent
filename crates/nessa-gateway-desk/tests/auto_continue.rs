@@ -43,7 +43,7 @@ async fn ask(answers: Result<bool, NotSet>, gate: &StandInGate, params: Value) -
     });
     let request = way_in
         .request(
-            "conversation.setUsageLimitAutoContinue",
+            "gateway.setAutoContinue",
             "frame".into(),
             params,
             connected(person("ada", "acme")),
@@ -80,16 +80,12 @@ async fn the_answer_is_what_the_gateway_kept() {
 #[tokio::test]
 async fn each_refusal_says_whether_the_switch_may_have_changed() {
     for (why, code, happened) in [
-        (NotSet::NoChatsHere, "unknown_method", Happened::No),
-        (NotSet::NotAllowed, "forbidden", Happened::No),
+        (NotSet::NoChatsHere, "not_supported", Happened::No),
+        (NotSet::NotAllowed, "not_allowed", Happened::No),
         (NotSet::Unreadable, "invalid_request", Happened::No),
         (NotSet::RequestReused, "request_reused", Happened::No),
-        (
-            NotSet::NobodyAnswered,
-            "temporarily_unavailable",
-            Happened::No,
-        ),
-        (NotSet::Unsure, "temporarily_unavailable", Happened::Unknown),
+        (NotSet::NobodyAnswered, "unavailable", Happened::No),
+        (NotSet::Unsure, "unavailable", Happened::Unknown),
     ] {
         let (told, _) = ask(Err(why), &StandInGate::default(), switch(true)).await;
         let Told::Refusal(refusal) = told else {
@@ -106,9 +102,11 @@ async fn each_refusal_says_whether_the_switch_may_have_changed() {
 #[tokio::test]
 async fn a_caller_cedar_refuses_or_who_leaves_a_param_out_asks_nobody() {
     let mut refusing = StandInGate::default();
-    refusing.refuses = Some(NotAdmitted { code: "forbidden" });
+    refusing.refuses = Some(NotAdmitted {
+        code: "not_allowed",
+    });
     for (gate, params, code) in [
-        (&refusing, switch(true), "forbidden"),
+        (&refusing, switch(true), "not_allowed"),
         (
             &StandInGate::default(),
             json!({ "requestId": "r-1" }),

@@ -7,7 +7,7 @@ import type { EventHandler, NessaClientEvents } from "../application/events.js"
 import { createAppRelayApi, type AppRelayApi } from "../presentation/app-relay-api.js"
 import { clientFollows, type ClientFollows } from "../presentation/client-follows.js"
 import { clientGroups, type ClientGroups } from "../presentation/client-groups.js"
-import type { ProductSessionReady } from "../protocol/product-types.js"
+import type { ConnectionReady } from "../protocol/product-types.js"
 import { systemClock } from "../transport/system-clock.js"
 import { establishManagedSession } from "./session.js"
 
@@ -24,7 +24,7 @@ export type ConnectedClient = ClientGroups &
   }
 
 export type WindowClient = ConnectedClient & {
-  readonly productSession: ProductSessionReady
+  readonly productSession: ConnectionReady
   readonly sessionUrl: string | undefined
   readonly docs: DocEvents
   readonly appRelay: AppRelayApi
@@ -60,7 +60,7 @@ function parts({
     files: clientFiles({
       upload,
       resources,
-      readRange: (range, options) => requester.request("artifact.read", range, options),
+      readRange: (range, options) => requester.request("artifacts.read", range, options),
       clock: systemClock,
     }),
     onConnectionStateChange: (handler: (state: ConnectionState) => void) =>

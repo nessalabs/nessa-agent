@@ -74,7 +74,7 @@ export default story(
       await owner.account.createVault({ passphrase: PASSPHRASE })
       assert.equal(
         await refusal(owner.cloud.setCopy(...sameAsk(on))),
-        "nessa_cloud_not_connected",
+        "cloud_not_connected",
       )
       await signsIn(owner)
       assert.equal(
@@ -100,7 +100,7 @@ export default story(
       owner = await restarted()
       await owner.account.unlockVault({ passphrase: PASSPHRASE })
       await settles(owner, "up_to_date")
-      assert.deepEqual((await owner.cloud.listCopyComputers()).computers, [])
+      assert.deepEqual((await owner.cloud.listCopyComputers()).items, [])
       const missing = "00000000000000000000000000000001"
       assert.deepEqual(
         (await owner.cloud.findCopies({ artifactIds: [missing] })).copies,
@@ -127,8 +127,8 @@ export default story(
           [refused, "copies.set", "account_key_missing"],
           ["copies.starting", "copies.set", "asked"],
           ["copies.started", "copies", "cloud_answered"],
-          ["copies.stopping", "nessaCloud.disconnect", "signed_out"],
-          ["copies.stopped", "nessaCloud.disconnect", "cloud_answered"],
+          ["copies.stopping", "cloud.disconnect", "signed_out"],
+          ["copies.stopped", "cloud.disconnect", "cloud_answered"],
         ],
       )
       assert.deepEqual(
@@ -136,10 +136,7 @@ export default story(
         ["copies"],
       )
       const sent = cloud.copies.calls.length
-      assert.equal(
-        await refusal(owner.cloud.listCopyComputers()),
-        "nessa_cloud_not_connected",
-      )
+      assert.equal(await refusal(owner.cloud.listCopyComputers()), "cloud_not_connected")
       assert.equal(cloud.copies.calls.length, sent)
 
       await signsIn(owner)

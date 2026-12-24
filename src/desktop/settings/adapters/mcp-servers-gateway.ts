@@ -9,7 +9,7 @@ import {
   type McpInspectedUi,
   type McpServerProblemCode,
   type McpServersErrorCode,
-  type McpServersInspectResult,
+  type McpServersCheckResult,
   type McpServersListResult,
   type McpServersRefusal,
   type McpUiCsp,
@@ -55,11 +55,11 @@ export interface McpServersGateway {
 
 /** The refusals that carry details, each read with them in `refused`. */
 type Detailed =
-  | "mcp_servers_invalid"
+  | "mcp_server_invalid"
   | "audit_unavailable"
-  | "mcp_servers_storage_unavailable"
+  | "mcp_config_unavailable"
   | "mcp_server_remote_error"
-  | "mcp_servers_config_too_large"
+  | "mcp_config_too_large"
 
 const refusalCodes: Record<
   Exclude<McpServersErrorCode, Detailed>,
@@ -72,36 +72,36 @@ const refusalCodes: Record<
     | "configTooLarge"
   >
 > = {
-  mcp_servers_not_configured: "notConfigured",
-  mcp_servers_reserved_name: "reservedName",
-  mcp_servers_not_found: "notFound",
-  mcp_servers_revision_conflict: "revisionConflict",
-  mcp_servers_busy: "busy",
-  mcp_servers_stopping: "stopping",
-  mcp_servers_config_invalid: "configInvalid",
+  not_supported: "notConfigured",
+  mcp_server_reserved_name: "reservedName",
+  mcp_server_not_found: "notFound",
+  mcp_config_moved: "revisionConflict",
+  busy: "busy",
+  mcp_server_stopping: "stopping",
+  mcp_config_invalid: "configInvalid",
   mcp_server_start_failed: "startFailed",
   mcp_server_timed_out: "timedOut",
   mcp_server_gone: "gone",
   mcp_server_malformed: "malformed",
   mcp_server_unreachable: "unreachable",
-  mcp_server_unauthorized: "unauthorized",
+  mcp_server_unauthorized: "not_signed_in",
   mcp_server_insufficient_scope: "insufficientScope",
-  mcp_server_session_collision: "sessionCollision",
-  mcp_servers_authorization_held: "authorizationHeld",
-  mcp_servers_store_unavailable: "storeUnavailable",
-  mcp_servers_registration_unsupported: "registrationUnsupported",
-  mcp_servers_discovery_failed: "discoveryFailed",
-  mcp_servers_authorization_incomplete: "authorizationIncomplete",
+  mcp_server_connection_collision: "sessionCollision",
+  mcp_server_authorization_held: "authorizationHeld",
+  unavailable: "storeUnavailable",
+  mcp_server_registration_unsupported: "registrationUnsupported",
+  mcp_server_discovery_failed: "discoveryFailed",
+  mcp_server_authorization_incomplete: "authorizationIncomplete",
 }
 
 /** Every code in the window's words: what an audit refusal says stopped its request. */
 const causeCodes: Record<McpServersErrorCode, RefusalCode> = {
   ...refusalCodes,
-  mcp_servers_invalid: "invalid",
+  mcp_server_invalid: "invalid",
   audit_unavailable: "auditUnavailable",
-  mcp_servers_storage_unavailable: "storageUnavailable",
+  mcp_config_unavailable: "storageUnavailable",
   mcp_server_remote_error: "remoteError",
-  mcp_servers_config_too_large: "configTooLarge",
+  mcp_config_too_large: "configTooLarge",
 }
 
 const problems: Record<McpServerProblemCode, Problem> = {
@@ -121,7 +121,7 @@ const problems: Record<McpServerProblemCode, Problem> = {
 
 function refused(refusal: McpServersRefusal): Failure {
   switch (refusal.code) {
-    case "mcp_servers_invalid":
+    case "mcp_server_invalid":
       return {
         kind: "invalid",
         ...(refusal.details
@@ -148,14 +148,14 @@ function refused(refusal: McpServersRefusal): Failure {
             }
           : {}),
       }
-    case "mcp_servers_storage_unavailable":
+    case "mcp_config_unavailable":
       return {
         kind: "storageUnavailable",
         ...(refusal.details ? { applied: refusal.details.applied } : {}),
       }
     case "mcp_server_remote_error":
       return { kind: "remoteError", ...(refusal.details ?? {}) }
-    case "mcp_servers_config_too_large":
+    case "mcp_config_too_large":
       // A list refused so names the revision a remove by name needs (U44).
       return {
         kind: "configTooLarge",
@@ -168,7 +168,7 @@ function refused(refusal: McpServersRefusal): Failure {
 
 /** What a failed call means to the tab. */
 export function failureOf(error: unknown): Failure {
-  if (refusalCode(error) === "forbidden") return { kind: "forbidden" }
+  if (refusalCode(error) === "not_allowed") return { kind: "not_allowed" }
   const refusal = mcpServersRefusal(error)
   return refusal ? refused(refusal) : { kind: "unanswered" }
 }
@@ -176,7 +176,7 @@ export function failureOf(error: unknown): Failure {
 function serverList(result: McpServersListResult): ServerList {
   return {
     revision: result.revision,
-    servers: result.servers.map((server) => ({
+    servers: result.items.map((server) => ({
       name: server.name,
       command: server.command ?? "",
       args: server.args ?? [],
@@ -184,7 +184,7 @@ function serverList(result: McpServersListResult): ServerList {
       enabled: server.enabled,
       managed: server.managed,
       ...(server.url === undefined ? {} : { url: server.url }),
-      ...(server.id === undefined ? {} : { remoteId: server.id }),
+      ...(server.mcpServerId === undefined ? {} : { remoteId: server.mcpServerId }),
       ...(server.authorization === undefined
         ? {}
         : {
@@ -243,7 +243,7 @@ function inspectedTool(tool: McpInspectedTool): InspectedTool {
   }
 }
 
-function inspection(result: McpServersInspectResult): Inspection {
+function inspection(result: McpServersCheckResult): Inspection {
   return {
     complete: result.complete,
     ...(result.cut ? { cut: result.cut } : {}),
@@ -321,7 +321,7 @@ export function mcpServersGateway(options: {
         const { live } = await (
           await api()
         ).saveMcpServer({
-          revision: request.revision,
+          ifRevision: request.revision,
           ...(request.previousName === undefined
             ? {}
             : { previousName: request.previousName }),
@@ -348,14 +348,16 @@ export function mcpServersGateway(options: {
       outcome(async () => {
         const { live } = await (
           await api()
-        ).deleteMcpServer({ revision: request.revision, name: request.name })
+        ).deleteMcpServer({ ifRevision: request.revision, name: request.name })
         return { live }
       }),
     inspect: (name) =>
       outcome(async () => inspection(await (await api()).checkMcpServer({ name }))),
     authorize: (id, revision) =>
       outcome(async () => {
-        const result = await (await api()).authorizeMcpServer({ revision, id })
+        const result = await (
+          await api()
+        ).authorizeMcpServer({ ifRevision: revision, mcpServerId: id })
         return {
           status: result.status,
           ...(result.consentUrl === undefined ? {} : { consentUrl: result.consentUrl }),
@@ -363,7 +365,9 @@ export function mcpServersGateway(options: {
       }),
     revoke: (id, revision) =>
       outcome(async () => {
-        const result = await (await api()).revokeMcpServer({ revision, id })
+        const result = await (
+          await api()
+        ).revokeMcpServer({ ifRevision: revision, mcpServerId: id })
         return { settled: result.settled }
       }),
   }

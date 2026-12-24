@@ -31,8 +31,8 @@ export const artifactBounds = {
 } as const
 
 export const mcpAppDeadlines = Object.freeze({
-  callToolMs: longestWait(ProductMethod.McpCallTool, {}) ?? ordinaryWaitMs,
-  readResourceMs: longestWait(ProductMethod.McpReadResource, {}) ?? ordinaryWaitMs,
+  callToolMs: longestWait(ProductMethod.McpAppsCallTool, {}) ?? ordinaryWaitMs,
+  readResourceMs: longestWait(ProductMethod.McpAppsGetResource, {}) ?? ordinaryWaitMs,
   fetchResourceMs: bounds.mcpResourceTicketMs,
 })
 
@@ -66,7 +66,7 @@ export function personInviteFault(invite: {
   readonly email: string
   readonly displayName?: string
 }): PersonInviteFault | undefined {
-  const fields = productShape("PersonInviteParams")?.properties ?? {}
+  const fields = productShape("InvitesCreateParams")?.properties ?? {}
   return inviteFields.find((field) => {
     const value = invite[field]
     const shape = fields[field]

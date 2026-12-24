@@ -207,8 +207,7 @@ export default story(
 
           const hostedInvites = await waitFor(
             async () => {
-              const listed = (await adminSession!.client.organization.listInvites())
-                .invites
+              const listed = (await adminSession!.client.organization.listInvites()).items
               return listed.filter((each) => each.email === invitedEmail)
             },
             (matches) => matches.length === 1,

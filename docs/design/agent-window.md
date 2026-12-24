@@ -13,7 +13,7 @@ widget fills the window over its panes, the window and `you` are `covered`.
 Windows are listed most recently published first; past what one tool result
 holds (30 KiB) the rest are counted in `more`, the asking conversation's
 windows kept first. A conversation in
-a pane is named by its `threadId`, the id the other thread tools take, so an
+a pane is named by its `sessionId`, the id the other thread tools take, so an
 agent can go on to read or message the conversation beside it.
 
 The right panel is the focused chat's. `panel.open` is `"open"` or
@@ -28,7 +28,7 @@ said when that chat is focused. Whether the panel is drawn is the layout's
 ## One authority for each fact
 
 - **What is on screen** is the window's. The desktop says it with
-  `workspace.publish` each time it changes (`src/desktop/workspace/adapters/store/effects.ts`
+  `window.publish` each time it changes (`src/desktop/workspace/adapters/store/effects.ts`
   → `adapters/gateway/window-publisher.ts`); the gateway keeps the latest one
   per connection and never guesses at it.
 - **What a conversation is** (its title, agent and model) is the gateway's,
@@ -56,12 +56,12 @@ Publishing is admitted like any other request, by the session's
 paired session. Reading first passes the agent-tool admission every
 `nessa-agents` tool takes (`owner.agent_tools`: a turn the owner started, on
 their own conversation), which is what decides who the reader is. Then the
-Cedar action `workspace.read` on that person's own `Workspace`
+Cedar action `window.get` on that person's own `Workspace`
 (`owner.workspace_read`) decides whether a person may read their windows at
 all, so a later policy can narrow it without code.
 
-An installed plugin reads the same windows through `workspace.read`, and arranges
-them through `workspace.arrange` and `workspace.closePane`, on its own sign-in.
+An installed plugin reads the same windows through `window.get`, and arranges
+them through `window.arrange` and `window.closePane`, on its own sign-in.
 `app.workspace_read` and `app.workspace_control` admit it to the windows of the
 person it acts for while its rights say so
 ([APPRIGHT-014](../../design/features/gateway/plugin-rights.md)). The audit's
@@ -72,10 +72,10 @@ sequenceDiagram
     participant W as Desktop window
     participant G as Gateway
     participant A as Agent
-    W->>G: workspace.publish(revision, window)
+    W->>G: window.publish(revision, window)
     G->>G: keep it for this connection
     A->>G: read_window
-    G->>G: Cedar workspace.read for the person
+    G->>G: Cedar window.get for the person
     G->>G: describe each conversation pane the person may read, and the focused chat's panel
     G-->>A: you, windows, panes with positions and threadIds, panel tabs and front
     W--xG: connection closes
@@ -94,7 +94,7 @@ call it:
   list and right panel open or closed, the panes or the Agents overview),
   `show_panel_tab`, `open_thread` (here, beside, right or below), `focus_pane`
   and `close_pane`. They act on the window showing the asking conversation.
-- **Methods** `workspace.arrange` and `workspace.closePane`
+- **Methods** `window.arrange` and `window.closePane`
   (`nessa-gateway-desk/src/window_methods/`), which `nessa call`
   and `nessa mcp` offer like any other method. They act on the window named by
   `windowId`, else the most recently published one.
@@ -106,7 +106,7 @@ not read-only, and are undone the same way they were made. An agent's own
 approval mode treats each the way it treats any tool of that kind.
 
 The window is the authority for its layout, so the gateway decides nothing
-about it. It sends the action as a `workspace.command` event to the
+about it. It sends the action as a `window.asked` event to the
 connection holding that window's newest publication, and the window carries
 it out through the same commands a click or a shortcut dispatches
 (`src/desktop/workspace/adapters/store/window-commands.ts`): opening a
@@ -115,7 +115,7 @@ will not hold it shows it in the focused pane, and closing the last pane
 leaves a new session. What the window shows before and after decides
 `applied` or `unchanged`. The right panel's outcome waits for its layout to
 say it is drawn (`panelShown`), or is `covered` past 1.5 s. The window answers
-with `workspace.answer` once its publication of the change has been
+with `window.answer` once its publication of the change has been
 accepted, and the gateway waits until it holds that revision, so a
 `read_window` after the answer already sees the change. That is at once
 unless the window's connection has closed since (the wait ends when no
@@ -124,7 +124,7 @@ either way, and recorded as made.
 
 Each action is checked before the window is asked: the agent-tool admission
 for a tool, the session's `window.change` grant for a method, or a
-plugin's `workspace.change.everywhere`, then the Cedar action
+plugin's `window.change.everywhere`, then the Cedar action
 `workspace.control` on the person's `Workspace` (`owner.workspace_control`,
 or `app.workspace_control` for a plugin acting for them), and for an action that names a conversation,
 that the person, or the plugin itself, may read it. Every request is recorded in
@@ -141,13 +141,13 @@ sequenceDiagram
     participant A as Agent or CLI
     participant G as Gateway
     participant W as Desktop window
-    A->>G: open_thread / workspace.arrange
+    A->>G: open_thread / window.arrange
     G->>G: admission, Cedar workspace.control, conversation readable
     G->>G: audit: requested
-    G->>W: workspace.command(id, action)
+    G->>W: window.asked(id, action)
     W->>W: the command a click dispatches
-    W->>G: workspace.publish(revision, window)
-    W->>G: workspace.answer(id, applied, revision)
+    W->>G: window.publish(revision, window)
+    W->>G: window.answer(id, applied, revision)
     G->>G: wait until revision is held
     G->>G: audit: outcome
     G-->>A: changed, window as read_window says it

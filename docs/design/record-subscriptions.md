@@ -1,6 +1,6 @@
 # What a chat's view shows
 
-This page is the owner of what `conversation.followView` tells of a chat and how the
+This page is the owner of what `sessions.followView` tells of a chat and how the
 window and the panel show it. How a follow starts, goes on after a cut and ends is
 in [following](../../design/features/gateway/following.md), and what each read of
 a view does is on [its page](../state/services/gateway/follow-view.md).
@@ -9,11 +9,11 @@ follow; the [transcript fold](transcript-fold.md) owns the one `Projection`.
 
 ## A bounded picture, not records
 
-Every frame holds the same bounded view that `conversation.read` returns, built by the
+Every frame holds the same bounded view that `sessions.get` returns, built by the
 same function. `cursor` is `{incarnation, position}`, the saved position the fold had
 reached. The desktop is TypeScript and must not keep a second fold, so it is told
 views and not records. A linked device's copy of the records is a read of its own
-(`conversation.recordsHead`, `recordsPage`), which a moved cursor wakes
+(`sessions.getRecordsHead`, `recordsPage`), which a moved cursor wakes
 ([read-only sync example](read-only-sync-example.md#following-a-conversation)).
 
 The desktop shows the view's own `truncated` and `transcriptState` (`history` on its
@@ -29,7 +29,7 @@ near that bound is what would justify telling only what changed.
 
 ### A follower opens nothing
 
-`conversation.read` opens a conversation whose agent is not live, so its view
+`sessions.get` opens a conversation whose agent is not live, so its view
 can say what the agent can do. When that opening is refused because this
 gateway, as configured now, does not offer the conversation's saved selection
 (`refuses_selection_here` on `ConversationError`: an older build placed it on
@@ -56,7 +56,7 @@ publish wakes the view. A fresh fold numbers its revision anew, and every
 read is stamped with the gateway's time (`serverNowMs`), so the comparison that
 keeps an unchanged view from being sent leaves both out. Nor does a follower recover an unfinished approval-mode change,
 which stops and starts the agent: it shows the change pending and leaves
-recovery to `conversation.read` or a send.
+recovery to `sessions.get` or a send.
 
 An authenticated peer gateway follows an origin conversation through its
 paired-read grant for that exact receiver and conversation. The
@@ -113,19 +113,19 @@ The tests are in `crates/nessa-gateway/tests/product/socket/`.
 | One socket's writer stalled | Commits finish and another socket's views arrive | `one_stalled_socket_delays_no_commit_and_no_other_follow` |
 | Live views and a cold full replay | The same view | `live_frames_and_a_cold_full_replay_build_the_same_view` |
 | The grant is revoked between reads, or while a read waits for capacity | Ended for good before the read | `a_revoked_grant_ends_the_follow_before_the_next_read`, `a_grant_revoked_while_a_read_waits_for_capacity_ends_it_before_the_read` |
-| The conversation is deleted | Ended for good with `conversation_deleted` | `deleting_the_conversation_ends_its_follow` |
+| The conversation is deleted | Ended for good with `session_deleted` | `deleting_the_conversation_ends_its_follow` |
 | An answer not written by its deadline | The socket closes, so no client is left with a follow it does not know of | `an_answer_not_written_by_its_deadline_closes_the_socket` |
 | A pending approval request changes the overlay; later the agent confirms the configuration | The pending view keeps the committed preset and cursor. The confirmed one has the new preset and a later cursor | `an_overlay_change_without_a_commit_is_delivered`, `a_confirmed_mode_change_is_delivered_with_its_committed_cursor` |
 | The socket closes | Every follow ends and every watch is dropped | `closing_the_socket_drops_every_follow` |
 | A followed conversation is closed or stopped | The same history, read-only, lifecycle `absent`; the agent is not opened again until a send opens it | `a_closed_conversation_is_shown_let_go_and_not_opened_again` |
 | A followed conversation has an unfinished approval-mode change | Shown pending; recovery is not run and the agent is not opened | `a_pending_mode_change_is_shown_not_recovered_by_a_follower` |
-| The agent's opening fails while a follower waits on it | The follower is shown the committed history, read-only; `conversation.read` and a send report the failure | `a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history` (`tests/conversation/desktop_stop.rs`) |
+| The agent's opening fails while a follower waits on it | The follower is shown the committed history, read-only; `sessions.get` and a send report the failure | `a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history` (`tests/conversation/desktop_stop.rs`) |
 | A caller that may not read | Ended for good, and no watch is kept | `a_view_the_caller_may_not_read_ends_refused_and_keeps_no_watch` |
 | An enrolled peer follows one granted conversation and one ungranted, then the owner withdraws the grant | Read-only committed progress of the granted one. The other, and the granted one after the withdrawal, are refused | `enrolled_peer_product_view_follows_only_its_current_grant` |
 
 ### The lists of a paired device
 
-The chat list is followed with `conversation.followList`: FOLLOW-030 and FOLLOW-031 in
+The chat list is followed with `sessions.followList`: FOLLOW-030 and FOLLOW-031 in
 [following](../../design/features/gateway/following.md), and [its page](../state/services/gateway/follow-list.md).
 
 | Row | State and input | Result | Test |
@@ -136,7 +136,7 @@ The chat list is followed with `conversation.followList`: FOLLOW-030 and FOLLOW-
 | L9 | A paired list captures its head; another metadata connection commits a summary before the list reads its rows | Head and rows remain from the first snapshot; a later list observes the new head and row together | `a_paired_list_reads_its_head_and_rows_from_one_snapshot` |
 | L10 | Catalogue admission succeeds but the configured policy denies or cannot decide a returned candidate | The follow ends with `again`, without a row or a place; no partial disclosure from an inconsistent index | `a_paired_list_uses_the_configured_read_policy` |
 | L11 | A paired observation spans a page boundary while ungranted rows change | Keep the existing scoped cursor, return each granted identity once, and finish without exposing ungranted rows | `a_paired_list_observation_keeps_its_scoped_cursor` |
-| L12 | A list or observation reaches a gateway with no conversation service | Ask catalogue policy before exposing service availability: a peer remains forbidden, while an admitted device receives conversations_not_configured | `a_paired_list_admits_its_scope_before_service_availability` |
+| L12 | A list or observation reaches a gateway with no conversation service | Ask catalogue policy before exposing service availability: a peer remains forbidden, while an admitted device receives not_supported | `a_paired_list_admits_its_scope_before_service_availability` |
 | L13 | Seeded mock-agent socket runs mix hidden summary writes, omitted-row R1→R2→R3 replacement, revoke/regrant, archive/restore, running turns and reconnects; repeat at raised counts | The rows the client holds after folding each pass match the granted rows, ungranted activity stays quiet, former-receiver heads stop at replacement, running settles, and reconnect releases watches/capacity | `paired_catalogue_seeded_mock_agent_stress_seed_1`, `_seed_7`, `_seed_41` run fresh fixtures independently under the existing test scheduler; `paired_catalogue_seeded_mock_agent_stress_under_load` retains eight cycles in one fixture (socket coverage; L14 adds the canonical stress step through a native client) |
 | L13a | A completed turn's reply-summary publication is held while its idle list frame is delivered; then the summary is released before a hidden write | Transcript completion and the first idle frame do not finish the stress turn: validate each frame until the exact final reply preview is present with `running=false`. The later hidden write leaves the paired head unchanged and the follow quiet | `an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn` |
 | L14 | A real native-client product child lists and follows through the pinned paired listener while hidden rows exceed the list bound; repeat replacement, restore, revoke and archive cycles | List/read/observe expose exactly granted active identities; hidden updates and R2→R3 stay quiet; R1→R2, restore, revoke and archive each publish one frame that leaves the held rows equal to the granted ones; a fresh child catches up | `native_paired_catalogue_stress` (canonical conversation stress invokes this exact test with default and raised cycle counts) |
@@ -154,7 +154,7 @@ changing its deadlines or assertions.
 
 Desktop rows (`src/desktop/workspace/adapters/gateway/gateway-source.test.ts`;
 the test names begin with the row id). The adapter follows only: it sends
-no `conversation.read` or `conversation.list`, and the `GatewayClient` type it
+no `sessions.get` or `sessions.list`, and the `GatewayClient` type it
 asks of the client does not offer them.
 
 | Row | State and input | Result |
@@ -164,7 +164,7 @@ asks of the client does not offer them.
 | D3 | The gateway ends a view, or the list, for now | The client opens it again by itself after a pause. No gap, and no step back: a view of part of the history waits for the whole one |
 | D4 | A view refused as not found or deleted | The session is taken out; a deletion is also forgotten by the window's MCP Apps. It is not followed again |
 | D5 | The connection is lost, then back | The client follows on by itself; back, one resync. A chat opened meanwhile is said unavailable at once |
-| D6 | News of the list | `@nessa/client` holds the rows and hands over the whole list, so every list applied is the membership; a later start is given in one piece, so the list held stays until then; nothing walks `conversation.observe` |
+| D6 | News of the list | `@nessa/client` holds the rows and hands over the whole list, so every list applied is the membership; a later start is given in one piece, so the list held stays until then; nothing walks `sessions.listAll` |
 | D7 | Opening past the 8 chats the window keeps followed | The least recently opened (by `transcript`, `send` or `appCall`; a frame does not count) is let go, its last frame dropped, its summary said from its row; opened again it is followed again. The one the window holds off screen (`keepFollowing`, a voice call's chat) is passed over, and followed again at once if it had been let go |
 | D9 | The follow of the list waits or is refused | A gap. The client comes back from a wait by itself, a refusal is followed again on the retry clock; the first whole list resyncs once |
 | D10 | A view refused for good for another reason, or one the client could not read | Let go with a warning: no retry, no gap; asked again it follows again |

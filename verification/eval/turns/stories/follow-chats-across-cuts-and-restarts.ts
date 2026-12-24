@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type {
-  ConversationEvent,
-  ConversationMessage,
-  ConversationView,
-  ConversationViewCursor,
+  SessionEvent,
+  SessionMessage,
+  SessionView,
+  SessionViewCursor,
 } from "@nessa/client/internal"
 import { gateway, mock, seededRandom, story, waitFor } from "../../src/index.ts"
 import { ownerConnection } from "../../issues/client.ts"
@@ -16,18 +16,18 @@ const RECONNECT = { maxAttempts: 60 }
 type ChatId = ReturnType<typeof randomUUID>
 
 const assertEachTurnTold = (
-  events: readonly ConversationEvent[],
-  messages: readonly ConversationMessage[],
+  events: readonly SessionEvent[],
+  messages: readonly SessionMessage[],
 ) => {
-  const told = (ends: (event: ConversationEvent) => boolean) =>
-    events.flatMap((event) => (ends(event) ? [event.executionId] : []))
-  const said = messages.map(({ executionId }) => executionId)
+  const told = (ends: (event: SessionEvent) => boolean) =>
+    events.flatMap((event) => (ends(event) ? [event.turnId] : []))
+  const said = messages.map(({ turnId: executionId }) => executionId)
   assert.ok(said.length > 0, "the chat has turns")
   assert.deepEqual(
     told(({ kind }) => kind === "turn.accepted"),
     said,
   )
-  const cutOff = ({ kind, status }: ConversationEvent) =>
+  const cutOff = ({ kind, status }: SessionEvent) =>
     kind === "state.changed" && status === "cancelled"
   const ended = told((event) => event.kind === "turn.ended" || cutOff(event))
   assert.deepEqual(new Set(ended), new Set(said))
@@ -54,10 +54,8 @@ export default story(
             const random = seededRandom(seed)
             const chats = Array.from({ length: CHATS }, () => randomUUID())
             const states: string[] = []
-            const views = new Map<ChatId, ConversationView>()
-            const events = new Map<ChatId, ConversationEvent[]>(
-              chats.map((id) => [id, []]),
-            )
+            const views = new Map<ChatId, SessionView>()
+            const events = new Map<ChatId, SessionEvent[]>(chats.map((id) => [id, []]))
             let starts = 0
             let said = 0
 
@@ -73,8 +71,8 @@ export default story(
               }
               await agents.codex.queueTurn(turn).catch(() => "an earlier one still waits")
               await other.sessions.send({
-                conversationId: id,
-                executionId: randomUUID(),
+                sessionId: id,
+                turnId: randomUUID(),
                 text: `Ask ${said}`,
                 attachments: [],
                 files: [],
@@ -82,7 +80,7 @@ export default story(
             }
             for (const id of chats) {
               await other.sessions.create({
-                conversationId: id,
+                sessionId: id,
                 agent: agents.codex.kind,
               })
               await say(id)
@@ -92,7 +90,7 @@ export default story(
             const { signal } = stopping
             const onState = (state: string) => states.push(state)
             const followView = async (id: ChatId) => {
-              let whole: ConversationViewCursor | undefined
+              let whole: SessionViewCursor | undefined
               for await (const { changes, more } of client.sessions.followView(id, {
                 signal,
                 onState,
@@ -130,7 +128,7 @@ export default story(
             )
 
             const savedEvents = async (id: ChatId) => {
-              const saved: ConversationEvent[] = []
+              const saved: SessionEvent[] = []
               for await (const { changes, more } of other.sessions.follow(id, {
                 from: "first",
               })) {
@@ -141,7 +139,7 @@ export default story(
             }
             const settled = async (id: ChatId) => {
               const read = await other.sessions
-                .get({ conversationId: id })
+                .get({ sessionId: id })
                 .catch(() => undefined)
               const shown = views.get(id)
               if (!read || !shown) return false

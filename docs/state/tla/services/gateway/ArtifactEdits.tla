@@ -9,7 +9,7 @@
 \* deleted block holds the value "del" (a deletion is a value, so it can be
 \* overwritten and lost like any other change). Version 1 is markdown
 \* [b1: "x", b2: "y"]. Writers:
-\*   - the person, once: artifact.revise at the newest (its draft was merged
+\*   - the person, once: artifacts.addVersion at the newest (its draft was merged
 \*     onto the newest on the desktop, ArtifactDraft.tla), writing "p" into a
 \*     block or deleting one.
 \*   - a1, the agent's publish_file: its folder copy (the content of the
@@ -92,7 +92,7 @@ Guarded(q) == Doc(Newest)
 
 PublishRefusal(q) ==
   IF Guarded(q)
-  THEN IF q.base # Newest THEN "stale_version"
+  THEN IF q.base # Newest THEN "revision_moved"
        ELSE IF ~q.replace THEN "replace_required"
        ELSE "none"
   ELSE "none"

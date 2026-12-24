@@ -255,7 +255,7 @@ impl Publishing {
     }
 
     async fn published(&self) -> Value {
-        self.told("page.publish", first("request-1", APP)).await["page"].clone()
+        self.told("pages.publish", first("request-1", APP)).await["page"].clone()
     }
 }
 
@@ -277,7 +277,7 @@ fn on(page: &Value, request: &str) -> Value {
     json!({
         "requestId": request,
         "pageId": page["summary"]["pageId"],
-        "expectedChange": page["summary"]["change"]
+        "ifRevision": page["summary"]["revision"]
     })
 }
 
@@ -302,45 +302,47 @@ async fn an_app_is_published_updated_restored_and_taken_down() {
         on(&one, "request-2"),
         json!({"artifactId": APP, "version": 2, "note": "Adds hotels"}),
     );
-    let two = publishing.told("page.publish", update).await["page"].clone();
+    let two = publishing.told("pages.publish", update).await["page"].clone();
     assert_eq!(two["summary"]["artifactVersion"], 2);
     let page = json!({"pageId": two["summary"]["pageId"]});
-    let releases = publishing.told("page.releases", page.clone()).await;
-    assert_eq!(releases["releases"].as_array().unwrap().len(), 2);
+    let releases = publishing.told("pages.listReleases", page.clone()).await;
+    assert_eq!(releases["items"].as_array().unwrap().len(), 2);
 
     let back = with(
         on(&two, "request-3"),
         json!({"release": one["summary"]["release"]}),
     );
-    let three = publishing.told("page.restore", back).await["page"].clone();
+    let three = publishing.told("pages.restoreRelease", back).await["page"].clone();
     assert_eq!(three["summary"]["release"], one["summary"]["release"]);
 
     let down = publishing
-        .told("page.takeDown", on(&three, "request-4"))
+        .told("pages.unpublish", on(&three, "request-4"))
         .await["page"]
         .clone();
     assert_eq!(down["summary"]["state"], "down");
     assert_eq!(down["summary"].get("release"), None);
 
-    let listed = publishing.told("page.list", json!({})).await;
-    assert_eq!(listed["pages"][0]["pageId"], one["summary"]["pageId"]);
+    let listed = publishing.told("pages.list", json!({})).await;
+    assert_eq!(listed["items"][0]["pageId"], one["summary"]["pageId"]);
     let found = publishing
-        .told("page.find", json!({"artifactId": APP}))
+        .told("pages.findByArtifact", json!({"artifactId": APP}))
         .await;
     assert_eq!(found["page"]["summary"]["state"], "down");
-    let visits = publishing.told("page.visits", page.clone()).await;
+    let visits = publishing.told("pages.listVisits", page.clone()).await;
     assert_eq!(
-        visits["days"],
+        visits["items"],
         json!([{"day": "2025-12-06", "visits": 8}, {"day": "2025-12-05", "visits": 3}])
     );
 
-    publishing.told("page.delete", on(&down, "request-5")).await;
+    publishing
+        .told("pages.delete", on(&down, "request-5"))
+        .await;
     assert_eq!(
-        publishing.refused("page.read", page).await,
+        publishing.refused("pages.get", page).await,
         "page_not_found"
     );
     let gone = publishing
-        .told("page.find", json!({"artifactId": APP}))
+        .told("pages.findByArtifact", json!({"artifactId": APP}))
         .await;
     assert_eq!(gone, json!({"artifactId": APP}));
 }
@@ -353,10 +355,10 @@ async fn the_same_request_after_a_lost_answer_publishes_once() {
     }
     let asked = first("request-1", APP);
     assert_eq!(
-        publishing.answer("page.publish", asked.clone()).await["error"],
+        publishing.answer("pages.publish", asked.clone()).await["error"],
         json!({"code": "publish_unconfirmed", "applied": "unknown"})
     );
-    let page = publishing.told("page.publish", asked).await["page"].clone();
+    let page = publishing.told("pages.publish", asked).await["page"].clone();
     assert_eq!(page["summary"]["state"], "live");
     assert_eq!(publishing.cloud.switches().len(), 1);
 }
@@ -382,10 +384,10 @@ async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
         Operation::Start,
         over(LimitedUse::PublishesPerDay, Some(tomorrow)),
     );
-    let refused = publishing.answer("page.publish", first("one", APP)).await;
+    let refused = publishing.answer("pages.publish", first("one", APP)).await;
     assert_eq!(refused["error"]["code"], "page_limit_reached");
-    let made = publishing.told("page.list", json!({})).await;
-    assert_eq!(made["pages"].as_array().unwrap().len(), 1);
+    let made = publishing.told("pages.list", json!({})).await;
+    assert_eq!(made["items"].as_array().unwrap().len(), 1);
     assert_eq!(refused["error"]["applied"], "unknown");
     assert_eq!(
         refused["error"]["details"],
@@ -395,7 +397,7 @@ async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
             "used": 50,
             "tierHelps": true,
             "whileNew": false,
-            "resetsAt": tomorrow,
+            "resetsAtMs": tomorrow,
         })
     );
     let paused = Refusal::FeaturePaused {
@@ -406,7 +408,7 @@ async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
     publishing
         .cloud
         .next(Operation::Start, Fault::Refused(paused));
-    let refused = publishing.answer("page.publish", first("two", APP)).await;
+    let refused = publishing.answer("pages.publish", first("two", APP)).await;
     assert_eq!(refused["error"]["code"], "publishing_paused");
     assert_eq!(refused["error"]["details"], json!({"forEveryone": true}));
 
@@ -436,18 +438,18 @@ async fn a_change_made_from_an_old_look_is_told_what_is_there_now() {
         on(&one, "request-2"),
         json!({"artifactId": APP, "version": 2}),
     );
-    let two = publishing.told("page.publish", update).await["page"].clone();
+    let two = publishing.told("pages.publish", update).await["page"].clone();
     let late = with(
         on(&one, "request-3"),
         json!({"artifactId": APP, "version": 3}),
     );
-    let answer = publishing.answer("page.publish", late).await;
-    assert_eq!(answer["error"]["code"], "stale_change");
+    let answer = publishing.answer("pages.publish", late).await;
+    assert_eq!(answer["error"]["code"], "page_changed");
     let details = &answer["error"]["details"];
-    assert_eq!(details["change"], two["summary"]["change"]);
+    assert_eq!(details["revision"], two["summary"]["revision"]);
     assert_eq!(details["release"], two["summary"]["release"]);
     let again = publishing
-        .answer("page.publish", first("request-4", APP))
+        .answer("pages.publish", first("request-4", APP))
         .await;
     assert_eq!(again["error"]["code"], "already_published");
 }
@@ -456,12 +458,12 @@ async fn a_change_made_from_an_old_look_is_told_what_is_there_now() {
 async fn access_and_live_settings_are_changed_on_the_page() {
     let publishing = Publishing::new().await;
     let doc = publishing
-        .told("page.publish", first("request-1", DOC))
+        .told("pages.publish", first("request-1", DOC))
         .await["page"]
         .clone();
     let private = publishing
         .told(
-            "page.setAccess",
+            "pages.setAccess",
             with(on(&doc, "request-2"), json!({"access": "private"})),
         )
         .await["page"]
@@ -472,24 +474,24 @@ async fn access_and_live_settings_are_changed_on_the_page() {
 
     let mut app = first("request-3", APP);
     app["first"]["name"] = json!("planner");
-    let app = publishing.told("page.publish", app).await["page"].clone();
+    let app = publishing.told("pages.publish", app).await["page"].clone();
     let together = json!({
         "requestId": "request-4",
         "pageId": app["summary"]["pageId"],
-        "expectedLiveChange": app["live"]["change"],
+        "ifLiveRevision": app["live"]["revision"],
         "together": true,
         "anyone": "edit"
     });
-    let shared = publishing.told("page.setLive", together).await["page"].clone();
+    let shared = publishing.told("pages.setLive", together).await["page"].clone();
     assert_eq!(shared["live"]["anyone"], "edit");
     assert!(shared.get("accessFixed").is_none());
     let id = shared["summary"]["pageId"].as_str().unwrap();
     publishing.cloud.write_content(id);
-    let shared = publishing.told("page.read", json!({"pageId": id})).await["page"].clone();
+    let shared = publishing.told("pages.get", json!({"pageId": id})).await["page"].clone();
     assert_eq!(shared["accessFixed"], "shared_content");
     let switch = with(on(&shared, "request-5"), json!({"access": "private"}));
     assert_eq!(
-        publishing.refused("page.setAccess", switch).await,
+        publishing.refused("pages.setAccess", switch).await,
         "shared_content_stays"
     );
 }
@@ -503,11 +505,11 @@ async fn a_page_whose_artifact_is_gone_is_not_opened_to_more_people() {
     let together = json!({
         "requestId": "request-2",
         "pageId": page["summary"]["pageId"],
-        "expectedLiveChange": page["live"]["change"],
+        "ifLiveRevision": page["live"]["revision"],
         "together": true,
         "anyone": "edit"
     });
-    let refused = publishing.refused("page.setLive", together).await;
+    let refused = publishing.refused("pages.setLive", together).await;
     assert_eq!(refused, "artifact_not_found");
 }
 
@@ -521,7 +523,7 @@ async fn a_link_only_page_shows_its_link_and_gets_a_new_one() {
     let open = publishing.published().await;
     assert_eq!(open["summary"].get("link"), None);
     let by_link = with(on(&open, "request-2"), json!({"access": "link"}));
-    let page = publishing.told("page.setAccess", by_link).await["page"].clone();
+    let page = publishing.told("pages.setAccess", by_link).await["page"].clone();
     assert_eq!(page["summary"]["access"], "link");
     assert_eq!(
         page["options"],
@@ -531,23 +533,23 @@ async fn a_link_only_page_shows_its_link_and_gets_a_new_one() {
     let (_, key) = link_of(&page).split_once("#key=").unwrap();
 
     let ask = on(&page, "request-3");
-    let renewed = publishing.told("page.replaceLink", ask.clone()).await["page"].clone();
+    let renewed = publishing.told("pages.replaceLink", ask.clone()).await["page"].clone();
     assert_ne!(link_of(&renewed), link_of(&page));
     assert!(link_of(&renewed).ends_with(key));
-    let again = publishing.told("page.replaceLink", ask).await["page"].clone();
+    let again = publishing.told("pages.replaceLink", ask).await["page"].clone();
     assert_eq!(link_of(&again), link_of(&renewed));
     assert_eq!(
         publishing
-            .refused("page.replaceLink", on(&page, "request-4"))
+            .refused("pages.replaceLink", on(&page, "request-4"))
             .await,
-        "stale_change"
+        "page_changed"
     );
 
     let private = with(on(&renewed, "request-5"), json!({"access": "private"}));
-    let private = publishing.told("page.setAccess", private).await["page"].clone();
+    let private = publishing.told("pages.setAccess", private).await["page"].clone();
     assert_eq!(private["summary"].get("link"), None);
     let none = publishing
-        .refused("page.replaceLink", on(&private, "request-6"))
+        .refused("pages.replaceLink", on(&private, "request-6"))
         .await;
     assert_eq!(none, "invalid_request");
     let records = publishing.audit.0.lock().unwrap();
@@ -573,51 +575,57 @@ async fn a_malformed_request_is_refused_before_anything_is_asked() {
     let release = json!({"release": "release_1"});
     for (method, params) in [
         (
-            "page.publish",
+            "pages.publish",
             with(publish.clone(), json!({"requestId": ""})),
         ),
-        ("page.publish", with(publish.clone(), json!({"version": 0}))),
         (
-            "page.publish",
+            "pages.publish",
+            with(publish.clone(), json!({"version": 0})),
+        ),
+        (
+            "pages.publish",
             with(publish.clone(), json!({"version": 201})),
         ),
-        ("page.publish", with(publish.clone(), json!({"note": ""}))),
+        ("pages.publish", with(publish.clone(), json!({"note": ""}))),
         (
-            "page.publish",
+            "pages.publish",
             with(publish.clone(), json!({"note": "a\u{0}"})),
         ),
         (
-            "page.publish",
+            "pages.publish",
             with(publish.clone(), json!({"artifactId": "1"})),
         ),
         (
-            "page.publish",
+            "pages.publish",
             with(publish.clone(), json!({"pageId": NO_PAGE})),
         ),
-        ("page.publish", named_private),
-        ("page.publish", named_link),
+        ("pages.publish", named_private),
+        ("pages.publish", named_link),
         (
-            "page.setAccess",
+            "pages.setAccess",
             with(
                 on(&page, "request-1"),
                 json!({"access": "link", "name": "trip"}),
             ),
         ),
         (
-            "page.replaceLink",
-            with(on(&page, "request-1"), json!({"expectedChange": 0})),
+            "pages.replaceLink",
+            with(on(&page, "request-1"), json!({"ifRevision": 0})),
         ),
-        ("page.publish", unnamed),
-        ("page.publish", bad_name),
-        ("page.read", json!({"pageId": "page_1"})),
-        ("page.list", json!({"cursor": "a b"})),
-        ("page.restore", with(on(&page, "request-1"), release)),
+        ("pages.publish", unnamed),
+        ("pages.publish", bad_name),
+        ("pages.get", json!({"pageId": "page_1"})),
+        ("pages.list", json!({"after": "a b"})),
         (
-            "page.takeDown",
-            with(on(&page, "request-1"), json!({"expectedChange": 0})),
+            "pages.restoreRelease",
+            with(on(&page, "request-1"), release),
         ),
         (
-            "page.setAccess",
+            "pages.unpublish",
+            with(on(&page, "request-1"), json!({"ifRevision": 0})),
+        ),
+        (
+            "pages.setAccess",
             with(on(&page, "request-1"), json!({"access": "public"})),
         ),
     ] {
@@ -635,19 +643,19 @@ async fn an_account_that_cannot_be_used_is_told_apart() {
     let publishing = Publishing::new().await;
     for (problem, code) in [
         (AccountProblem::Locked, "vault_locked"),
-        (AccountProblem::NotConnected, "nessa_cloud_not_connected"),
-        (AccountProblem::Unavailable, "page_storage_unavailable"),
+        (AccountProblem::NotConnected, "cloud_not_connected"),
+        (AccountProblem::Unavailable, "unavailable"),
     ] {
         *publishing.signed.0.lock().unwrap() = Err(problem);
-        assert_eq!(publishing.refused("page.list", json!({})).await, code);
+        assert_eq!(publishing.refused("pages.list", json!({})).await, code);
     }
     let without = Publishing {
         front: Front::default(),
         ..publishing
     };
     assert_eq!(
-        without.refused("page.list", json!({})).await,
-        "nessa_cloud_not_configured"
+        without.refused("pages.list", json!({})).await,
+        "cloud_not_set_up"
     );
 }
 
@@ -733,14 +741,14 @@ async fn spec_pagepub_015_the_card_says_what_will_be_published_and_that_is_publi
         agents
             .publish(&later, "chat/turn", &again, &person, going())
             .await,
-        Err("stale_change".into())
+        Err("page_changed".into())
     );
     let page = publishing
-        .told("page.read", json!({"pageId": done.page}))
+        .told("pages.get", json!({"pageId": done.page}))
         .await["page"]
         .clone();
     publishing
-        .told("page.takeDown", on(&page, "request-down"))
+        .told("pages.unpublish", on(&page, "request-down"))
         .await;
     let back = AgentPublish {
         access: None,
@@ -761,7 +769,7 @@ async fn spec_pagepub_007_an_answer_that_could_not_be_checked_is_recorded() {
         agents
             .publish(&turn(), "chat/turn", &ready, &person, going())
             .await,
-        Err("page_storage_unavailable".into())
+        Err("unavailable".into())
     );
     let kept = publishing.audit.0.lock().unwrap();
     let [only] = kept.as_slice() else {
@@ -846,7 +854,7 @@ async fn spec_pagepub_014_another_account_signed_in_meanwhile_publishes_nothing(
         agents
             .publish(&turn(), "chat/turn", &ready, &person, going())
             .await,
-        Err("stale_change".into())
+        Err("page_changed".into())
     );
     assert_eq!(publishing.cloud.created(), 0);
     let kept = publishing.audit.0.lock().unwrap();
@@ -855,7 +863,7 @@ async fn spec_pagepub_014_another_account_signed_in_meanwhile_publishes_nothing(
     assert_eq!(
         last.outcome,
         Outcome::Failed {
-            cause: "stale_change"
+            cause: "page_changed"
         }
     );
 }
@@ -865,7 +873,7 @@ async fn spec_pagepub_015_only_someone_who_may_publish_can_allow_it() {
     let publishing = Publishing::new().await;
     let agents = publishing.for_agents();
     let ready = agents.prepare(&turn(), wants(APP), 1).await.unwrap();
-    let refused = Err("not_allowed".to_owned());
+    let refused = Err("page_role_too_low".to_owned());
     let asking = turn();
     let person = answered_by("person", "credential-person");
     let someone = answered_by("someone", "credential-person");

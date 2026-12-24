@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
-import type { AgentDescription, AgentsDescribeResult } from "@nessa/client/internal"
+import type { AgentDescription, AgentsListDetailsResult } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import compiled from "../../protocol/defaults/agents-described.json"
 
@@ -55,7 +55,7 @@ const quokka = {
   composerDefaultModel: "quokka-one",
 } satisfies AgentDescription
 
-const described = { ...compiled, agents: [...compiled.agents, quokka] }
+const described = { ...compiled, items: [...compiled.items, quokka] }
 
 const withQuokka: ModelCatalog = {
   ...fixtureCatalog,
@@ -90,7 +90,7 @@ beforeEach(() => {
     finished: Promise.resolve(),
     cancel: () => undefined,
   })) as unknown as typeof Element.prototype.animate
-  learnAgents(described as AgentsDescribeResult)
+  learnAgents(described as AgentsListDetailsResult)
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)

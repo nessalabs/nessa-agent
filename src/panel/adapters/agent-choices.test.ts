@@ -36,7 +36,7 @@ function retries() {
 
 /** Two catalogs told apart by Claude's hooks switch. */
 const catalog = (claude: "on" | "off"): AgentsListResult => ({
-  agents: [],
+  items: [],
   defaultAgent: "claude",
   nativeHooks: { claude, codex: "off" },
   catalog: { revision: 1, source: "baseline", overrideState: "none" },
@@ -124,7 +124,7 @@ it("follows again on the retry after a refusal", async () => {
     async () => undefined,
   )(show)
   await settle()
-  opens[0].end({ again: false, refusal: new Error("forbidden") })
+  opens[0].end({ again: false, refusal: new Error("not_allowed") })
   await settle()
   expect(warned).toHaveBeenCalledOnce()
   warned.mockRestore()

@@ -1,26 +1,29 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use nessa_contract_people::methods::SharesListReceived;
+use nessa_contract_people::methods::SharesListReceivedError;
+use nessa_contract_people::shapes::{SharesListReceivedParams, SharesListReceivedResult};
+use nessa_contract_sessions::methods::{SessionsAddNote, TurnsStop};
+use nessa_contract_sessions::shapes::{
+    SessionCommandReceipt, SessionCommandStage, SessionMessageReceipt, SessionMessageState,
+    SessionsAddNoteParams, TurnsStopParams,
+};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::{Method, SharedRefusal};
-use nessa_contract_people::shapes::{ShareReceivedParams, ShareReceivedResult};
-use nessa_contract_sessions::shapes::{ConversationCommandReceipt, ConversationCommandStage, ConversationMessageParams, ConversationMessageReceipt, ConversationMessageState, ConversationStopParams};
-use nessa_contract_people::methods::ShareReceived;
-use nessa_contract_sessions::methods::{ConversationMessage, ConversationStop};
-use nessa_contract_people::methods::ShareReceivedError;
 use serde_json::{json, Value};
 
-pub(super) const STOP: &str = "conversation.stop";
+pub(super) const STOP: &str = "turns.stop";
 
 pub(super) fn stop(conversation: &str) -> Value {
-    json!({ "conversationId": conversation, "requestId": "stop", "executionId": "run" })
+    json!({ "sessionId": conversation, "requestId": "stop", "turnId": "run" })
 }
 
-pub(super) const MESSAGE: &str = "conversation.message";
+pub(super) const MESSAGE: &str = "sessions.addNote";
 
 pub(super) fn message(conversation: &str) -> Value {
     json!({
-        "conversationId": conversation,
+        "sessionId": conversation,
         "requestId": "message",
         "text": "hello",
         "delivery": "next_turn",
@@ -46,9 +49,9 @@ impl SessionsArea {
             reached_by: Mutex::default(),
         });
         let routes = Routes::new()
-            .on::<ConversationStop, _>(&area)
-            .on::<ConversationMessage, _>(&area)
-            .on::<ShareReceived, _>(&area);
+            .on::<TurnsStop, _>(&area)
+            .on::<SessionsAddNote, _>(&area)
+            .on::<SharesListReceived, _>(&area);
         (area, routes)
     }
 
@@ -72,17 +75,17 @@ impl SessionsArea {
 }
 
 #[async_trait]
-impl Handle<ConversationStop> for SessionsArea {
+impl Handle<TurnsStop> for SessionsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationStopParams,
-    ) -> Result<ConversationCommandReceipt, Refused<<ConversationStop as Method>::Error>> {
+        params: TurnsStopParams,
+    ) -> Result<SessionCommandReceipt, Refused<<TurnsStop as Method>::Error>> {
         self.reach(
             caller,
-            ConversationCommandReceipt {
+            SessionCommandReceipt {
                 request_id: params.request_id,
-                stage: ConversationCommandStage::Accepted,
+                stage: SessionCommandStage::Accepted,
                 outcome: None,
             },
         )
@@ -90,16 +93,16 @@ impl Handle<ConversationStop> for SessionsArea {
 }
 
 #[async_trait]
-impl Handle<ShareReceived> for SessionsArea {
+impl Handle<SharesListReceived> for SessionsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        _: ShareReceivedParams,
-    ) -> Result<ShareReceivedResult, Refused<ShareReceivedError>> {
+        _: SharesListReceivedParams,
+    ) -> Result<SharesListReceivedResult, Refused<SharesListReceivedError>> {
         self.reach(
             caller,
-            ShareReceivedResult {
-                shares: vec![],
+            SharesListReceivedResult {
+                items: vec![],
                 server_now_ms: 1,
                 next: None,
             },
@@ -108,20 +111,20 @@ impl Handle<ShareReceived> for SessionsArea {
 }
 
 #[async_trait]
-impl Handle<ConversationMessage> for SessionsArea {
+impl Handle<SessionsAddNote> for SessionsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationMessageParams,
-    ) -> Result<ConversationMessageReceipt, Refused<<ConversationMessage as Method>::Error>> {
+        params: SessionsAddNoteParams,
+    ) -> Result<SessionMessageReceipt, Refused<<SessionsAddNote as Method>::Error>> {
         self.reach(
             caller,
-            ConversationMessageReceipt {
+            SessionMessageReceipt {
                 request_id: params.request_id,
                 message_id: "message".to_owned(),
                 accepted_at_ms: 1,
-                delivery_state: ConversationMessageState::Recorded,
-                execution_id: None,
+                delivery_state: SessionMessageState::Recorded,
+                turn_id: None,
                 retired_reason: None,
             },
         )

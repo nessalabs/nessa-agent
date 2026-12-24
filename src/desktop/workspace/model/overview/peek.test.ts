@@ -59,7 +59,7 @@ describe("peekOf", () => {
       version: 1,
       name: "chart.png",
       digest: `sha256:${"a".repeat(64)}`,
-      mimeType: "image/png",
+      mediaType: "image/png",
       size: 3,
     }
     const asked = message("user", 1, text("Chart it."))

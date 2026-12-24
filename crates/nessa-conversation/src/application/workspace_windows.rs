@@ -1,37 +1,3 @@
-//! The desktop windows each person has open now, as each last published
-//! itself (`workspace.publish`), for their agents to read (`read_window`).
-//!
-//! ```text
-//! workspace.publish ──▶ WindowSlot::publish(window id, revision, window)  (a lower revision changes nothing)
-//! socket closes ──▶ WindowSlot dropped ──▶ its window withdrawn
-//! read_window ──▶ WorkspaceWindows::of(org, principal)
-//!   ──▶ one per window id: its highest revision, on whichever connection
-//!   ──▶ newest publication first
-//! ```
-//!
-//! An agent's or a CLI's change to a window (`control_window`) goes to the
-//! connection that holds that window's latest word, and its answer comes back
-//! on the same connection:
-//!
-//! ```text
-//! WorkspaceWindows::command(owner, window id, action)
-//!   ──▶ the connection holding the window's highest revision
-//!   ──▶ its command lane (the socket sends `workspace.command`)  ── full ──▶ Busy
-//!   ──▶ oneshot answer, kept by command id on that connection
-//! workspace.answer ──▶ WindowSlot::answer(command id, answer) ──▶ oneshot
-//! socket closes ──▶ the answers it owed are dropped ──▶ the caller hears Gone
-//! ```
-//!
-//! A window that reconnects publishes under the same id, so the connection
-//! it left behind (a socket the gateway has not seen close yet, after a
-//! laptop sleeps) never reads as a second window.
-//!
-//! The window is the authority for what it shows; this keeps only what a
-//! connection that is open now last said. Nothing is written to disk on
-//! purpose: a window that is gone shows nothing, so a layout kept past its
-//! connection, or past a restart, would tell an agent about a screen nobody
-//! has. A window that connects again publishes again. A person's windows
-//! are bounded by their connections, so there is no count to keep here.
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_workspace_windows::{

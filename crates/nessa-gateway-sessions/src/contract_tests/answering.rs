@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_conversation::application::ConversationCaller;
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::ConversationId;
 
@@ -124,7 +124,7 @@ async fn a_review_is_answered_once(harness: &dyn AnsweringHarness) {
 
     assert_eq!(
         codes(waiting.answer("another").await),
-        Some((Code::ConversationNotFound, Applied::No))
+        Some((Code::SessionNotFound, Applied::No))
     );
     assert_eq!(waiting.answer("answers").await, None);
     assert_eq!(

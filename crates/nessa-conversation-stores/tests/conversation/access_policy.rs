@@ -26,7 +26,7 @@ use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::DecisionActor;
 use nessa_types::agents::AgentId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
@@ -1025,7 +1025,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
     );
     let made =
         |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
-    let needs = std::cell::Cell::new(AppRight::ChatsChange);
+    let needs = std::cell::Cell::new(PluginRight::SessionsChange);
     let ask = |action,
                chat: &Conversation,
                organization: &OrganizationId,
@@ -1053,7 +1053,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
                     current: "auto",
                     elsewhere: false,
                 }),
-                app_holds: Some(&[AppRight::ChatsChange]),
+                app_holds: Some(&[PluginRight::SessionsChange]),
                 app_needs: Some(needs.get()),
                 ..RequestShape::default()
             },
@@ -1061,9 +1061,9 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
         })
     };
     let auto = "auto";
-    for off in AppRight::ALL
+    for off in PluginRight::ALL
         .into_iter()
-        .filter(|right| !AppRight::ChatsChange.includes(*right))
+        .filter(|right| !PluginRight::SessionsChange.includes(*right))
     {
         needs.set(off);
         assert!(!allowed(&ask(
@@ -1075,7 +1075,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
             auto
         )));
     }
-    needs.set(AppRight::ChatsRead);
+    needs.set(PluginRight::SessionsRead);
     assert!(allowed(&ask(
         AccessAction::AgentTools,
         &made(false),
@@ -1084,7 +1084,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
         true,
         auto
     )));
-    needs.set(AppRight::ChatsChange);
+    needs.set(PluginRight::SessionsChange);
     for (action, rule, only_when_asked) in [
         (AccessAction::AgentTools, "app.agent_tools", true),
         (AccessAction::StartThread, "app.start_thread", true),
@@ -1145,7 +1145,7 @@ fn spec_plugrec_006_a_turn_reaches_records_only_in_its_apps_live_chat_while_they
     );
     let made =
         |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
-    let on_now = [AppRight::ChatsRead, AppRight::RecordsChange];
+    let on_now = [PluginRight::SessionsRead, PluginRight::RecordsChange];
     for (action, id) in [
         (AccessAction::AppRecordsRead, "agent.app_records_read"),
         (AccessAction::AppRecordsChange, "agent.app_records_change"),
@@ -1236,7 +1236,7 @@ fn spec_plugrec_006_a_turn_reaches_records_only_in_its_apps_live_chat_while_they
                 &org,
                 &owner,
                 true,
-                Some(&[AppRight::RecordsRead])
+                Some(&[PluginRight::RecordsRead])
             )),
             action == AccessAction::AppRecordsRead
         );
@@ -1254,9 +1254,12 @@ fn spec_appright_019_a_turn_uses_machines_only_in_its_apps_live_chat_while_it_ma
     );
     let made =
         |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
-    let reads = [AppRight::ComputeReadEverywhere];
-    let rents = [AppRight::ComputeChangeEverywhere];
-    let other = [AppRight::RecordsChange, AppRight::ChatsChangeEverywhere];
+    let reads = [PluginRight::ComputeReadEverywhere];
+    let rents = [PluginRight::ComputeChangeEverywhere];
+    let other = [
+        PluginRight::RecordsChange,
+        PluginRight::SessionsChangeEverywhere,
+    ];
     for action in [AccessAction::AppMachinesRead, AccessAction::AppMachinesUse] {
         let ask = |chat: &Conversation, principal: &PrincipalId, app_holds| {
             allowed(&policy.evaluate(&AccessAsk {
@@ -1871,10 +1874,6 @@ fn drive_text_only_answers_its_truth_table() {
     }
 }
 
-/// The share rule as its truth table: the conversation is the caller's and
-/// not deleted, the target's binding is in the caller's organization and
-/// names the caller, and its credential holds `conversation.read` on
-/// exactly this gateway.
 #[test]
 fn owner_share_answers_its_truth_table() {
     let policy = policy();

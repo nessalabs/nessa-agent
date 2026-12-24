@@ -8,7 +8,7 @@ import {
   readPermissions,
   workPermissions,
   type ConnectionState,
-  type PairingTunnelResult,
+  type PairingsGetTunnelResult,
 } from "@nessa/client/internal"
 import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it } from "vitest"
@@ -43,9 +43,9 @@ function credential(id: string, actions: string[], revokedAt: number | null = nu
     principalId: "owner",
     organizationId: "personal",
     audienceId: "gateway",
-    issuedAt: 1_700_000_000,
-    expiresAt: null,
-    revokedAt,
+    issuedAtSeconds: 1_700_000_000,
+    expiresAtSeconds: null,
+    revokedAtSeconds: revokedAt,
     grants: actions.map((action) => ({
       action,
       resource: { organizationId: "personal", id: "gateway" },
@@ -62,7 +62,7 @@ const session = {
   membershipId: "membership",
   credentialId: "session-credential",
   audienceId: "gateway",
-  expiresAt: null,
+  expiresAtSeconds: null,
   grants: [],
   complete: true as const,
   methods: [],
@@ -74,9 +74,9 @@ const refuses = (code: string) => () => {
 
 function over(answers: Answers) {
   const { calls, asked } = answeringClient({
-    "auth.session": () => session,
-    "credential.list": () => ({ credentials: [] }),
-    "pairing.pending": () => ({ complete: true, items: [] }),
+    "connection.get": () => session,
+    "credentials.list": () => ({ items: [] }),
+    "pairings.list": () => ({ complete: true, items: [] }),
     ...answers,
   })
   const client: LinkedDevicesClient = {
@@ -117,13 +117,13 @@ describe("failureOf", () => {
 
 describe("linkedDevicesGateway", () => {
   it("L2 and L3: linking off and a refused owner are successful reads", async () => {
-    const off = over({ "pairing.pending": refuses("pairing_not_configured") })
+    const off = over({ "pairings.list": refuses("not_supported") })
     await expect(off.gateway.read()).resolves.toEqual({
       ok: true,
       value: { kind: "off" },
     })
-    expect(off.sent("credential.list")).toEqual([])
-    const refused = over({ "pairing.pending": refuses("forbidden") })
+    expect(off.sent("credentials.list")).toEqual([])
+    const refused = over({ "pairings.list": refuses("not_allowed") })
     await expect(refused.gateway.read()).resolves.toEqual({
       ok: true,
       value: { kind: "refused" },
@@ -142,8 +142,8 @@ describe("linkedDevicesGateway", () => {
       credential("made-again", ["nobody.used"]),
     ]
     const { gateway } = over({
-      "credential.list": () => ({
-        credentials: [...listed].sort((a, b) => (a.id < b.id ? -1 : 1)),
+      "credentials.list": () => ({
+        items: [...listed].sort((a, b) => (a.id < b.id ? -1 : 1)),
         outdated: ["made-again"],
       }),
     })
@@ -157,11 +157,11 @@ describe("linkedDevicesGateway", () => {
 
   it("does not list devices when the session cannot be read", async () => {
     const { gateway } = over({
-      "auth.session": () => {
+      "connection.get": () => {
         throw losing()
       },
-      "credential.list": () => ({
-        credentials: [credential("device-1", [...pairedReaderPermissions])],
+      "credentials.list": () => ({
+        items: [credential("device-1", [...pairedReaderPermissions])],
       }),
     })
     await expect(gateway.read()).resolves.toEqual({
@@ -171,7 +171,7 @@ describe("linkedDevicesGateway", () => {
   })
 
   it("keeps what the screen shows when only the device list is refused", async () => {
-    const { gateway } = over({ "credential.list": refuses("forbidden") })
+    const { gateway } = over({ "credentials.list": refuses("not_allowed") })
     await expect(gateway.read()).resolves.toEqual({
       ok: false,
       failure: { kind: "unanswered" },
@@ -180,7 +180,7 @@ describe("linkedDevicesGateway", () => {
 
   it("hashes the claimed key before the reducer sees it", async () => {
     const { gateway } = over({
-      "pairing.pending": () => ({
+      "pairings.list": () => ({
         complete: true,
         items: [{ ...status, phase: "claimed", claimedDeviceKey: deviceKey }],
       }),
@@ -204,8 +204,8 @@ describe("linkedDevicesGateway", () => {
       status: "failed" as const,
       failure: "not_ready",
     }
-    let answered: PairingTunnelResult = answer
-    const { gateway } = over({ "pairing.tunnel": () => answered })
+    let answered: PairingsGetTunnelResult = answer
+    const { gateway } = over({ "pairings.getTunnel": () => answered })
     const tunnel = () => gateway.tunnel()
     expect(await tunnel()).toEqual({
       ok: true,
@@ -225,8 +225,8 @@ describe("linkedDevicesGateway", () => {
       ingress: "127.0.0.1:47651",
       status: "off" as const,
     }
-    let answered: PairingTunnelResult = { ...answer, relay: nessaRelay }
-    const { gateway } = over({ "pairing.tunnel": () => answered })
+    let answered: PairingsGetTunnelResult = { ...answer, relay: nessaRelay }
+    const { gateway } = over({ "pairings.getTunnel": () => answered })
     const tunnel = () => gateway.tunnel()
     expect(await tunnel()).toEqual({
       ok: true,
@@ -251,7 +251,7 @@ describe("linkedDevicesGateway", () => {
       hostname: "https://n.example",
     }
     const { gateway, sent } = over({
-      "pairing.setTunnel": () => ({
+      "pairings.setTunnel": () => ({
         enabled: true,
         mode: "named",
         applies: "restarting",
@@ -261,8 +261,8 @@ describe("linkedDevicesGateway", () => {
       ok: true,
       value: { enabled: true, mode: "named", applies: "restarting" },
     })
-    expect(sent("pairing.setTunnel")).toEqual([change])
-    const refused = over({ "pairing.setTunnel": refuses("pairing_tunnel_incomplete") })
+    expect(sent("pairings.setTunnel")).toEqual([change])
+    const refused = over({ "pairings.setTunnel": refuses("pairing_tunnel_incomplete") })
     expect(await refused.gateway.setTunnel(change)).toEqual({
       ok: false,
       failure: { kind: "tunnelIncomplete" },
@@ -270,34 +270,34 @@ describe("linkedDevicesGateway", () => {
   })
 
   it("L8: a failed cancel does not create", async () => {
-    const { gateway, sent } = over({ "pairing.cancel": refuses("pairing_busy") })
+    const { gateway, sent } = over({ "pairings.cancel": refuses("busy") })
     expect(await gateway.refresh(invitation)).toEqual({
       ok: false,
       failure: { kind: "busy" },
     })
-    expect(sent("pairing.create")).toEqual([])
+    expect(sent("pairings.create")).toEqual([])
   })
 
   const ended = { ...status, phase: "terminal" as const }
 
   it("every code enrolls the owner's phone, on create and on refresh", async () => {
     const { gateway, sent } = over({
-      "pairing.create": () => ({ code: "ABCD-2345", status }),
-      "pairing.cancel": () => ended,
+      "pairings.create": () => ({ code: "ABCD-2345", status }),
+      "pairings.cancel": () => ended,
     })
     expect(await gateway.create()).toMatchObject({ ok: true })
     expect(await gateway.refresh(invitation)).toMatchObject({ ok: true })
-    expect(sent("pairing.create")).toEqual([
+    expect(sent("pairings.create")).toEqual([
       { enrollee: PairingEnrollee.OwnerPhone },
       { enrollee: PairingEnrollee.OwnerPhone },
     ])
-    expect(sent("pairing.cancel")).toEqual([{ invitationId }])
+    expect(sent("pairings.cancel")).toEqual([{ invitationId }])
   })
 
   it("a create that fails after cancel says the invitation was cancelled", async () => {
     const { gateway } = over({
-      "pairing.cancel": () => ended,
-      "pairing.create": refuses("pairing_unavailable"),
+      "pairings.cancel": () => ended,
+      "pairings.create": refuses("unavailable"),
     })
     await expect(gateway.refresh(invitation)).resolves.toEqual({
       ok: false,
@@ -308,11 +308,11 @@ describe("linkedDevicesGateway", () => {
 
   it("names the invitation and the key in each answer to a phone, and the credential in a removal", async () => {
     const { gateway, sent } = over({
-      "pairing.approve": () => ({ status }),
-      "pairing.deny": () => ended,
-      "pairing.status": () => status,
-      "pairing.setLinking": () => ({ enabled: true, applies: "unchanged" }),
-      "credential.revoke": ({ credentialId }) => ({ credentialId, revision: 2 }),
+      "pairings.approve": () => ({ status }),
+      "pairings.deny": () => ended,
+      "pairings.get": () => status,
+      "pairings.setLinking": () => ({ enabled: true, applies: "unchanged" }),
+      "credentials.revoke": ({ credentialId }) => ({ credentialId, revision: 2 }),
     })
     const key = deviceKey.map((byte) => byte.toString(16).padStart(2, "0")).join("")
     expect(await gateway.approve(invitation, key)).toMatchObject({ ok: true })
@@ -323,10 +323,10 @@ describe("linkedDevicesGateway", () => {
       ok: true,
       value: { credentialId: "device-1" },
     })
-    expect(sent("pairing.approve")).toEqual([{ invitationId, deviceKey }])
-    expect(sent("pairing.deny")).toEqual([{ invitationId }])
-    expect(sent("pairing.status")).toEqual([{ invitationId }])
-    expect(sent("pairing.setLinking")).toEqual([{ enabled: true }])
-    expect(sent("credential.revoke")).toMatchObject([{ credentialId: "device-1" }])
+    expect(sent("pairings.approve")).toEqual([{ invitationId, deviceKey }])
+    expect(sent("pairings.deny")).toEqual([{ invitationId }])
+    expect(sent("pairings.get")).toEqual([{ invitationId }])
+    expect(sent("pairings.setLinking")).toEqual([{ enabled: true }])
+    expect(sent("credentials.revoke")).toMatchObject([{ credentialId: "device-1" }])
   })
 })

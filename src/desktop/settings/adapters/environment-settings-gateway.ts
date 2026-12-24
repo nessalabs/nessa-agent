@@ -17,7 +17,7 @@ import { nessaChoice, type ReplyStyleGateway } from "./reply-style-gateway"
 
 export interface NessaReplyStyles {
   readonly coordinator: ReplyStyleChoice
-  readonly thread: ReplyStyleChoice
+  readonly session: ReplyStyleChoice
 }
 
 export function registryEnvironments(registry: GatewayRegistryPort): EnvironmentList {
@@ -53,7 +53,7 @@ export function decisionEnvironments(
 
 const nessaLevel = ({ nessa }: ReplyStyles): NessaReplyStyles => ({
   coordinator: nessaChoice(nessa, "coordinator"),
-  thread: nessaChoice(nessa, "thread"),
+  session: nessaChoice(nessa, "session"),
 })
 
 export function replyEnvironments(
@@ -64,7 +64,7 @@ export function replyEnvironments(
     async change(id, patch) {
       const gateway = gatewayOf(id)
       if (patch.coordinator) await gateway.set("coordinator", patch.coordinator)
-      if (patch.thread) await gateway.set("thread", patch.thread)
+      if (patch.session) await gateway.set("session", patch.session)
       return nessaLevel(await gateway.read())
     },
   }

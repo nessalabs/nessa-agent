@@ -34,7 +34,7 @@ async function drawn(parts: readonly string[]) {
       messages: [
         {
           turn: 0,
-          executionId: "e1",
+          turnId: "e1",
           userText: "Plan a day",
           attachments: [],
           files: [],
@@ -204,7 +204,7 @@ it("draws one prose block across an invisible tool part in both Detailed and Com
       messages: [
         {
           turn: 0,
-          executionId: "e1",
+          turnId: "e1",
           userText: "Explain",
           attachments: [],
           files: [],

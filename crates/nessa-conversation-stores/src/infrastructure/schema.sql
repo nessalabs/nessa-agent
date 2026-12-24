@@ -259,7 +259,7 @@ CREATE INDEX owner_decisions_learn_owed ON owner_decisions (settled_at_ms)
 CREATE INDEX owner_decisions_reason_owed ON owner_decisions (explained_at_ms)
     WHERE reason IS NOT NULL AND reason_closed_at_ms IS NULL;
 
--- Each move of a conversation to another owner (`owner.transfer`): the
+-- Each move of a conversation to another owner (`owners.set`): the
 -- owner it left and the one it joined, who asked, through which surface and
 -- action, when, and the head the move gave the owner it left. The departure
 -- is a change of that owner's catalogue like any other, so its head is the

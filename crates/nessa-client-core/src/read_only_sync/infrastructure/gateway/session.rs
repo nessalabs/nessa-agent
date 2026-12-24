@@ -17,19 +17,19 @@ use nessa_auth::adapters::pairing::{GatewayTrust, NativeIdentity, NativeTranspor
 use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded, FollowsStopParams};
 use nessa_contract_people::shapes::GrantsFollowParams;
 use nessa_contract_sessions::shapes::{
-    CatalogueReadErrorCode, ConversationFollowViewParams, RecordReadErrorCode,
+    CatalogueReadErrorCode, RecordReadErrorCode, SessionsFollowViewParams,
 };
-use nessa_product_values::shapes::{ConversationErrorCode, ConversationViewCursor};
+use nessa_product_values::shapes::{SessionErrorCode, SessionViewCursor};
 use nessa_product_values::{
     limits::{
         MAX_AUTH_CREDENTIAL_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
         MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
     },
     shapes::{
-        wire_shape_product_session_ready, wire_shape_session_authenticate_params,
-        wire_shape_session_challenge, EmptyResult, FollowErrorCode, ProductClientMetadata,
-        ProductSessionReady, ProductSurface, ProductSurfaceKind, SessionAuthenticateParams,
-        SessionChallenge,
+        wire_shape_connection_authenticate_params, wire_shape_connection_challenge,
+        wire_shape_connection_ready, ConnectionAuthenticateParams, ConnectionChallenge,
+        ConnectionReady, EmptyResult, FollowErrorCode, ProductClientMetadata, ProductSurface,
+        ProductSurfaceKind,
     },
 };
 use nessa_protocol::clock::Clock;
@@ -200,12 +200,12 @@ impl Events {
             grants: None,
         }
     }
-    /// `session.terminated` is this connection's close, the same acceptance
+    /// `connection.ended` is this connection's close, the same acceptance
     /// the product worker uses. It is not queued and it does not count as
     /// unexpected. A malformed termination is a protocol failure.
     fn observe(&mut self, event: EventFrame) -> Result<(), GatewayError> {
         match event.event.as_str() {
-            nessa_product_values::events::SESSION_TERMINATED => {
+            nessa_product_values::events::CONNECTION_ENDED => {
                 match accepted_termination(&event.payload) {
                     Some(termination) => Err(GatewayError::Closed(Some(termination.code))),
                     None => Err(GatewayError::Protocol),
@@ -243,7 +243,7 @@ impl Events {
     }
 }
 
-/// One `conversation.send` or `conversation.receipt` exchange.
+/// One `sessions.send` or `sessions.getReceipt` exchange.
 /// A typed refusal leaves the connection up. Transport and protocol failures
 /// are [`Lost`](Self::Lost) and the connection is closed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -289,7 +289,7 @@ pub(crate) struct Session {
     next_request: u64,
     next_operation: u64,
     active: Option<GatewayOutcome>,
-    ready: ProductSessionReady,
+    ready: ConnectionReady,
     events: Events,
 }
 impl Session {
@@ -401,11 +401,11 @@ impl Session {
             let challenge = loop {
                 match message {
                     OutgoingMessage::Event(event)
-                        if event.event == nessa_product_values::events::SESSION_CHALLENGE =>
+                        if event.event == nessa_product_values::events::CONNECTION_CHALLENGED =>
                     {
-                        break shape_decode::<SessionChallenge>(
+                        break shape_decode::<ConnectionChallenge>(
                             event.payload,
-                            wire_shape_session_challenge,
+                            wire_shape_connection_challenge,
                         )?;
                     }
                     OutgoingMessage::Response(_) => return Err(GatewayError::Correlation),
@@ -416,7 +416,7 @@ impl Session {
             if !supports_product_version(challenge.min_version, challenge.max_version) {
                 return Err(GatewayError::Protocol);
             }
-            let params = SessionAuthenticateParams {
+            let params = ConnectionAuthenticateParams {
                 min_version: PRODUCT_VERSION,
                 max_version: PRODUCT_VERSION,
                 nonce: challenge.nonce,
@@ -429,7 +429,7 @@ impl Session {
                     instance: surface.instance.to_owned(),
                 },
             };
-            if !wire_shape_session_authenticate_params(
+            if !wire_shape_connection_authenticate_params(
                 &serde_json::to_value(&params).map_err(|_| GatewayError::Protocol)?,
             ) {
                 return Err(GatewayError::InvalidCredential);
@@ -437,9 +437,9 @@ impl Session {
             let request_id = "0";
             send_request(&mut socket, request_id, PRODUCT_HANDSHAKE_METHOD, &params)?;
             let response = read_response(&mut socket, request_id, &mut events)?;
-            let ready = shape_decode::<ProductSessionReady>(
+            let ready = shape_decode::<ConnectionReady>(
                 response_payload(response, RpcKind::Authentication)?,
-                wire_shape_product_session_ready,
+                wire_shape_connection_ready,
             )?;
             if expected
                 .is_some_and(|credential| ready.credential_id.as_bytes() != credential.as_bytes())
@@ -467,7 +467,7 @@ impl Session {
             events: Events::new(policy),
         })
     }
-    pub(crate) fn into_product_channel(mut self) -> (Channel, ProductSessionReady) {
+    pub(crate) fn into_product_channel(mut self) -> (Channel, ConnectionReady) {
         (self.socket.take().expect("connected channel"), self.ready)
     }
     #[cfg(feature = "joined-record-pilot")]
@@ -475,7 +475,7 @@ impl Session {
         self.socket.is_some()
     }
 
-    pub(crate) fn ready(&self) -> &ProductSessionReady {
+    pub(crate) fn ready(&self) -> &ConnectionReady {
         &self.ready
     }
     pub(crate) fn begin(&mut self) -> Result<u64, GatewayError> {
@@ -543,17 +543,17 @@ impl Session {
     pub(crate) fn follow_view(
         &mut self,
         conversation: String,
-        shown: Option<ConversationViewCursor>,
+        shown: Option<SessionViewCursor>,
     ) -> Result<(), GatewayError> {
         if self.events.view.is_some() {
             return Err(self.fail(GatewayError::Busy));
         }
         self.events.view = Some(ViewFollow::new(conversation.clone(), shown));
-        let params = ConversationFollowViewParams {
+        let params = SessionsFollowViewParams {
             follow_id: VIEW_FOLLOW_ID.to_owned(),
-            conversation_id: conversation,
+            session_id: conversation,
         };
-        let method = nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW;
+        let method = nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_VIEW;
         self.open_follow(method, &params)
             .inspect_err(|_| self.events.view = None)
     }
@@ -673,7 +673,7 @@ impl Session {
         };
         self.open_follow(nessa_contract_desk::methods::names::FOLLOWS_STOP, &params)
     }
-    /// One `conversation.send` or `conversation.receipt` inside the current
+    /// One `sessions.send` or `sessions.getReceipt` inside the current
     /// operation. A typed refusal leaves the connection up. A transport or
     /// protocol failure closes it, as other product calls do.
     pub(crate) fn product_command<T: Serialize>(
@@ -741,7 +741,7 @@ impl Session {
 /// preparation progress for the same read, so the connection stays usable for
 /// the next operation. `wrong_owner` is one too: the gateway answered that
 /// this reader holds no grant on that one conversation, which says nothing
-/// about the next read on another. A busy `artifact.read` range is one as
+/// about the next read on another. A busy `artifacts.read` range is one as
 /// well: the same range is asked again on this connection. Every other
 /// failure leaves the stream's state unknown.
 fn keeps_connection(error: GatewayError) -> bool {
@@ -837,28 +837,26 @@ fn response_payload(response: ResponseFrame, kind: RpcKind) -> Result<Value, Gat
 }
 pub(super) fn follow_refusal(code: String) -> GatewayError {
     let refusal = match code.as_str() {
-        "forbidden" => FollowRefusal::Forbidden,
-        "unauthorized" => FollowRefusal::Unauthorized,
-        "response_too_large" => FollowRefusal::TooLarge,
+        "not_allowed" => FollowRefusal::Forbidden,
+        "not_signed_in" => FollowRefusal::Unauthorized,
+        "too_large" => FollowRefusal::TooLarge,
         code if code == FollowErrorCode::FollowLimitReached.as_str() => FollowRefusal::LimitReached,
-        _ => match serde_json::from_value::<ConversationErrorCode>(Value::String(code)) {
+        _ => match serde_json::from_value::<SessionErrorCode>(Value::String(code)) {
             Ok(code) => FollowRefusal::Conversation(code),
             Err(_) => return GatewayError::Protocol,
         },
     };
     GatewayError::Follow(refusal)
 }
-/// An `artifact.read` refusal: a conversation code, or the socket's access
+/// An `artifacts.read` refusal: a conversation code, or the socket's access
 /// refusals. A code this client was not taught is a protocol failure, never
 /// passed on as if known.
 fn held_file_refusal(code: String) -> GatewayError {
     let refusal = match code.as_str() {
-        "forbidden" => HeldFileRefusal::Forbidden,
-        "unauthorized" => HeldFileRefusal::Unauthorized,
-        code if code == ConversationErrorCode::UnknownMethod.as_str() => {
-            HeldFileRefusal::UnknownMethod
-        }
-        _ => match serde_json::from_value::<ConversationErrorCode>(Value::String(code)) {
+        "not_allowed" => HeldFileRefusal::Forbidden,
+        "not_signed_in" => HeldFileRefusal::Unauthorized,
+        code if code == SessionErrorCode::NotSupported.as_str() => HeldFileRefusal::UnknownMethod,
+        _ => match serde_json::from_value::<SessionErrorCode>(Value::String(code)) {
             Ok(code) => HeldFileRefusal::Conversation(code),
             Err(_) => return GatewayError::Protocol,
         },

@@ -8,7 +8,7 @@ parent: desktop-workspace
 summary: A team chat runs only on a profile its team may use. The composer shows
   the profile the next message goes with (the person's pick, else the one the
   chat is bound to, else the team's only usable profile when the chat is bound
-  to none). Send binds it with conversation.setProfile first only when the
+  to none). Send binds it with sessions.setProfile first only when the
   person picked it or the last read showed the chat unbound. The gateway
   applies an implicit default only while the chat is still unbound. If a
   teammate bound it first, the window refreshes the binding and the gateway checks the expected selection. With profiles read and nothing to show, Send opens the profile
@@ -55,7 +55,7 @@ modelCheck:
 # Send in a team chat on a profile
 
 A chat in a project a team owns is a team chat. The gateway refuses its turns
-with `profile_required` until `conversation.setProfile` binds it to a profile
+with `profile_required` until `sessions.setProfile` binds it to a profile
 its team may use (owned by that team or by the organization), and with
 `profile_not_usable` once the bound one stops being usable
 ([gateway-team-profile](../../gateway/team-profile.md)). The composer of a
@@ -65,11 +65,11 @@ team chat shows a profile in the place of the model.
 
 | Fact | Owner | The composer |
 | --- | --- | --- |
-| Which profiles the chat may be bound to, and which it is bound to | the gateway: `profile.list` with `conversationId` answers both from one read, by the rule `conversation.setProfile` applies | reads it when the chat is shown, after a profile refusal and on Retry after a selection change |
+| Which profiles the chat may be bound to, and which it is bound to | the gateway: `agentProfiles.list` with `sessionId` answers both from one read, by the rule `sessions.setProfile` applies | reads it when the chat is shown, after a profile refusal and on Retry after a selection change |
 | Whether a turn may start | the gateway, at turn start | shows the refusal by opening the picker |
 | The profile the next message goes with | the person's pick, held in the window until a bind of it is taken or a read no longer lists it; Send always binds it | shows it |
 | The team's default | none is stored: the only usable profile, when there is exactly one | preselects it |
-| A team's profiles themselves | the gateway's profile registry, changed at the revision Settings › Teams last read (`profile.save`, `profile.remove`) | Settings › Teams lists the team's own on its page; a refused change keeps the sheet open with the gateway's reason and reads again |
+| A team's profiles themselves | the gateway's profile registry, changed at the revision Settings › Teams last read (`agentProfiles.save`, `agentProfiles.delete`) | Settings › Teams lists the team's own on its page; a refused change keeps the sheet open with the gateway's reason and reads again |
 
 ## The composer
 

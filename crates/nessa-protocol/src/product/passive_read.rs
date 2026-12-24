@@ -6,7 +6,7 @@ use nessa_product_values::{
         MAX_RECORD_RESPONSE_BYTES, MAX_VIEW_CURSOR_INCARNATION_CHARACTERS,
         MIN_VIEW_CURSOR_INCARNATION_CHARACTERS,
     },
-    shapes::{ConversationViewCursor, RecordScope},
+    shapes::{RecordScope, SessionViewCursor},
 };
 use nessa_sync::replication::domain::{Id, Scope};
 use serde::Serialize;
@@ -27,14 +27,14 @@ pub enum ReadWireError {
     ResponseTooLarge,
 }
 
-pub fn conforming_view_cursor(cursor: &ConversationViewCursor) -> bool {
+pub fn conforming_view_cursor(cursor: &SessionViewCursor) -> bool {
     let length = cursor.incarnation.chars().count();
     (MIN_VIEW_CURSOR_INCARNATION_CHARACTERS..=MAX_VIEW_CURSOR_INCARNATION_CHARACTERS)
         .contains(&length)
         && decimal_u64(&cursor.position).is_ok()
 }
 
-pub fn view_cursor_behind(cursor: &ConversationViewCursor, floor: &ConversationViewCursor) -> bool {
+pub fn view_cursor_behind(cursor: &SessionViewCursor, floor: &SessionViewCursor) -> bool {
     if cursor.incarnation != floor.incarnation {
         return false;
     }

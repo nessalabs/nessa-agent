@@ -17,14 +17,14 @@ const SIGNAL_ORB = '[data-slot="signal-orb"]'
 const QR_ORB = '[data-slot="qr-orb"]'
 
 const WIRE_CODES = [
-  "pairing_not_configured",
+  "not_supported",
   "pairing_not_found",
-  "pairing_busy",
-  "pairing_unavailable",
+  "busy",
+  "unavailable",
   "pairing_slot_occupied",
   "pairing_linking_off",
-  "forbidden",
-  "unauthorized",
+  "not_allowed",
+  "not_signed_in",
   "invalid_request",
 ]
 
@@ -76,9 +76,9 @@ export default story(
       principalId: "owner",
       organizationId: "personal",
       audienceId: "gateway",
-      issuedAt: 1_700_000_000,
-      expiresAt: null,
-      revokedAt: null,
+      issuedAtSeconds: 1_700_000_000,
+      expiresAtSeconds: null,
+      revokedAtSeconds: null,
       grants: actions.map((action) => ({
         action,
         resource: { organizationId: "personal", id: "gateway" },
@@ -117,10 +117,10 @@ export default story(
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       handle: (method, params, socket) => {
-        if (method === "credential.list") {
-          return { ok: true, payload: { credentials: scenario.devices } }
+        if (method === "credentials.list") {
+          return { ok: true, payload: { items: scenario.devices } }
         }
-        if (method === "credential.revoke") {
+        if (method === "credentials.revoke") {
           scenario.devices = scenario.devices.filter(
             (item) => item.id !== params.credentialId,
           )
@@ -129,10 +129,10 @@ export default story(
             payload: { credentialId: params.credentialId, revision: 1 },
           }
         }
-        if (!method.startsWith("pairing.")) {
+        if (!method.startsWith("pairings.")) {
           return undefined
         }
-        if (method === "pairing.setLinking") {
+        if (method === "pairings.setLinking") {
           scenario.mode = params.enabled ? "on" : "off"
           scheduleRestart(socket)
           return {
@@ -143,13 +143,13 @@ export default story(
         if (scenario.mode === "off") {
           return {
             ok: false,
-            error: { code: "pairing_not_configured", message: "off" },
+            error: { code: "not_supported", message: "off" },
           }
         }
         if (scenario.mode === "refused") {
-          return { ok: false, error: { code: "forbidden", message: "no" } }
+          return { ok: false, error: { code: "not_allowed", message: "no" } }
         }
-        if (method === "pairing.setTunnel") {
+        if (method === "pairings.setTunnel") {
           scenario.tunnelEnabled = params.enabled === true
           scenario.tunnelMode = String(params.mode ?? scenario.tunnelMode)
           scheduleRestart(socket)
@@ -162,7 +162,7 @@ export default story(
             },
           }
         }
-        if (method === "pairing.tunnel") {
+        if (method === "pairings.getTunnel") {
           return {
             ok: true,
             payload: {
@@ -178,10 +178,10 @@ export default story(
             },
           }
         }
-        if (method === "pairing.pending") {
+        if (method === "pairings.list") {
           return { ok: true, payload: { complete: true, items: scenario.invitations } }
         }
-        if (method === "pairing.create") {
+        if (method === "pairings.create") {
           const created = {
             invitationId: INVITATION_ID,
             consentId: Array.from({ length: 16 }, () => 2),
@@ -199,7 +199,7 @@ export default story(
           scenario.invitations.push(created)
           return { ok: true, payload: { code: "ABCD-2345", status: created } }
         }
-        if (method === "pairing.cancel") {
+        if (method === "pairings.cancel") {
           scenario.invitations.length = 0
           return {
             ok: true,
@@ -340,8 +340,8 @@ export default story(
     const refusedScripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       handle: (method) => {
-        if (method.startsWith("pairing."))
-          return { ok: false, error: { code: "forbidden", message: "no" } }
+        if (method.startsWith("pairings."))
+          return { ok: false, error: { code: "not_allowed", message: "no" } }
         return undefined
       },
     })

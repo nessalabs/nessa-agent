@@ -13,7 +13,7 @@ describe("resolveConnectOptions", () => {
   it("defaults dev URL to the authenticated session endpoint", () => {
     const result = resolveConnectOptions(base, defaultUrl)
     expect(result.stage).toBe("dev")
-    expect(result.url).toBe(`${defaultUrl}/session`)
+    expect(result.url).toBe(`${defaultUrl}/connection`)
     expect(result.auth.credential).toBe("assigned-credential")
   })
   it("requires a loaded credential in every stage", () => {
@@ -40,25 +40,25 @@ describe("resolveConnectOptions", () => {
     ).toThrow(/wss:/)
     expect(
       resolveConnectOptions(
-        { ...base, stage: "prod", url: "wss://example.com/session" },
+        { ...base, stage: "prod", url: "wss://example.com/connection" },
         defaultUrl,
       ).url,
-    ).toBe("wss://example.com/session")
+    ).toBe("wss://example.com/connection")
   })
   it("requires TLS for remote endpoints in every stage", () => {
     for (const stage of ["dev", "ci", "prod", "alpha"] as const) {
       expect(() =>
         resolveConnectOptions(
-          { ...base, stage, url: "ws://example.com/session" },
+          { ...base, stage, url: "ws://example.com/connection" },
           defaultUrl,
         ),
       ).toThrow(/wss:/)
       expect(
         resolveConnectOptions(
-          { ...base, stage, url: "wss://example.com/session" },
+          { ...base, stage, url: "wss://example.com/connection" },
           defaultUrl,
         ).url,
-      ).toBe("wss://example.com/session")
+      ).toBe("wss://example.com/connection")
     }
   })
   it("trusts numeric loopback addresses and rejects URL user information", () => {
@@ -66,7 +66,7 @@ describe("resolveConnectOptions", () => {
     expect(isLoopbackWebSocketUrl("ws://[::1]:7420")).toBe(true)
     expect(isLoopbackWebSocketUrl("wss://localhost:7420")).toBe(false)
     for (const url of [
-      "ws://127.0.0.1:7420@evil.example/session",
+      "ws://127.0.0.1:7420@evil.example/connection",
       "wss://user@127.0.0.1",
     ]) {
       expect(() => resolveConnectOptions({ ...base, url }, defaultUrl)).toThrow(
@@ -100,11 +100,14 @@ it("allows cookie WS on numeric loopback in every stage, WSS elsewhere, and only
           url: `${protocol}://${host}:1443/browser/session`,
         }
         if (protocol === "wss" || ["127.0.0.1", "[::1]"].includes(host))
-          expect(resolveConnectOptions(options, "").auth.credential).toBe("")
+          expect(resolveConnectOptions(options, "")).toMatchObject({
+            auth: { credential: "" },
+            url: options.url,
+          })
         else expect(() => resolveConnectOptions(options, "")).toThrow()
         expect(() =>
           resolveConnectOptions(
-            { ...options, url: `${protocol}://${host}:1443/session` },
+            { ...options, url: `${protocol}://${host}:1443/connection` },
             "",
           ),
         ).toThrow()

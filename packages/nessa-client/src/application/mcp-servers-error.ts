@@ -26,11 +26,11 @@ import {
  */
 export type McpServersRefusal =
   | {
-      code: typeof McpServersErrorCode.McpServersInvalid
+      code: typeof McpServersErrorCode.McpServerInvalid
       details: McpServersInvalidDetails | undefined
     }
   | {
-      code: typeof McpServersErrorCode.McpServersRevisionConflict
+      code: typeof McpServersErrorCode.McpConfigMoved
       details: McpServersRevisionConflictDetails | undefined
     }
   | {
@@ -38,7 +38,7 @@ export type McpServersRefusal =
       details: McpServersAuditUnavailableDetails | undefined
     }
   | {
-      code: typeof McpServersErrorCode.McpServersStorageUnavailable
+      code: typeof McpServersErrorCode.McpConfigUnavailable
       details: McpServersStorageUnavailableDetails | undefined
     }
   | {
@@ -51,18 +51,18 @@ export type McpServersRefusal =
        * frame: the revision a remove by name needs. A save refused so, or a
        * config.json that itself passes 64 KiB, carries none.
        */
-      code: typeof McpServersErrorCode.McpServersConfigTooLarge
+      code: typeof McpServersErrorCode.McpConfigTooLarge
       details: McpServersConfigTooLargeDetails | undefined
     }
   | {
       code: Exclude<
         McpServersErrorCode,
-        | typeof McpServersErrorCode.McpServersInvalid
-        | typeof McpServersErrorCode.McpServersRevisionConflict
+        | typeof McpServersErrorCode.McpServerInvalid
+        | typeof McpServersErrorCode.McpConfigMoved
         | typeof McpServersErrorCode.AuditUnavailable
-        | typeof McpServersErrorCode.McpServersStorageUnavailable
+        | typeof McpServersErrorCode.McpConfigUnavailable
         | typeof McpServersErrorCode.McpServerRemoteError
-        | typeof McpServersErrorCode.McpServersConfigTooLarge
+        | typeof McpServersErrorCode.McpConfigTooLarge
       >
       details?: undefined
     }
@@ -73,17 +73,17 @@ export function mcpServersRefusal(error: unknown): McpServersRefusal | undefined
   switch (code) {
     case undefined:
       return undefined
-    case McpServersErrorCode.McpServersInvalid:
+    case McpServersErrorCode.McpServerInvalid:
       return { code, details: mcpServersInvalidDetails(details) }
-    case McpServersErrorCode.McpServersRevisionConflict:
+    case McpServersErrorCode.McpConfigMoved:
       return { code, details: mcpServersRevisionConflictDetails(details) }
     case McpServersErrorCode.AuditUnavailable:
       return { code, details: mcpServersAuditUnavailableDetails(details) }
-    case McpServersErrorCode.McpServersStorageUnavailable:
+    case McpServersErrorCode.McpConfigUnavailable:
       return { code, details: mcpServersStorageUnavailableDetails(details) }
     case McpServersErrorCode.McpServerRemoteError:
       return { code, details: mcpRemoteErrorDetails(details) }
-    case McpServersErrorCode.McpServersConfigTooLarge:
+    case McpServersErrorCode.McpConfigTooLarge:
       return { code, details: mcpServersConfigTooLargeDetails(details) }
     default:
       return { code }

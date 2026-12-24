@@ -2,11 +2,12 @@ use async_trait::async_trait;
 use nessa_auth::application::org_offers::SealedStatement;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_contract_people::methods::{
-    OrgAttestGateway, OrgAttestGatewayError, OrgAttestSession, OrgAttestSessionError, OrgKeys,
-    OrgKeysError,
+    OrganizationAttestGateway, OrganizationAttestGatewayError, OrganizationAttestGuest,
+    OrganizationAttestGuestError, OrganizationListKeys, OrganizationListKeysError,
 };
 use nessa_contract_people::shapes::{
-    OrgAttestGatewayParams, OrgAttestSessionParams, OrgKeysResult, OrgStatementResult,
+    OrganizationAttestGatewayParams, OrganizationAttestGuestParams, OrganizationListKeysResult,
+    OrganizationStatementResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{NoParams, SharedRefusal};
@@ -14,8 +15,8 @@ use nessa_product_values::{NoParams, SharedRefusal};
 use super::{key, AttestArea};
 
 impl AttestArea {
-    fn statement(&self, sealed: SealedStatement) -> OrgStatementResult {
-        OrgStatementResult {
+    fn statement(&self, sealed: SealedStatement) -> OrganizationStatementResult {
+        OrganizationStatementResult {
             statement: sealed.statement,
             until_ms: sealed.until_ms,
             server_now_ms: self.clock.unix_milliseconds(),
@@ -24,29 +25,29 @@ impl AttestArea {
 }
 
 #[async_trait]
-impl Handle<OrgKeys> for AttestArea {
+impl Handle<OrganizationListKeys> for AttestArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<OrgKeysResult, Refused<OrgKeysError>> {
+    ) -> Result<OrganizationListKeysResult, Refused<OrganizationListKeysError>> {
         let keys = self.attest.keys(caller.organization());
-        Ok(OrgKeysResult {
+        Ok(OrganizationListKeysResult {
             organization_id: keys.organization.as_str().to_owned(),
             organization_name: keys.name,
-            keys: keys.keys.iter().map(DeviceKey::hex).collect(),
+            items: keys.keys.iter().map(DeviceKey::hex).collect(),
             relay: keys.relay,
         })
     }
 }
 
 #[async_trait]
-impl Handle<OrgAttestGateway> for AttestArea {
+impl Handle<OrganizationAttestGateway> for AttestArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: OrgAttestGatewayParams,
-    ) -> Result<OrgStatementResult, Refused<OrgAttestGatewayError>> {
+        params: OrganizationAttestGatewayParams,
+    ) -> Result<OrganizationStatementResult, Refused<OrganizationAttestGatewayError>> {
         let gateway = key(&params.gateway_key)?;
         let proof = signature(&params.proof);
         let proof = proof.ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
@@ -66,12 +67,12 @@ impl Handle<OrgAttestGateway> for AttestArea {
 }
 
 #[async_trait]
-impl Handle<OrgAttestSession> for AttestArea {
+impl Handle<OrganizationAttestGuest> for AttestArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: OrgAttestSessionParams,
-    ) -> Result<OrgStatementResult, Refused<OrgAttestSessionError>> {
+        params: OrganizationAttestGuestParams,
+    ) -> Result<OrganizationStatementResult, Refused<OrganizationAttestGuestError>> {
         let (gateway, guest) = (key(&params.gateway_key)?, key(&params.guest_key)?);
         let (organization, principal) = (caller.organization(), caller.principal());
         let sealed = self

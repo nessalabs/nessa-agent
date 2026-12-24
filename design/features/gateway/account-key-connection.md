@@ -73,7 +73,7 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
   crash the history shows that change as asked for, with no end.
 - Shared docs aren't connected yet. Until they are, nobody loses access to a key
   that is replaced.
-- `accountKey.unlocks` answers `not_available_yet` until the unlock service runs.
+- `accountKey.listUnlocks` answers `not_supported` until the unlock service runs.
 - A device that is not listed is shown as a computer, because the app contract
   has no word for a kind that is not known.
 - Another computer of the person has a name only while it can be reached through

@@ -25,16 +25,6 @@ type SharedTab = "chats" | "tasks"
 
 const tabs: readonly SharedTab[] = ["chats", "tasks"]
 
-/**
- * A project someone shared with the person, as the owner's project page
- * shows it with only the tabs a share gives: Chats, with the lead chat as
- * its coordinator, and Tasks, the owner's board for this project. Chats are
- * the guest chats `share.chats` listed and open in the window's one chat
- * view; tasks open in the one issue view at the share's access. New chats,
- * new tabs and browser tabs are the owner's and are not offered. Everything
- * is read from the gateway that shared it (`gatewayId`, the window's own
- * when absent), whichever way the window reaches it.
- */
 export function SharedProject({
   channelId,
   gatewayId,
@@ -49,7 +39,7 @@ export function SharedProject({
   onOpenChat: (sessionId: string) => void
   onClose: () => void
 }) {
-  const work = { kind: "channel", id: channelId } as const
+  const work = { kind: "project", id: channelId } as const
   const { share, viewer, ended, refuse, place } = useSharedViewer(work, opened, gatewayId)
   const [front, setFront] = useState<SharedTab>("chats")
   if (ended)

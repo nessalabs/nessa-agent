@@ -93,9 +93,9 @@ async function flush() {
   }
 }
 
-it("makes no org.keys call when the joined organization gateway does not advertise org attestation", async () => {
+it("makes no organization.listKeys call when the joined organization gateway does not advertise org attestation", async () => {
   const onKeys = vi.fn()
-  const ports = buildPorts({ methods: ["conversation.list"], onKeys })
+  const ports = buildPorts({ methods: ["sessions.list"], onKeys })
   await act(async () => {
     root.render(
       <OrgLinkProvider
@@ -113,9 +113,9 @@ it("makes no org.keys call when the joined organization gateway does not adverti
   expect(container.querySelector("[data-mac-organization]")).toBeNull()
 })
 
-it("keeps Unlink available without calling org.keys when a linked Mac connects to a gateway without org attestation", async () => {
+it("keeps Unlink available without calling organization.listKeys when a linked Mac connects to a gateway without org attestation", async () => {
   const onKeys = vi.fn()
-  const ports = buildPorts({ methods: ["conversation.list"], onKeys, linked: true })
+  const ports = buildPorts({ methods: ["sessions.list"], onKeys, linked: true })
   await act(async () => {
     root.render(
       <OrgLinkProvider
@@ -134,10 +134,13 @@ it("keeps Unlink available without calling org.keys when a linked Mac connects t
   expect(container.textContent).toContain("Unlink")
 })
 
-it("reads org.keys and offers linking when the organization gateway advertises org attestation", async () => {
+it("reads organization.listKeys and offers linking when the organization gateway advertises org attestation", async () => {
   const onKeys = vi.fn()
   const ports = buildPorts({
-    methods: [ProductMethod.OrgKeys, ProductMethod.OrgAttestGateway],
+    methods: [
+      ProductMethod.OrganizationListKeys,
+      ProductMethod.OrganizationAttestGateway,
+    ],
     onKeys,
   })
   await act(async () => {
@@ -158,7 +161,7 @@ it("reads org.keys and offers linking when the organization gateway advertises o
   expect(container.textContent).toContain("Acme")
 })
 
-it("ignores stale org.linkStatus responses when a newer reread resolves first", async () => {
+it("ignores stale organization.getLink responses when a newer reread resolves first", async () => {
   const resolvers: Array<
     (value: {
       gatewayKey: string

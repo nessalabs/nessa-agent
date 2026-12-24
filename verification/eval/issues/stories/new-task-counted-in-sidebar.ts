@@ -46,7 +46,7 @@ export default story(
     })
     const name = await asApp(people, async (client) => {
       const listed = await everyProject(client)
-      return listed.channels.find((each) => each.channelId === other)?.name ?? ""
+      return listed.channels.find((each) => each.projectId === other)?.name ?? ""
     })
     const window = await ownerWindow(people)
     const page = window.page

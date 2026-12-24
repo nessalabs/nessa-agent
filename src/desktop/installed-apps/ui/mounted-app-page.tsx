@@ -55,7 +55,7 @@ export function MountedAppPage({
   const { openSwitcher } = useWorkspaceFrame()
   const listed =
     listing.kind === "ready"
-      ? listing.apps.find((entry) => entry.appId === appId)
+      ? listing.apps.find((entry) => entry.pluginId === appId)
       : undefined
   const view = named ?? (listed && sidebarView(listed)?.id) ?? wholeAppView.id
   const removed: MountPhase | undefined =
@@ -98,7 +98,7 @@ export function MountedAppPage({
   useEffect(() => {
     if (place !== "sidebar" || listing.kind !== "ready") return
     const stillPresent = listing.apps.some(
-      (entry) => entry.appId === appId && entry.mountedSidebar === true,
+      (entry) => entry.pluginId === appId && entry.mountedSidebar === true,
     )
     if (!stillPresent) {
       sidebar?.dispatch({ type: "appRemoved", appId })
@@ -278,7 +278,7 @@ export function MountedAppPage({
             <FailureState
               title="App is no longer installed"
               description="This app was removed from the gateway."
-              copy={<CopyErrorDetails details="app_not_installed" />}
+              copy={<CopyErrorDetails details="plugin_not_installed" />}
             />
           </div>
         ) : phase.kind === "view_removed" ? (

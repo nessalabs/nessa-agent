@@ -67,7 +67,7 @@ export default story(
     )
     const made = await vault.createVault({ passphrase: FOUR_DIGITS })
     assert.equal(made.state, "unlocked")
-    assert.ok(made.recoveryCodeSetAt !== undefined)
+    assert.ok(made.recoveryCodeSetAtMs !== undefined)
 
     vault = await restarted()
     assert.equal((await vault.getVaultStatus()).state, "locked")

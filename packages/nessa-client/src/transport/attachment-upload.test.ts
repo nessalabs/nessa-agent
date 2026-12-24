@@ -5,7 +5,7 @@ import { fetchAttachmentUpload, type UploadFetch } from "./attachment-upload.js"
 
 const ticket = "cd".repeat(32)
 const bytes = new Blob(["raw"], { type: "image/heic" })
-const stored = { digest: `sha256:${"ef".repeat(32)}`, mimeType: "image/jpeg", size: 2 }
+const stored = { digest: `sha256:${"ef".repeat(32)}`, mediaType: "image/jpeg", size: 2 }
 
 function answering(status: number, body: string): UploadFetch {
   return vi.fn(async () => ({ status, text: async () => body }))

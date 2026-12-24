@@ -1,4 +1,4 @@
-import type { AgentDescription, AgentsDescribeResult } from "@nessa/client/internal"
+import type { AgentDescription, AgentsListDetailsResult } from "@nessa/client/internal"
 import type { LingerView } from "./linger"
 
 /** First-run setup: which agent runs a conversation, and how far setup has got.
@@ -92,7 +92,7 @@ export function supersedes(
  * needs; the panel keeps only the newest answer it was given.
  */
 export interface AgentDescriptions {
-  learn(answer: AgentsDescribeResult): void
+  learn(answer: AgentsListDetailsResult): void
   choices(): readonly AgentChoice[]
   stamp(): DescribedStamp | undefined
   atOrAfter(stamp: DescribedStamp): boolean
@@ -132,9 +132,9 @@ export function createAgentDescriptions(): AgentDescriptions {
   }
 }
 
-function choicesFrom(answer: AgentsDescribeResult): readonly AgentChoice[] {
+function choicesFrom(answer: AgentsListDetailsResult): readonly AgentChoice[] {
   return Object.freeze(
-    answer.agents.map((description) =>
+    answer.items.map((description) =>
       Object.freeze({
         id: description.name,
         name: description.displayName,
@@ -148,12 +148,12 @@ function choicesFrom(answer: AgentsDescribeResult): readonly AgentChoice[] {
 
 function sameDescriptions(
   held: readonly AgentChoice[],
-  answer: AgentsDescribeResult,
+  answer: AgentsListDetailsResult,
 ): boolean {
   return (
-    held.length === answer.agents.length &&
+    held.length === answer.items.length &&
     JSON.stringify(held.map((choice) => choice.description)) ===
-      JSON.stringify(answer.agents)
+      JSON.stringify(answer.items)
   )
 }
 

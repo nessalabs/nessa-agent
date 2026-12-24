@@ -21,7 +21,7 @@ pub(super) fn rule(rule: StoredProjectRule) -> ProjectRuleRecord {
         rule.history
             .into_iter()
             .map(|entry| ProjectRuleHistoryEntry {
-                rev: entry.rev,
+                revision: entry.rev,
                 action: entry.action,
                 actor: entry.actor_id,
                 at_ms: entry.at_ms,
@@ -30,11 +30,11 @@ pub(super) fn rule(rule: StoredProjectRule) -> ProjectRuleRecord {
             .collect()
     });
     ProjectRuleRecord {
-        id: rule.id,
+        rule_id: rule.id,
         project_id: rule.project_id,
         text: rule.text,
         state: rule.state.as_str().to_owned(),
-        rev: rule.rev,
+        revision: rule.rev,
         source: source(rule.source),
         updated_at_ms: rule.updated_at_ms,
         history,
@@ -43,13 +43,13 @@ pub(super) fn rule(rule: StoredProjectRule) -> ProjectRuleRecord {
 
 pub(crate) fn proposal(view: ProjectRuleProposalView) -> ProjectRuleProposal {
     ProjectRuleProposal {
-        id: view.proposal.id,
+        proposal_id: view.proposal.id,
         project_id: view.proposal.project_id,
         text: view.proposal.proposed_text,
         proposer: view.proposal.proposer,
         source: source(view.proposal.source),
         rule_id: view.proposal.rule_id,
-        base_rev: view.proposal.base_rev,
+        base_revision: view.proposal.base_rev,
         stale: view.stale,
         created_at_ms: view.proposal.created_at_ms,
     }

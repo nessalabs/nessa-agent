@@ -10,8 +10,8 @@ import type { CloudBoxesLifecyclePort } from "./gateway-registry-adapter"
 const listed = refusalAmong(CloudBoxErrorCode)
 
 const refusalIn = (error: unknown): CloudBoxErrorCode | undefined =>
-  refusalCode(error) === "unknown_method"
-    ? CloudBoxErrorCode.CloudNotConfigured
+  refusalCode(error) === "not_supported"
+    ? CloudBoxErrorCode.BoxProviderNotConnected
     : listed(error)
 
 export class CloudBoxRefused extends Error {

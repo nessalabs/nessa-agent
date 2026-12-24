@@ -72,18 +72,18 @@ This implements phase 1 of [Piece 1: an owner is not a person](https://claude.ai
 stateDiagram-v2
     [*] --> Current
     Current --> Fenced: admin change naming revision N
-    Fenced --> Current: revision moved, revision_conflict, nothing changed
+    Fenced --> Current: revision moved, revision_moved, nothing changed
     Fenced --> Current: cycle, depth over 8, root, children or owned work, refused, nothing changed
     Fenced --> Current: whole tree valid, saved with its transition, revision N + 1
 ```
 
 | Step | What happens |
 | --- | --- |
-| `group.list`, `group.members` | An org admin (Cedar `organization.manage`) reads the live groups, root first, and one group's direct members at one revision. |
-| `group.create`, `group.rename`, `group.move` | Saved when the revision is current and every group still reaches the root within 8 groups, with no cycle and a live parent. |
-| `group.delete` | Refused for the root, while the group has child groups, and while any store says it owns work (`GroupResources`, asked under the write fence). Its members leave it and its id is never reused. |
-| `group.addMember`, `group.removeMember` | An org admin (Cedar `organization.manage`) puts any active membership in a group, their own included, or takes it out. An admin owns the organization's groups, so joining a team is an admin change like any other: a lone admin can put themselves in a team to give it work. |
-| Concurrent edits | Two edits made from the same revision cannot both apply. The second gets `revision_conflict` with the revision now. |
+| `groups.list`, `groups.listMembers` | An org admin (Cedar `organization.manage`) reads the live groups, root first, and one group's direct members at one revision. |
+| `groups.create`, `groups.rename`, `groups.move` | Saved when the revision is current and every group still reaches the root within 8 groups, with no cycle and a live parent. |
+| `groups.delete` | Refused for the root, while the group has child groups, and while any store says it owns work (`GroupResources`, asked under the write fence). Its members leave it and its id is never reused. |
+| `groups.addMember`, `groups.removeMember` | An org admin (Cedar `organization.manage`) puts any active membership in a group, their own included, or takes it out. An admin owns the organization's groups, so joining a team is an admin change like any other: a lone admin can put themselves in a team to give it work. |
+| Concurrent edits | Two edits made from the same revision cannot both apply. The second gets `revision_moved` with the revision now. |
 | Disabled membership | `closure` answers `InactiveMembership`: it reaches no group, without a group change. |
 
 ## Rules

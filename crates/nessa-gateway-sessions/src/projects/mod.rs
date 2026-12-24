@@ -10,7 +10,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::ports::AccessAdmission;
 use nessa_auth::domain::Owner;
-use nessa_contract_sessions::shapes::ChannelIcon;
+use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
     ChannelError, ChannelListing, ConversationCaller, FolderPack, PlacedChannel, SeedChunk,
     SeedState,
@@ -20,7 +20,7 @@ use nessa_conversation::refused_channel;
 use nessa_gateway_frame::Routes;
 use nessa_issues::application::{SourceKind, SourceRefused, SourceView};
 use nessa_issues::domain::GithubRepo;
-use nessa_product_values::shapes::ChannelErrorCode;
+use nessa_product_values::shapes::ProjectErrorCode;
 use nessa_product_values::Applied;
 
 use nessa_session_view::domain::ConversationModelId;
@@ -28,7 +28,7 @@ use nessa_types::agents::AgentId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotDone {
-    pub code: ChannelErrorCode,
+    pub code: ProjectErrorCode,
     pub applied: Applied,
 }
 
@@ -57,7 +57,7 @@ impl From<ChannelError> for NotDone {
     }
 }
 
-pub type FitIcon = fn(Vec<u8>) -> Option<ChannelIcon>;
+pub type FitIcon = fn(Vec<u8>) -> Option<ProjectIcon>;
 
 #[async_trait]
 pub trait KeptProjects: Send + Sync {
@@ -70,7 +70,7 @@ pub trait KeptProjects: Send + Sync {
         by: &ConversationCaller,
         project: &ChannelId,
         fit: FitIcon,
-    ) -> Result<Option<ChannelIcon>, NotDone>;
+    ) -> Result<Option<ProjectIcon>, NotDone>;
 
     async fn set_coordinator(
         &self,
@@ -177,14 +177,14 @@ impl ProjectsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<nessa_contract_sessions::methods::ChannelCreate, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChannelList, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChannelIcon, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChannelSetCoordinator, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChannelSetDefaults, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChannelSetHome, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChannelFolderPack, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChannelFolderRead, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChannelFolderSeed, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsCreate, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsList, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsGetIcon, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsSetCoordinator, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsSetDefaults, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsSetHome, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsPackFolder, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsReadFolderPack, _>(&area)
+            .on::<nessa_contract_sessions::methods::ProjectsWriteFolderPack, _>(&area)
     }
 }

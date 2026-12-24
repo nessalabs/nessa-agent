@@ -3,7 +3,7 @@ import {
   refusalAmong,
   type ClientGroups,
   type GithubFeedComment,
-  type GithubReactCommentParams,
+  type GithubAddReactionParams,
   type GithubRefusalCode as GithubRefusal,
 } from "@nessa/client/internal"
 import { fromGatewayFeed, type GithubFeedData } from "../model/github-issues-model"
@@ -64,7 +64,7 @@ export interface GithubFeedGateway {
     repository: string,
     number: number,
     commentId: number,
-    content: GithubReactCommentParams["content"],
+    content: GithubAddReactionParams["content"],
   ): Promise<GithubReactOutcome>
   unreactComment?(
     repository: string,
@@ -77,8 +77,7 @@ export interface GithubFeedGateway {
 const refusals: Readonly<Partial<Record<GithubRefusal, string>>> = {
   [GithubRefusalCode.VaultLocked]:
     "Unlock Nessa to read your GitHub issues and pull requests.",
-  [GithubRefusalCode.GithubNotConfigured]:
-    "GitHub sign-in isn’t configured on this gateway.",
+  [GithubRefusalCode.NotSupported]: "GitHub sign-in isn’t configured on this gateway.",
   [GithubRefusalCode.GithubNotConnected]:
     "Connect GitHub in Settings to view your issues and pull requests.",
   [GithubRefusalCode.GithubUnreachable]:
@@ -199,7 +198,7 @@ export function githubFeedGateway(options: {
         const { issues } = await options.connected()
         const result = await issues.listGithubComments({ repository, number })
         const snapshot: GithubCommentsSnapshot = {
-          comments: result.comments,
+          comments: result.items,
           truncated: result.truncated,
         }
         if (epoch === cacheEpoch && commentsSeq.get(key) === seq) {

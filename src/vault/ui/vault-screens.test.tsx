@@ -362,9 +362,9 @@ it("[VAULTSCREEN-006|test|new-password-lost] does not call the vault open once a
   vault.changePassphrase = async () => {
     vault.state = "locked"
     vault.status = async () => {
-      throw new VaultRefusal("vault_unavailable")
+      throw new VaultRefusal("unavailable")
     }
-    throw new VaultRefusal("vault_change_not_confirmed")
+    throw new VaultRefusal("vault_change_unconfirmed")
   }
   await choose("7315")
   await press("Set password")

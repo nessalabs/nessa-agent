@@ -71,7 +71,7 @@ impl Refusal {
             Self::DigestMismatch => "digest_mismatch",
             Self::HealthFailedRolledBack => "health_failed_rolled_back",
             Self::AuthRefused => "authRefused",
-            Self::WrongGateway => "wrongGateway",
+            Self::WrongGateway => "wrong_gateway",
             Self::Busy => "busy",
             Self::NotReserved => "not_reserved",
             Self::NeedsRepair => "needs_repair",

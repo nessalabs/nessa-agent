@@ -212,14 +212,14 @@ export const Message = memo(function Message({
     const report = first?.kind === "text" ? threadReportOf(first.text) : null
     if (
       report &&
-      message.agent?.conversationId === report.thread &&
-      message.agent.executionId === report.execution
+      message.agent?.sessionId === report.thread &&
+      message.agent.turnId === report.execution
     )
       return (
         <div
           className="workspace-message"
           data-role="thread-report"
-          data-message-agent={message.agent.conversationId}
+          data-message-agent={message.agent.sessionId}
           data-new={isNew || undefined}
         >
           <p className="workspace-thread-report" data-outcome={report.outcome}>
@@ -401,10 +401,10 @@ function UserCaption({ message, fold }: { message: TurnMessage; fold?: CaptionEn
   if (message.agent)
     entries.push({
       key: "agent",
-      data: { "data-message-agent": message.agent.conversationId },
+      data: { "data-message-agent": message.agent.sessionId },
       node: (
         <>
-          Sent by an agent in <ChatPill sessionId={message.agent.conversationId} />
+          Sent by an agent in <ChatPill sessionId={message.agent.sessionId} />
         </>
       ),
     })

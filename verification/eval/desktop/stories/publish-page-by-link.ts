@@ -66,7 +66,7 @@ export default story(
         const [address, key] = summary.link.split("#key=")
         assert.ok(address?.startsWith(`${made.url}_nessa/link/`), summary.link)
         assert.ok(key)
-        return { address, key, change: summary.change }
+        return { address, key, change: summary.revision }
       }
       const first = await read()
       const live = cloud.live(made.page)

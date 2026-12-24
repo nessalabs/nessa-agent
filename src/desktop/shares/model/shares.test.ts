@@ -23,7 +23,7 @@ import {
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 
 const base: Share = {
-  work: { kind: "conversation", id: "c1" },
+  work: { kind: "session", id: "c1" },
   subject: { kind: "person", id: "kai" },
   access: "read",
   ended: false,
@@ -123,7 +123,7 @@ describe("shares as the window reads them", () => {
         { ...base, subject: { kind: "group", id: "g1" }, access: "comment" },
         { ...base, work: { kind: "issue", id: "i1" }, ended: true },
         { ...base, work: { kind: "issue", id: "i2" }, owner: undefined },
-        { ...base, work: { kind: "conversation", id: "untitled" }, title: undefined },
+        { ...base, work: { kind: "session", id: "untitled" }, title: undefined },
       ),
     )
     expect(rows.map((row) => row.work.id)).toEqual([base.work.id, "untitled"])
@@ -133,33 +133,31 @@ describe("shares as the window reads them", () => {
   it("reaches a chat through a share on it or on the project it leads, never an ended one", () => {
     const project: Share = {
       ...base,
-      work: { kind: "channel", id: "p1" },
+      work: { kind: "project", id: "p1" },
       access: "use",
       lead: "c2",
     }
-    expect(reachingShare(read(project), { kind: "conversation", id: "c2" })?.access).toBe(
+    expect(reachingShare(read(project), { kind: "session", id: "c2" })?.access).toBe(
       "use",
     )
-    expect(
-      reachingShare(read(project), { kind: "conversation", id: "c1" }),
-    ).toBeUndefined()
+    expect(reachingShare(read(project), { kind: "session", id: "c1" })).toBeUndefined()
     expect(
       reachingShare(read({ ...project, ended: true }), {
-        kind: "conversation",
+        kind: "session",
         id: "c2",
       }),
     ).toBeUndefined()
     expect(
-      reachingShare(read(base, project), { kind: "conversation", id: "c1" })?.access,
+      reachingShare(read(base, project), { kind: "session", id: "c1" })?.access,
     ).toBe("read")
   })
 
   it("holds each shared chat at the most any share gives, ends one a complete read leaves out, and keeps one a cut-short read leaves out", () => {
     const share = (over: Partial<Share>): Share => ({ ...base, ...over })
     const chat = (id: string, access: Share["access"]) =>
-      share({ work: { kind: "conversation", id }, access, title: id })
+      share({ work: { kind: "session", id }, access, title: id })
     const lead = share({
-      work: { kind: "channel", id: "p" },
+      work: { kind: "project", id: "p" },
       access: "use",
       lead: "c3",
       title: "Project",
@@ -200,7 +198,7 @@ describe("shares as the window reads them", () => {
   })
 
   const row = (id: string): SharedChatRow => ({
-    conversationId: id,
+    sessionId: id,
     title: `chat ${id}`,
   })
 
@@ -211,7 +209,7 @@ describe("shares as the window reads them", () => {
         for (const complete of [true, false])
           answers.push({ seq, rows: rows.map(row), complete })
     const ids = (read: ProjectChatsRead | undefined) =>
-      (read?.rows ?? []).map((each) => each.conversationId).sort()
+      (read?.rows ?? []).map((each) => each.sessionId).sort()
     for (const first of answers)
       for (const second of answers) {
         if (first.seq === second.seq) continue
@@ -223,7 +221,7 @@ describe("shares as the window reads them", () => {
           const answered = new Set<string>()
           for (const answer of order) {
             held = projectChatsAnswered(held, answer)
-            for (const each of answer.rows) answered.add(each.conversationId)
+            for (const each of answer.rows) answered.add(each.sessionId)
           }
           const newest = first.seq > second.seq ? first : second
           expect(held?.seq).toBe(newest.seq)
@@ -235,13 +233,13 @@ describe("shares as the window reads them", () => {
   })
 
   it("lists a shared project's chats as guests at the most any share gives, with their rows", () => {
-    const project = { ...base, work: { kind: "channel" as const, id: "p" }, lead: "a" }
+    const project = { ...base, work: { kind: "project" as const, id: "p" }, lead: "a" }
     const projects = new Map([
       ["p", { read: { seq: 1, rows: [row("a"), row("b")], complete: true } }],
     ])
     const shares = read(project, {
       ...base,
-      work: { kind: "conversation", id: "b" },
+      work: { kind: "session", id: "b" },
       access: "use",
     })
     const guests = guestChats([], shares, projects)
@@ -279,11 +277,11 @@ describe("shares as the window reads them", () => {
     ])
   })
 
-  it("keeps a shared project's lead in its project when share.chats did not list it, whatever share reaches it", () => {
-    const project = { ...base, work: { kind: "channel" as const, id: "p" }, lead: "a" }
+  it("keeps a shared project's lead in its project when shares.listSessions did not list it, whatever share reaches it", () => {
+    const project = { ...base, work: { kind: "project" as const, id: "p" }, lead: "a" }
     const direct = {
       ...base,
-      work: { kind: "conversation" as const, id: "a" },
+      work: { kind: "session" as const, id: "a" },
       access: "use" as const,
     }
     for (const shares of [read(project), read(project, direct), read(direct, project)]) {
@@ -301,7 +299,7 @@ describe("shares as the window reads them", () => {
   })
 
   it("holds a project's chats and its newest failure by every order of answers and failures", () => {
-    const shared = read({ ...base, work: { kind: "channel", id: "p" } })
+    const shared = read({ ...base, work: { kind: "project", id: "p" } })
     type Outcome =
       | { seq: number; fails: true }
       | { seq: number; fails: false; rows: string[]; complete: boolean }
@@ -358,7 +356,7 @@ describe("shares as the window reads them", () => {
   })
 
   it("lets go of a project's chats only on a whole read that no longer shares it", () => {
-    const project = { ...base, work: { kind: "channel" as const, id: "p" } }
+    const project = { ...base, work: { kind: "project" as const, id: "p" } }
     const held: ProjectChats = new Map([
       ["p", { read: { seq: 1, rows: [row("a")], complete: true } }],
     ])

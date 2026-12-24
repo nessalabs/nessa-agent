@@ -1,13 +1,13 @@
 use super::{ViewDelivery, ViewFollow};
 use crate::read_only_sync::application::{FollowRefusal, GatewayError};
 use crate::read_only_sync::infrastructure::gateway::tests::session::follow_view::blank;
-use nessa_product_values::shapes::ConversationViewCursor;
+use nessa_product_values::shapes::SessionViewCursor;
 use serde_json::{json, Value};
 
 const CHAT: &str = "conversation";
 
-fn at(incarnation: &str, position: &str) -> Option<ConversationViewCursor> {
-    Some(ConversationViewCursor {
+fn at(incarnation: &str, position: &str) -> Option<SessionViewCursor> {
+    Some(SessionViewCursor {
         incarnation: incarnation.to_owned(),
         position: position.to_owned(),
     })
@@ -87,7 +87,7 @@ fn only_the_newest_view_waits_and_it_comes_before_the_end() {
     for text in ["1", "2", "3"] {
         tell(&mut follow, frame(text, false)).unwrap();
     }
-    let ended = json!({"followId": "view", "again": false, "refusal": {"code": "forbidden"}});
+    let ended = json!({"followId": "view", "again": false, "refusal": {"code": "not_allowed"}});
     end(&mut follow, ended);
     assert!(follow.waits());
     assert_eq!(taken(&mut follow), Some(("3".to_owned(), false)));
@@ -104,7 +104,7 @@ fn only_the_newest_view_waits_and_it_comes_before_the_end() {
 fn an_end_that_may_be_asked_again_is_no_refusal_even_with_a_code() {
     for ended in [
         json!({"followId": "view", "again": true}),
-        json!({"followId": "view", "again": true, "refusal": {"code": "temporarily_unavailable"}}),
+        json!({"followId": "view", "again": true, "refusal": {"code": "busy"}}),
     ] {
         let mut follow = ViewFollow::new(CHAT.to_owned(), None);
         end(&mut follow, ended);
@@ -128,7 +128,7 @@ fn a_view_outside_the_contract_is_refused_and_not_kept() {
         without("change"),
         without("whole"),
         changed("/change", json!({})),
-        changed("/change/view/conversationId", json!("other")),
+        changed("/change/view/sessionId", json!("other")),
         changed("/change/view/transcriptState", json!("future")),
         changed("/change/cursor/position", json!("abc")),
         changed("/change/cursor/position", json!("99999999999999999999")),

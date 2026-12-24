@@ -38,7 +38,7 @@ export const pageNames = { shared: "Shared with you", library: "Library" } as co
 
 /** A shared issue, or a shared project, open in Shared with you. */
 export interface SharedOpen {
-  readonly kind: "issue" | "channel"
+  readonly kind: "issue" | "project"
   readonly id: string
   /** The gateway that shared it, when it is not the window's own. */
   readonly gatewayId?: string

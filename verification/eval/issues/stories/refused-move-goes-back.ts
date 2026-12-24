@@ -71,7 +71,7 @@ export default story(
     feed.hold()
     const renamed = await asApp(people, (client) =>
       client.issues
-        .update({ issue: opened.issueId, version: opened.version, title: RENAMED })
+        .update({ issueId: opened.issueId, ifRevision: opened.revision, title: RENAMED })
         .then(({ issue }) => issue),
     )
     await codex.click()
@@ -80,16 +80,16 @@ export default story(
     await notice.first().waitFor({ timeout: 10_000 })
     await settledIn(page, RENAMED, "todo")
     assert.equal(await notice.count(), 1, "the refusal is said more than once")
-    assert.equal(await notice.getAttribute("data-notice"), "issue_stale")
+    assert.equal(await notice.getAttribute("data-notice"), "revision_moved")
     assert.equal(
       await notice.textContent(),
       "It changed since you moved it. It is back where it is now.",
     )
     const stored = await asApp(people, (client) =>
-      client.issues.get({ issue: opened.issueId }),
+      client.issues.get({ issueId: opened.issueId }),
     )
     assert.equal(stored.issue.status, "todo")
-    assert.equal(stored.issue.version, renamed.version)
+    assert.equal(stored.issue.revision, renamed.revision)
     assert.equal(stored.issue.lead, undefined)
     assert.deepEqual(window.errors(), [])
   },

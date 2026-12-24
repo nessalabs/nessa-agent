@@ -1,2 +1,2 @@
-pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
-pub const RULE_CHANGED: &str = "rule.changed";
+pub const REVIEWS_WAITING_CHANGED: &str = "reviews.waitingChanged";
+pub const PROJECTS_RULE_CHANGED: &str = "projects.ruleChanged";

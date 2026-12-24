@@ -23,12 +23,6 @@ export interface TerminalProgramStatus {
 /** A described agent recognized inside a terminal by a name its program reports. */
 export type TerminalAgent = AgentId
 
-/**
- * One of the person's terminals as the window lists it: a chat in its
- * channel's session list that a pane shows as one real grid
- * (`docs/design/terminals.md`). The gateway owns the terminal and its list
- * (`terminal.listed`); the window keeps the last list it was given, whole.
- */
 export interface TerminalEntry {
   readonly id: string
   /** The shell's name, or the first line of what Run runs. */

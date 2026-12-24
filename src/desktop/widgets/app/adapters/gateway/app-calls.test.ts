@@ -3,7 +3,7 @@
  * C1–C9 of the state table on #384. That the widget ids are the transcript's
  * own is held beside the transcript's reader (`tool-widget.test.ts`).
  */
-import type { ConversationTool } from "@nessa/client/internal"
+import type { SessionTool } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { createWidgetRegistry } from "../../../application/registry"
 import type { WidgetPlugin } from "../../../ui/plugin"
@@ -15,9 +15,9 @@ import { gatewayApps } from "./gateway-apps"
 
 const conversationId = "0b9a3c1e-5d2f-4a7b-8c6d-1e2f3a4b5c6d"
 
-function tool(overrides: Partial<ConversationTool> = {}): ConversationTool {
+function tool(overrides: Partial<SessionTool> = {}): SessionTool {
   return {
-    executionId: "execution-1",
+    turnId: "execution-1",
     toolId: "call-1",
     title: "show_chart",
     kind: "other",
@@ -198,17 +198,17 @@ describe("the calls of each server", () => {
     const told = vi.fn()
     port.subscribe(id, told)
     expect(port.read(id)).toEqual({ kind: "missing" })
-    expect(calls.observe({ conversationId: conversationId, tools: [tool()] })).toEqual([
+    expect(calls.observe({ sessionId: conversationId, tools: [tool()] })).toEqual([
       "mcptest",
     ])
     const first = port.read(id)
     expect(first).toMatchObject({ kind: "known", call: { tool: "show_chart" } })
     expect(told).toHaveBeenCalledTimes(1)
-    calls.observe({ conversationId: conversationId, tools: [tool()] })
+    calls.observe({ sessionId: conversationId, tools: [tool()] })
     expect(port.read(id)).toBe(first)
     expect(told).toHaveBeenCalledTimes(1)
     calls.observe({
-      conversationId: conversationId,
+      sessionId: conversationId,
       tools: [tool({ status: "completed" })],
     })
     expect(port.read(id)).toMatchObject({
@@ -221,7 +221,7 @@ describe("the calls of each server", () => {
   it("C9: a widget id read through another server's plugin is missing", () => {
     const calls = gatewayAppCalls()
     calls.observe({
-      conversationId: conversationId,
+      sessionId: conversationId,
       tools: [
         tool(),
         tool({
@@ -242,9 +242,9 @@ describe("the calls of each server", () => {
     const other = "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f"
     const calls = gatewayAppCalls()
     const port = calls.forServer("mcptest")
-    calls.observe({ conversationId: conversationId, tools: [tool()] })
-    calls.observe({ conversationId: other, tools: [tool({ status: "completed" })] })
-    calls.observe({ conversationId: conversationId, tools: [tool()] })
+    calls.observe({ sessionId: conversationId, tools: [tool()] })
+    calls.observe({ sessionId: other, tools: [tool({ status: "completed" })] })
+    calls.observe({ sessionId: conversationId, tools: [tool()] })
     expect(port.read(id)).toMatchObject({
       kind: "known",
       call: { sessionId: conversationId, phase: { kind: "running" } },
@@ -260,14 +260,14 @@ describe("the calls of each server", () => {
     const port = calls.forServer("mcptest")
     const told = vi.fn()
     port.subscribe(id, told)
-    calls.observe({ conversationId: conversationId, tools: [tool()] })
+    calls.observe({ sessionId: conversationId, tools: [tool()] })
     const first = port.read(id)
     // The gateway keeps its latest tools: sixteen more push the app's out.
     const later = Array.from({ length: 16 }, (_, n) => {
       const { mcp: _mcp, ...plain } = tool({ toolId: `later-${n}` })
       return plain
     })
-    expect(calls.observe({ conversationId: conversationId, tools: later })).toEqual([])
+    expect(calls.observe({ sessionId: conversationId, tools: later })).toEqual([])
     expect(port.read(id)).toBe(first)
     expect(told).toHaveBeenCalledTimes(1)
   })
@@ -278,8 +278,8 @@ describe("the calls of each server", () => {
     const port = calls.forServer("mcptest")
     const told = vi.fn()
     port.subscribe(id, told)
-    calls.observe({ conversationId: conversationId, tools: [tool()] })
-    calls.observe({ conversationId: other, tools: [tool()] })
+    calls.observe({ sessionId: conversationId, tools: [tool()] })
+    calls.observe({ sessionId: other, tools: [tool()] })
     calls.forget(other)
     expect(port.read(id).kind).toBe("known")
     expect(told).toHaveBeenCalledTimes(1)
@@ -288,7 +288,7 @@ describe("the calls of each server", () => {
     expect(port.read(id)).toEqual({ kind: "missing" })
     expect(told).toHaveBeenCalledTimes(2)
     // A view of it arriving after it went does not bring it back.
-    expect(calls.observe({ conversationId: conversationId, tools: [tool()] })).toEqual([])
+    expect(calls.observe({ sessionId: conversationId, tools: [tool()] })).toEqual([])
     expect(port.read(id)).toEqual({ kind: "missing" })
     expect(told).toHaveBeenCalledTimes(2)
   })
@@ -297,10 +297,10 @@ describe("the calls of each server", () => {
     const calls = gatewayAppCalls()
     const port = calls.forServer("mcptest")
     calls.observe({
-      conversationId,
+      sessionId: conversationId,
       tools: [tool({ status: "completed", details: "Done" })],
     })
-    calls.observe({ conversationId, tools: [tool({ status: "running" })] })
+    calls.observe({ sessionId: conversationId, tools: [tool({ status: "running" })] })
     expect(port.read(id)).toMatchObject({ call: { phase: { kind: "running" } } })
   })
 
@@ -309,7 +309,7 @@ describe("the calls of each server", () => {
     const told = vi.fn()
     const stop = calls.forServer("mcptest").subscribe(id, told)
     stop()
-    calls.observe({ conversationId: conversationId, tools: [tool()] })
+    calls.observe({ sessionId: conversationId, tools: [tool()] })
     expect(told).not.toHaveBeenCalled()
   })
 })
@@ -328,9 +328,9 @@ describe("the servers' app plugins", () => {
     const changes = vi.fn()
     registry.subscribe(changes)
     const apps = gatewayApps({ registry, gateway, ports })
-    apps.observe({ conversationId: conversationId, tools: [tool()] })
+    apps.observe({ sessionId: conversationId, tools: [tool()] })
     apps.observe({
-      conversationId: conversationId,
+      sessionId: conversationId,
       tools: [tool({ status: "completed" })],
     })
     expect(changes).toHaveBeenCalledTimes(1)
@@ -366,14 +366,14 @@ describe("the servers' app plugins", () => {
           },
         },
       },
-    }).observe({ conversationId: conversationId, tools: [tool()] })
+    }).observe({ sessionId: conversationId, tools: [tool()] })
     const plugin = registry.plugin(appPluginId("mcptest"))
     if (plugin?.kind !== "app") throw new Error("no app plugin")
     await plugin.ports.server.release({
       sessionId: conversationId,
       server: "mcptest",
       app: {
-        executionId: "execution-1",
+        turnId: "execution-1",
         toolId: "call-1",
         instanceId: crypto.randomUUID(),
       },
@@ -385,7 +385,7 @@ describe("the servers' app plugins", () => {
   it("C2, C8: a view with no app calls registers nothing", () => {
     const registry = createWidgetRegistry<WidgetPlugin>([])
     gatewayApps({ registry, gateway, ports }).observe({
-      conversationId: conversationId,
+      sessionId: conversationId,
       tools: [tool({ mcp: { server: "mcptest", tool: "rows" } })],
     })
     expect(registry.plugin(appPluginId("mcptest"))).toBeUndefined()

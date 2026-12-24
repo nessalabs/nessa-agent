@@ -20,7 +20,7 @@ const first = "00000000-0000-4000-8000-000000000001"
 const second = "00000000-0000-4000-8000-000000000002"
 const stored = {
   digest: `sha256:${"ef".repeat(32)}`,
-  mimeType: "image/jpeg" as const,
+  mediaType: "image/jpeg" as const,
   size: 2,
 }
 const file: FileAttachment = {
@@ -72,7 +72,7 @@ function upload(store: ReturnType<typeof makeStore>, id: string) {
       placementId: id === "c0" ? "a1" : "a2",
       file: {
         digest: `sha256:${"ab".repeat(32)}`,
-        mimeType: file.resource.mimeType,
+        mediaType: file.resource.mimeType,
         size: file.resource.size,
       },
       bytes: new Blob(["raw"]),
@@ -121,7 +121,7 @@ it.each(["preparation", "staging"] as const)(
             reached.resolve()
             await blocked.promise
           }
-          return { conversationId: id }
+          return { sessionId: id }
         },
         stageAttachment: async (id) => {
           calls.push(id)
@@ -226,7 +226,7 @@ it("UP3: editing a retained input while preparation waits cannot redirect its re
     create: async (id) => {
       reached.resolve()
       await blocked.promise
-      return { conversationId: id }
+      return { sessionId: id }
     },
     stageAttachment: async () => stored,
   })
@@ -235,7 +235,7 @@ it("UP3: editing a retained input while preparation waits cannot redirect its re
     placementId: "a2",
     file: {
       digest: `sha256:${"ab".repeat(32)}`,
-      mimeType: file.resource.mimeType,
+      mediaType: file.resource.mimeType,
       size: file.resource.size,
     },
     bytes: new Blob(["raw"]),
@@ -265,7 +265,7 @@ it.each(["preparation", "staging"] as const)(
             reached.resolve()
             await blocked.promise
           }
-          return { conversationId: id }
+          return { sessionId: id }
         },
         stageAttachment: async () => {
           if (waiting === "staging") {

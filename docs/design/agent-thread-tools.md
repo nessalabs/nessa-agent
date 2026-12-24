@@ -20,7 +20,7 @@ repeat the call with `after` to continue. With no cursor it starts from now; `re
 beginning. `replay` and `after` are mutually exclusive. After sending a task,
 use replay when there was no prior checkpoint so a fast completion is included.
 `stop_thread` stops the named execution, or captures the current active execution
-when `executionId` is omitted. The application resolves the running execution from its authoritative live
+when `turnId` is omitted. The application resolves the running execution from its authoritative live
 snapshot, independently of the bounded message view: later Injected steering
 children do not hide their running parent. Queued work requires an explicit
 execution identity. A stop does not delete or close the conversation.
@@ -50,12 +50,12 @@ with two steps, both keyed by its `requestId`:
    turn is not moves to the next generation (at most `LAST_FIRST_GENERATION`), which a retry reaches
    in the same order.
 
-The answer carries `threadId` and the first turn's `executionId`, `command`
+The answer carries `sessionId` and the first turn's `turnId`, `command`
 and `reportsBack`. A thread made whose first message is not confirmed
-answers `first_message_not_sent` with the `threadId` and `requestId`; the
+answers `first_message_not_sent` with the `sessionId` and `requestId`; the
 same call again in the same turn sends it once. The same `requestId` with
 another message, or from a later turn (the SDK binds a spawn to the turn
-that made it), is `request_conflict`, naming the thread and whether its
+that made it), is `request_reused`, naming the thread and whether its
 first message is on record. Whether a request already made its thread is
 `ConversationService::creation_spawned`: the SDK's spawn record keyed by the
 creation request, the record that answers the replay. Whether its first
@@ -65,7 +65,7 @@ message is on record is read across every generation by one function,
 and [create_thread's access](../state/services/gateway/create-thread-access.md).
 
 `close_thread` with no argument closes the calling thread once its turn ends.
-With `threadId` it closes a thread the caller created with `create_thread`:
+With `sessionId` it closes a thread the caller created with `create_thread`:
 the SDK's ownership record of that spawn (its `parent_session`) is the one
 place that says who created it. That creator is a fact on the thread, and
 Cedar's `owner.close_created` (`conversation.close_created`) decides whether
@@ -74,7 +74,7 @@ the asking turn's thread is it; any other thread is refused with
 The close is the same mark either way: a child open now stops once its turn
 ends, and one not open stays parked until a new message opens it.
 
-`read_turn {threadId, executionId}` reads where a saved turn's input came
+`read_turn {sessionId, turnId}` reads where a saved turn's input came
 from and follows it back. A message from an agent names the turn it was sent
 from (`Agent(source conversation, source execution)` below), and a resumed turn
 names the turn it picks up; `read_turn` follows those links, at most 8, until
@@ -112,7 +112,7 @@ usage-limit continuation or an external event the gateway sends for the
 owner: whether a message is the owner's own is read from the same saved
 facts `read_turn` reads. Removing an accepted answer from the queue
 does not restore the question. A reply from a question card carries
-`expectedAskId` on send or steer and on receipt lookup. The command binds
+`ifAskId` on send or steer and on receipt lookup. The command binds
 the ID with the message bytes. Cedar decides whether this person can answer
 the current question. The gateway checks that decision and the exact ID
 before attempting delivery. Under the summary lock it checks again before
@@ -176,7 +176,7 @@ sequenceDiagram
     Window->>Host: notice titled with the question (review notice path)
     Panel->>Panel: tab added at the end with a dot, not shown
     Window->>Window: card with choices in the chat
-    Window->>Gateway: send the tapped label with expectedAskId
+    Window->>Gateway: send the tapped label with ifAskId
     Gateway->>Meta: check the waiting question and its addressee
     alt question changed or sender cannot answer
         Gateway-->>Window: settle stale_permission without a turn
@@ -208,7 +208,7 @@ in Nessa's words, so an agent nobody asked to work never puts it in front of
 the owner.
 
 Approving is the person's: a client draws the ask as the red access card and,
-on Approve, first sends the owner's own `conversation.setApprovalMode` (the
+on Approve, first sends the owner's own `sessions.setApprovalMode` (the
 same command the composer's access picker sends), and sends Approve as their
 message only once the conversation's view says it runs at that access: the
 end state, not the command's reply, so a change held for a turn's end or
@@ -256,7 +256,7 @@ sequenceDiagram
     participant Tools as nessa-agents
     participant Meta as summaries.ask
     participant Window as desktop window or panel
-    participant Gateway as conversation.setApprovalMode
+    participant Gateway as sessions.setApprovalMode
     Agent->>Tools: request_access {access: full, reason}
     Tools->>Meta: Nessa's ask {question, Approve | Not now, recommended: Not now, access: full}
     Tools-->>Agent: {asked, askId}: end your turn
@@ -320,7 +320,7 @@ sequenceDiagram
     G->>B: Agent-authored input {A, turn 7}: "please close"
     B->>G: read_turn(A, turn 7)
     G-->>B: [{origin: person, device: phone, said: "close it when done"}], startedBy: person
-    A->>G: close_thread {threadId: child}
+    A->>G: close_thread {sessionId: child}
     G-->>A: closing (A created it)
 ```
 
@@ -334,7 +334,7 @@ retain their existing separate note namespace: switching between passive and an
 active mode is a different existing operation, with no cross-namespace conflict
 or deduplication guarantee. Repeating a passive request with identical text returns
 the original note; changed text conflicts in the note owner. A caller retrying a stop should preserve
-the returned `executionId`; without it a changed active turn produces a conflict
+the returned `turnId`; without it a changed active turn produces a conflict
 rather than proving that the earlier stop completed. An omitted `requestId`
 means a new command on each call.
 
@@ -433,9 +433,9 @@ person stops it as they would any turn. Tests:
 `a_long_reply_is_cut_so_the_whole_report_fits_the_input_limit`,
 `waiting_reports_survive_reopening_until_settled`.
 
-For example, call `send_message({threadId, message: "Review the change"})`,
+For example, call `send_message({sessionId, message: "Review the change"})`,
 then either end the turn and let the report wake it, or wait in place with one
-`subscribe({threadId, executionId})` naming the returned execution. That call
+`subscribe({sessionId, turnId})` naming the returned execution. That call
 waits up to 30 s (its default) and answers `turn: {finished: true, outcome,
 reply}` as soon as the turn ends, at once if it already had; `finished: false`
 means it still runs. The reply is read as the report reads it
@@ -447,7 +447,7 @@ written because it was cancelled or its caller went, looks again so the report
 is sent as usual. Test:
 `one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_report`.
 
-To read a thread's events instead, call `subscribe({threadId, replay: true})`
+To read a thread's events instead, call `subscribe({sessionId, replay: true})`
 and continue with the returned `cursor` as `after` until `more` is false; use
 `waitMs` when waiting for later changes. A page holding only events the
 projection leaves out (message text, thinking) is read past, never answered
@@ -751,13 +751,13 @@ external MCP client supplies the target because its signed-in session can
 have several conversations running at once.
 
 ```sh
-nessa call conversation.whoami --params '{"conversationId":"00000000-0000-4000-8000-000000000001"}'
+nessa call sessions.getIdentity --params '{"sessionId":"00000000-0000-4000-8000-000000000001"}'
 ```
 
 The result includes the chat ID and title when set, committed agent and
 model, approval mode, and active execution ID when available. The selection
 does not identify which upstream backend produced a particular reply.
-`rootConversationId` and `parentConversationId` describe [fork ancestry](conversation-handoffs.md#transcript-access).
+`rootSessionId` and `parentSessionId` describe [fork ancestry](conversation-handoffs.md#transcript-access).
 `delegatedBy` identifies a visible spawning conversation. A new delegated
 thread can be its own fork root. For a shared chat, Cedar checks the
 person using the share against each related conversation. Acting as the

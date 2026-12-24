@@ -41,21 +41,26 @@ export default story(
     const { asImageAttachment, permissionTargets } =
       await import("@nessa/client/internal")
     const kiro = world.agent("kiro")
-    const { conversationId } = await newChat(client, {
+    const { sessionId: conversationId } = await newChat(client, {
       agent: "kiro",
       approvalMode: "ask",
     })
 
     const digest = `sha256:${createHash("sha256").update(TINY_PNG).digest("hex")}`
     const beginning = await client.sessions.beginAttachmentUpload(
-      { conversationId, digest, mimeType: "image/png", size: TINY_PNG.length },
+      {
+        sessionId: conversationId,
+        digest,
+        mediaType: "image/png",
+        size: TINY_PNG.length,
+      },
       { requestId: `eval-attachment-${world.id}` },
     )
     assert.equal(beginning.state, "upload_required")
     assert.ok(beginning.ticket)
     const uploaded = await client.files.upload({
       ticket: beginning.ticket,
-      mimeType: "image/png",
+      mediaType: "image/png",
       bytes: new Blob([TINY_PNG], { type: "image/png" }),
     })
     const imageReference = asImageAttachment(uploaded)
@@ -85,24 +90,25 @@ export default story(
     await client.chat.send(prepared)
 
     const reviewEntry = await waitFor(
-      async () => (await client.sessions.get({ conversationId })).permissions[0],
+      async () =>
+        (await client.sessions.get({ sessionId: conversationId })).permissions[0],
       (entry) => entry !== undefined,
       abort,
       "permission review to open on attachment turn",
     )
     assert.ok(reviewEntry)
     const detail = await client.chat.readReview({
-      conversationId,
-      review: reviewEntry.review,
+      sessionId: conversationId,
+      reviewId: reviewEntry.reviewId,
     })
     const allow = detail.options.find((each) => each.effect === "allow")
     assert.ok(allow, "review must offer an allow option")
     const [target] = permissionTargets({
-      conversationId,
+      sessionId: conversationId,
       permissions: [
         {
-          review: reviewEntry.review,
-          executionId: detail.executionId,
+          reviewId: reviewEntry.reviewId,
+          turnId: detail.turnId,
           permissionId: detail.permissionId,
           options: detail.options,
         },
@@ -138,7 +144,7 @@ export default story(
         details?.conversation,
       ]),
       [
-        ["attachment.upload_allowed", "attachment.begin", conversationId],
+        ["attachment.upload_allowed", "attachments.beginUpload", conversationId],
         ["attachment.stored", "attachment.upload", conversationId],
       ],
     )
@@ -168,9 +174,9 @@ export default story(
     const reread = await waitFor(
       async () => {
         const snapshot = await restarted.sessions
-          .get({ conversationId })
+          .get({ sessionId: conversationId })
           .catch(() => null)
-        return snapshot?.messages.find((each) => each.executionId === turn.executionId)
+        return snapshot?.messages.find((each) => each.turnId === turn.turnId)
       },
       (found) => found !== undefined,
       abort,

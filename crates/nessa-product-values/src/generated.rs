@@ -80,8 +80,8 @@ pub enum SharedRefusal {
     NotSupported,
     /// The thing changed since the revision the caller named. Read it again.
     RevisionMoved {
-        /// The revision there is now.
-        revision: u64,
+        /// The revision there is now, where the refusal knows it.
+        revision: Option<u64>,
     },
     /// The request id was used before, with other params.
     RequestReused,
@@ -91,19 +91,21 @@ impl SharedRefusal {
     /// Every code a shared refusal is spelled with, in manifest order.
     pub const CODES: &'static [&'static str] = &[
         "invalid_request",
-        "forbidden",
-        "unauthorized",
-        "response_too_large",
-        "temporarily_unavailable",
-        "unknown_method",
-        "revision_conflict",
+        "not_allowed",
+        "not_signed_in",
+        "too_large",
+        "busy",
+        "unavailable",
+        "not_supported",
+        "revision_moved",
         "request_reused",
     ];
 
-    /// The refusal a code spells, when the code alone says all of it.
+    /// The refusal a code spells, without what may come beside it.
     pub fn from_code(code: &str) -> Option<Self> {
         [
             Self::RequestReused,
+            Self::RevisionMoved { revision: None },
             Self::NotSupported,
             Self::Unavailable,
             Self::Busy,
@@ -121,20 +123,22 @@ impl ErrorCode for SharedRefusal {
     fn code(&self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::NotAllowed => "forbidden",
-            Self::NotSignedIn => "unauthorized",
-            Self::TooLarge => "response_too_large",
-            Self::Busy => "temporarily_unavailable",
-            Self::Unavailable => "temporarily_unavailable",
-            Self::NotSupported => "unknown_method",
-            Self::RevisionMoved { .. } => "revision_conflict",
+            Self::NotAllowed => "not_allowed",
+            Self::NotSignedIn => "not_signed_in",
+            Self::TooLarge => "too_large",
+            Self::Busy => "busy",
+            Self::Unavailable => "unavailable",
+            Self::NotSupported => "not_supported",
+            Self::RevisionMoved { .. } => "revision_moved",
             Self::RequestReused => "request_reused",
         }
     }
 
     fn details(&self) -> Option<Value> {
         match self {
-            Self::RevisionMoved { revision } => Some(json!({ "revision": revision })),
+            Self::RevisionMoved {
+                revision: Some(revision),
+            } => Some(json!({ "revision": revision })),
             _ => None,
         }
     }

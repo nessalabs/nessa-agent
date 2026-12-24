@@ -42,7 +42,7 @@ const AGENTS_LIST = {
   catalog: { revision: 1, source: "baseline", overrideState: "none" },
   snapshotId: 1,
   gatewayEpoch: "0".repeat(32),
-  agents: [
+  items: [
     {
       agent: "claude",
       launchSource: "default",
@@ -70,35 +70,35 @@ const AGENTS_LIST = {
 }
 
 const DEFAULT_METHODS = [
-  "server.health",
-  "auth.session",
-  "workspace.publish",
-  "conversation.followList",
-  "conversation.read",
-  "conversation.followView",
-  "conversation.answer",
+  "gateway.getHealth",
+  "connection.get",
+  "window.publish",
+  "sessions.followList",
+  "sessions.get",
+  "sessions.followView",
+  "reviews.answer",
   "agents.follow",
   "follows.stop",
-  "credential.list",
-  "credential.revoke",
-  "channel.list",
+  "credentials.list",
+  "credentials.revoke",
+  "projects.list",
   "mcpServers.list",
-  "terminal.list",
-  "agents.describe",
+  "terminals.list",
+  "agents.listDetails",
   "agents.list",
-  "voice.status",
-  "share.received",
-  "share.candidates",
-  "org.linkStatus",
-  "budget.list",
-  "pairing.pending",
-  "pairing.create",
-  "pairing.cancel",
-  "pairing.approve",
-  "pairing.setLinking",
-  "pairing.setTunnel",
-  "pairing.tunnel",
-  "vault.status",
+  "voice.getStatus",
+  "shares.listReceived",
+  "shares.getCandidates",
+  "organization.getLink",
+  "budgets.list",
+  "pairings.list",
+  "pairings.create",
+  "pairings.cancel",
+  "pairings.approve",
+  "pairings.setLinking",
+  "pairings.setTunnel",
+  "pairings.getTunnel",
+  "vault.getStatus",
 ]
 
 function grant(action: string) {
@@ -121,7 +121,7 @@ export function makeSessionReady(
     membershipId: "membership",
     credentialId: "owner-credential",
     audienceId: "gateway",
-    expiresAt: 2_000_000_000,
+    expiresAtSeconds: 2_000_000_000,
     grants: [grant("sessions.history"), ...managePermissions.map(grant)],
     complete: true,
     methods: [...methods],
@@ -213,10 +213,15 @@ export async function openScriptedGatewayPage(
       socket.send(
         JSON.stringify({
           type: "event",
-          event: "session.challenge",
+          event: "connection.challenged",
           seq: 1,
           stateVersion: 0,
-          payload: { minVersion: 1, maxVersion: 1, nonce, expiresAt: 2_000_000_000 },
+          payload: {
+            minVersion: 1,
+            maxVersion: 1,
+            nonce,
+            expiresAtSeconds: 2_000_000_000,
+          },
         }),
       )
 
@@ -231,7 +236,7 @@ export async function openScriptedGatewayPage(
           return
         const params = frame.params ?? {}
 
-        if (frame.method === "session.authenticate") {
+        if (frame.method === "connection.authenticate") {
           const matches = params.nonce === nonce
           socket.send(
             JSON.stringify(
@@ -241,7 +246,7 @@ export async function openScriptedGatewayPage(
                     type: "res",
                     id: frame.id,
                     ok: false,
-                    error: { code: "unauthorized", message: "nonce" },
+                    error: { code: "not_signed_in", message: "nonce" },
                   },
             ),
           )
@@ -271,12 +276,12 @@ export async function openScriptedGatewayPage(
         }
 
         let result: RpcResponse
-        if (frame.method === "server.health") {
+        if (frame.method === "gateway.getHealth") {
           result = {
             ok: true,
             payload: { ok: true, runtimeStatus: "ready", uptimeMs: 1 },
           }
-        } else if (frame.method === "workspace.publish") {
+        } else if (frame.method === "window.publish") {
           const windowId = String(params.windowId ?? "")
           const revision = Number(params.revision ?? 0)
           const held =
@@ -284,23 +289,23 @@ export async function openScriptedGatewayPage(
           const applied = held === undefined || revision >= held
           if (applied) publication = { windowId, revision }
           result = { ok: true, payload: { revision: applied ? revision : held, applied } }
-        } else if (frame.method === "conversation.followList") {
+        } else if (frame.method === "sessions.followList") {
           answer(id, method, { ok: true, payload: {} })
           const conversations = options.conversations ?? []
           tellList(emitEvent, params.followId, conversations, options.now())
           return
-        } else if (frame.method === "auth.session") {
+        } else if (frame.method === "connection.get") {
           result = { ok: true, payload: sessionReady }
-        } else if (frame.method === "channel.list") {
-          result = { ok: true, payload: { channels: [], complete: true } }
+        } else if (frame.method === "projects.list") {
+          result = { ok: true, payload: { items: [], complete: true } }
         } else if (frame.method === "mcpServers.list") {
           result = {
             ok: true,
-            payload: { complete: true, revision: "eval-fixture", servers: [] },
+            payload: { complete: true, revision: "eval-fixture", items: [] },
           }
-        } else if (frame.method === "terminal.list") {
-          result = { ok: true, payload: { terminals: [] } }
-        } else if (frame.method === "agents.describe") {
+        } else if (frame.method === "terminals.list") {
+          result = { ok: true, payload: { items: [] } }
+        } else if (frame.method === "agents.listDetails") {
           result = { ok: true, payload: agentsDescribed }
         } else if (frame.method === "agents.list") {
           result = { ok: true, payload: AGENTS_LIST }
@@ -311,21 +316,21 @@ export async function openScriptedGatewayPage(
           return
         } else if (frame.method === "follows.stop") {
           result = { ok: true, payload: {} }
-        } else if (frame.method === "remote.list") {
+        } else if (frame.method === "remoteGateways.list") {
           result = { ok: true, payload: { items: [] } }
-        } else if (frame.method === "voice.status") {
+        } else if (frame.method === "voice.getStatus") {
           result = { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
-        } else if (frame.method === "share.received") {
-          result = { ok: true, payload: { shares: [], serverNowMs: options.now() } }
-        } else if (frame.method === "share.candidates") {
+        } else if (frame.method === "shares.listReceived") {
+          result = { ok: true, payload: { items: [], serverNowMs: options.now() } }
+        } else if (frame.method === "shares.getCandidates") {
           result = { ok: true, payload: { people: [], teams: [], complete: true } }
-        } else if (frame.method === "org.linkStatus") {
+        } else if (frame.method === "organization.getLink") {
           result = { ok: true, payload: {} }
-        } else if (frame.method === "budget.list") {
-          result = { ok: true, payload: { revision: 0, limits: [] } }
-        } else if (frame.method === "credential.list") {
-          result = { ok: true, payload: { credentials: [] } }
-        } else if (frame.method === "vault.status") {
+        } else if (frame.method === "budgets.list") {
+          result = { ok: true, payload: { revision: 0, items: [] } }
+        } else if (frame.method === "credentials.list") {
+          result = { ok: true, payload: { items: [] } }
+        } else if (frame.method === "vault.getStatus") {
           result = { ok: true, payload: vaultStatus("unlocked") }
         } else {
           result = {
@@ -337,7 +342,7 @@ export async function openScriptedGatewayPage(
       })
     }
   await page.routeWebSocket(
-    /\/(?:browser\/)?session(?:\?|$)/,
+    /\/(?:browser\/session|connection)(?:\?|$)/,
     serve(makeSessionReady(options.methods)),
   )
   for (const remote of options.remotes ?? [])

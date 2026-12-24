@@ -27,18 +27,18 @@ export default story(
       const account = `${base}-team`
 
       const listed = await owner.organization.listGroups()
-      const root = listed.groups.find((each) => each.parentId === null)
+      const root = listed.items.find((each) => each.parentId === null)
       assert.ok(root, "organization root group exists")
-      await setOrgOpenAiKey(owner, root.id, `${base}-org-key`)
+      await setOrgOpenAiKey(owner, root.groupId, `${base}-org-key`)
 
       const team = await owner.organization.createGroup({
-        revision: (await owner.organization.listGroups()).revision,
-        parentId: root.id,
+        ifRevision: (await owner.organization.listGroups()).revision,
+        parentId: root.groupId,
         name: `${base} team`,
       })
       const session = await owner.connection.get()
       await owner.organization.addGroupMember({
-        revision: (await owner.organization.listGroups()).revision,
+        ifRevision: (await owner.organization.listGroups()).revision,
         groupId: team.groupId,
         membershipId: session.membershipId,
       })
@@ -48,7 +48,7 @@ export default story(
         ownerId: team.groupId,
       })
       const saved = await owner.organization.saveAgentProfile({
-        revision: profiles.revision,
+        ifRevision: profiles.revision,
         ownerId: team.groupId,
         name: `${base} profile`,
         agent: "codex",
@@ -57,7 +57,7 @@ export default story(
       const owned = await owner.account.listModelKeys({ groupId: team.groupId })
       await owner.account.setModelKey(
         {
-          revision: owned.revision,
+          ifRevision: owned.revision,
           groupId: team.groupId,
           provider: "openai",
           apiKey: provider.key(account),
@@ -75,10 +75,10 @@ export default story(
           },
           { requestId: `${base}-team-channel` },
         )
-      ).channel
+      ).project
       await owner.organization.setOwner(
         {
-          channelId: teamChannel.channelId,
+          projectId: teamChannel.projectId,
           to: { kind: "group", id: team.groupId },
           profileId: saved.profileId,
         },
@@ -87,12 +87,12 @@ export default story(
 
       const teamChat = randomUUID()
       await newChat(owner, {
-        conversationId: teamChat,
+        sessionId: teamChat,
         agent: agents.codex.kind,
-        channelId: teamChannel.channelId,
+        projectId: teamChannel.projectId,
       })
       await owner.sessions.setProfile({
-        conversationId: teamChat,
+        sessionId: teamChat,
         profileId: saved.profileId,
       })
       await replyTurn({
@@ -127,14 +127,14 @@ export default story(
           timeout: 10_000,
         })
         const firstStatus = await settleTurn(owner, teamChat, firstPrompt, abort)
-        const firstView = await owner.sessions.get({ conversationId: teamChat })
+        const firstView = await owner.sessions.get({ sessionId: teamChat })
         const firstTurn = firstView.messages.find((each) => each.userText === firstPrompt)
         assert.equal(firstStatus, "completed")
         assert.ok(firstTurn)
         const earlier = assertSmokeAnswer(
           parseSmokeAnswer(SAID_SMOKE, firstTurn.parts),
           provider.seen(),
-          { account, execution: firstTurn.executionId },
+          { account, execution: firstTurn.turnId },
         )
 
         const secondPrompt = `enterprise-smoke second ${seed}`
@@ -142,7 +142,7 @@ export default story(
         await sendText(owner, teamChat, secondPrompt)
         assert.equal(await settleTurn(owner, teamChat, secondPrompt, abort), "completed")
 
-        const secondView = await owner.sessions.get({ conversationId: teamChat })
+        const secondView = await owner.sessions.get({ sessionId: teamChat })
         const secondTurn = secondView.messages.find(
           (each) => each.userText === secondPrompt,
         )
@@ -150,7 +150,7 @@ export default story(
         const later = assertSmokeAnswer(
           parseSmokeAnswer(SAID_SMOKE, secondTurn.parts),
           provider.seen(),
-          { account, execution: secondTurn.executionId },
+          { account, execution: secondTurn.turnId },
         )
         assert.notEqual(
           later.token,
@@ -168,12 +168,12 @@ export default story(
             },
             { requestId: `${base}-personal-channel` },
           )
-        ).channel
+        ).project
         const movedChat = randomUUID()
         await newChat(owner, {
-          conversationId: movedChat,
+          sessionId: movedChat,
           agent: agents.codex.kind,
-          channelId: personalChannel.channelId,
+          projectId: personalChannel.projectId,
         })
         await replyTurn({
           client: owner,
@@ -186,7 +186,7 @@ export default story(
 
         await owner.organization.setOwner(
           {
-            channelId: personalChannel.channelId,
+            projectId: personalChannel.projectId,
             to: { kind: "group", id: team.groupId },
             profileId: saved.profileId,
           },
@@ -200,7 +200,7 @@ export default story(
 
         const movedView = await waitFor(
           async () => {
-            const view = await owner.sessions.get({ conversationId: movedChat })
+            const view = await owner.sessions.get({ sessionId: movedChat })
             return view.messages.find((each) => each.userText === movedPrompt) ?? null
           },
           (found) => found !== null,
@@ -213,7 +213,7 @@ export default story(
           provider.seen(),
           {
             account,
-            execution: movedView.executionId,
+            execution: movedView.turnId,
           },
         )
       } finally {

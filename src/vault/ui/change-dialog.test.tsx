@@ -66,7 +66,7 @@ it("unconfirmed recovery offers explicit unlock without a resubmission form", as
   await act(async () =>
     root.render(
       <VaultChangeDialog
-        view={{ kind: "finished", failure: "vault_change_not_confirmed" }}
+        view={{ kind: "finished", failure: "vault_change_unconfirmed" }}
         source={vaultAt("unlocked")}
         container={null}
         onSubmit={submit}

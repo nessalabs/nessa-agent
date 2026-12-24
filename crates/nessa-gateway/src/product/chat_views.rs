@@ -1,8 +1,8 @@
 use nessa_contract_sessions::shapes::{
-    ConversationListResult, ConversationObserveCursor, ConversationObserveResult, ConversationView,
+    SessionObserveCursor, SessionView, SessionsListAllResult, SessionsListResult,
 };
 use nessa_gateway_frame::Caller;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::{ConversationBound, ConversationEarlier};
 
@@ -35,7 +35,7 @@ impl From<ConversationError> for NotRead {
 impl ChatAccess {
     fn chats(&self) -> Result<&ConversationService, &'static str> {
         let service = self.state().conversation.service.as_deref();
-        service.ok_or(ConversationErrorCode::ConversationsNotConfigured.as_str())
+        service.ok_or(SessionErrorCode::NotSupported.as_str())
     }
 
     pub async fn may_watch(
@@ -64,7 +64,7 @@ impl ChatAccess {
         &self,
         caller: &Caller,
         chat: &ConversationId,
-    ) -> Result<ConversationView, NotRead> {
+    ) -> Result<SessionView, NotRead> {
         self.may_watch(caller, chat).await?;
         let read = read_view(
             self.state(),
@@ -99,7 +99,7 @@ impl ChatAccess {
         &self,
         caller: &Caller,
         archived: bool,
-    ) -> Result<ConversationListResult, NotRead> {
+    ) -> Result<SessionsListResult, NotRead> {
         let (state, session) = (self.state(), caller.session());
         let scope = admit_list(state, session).await?;
         let (service, frame) = (self.chats()?, caller.frame());
@@ -111,8 +111,8 @@ impl ChatAccess {
         &self,
         caller: &Caller,
         archived: bool,
-        from: Option<ConversationObserveCursor>,
-    ) -> Result<ConversationObserveResult, NotRead> {
+        from: Option<SessionObserveCursor>,
+    ) -> Result<SessionsListAllResult, NotRead> {
         let (state, session) = (self.state(), caller.session());
         let scope = admit_list(state, session).await?;
         let (service, frame) = (self.chats()?, caller.frame());

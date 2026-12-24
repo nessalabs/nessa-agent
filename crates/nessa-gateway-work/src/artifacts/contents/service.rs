@@ -5,11 +5,11 @@ use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::Written;
 use nessa_artifacts::domain::CommentId;
 use nessa_contract_work::methods::{
-    ArtifactComment, ArtifactComments, ArtifactReplies, ArtifactReply, ArtifactResolve,
-    ArtifactRevise, ArtifactVersions,
+    ArtifactsAddComment, ArtifactsAddReply, ArtifactsAddVersion, ArtifactsListComments,
+    ArtifactsListReplies, ArtifactsListVersions, ArtifactsResolveComment,
 };
 use nessa_conversation::application::{
-    comes_before_the_work, error_code, trace_refusal_causes, ArtifactCommentsView, ArtifactListing,
+    comes_before_the_work, trace_refusal_causes, ArtifactCommentsView, ArtifactListing,
     ArtifactReach, ArtifactRepliesView, ArtifactRevise as Revision, CommentAnswer, CommentAsk,
     ConversationCaller, ConversationError, ConversationService,
 };
@@ -38,7 +38,7 @@ fn failed(method: &str, error: ConversationError) -> Failed {
         ConversationError::MethodUnavailable => ContentRule::NoneKept,
         ConversationError::InvalidInput => ContentRule::Malformed,
         ConversationError::AfterItBegan(_) => return Failed::Lost,
-        error if comes_before_the_work(error_code(&error)) => return Failed::NotStarted,
+        error if comes_before_the_work(&error) => return Failed::NotStarted,
         _ => return Failed::Lost,
     })
 }
@@ -54,7 +54,7 @@ impl Contents for ServiceContents {
         self.0
             .artifact_versions(&reach, &reader, &artifact)
             .await
-            .map_err(|error| failed(ArtifactVersions::NAME, error))
+            .map_err(|error| failed(ArtifactsListVersions::NAME, error))
     }
 
     async fn comments(
@@ -67,7 +67,7 @@ impl Contents for ServiceContents {
         self.0
             .artifact_comments(reach, reader, artifact, after)
             .await
-            .map_err(|error| failed(ArtifactComments::NAME, error))
+            .map_err(|error| failed(ArtifactsListComments::NAME, error))
     }
 
     async fn replies(
@@ -81,7 +81,7 @@ impl Contents for ServiceContents {
         self.0
             .artifact_replies(reach, reader, artifact, thread, before)
             .await
-            .map_err(|error| failed(ArtifactReplies::NAME, error))
+            .map_err(|error| failed(ArtifactsListReplies::NAME, error))
     }
 
     async fn write(
@@ -92,9 +92,9 @@ impl Contents for ServiceContents {
         ask: CommentAsk,
     ) -> Result<CommentAnswer, Failed> {
         let method = match &ask {
-            CommentAsk::Thread { .. } => ArtifactComment::NAME,
-            CommentAsk::Reply { .. } => ArtifactReply::NAME,
-            CommentAsk::Resolve { .. } => ArtifactResolve::NAME,
+            CommentAsk::Thread { .. } => ArtifactsAddComment::NAME,
+            CommentAsk::Reply { .. } => ArtifactsAddReply::NAME,
+            CommentAsk::Resolve { .. } => ArtifactsResolveComment::NAME,
         };
         self.0
             .write_artifact_comment(reach, by.opens, by.signs, artifact, ask)
@@ -111,7 +111,7 @@ impl Contents for ServiceContents {
         self.0
             .revise(chat, by, ask)
             .await
-            .map_err(|error| failed(ArtifactRevise::NAME, error))
+            .map_err(|error| failed(ArtifactsAddVersion::NAME, error))
     }
 }
 
@@ -140,16 +140,19 @@ mod tests {
             (Error::MethodUnavailable, Rule::NoneKept),
             (Error::InvalidInput, Rule::Malformed),
         ] {
-            assert_eq!(failed("artifact.reply", error), Failed::Refused(rule));
+            assert_eq!(failed("artifacts.addReply", error), Failed::Refused(rule));
         }
-        assert_eq!(failed("artifact.reply", Error::Unavailable), Failed::Lost);
         assert_eq!(
-            failed("artifact.revise", Error::ModelChangeNotApplied),
+            failed("artifacts.addReply", Error::Unavailable),
+            Failed::Lost
+        );
+        assert_eq!(
+            failed("artifacts.addVersion", Error::ModelChangeNotApplied),
             Failed::NotStarted
         );
         for late in [Error::ArtifactNotFound, Error::ModelChangeNotApplied] {
             let late = Error::AfterItBegan(Box::new(late));
-            assert_eq!(failed("artifact.reply", late), Failed::Lost);
+            assert_eq!(failed("artifacts.addReply", late), Failed::Lost);
         }
     }
 }

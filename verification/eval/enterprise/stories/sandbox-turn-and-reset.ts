@@ -48,8 +48,8 @@ export default story(
       const assertParked = async (label: string) => {
         await waitFor(
           async () =>
-            (await stack.client.sessions.get({ conversationId })).lease?.state ===
-            "ended",
+            (await stack.client.sessions.get({ sessionId: conversationId })).lease
+              ?.state === "ended",
           (ended) => ended,
           AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
           `${label} turn slot to park`,
@@ -78,18 +78,18 @@ export default story(
 
       const staleCode = await refusalCode(
         stack.client.sessions.resetSandbox({
-          conversationId,
-          expectedLease: 1_000_000,
+          sessionId: conversationId,
+          ifLease: 1_000_000,
         }),
       )
-      assert.equal(staleCode, "conversation_configuration_changed")
+      assert.equal(staleCode, "session_setup_changed")
 
       const runningBeforeReset = stack.runnerPids()
       assert.ok(runningBeforeReset.length > 0, "runner PID seen before reset")
-      const { lease } = await stack.client.sessions.get({ conversationId })
+      const { lease } = await stack.client.sessions.get({ sessionId: conversationId })
       const reset = await stack.client.sessions.resetSandbox({
-        conversationId,
-        expectedLease: lease?.revision ?? 0,
+        sessionId: conversationId,
+        ifLease: lease?.revision ?? 0,
       })
       assert.equal(reset.sandbox?.state, "asleep")
 

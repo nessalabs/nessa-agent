@@ -45,7 +45,7 @@ type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 fn channel_url(endpoint: &Url, kind: &str) -> Result<Url, String> {
     let mut url = endpoint.clone();
-    let session = url.path().trim_end_matches('/').ends_with("/session");
+    let session = url.path().trim_end_matches('/').ends_with("/connection");
     {
         let mut segments = url.path_segments_mut().map_err(|_| "Invalid gateway URL")?;
         segments.pop_if_empty();
@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn preview_siblings_keep_the_configured_route() {
-        let base = Url::parse("wss://gateway.example/tenant/room/session/?box=boat").unwrap();
+        let base = Url::parse("wss://gateway.example/tenant/room/connection/?box=boat").unwrap();
         assert_eq!(
             channel_url(&base, "control").unwrap().as_str(),
             "wss://gateway.example/tenant/room/preview/control?box=boat"

@@ -12,7 +12,7 @@ function client(
   let listener: (error: Error) => void = () => {}
   const fake = {
     connection: { getGatewayHealth: vi.fn(health) },
-    sessions: { list: vi.fn(async () => ({ conversations: [{}, {}] })) },
+    sessions: { list: vi.fn(async () => ({ items: [{}, {}] })) },
     close: vi.fn(),
     onClose: (next: (error: Error) => void) => {
       listener = next

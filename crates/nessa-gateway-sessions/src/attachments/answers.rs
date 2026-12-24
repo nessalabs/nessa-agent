@@ -2,31 +2,31 @@ use nessa_attachments::application::{
     AuditDelivery, BeginError, BeginOutcome, UploadError, UploadRejection,
 };
 use nessa_attachments::entrypoint::socket::{PieceError, PieceOutcome};
-use nessa_contract_sessions::shapes::{AttachmentBeginResult, AttachmentWriteResult};
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_contract_sessions::shapes::{AttachmentsBeginUploadResult, AttachmentsWriteUploadResult};
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 
-pub(super) fn begun(request_id: String, outcome: BeginOutcome) -> AttachmentBeginResult {
+pub(super) fn begun(request_id: String, outcome: BeginOutcome) -> AttachmentsBeginUploadResult {
     match outcome {
-        BeginOutcome::Stored(stored) => AttachmentBeginResult {
+        BeginOutcome::Stored(stored) => AttachmentsBeginUploadResult {
             request_id,
             state: "stored".into(),
             ticket: None,
             expires_at_ms: None,
             digest: Some(stored.digest().to_string()),
-            mime_type: Some(stored.media_type().as_str().to_owned()),
+            media_type: Some(stored.media_type().as_str().to_owned()),
             size: Some(stored.size()),
         },
         BeginOutcome::UploadRequired {
             ticket,
             expires_at_ms,
-        } => AttachmentBeginResult {
+        } => AttachmentsBeginUploadResult {
             request_id,
             state: "upload_required".into(),
             ticket: Some(ticket.expose()),
             expires_at_ms: Some(expires_at_ms),
             digest: None,
-            mime_type: None,
+            media_type: None,
             size: None,
         },
     }
@@ -35,28 +35,28 @@ pub(super) fn begun(request_id: String, outcome: BeginOutcome) -> AttachmentBegi
 pub(super) fn not_begun(error: BeginError) -> (Code, Applied) {
     match error {
         BeginError::InvalidRequest => (Code::InvalidRequest, Applied::No),
-        BeginError::ConversationNotFound => (Code::ConversationNotFound, Applied::No),
-        BeginError::ConversationDeleted => (Code::ConversationDeleted, Applied::No),
+        BeginError::ConversationNotFound => (Code::SessionNotFound, Applied::No),
+        BeginError::ConversationDeleted => (Code::SessionDeleted, Applied::No),
         BeginError::ImagesUnsupported => (Code::ImageInputUnsupported, Applied::No),
-        BeginError::Capacity => (Code::AttachmentCapacity, Applied::No),
-        BeginError::Storage => (Code::AttachmentStorageUnavailable, Applied::No),
+        BeginError::Capacity => (Code::AttachmentLimitReached, Applied::No),
+        BeginError::Storage => (Code::Unavailable, Applied::No),
         BeginError::Audit => (Code::AuditUnavailable, Applied::Unknown),
-        BeginError::Unavailable => (Code::TemporarilyUnavailable, Applied::No),
+        BeginError::Unavailable => (Code::Busy, Applied::No),
     }
 }
 
-pub(super) fn written(up_to: u64, outcome: PieceOutcome) -> AttachmentWriteResult {
+pub(super) fn written(up_to: u64, outcome: PieceOutcome) -> AttachmentsWriteUploadResult {
     match outcome {
-        PieceOutcome::Taken { received } => AttachmentWriteResult {
+        PieceOutcome::Taken { received } => AttachmentsWriteUploadResult {
             received,
             digest: None,
-            mime_type: None,
+            media_type: None,
             size: None,
         },
-        PieceOutcome::Stored(stored) => AttachmentWriteResult {
+        PieceOutcome::Stored(stored) => AttachmentsWriteUploadResult {
             received: up_to,
             digest: Some(stored.digest().to_string()),
-            mime_type: Some(stored.media_type().as_str().to_owned()),
+            media_type: Some(stored.media_type().as_str().to_owned()),
             size: Some(stored.size()),
         },
     }
@@ -66,9 +66,7 @@ pub(super) fn not_written(error: PieceError) -> (Code, Applied) {
     match error {
         PieceError::TicketInvalid => (Code::UploadTicketInvalid, Applied::No),
         PieceError::OutOfOrder => (Code::UploadFailed, Applied::Unknown),
-        PieceError::Busy | PieceError::Upload(UploadError::Busy) => {
-            (Code::TemporarilyUnavailable, Applied::Unknown)
-        }
+        PieceError::Busy | PieceError::Upload(UploadError::Busy) => (Code::Busy, Applied::Unknown),
         PieceError::Upload(UploadError::TicketInvalid) => {
             (Code::UploadTicketInvalid, Applied::Unknown)
         }
@@ -90,12 +88,8 @@ pub(super) fn not_written(error: PieceError) -> (Code, Applied) {
             }
             UploadRejection::UnsupportedImage => (Code::UnsupportedImage, recorded(evidence)),
             UploadRejection::ImageTooLarge => (Code::ImageTooLarge, recorded(evidence)),
-            UploadRejection::StorageUnavailable => {
-                (Code::AttachmentStorageUnavailable, Applied::Unknown)
-            }
-            UploadRejection::NormalizationFailed => {
-                (Code::AttachmentStorageUnavailable, recorded(evidence))
-            }
+            UploadRejection::StorageUnavailable => (Code::Unavailable, Applied::Unknown),
+            UploadRejection::NormalizationFailed => (Code::Unavailable, recorded(evidence)),
         },
     }
 }

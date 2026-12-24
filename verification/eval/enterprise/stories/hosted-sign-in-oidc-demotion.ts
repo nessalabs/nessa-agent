@@ -16,8 +16,8 @@ async function changesGroups(client: PersonClient, name: string): Promise<string
     .listGroups()
     .then((listed) =>
       client.organization.createGroup({
-        revision: listed.revision,
-        parentId: listed.groups[0]!.id,
+        ifRevision: listed.revision,
+        parentId: listed.items[0]!.groupId,
         name,
       }),
     )

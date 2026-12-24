@@ -107,7 +107,7 @@ fn change(source: LaunchSourceChoice, request_id: &str) -> LaunchSourceChange {
 
 fn setup(stored_mock: bool, restart: Option<Arc<TheRun>>) -> Setup {
     let mut listed = catalog();
-    listed.agents = serde_json::from_value(json!([
+    listed.items = serde_json::from_value(json!([
         { "agent": "codex", "defaultModel": "m", "models": [], "launchSource": "default" }
     ]))
     .unwrap();
@@ -207,10 +207,7 @@ async fn a_launch_source_that_can_not_be_set_says_whether_it_may_be() {
 #[tokio::test]
 async fn a_restart_waits_for_agents_that_can_be_listed() {
     let setup = listing(true, None, Arc::new(Unlistable));
-    assert_eq!(
-        apply(&setup, "r1").await,
-        nothing("temporarily_unavailable")
-    );
+    assert_eq!(apply(&setup, "r1").await, nothing("unavailable"));
 }
 
 #[tokio::test]
@@ -263,10 +260,7 @@ async fn another_command_while_one_is_held_is_refused_and_recorded_cancelled() {
     let other = restart.hold("someone else", Box::new(|_| {}));
     assert_eq!(other, RestartHold::Held);
     let setup = setup(true, Some(restart));
-    assert_eq!(
-        apply(&setup, "r2").await,
-        nothing("temporarily_unavailable")
-    );
+    assert_eq!(apply(&setup, "r2").await, nothing("unavailable"));
     assert_eq!(
         phases(&setup),
         vec![

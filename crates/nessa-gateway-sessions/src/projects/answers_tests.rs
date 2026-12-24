@@ -62,12 +62,12 @@ fn spec_sessarea_060_the_default_project_is_first_and_files_are_not_told() {
     assert_eq!(
         rows[0],
         json!({
-            "channelId": "default", "name": "Conversations", "folder": "/work/default",
+            "projectId": "default", "name": "Conversations", "folder": "/work/default",
             "folderMade": false, "agent": null, "model": null, "approvalMode": "ask",
             "notes": "", "createdAtMs": 0,
-            "coordinatorConversationId": coordinator.to_string(),
+            "coordinatorSessionId": coordinator.to_string(),
             "coordinatorOn": true,
-            "place": { "version": 0, "homeBox": null, "twins": [] },
+            "place": { "revision": 0, "homeBox": null, "twins": [] },
             "twinOf": null,
             "owner": { "kind": "person", "id": "person" }
         })
@@ -79,7 +79,7 @@ fn spec_sessarea_060_the_default_project_is_first_and_files_are_not_told() {
     assert!(rows[1].get("resources").is_none());
 
     let unkept = to_value(listed(&listing(None), None, &person())).unwrap();
-    assert_eq!(unkept[0]["coordinatorConversationId"], json!(null));
+    assert_eq!(unkept[0]["coordinatorSessionId"], json!(null));
     assert_eq!(unkept[0]["coordinatorOn"], false);
     let without = ChannelListing {
         default: None,
@@ -129,15 +129,15 @@ fn spec_sessarea_060_a_listed_project_carries_its_place_and_its_root() {
     let wire = serde_json::to_value(&list).unwrap();
     assert_eq!(
         wire[0]["place"],
-        json!({ "version": 1, "homeBox": box_id, "twins": [{ "box": box_id, "channel": "ch_bbbbbbbbbb" }] })
+        json!({ "revision": 1, "homeBox": box_id, "twins": [{ "box": box_id, "project": "ch_bbbbbbbbbb" }] })
     );
     assert_eq!(
         wire[0]["twinOf"],
-        json!({ "gateway": "gw_mac", "channel": "default" })
+        json!({ "gateway": "gw_mac", "project": "default" })
     );
     assert_eq!(
         wire[1]["place"],
-        json!({ "version": 0, "homeBox": null, "twins": [] })
+        json!({ "revision": 0, "homeBox": null, "twins": [] })
     );
     assert_eq!(wire[1]["twinOf"], json!(null));
 }

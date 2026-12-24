@@ -24,7 +24,7 @@ export default story(
             await client.issues.create({
               projectId: "default",
               title: part,
-              parent: parent.issueId,
+              parentIssueId: parent.issueId,
             })
           ).issue,
         )
@@ -48,7 +48,11 @@ export default story(
     )
     await asApp(people, (client) =>
       client.issues
-        .setStatus({ issue: first.issueId, version: first.version, action: "close" })
+        .setStatus({
+          issueId: first.issueId,
+          ifRevision: first.revision,
+          action: "close",
+        })
         .then(({ issue }) => issue),
     )
     await subRowsRead(
@@ -65,7 +69,11 @@ export default story(
     )
     await asApp(people, (client) =>
       client.issues
-        .setStatus({ issue: second.issueId, version: second.version, action: "close" })
+        .setStatus({
+          issueId: second.issueId,
+          ifRevision: second.revision,
+          action: "close",
+        })
         .then(({ issue }) => issue),
     )
     await subRowsRead(

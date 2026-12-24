@@ -48,7 +48,7 @@ export function SharedWithYouPage() {
         onClose={close}
       />
     )
-  if (open?.kind === "channel")
+  if (open?.kind === "project")
     return (
       <SharedProject
         key={`${open.gatewayId ?? ""} ${open.id}`}
@@ -62,7 +62,7 @@ export function SharedWithYouPage() {
   return (
     <SharedList
       onOpen={(target) => {
-        if (target.kind === "conversation")
+        if (target.kind === "session")
           openSessionId(qualifyEntityId(target.gatewayId ?? LOCAL_GATEWAY_ID, target.id))
         else
           sidebar?.dispatch({
@@ -80,7 +80,7 @@ export function SharedWithYouPage() {
 
 /** What a row opens: a shared chat, issue or project. */
 interface OpenTarget {
-  readonly kind: "conversation" | "issue" | "channel"
+  readonly kind: "session" | "issue" | "project"
   readonly id: string
   /** The id of the reach of another person's gateway it is on, when it is not on the window's own. */
   readonly gatewayId?: string
@@ -149,14 +149,14 @@ function SharedList({ onOpen }: { onOpen: (target: OpenTarget) => void }) {
 
 const kindLabel = {
   issue: "Issue",
-  conversation: "Chat",
-  channel: "Project",
+  session: "Chat",
+  project: "Project",
 } as const
 
 const untitled = {
   issue: "Untitled issue",
-  conversation: "Untitled chat",
-  channel: "Untitled project",
+  session: "Untitled chat",
+  project: "Untitled project",
 } as const
 
 /** Who offered a reached gateway, by the organization's people the window knows. */
@@ -216,7 +216,7 @@ function SharedRow({
             : undefined
         }
       >
-        {share.work.kind === "conversation" ? (
+        {share.work.kind === "session" ? (
           share.owner ? (
             <OwnerMark owner={share.owner} name={owner} />
           ) : null

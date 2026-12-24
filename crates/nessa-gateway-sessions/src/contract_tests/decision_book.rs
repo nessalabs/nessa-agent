@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use nessa_conversation::application::{
     ConversationCaller, EasyChoices, HelperSettingsChange, HelperSettingsKey,
 };
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::{
@@ -173,7 +173,7 @@ async fn a_reason_is_kept_for_a_settled_decision_only(harness: &dyn DecisionBook
         ask: ask.to_owned(),
         reason: "Somebody still calls it.".to_owned(),
     };
-    let missing = refused(Code::ConversationNotFound);
+    let missing = refused(Code::SessionNotFound);
     let history = harness.history();
     for (by, asked, no) in [
         (&owner, why(None, &"e".repeat(32)), missing),
@@ -226,7 +226,7 @@ async fn a_returned_decision_is_shown_again_once(harness: &dyn DecisionBookHarne
     let show = |by: &ConversationCaller, chat: &ConversationId, ask: &OwnerAsk| {
         helper.show_anyway(by.clone(), chat.clone(), ask.ask_id.clone())
     };
-    let missing = Err(refused(Code::ConversationNotFound));
+    let missing = Err(refused(Code::SessionNotFound));
     assert_eq!(show(&stranger, &chat, &sent_back).await, missing);
     assert_eq!(show(&owner, &other, &sent_back).await, missing);
     let not_returned = Err(refused(Code::AskNotReturned));
@@ -288,7 +288,7 @@ pub async fn helper_settings_contract(harness: &dyn DecisionBookHarness) {
     assert_eq!(first.rev, 1);
     let was = first.defaults.screen;
 
-    for (base, code) in [(0, Code::InvalidRequest), (2, Code::RuleStale)] {
+    for (base, code) in [(0, Code::InvalidRequest), (2, Code::RevisionMoved)] {
         let set = helper.set(owner.clone(), None, screen(!was), base).await;
         assert_eq!(set, Err(refused(code)));
     }
@@ -309,7 +309,7 @@ pub async fn helper_settings_contract(harness: &dyn DecisionBookHarness) {
         assert_eq!(set, Err(refused(code)));
     }
     let nowhere = Some("ch_aaaaaaaaaa".to_owned());
-    let missing = Err(refused(Code::ChannelNotFound));
+    let missing = Err(refused(Code::ProjectNotFound));
     assert_eq!(
         helper.settings(owner.clone(), nowhere.clone()).await,
         missing
@@ -317,13 +317,13 @@ pub async fn helper_settings_contract(harness: &dyn DecisionBookHarness) {
     let set = helper.set(owner.clone(), nowhere.clone(), screen(!was), 1);
     assert_eq!(set.await, missing);
     let queue = helper.queue(owner.clone(), nowhere).await;
-    assert_eq!(queue, Err(refused(Code::ChannelNotFound)));
+    assert_eq!(queue, Err(refused(Code::ProjectNotFound)));
 
     let set = helper.set(owner.clone(), None, screen(!was), 1).await;
     let set = set.expect("sets");
     assert_eq!((set.rev, set.defaults.screen), (2, !was));
     let stale = helper.set(owner.clone(), None, screen(was), 1).await;
-    assert_eq!(stale, Err(refused(Code::RuleStale)));
+    assert_eq!(stale, Err(refused(Code::RevisionMoved)));
     let theirs = helper.settings(neighbour, None).await.expect("reads");
     assert_eq!((theirs.rev, theirs.defaults.screen), (1, was));
 

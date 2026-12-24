@@ -46,8 +46,8 @@ it("publishes complete history after echo admission and preserves it on replay",
   })
   const input = prepareSubmission({
     mode: "queued",
-    conversationId,
-    executionId: "execution-1",
+    sessionId: conversationId,
+    turnId: "execution-1",
     requestId: "action-1",
     text: "hello",
     attachments: [],
@@ -59,7 +59,7 @@ it("publishes complete history after echo admission and preserves it on replay",
   const first = views.at(-1)
   expect(first).toMatchObject({
     transcriptState: "complete",
-    messages: [{ executionId: input.executionId, userText: input.text }],
+    messages: [{ turnId: input.turnId, userText: input.text }],
     revision: "1",
   })
   await effects.submit(input)
@@ -69,7 +69,7 @@ it("publishes complete history after echo admission and preserves it on replay",
     prepareSubmission({
       ...input,
       mode: "steering",
-      executionId: "execution-2",
+      turnId: "execution-2",
       requestId: "action-2",
       text: "again",
     }),
@@ -78,8 +78,8 @@ it("publishes complete history after echo admission and preserves it on replay",
   expect(views.at(-1)).toMatchObject({
     transcriptState: "complete",
     messages: [
-      { executionId: "execution-1", userText: "hello" },
-      { executionId: "execution-2", userText: "again" },
+      { turnId: "execution-1", userText: "hello" },
+      { turnId: "execution-2", userText: "again" },
     ],
     revision: "2",
   })
@@ -89,7 +89,7 @@ it("publishes complete history after echo admission and preserves it on replay",
     prepareSubmission({
       ...input,
       mode: "steering",
-      executionId: "execution-3",
+      turnId: "execution-3",
       requestId: "action-3",
     }),
   )
@@ -128,7 +128,7 @@ it("refuses a follow of a conversation the echo scenario never opened the same w
   // the failure and not about refusing everything.
   await effects.create("00000000-0000-4000-8000-000000000001")
   expect(await firstWord(effects, "00000000-0000-4000-8000-000000000001")).toMatchObject({
-    view: { conversationId: "00000000-0000-4000-8000-000000000001" },
+    view: { sessionId: "00000000-0000-4000-8000-000000000001" },
   })
 })
 
@@ -147,7 +147,7 @@ it("echoes the images it was sent back as published files it holds, until it clo
   const conversationId = "00000000-0000-4000-8000-000000000002"
   await effects.create(conversationId)
   const bytes = new Blob(["png"], { type: "image/png" })
-  const file = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 3 }
+  const file = { digest: `sha256:${"a".repeat(64)}`, mediaType: "image/png", size: 3 }
   const image = await effects.stageAttachment(
     conversationId,
     file,
@@ -157,8 +157,8 @@ it("echoes the images it was sent back as published files it holds, until it clo
   await effects.submit(
     prepareSubmission({
       mode: "queued",
-      conversationId,
-      executionId: "execution-1",
+      sessionId: conversationId,
+      turnId: "execution-1",
       requestId: "action-1",
       text: "look",
       attachments: [image],
@@ -168,7 +168,7 @@ it("echoes the images it was sent back as published files it holds, until it clo
   const told = await firstWord(effects, conversationId)
   expect(told).toMatchObject({
     view: {
-      artifacts: [{ executionId: "execution-1", name: "echo-1.png", ...file }],
+      artifacts: [{ turnId: "execution-1", name: "echo-1.png", ...file }],
     },
   })
   const signal = new AbortController().signal
@@ -177,7 +177,7 @@ it("echoes the images it was sent back as published files it holds, until it clo
   expect(read.type).toBe("image/png")
   // Held as another type, it is another file, which nothing holds.
   await expect(
-    effects.readHeldFile(conversationId, { ...file, mimeType: "image/jpeg" }, signal),
+    effects.readHeldFile(conversationId, { ...file, mediaType: "image/jpeg" }, signal),
   ).rejects.toMatchObject({ reason: "not-held" })
   // Closing lets go of the bytes, as the gateway does; the record stays.
   await effects.close(conversationId)
@@ -193,7 +193,7 @@ it("lists the newest 64 files the echo agent published, as the gateway's view do
   const effects = scenarioEffects("echo")
   const conversationId = "00000000-0000-4000-8000-000000000003"
   await effects.create(conversationId)
-  const file = { digest: `sha256:${"b".repeat(64)}`, mimeType: "image/png", size: 3 }
+  const file = { digest: `sha256:${"b".repeat(64)}`, mediaType: "image/png", size: 3 }
   const image = await effects.stageAttachment(
     conversationId,
     file,
@@ -204,8 +204,8 @@ it("lists the newest 64 files the echo agent published, as the gateway's view do
     await effects.submit(
       prepareSubmission({
         mode: "queued",
-        conversationId,
-        executionId: `execution-${turn}`,
+        sessionId: conversationId,
+        turnId: `execution-${turn}`,
         requestId: `action-${turn}`,
         text: "again",
         attachments: [image],
@@ -213,9 +213,9 @@ it("lists the newest 64 files the echo agent published, as the gateway's view do
       }),
     )
   const told = await firstWord(effects, conversationId)
-  const artifacts = (told as { view: { artifacts: { executionId?: string }[] } }).view
+  const artifacts = (told as { view: { artifacts: { turnId?: string }[] } }).view
     .artifacts
   expect(artifacts).toHaveLength(64)
-  expect(artifacts[0]?.executionId).toBe("execution-2")
-  expect(artifacts.at(-1)?.executionId).toBe("execution-65")
+  expect(artifacts[0]?.turnId).toBe("execution-2")
+  expect(artifacts.at(-1)?.turnId).toBe("execution-65")
 })

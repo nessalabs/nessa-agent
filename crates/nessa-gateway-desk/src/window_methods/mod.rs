@@ -8,15 +8,14 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::domain::PrincipalId;
 use nessa_contract_desk::methods::{
-    WorkspaceAnswer, WorkspaceArrange, WorkspaceClosePane, WorkspacePublish, WorkspaceRead,
+    WindowAnswer, WindowArrange, WindowClosePane, WindowGet, WindowPublish,
 };
 use nessa_contract_desk::methods::{
-    WorkspaceAnswerError, WorkspaceArrangeError, WorkspaceClosePaneError, WorkspacePublishError,
-    WorkspaceReadError,
+    WindowAnswerError, WindowArrangeError, WindowClosePaneError, WindowGetError, WindowPublishError,
 };
 use nessa_contract_desk::shapes::{
-    WorkspaceAnswerParams, WorkspaceAnswerResult, WorkspaceArrangeParams, WorkspaceClosePaneParams,
-    WorkspaceControlResult, WorkspaceOpenWindow, WorkspacePublishParams, WorkspacePublishResult,
+    WindowAnswerParams, WindowAnswerResult, WindowArrangeParams, WindowClosePaneParams,
+    WindowPublishParams, WindowPublishResult, WorkspaceControlResult, WorkspaceOpenWindow,
     WorkspaceReadResult,
 };
 use nessa_gateway_frame::{
@@ -27,8 +26,8 @@ use nessa_product_values::{NoParams, SharedRefusal};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_workspace_windows::{
-    PublishedWindow, WindowAction, WindowAnswer, WindowCannot, WindowCommand, WindowPublished,
-    WorkspaceWindow,
+    PublishedWindow, WindowAction, WindowAnswer as Answered, WindowCannot, WindowCommand,
+    WindowPublished, WorkspaceWindow,
 };
 use tokio::sync::mpsc;
 
@@ -73,7 +72,7 @@ pub struct WindowChanged {
 
 pub trait WindowPlace: Send + Sync {
     fn publish(&self, id: &str, revision: u64, window: Option<WorkspaceWindow>) -> WindowPublished;
-    fn answer(&self, window_id: &str, command: u64, answer: WindowAnswer) -> bool;
+    fn answer(&self, window_id: &str, command: u64, answer: Answered) -> bool;
 }
 
 pub struct OpenedPlace {
@@ -114,11 +113,11 @@ impl WindowsArea {
 
     pub fn routes(self: &Arc<Self>) -> Routes {
         Routes::new()
-            .on::<WorkspacePublish, _>(self)
-            .on::<WorkspaceAnswer, _>(self)
-            .on::<WorkspaceArrange, _>(self)
-            .on::<WorkspaceClosePane, _>(self)
-            .on::<WorkspaceRead, _>(self)
+            .on::<WindowPublish, _>(self)
+            .on::<WindowAnswer, _>(self)
+            .on::<WindowArrange, _>(self)
+            .on::<WindowClosePane, _>(self)
+            .on::<WindowGet, _>(self)
     }
 
     fn place_of<E>(&self, caller: &Caller) -> Result<Arc<Box<dyn WindowPlace>>, Refused<E>> {
@@ -168,12 +167,12 @@ fn person_of(caller: &Caller) -> &PrincipalId {
 }
 
 #[async_trait]
-impl Handle<WorkspacePublish> for WindowsArea {
+impl Handle<WindowPublish> for WindowsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: WorkspacePublishParams,
-    ) -> Result<WorkspacePublishResult, Refused<WorkspacePublishError>> {
+        params: WindowPublishParams,
+    ) -> Result<WindowPublishResult, Refused<WindowPublishError>> {
         let place = self.place_of(caller)?;
         if !names_a_window(&params.window_id) || params.revision > LARGEST_WHOLE_NUMBER {
             return Err(unreadable());
@@ -181,7 +180,7 @@ impl Handle<WorkspacePublish> for WindowsArea {
         let window = params.window.map(window_from_wire).transpose();
         let window = window.map_err(|_| unreadable())?;
         let held = place.publish(&params.window_id, params.revision, window);
-        Ok(WorkspacePublishResult {
+        Ok(WindowPublishResult {
             revision: held.revision,
             applied: held.applied,
         })
@@ -189,31 +188,31 @@ impl Handle<WorkspacePublish> for WindowsArea {
 }
 
 #[async_trait]
-impl Handle<WorkspaceAnswer> for WindowsArea {
+impl Handle<WindowAnswer> for WindowsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: WorkspaceAnswerParams,
-    ) -> Result<WorkspaceAnswerResult, Refused<WorkspaceAnswerError>> {
+        params: WindowAnswerParams,
+    ) -> Result<WindowAnswerResult, Refused<WindowAnswerError>> {
         let place = self.place_of(caller)?;
         if !names_a_window(&params.window_id) || params.command_id > LARGEST_WHOLE_NUMBER {
             return Err(unreadable());
         }
         let answer = answered(params.outcome, params.revision, params.code);
         let answer = answer.ok_or_else(unreadable)?;
-        Ok(WorkspaceAnswerResult {
+        Ok(WindowAnswerResult {
             settled: place.answer(&params.window_id, params.command_id, answer),
         })
     }
 }
 
 #[async_trait]
-impl Handle<WorkspaceArrange> for WindowsArea {
+impl Handle<WindowArrange> for WindowsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        WorkspaceArrangeParams { window_id, action }: WorkspaceArrangeParams,
-    ) -> Result<WorkspaceControlResult, Refused<WorkspaceArrangeError>> {
+        WindowArrangeParams { window_id, action }: WindowArrangeParams,
+    ) -> Result<WorkspaceControlResult, Refused<WindowArrangeError>> {
         if !window_id.as_deref().is_none_or(names_a_window) {
             return Err(unreadable());
         }
@@ -225,16 +224,16 @@ impl Handle<WorkspaceArrange> for WindowsArea {
 }
 
 #[async_trait]
-impl Handle<WorkspaceClosePane> for WindowsArea {
+impl Handle<WindowClosePane> for WindowsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: WorkspaceClosePaneParams,
-    ) -> Result<WorkspaceControlResult, Refused<WorkspaceClosePaneError>> {
+        params: WindowClosePaneParams,
+    ) -> Result<WorkspaceControlResult, Refused<WindowClosePaneError>> {
         if !params.window_id.as_deref().is_none_or(names_a_window) {
             return Err(unreadable());
         }
-        let chat = ConversationId::new(&params.conversation_id).map_err(|_| unreadable())?;
+        let chat = ConversationId::new(&params.session_id).map_err(|_| unreadable())?;
         self.change(
             caller,
             params.window_id.as_deref(),
@@ -246,12 +245,12 @@ impl Handle<WorkspaceClosePane> for WindowsArea {
 }
 
 #[async_trait]
-impl Handle<WorkspaceRead> for WindowsArea {
+impl Handle<WindowGet> for WindowsArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<WorkspaceReadResult, Refused<WorkspaceReadError>> {
+    ) -> Result<WorkspaceReadResult, Refused<WindowGetError>> {
         let open = self.windows.read(caller, person_of(caller)).await;
         let open = open.map_err(not_read)?;
         let open: Vec<_> = open

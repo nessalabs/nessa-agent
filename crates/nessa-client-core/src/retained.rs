@@ -66,11 +66,11 @@ use nessa_auth::application::ports::Clock as WallClock;
 use nessa_contract_people::shapes::GrantFollowed;
 use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
 use nessa_contract_sessions::shapes::RecordReadErrorCode;
-use nessa_contract_work::shapes::ArtifactReadParams;
+use nessa_contract_work::shapes::ArtifactsReadParams;
 use nessa_product_values::limits::{
     MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, PASSIVE_MIN_REQUEST_TIMEOUT_MS,
 };
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::NATIVE_CONNECTION_CAPACITY;
 use nessa_protocol::product_contract::ConnectionOutcome;
@@ -330,14 +330,14 @@ pub enum ReadFailure {
     /// and it does not ask pinned status again. It is not an ungranted
     /// conversation.
     FollowLimit,
-    /// `artifact.read` answered a conversation product code this client
+    /// `artifacts.read` answered a conversation product code this client
     /// recognizes. The code is the one the gateway sent, including a released
     /// file, an unreadable artifact, a missing conversation, and any other
     /// taught code. A catalogue or checkpoint read does not produce this, and
-    /// it does not ask pinned status again. `temporarily_unavailable` is
+    /// it does not ask pinned status again. `busy` is
     /// [`ReadFailure::Unreachable`]: the range was already retried. A response
     /// this client was not taught is [`ReadFailure::Protocol`].
-    Product(ConversationErrorCode),
+    Product(SessionErrorCode),
 }
 
 /// Stops a read in progress: the flag every physical read and write asks,
@@ -863,7 +863,7 @@ pub use carrier::{LiveRecordDelivery, RetainedLiveRecords};
 /// Whether the gateway, not the local follow rule, dropped `id`. The last
 /// record in the frame wins, the same rule the replica uses.
 fn revoked_by_gateway(id: &str, start: bool, grants: &[GrantFollowed]) -> bool {
-    match grants.iter().rfind(|told| told.conversation_id == id) {
+    match grants.iter().rfind(|told| told.session_id == id) {
         Some(told) => told.grant.is_none(),
         None => start,
     }
@@ -1281,7 +1281,7 @@ impl RetainedCache {
     }
 
     /// Follow this receiver's grants on `grants.follow`, and each chat
-    /// `follow` names on `conversation.followView`. The catalogue is not read.
+    /// `follow` names on `sessions.followView`. The catalogue is not read.
     /// `on_withdrawn` runs as each revoke is stored, so the audit does not
     /// wait for this call to return. `on_synced` runs after each complete
     /// frame, with how many conversations the replica holds. The call stays
@@ -1455,10 +1455,10 @@ impl RetainedCache {
                     .grants
                     .iter()
                     .map(|told| {
-                        let id = told.conversation_id.clone();
+                        let id = told.session_id.clone();
                         match told.grant.as_ref().filter(|_| follow.contains(&id)) {
                             Some(held) => {
-                                let revision = held.policy_revision.parse().unwrap_or(0);
+                                let revision = held.revision.parse().unwrap_or(0);
                                 (id, false, Some(held.capabilities.clone()), revision)
                             }
                             None => (id, true, None, 0),
@@ -2983,7 +2983,7 @@ fn cache_failure(error: &CacheError) -> ReadFailure {
     }
 }
 
-/// One `artifact.read` range from the peer `access` names. The range is the
+/// One `artifacts.read` range from the peer `access` names. The range is the
 /// caller's. Nothing is written to a cache. A file the peer does not hold, or
 /// a conversation it does not grant, is [`ReadFailure::Product`].
 pub fn read_peer_artifact(
@@ -3007,11 +3007,11 @@ pub fn read_peer_artifact(
     let offline = Arc::new(AtomicBool::new(false));
     let session = connect_reader(&access, clock, &ending, &offline)?;
     let connection = GatewayConnection::new(session);
-    let params = ArtifactReadParams {
-        conversation_id: Some(file.conversation.to_string()),
+    let params = ArtifactsReadParams {
+        session_id: Some(file.conversation.to_string()),
         artifact_id: None,
         digest: file.digest.to_owned(),
-        mime_type: file.media_type.to_owned(),
+        media_type: file.media_type.to_owned(),
         size: file.size,
         offset: file.offset,
         max_bytes: file.max_bytes as u64,

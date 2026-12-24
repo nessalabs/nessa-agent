@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NessaRpcError, type EnterpriseStatusResult } from "@nessa/client/internal"
+import { NessaRpcError, type EnterpriseGetResult } from "@nessa/client/internal"
 import { reachableStates } from "../../../model/check-reachable"
 import {
   noRead,
@@ -20,7 +20,7 @@ const org = (
 function status(
   name: string,
   shape: "ofOne" | "fresh" | "old" | "partial",
-): EnterpriseStatusResult {
+): EnterpriseGetResult {
   const ageMs = shape === "old" ? 12 * 60_000 + 5 : 3 * 60_000 + 59_999
   return {
     enterpriseId: `ent-${name}`,
@@ -50,8 +50,8 @@ const answers = [
 ] as const
 
 const errors = [
-  new NessaRpcError("enterprise_not_configured", "no link"),
-  new NessaRpcError("enterprise_unavailable", "no view yet"),
+  new NessaRpcError("not_supported", "no link"),
+  new NessaRpcError("unavailable", "no view yet"),
   new Error("socket closed"),
 ] as const
 
@@ -73,7 +73,7 @@ interface OracleState {
 }
 
 interface ProductState {
-  readonly read: TeamRead<EnterpriseStatusResult>
+  readonly read: TeamRead<EnterpriseGetResult>
   readonly oracle: OracleState
 }
 
@@ -89,7 +89,7 @@ const initialOracle: OracleState = {
 
 const retry = () => {}
 
-function event(step: Step): TeamReadEvent<EnterpriseStatusResult> {
+function event(step: Step): TeamReadEvent<EnterpriseGetResult> {
   if (step.kind === "ask") return { type: "ask", key: step.key }
   if (step.kind === "answer")
     return { type: "answer", seq: step.seq, value: answers[step.value]! }
@@ -126,7 +126,7 @@ function expectedPage(oracle: OracleState): EnterprisePage {
   const failed = oracle.error === undefined ? undefined : errors[oracle.error]
   if (value === undefined) {
     if (failed === undefined) return { kind: "reading" }
-    if (failed instanceof NessaRpcError && failed.code === "enterprise_not_configured")
+    if (failed instanceof NessaRpcError && failed.code === "not_supported")
       return { kind: "notConfigured" }
     if (failed instanceof NessaRpcError) return { kind: "noView", retry }
     return { kind: "failed", retry }

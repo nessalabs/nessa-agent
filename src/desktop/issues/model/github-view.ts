@@ -145,7 +145,7 @@ export function ageWords(at: number, now: number): string {
 const refusalWords: Readonly<Record<string, string>> = {
   issue_source_not_connected: "GitHub is not connected on this gateway.",
   issue_source_unauthorized: "GitHub refused the sign-in. Connect it again.",
-  issue_not_permitted: "You can't read GitHub for this task.",
+  not_allowed: "You can't read GitHub for this task.",
   issue_not_found: "This task is gone.",
 }
 
@@ -183,9 +183,10 @@ export function sheetNote(sheet: GithubSheet, now: number): SheetNote | null {
       }
     }
     case "stale": {
-      const at = sheet.read ? ageWords(sheet.read.readAt, now) : ""
+      const at = sheet.read ? ageWords(sheet.read.readAtMs, now) : ""
       const limited =
-        sheet.refusal === "issue_source_rate_limited" || sheet.read?.retryAt !== undefined
+        sheet.refusal === "issue_source_rate_limited" ||
+        sheet.read?.retryAtMs !== undefined
       return {
         words: limited
           ? `From GitHub ${at}. GitHub asked to wait, so this is not current.`

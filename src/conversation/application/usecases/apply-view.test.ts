@@ -7,7 +7,7 @@ import { applyView } from "./apply-view"
 import { beginSend, failSend } from "./send-draft"
 
 const view: ConversationView = {
-  conversationId: "server",
+  sessionId: "server",
   artifacts: [],
   notes: [],
   unreadable: [],
@@ -23,7 +23,7 @@ const view: ConversationView = {
   transcriptState: "complete",
   messages: [
     {
-      executionId: "run",
+      turnId: "run",
       userText: "read",
       attachments: [],
       files: [],
@@ -36,7 +36,7 @@ const view: ConversationView = {
   ],
   pending: [
     {
-      executionId: "next",
+      turnId: "next",
       text: "follow up",
       attachments: [],
       files: [],
@@ -47,8 +47,8 @@ const view: ConversationView = {
   questionsWaiting: [],
   permissions: [
     {
-      review: "0".repeat(32),
-      executionId: "run",
+      reviewId: "0".repeat(32),
+      turnId: "run",
       permissionId: "review",
       toolId: "tool",
       title: "Read",
@@ -63,7 +63,7 @@ const view: ConversationView = {
   questions: [],
   tools: [
     {
-      executionId: "run",
+      turnId: "run",
       input: "",
       details: "",
       toolId: "tool",
@@ -143,8 +143,8 @@ it("keeps error and status separate from actual assistant text, and handles empt
 
 it("keeps a question while the view lists it and drops it when a later view does not", () => {
   const question = {
-    question: "0".repeat(32),
-    executionId: "run",
+    questionSetId: "0".repeat(32),
+    turnId: "run",
     questionId: "place",
     message: "Where should this land?",
     questions: [],
@@ -172,7 +172,7 @@ it("labels confirmed waiting work as queued without inventing an assistant messa
   const projected = applyView(conversation("tab"), {
     ...view,
     pending: [
-      { executionId: "run", text: "read", attachments: [], files: [], mode: "queued" },
+      { turnId: "run", text: "read", attachments: [], files: [], mode: "queued" },
     ],
     messages: [{ ...view.messages[0]!, parts: [], status: "queued" }],
   })
@@ -186,7 +186,7 @@ it("shows provider attachment as starting rather than model thinking", () => {
     lifecycle: { phase: "starting" },
     messages: [{ ...view.messages[0]!, parts: [], status: "queued" }],
     pending: [
-      { executionId: "run", text: "read", attachments: [], files: [], mode: "queued" },
+      { turnId: "run", text: "read", attachments: [], files: [], mode: "queued" },
     ],
   })
   expect(projected.phase).toBe("starting")
@@ -202,7 +202,7 @@ it("does not label queued work as model thinking after attachment failed", () =>
     },
     messages: [{ ...view.messages[0]!, parts: [], status: "queued" }],
     pending: [
-      { executionId: "run", text: "read", attachments: [], files: [], mode: "queued" },
+      { turnId: "run", text: "read", attachments: [], files: [], mode: "queued" },
     ],
   })
   expect(projected.phase).toBe("idle")
@@ -240,7 +240,7 @@ function stoppedQueue(queueComplete: boolean) {
     queueComplete: true,
     transcriptState: "complete",
     pending: identities.map((executionId) => ({
-      executionId,
+      turnId: executionId,
       text: executionId,
       attachments: [],
       files: [],
@@ -262,7 +262,7 @@ function stoppedQueue(queueComplete: boolean) {
     queueComplete,
     messages: [
       {
-        executionId: "three",
+        turnId: "three",
         userText: "three",
         attachments: [],
         files: [],
@@ -277,7 +277,7 @@ function stoppedQueue(queueComplete: boolean) {
 function userReceipts(turns: Turn[]) {
   return turns
     .filter((turn): turn is UserTurn => turn.from === "user")
-    .map((turn) => [turn.executionId, turn.receipt])
+    .map((turn) => [turn.turnId, turn.receipt])
 }
 
 it("a complete empty queue retires confirmed queued rows the server no longer lists", () => {
@@ -430,7 +430,7 @@ it("stale queued rows no longer hold the conversation in thinking after an offli
 
 const DIGEST = `sha256:${"ab".repeat(32)}`
 it("shows a turn it never held the bytes for as text plus image references", () => {
-  const picture = { digest: DIGEST, mimeType: "image/png" as const, size: 2048 }
+  const picture = { digest: DIGEST, mediaType: "image/png" as const, size: 2048 }
   const applied = applyView(emptyLocalTabs().conversations[0]!, {
     ...view,
     tools: [],
@@ -438,7 +438,7 @@ it("shows a turn it never held the bytes for as text plus image references", () 
     questions: [],
     messages: [
       {
-        executionId: "captioned",
+        turnId: "captioned",
         userText: "what is this?",
         attachments: [picture],
         files: [],
@@ -447,9 +447,9 @@ it("shows a turn it never held the bytes for as text plus image references", () 
       },
       // An image-only turn still has content, so the transcript has something to paint.
       {
-        executionId: "bare",
+        turnId: "bare",
         userText: "",
-        attachments: [picture, { ...picture, mimeType: "image/jpeg" }],
+        attachments: [picture, { ...picture, mediaType: "image/jpeg" }],
         files: [],
         parts: [],
         status: "queued",
@@ -457,14 +457,14 @@ it("shows a turn it never held the bytes for as text plus image references", () 
     ],
     pending: [
       {
-        executionId: "bare",
+        turnId: "bare",
         text: "",
-        attachments: [picture, { ...picture, mimeType: "image/jpeg" }],
+        attachments: [picture, { ...picture, mediaType: "image/jpeg" }],
         files: [],
         mode: "queued",
       },
       {
-        executionId: "waiting",
+        turnId: "waiting",
         text: "",
         attachments: [picture],
         files: [],
@@ -480,7 +480,7 @@ it("shows a turn it never held the bytes for as text plus image references", () 
     ],
     [
       { type: "image-reference", ...picture },
-      { type: "image-reference", ...picture, mimeType: "image/jpeg" },
+      { type: "image-reference", ...picture, mediaType: "image/jpeg" },
     ],
     [{ type: "image-reference", ...picture }],
   ])
@@ -494,7 +494,7 @@ it("keeps a sent turn's local previews when the gateway echoes it by reference",
     placementId: "f",
     upload: {
       status: "stored" as const,
-      image: { digest: DIGEST, mimeType: "image/png" as const, size: 2048 },
+      image: { digest: DIGEST, mediaType: "image/png" as const, size: 2048 },
     },
     resource: AttachmentResource.create({
       name: "finder.png",
@@ -524,9 +524,9 @@ it("keeps a sent turn's local previews when the gateway echoes it by reference",
     pending: [],
     messages: [
       {
-        executionId: "mine",
+        turnId: "mine",
         userText: "",
-        attachments: [{ digest: DIGEST, mimeType: "image/png", size: 2048 }],
+        attachments: [{ digest: DIGEST, mediaType: "image/png", size: 2048 }],
         files: [],
         parts: [],
         status: "running",
@@ -625,7 +625,7 @@ it("keeps the observed input boundary through pending acknowledgement and an inc
   const base = emptyLocalTabs()
   const before = applyView(base.conversations[0]!, {
     ...view,
-    messages: [{ ...view.messages[0]!, executionId: "B" }],
+    messages: [{ ...view.messages[0]!, turnId: "B" }],
     pending: [],
   })
   const sent = beginSend(
@@ -641,12 +641,10 @@ it("keeps the observed input boundary through pending acknowledgement and an inc
   const acknowledged = applyView(sent.conversations[0]!, {
     ...view,
     messages: [],
-    pending: [
-      { executionId: "A", text: "local", attachments: [], files: [], mode: "queued" },
-    ],
+    pending: [{ turnId: "A", text: "local", attachments: [], files: [], mode: "queued" }],
   })
   expect(acknowledged.turns[0]).toMatchObject({
-    executionId: "A",
+    turnId: "A",
     observedInput: "B",
     receipt: "queued",
   })
@@ -657,7 +655,7 @@ it("keeps the observed input boundary through pending acknowledgement and an inc
     pending: [],
   })
   expect(omitted.turns[0]).toMatchObject({
-    executionId: "A",
+    turnId: "A",
     observedInput: "B",
     receipt: "queued",
   })
@@ -668,7 +666,7 @@ it("carries the files its agent published as the view lists them, and replaces t
     executionId: "run",
     name: "chart.png",
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "image/png",
+    mediaType: "image/png",
     size: 3,
   }
   const first = applyView(conversation("tab"), { ...view, artifacts: [published] })
@@ -713,7 +711,7 @@ it("preserves unchanged turn references when streaming updates only the latest t
     pending: [],
     messages: [
       {
-        executionId: "exec-1",
+        turnId: "exec-1",
         userText: "First",
         attachments: [],
         files: [],
@@ -721,7 +719,7 @@ it("preserves unchanged turn references when streaming updates only the latest t
         status: "completed",
       },
       {
-        executionId: "exec-2",
+        turnId: "exec-2",
         userText: "Second",
         attachments: [],
         files: [],
@@ -773,9 +771,9 @@ it("preserves unchanged turn references when streaming updates only the latest t
 })
 
 it("[TURN-019|test|panel-knows-what-to-send-again] keeps its words to send again when it was words alone", () => {
-  const image = { digest: "sha256:a", mimeType: "image/png" as const, size: 4 }
+  const image = { digest: "sha256:a", mediaType: "image/png" as const, size: 4 }
   const left = {
-    executionId: "left",
+    turnId: "left",
     userText: "Plot May",
     attachments: [],
     files: [],
@@ -794,7 +792,7 @@ it("[TURN-019|test|panel-knows-what-to-send-again] keeps its words to send again
     { attachments: [image] },
     { files: [{ path: "/notes.md" }] },
     { plugin: "Weather" },
-    { app: { server: "weather" } },
+    { mcpApp: { server: "weather" } },
   ])
     expect(drawn({ ...left, ...more })?.notSent).toEqual({})
 })

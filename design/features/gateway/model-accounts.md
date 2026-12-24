@@ -7,8 +7,8 @@ provider key (Anthropic for Claude, OpenAI for Codex), sees which providers
 each group holds a key for, and removes a key. A team chat is billed to its
 owning team's key when that team has one for the agent's provider, and to the
 organization's key otherwise. The egress reads the key when it forwards a
-request (P2-5a PR 1); this feature is the admin's side, `modelAccount.get`,
-`modelAccount.setKey` and `modelAccount.clearKey`, and the payer rule the turn
+request (P2-5a PR 1); this feature is the admin's side, `modelKeys.list`,
+`modelKeys.set` and `modelKeys.delete`, and the payer rule the turn
 admission uses (next PR).
 
 The key change order is the ModelAccountKeys model
@@ -28,7 +28,7 @@ The key change order is the ModelAccountKeys model
   Required scenarios: only-live-groups-and-well-formed-commands, members-are-refused, an-orphaned-key-of-a-deleted-team-is-cleared
 - **MACC-005**: The payer of a team turn is the owning team when it has a key for the provider, otherwise the organization (`fallback: true`), otherwise none (`model_account_missing`). It never depends on who started the turn and never walks through a parent group. `fallsBackToOrganization` says a team lacks a key the organization holds.
   Required scenarios: payer-is-the-team-or-the-root, a-parent-key-never-pays-for-a-child-team, a-team-falls-back-only-for-a-key-the-organization-holds
-- **MACC-006**: A message refused `model_account_missing` says "No model key" under it, not "Couldn't send", and where Settings has Teams it offers "Add a key", which opens Settings › Teams. Each team's page there (the top team is the organization) has a Model keys section, one row per provider the wire names (`ModelProviderName`), saying whether this group holds a key, as one `modelAccount.get` answers it, and, when that answer's `fallsBackToOrganization` is set, that the organization's key pays where the team has none. The window never works out who pays itself. Add or Replace sends the key once through `modelAccount.setKey` at the later of the revision last read and the one the window's last change answered, and says a refusal in words (the provider refused the key, did not answer, the keys changed); Remove sends `clearKey`; the section is read again after either. A member who follows "Add a key" is told on Settings › Teams that only an admin manages teams (the gateway refuses them `group.list` and `modelAccount.get` alike, both admin grants). A read that fails after a change says so and offers Try again rather than showing the keys as they were. The window keeps no key after its sheet closes.
+- **MACC-006**: A message refused `model_account_missing` says "No model key" under it, not "Couldn't send", and where Settings has Teams it offers "Add a key", which opens Settings › Teams. Each team's page there (the top team is the organization) has a Model keys section, one row per provider the wire names (`ModelProviderName`), saying whether this group holds a key, as one `modelKeys.list` answers it, and, when that answer's `fallsBackToOrganization` is set, that the organization's key pays where the team has none. The window never works out who pays itself. Add or Replace sends the key once through `modelKeys.set` at the later of the revision last read and the one the window's last change answered, and says a refusal in words (the provider refused the key, did not answer, the keys changed); Remove sends `clearKey`; the section is read again after either. A member who follows "Add a key" is told on Settings › Teams that only an admin manages teams (the gateway refuses them `groups.list` and `modelKeys.list` alike, both admin grants). A read that fails after a change says so and offers Try again rather than showing the keys as they were. The window keeps no key after its sheet closes.
   Required scenarios: no-key-says-where-to-add-one
   Tier: pr
 

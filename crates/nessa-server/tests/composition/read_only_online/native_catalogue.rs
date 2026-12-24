@@ -19,23 +19,23 @@ fn call(product: &NativeProductSession, method: &str, params: Value) -> Value {
 }
 
 fn ids(list: &Value) -> BTreeSet<String> {
-    let rows = list["conversations"].as_array().unwrap();
+    let rows = list["items"].as_array().unwrap();
     let ids: BTreeSet<_> = rows
         .iter()
-        .map(|row| row["conversationId"].as_str().unwrap().into())
+        .map(|row| row["sessionId"].as_str().unwrap().into())
         .collect();
     assert_eq!(ids.len(), rows.len(), "no repeated identity");
     ids
 }
 
 fn check(product: &NativeProductSession, expected: &BTreeSet<String>) {
-    let list = call(product, "conversation.list", json!({}));
+    let list = call(product, "sessions.list", json!({}));
     assert_eq!(&ids(&list), expected);
     assert_eq!(list["complete"], true);
-    let observed = call(product, "conversation.observe", json!({}));
+    let observed = call(product, "sessions.listAll", json!({}));
     assert_eq!(&ids(&observed), expected);
     assert_eq!(observed["complete"], true);
-    assert!(observed.get("cursor").is_none());
+    assert!(observed.get("next").is_none());
 }
 
 fn listed(
@@ -62,7 +62,7 @@ fn listed(
             copying = payload["more"] == true;
             let change = &payload["change"];
             if change.get("rows").is_some() {
-                held.extend(ids(&json!({"conversations": change["rows"]})));
+                held.extend(ids(&json!({"items": change["rows"]})));
             }
             if let Some(removed) = change["removed"].as_str() {
                 assert!(held.remove(removed), "{frame}");
@@ -86,11 +86,7 @@ fn connect(root: &Path, instance: &str) -> (NativeDeviceSession, Arc<NativeProdu
     .unwrap();
     let product = native.open_product(instance.into()).unwrap();
     let ready = product.wait_ready().unwrap();
-    for method in [
-        "conversation.list",
-        "conversation.observe",
-        "conversation.followList",
-    ] {
+    for method in ["sessions.list", "sessions.listAll", "sessions.followList"] {
         assert!(ready
             .methods()
             .iter()
@@ -113,11 +109,7 @@ fn native_paired_catalogue_stress() {
     let mut expected = BTreeSet::from([setup.conversation.clone(), setup.empty.clone()]);
     check(&product, &expected);
     let follow = "catalogue";
-    call(
-        &product,
-        "conversation.followList",
-        json!({"followId": follow}),
-    );
+    call(&product, "sessions.followList", json!({"followId": follow}));
     let mut held = BTreeSet::new();
     listed(&product, follow, &mut held, &expected);
     for cycle in 0..cycles {

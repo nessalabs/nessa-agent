@@ -1,15 +1,15 @@
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
-    GithubAddComment, GithubComments, GithubFeed, GithubReactComment, GithubUnreactComment,
+    GithubAddComment, GithubAddReaction, GithubGetFeed, GithubListComments, GithubRemoveReaction,
 };
 use nessa_contract_work::methods::{
-    GithubAddCommentError, GithubCommentsError, GithubFeedError, GithubReactCommentError,
-    GithubUnreactCommentError,
+    GithubAddCommentError, GithubAddReactionError, GithubGetFeedError, GithubListCommentsError,
+    GithubRemoveReactionError,
 };
 use nessa_contract_work::shapes::{
-    GithubAddCommentParams, GithubAddCommentResult, GithubCommentsParams, GithubCommentsResult,
-    GithubFeedParams, GithubFeedResult, GithubReactCommentParams, GithubReactCommentResult,
-    GithubUnreactCommentParams, GithubUnreactCommentResult,
+    GithubAddCommentParams, GithubAddCommentResult, GithubAddReactionParams,
+    GithubAddReactionResult, GithubGetFeedParams, GithubGetFeedResult, GithubListCommentsParams,
+    GithubListCommentsResult, GithubRemoveReactionParams, GithubRemoveReactionResult,
 };
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
 use nessa_github::application::GithubReadFailure;
@@ -57,12 +57,12 @@ fn unreadable<E: FromGithub>() -> Refused<E> {
 }
 
 #[async_trait]
-impl Handle<GithubFeed> for Desk {
+impl Handle<GithubGetFeed> for Desk {
     async fn handle(
         &self,
         _: &Caller,
-        params: GithubFeedParams,
-    ) -> Result<GithubFeedResult, Refused<GithubFeedError>> {
+        params: GithubGetFeedParams,
+    ) -> Result<GithubGetFeedResult, Refused<GithubGetFeedError>> {
         let (github, unlock) = self.open()?;
         let read = feed(&github.connections, params, self.now()).await;
         self.read_within(unlock, read)
@@ -70,12 +70,12 @@ impl Handle<GithubFeed> for Desk {
 }
 
 #[async_trait]
-impl Handle<GithubComments> for Desk {
+impl Handle<GithubListComments> for Desk {
     async fn handle(
         &self,
         _: &Caller,
-        params: GithubCommentsParams,
-    ) -> Result<GithubCommentsResult, Refused<GithubCommentsError>> {
+        params: GithubListCommentsParams,
+    ) -> Result<GithubListCommentsResult, Refused<GithubListCommentsError>> {
         let (github, unlock) = self.open()?;
         let read = comments(github, params).await;
         self.read_within(unlock, read)
@@ -84,8 +84,8 @@ impl Handle<GithubComments> for Desk {
 
 async fn comments(
     github: &Github,
-    params: GithubCommentsParams,
-) -> Result<GithubCommentsResult, Refused<GithubCommentsError>> {
+    params: GithubListCommentsParams,
+) -> Result<GithubListCommentsResult, Refused<GithubListCommentsError>> {
     some_id(&[params.number])?;
     let on = repository(&params.repository)?;
     let (_stop, stop) = tokio::sync::watch::channel(false);
@@ -100,15 +100,15 @@ async fn comments(
         .map_err(unread)?;
     let items = answer
         .as_array()
-        .ok_or(Refused::Because(GithubCommentsError::GithubUnreachable))?;
+        .ok_or(Refused::Because(GithubListCommentsError::GithubUnreachable))?;
     let read: Vec<_> = items
         .iter()
         .take(MAX_COMMENTS)
         .filter_map(|item| parse_comment(&params.repository, params.number, item))
         .collect();
     let (comments, all_fit) = fit(read, MAX_COMMENTS, LISTED_ROOM_BYTES);
-    Ok(GithubCommentsResult {
-        comments,
+    Ok(GithubListCommentsResult {
+        items: comments,
         truncated: !all_fit || items.len() > MAX_COMMENTS,
     })
 }
@@ -139,12 +139,12 @@ impl Handle<GithubAddComment> for Desk {
 }
 
 #[async_trait]
-impl Handle<GithubReactComment> for Desk {
+impl Handle<GithubAddReaction> for Desk {
     async fn handle(
         &self,
         _: &Caller,
-        params: GithubReactCommentParams,
-    ) -> Result<GithubReactCommentResult, Refused<GithubReactCommentError>> {
+        params: GithubAddReactionParams,
+    ) -> Result<GithubAddReactionResult, Refused<GithubAddReactionError>> {
         let (github, unlock) = self.open()?;
         some_id(&[params.comment_id])?;
         let on = repository(&params.repository)?;
@@ -161,7 +161,7 @@ impl Handle<GithubReactComment> for Desk {
             .as_u64()
             .filter(|id| *id > 0)
             .ok_or_else(unreadable)?;
-        Ok(GithubReactCommentResult {
+        Ok(GithubAddReactionResult {
             id,
             content,
             created: written.created,
@@ -170,12 +170,12 @@ impl Handle<GithubReactComment> for Desk {
 }
 
 #[async_trait]
-impl Handle<GithubUnreactComment> for Desk {
+impl Handle<GithubRemoveReaction> for Desk {
     async fn handle(
         &self,
         _: &Caller,
-        params: GithubUnreactCommentParams,
-    ) -> Result<GithubUnreactCommentResult, Refused<GithubUnreactCommentError>> {
+        params: GithubRemoveReactionParams,
+    ) -> Result<GithubRemoveReactionResult, Refused<GithubRemoveReactionError>> {
         let (github, unlock) = self.open()?;
         some_id(&[params.comment_id, params.reaction_id])?;
         let on = repository(&params.repository)?;
@@ -188,6 +188,6 @@ impl Handle<GithubUnreactComment> for Desk {
             Err(error) => Err(unwritten(error)),
         };
         self.written_within(unlock, removed)?;
-        Ok(GithubUnreactCommentResult { removed: true })
+        Ok(GithubRemoveReactionResult { removed: true })
     }
 }

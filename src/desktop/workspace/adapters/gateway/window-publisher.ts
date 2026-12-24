@@ -1,30 +1,3 @@
-/**
- * The `WindowPublisher` over the window's gateway client: what the window
- * shows, told with `client.workspace.publish`, for the person's agents to
- * read (`read_window`). The gateway keeps it only while this connection is
- * open, so it is said again each time the connection comes back.
- *
- * ```text
- * publish(window) ─▶ latest ─▶ flush: one publication at a time, the newest last
- *   connected client ─▶ workspace.publish(windowId, revision + 1, wire(latest))
- *   the connection back (`connected`) ─▶ flush again
- *   closed, no client, or refused for now (`temporarily_unavailable`…) ─▶ again after retryMs
- *   refused for good (`invalid_request`…) ─▶ logged; a withdrawal is owed in
- *     its place, sent like any window, until the window changes
- * ```
- *
- * settled() ─▶ the revision the gateway holds for what the window shows now,
- *   once nothing is left to send: what a change an agent asked for
- *   (`window-commands.ts`) answers with
- *
- * `windowId` is this window's for its whole life, and its revisions go on
- * rising across connections, so the gateway reads a connection it left
- * behind as the same window, older.
- *
- * A session's id is its conversation's (`gateway-source.ts`). An id that is
- * not a conversation's — a sample's — is said as a draft: nothing the
- * gateway could look up.
- */
 import {
   refusalCode,
   type ClientGroups,
@@ -49,9 +22,9 @@ export interface WindowPublishClient {
  */
 const refusedForGood = new Set([
   "invalid_request",
-  "forbidden",
-  "unknown_method",
-  "conversations_not_configured",
+  "not_allowed",
+  "not_supported",
+  "not_supported",
 ])
 
 const conversationId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -197,14 +170,14 @@ function wireItem(item: ShownItem): WorkspacePaneItem {
   switch (item.kind) {
     case "conversation":
       return conversationId.test(item.sessionId)
-        ? { kind: "conversation", conversationId: item.sessionId }
+        ? { kind: "session", sessionId: item.sessionId }
         : { kind: "draft" }
     case "draft":
       return { kind: "draft" }
     case "terminal":
       return { kind: "terminal" }
     case "app":
-      return { kind: "app", app: { appId: item.app.appId, view: item.app.view } }
+      return { kind: "plugin", plugin: { pluginId: item.app.appId, view: item.app.view } }
     case "widget":
       return {
         kind: "widget",

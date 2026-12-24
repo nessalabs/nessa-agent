@@ -34,10 +34,10 @@ export default story(
             .create({ projectId: id, title: "Refused top-level issue" })
             .then(({ issue }) => issue),
         )
-        assert.equal(refused?.code, "issue_project_external")
+        assert.equal(refused?.code, "project_issues_external")
         const listed = await everyProject(client)
         const channelName =
-          listed.channels.find((each) => each.channelId === id)?.name ?? ""
+          listed.channels.find((each) => each.projectId === id)?.name ?? ""
         return { projectId: id, name: channelName }
       })
 

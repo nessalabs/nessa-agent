@@ -12,7 +12,7 @@
 //! ```
 //! Arrows are calls in order on one connection, one operation at a time. The
 //! session keeps views that arrive during a pass, so `wait` returns at once
-//! when one is held. A view is what `conversation.read` would return now, so
+//! when one is held. A view is what `sessions.get` would return now, so
 //! one whose cursor did not move changed only live facts (title, agent
 //! state) and no record: it runs no pass. This loop decides only what ends
 //! the run; composition asks the pinned status again for an end whose cause

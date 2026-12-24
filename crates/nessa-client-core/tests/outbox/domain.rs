@@ -7,7 +7,7 @@ use super::{
 };
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, shapes::ConversationErrorCode};
+use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, shapes::SessionErrorCode};
 
 const CONVERSATION: &str = "01234567-89ab-4cde-8f01-23456789abcd";
 
@@ -123,7 +123,7 @@ fn a_lost_answer_may_resend_and_an_unreadable_one_may_not() {
     let unresolved = after_send(
         departed("hello"),
         SendAnswer::Refused(PhoneFailure::Conversation(
-            ConversationErrorCode::SubmissionUnresolved,
+            SessionErrorCode::SubmissionUnresolved,
         )),
     );
     match unresolved {
@@ -199,7 +199,7 @@ fn a_settled_receipt_becomes_done_or_the_matching_refusal() {
         revoked,
         super::Step::Done(ref saved)
             if saved.outcome()
-                == PhoneOutcome::Failed(PhoneFailure::Conversation(ConversationErrorCode::Revoked))
+                == PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::Revoked))
     ));
 }
 
@@ -327,7 +327,7 @@ fn every_transition_and_precedence_pair() {
     assert_eq!(
         submit_outcome(ReceiptStage::Settled, Some(ReceiptEffect::NoEffect)),
         Some(PhoneOutcome::Failed(PhoneFailure::Conversation(
-            ConversationErrorCode::Revoked
+            SessionErrorCode::Revoked
         )))
     );
     assert_eq!(
@@ -563,9 +563,8 @@ fn every_transition_and_precedence_pair() {
         "the reset is not a direct answer"
     );
 
-    let running_failure = PhoneOutcome::Failed(PhoneFailure::Conversation(
-        ConversationErrorCode::TurnRunning,
-    ));
+    let running_failure =
+        PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::TurnRunning));
     let successor = command("command-2");
     let mut direct_return = [
         audit(Cause::Held, draft),

@@ -86,7 +86,7 @@ export async function openSocket(options: {
   })
   socket.addEventListener("message", (event) => {
     const frame = JSON.parse(String(event.data)) as Record<string, unknown>
-    if (frame.type === "event" && frame.event === "session.challenge") {
+    if (frame.type === "event" && frame.event === "connection.challenged") {
       const payload = frame.payload as { readonly nonce?: string } | undefined
       if (payload?.nonce) {
         resolveChallenge?.(payload.nonce)
@@ -128,7 +128,7 @@ export async function openSocket(options: {
     })
   }
   const nonce = await challenge
-  const ready = await request("session.authenticate", {
+  const ready = await request("connection.authenticate", {
     minVersion: 1,
     maxVersion: 1,
     nonce,

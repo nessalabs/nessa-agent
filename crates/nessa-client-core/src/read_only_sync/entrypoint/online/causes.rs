@@ -3,7 +3,7 @@ use crate::read_only_sync::application::{
     CacheError, FollowRefusal, GatewayError, HeldFileRefusal,
 };
 use nessa_agent_ports::agent_execution::sessions::StorageError;
-use nessa_product_values::shapes::{ConversationErrorCode, FollowErrorCode};
+use nessa_product_values::shapes::{FollowErrorCode, SessionErrorCode};
 use nessa_sync::replication::{
     application::{SourceError, StoreError, SyncError},
     catalogue::{
@@ -38,19 +38,19 @@ pub(crate) fn gateway_failure(error: GatewayError) -> Value {
         GatewayError::HeldFile(refusal) => (
             "heldFile",
             Some(match refusal {
-                HeldFileRefusal::UnknownMethod => ConversationErrorCode::UnknownMethod.as_str(),
+                HeldFileRefusal::UnknownMethod => SessionErrorCode::NotSupported.as_str(),
                 HeldFileRefusal::Conversation(code) => code.as_str(),
-                HeldFileRefusal::Forbidden => "forbidden",
-                HeldFileRefusal::Unauthorized => "unauthorized",
+                HeldFileRefusal::Forbidden => "not_allowed",
+                HeldFileRefusal::Unauthorized => "not_signed_in",
             }),
         ),
         GatewayError::Follow(refusal) => (
             "follow",
             Some(match refusal {
-                FollowRefusal::Forbidden => "forbidden",
-                FollowRefusal::Unauthorized => "unauthorized",
+                FollowRefusal::Forbidden => "not_allowed",
+                FollowRefusal::Unauthorized => "not_signed_in",
                 FollowRefusal::LimitReached => FollowErrorCode::FollowLimitReached.as_str(),
-                FollowRefusal::TooLarge => "response_too_large",
+                FollowRefusal::TooLarge => "too_large",
                 FollowRefusal::Conversation(code) => code.as_str(),
             }),
         ),

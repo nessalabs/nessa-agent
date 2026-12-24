@@ -232,7 +232,7 @@ describe("Integrations", () => {
     await mount(fake.gateway)
     // The gateway decides who may manage: the window asks, and goes by the answer.
     expect(fake.requests.map((each) => each.method)).toEqual(["list"])
-    await answer(fake, "list", { ok: false, failure: { kind: "forbidden" } })
+    await answer(fake, "list", { ok: false, failure: { kind: "not_allowed" } })
     expect(
       host.querySelector("[data-mcp-servers]")?.getAttribute("data-mcp-servers"),
     ).toBe("not-admin")
