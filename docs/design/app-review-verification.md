@@ -1,7 +1,7 @@
 # App review verification
 
 The app-review browser fixture owns its simulated pending app request. The
-production gateway adapter supplies the SDK's `answer(target, optionId)` call.
+production gateway adapter supplies the client's `chat.answerReview(target, optionId)` call.
 `FakeGateway.calls` narrows answer arguments to
 `Parameters<ClientChat["answerReview"]>`; `onceAnswer` delivers that captured call
 and a normal SDK result directly. Other fake controls keep their existing shape.
