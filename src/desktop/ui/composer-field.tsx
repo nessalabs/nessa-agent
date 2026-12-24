@@ -26,14 +26,22 @@ const isLoaded = () => composerEditorSurface.load().kind === "ready"
 
 export function ComposerField(props: ComposerFieldProps) {
   const loaded = useSyncExternalStore(composerEditorSurface.subscribe, isLoaded)
-  const [rich, setRich] = useState(loaded)
+  const [rich, setRich] = useState(false)
   const [composing, setComposing] = useState(false)
   const [touched, setTouched] = useState(false)
   const [focused, setFocused] = useState(false)
   const [typed, setTyped] = useState<string | null>(null)
   const takesFocus = useRef(false)
+  const held = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    held.current?.style.removeProperty("min-height")
+    held.current = null
+  }, [rich])
   const cleared = props.value === "" && typed !== ""
-  if (loaded && !rich && !composing && (!touched || (focused && cleared))) setRich(true)
+  const gives = loaded && !composing && (!touched || (focused && cleared))
+  useLayoutEffect(() => {
+    if (gives) setRich(true)
+  }, [gives])
   return rich ? (
     <composerEditorSurface.Surface {...props} takesFocus={takesFocus} />
   ) : (
@@ -44,6 +52,7 @@ export function ComposerField(props: ComposerFieldProps) {
         props.onChange(text)
       }}
       takesFocus={takesFocus}
+      held={held}
       onComposing={setComposing}
       onTouch={(hasFocus) => {
         setTouched(true)
@@ -60,10 +69,12 @@ function PlainField({
   onPaste,
   onKeyDown,
   takesFocus,
+  held,
   onComposing,
   onTouch,
 }: ComposerFieldProps & {
   takesFocus: RefObject<boolean>
+  held: RefObject<HTMLElement | null>
   onComposing: (composing: boolean) => void
   onTouch: (hasFocus: boolean) => void
 }) {
@@ -75,6 +86,14 @@ function PlainField({
       takesFocus.current = box !== null && document.activeElement === box && inFront()
     }
   }, [takesFocus, inFront])
+  useLayoutEffect(() => {
+    const around = field.current?.parentElement
+    if (!around) return
+    return () => {
+      around.style.minHeight = `${around.offsetHeight}px`
+      held.current = around
+    }
+  }, [held])
   const touch = () => onTouch(document.activeElement === field.current)
   return (
     <textarea

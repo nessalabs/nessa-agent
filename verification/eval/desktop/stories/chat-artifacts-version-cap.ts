@@ -56,7 +56,10 @@ export default story(
     await openArtifactInWindow(page, chat, "log.md", abort)
     const artifact = page.locator("[data-artifact-view]")
     await artifact.locator('[data-artifact-action="edit"]').click()
-    await artifact.locator('[contenteditable="true"]').getByText("200").click()
+    await artifact
+      .locator('[data-slate-editor][contenteditable="true"]')
+      .getByText("200")
+      .click()
     await page.keyboard.press("End")
     await page.keyboard.type(" more")
     await artifact.locator('[data-artifact-action="edit"]').click()

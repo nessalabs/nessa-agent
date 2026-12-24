@@ -76,7 +76,11 @@ async function centre(button: Locator): Promise<Place> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-async function settledCentre(button: Locator, abort: AbortSignal): Promise<Place> {
+async function settledCentre(
+  button: Locator,
+  abort: AbortSignal,
+  name = "Open Beside",
+): Promise<Place> {
   const transcript = button.page().locator(".workspace-transcript")
   let last: Place | null = null
   return waitFor(
@@ -89,7 +93,7 @@ async function settledCentre(button: Locator, abort: AbortSignal): Promise<Place
     },
     ({ atEnd, still }) => atEnd && still,
     abort,
-    "Open Beside to stand still with the chat at its end",
+    `${name} to stand still with the chat at its end`,
   ).then(({ place }) => place)
 }
 
@@ -150,7 +154,8 @@ export async function runBlockButtonsStay(
   const grid = output.locator('[data-slot="terminal-grid"]')
 
   const startRun = async (): Promise<string> => {
-    await block.locator("[data-run-button]").click()
+    const run = await settledCentre(block.locator("[data-run-button]"), abort, "Run")
+    await page.mouse.click(run.x, run.y)
     await waitFor(
       () => block.getAttribute("data-run-state"),
       (state) => state === "running",
