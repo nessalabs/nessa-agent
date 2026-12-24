@@ -3,7 +3,7 @@ id: gateway-cloud-area
 title: Answer a call about Nessa Cloud
 kind: statechart
 status: implemented
-sourceRevision: "94d795893ad4242d0c0acc6a73890b1978ca447c"
+sourceRevision: "6248ec19aad901c4f14e85afd119dfbdc595021d"
 parent: gateway
 summary: The gateway's cloud area lets a person use only their own Nessa Cloud
   account, stops at the end of the sign-in it began with, and says "not done"
@@ -18,9 +18,9 @@ model:
   spec: tla/services/gateway/CloudArea.tla
   config: tla/services/gateway/CloudArea.cfg
 modelCheck:
-  sourceRevision: "94d795893ad4242d0c0acc6a73890b1978ca447c"
+  sourceRevision: "6248ec19aad901c4f14e85afd119dfbdc595021d"
   checker: tlc-1.7.4
-  date: 2026-12-24T02:45:39.706Z
+  date: 2026-12-24T04:18:38.101Z
   config: tla/services/gateway/CloudArea.cfg
   modelDigest: 75dca3812e56abd5b24bb6b5173ae91036964cfef33b2babf18000c96fbe388f
   states: 744
