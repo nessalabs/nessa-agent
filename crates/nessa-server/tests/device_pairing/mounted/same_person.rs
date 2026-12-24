@@ -136,7 +136,7 @@ async fn disabling_native_linking_keeps_startup_repair_and_live_credential_unlin
             .unwrap()
             .to_owned();
         let credentials = owner.ok("credentials.list", json!({}));
-        let principal = credentials["credentials"]
+        let principal = credentials["items"]
             .as_array()
             .unwrap()
             .iter()
@@ -230,7 +230,7 @@ async fn two_composed_gateways_retain_the_choice_through_peer_activation_and_res
             .unwrap()
             .to_owned();
         let credentials = owner.ok("credentials.list", json!({}));
-        let principal = credentials["credentials"]
+        let principal = credentials["items"]
             .as_array()
             .unwrap()
             .iter()

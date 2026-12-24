@@ -2084,7 +2084,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         .iter()
         .find(|record| !record["initiator"].is_null())
         .unwrap();
-    assert_eq!(asked["target"]["sessionId"], asked_in.to_string());
+    assert_eq!(asked["target"]["conversationId"], asked_in.to_string());
     assert_eq!(
         refusals
             .iter()

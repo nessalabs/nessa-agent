@@ -208,7 +208,7 @@ fn wanted(who: &str) -> KeyUse {
 }
 
 fn told(saved: bool) -> Value {
-    json!({ "keys": [{ "agent": "claude", "saved": saved }], "complete": true })
+    json!({ "items": [{ "agent": "claude", "saved": saved }], "complete": true })
 }
 
 fn nothing(code: &'static str) -> Answer {
@@ -245,7 +245,7 @@ async fn spec_threadkey_004_the_key_is_only_in_the_vault() {
         let record: Value = serde_json::from_str(&text).unwrap();
         let initiator = match record["action"].as_str().unwrap() {
             "lent" | "lend_asked" => {
-                json!({"kind": "thread", "sessionId": "t1", "threadOf": "ada"})
+                json!({"kind": "thread", "threadId": "t1", "threadOf": "ada"})
             }
             _ => json!({"kind": "principal", "principalId": "ada"}),
         };
@@ -358,7 +358,7 @@ async fn spec_threadkey_005_every_change_and_use_is_on_record() {
     assert_ne!(first.id, anew.id);
     desk.record.actions();
     *desk.entry.refuses_changes.lock().unwrap() = true;
-    let failed = unknown("away_key_storage_unavailable");
+    let failed = unknown("unavailable");
     assert_eq!(desk.save("claude", NEXT).await, failed);
     assert_eq!(desk.forget("claude").await, failed);
     let events = desk.record.events.lock().unwrap().clone();
@@ -398,7 +398,7 @@ async fn spec_threadkey_005_nothing_happens_without_a_record() {
     let desk = desk();
     desk.save("claude", KEY).await.unwrap();
     desk.record.keeps_only(0);
-    let unrecorded = "away_key_audit_unavailable";
+    let unrecorded = "audit_unavailable";
     assert_eq!(desk.save("claude", NEXT).await, nothing(unrecorded));
     assert_eq!(desk.forget("claude").await, nothing(unrecorded));
     assert_eq!(desk.lend("claude", KEY).await, nothing(unrecorded));

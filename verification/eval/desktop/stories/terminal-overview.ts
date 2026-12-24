@@ -14,7 +14,7 @@ const TERMINALS = [
     terminalId: CLAUDE_ID,
     title: "Claude",
     kind: "shell",
-    requestId: "req-claude",
+    ofRequestId: "req-claude",
     folder: "/repo",
     shell: "/bin/zsh",
     runsOn: "here",
@@ -32,7 +32,7 @@ const TERMINALS = [
     terminalId: CODEX_ID,
     title: "Codex",
     kind: "shell",
-    requestId: "req-codex",
+    ofRequestId: "req-codex",
     folder: "/repo",
     shell: "/bin/zsh",
     runsOn: "here",
@@ -52,8 +52,7 @@ type TerminalInput = { readonly terminalId: unknown; readonly data: unknown }
 
 function terminalHandler(inputs: TerminalInput[]): ScriptedGatewayHandler {
   return (method, params, _socket, emitEvent) => {
-    if (method === "terminals.list")
-      return { ok: true, payload: { terminals: TERMINALS } }
+    if (method === "terminals.list") return { ok: true, payload: { items: TERMINALS } }
     if (method === "terminals.attach") {
       const { terminalId, viewId } = params
       const cols = typeof params.cols === "number" ? params.cols : 80
@@ -95,8 +94,8 @@ function terminalHandler(inputs: TerminalInput[]): ScriptedGatewayHandler {
       inputs.push({ terminalId: params.terminalId, data: params.data })
       return { ok: true, payload: {} }
     }
-    if (method.startsWith("terminal.")) return { ok: true, payload: {} }
-    if (method === "plugins.list") return { ok: true, payload: { apps: [] } }
+    if (method.startsWith("terminals.")) return { ok: true, payload: {} }
+    if (method === "plugins.list") return { ok: true, payload: { items: [] } }
     return undefined
   }
 }

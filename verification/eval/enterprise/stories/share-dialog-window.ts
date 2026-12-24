@@ -59,7 +59,7 @@ type ShareGrant = {
   readonly credentialId: string
   readonly capabilities: readonly string[]
   readonly policy?: Record<string, unknown>
-  readonly policyRevision: number
+  readonly revision: number
   readonly grantedAtMs: number
 }
 
@@ -89,7 +89,7 @@ const SESSION_READY = {
   membershipId: "membership",
   credentialId: "owner-credential",
   audienceId: "gateway",
-  expiresAt: 2_000_000_000,
+  expiresAtSeconds: 2_000_000_000,
   grants: [
     ...readPermissions.map(grant),
     ...workPermissions.map(grant),
@@ -132,7 +132,7 @@ const agentsList = {
   gatewayEpoch: "0123456789abcdef0123456789abcdef",
   launchSources: [],
   runtimes: [],
-  agents: [
+  items: [
     {
       agent: "claude",
       launchSource: "default",
@@ -166,7 +166,7 @@ function credential(id: string, actions: readonly string[], issuedAt = 1_700_000
     organizationId: "personal",
     audienceId: "gateway",
     issuedAtSeconds: issuedAt,
-    expiresAt: null,
+    expiresAtSeconds: null,
     revokedAtSeconds: null,
     grants: actions.map(grant),
   }
@@ -182,13 +182,12 @@ const protocol = JSON.parse(
   readFileSync(join(repoRoot, "protocol/product/v1.json"), "utf8"),
 ) as {
   readonly $defs: {
-    readonly ConversationSharesParams: {
-      readonly properties: { readonly pageSize: { readonly maximum: number } }
+    readonly GrantsListParams: {
+      readonly properties: { readonly limit: { readonly maximum: number } }
     }
   }
 }
-const SHARE_PAGE_SIZE =
-  protocol.$defs.ConversationSharesParams.properties.pageSize.maximum
+const SHARE_PAGE_SIZE = protocol.$defs.GrantsListParams.properties.limit.maximum
 
 function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
   let revision = 2
@@ -199,7 +198,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         credentialId: "device-phone-0001",
         capabilities: ["read", "comment", "drive"],
         policy: { preset: "read_only_tools" },
-        policyRevision: revision,
+        revision: revision,
         grantedAtMs: 1_700_000_000_000,
       },
     ]),
@@ -213,8 +212,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
   function expected(params: Record<string, unknown>) {
     const before = grants.find((each) => each.credentialId === params.credentialId)
     const stale =
-      params.ifRevision !== undefined &&
-      (before?.policyRevision ?? 0) !== params.ifRevision
+      params.ifRevision !== undefined && (before?.revision ?? 0) !== params.ifRevision
     return { before, stale }
   }
 
@@ -238,7 +236,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         payload: {
           requestId: params.requestId,
           applied: false,
-          revision: before.policyRevision,
+          revision: before.revision,
         },
       }
     }
@@ -248,7 +246,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       credentialId: String(params.credentialId),
       capabilities: nextCaps,
       ...(params.policy ? { policy: params.policy as Record<string, unknown> } : {}),
-      policyRevision: revision,
+      revision: revision,
       grantedAtMs: before?.grantedAtMs ?? 1_760_000_000_000,
     }
     grants = before
@@ -256,7 +254,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       : [...grants, next]
     return {
       ok: true,
-      payload: { requestId: params.requestId, applied: true, revision: revision },
+      payload: { requestId: params.requestId, applied: true, revision },
     }
   }
 
@@ -271,7 +269,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       return { ok: false, error: { code: "invalid_request", message: "page" } }
     }
     let start = 0
-    const cursor = params.cursor as
+    const cursor = params.after as
       { readonly grantedAtMs: number; readonly credentialId: string } | undefined
     if (cursor) {
       const at = grants.findIndex(
@@ -290,7 +288,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         items,
         changeRevision: catalogue,
         ...(more && last
-          ? { cursor: { grantedAtMs: last.grantedAtMs, credentialId: last.credentialId } }
+          ? { next: { grantedAtMs: last.grantedAtMs, credentialId: last.credentialId } }
           : {}),
       },
     }
@@ -301,9 +299,9 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       case "gateway.getHealth":
         return { ok: true, payload: { ok: true, runtimeStatus: "ready", uptimeMs: 1 } }
       case "projects.list":
-        return { ok: true, payload: { channels: [], complete: true } }
+        return { ok: true, payload: { items: [], complete: true } }
       case "plugins.list":
-        return { ok: true, payload: { apps: [] } }
+        return { ok: true, payload: { items: [] } }
       case "connection.get":
         return { ok: true, payload: SESSION_READY }
       case "agents.listDetails":
@@ -322,7 +320,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
           error: { code: "busy", message: "not read" },
         }
       case "credentials.list":
-        return { ok: true, payload: { credentials: scenario.devices ?? DEVICES } }
+        return { ok: true, payload: { items: scenario.devices ?? DEVICES } }
       case "pairings.getTunnel":
         return {
           ok: true,
@@ -335,7 +333,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
           },
         }
       case "terminals.list":
-        return { ok: true, payload: { terminals: [] } }
+        return { ok: true, payload: { items: [] } }
       case "accountKey.getStatus":
         return {
           ok: false,
@@ -396,7 +394,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         event: "connection.challenged",
         seq: 1,
         stateVersion: 0,
-        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAt: 2_000_000_000 },
+        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAtSeconds: 2_000_000_000 },
       }),
     )
     socket.onMessage(async (raw) => {
@@ -586,7 +584,10 @@ export default story(
             route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
           await context.route("**/browser/check", ok)
           await context.route("**/browser/login", ok)
-          await context.routeWebSocket(/\/browser\/session/, gate.route)
+          await context.routeWebSocket(
+            /\/(?:browser\/session|connection)(?:\?|$)/,
+            gate.route,
+          )
           const page = await context.newPage()
           const pageErrors: string[] = []
           page.on("pageerror", (error) => pageErrors.push(error.message))

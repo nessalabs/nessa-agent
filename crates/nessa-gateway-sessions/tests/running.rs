@@ -205,14 +205,14 @@ async fn spec_sessarea_032_a_shut_door() {
         for (shut, code) in [
             (Shut::NotAllowed, "not_allowed"),
             (Shut::NotSignedIn, "not_signed_in"),
-            (Shut::Unavailable, "busy"),
+            (Shut::Unavailable, "unavailable"),
             (Shut::Because("session_not_found"), "session_not_found"),
             (Shut::Because("session_deleted"), "session_deleted"),
             (
                 Shut::Because("capabilities_refused"),
                 "capabilities_refused",
             ),
-            (Shut::Because("told_by_nobody"), "busy"),
+            (Shut::Because("told_by_nobody"), "unavailable"),
         ] {
             let setup = setup(StandInDoor::shut(shut));
             assert_eq!(
@@ -250,7 +250,7 @@ async fn spec_sessarea_033_a_refusal_says_what_the_service_knows() {
                 (Code::Unavailable, "unavailable"),
                 (Code::Busy, "busy"),
                 (Code::InvalidRequest, "invalid_request"),
-                (Code::McpTimedOut, "busy"),
+                (Code::McpTimedOut, "unavailable"),
             ] {
                 let setup = setup(StandInDoor::default());
                 setup.kept.next(NotRun {
@@ -307,7 +307,7 @@ async fn spec_sessarea_035_a_choice_that_was_not_made_is_told_so() {
             (Code::AgentExited, "agent_exited"),
             (Code::Busy, "busy"),
             (Code::InvalidRequest, "invalid_request"),
-            (Code::McpTimedOut, "busy"),
+            (Code::McpTimedOut, "unavailable"),
         ] {
             let setup = setup(StandInDoor::default());
             setup.kept.next(NotRun {

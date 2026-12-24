@@ -86,12 +86,14 @@ pub(super) fn refusal(response: &OutgoingMessage) -> Option<&str> {
 }
 
 fn is_outage(code: &str) -> bool {
-    const OUTAGES: [&str; 5] = [
+    const OUTAGES: [&str; 7] = [
         "internal_error",
         "unavailable",
         "unconfirmed",
         "timeout",
         "unreachable",
+        "busy",
+        "unrecorded",
     ];
     OUTAGES.iter().any(|outage| code.ends_with(outage))
 }
@@ -252,7 +254,7 @@ mod tests {
         for code in [
             "not_allowed",
             "invalid_request",
-            "stale_change",
+            "revision_moved",
             "vault_locked",
         ] {
             assert!(!is_outage(code), "{code}");

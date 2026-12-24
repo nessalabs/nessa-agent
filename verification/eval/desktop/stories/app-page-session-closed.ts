@@ -26,7 +26,7 @@ press("send", async () => {
   const { messages } = await calls.sessions.get({ sessionId: chat })
   return "turns " + messages.length
 })
-press("read", async () => "records " + (await calls.records.list()).records.length)
+press("read", async () => "records " + (await calls.records.list()).items.length)
 press("write", async () => "revision " + (await calls.records.set({ key: "notes/1", json: "{}" })).revision)
 </script></body></html>`
 
@@ -52,33 +52,37 @@ export default story(
     let asked: string[] = []
     let sockets = 0
     let pluginIsOpen = false
-    await opened.page.routeWebSocket(/\/connection(?:\?|$)/, (socket: WebSocketRoute) => {
-      const gateway = socket.connectToServer()
-      if (!pluginIsOpen) return
-      sockets += 1
-      let answerTo: unknown
-      const end = (code: number) => {
-        cut = undefined
-        void socket.close({ code, reason: "cut by the story" })
-        void gateway.close()
-      }
-      socket.onMessage((message) => {
-        const { id, method } = JSON.parse(String(message)) as Frame
-        if (typeof method === "string" && /^(record|conversation)\./u.test(method))
-          asked.push(method)
-        if (cut !== undefined && cut.method === method) {
-          if (cut.after === "asked") return end(cut.code)
-          answerTo = id
+    await opened.page.routeWebSocket(
+      /\/(?:browser\/session|connection)(?:\?|$)/,
+      (socket: WebSocketRoute) => {
+        const gateway = socket.connectToServer()
+        if (!pluginIsOpen) return
+        sockets += 1
+        let answerTo: unknown
+        const end = (code: number) => {
+          cut = undefined
+          void socket.close({ code, reason: "cut by the story" })
+          void gateway.close()
         }
-        gateway.send(message)
-      })
-      gateway.onMessage((message) => {
-        if (cut !== undefined && answerTo !== undefined) {
-          if ((JSON.parse(String(message)) as Frame).id === answerTo) return end(cut.code)
-        }
-        socket.send(message)
-      })
-    })
+        socket.onMessage((message) => {
+          const { id, method } = JSON.parse(String(message)) as Frame
+          if (typeof method === "string" && /^(records|sessions)\./u.test(method))
+            asked.push(method)
+          if (cut !== undefined && cut.method === method) {
+            if (cut.after === "asked") return end(cut.code)
+            answerTo = id
+          }
+          gateway.send(message)
+        })
+        gateway.onMessage((message) => {
+          if (cut !== undefined && answerTo !== undefined) {
+            if ((JSON.parse(String(message)) as Frame).id === answerTo)
+              return end(cut.code)
+          }
+          socket.send(message)
+        })
+      },
+    )
     await opened.page.reload()
     const app = await openPagePlugin(owner, opened.page, {
       appId: "closed-notes",

@@ -1499,7 +1499,7 @@ mod tests {
             None => crate::conversation_test_support::fixture(limits).0,
         };
         let catalog = serde_json::from_value(json!({
-            "agents": [{
+            "items": [{
                 "agent": "claude",
                 "launchSource": "default",
                 "defaultModel": "model",
@@ -1770,7 +1770,7 @@ mod tests {
         assert_eq!(missing_point.error.unwrap().code, "invalid_request");
 
         let bare = serde_json::from_value(json!({
-            "agents": [],
+            "items": [],
             "defaultAgent": "claude",
             "nativeHooks": {"claude": "off", "codex": "off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
             "launchSources": [],

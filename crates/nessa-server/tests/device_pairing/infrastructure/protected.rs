@@ -1109,7 +1109,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
     let entries = |manifest: &Option<Value>| -> Vec<String> {
         let manifest = manifest.as_ref().expect("an answered head");
         assert_eq!(manifest["ok"], true, "{manifest}");
-        manifest["payload"]["entries"]
+        manifest["payload"]["items"]
             .as_array()
             .unwrap()
             .iter()

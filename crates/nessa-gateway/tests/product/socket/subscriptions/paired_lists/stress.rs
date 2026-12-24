@@ -87,7 +87,7 @@ impl ExpectedCatalogue {
             )
             .take(MAX_LISTED_CONVERSATIONS)
             .collect();
-        let actual: Vec<_> = list["conversations"]
+        let actual: Vec<_> = list["items"]
             .as_array()
             .unwrap()
             .iter()
@@ -387,22 +387,22 @@ async fn run(seed: u64, cycles: usize) {
         loop {
             let params = cursor
                 .as_ref()
-                .map_or_else(|| json!({}), |cursor| json!({"cursor": cursor}));
+                .map_or_else(|| json!({}), |cursor| json!({"after": cursor}));
             let observed = fixture.call("sessions.listAll", params).await;
             assert_eq!(observed["ok"], true, "{observed}");
             let page = &observed["payload"];
             pages += 1;
             progress.at("observation_page", pages);
-            for row in page["conversations"].as_array().unwrap() {
+            for row in page["items"].as_array().unwrap() {
                 let id = row["sessionId"].as_str().unwrap().to_owned();
                 assert!(expected.active.contains(&id), "no hidden row in a page");
                 assert!(actual.insert(id), "a granted row appears only once");
             }
             if page["complete"] == true {
-                assert!(page.get("cursor").is_none(), "{page}");
+                assert!(page.get("next").is_none(), "{page}");
                 break;
             }
-            let next = page.get("cursor").expect("a cursor for an incomplete page");
+            let next = page.get("next").expect("a cursor for an incomplete page");
             assert_ne!(Some(next), cursor.as_ref(), "the cursor advances");
             cursor = Some(next.clone());
         }

@@ -40,7 +40,7 @@ fn a_project_without_a_source_row_reads_as_nessa_armed_and_off_at_version_zero()
         json!({
             "projectId": "default",
             "source": {"kind": "nessa", "state": "armed"},
-            "sync": {"state": "off", "sourceVersion": 0}
+            "sync": {"state": "off", "sourceRevision": 0}
         })
     );
 }
@@ -66,7 +66,7 @@ fn a_github_source_paging_its_first_read_names_its_repo_id_and_how_far_it_read()
             },
             "sync": {
                 "state": "syncing",
-                "sourceVersion": 3,
+                "sourceRevision": 3,
                 "lastOutcome": "paging",
                 "lastAttemptAtMs": 1_795_990_289_000u64
             }

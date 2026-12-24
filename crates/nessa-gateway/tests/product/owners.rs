@@ -50,13 +50,13 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
     let revision = listed["revision"].as_u64().unwrap();
     let design = call(
         &state,
         &session,
         "groups.create",
-        json!({"revision": revision, "parentId": root, "name": "Design"}),
+        json!({"ifRevision": revision, "parentId": root, "name": "Design"}),
     )
     .await
     .unwrap();
@@ -65,7 +65,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
         &session,
         "groups.addMember",
         json!({
-            "revision": design["revision"],
+            "ifRevision": design["ifRevision"],
             "groupId": design["groupId"],
             "membershipId": "reader-membership",
         }),
@@ -78,7 +78,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
         .unwrap();
     assert_eq!(choices["revision"], added["revision"]);
     assert_eq!(
-        choices["owners"],
+        choices["items"],
         json!([
             {"owner": {"kind": "person", "id": "principal"}, "name": null, "people": 1},
             {"owner": {"kind": "group", "id": root}, "name": "Everyone", "people": 2},
@@ -97,7 +97,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     assert_eq!(
         everyone,
         json!({
-            "people": [
+            "items": [
                 {"principalId": "principal", "displayName": "Ada", "you": true},
                 {"principalId": "reader", "displayName": "Grace", "you": false},
             ],
@@ -113,7 +113,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     .await
     .unwrap();
     assert_eq!(
-        yours["people"],
+        yours["items"],
         json!([{"principalId": "principal", "displayName": "Ada", "you": true}])
     );
 
@@ -164,7 +164,7 @@ async fn who_reaches_an_owner_is_the_access_policys_to_show() {
     let (mut state, session) = session(registry(&directory)).await;
     let root = call(&state, &session, "groups.list", json!({}))
         .await
-        .unwrap()["groups"][0]["id"]
+        .unwrap()["items"][0]["id"]
         .as_str()
         .unwrap()
         .to_owned();

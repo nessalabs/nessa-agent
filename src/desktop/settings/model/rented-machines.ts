@@ -97,6 +97,7 @@ const refusals = {
   invalid_request: (name) => `That isn’t a ${name} key.`,
   too_large: () => "The answer was too large to show.",
   busy: () => "Nessa is busy. Try again.",
+  unavailable: () => "Nessa is busy. Try again.",
 } satisfies Record<string, Words>
 
 export type RentRefusal = keyof typeof refusals

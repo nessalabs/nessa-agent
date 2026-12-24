@@ -1253,7 +1253,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         respond(
             socket,
             &manifest,
-            json!({"request": manifest.params["request"], "entries": [], "hasMore": false}),
+            json!({"request": manifest.params["request"], "items": [], "hasMore": false}),
         );
         let metadata = request(socket);
         assert_eq!(

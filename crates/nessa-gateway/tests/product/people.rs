@@ -9,7 +9,7 @@ async fn members(
     let listed = call(state, session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
     let read = call(
         state,
         session,
@@ -18,7 +18,7 @@ async fn members(
     )
     .await
     .unwrap();
-    (read["revision"].as_u64().unwrap(), read["members"].clone())
+    (read["revision"].as_u64().unwrap(), read["items"].clone())
 }
 
 #[tokio::test]
@@ -30,7 +30,7 @@ async fn an_admin_renames_anyone_at_the_revision_they_read() {
         &state,
         &session,
         "people.rename",
-        json!({"revision": revision, "principalId": "reader", "displayName": "Grace Hopper"}),
+        json!({"ifRevision": revision, "principalId": "reader", "displayName": "Grace Hopper"}),
     )
     .await
     .unwrap();
@@ -41,7 +41,7 @@ async fn an_admin_renames_anyone_at_the_revision_they_read() {
                 &state,
                 &session,
                 "people.rename",
-                json!({"revision": revision, "principalId": "principal", "displayName": "Ada L"}),
+                json!({"ifRevision": revision, "principalId": "principal", "displayName": "Ada L"}),
             )
             .await
         ),
@@ -51,7 +51,7 @@ async fn an_admin_renames_anyone_at_the_revision_they_read() {
         &state,
         &session,
         "people.rename",
-        json!({"revision": revision + 1, "principalId": "principal", "displayName": "Ada L"}),
+        json!({"ifRevision": revision + 1, "principalId": "principal", "displayName": "Ada L"}),
     )
     .await
     .expect("an admin renames themselves");
@@ -65,19 +65,19 @@ async fn an_admin_renames_anyone_at_the_revision_they_read() {
     assert_eq!(names, vec![json!("Ada L"), json!("Grace Hopper")]);
     for (params, refused) in [
         (
-            json!({"revision": revision + 2, "principalId": "reader", "displayName": " Grace"}),
+            json!({"ifRevision": revision + 2, "principalId": "reader", "displayName": " Grace"}),
             "invalid_request",
         ),
         (
-            json!({"revision": revision + 2, "principalId": "reader", "displayName": ""}),
+            json!({"ifRevision": revision + 2, "principalId": "reader", "displayName": ""}),
             "invalid_request",
         ),
         (
-            json!({"revision": revision + 2, "principalId": "reader", "displayName": "a".repeat(65)}),
+            json!({"ifRevision": revision + 2, "principalId": "reader", "displayName": "a".repeat(65)}),
             "invalid_request",
         ),
         (
-            json!({"revision": revision + 2, "principalId": "nobody", "displayName": "Ghost"}),
+            json!({"ifRevision": revision + 2, "principalId": "nobody", "displayName": "Ghost"}),
             "person_not_found",
         ),
     ] {
@@ -104,7 +104,7 @@ async fn a_member_is_forbidden_to_rename_anyone_themselves_included() {
                     &state,
                     &session,
                     "people.rename",
-                    json!({"revision": 1, "principalId": person, "displayName": "Me"}),
+                    json!({"ifRevision": 1, "principalId": person, "displayName": "Me"}),
                 )
                 .await
             ),
@@ -481,7 +481,7 @@ mod hosted {
         );
         assert_eq!(
             call(&state, &session, "invites.list", json!({})).await,
-            Ok(json!({"invites": [{
+            Ok(json!({"items": [{
                 "inviteId": "sub_pool-1",
                 "email": "ned@example.com",
                 "role": "admin",
@@ -596,7 +596,7 @@ mod hosted {
             .unwrap();
         }
         let ids = |page: &Value| -> Vec<String> {
-            page["invites"]
+            page["items"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -719,7 +719,7 @@ mod hosted {
         .await;
         assert_eq!(
             call(&state, &session, "invites.list", json!({})).await,
-            Ok(json!({"invites": []}))
+            Ok(json!({"items": []}))
         );
         let invited = call(
             &state,
@@ -741,7 +741,7 @@ mod hosted {
         assert_eq!(plain, json!({"inviteId": "inv_2"}));
         assert_eq!(
             call(&state, &session, "invites.list", json!({})).await,
-            Ok(json!({"invites": [
+            Ok(json!({"items": [
                 {
                     "inviteId": "inv_1",
                     "email": "grace@example.com",
@@ -749,7 +749,7 @@ mod hosted {
                     "displayName": "Grace Hopper",
                     "invitedBy": "principal",
                     "invitedAtSeconds": NOW,
-                    "expiresAt": NOW + FOURTEEN_DAYS,
+                    "expiresAtSeconds": NOW + FOURTEEN_DAYS,
                 },
                 {
                     "inviteId": "inv_2",
@@ -757,7 +757,7 @@ mod hosted {
                     "role": "member",
                     "invitedBy": "principal",
                     "invitedAtSeconds": NOW,
-                    "expiresAt": NOW + FOURTEEN_DAYS,
+                    "expiresAtSeconds": NOW + FOURTEEN_DAYS,
                 },
             ]}))
         );
@@ -815,8 +815,8 @@ mod hosted {
         let left = call(&state, &session, "invites.list", json!({}))
             .await
             .unwrap();
-        assert_eq!(left["invites"].as_array().unwrap().len(), 1);
-        assert_eq!(left["invites"][0]["inviteId"], "inv_2");
+        assert_eq!(left["items"].as_array().unwrap().len(), 1);
+        assert_eq!(left["items"][0]["inviteId"], "inv_2");
     }
 
     #[tokio::test]
@@ -847,7 +847,7 @@ mod hosted {
         .await
         .unwrap();
         let ids = |page: &Value| -> Vec<String> {
-            page["invites"]
+            page["items"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -875,7 +875,7 @@ mod hosted {
             let mut last = call(&state, &session, "invites.list", json!({"after": "inv_32"}))
                 .await
                 .unwrap();
-            last["invites"].as_array_mut().unwrap().remove(0);
+            last["items"].as_array_mut().unwrap().remove(0);
             last
         });
         assert_eq!(ids(&second), ["inv_34"]);
@@ -917,7 +917,7 @@ mod hosted {
         assert!(current_identity(&real, &grace).await.is_ok());
         assert_eq!(
             call(&state, &session, "invites.list", json!({})).await,
-            Ok(json!({"invites": []}))
+            Ok(json!({"items": []}))
         );
 
         assert_eq!(

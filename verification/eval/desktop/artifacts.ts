@@ -116,7 +116,7 @@ export async function openArtifactWithoutLiveText(
   abort: AbortSignal,
 ): Promise<void> {
   let refused = 0
-  await page.routeWebSocket(/\/connection(?:\?|$)/, (socket) => {
+  await page.routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, (socket) => {
     const server = socket.connectToServer()
     socket.onMessage((raw) => {
       const { id, method } = JSON.parse(String(raw))

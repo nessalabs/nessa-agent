@@ -234,7 +234,9 @@ fn follow_failure(error: GatewayError) -> ReadFailure {
             SessionErrorCode::SessionNotFound | SessionErrorCode::SessionDeleted,
         ) => ReadFailure::Refused,
         FollowRefusal::LimitReached => ReadFailure::FollowLimit,
-        FollowRefusal::Conversation(SessionErrorCode::Busy) => ReadFailure::Unreachable,
+        FollowRefusal::Conversation(SessionErrorCode::Busy | SessionErrorCode::Unavailable) => {
+            ReadFailure::Unreachable
+        }
         FollowRefusal::TooLarge | FollowRefusal::Conversation(_) => ReadFailure::Protocol,
     }
 }

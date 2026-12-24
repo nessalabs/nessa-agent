@@ -1,5 +1,5 @@
 use nessa_product_values::shapes::ConnectionCloseReason;
-use nessa_product_values::{limits::PRODUCT_VERSION, shapes::ConnectionEnded};
+use nessa_product_values::{limits::PRODUCT_VERSION, shapes::ConnectionEnded, SharedRefusal};
 use serde_json::Value;
 
 /// `ConnectionEnded.retryAfterMs` maximum from `protocol/product/v1.json`.
@@ -31,7 +31,7 @@ pub fn supports_product_version(minimum: u64, maximum: u64) -> bool {
 pub fn authentication_close_reason(code: &str) -> ConnectionCloseReason {
     match code {
         "protocol_incompatible" => ConnectionCloseReason::ProtocolIncompatible,
-        "busy" => ConnectionCloseReason::TemporaryUnavailable,
+        code if SharedRefusal::passes(code) => ConnectionCloseReason::TemporaryUnavailable,
         "handshake_timeout" => ConnectionCloseReason::HandshakeTimeout,
         _ => ConnectionCloseReason::AuthenticationFailed,
     }

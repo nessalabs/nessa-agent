@@ -46,14 +46,14 @@ async fn a_search_finds_people_and_goes_on_after_the_last() {
     let held = parts.clone();
     let first = search(World::holding(Some(held)), json!({ "query": "lin" })).await;
     let first = first.unwrap();
-    assert_eq!(first["people"].as_array().unwrap().len(), 32);
-    assert_eq!(first["people"][0]["name"], "Lin 00");
-    assert_eq!(first["people"][0]["organizations"][0]["organization"], "o1");
-    let onward = json!({ "query": "lin", "after": first["after"] });
+    assert_eq!(first["items"].as_array().unwrap().len(), 32);
+    assert_eq!(first["items"][0]["name"], "Lin 00");
+    assert_eq!(first["items"][0]["organizations"][0]["organization"], "o1");
+    let onward = json!({ "query": "lin", "after": first["next"] });
     let rest = search(World::holding(Some(parts.clone())), onward.clone()).await;
     let rest = rest.unwrap();
-    assert_eq!(rest["people"].as_array().unwrap().len(), 8);
-    assert_eq!(rest["people"][0]["name"], "Lin 32");
+    assert_eq!(rest["items"].as_array().unwrap().len(), 8);
+    assert_eq!(rest["items"][0]["name"], "Lin 32");
     assert_eq!(rest["after"], Value::Null);
     parts.revision = nessa_enterprise::domain::Revision::FIRST;
     let stale = search(World::holding(Some(parts)), onward).await;
@@ -89,7 +89,7 @@ async fn an_organizations_own_teams_come_from_its_registry() {
     assert_eq!(
         own,
         json!({
-            "teams": [{
+            "items": [{
                 "group": "group-Design",
                 "name": "Design",
                 "members": [person(6).as_str()],
@@ -113,10 +113,10 @@ async fn another_organizations_teams_come_from_the_view_by_name() {
     }];
     let listed = teams(World::holding(Some(parts.clone())), "o2").await;
     let listed = listed.unwrap();
-    assert_eq!(listed["teams"][0]["name"], "Legal");
-    assert_eq!(listed["teams"][0]["members"], json!([person(6).as_str()]));
-    assert_eq!(listed["teams"][1]["name"], "Sales");
-    assert_eq!(listed["teams"][1]["members"], Value::Null);
+    assert_eq!(listed["items"][0]["name"], "Legal");
+    assert_eq!(listed["items"][0]["members"], json!([person(6).as_str()]));
+    assert_eq!(listed["items"][1]["name"], "Sales");
+    assert_eq!(listed["items"][1]["members"], Value::Null);
     for organization in ["o1", "o2"] {
         let mut late = World::holding(Some(parts.clone()));
         late.now_ms = NOW_MS + 60_001;

@@ -211,8 +211,9 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
             ];
             enterprise
                 || others.contains(name)
-                || name.starts_with("org.attest")
-                || name.starts_with("share.")
+                || name.starts_with("organization.attest")
+                || name.starts_with("shares.")
+                || name.starts_with("shareOffers.")
         });
     for method in guarded {
         let paired = second_right::admit(&state, &paired, method, &search).await;
@@ -247,7 +248,7 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
 async fn someone_shared_with_from_elsewhere_needs_no_right_over_this_window() {
     let state = route_state(HashMap::new());
     let methods = ProductMethod::ALL.iter().map(|method| method.as_str());
-    let shares = methods.filter(|name| name.starts_with("share.") && !name.contains("offer"));
+    let shares = methods.filter(|name| name.starts_with("shares."));
     let shares: Vec<_> = shares.collect();
     assert_eq!(shares.len(), 6);
     for prefix in [GUEST_CREDENTIAL_PREFIX, VISITOR_CREDENTIAL_PREFIX] {

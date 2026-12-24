@@ -22,7 +22,7 @@ pub(super) trait FromCredentials: ErrorCode + Sized {
 macro_rules! from_credentials {
     ($($error:ident { $($from:ident => $code:ident,)* } never { $($never:ident)* })*) => {$(
         impl FromCredentials for $error {
-            const UNAVAILABLE: Reason<Self> = reason!(Self, Unavailable);
+            const UNAVAILABLE: Reason<Self> = reason!(Self, CredentialStoreUnavailable);
 
             fn refused(error: CredentialAdminError) -> Option<Reason<Self>> {
                 match error {

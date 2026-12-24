@@ -21,7 +21,7 @@ impl Drop for OwnedChild {
     }
 }
 const CHANGE: Asked = Asked {
-    operation: "changePassphrase",
+    operation: "setPassphrase",
     secret: Some(("passphrase", "disposable replacement bridge phrase")),
     lost: "vault_change_unconfirmed",
 };
@@ -36,7 +36,7 @@ const RECOVER: Asked = Asked {
     lost: "unavailable",
 };
 const MAKE: Asked = Asked {
-    operation: "makeRecoveryCode",
+    operation: "createRecoveryCode",
     secret: None,
     lost: "unavailable",
 };
@@ -80,7 +80,7 @@ fn run(asked: Asked, reply: &'static str) {
         let auth: Value = serde_json::from_str(auth.to_text().unwrap()).unwrap();
         assert_eq!(auth["method"], "connection.authenticate");
         assert_eq!(auth["params"]["credential"], "synthetic-bridge-credential");
-        socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{"version":1,"gatewayId":"synthetic-gateway","buildVersion":"0.2.1","principalId":"synthetic-owner","organizationId":"synthetic-org","membershipId":"synthetic-member","credentialId":"synthetic-credential","audienceId":"synthetic-audience","expiresAt":null,"grants":[],"complete":true,"methods":["vault.setPassphrase"]}}).to_string().into())).unwrap();
+        socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{"version":1,"gatewayId":"synthetic-gateway","buildVersion":"0.2.1","principalId":"synthetic-owner","organizationId":"synthetic-org","membershipId":"synthetic-member","credentialId":"synthetic-credential","audienceId":"synthetic-audience","expiresAtSeconds":null,"grants":[],"complete":true,"methods":["vault.setPassphrase"]}}).to_string().into())).unwrap();
         let request = socket.read().unwrap();
         let request: Value = serde_json::from_str(request.to_text().unwrap()).unwrap();
         observed.fetch_add(1, Ordering::SeqCst);

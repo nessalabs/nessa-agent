@@ -196,7 +196,7 @@ impl Aways {
                 }),
             )
             .await?;
-        let channel = made["channel"]["projectId"]
+        let channel = made["project"]["projectId"]
             .as_str()
             .ok_or_else(|| AwayError::Unreadable("its project has no id".into()))?
             .to_owned();
@@ -541,7 +541,7 @@ impl Aways {
         key: &str,
     ) -> Result<String, AwayError> {
         let bytes = self
-            .whole(hand, "reviews.read", conversation, "review", key)
+            .whole(hand, "reviews.read", conversation, "reviewId", key)
             .await?;
         let review: Review = serde_json::from_slice(&bytes)
             .map_err(|error| AwayError::Unreadable(error.to_string()))?;
@@ -558,7 +558,7 @@ impl Aways {
                 "sessionId": conversation,
                 "requestId": format!("decline-{key}"),
                 "turnId": review.turn_id,
-                "review": key,
+                "reviewId": key,
                 "permissionId": review.permission_id,
                 "optionId": option.id,
             }),
@@ -574,7 +574,7 @@ impl Aways {
         key: &str,
     ) -> Result<String, AwayError> {
         let bytes = self
-            .whole(hand, "questions.read", conversation, "question", key)
+            .whole(hand, "questions.read", conversation, "questionSetId", key)
             .await?;
         let question: Question = serde_json::from_slice(&bytes)
             .map_err(|error| AwayError::Unreadable(error.to_string()))?;
@@ -585,7 +585,7 @@ impl Aways {
                 "sessionId": conversation,
                 "requestId": format!("decline-{key}"),
                 "turnId": question.turn_id,
-                "question": key,
+                "questionSetId": key,
                 "questionId": question.question_id,
             }),
         )

@@ -1290,7 +1290,7 @@ fn catalogue_resolve_preserves_oversized_entry_and_transport_cause() {
             );
             let page = json!({
                 "request": manifest.params["request"],
-                "entries": [wire_descriptor(&descriptor)],
+                "items": [wire_descriptor(&descriptor)],
                 "hasMore": false,
             });
             send(
@@ -1490,7 +1490,7 @@ fn public_retained_read_enforces_owner_scope_and_preserves_granted_peer_mode() {
                                 json!({"scope":wire_scope(&actual), "head":"0"})
                             }
                             nessa_contract_sessions::methods::names::SESSIONS_LIST_CATALOG => {
-                                json!({"request": request.params["request"], "entries":[], "hasMore":false})
+                                json!({"request": request.params["request"], "items":[], "hasMore":false})
                             }
                             method => panic!("unexpected retained operation {method}"),
                         };
@@ -1587,7 +1587,7 @@ fn a_typed_send_refusal_keeps_the_session_for_the_receipt() {
             nessa_contract_sessions::methods::names::SESSIONS_GET_RECEIPT
         );
         assert_eq!(lookup.params["operation"], "submit");
-        assert_eq!(lookup.params["requestId"], "command-1");
+        assert_eq!(lookup.params["ofRequestId"], "command-1");
         assert_eq!(lookup.params["turnId"], "turn-1");
         assert_eq!(lookup.params["files"], json!([]));
         send(
@@ -1595,7 +1595,7 @@ fn a_typed_send_refusal_keeps_the_session_for_the_receipt() {
             OutgoingMessage::Response(
                 ResponseFrame::success(
                     &lookup.id,
-                    &json!({"found": false, "requestId": "command-1"}),
+                    &json!({"found": false, "ofRequestId": "command-1"}),
                 )
                 .unwrap(),
             ),
@@ -1639,7 +1639,7 @@ fn an_impossible_receipt_closes_the_session() {
                     &lookup.id,
                     &json!({
                         "found": true,
-                        "requestId": "command-1",
+                        "ofRequestId": "command-1",
                         "stage": "ready"
                     }),
                 )

@@ -233,7 +233,7 @@ export default story(
           return {
             ok: true,
             payload: {
-              decisions: [
+              items: [
                 outcome
                   ? { ask: initial, outcome }
                   : "autoPick" in initial
@@ -295,7 +295,7 @@ export default story(
               transport: "scripted",
               callUrl: `${wsOrigin}/voice-scripted`,
               clientSecret: `eval-secret-${startCalls.length}`,
-              expiresAt: now() + 60_000,
+              expiresAtMs: now() + 60_000,
               leaseExpiresAtMs: now() + 30_000,
               model: "gpt-realtime",
               grantId: GRANT_ID,
@@ -303,7 +303,7 @@ export default story(
           }
         }
         if (method === "voice.renewCall") {
-          return { ok: true, payload: { expiresAt: now() + 30_000 } }
+          return { ok: true, payload: { expiresAtMs: now() + 30_000 } }
         }
         if (method === "voice.endCall") {
           endCalls.push(params)

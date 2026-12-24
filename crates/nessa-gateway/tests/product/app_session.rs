@@ -143,7 +143,7 @@ fn spec_appright_015_what_takes_or_answers_a_credential_has_no_right() {
 #[test]
 fn spec_appright_015_a_refused_change_names_the_computer_it_was_for() {
     for (method, params) in [
-        ("remoteGateways.remove", json!({ "id": "far" })),
+        ("remoteGateways.remove", json!({ "remoteGatewayId": "far" })),
         ("boxes.setProvider", json!({ "cloud": "far" })),
         ("boxes.wake", json!({ "boxId": "far" })),
         ("boxes.sleep", json!({ "boxId": "far" })),

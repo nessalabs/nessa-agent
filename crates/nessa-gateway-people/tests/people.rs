@@ -9,8 +9,8 @@ use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, Perso
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::domain::{NormalizedEmail, OrganizationId, PersonName, PrincipalId};
 use nessa_contract_people::methods::{
-    InvitesCreate, InvitesCreateError, InvitesList, InvitesRevoke, OrganizationGetMembershipSource,
-    PeopleRemove, PeopleRename, PeopleRenameError, PeopleRestore, PeopleSetRole,
+    InvitesCreate, InvitesList, InvitesRevoke, OrganizationGetMembershipSource, PeopleRemove,
+    PeopleRename, PeopleRenameError, PeopleRestore, PeopleSetRole,
 };
 use nessa_contract_people::shapes::MembershipSource as WireSource;
 use nessa_gateway_frame::testing::{owner, person};
@@ -195,7 +195,10 @@ async fn each_change(area: &PeopleArea) -> [Option<(bool, &'static str)>; 5] {
 fn every_person_method_has_its_handler() {
     let routes = area(&Arc::default(), None).routes();
     for name in nessa_contract_people::methods::names::ALL {
-        assert_eq!(routes.answers(name), name.starts_with("person."), "{name}");
+        let ours = name.starts_with("people.")
+            || name.starts_with("invites.")
+            || *name == "organization.getMembershipSource";
+        assert_eq!(routes.answers(name), ours, "{name}");
     }
 }
 
@@ -203,7 +206,7 @@ fn every_person_method_has_its_handler() {
 async fn a_rename_reaches_the_registry_as_its_caller_asked_it() {
     let names = Arc::new(Names::default());
     let area = area(&names, None);
-    let params = json!({ "revision": 4, "principalId": "ben", "displayName": "Ben K" });
+    let params = json!({ "ifRevision": 4, "principalId": "ben", "displayName": "Ben K" });
     let renamed = ask::<PeopleRename>(&area, params).await.unwrap();
     assert_eq!(renamed.revision, 5);
     let asked = names.renamed.lock().unwrap().pop().unwrap();
@@ -219,8 +222,8 @@ async fn a_rename_reaches_the_registry_as_its_caller_asked_it() {
         }
     );
     for params in [
-        json!({ "revision": 4, "principalId": "", "displayName": "Ben K" }),
-        json!({ "revision": 4, "principalId": "ben", "displayName": " Ben" }),
+        json!({ "ifRevision": 4, "principalId": "", "displayName": "Ben K" }),
+        json!({ "ifRevision": 4, "principalId": "ben", "displayName": " Ben" }),
     ] {
         assert_eq!(
             ask::<PeopleRename>(&area, params).await.err(),
@@ -254,7 +257,7 @@ async fn a_refused_rename_says_why_and_whether_it_may_have_happened() {
             fails: Some(fails),
             ..Names::default()
         });
-        let params = json!({ "revision": 4, "principalId": "ben", "displayName": "Ben" });
+        let params = json!({ "ifRevision": 4, "principalId": "ben", "displayName": "Ben" });
         let answer = ask::<PeopleRename>(&area(&names, None), params).await;
         assert_eq!(answer.err(), Some(refused));
     }
@@ -407,11 +410,11 @@ async fn waiting_invites_are_read_in_order_a_page_at_a_time() {
         json!([
             {
                 "inviteId": "inv_1", "email": "ben@example.com", "role": "admin",
-                "displayName": "Ben", "invitedBy": "ada", "invitedAtSeconds": 40, "expiresAt": 90,
+                "displayName": "Ben", "invitedBy": "ada", "invitedAtSeconds": 40, "expiresAtSeconds": 90,
             },
             {
                 "inviteId": "inv_2", "email": "ben@example.com", "role": "admin",
-                "displayName": "Ben", "invitedAtSeconds": 40, "expiresAt": 90,
+                "displayName": "Ben", "invitedAtSeconds": 40, "expiresAtSeconds": 90,
             },
         ])
     );

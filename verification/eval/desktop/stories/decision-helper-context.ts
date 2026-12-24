@@ -78,14 +78,14 @@ function screenByMemory(conversationId: string) {
     readContextStep(conversationId),
     toolStep(
       "helper_read_chat",
-      { sessionId: "${ctx.coordinatorSessionId}" },
+      { conversationId: "${ctx.coordinatorConversationId}" },
       { save: "projectChat" },
     ),
     toolStep("helper_list_project_artifacts", {}, { save: "listed" }),
     toolStep(
       "helper_read_project_artifact",
       {
-        sessionId: "${listed.artifacts.0.sessionId}",
+        conversationId: "${listed.artifacts.0.conversationId}",
         artifactId: "${listed.artifacts.0.artifactId}",
       },
       { save: "artifact" },

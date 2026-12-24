@@ -61,7 +61,9 @@ export default story(
           `${engine} overview seed reply`,
           abort,
         )
-        await page.context().routeWebSocket(/\/browser\/connection$/, refusesSubmit)
+        await page
+          .context()
+          .routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, refusesSubmit)
         await page.reload()
         await chatRow(page, chatId).first().waitFor({ timeout: 30_000 })
         await page.keyboard.press(`${await commandKey(page)}+Shift+KeyA`)

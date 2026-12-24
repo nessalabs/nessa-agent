@@ -871,7 +871,7 @@ async fn canonical_principal_page_uses_the_existing_durable_registration_scope_c
     }
     #[derive(serde::Deserialize)]
     struct WirePage {
-        records: Vec<Box<serde_json::value::RawValue>>,
+        items: Vec<Box<serde_json::value::RawValue>>,
     }
     let encoded = nessa_product_codecs::record_read::encode_page(
         "synthetic",
@@ -883,9 +883,9 @@ async fn canonical_principal_page_uses_the_existing_durable_registration_scope_c
     )
     .unwrap();
     let wire: WireResponse = serde_json::from_str(&encoded).unwrap();
-    assert_eq!(wire.payload.records.len(), value.records.len());
+    assert_eq!(wire.payload.items.len(), value.records.len());
     let mut ids = Vec::new();
-    for (record, raw) in value.records.iter().zip(&wire.payload.records) {
+    for (record, raw) in value.records.iter().zip(&wire.payload.items) {
         let message = record_message(
             Uuid::new_v4(),
             f.clock.unix_milliseconds(),
@@ -929,7 +929,7 @@ async fn canonical_principal_page_uses_the_existing_durable_registration_scope_c
         let envelope: Envelope = serde_json::from_slice(&delivery.body).unwrap();
         assert_eq!(
             envelope.record.get(),
-            wire.payload.records[delivery.position as usize - 1].get()
+            wire.payload.items[delivery.position as usize - 1].get()
         );
     }
 

@@ -25,7 +25,7 @@ const project = {
   createdAtMs: 1_000,
   coordinatorSessionId: "11111111-2222-4333-8444-555555555553",
   coordinatorOn: false,
-  place: { version: 1, homeBox: null, twins: [] },
+  place: { revision: 1, homeBox: null, twins: [] },
   twinOf: null,
 }
 
@@ -34,7 +34,7 @@ const terminal = {
   projectId: PROJECT_ID,
   title: "Build shell",
   kind: "shell",
-  requestId: "req-one-terminal",
+  ofRequestId: "req-one-terminal",
   folder: "/tmp/one-terminal",
   shell: "/bin/zsh",
   runsOn: "here",
@@ -44,8 +44,8 @@ const terminal = {
 
 const answer: ScriptedGatewayHandler = (method) => {
   if (method === "projects.list")
-    return { ok: true, payload: { channels: [project], complete: true } }
-  if (method === "terminals.list") return { ok: true, payload: { terminals: [terminal] } }
+    return { ok: true, payload: { items: [project], complete: true } }
+  if (method === "terminals.list") return { ok: true, payload: { items: [terminal] } }
   if (method.startsWith("terminals.")) return { ok: true, payload: {} }
   return undefined
 }

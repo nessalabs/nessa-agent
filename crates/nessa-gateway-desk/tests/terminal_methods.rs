@@ -388,7 +388,7 @@ async fn opens_a_shell_in_the_channels_folder() {
     assert_eq!(terminal["kind"], "shell");
     assert_eq!(terminal["folder"], "/work");
     assert_eq!(terminal["projectId"], "design");
-    assert_eq!(terminal["requestId"], "ask-1");
+    assert_eq!(terminal["ofRequestId"], "ask-1");
     assert_eq!(terminal["runsOn"], "here");
     assert_eq!(terminal["state"], "running");
     assert_eq!(
@@ -671,7 +671,7 @@ async fn another_persons_terminal_is_not_found() {
     each_on_a_terminal!(&setup, &grace, &id, ("terminal_not_found", NO));
     each_on_a_terminal!(&setup, &grace, "t_kept", ("terminal_not_found", NO));
     let hers = setup.call::<TerminalsList>(&grace, json!({})).await;
-    assert_eq!(hers.unwrap(), json!({ "terminals": [] }));
+    assert_eq!(hers.unwrap(), json!({ "items": [] }));
     assert!(setup.engine.asked().is_empty());
     assert_eq!(setup.store.saved().len(), 1);
 }
@@ -751,7 +751,7 @@ async fn a_window_is_told_what_its_views_show_and_that_the_list_changed() {
         .call::<TerminalsList>(&window, json!({}))
         .await
         .unwrap();
-    assert_eq!(listed["terminals"][0]["terminalId"], json!(id));
+    assert_eq!(listed["items"][0]["terminalId"], json!(id));
     let named = json!({ "terminalId": id, "title": " logs " });
     setup.call::<TerminalsRename>(&window, named).await.unwrap();
     let (name, payload) = window.told().await;
@@ -789,7 +789,7 @@ async fn a_window_that_goes_takes_its_views_and_leaves_its_terminals() {
     assert_eq!(setup.engine.asked(), ["detach pane"]);
     let next = setup.window("ada");
     let listed = setup.call::<TerminalsList>(&next, json!({})).await.unwrap();
-    assert_eq!(listed["terminals"][0]["terminalId"], json!(id));
+    assert_eq!(listed["items"][0]["terminalId"], json!(id));
 }
 
 #[tokio::test]
@@ -969,20 +969,20 @@ async fn a_caller_cedar_refuses_reaches_no_terminal() {
         "focus",
         "fit",
         "detach",
-        "input",
-        "history",
+        "write",
+        "getHistory",
         "close",
         "rename",
-        "resumeSettings",
+        "getResumeSettings",
         "setResumeSettings",
-        "forgetSaved",
+        "deleteSaved",
     ];
     for method in methods {
         let mut from = connected(person("ada", "acme"));
         from.connection = window.connection.id();
         let request = way_in
             .request(
-                &format!("terminal.{method}"),
+                &format!("terminals.{method}"),
                 "frame".into(),
                 json!({ "terminalId": id }),
                 from,
@@ -1023,7 +1023,7 @@ async fn spec_appright_017_a_plugin_works_on_its_persons_terminals_under_its_own
         .call::<TerminalsList>(&window, json!({}))
         .await
         .unwrap();
-    assert_eq!(listed["terminals"][0]["terminalId"], id);
+    assert_eq!(listed["items"][0]["terminalId"], id);
     let named = json!({ "terminalId": id, "title": "Notes" });
     let not_found = ("terminal_not_found", NO);
     assert_eq!(

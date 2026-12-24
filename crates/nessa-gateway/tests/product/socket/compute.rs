@@ -10,7 +10,7 @@ async fn spec_compute_020_only_who_manages_the_gateway_rents_machines() {
     let methods: Vec<&str> = ProductMethod::ALL
         .iter()
         .map(|method| method.as_str())
-        .filter(|method| method.starts_with("compute."))
+        .filter(|method| method.starts_with("compute"))
         .collect();
     assert_eq!(methods.len(), 14);
     for method in methods {

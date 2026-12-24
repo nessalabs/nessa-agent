@@ -311,7 +311,7 @@ pub enum ArtifactsAddVersionError {
     Quota,
     ReplaceRequired,
     NotADocument,
-    VersionCap,
+    VersionLimitReached,
     AttachmentNotFound,
 }
 impl ErrorCode for ArtifactsAddVersionError {
@@ -323,7 +323,7 @@ impl ErrorCode for ArtifactsAddVersionError {
             Self::Quota => "quota",
             Self::ReplaceRequired => "replace_required",
             Self::NotADocument => "not_a_document",
-            Self::VersionCap => "version_cap",
+            Self::VersionLimitReached => "version_limit_reached",
             Self::AttachmentNotFound => "attachment_not_found",
         }
     }

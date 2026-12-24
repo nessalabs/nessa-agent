@@ -17,7 +17,7 @@ const say = (text) => { document.getElementById("said").textContent = text }
 const press = (id, act) => {
   document.getElementById(id).onclick = () => { say("working"); act().then(say, (cause) => say("refused " + nessa.refusal(cause))) }
 }
-const plan = async () => (await artifacts.list({ sort: "newest" })).rows.find((row) => row.name === ${JSON.stringify(PLAN)})
+const plan = async () => (await artifacts.list({ sort: "newest" })).items.find((row) => row.name === ${JSON.stringify(PLAN)})
 press("read", async () => {
   const found = await plan()
   if (!found) return "no plan"

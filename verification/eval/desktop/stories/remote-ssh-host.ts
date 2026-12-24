@@ -49,7 +49,7 @@ export default story(
     const now = () => world.clock.wallNow()
 
     const remoteEntry = {
-      id: "remote-box-1",
+      remoteGatewayId: "remote-box-1",
       sshAlias: "box",
       gatewayId: GATEWAY_ID,
       buildVersion: "0.0.3",
@@ -152,7 +152,7 @@ export default story(
           return {
             ok: true,
             payload: {
-              id: String(params.id ?? ""),
+              remoteGatewayId: String(params.remoteGatewayId ?? ""),
               credential: "eval-remote-credential",
             },
           }

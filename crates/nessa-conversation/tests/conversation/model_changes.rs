@@ -54,7 +54,7 @@ async fn listed_model_review(
         "the fixture review fits one content range"
     );
     let review: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(review["review"].as_str(), Some(key.as_str()));
+    assert_eq!(review["reviewId"].as_str(), Some(key.as_str()));
     review
 }
 
@@ -266,7 +266,7 @@ async fn a_pending_model_control_keeps_the_original_review_answerable_after_call
     assert_eq!(during.permissions.len(), 1);
     assert_eq!(
         during.permissions[0].review,
-        review["review"].as_str().unwrap()
+        review["reviewId"].as_str().unwrap()
     );
     changing.abort();
     assert!(changing.await.unwrap_err().is_cancelled());
@@ -275,9 +275,9 @@ async fn a_pending_model_control_keeps_the_original_review_answerable_after_call
         service.answer(
             id.clone(),
             caller(),
-            review["executionId"].as_str().unwrap().to_owned(),
+            review["turnId"].as_str().unwrap().to_owned(),
             review["permissionId"].as_str().unwrap().to_owned(),
-            review["review"].as_str().unwrap().to_owned(),
+            review["reviewId"].as_str().unwrap().to_owned(),
             "allow".into(),
             PermissionCaller::Owner,
         ),
@@ -492,7 +492,7 @@ async fn an_active_permission_preset_keeps_the_original_review_and_native_turn()
     assert!(provider.mode_updates.lock().unwrap().is_empty());
     assert_eq!(
         after_noop.0.permissions[0].review,
-        review["review"].as_str().unwrap()
+        review["reviewId"].as_str().unwrap()
     );
     assert_eq!(
         metadata
@@ -534,7 +534,7 @@ async fn an_active_permission_preset_keeps_the_original_review_and_native_turn()
     assert_eq!(during.permissions.len(), 1);
     assert_eq!(
         during.permissions[0].review,
-        review["review"].as_str().unwrap()
+        review["reviewId"].as_str().unwrap()
     );
     assert!(
         provider.permission_answers.lock().unwrap().is_empty(),
@@ -544,9 +544,9 @@ async fn an_active_permission_preset_keeps_the_original_review_and_native_turn()
         .answer(
             id.clone(),
             caller(),
-            review["executionId"].as_str().unwrap().to_owned(),
+            review["turnId"].as_str().unwrap().to_owned(),
             review["permissionId"].as_str().unwrap().to_owned(),
-            review["review"].as_str().unwrap().to_owned(),
+            review["reviewId"].as_str().unwrap().to_owned(),
             "allow".into(),
             PermissionCaller::Owner,
         )

@@ -231,13 +231,13 @@ async fn spec_workarea_021_an_artifact_is_made_listed_arranged_and_deleted() {
     let id = made["artifactId"].clone();
     assert_eq!(
         made,
-        json!({"requestId": "change", "artifactId": id, "name": "Plan.md", "place": {}, "change": 1})
+        json!({"requestId": "change", "artifactId": id, "name": "Plan.md", "place": {}, "revision": 1})
     );
     let listed = gateway
         .answer("artifacts.list", json!({"sort": "newest"}))
         .await;
-    assert_eq!(listed["rows"][0]["artifactId"], id);
-    assert_eq!(listed["rows"][0]["name"], "Plan.md");
+    assert_eq!(listed["items"][0]["artifactId"], id);
+    assert_eq!(listed["items"][0]["name"], "Plan.md");
     assert_eq!(
         gateway
             .answer("artifacts.markOpened", json!({"artifactId": id}))
@@ -248,21 +248,21 @@ async fn spec_workarea_021_an_artifact_is_made_listed_arranged_and_deleted() {
         gateway
             .answer("artifacts.listSessions", json!({"artifactId": id}))
             .await,
-        json!({"artifactId": id, "chats": []})
+        json!({"artifactId": id, "items": []})
     );
     let rename = json!({
         "requestId": "rename", "artifactId": id, "ifName": "Plan.md", "name": "Trip.md"
     });
     assert_eq!(
         gateway.answer("artifacts.rename", rename).await,
-        json!({"requestId": "rename", "artifactId": id, "name": "Trip.md", "place": {}, "change": 2})
+        json!({"requestId": "rename", "artifactId": id, "name": "Trip.md", "place": {}, "revision": 2})
     );
     let stale = json!({
         "requestId": "again", "artifactId": id, "ifName": "Plan.md", "name": "Other.md"
     });
     assert_eq!(
         gateway.refusal("artifacts.rename", stale).await,
-        ("stale_change", Happened::No)
+        ("revision_moved", Happened::No)
     );
     let to = json!({"requestId": "move", "artifactId": id, "place": {"folderId": ARTIFACT}});
     assert_eq!(
@@ -277,7 +277,7 @@ async fn spec_workarea_021_an_artifact_is_made_listed_arranged_and_deleted() {
     let listed = gateway
         .answer("artifacts.list", json!({"sort": "newest"}))
         .await;
-    assert_eq!(listed["rows"], json!([]));
+    assert_eq!(listed["items"], json!([]));
 }
 
 #[tokio::test]
@@ -300,12 +300,12 @@ async fn spec_workarea_021_a_chat_is_linked_unlinked_and_told() {
         gateway
             .answer(
                 "artifacts.listSessions",
-                json!({"artifactId": ARTIFACT, "cursor": CHAT})
+                json!({"artifactId": ARTIFACT, "after": CHAT})
             )
             .await,
         json!({
             "artifactId": ARTIFACT,
-            "chats": [{"sessionId": CHAT, "title": "A chat", "made": true, "linkedAtMs": 7}],
+            "items": [{"sessionId": CHAT, "title": "A chat", "made": true, "linkedAtMs": 7}],
             "next": CHAT
         })
     );
@@ -369,7 +369,7 @@ async fn spec_workarea_022_each_method_names_what_it_was_refused_for() {
             "artifacts.rename",
             vec![
                 (Rule::ArtifactNotFound, gone),
-                (Rule::NameMoved, "stale_change"),
+                (Rule::NameMoved, "revision_moved"),
                 (Rule::KindChanged, "type_changed"),
                 reused,
             ],
@@ -402,7 +402,7 @@ async fn spec_workarea_022_each_method_names_what_it_was_refused_for() {
         ] {
             let gateway = Gateway::behind(Ok(()), Some(StandIn::new(Some(Failed::Refused(rule)))));
             let lost = match method {
-                "artifacts.list" | "artifacts.markOpened" => "busy",
+                "artifacts.list" | "artifacts.markOpened" => "unavailable",
                 _ => STORE,
             };
             let code = match rule {
@@ -427,8 +427,8 @@ async fn spec_workarea_022_a_change_whose_end_was_lost_may_have_happened() {
     let gateway = Gateway::behind(Ok(()), Some(StandIn::new(Some(Failed::Lost))));
     for method in METHODS {
         let expected = match method {
-            "artifacts.list" => ("busy", Happened::No),
-            "artifacts.markOpened" => ("busy", Happened::Unknown),
+            "artifacts.list" => ("unavailable", Happened::No),
+            "artifacts.markOpened" => ("unavailable", Happened::Unknown),
             "artifacts.listSessions" => (STORE, Happened::No),
             _ => (STORE, Happened::Unknown),
         };

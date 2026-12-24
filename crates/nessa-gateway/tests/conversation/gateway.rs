@@ -157,7 +157,7 @@ mod gateway {
         state.verifier = authority;
         state.with_shown_agents(Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
             serde_json::from_value(serde_json::json!({
-                "agents": [{
+                "items": [{
                     "agent": "claude",
                     "launchSource": "default",
                     "defaultModel": "test",
@@ -268,7 +268,7 @@ mod gateway {
                 if method != "sessions.list" {
                     params["sessionId"] = json!("00000000-0000-4000-8000-000000000001");
                 }
-                if !["sessions.list", "sessions.get"].contains(&method) {
+                if !["sessions.list", "sessions.get", "sessions.getReceipt"].contains(&method) {
                     params["requestId"] = json!("control");
                 }
                 if method == "sessions.rename" {
@@ -280,6 +280,7 @@ mod gateway {
                     "sessions.setApprovalMode" => params["mode"] = json!("ask"),
                     "turns.stop" => params["turnId"] = json!("turn"),
                     "sessions.getReceipt" => {
+                        params["ofRequestId"] = json!("control");
                         params["turnId"] = json!("turn");
                         params["operation"] = json!("submit");
                     }
@@ -291,7 +292,7 @@ mod gateway {
                     }
                     "reviews.answer" | "reviews.cancel" => {
                         params["turnId"] = json!("turn");
-                        params["review"] = json!("0123456789abcdef0123456789abcdef");
+                        params["reviewId"] = json!("0123456789abcdef0123456789abcdef");
                         params["permissionId"] = json!("p");
                         if method == "reviews.answer" {
                             params["optionId"] = json!("allow");
@@ -321,7 +322,7 @@ mod gateway {
             let response = chat_request(&state, &session, "agents.list", json!({})).await;
             assert_eq!(response.ok, allowed, "{credential}");
             if allowed {
-                assert_eq!(response.payload.unwrap()["agents"][0]["agent"], "claude");
+                assert_eq!(response.payload.unwrap()["items"][0]["agent"], "claude");
             } else {
                 assert_eq!(response.error.unwrap().code, "not_allowed");
             }
@@ -405,8 +406,8 @@ mod gateway {
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
         let target = |request: &str| json!({"sessionId":"00000000-0000-4000-8000-000000000001","requestId":request});
-        let answer = json!({"sessionId":"00000000-0000-4000-8000-000000000001","requestId":"answer","turnId":"turn","review":"0123456789abcdef0123456789abcdef","permissionId":"p","optionId":"allow"});
-        let cancel = json!({"sessionId":"00000000-0000-4000-8000-000000000001","requestId":"cancel","turnId":"turn","review":"0123456789abcdef0123456789abcdef","permissionId":"p","reason":"no"});
+        let answer = json!({"sessionId":"00000000-0000-4000-8000-000000000001","requestId":"answer","turnId":"turn","reviewId":"0123456789abcdef0123456789abcdef","permissionId":"p","optionId":"allow"});
+        let cancel = json!({"sessionId":"00000000-0000-4000-8000-000000000001","requestId":"cancel","turnId":"turn","reviewId":"0123456789abcdef0123456789abcdef","permissionId":"p","reason":"no"});
 
         // Every delete slot taken, as a burst of slow deletes would leave
         // them: another delete is turned away, and a permission answer, a
@@ -659,7 +660,7 @@ mod gateway {
         let listed = chat_request(&state, &owner, "sessions.list", json!({})).await;
         assert_eq!(
             without_clock(&listed.payload.unwrap()),
-            json!({"conversations": [], "complete": true})
+            json!({"items": [], "complete": true})
         );
         let read = chat_request(&state, &owner, "sessions.get", json!({"sessionId":id})).await;
         let view = read.payload.unwrap();
@@ -684,8 +685,8 @@ mod gateway {
             let listed = chat_request(&state, &session, "sessions.list", json!({})).await;
             assert!(listed.ok, "{credential}");
             let payload = listed.payload.unwrap();
-            assert_eq!(payload["conversations"].as_array().unwrap().len(), 1);
-            let row = &payload["conversations"][0];
+            assert_eq!(payload["items"].as_array().unwrap().len(), 1);
+            let row = &payload["items"][0];
             assert_eq!(row["sessionId"], id);
             assert_eq!(row["title"], "Plan the trip");
             assert!(row["preview"].is_string());
@@ -700,7 +701,7 @@ mod gateway {
         let listed = chat_request(&state, &other, "sessions.list", json!({})).await;
         assert_eq!(
             without_clock(&listed.payload.unwrap()),
-            json!({"conversations": [], "complete": true})
+            json!({"items": [], "complete": true})
         );
         let foreign = chat_session(&state, "foreign").await;
         let refused = chat_request(&state, &foreign, "sessions.list", json!({})).await;
@@ -760,14 +761,14 @@ mod gateway {
         let listed = chat_request(&state, &owner, "sessions.list", json!({})).await;
         assert_eq!(
             without_clock(&listed.payload.unwrap()),
-            json!({"conversations": [], "complete": true})
+            json!({"items": [], "complete": true})
         );
         let listed = chat_request(&state, &owner, "sessions.list", json!({"archived": true}))
             .await
             .payload
             .unwrap();
-        assert_eq!(listed["conversations"][0]["sessionId"], id);
-        assert_eq!(listed["conversations"][0]["archived"], true);
+        assert_eq!(listed["items"][0]["sessionId"], id);
+        assert_eq!(listed["items"][0]["archived"], true);
 
         // Somebody else cannot delete it, and is told nothing about it.
         let other = chat_session(&state, "other").await;
@@ -808,7 +809,7 @@ mod gateway {
             .await;
             assert_eq!(
                 without_clock(&listed.payload.unwrap()),
-                json!({"conversations": [], "complete": true})
+                json!({"items": [], "complete": true})
             );
         }
         // The deciding request, repeated, answers as it did; a later one did
@@ -891,6 +892,8 @@ mod gateway {
             assert_eq!(refused.error.unwrap().code, "stale_permission");
             let mut receipt = params;
             receipt["operation"] = json!(operation);
+            let request = receipt.as_object_mut().unwrap().remove("requestId").unwrap();
+            receipt["ofRequestId"] = request;
             let saved = chat_request(&state, &owner, "sessions.getReceipt", receipt.clone())
                 .await
                 .payload
@@ -932,7 +935,7 @@ mod gateway {
                 .ok
         );
         let decided = decisions().await.payload.unwrap();
-        assert_eq!(decided["decisions"][0]["outcome"]["text"], "Wait");
+        assert_eq!(decided["items"][0]["outcome"]["text"], "Wait");
     }
 
     #[tokio::test]
@@ -957,7 +960,7 @@ mod gateway {
         let none = chat_request(&state, &owner, "sessions.listDecisions", decisions()).await;
         assert_eq!(
             none.payload,
-            Some(json!({"decisions": [], "complete": true}))
+            Some(json!({"items": [], "complete": true}))
         );
         let conversation = nessa_session_view::domain::ConversationId::new(id).unwrap();
         asks.ask_owner(
@@ -1010,19 +1013,19 @@ mod gateway {
             .await
             .payload
             .unwrap();
-        assert_eq!(waiting["decisions"].as_array().unwrap().len(), 1);
-        assert_eq!(waiting["decisions"][0]["ask"]["question"], "Ship it?");
-        assert!(waiting["decisions"][0].get("outcome").is_none());
+        assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
+        assert_eq!(waiting["items"][0]["ask"]["question"], "Ship it?");
+        assert!(waiting["items"][0].get("outcome").is_none());
         // Allowed, it is picked after the owner's five minutes, unless paused.
-        let asked_at = waiting["decisions"][0]["ask"]["askedAtMs"]
+        let asked_at = waiting["items"][0]["ask"]["askedAtMs"]
             .as_u64()
             .unwrap();
         assert_eq!(
-            waiting["decisions"][0]["autoPickDueAtMs"],
+            waiting["items"][0]["autoPickDueAtMs"],
             asked_at + 300_000
         );
-        assert_eq!(waiting["decisions"][0]["ask"]["autoPick"], "allowed");
-        assert_eq!(waiting["decisions"][0]["ask"]["choices"][0]["undo"], "easy");
+        assert_eq!(waiting["items"][0]["ask"]["autoPick"], "allowed");
+        assert_eq!(waiting["items"][0]["ask"]["choices"][0]["undo"], "easy");
         let pause = |paused: bool| json!({"sessionId":id,"askId":"0123456789abcdef0123456789abcdef","paused":paused});
         let paused = chat_request(&state, &owner, "decisions.setAutoPick", pause(true)).await;
         assert_eq!(paused.payload, Some(json!({"applied": true})));
@@ -1030,8 +1033,8 @@ mod gateway {
             .await
             .payload
             .unwrap();
-        assert_eq!(held["decisions"][0]["autoPickPaused"], true);
-        assert!(held["decisions"][0].get("autoPickDueAtMs").is_none());
+        assert_eq!(held["items"][0]["autoPickPaused"], true);
+        assert!(held["items"][0].get("autoPickDueAtMs").is_none());
         let other = chat_session(&state, "other").await;
         let refused = chat_request(&state, &other, "decisions.setAutoPick", pause(false)).await;
         assert_eq!(refused.error.unwrap().code, "session_not_found");
@@ -1051,13 +1054,13 @@ mod gateway {
             .await
             .payload
             .unwrap();
-        let outcome = &decided["decisions"][0]["outcome"];
+        let outcome = &decided["items"][0]["outcome"];
         assert_eq!(outcome["state"], "decided");
         assert_eq!(outcome["text"], "Wait. Monday is fine.");
         assert_eq!(outcome["choice"], 1);
         assert!(outcome.get("by").is_none());
         assert!(outcome.get("auto").is_none());
-        assert!(decided["decisions"][0].get("autoPickDueAtMs").is_none());
+        assert!(decided["items"][0].get("autoPickDueAtMs").is_none());
         // Answered, there is nothing left to pause.
         let late = chat_request(&state, &owner, "decisions.setAutoPick", pause(true)).await;
         assert_eq!(late.payload, Some(json!({"applied": false})));
@@ -1084,7 +1087,7 @@ mod gateway {
         assert_eq!(easy(&owner).await, default);
         let set = |level: serde_json::Value, seconds: serde_json::Value| {
             json!({
-                "baseRev": 1,
+                "ifRevision": 1,
                 "change": {"kind": "setEasyChoices", "easyChoices": level, "easyAfterSeconds": seconds}
             })
         };
@@ -1162,7 +1165,7 @@ mod gateway {
                 .payload
                 .unwrap();
             assert_eq!(page["rootSessionId"], id);
-            assert_eq!(page["turns"][0]["said"], "Proof");
+            assert_eq!(page["items"][0]["said"], "Proof");
             assert_eq!(
                 chat_request(&state, &other, method, params)
                     .await
@@ -1302,8 +1305,8 @@ mod gateway {
             .await
             .payload
             .unwrap();
-        assert_eq!(listed["conversations"][0]["sessionId"], id);
-        assert_eq!(listed["conversations"][0]["title"], "Lisbon in May");
+        assert_eq!(listed["items"][0]["sessionId"], id);
+        assert_eq!(listed["items"][0]["title"], "Lisbon in May");
         let read = chat_request(&state, &owner, "sessions.get", json!({"sessionId":id}))
             .await
             .payload
@@ -1684,7 +1687,7 @@ mod gateway {
             &state,
             &session,
             "sessions.getReceipt",
-            json!({"sessionId":id,"requestId":"create","operation":"create"}),
+            json!({"sessionId":id,"ofRequestId":"create","operation":"create"}),
         )
         .await;
         assert_eq!(
@@ -1696,7 +1699,7 @@ mod gateway {
             &state,
             &session,
             "sessions.getReceipt",
-            json!({"sessionId":id,"requestId":"create","operation":"create","environment":"devbox"}),
+            json!({"sessionId":id,"ofRequestId":"create","operation":"create","environment":"devbox"}),
         )
         .await;
         assert!(!elsewhere.ok, "{elsewhere:?}");
@@ -1716,7 +1719,7 @@ mod gateway {
             &state,
             &session,
             "sessions.getReceipt",
-            json!({"sessionId":id,"requestId":"running","operation":"submit","turnId":"running","text":"running"}),
+            json!({"sessionId":id,"ofRequestId":"running","operation":"submit","turnId":"running","text":"running"}),
         )
         .await;
         assert!(looked_up.ok, "{looked_up:?}");
@@ -1724,9 +1727,9 @@ mod gateway {
         // An environment is a creation's hint: on any other operation's
         // receipt it is malformed, never quietly left out of the lookup.
         for receipt in [
-            json!({"sessionId":id,"requestId":"running","operation":"submit","turnId":"running","text":"running","environment":"devbox"}),
-            json!({"sessionId":id,"requestId":"running","operation":"steer","turnId":"running","text":"running","environment":"devbox"}),
-            json!({"sessionId":id,"requestId":"running","operation":"stop","turnId":"running","environment":"devbox"}),
+            json!({"sessionId":id,"ofRequestId":"running","operation":"submit","turnId":"running","text":"running","environment":"devbox"}),
+            json!({"sessionId":id,"ofRequestId":"running","operation":"steer","turnId":"running","text":"running","environment":"devbox"}),
+            json!({"sessionId":id,"ofRequestId":"running","operation":"stop","turnId":"running","environment":"devbox"}),
         ] {
             let refused = chat_request(&state, &session, "sessions.getReceipt", receipt).await;
             assert!(!refused.ok, "{refused:?}");
@@ -1752,13 +1755,13 @@ mod gateway {
             &state,
             &session,
             "sessions.getReceipt",
-            json!({"sessionId":id,"requestId":"stop-queued","operation":"stop","turnId":"queued"}),
+            json!({"sessionId":id,"ofRequestId":"stop-queued","operation":"stop","turnId":"queued"}),
         )
         .await;
         assert!(absent.ok, "{absent:?}");
         assert_eq!(
             absent.payload.unwrap(),
-            json!({"found": false, "requestId": "stop-queued"})
+            json!({"found": false, "ofRequestId": "stop-queued"})
         );
         let stopped = chat_request(
             &state,
@@ -1782,12 +1785,12 @@ mod gateway {
             &state,
             &session,
             "sessions.getReceipt",
-            json!({"sessionId":id,"requestId":"stop-queued","operation":"stop","turnId":"queued"}),
+            json!({"sessionId":id,"ofRequestId":"stop-queued","operation":"stop","turnId":"queued"}),
         )
         .await;
         assert_eq!(
             found.payload.unwrap(),
-            json!({"found": true, "requestId": "stop-queued", "stage": "settled", "outcome": "withdrawn"})
+            json!({"found": true, "ofRequestId": "stop-queued", "stage": "settled", "outcome": "withdrawn"})
         );
         assert_eq!(provider.close_calls.load(Ordering::SeqCst), 0);
         assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 0);

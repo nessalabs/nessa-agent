@@ -465,7 +465,7 @@ async fn spec_follow_031_who_sees_shared_chats_is_asked_at_every_read() {
         (&fixture.session, 1),
     ] {
         let (facts, _) = rests(&mut list, session).await;
-        let chats = fact(&facts, "shared")["conversations"].as_array();
+        let chats = fact(&facts, "shared")["sessions"].as_array();
         assert_eq!(chats.unwrap().len(), sees);
     }
 }

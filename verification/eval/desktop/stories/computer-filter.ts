@@ -23,9 +23,9 @@ function card(title: string, number: number) {
     labels: [],
     external: [],
     createdBy: { kind: "person", id: "owner" },
-    createdAt: 1,
+    createdAtMs: 1,
     updatedAtMs: 1,
-    version: 1,
+    revision: 1,
     changeSeq: number,
     helpers: [],
     childCount: 0,
@@ -141,7 +141,10 @@ export default story(
             },
           }
         if (method === "remoteGateways.getCredential")
-          return { ok: true, payload: { id: "remote-dev-1", credential: "eval-remote" } }
+          return {
+            ok: true,
+            payload: { remoteGatewayId: "remote-dev-1", credential: "eval-remote" },
+          }
         return undefined
       },
     })

@@ -102,24 +102,24 @@ async fn paired_lists_filter_before_the_bound() {
     assert_eq!(listed["ok"], true, "{listed}");
     assert_eq!(listed["payload"]["complete"], true, "{listed}");
     assert_eq!(
-        listed["payload"]["conversations"].as_array().unwrap().len(),
+        listed["payload"]["items"].as_array().unwrap().len(),
         1
     );
     assert_eq!(
-        listed["payload"]["conversations"][0]["sessionId"],
+        listed["payload"]["items"][0]["sessionId"],
         shared.to_string()
     );
     let observed = fixture.call("sessions.listAll", json!({})).await;
     assert_eq!(observed["ok"], true, "{observed}");
     assert_eq!(
-        observed["payload"]["conversations"]
+        observed["payload"]["items"]
             .as_array()
             .unwrap()
             .len(),
         1
     );
     assert_eq!(
-        observed["payload"]["conversations"][0]["sessionId"],
+        observed["payload"]["items"][0]["sessionId"],
         shared.to_string()
     );
     let mut client = fixture.connect();
@@ -220,7 +220,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
     for method in ["sessions.list", "sessions.listAll"] {
         let reply = fixture.call(method, json!({})).await;
         assert_eq!(reply["ok"], true, "{reply}");
-        let rows = reply["payload"]["conversations"].as_array().unwrap();
+        let rows = reply["payload"]["items"].as_array().unwrap();
         assert_eq!(rows.len(), 1, "{reply}");
         assert_eq!(rows[0]["sessionId"], shared.to_string());
         assert_eq!(rows[0]["projectId"], visible_channel.as_str());
@@ -393,8 +393,8 @@ async fn a_paired_list_observation_keeps_its_scoped_cursor() {
     let first = fixture.call("sessions.listAll", json!({})).await;
     assert_eq!(first["ok"], true, "{first}");
     assert_eq!(first["payload"]["complete"], false, "{first}");
-    let cursor = first["payload"]["cursor"].clone();
-    let rows = first["payload"]["conversations"].as_array().unwrap();
+    let cursor = first["payload"]["next"].clone();
+    let rows = first["payload"]["items"].as_array().unwrap();
     assert_eq!(
         rows.len(),
         nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES
@@ -404,12 +404,12 @@ async fn a_paired_list_observation_keeps_its_scoped_cursor() {
     }
     stored_row(&fixture, 1000, false).await;
     let last = fixture
-        .call("sessions.listAll", json!({"cursor": cursor}))
+        .call("sessions.listAll", json!({"after": cursor}))
         .await;
     assert_eq!(last["ok"], true, "{last}");
     assert_eq!(last["payload"]["complete"], true, "{last}");
-    assert!(last["payload"].get("cursor").is_none());
-    let rows = last["payload"]["conversations"].as_array().unwrap();
+    assert!(last["payload"].get("next").is_none());
+    let rows = last["payload"]["items"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert!(expected.remove(rows[0]["sessionId"].as_str().unwrap()));
     assert!(expected.is_empty());

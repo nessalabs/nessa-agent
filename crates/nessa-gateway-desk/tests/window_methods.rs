@@ -223,7 +223,7 @@ fn two_panes() -> Value {
         "columns": [
             { "widthPercent": 50, "panes": [
                 { "heightPercent": 100, "focused": false,
-                  "item": { "kind": "conversation", "sessionId": CHAT } } ] },
+                  "item": { "kind": "session", "sessionId": CHAT } } ] },
             { "widthPercent": 50, "panes": [
                 { "heightPercent": 100, "focused": true, "item": { "kind": "draft" } } ] }
         ]
@@ -255,7 +255,7 @@ fn every_shape() -> Vec<Value> {
             window["columns"][1]["panes"] = json!([
                 { "heightPercent": 40, "focused": true, "item": { "kind": "terminal" } },
                 { "heightPercent": 30, "focused": false,
-                  "item": { "kind": "app", "app": { "appId": "notes", "view": "main" } } },
+                  "item": { "kind": "plugin", "plugin": { "pluginId": "notes", "view": "main" } } },
                 { "heightPercent": 30, "focused": false,
                   "item": { "kind": "widget", "widget": { "plugin": "files", "id": "recent" } } }
             ]);
@@ -342,13 +342,13 @@ async fn spec_apppane_006_what_is_not_a_window_or_an_apps_view_is_refused_and_ne
         .collect();
     for window in [
         item(json!({ "kind": "draft", "sessionId": CHAT })),
-        item(json!({ "kind": "app" })),
-        item(json!({ "kind": "app", "app": { "appId": "nessa", "view": "main" } })),
-        item(json!({ "kind": "app", "app": { "appId": "notes", "view": "Main" } })),
-        item(json!({ "kind": "app", "app": { "appId": "notes" } })),
-        item(json!({ "kind": "draft", "app": { "appId": "notes", "view": "main" } })),
+        item(json!({ "kind": "plugin" })),
+        item(json!({ "kind": "plugin", "plugin": { "pluginId": "nessa", "view": "main" } })),
+        item(json!({ "kind": "plugin", "plugin": { "pluginId": "notes", "view": "Main" } })),
+        item(json!({ "kind": "plugin", "plugin": { "appId": "notes" } })),
+        item(json!({ "kind": "draft", "plugin": { "pluginId": "notes", "view": "main" } })),
         item(
-            json!({ "kind": "app", "sessionId": CHAT, "app": { "appId": "notes", "view": "main" } }),
+            json!({ "kind": "plugin", "sessionId": CHAT, "plugin": { "pluginId": "notes", "view": "main" } }),
         ),
         showing(|window| window["columns"][0]["panes"][0]["focused"] = json!(true)),
         showing(|window| window["showing"] = json!("widget")),
@@ -570,7 +570,7 @@ async fn each_refused_change_says_whether_the_window_may_have_made_it() {
         (WhyNot::NotAnswering, "window_not_answering"),
         (WhyNot::NoChatsHere, "not_supported"),
         (WhyNot::NotAllowed, "not_allowed"),
-        (WhyNot::Unavailable, "busy"),
+        (WhyNot::Unavailable, "unavailable"),
     ];
     let the_windows = [
         WindowCannot::ConversationNotListed,
@@ -581,7 +581,13 @@ async fn each_refused_change_says_whether_the_window_may_have_made_it() {
         WindowCannot::NoRoom,
         WindowCannot::Covered,
     ]
-    .map(|cannot| (WhyNot::Window(cannot), cannot.code()));
+    .map(|cannot| {
+        let code = match cannot {
+            WindowCannot::ConversationNotListed => "session_not_listed",
+            _ => cannot.code(),
+        };
+        (WhyNot::Window(cannot), code)
+    });
     for (why, code) in own.into_iter().chain(the_windows) {
         for (error, happened) in [
             (NotChanged::No(why), Happened::No),
@@ -610,7 +616,7 @@ async fn each_refused_read_says_why() {
     for (why, code) in [
         (NotRead::NoChatsHere, "not_supported"),
         (NotRead::NotAllowed, "not_allowed"),
-        (NotRead::Unavailable, "busy"),
+        (NotRead::Unavailable, "unavailable"),
     ] {
         let desk = desk(Windows {
             open: Err(why),

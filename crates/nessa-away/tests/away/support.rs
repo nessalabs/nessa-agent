@@ -76,13 +76,13 @@ impl Far {
         match method {
             "projects.create" => {
                 *self.root.lock().unwrap() = params["folder"].as_str().unwrap().into();
-                json!({"channel": {
+                json!({"project": {
                     "owner": {"kind": "person", "id": "owner"}, "projectId": "far-channel",
                     "name": params["name"], "folder": params["folder"], "folderMade": false,
                     "agent": params["agent"], "model": params["model"],
                     "approvalMode": params["approvalMode"], "notes": "", "createdAtMs": 1,
                     "coordinatorSessionId": null, "coordinatorOn": false,
-                    "place": {"version": 1, "homeBox": null, "twins": []}, "twinOf": null,
+                    "place": {"revision": 1, "homeBox": null, "twins": []}, "twinOf": null,
                 }})
             }
             "sessions.send" => {
@@ -191,7 +191,7 @@ fn view(turn: &mut Option<(String, Does, &'static str)>, asked: &str) -> Value {
         Does::Runs => message("running", "working", None),
         Does::Asks => {
             let mut view = message("running", "", None);
-            view["permissions"] = json!([{"review": "r", "origin": "agent", "toolName": "Bash"}]);
+            view["permissions"] = json!([{"reviewId": "r", "origin": "agent", "toolName": "Bash"}]);
             view
         }
         Does::Garbage => {

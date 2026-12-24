@@ -484,7 +484,7 @@ async fn ids_and_cursors_that_are_none_are_refused() {
         let refused = here.unshare(naming("two", id, credential)).await;
         assert_eq!(refused, nothing("invalid_request"));
     }
-    let cursor = |at: u64, id: &str| json!({"cursor": {"grantedAtMs": at, "credentialId": id}});
+    let cursor = |at: u64, id: &str| json!({"after": {"grantedAtMs": at, "credentialId": id}});
     for more in [
         json!({"sessionId": "no chat"}),
         json!({"limit": 0}),
@@ -529,7 +529,7 @@ async fn a_paired_device_shares_nothing_whatever_it_names() {
 async fn an_unreadable_pairing_stops_the_request() {
     for (refusal, code) in [
         (ReadRefusal::Unauthorized, "not_signed_in"),
-        (ReadRefusal::Unverifiable, "busy"),
+        (ReadRefusal::Unverifiable, "unavailable"),
         (ReadRefusal::Forbidden, "not_allowed"),
     ] {
         let mut world = World::new().await;
@@ -698,7 +698,7 @@ async fn a_full_page_of_the_largest_grants_fits_one_frame() {
     let items = page["items"].as_array().unwrap();
     assert_eq!(items.len(), MAX_SHARE_PAGE);
     let last = &items[MAX_SHARE_PAGE - 1]["credentialId"];
-    assert_eq!(&page["cursor"]["credentialId"], last);
+    assert_eq!(&page["next"]["credentialId"], last);
     let frame = ResponseFrame::success(&"\"".repeat(256), &page).unwrap();
     let size = serde_json::to_string(&frame).unwrap().len();
     assert!(size <= MAX_PAYLOAD_BYTES as usize, "{size}");
@@ -717,19 +717,19 @@ async fn pages_go_on_after_their_cursor_until_the_last() {
         let page = here.page(more).await.unwrap();
         assert_eq!(page["changeRevision"], MAX_POLICY_REVISION);
         seen.extend(page["items"].as_array().unwrap().clone());
-        assert_eq!(page.get("cursor").is_some(), left > 0);
-        more = json!({"limit": 2, "cursor": page["cursor"]});
+        assert_eq!(page.get("next").is_some(), left > 0);
+        more = json!({"limit": 2, "after": page["next"]});
     }
     let names = seen.iter().map(|one| one["credentialId"].as_str().unwrap());
     assert_eq!(names.clone().collect::<BTreeSet<_>>().len(), 5);
     assert!(names.is_sorted());
-    let between = json!({"cursor": {"grantedAtMs": 10, "credentialId": "m"}});
+    let between = json!({"after": {"grantedAtMs": 10, "credentialId": "m"}});
     let after = here.page(between).await.unwrap();
     assert_eq!(after["items"].as_array().unwrap().len(), 3);
-    let past = json!({"cursor": {"grantedAtMs": 25, "credentialId": "a"}});
+    let past = json!({"after": {"grantedAtMs": 25, "credentialId": "a"}});
     let after = here.page(past).await.unwrap();
     assert_eq!(after["items"], json!([]));
-    assert!(after.get("cursor").is_none());
+    assert!(after.get("next").is_none());
 }
 
 #[derive(Debug, PartialEq)]

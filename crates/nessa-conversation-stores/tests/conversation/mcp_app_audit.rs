@@ -242,7 +242,7 @@ async fn every_phase_of_one_request_is_its_own_record() {
                 code: SessionErrorCode::RequestReused,
             },
             app_initiator(),
-            json!({"kind": "message_not_sent", "executionId": "turn-9", "code": "submission_conflict"}),
+            json!({"kind": "message_not_sent", "executionId": "turn-9", "code": "request_reused"}),
         ),
         (
             McpAppAuditPhase::MessageUnresolved {

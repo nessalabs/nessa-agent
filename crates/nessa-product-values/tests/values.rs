@@ -145,7 +145,7 @@ fn spec_contract_025_details_beside_any_reason() {
 
     assert_eq!(read("plain", None).unwrap().details(), None);
 
-    let shared = read("busy", Some(outcome.clone())).unwrap();
+    let shared = read("unavailable", Some(outcome.clone())).unwrap();
     assert_eq!(shared.reason, Reason::Shared(SharedRefusal::Unavailable));
     assert_eq!(shared.details(), Some(outcome.clone()));
     assert_eq!(read("busy", None), None);

@@ -504,9 +504,9 @@ whose effect the types do not say.
   provider. `client.sessions.followList({ archived? })` follows the same list. A change
   has `rows`, one `removed` ID, what runs (`live`) or what other gateways share
   (`shared`).
-- `client.sessions.listAll({ archived?, cursor? })` reads one page of those summaries
-  in creation order. Go on from `cursor` until `complete` is true. A page with
-  `complete: false` is not every stored summary, including when it has no cursor.
+- `client.sessions.listAll({ archived?, after? })` reads one page of those summaries
+  in creation order. Go on from `next` until `complete` is true. A page with
+  `complete: false` is not every stored summary, including when it has no `next`.
 - `archive` and `unarchive` hide and restore a session in that list. They answer
   `applied: false` when it was already so, and `archive` also when nothing was said
   in the session yet.
@@ -721,8 +721,8 @@ call's `turnId` and `toolId`, and the host's own `instanceId` (a UUID) for
 this mount of it. The host makes the app's calls for it:
 
 ```ts
-const app = { turnId, toolId, instanceId: crypto.randomUUID() }
-const about = { sessionId, app, server: "charts" }
+const mountId = { turnId, toolId, instanceId: crypto.randomUUID() }
+const about = { sessionId, mountId, server: "charts" }
 const page = await client.plugins.getMcpAppResource({ ...about, uri })
 const html = await client.files.readAppResource(page)
 // …render `html` in a sandbox under page.csp and page.permissions…
@@ -731,7 +731,7 @@ const { resultJson } = await client.plugins.callMcpAppTool({
   tool: "delete_rows",
   argumentsJson: JSON.stringify({ rows: [1] }),
 })
-await client.plugins.releaseMcpApp({ sessionId, app })
+await client.plugins.releaseMcpApp({ sessionId, mountId })
 ```
 
 `readAppResource` sends one `GET /mcp-resources` to the gateway's own HTTP origin, with
@@ -742,7 +742,7 @@ ticket could not be audited). After any failure, ask for the resource again for 
 ticket.
 
 A destructive tool waits for the person's answer to a review with
-`origin: {kind: "app", server, tool}`, and the call waits as long as the contract says
+`origin: {kind: "mcpApp", server, tool}`, and the call waits as long as the contract says
 it may. What those deadlines cover, and what they do not, is the description of
 `mcpAppCallTiming`. `argumentsJson` is at most 32 KiB (`MAX_MCP_ARGUMENTS_BYTES`), the
 most a review shows. `mcpAppRequestProblem` says what is wrong with a tool's name, a
@@ -767,7 +767,7 @@ await client.plugins.sendMcpAppMessage(
 ```
 
 `sendMcpAppMessage` puts the text into the conversation as the person's turn,
-shown as the app's (`SessionMessage.app`), and answers the turn it
+shown as the app's (`SessionMessage.mcpApp`), and answers the turn it
 became. Every new message waits on its own review; while a turn runs or input waits it
 is refused `turn_running`, never queued. The same `requestId` from the same
 mount is the same turn, and is not reviewed again (the design's M6).

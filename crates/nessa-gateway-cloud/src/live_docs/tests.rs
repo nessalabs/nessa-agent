@@ -151,7 +151,7 @@ async fn spec_livedoc_014_two_windows_and_an_agent() {
     let (name, here) = ana.told().await;
     assert_eq!(
         (name, &here["here"]),
-        ("docs.setPresence", &Value::Bool(true))
+        ("docs.presenceChanged", &Value::Bool(true))
     );
     assert_eq!(here["by"]["person"], "ben");
     assert_eq!(here["by"]["name"], "Someone");
@@ -220,7 +220,7 @@ async fn spec_shareddoc_005_who_is_shown_from_outside() {
         let docs = &world.docs;
         docs.show_outside(&carrier.live, shown).await.unwrap();
         let (name, payload) = ben.told().await;
-        assert_eq!(name, "docs.setPresence");
+        assert_eq!(name, "docs.presenceChanged");
         assert_eq!(payload["by"]["kind"], kind);
         assert_eq!(payload["by"]["person"], person);
         assert_eq!(payload["here"], Value::Bool(true));
@@ -273,7 +273,7 @@ async fn spec_livedoc_014_told_why_it_ended() {
     let (name, left) = ana.told().await;
     assert_eq!(
         (name, &left["here"]),
-        ("docs.setPresence", &Value::Bool(false))
+        ("docs.presenceChanged", &Value::Bool(false))
     );
     world.docs.removed(&doc).await.unwrap();
     let (name, payload) = ana.told().await;
@@ -293,7 +293,7 @@ async fn spec_livedoc_014_a_closed_connection_leaves() {
     let (name, left) = ana.told().await;
     assert_eq!(
         (name, &left["here"]),
-        ("docs.setPresence", &Value::Bool(false))
+        ("docs.presenceChanged", &Value::Bool(false))
     );
 }
 
@@ -364,7 +364,7 @@ async fn spec_livedoc_014_told_only_after_reading() {
     }
     assert!(signals.try_recv().is_err());
     ana.part(&joined.live_id, 0).unwrap();
-    assert_eq!(signals.recv().await.unwrap().name, "docs.setPresence");
+    assert_eq!(signals.recv().await.unwrap().name, "docs.presenceChanged");
     assert_eq!(signals.recv().await.unwrap().name, "docs.changed");
 }
 

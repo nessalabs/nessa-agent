@@ -237,11 +237,11 @@ fn remotes() -> ServerList {
 fn params(method: &str) -> Value {
     match method {
         "mcpServers.list" => json!({}),
-        "mcpServers.save" => json!({"revision": "now", "server": {"kind": "remote",
+        "mcpServers.save" => json!({"ifRevision": "now", "server": {"kind": "remote",
             "name": "far", "url": "https://mcp.example/mcp", "enabled": true}}),
-        "mcpServers.delete" => json!({"revision": "now", "name": "far"}),
+        "mcpServers.delete" => json!({"ifRevision": "now", "name": "far"}),
         "mcpServers.check" => json!({"name": "far"}),
-        _ => json!({"revision": "now", "id": REMOTE}),
+        _ => json!({"ifRevision": "now", "mcpServerId": REMOTE}),
     }
 }
 
@@ -270,13 +270,13 @@ async fn spec_workarea_008_each_method_answers_what_its_owner_says() {
         answers.push(answer);
     }
     assert_eq!(
-        answers[0]["servers"][1],
+        answers[0]["items"][1],
         json!({"kind": "remote", "name": "far", "enabled": true, "managed": false, "id": REMOTE,
             "url": "https://mcp.example/mcp",
             "authorization": {"phase": "ready", "generation": 2, "tokenExpired": false,
                 "refreshFailing": true, "scopeRequired": false}})
     );
-    assert!(answers[0]["servers"][0].get("authorization").is_none());
+    assert!(answers[0]["items"][0].get("authorization").is_none());
     assert_eq!(answers[1], json!({"revision": "next", "live": true}));
     assert_eq!(answers[2], json!({"revision": "next", "live": true}));
     assert_eq!(answers[3], json!({"complete": true, "tools": []}));
@@ -568,15 +568,15 @@ async fn spec_workarea_009_only_a_remote_server_at_the_listed_revision_is_signed
     for method in ["mcpServers.authorize", "mcpServers.revoke"] {
         for (params, expected) in [
             (
-                json!({"revision": "old", "id": REMOTE}),
+                json!({"ifRevision": "old", "mcpServerId": REMOTE}),
                 json!({"code": "mcp_config_moved", "details": {"revision": "now"}}),
             ),
             (
-                json!({"revision": "now", "id": unknown}),
+                json!({"ifRevision": "now", "mcpServerId": unknown}),
                 json!({"code": "mcp_server_not_found", "details": null}),
             ),
             (
-                json!({"revision": "now", "id": "here"}),
+                json!({"ifRevision": "now", "mcpServerId": "here"}),
                 json!({"code": "invalid_request", "details": null}),
             ),
         ] {
@@ -728,8 +728,8 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
         listed
     };
     let listed = list().await;
-    assert_eq!(listed["servers"][0]["kind"], "stdio");
-    assert_eq!(listed["servers"][0]["managed"], true);
+    assert_eq!(listed["items"][0]["kind"], "stdio");
+    assert_eq!(listed["items"][0]["managed"], true);
     let command = absolute("/usr/bin/python3");
     let input = |env: Value| {
         json!({"kind": "stdio", "name": "mcptest", "command": command,
@@ -738,7 +738,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
     let (ok, saved) = gateway
         .call(
             "mcpServers.save",
-            json!({"revision": listed["revision"],
+            json!({"ifRevision": listed["revision"],
             "server": input(json!([{"name": "API_TOKEN", "value": "secret-value"}]))}),
         )
         .await;
@@ -747,7 +747,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
     let listed = list().await;
     assert_eq!(listed["revision"], saved["revision"]);
     assert_eq!(
-        listed["servers"][0],
+        listed["items"][0],
         json!({"kind": "stdio", "name": "mcptest", "command": command,
             "args": ["/s.py"], "envNames": ["API_TOKEN"], "enabled": true, "managed": false})
     );
@@ -755,7 +755,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
     let (ok, kept) = gateway
         .call(
             "mcpServers.save",
-            json!({"revision": listed["revision"],
+            json!({"ifRevision": listed["revision"],
             "server": input(json!([{"name": "API_TOKEN", "value": null}]))}),
         )
         .await;
@@ -767,13 +767,13 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
     let refusals = [
         (
             "mcpServers.save",
-            json!({"revision": "stale", "server": input(json!([]))}),
+            json!({"ifRevision": "stale", "server": input(json!([]))}),
             json!({"code": "mcp_config_moved",
                 "details": {"revision": kept["revision"]}}),
         ),
         (
             "mcpServers.save",
-            json!({"revision": kept["revision"],
+            json!({"ifRevision": kept["revision"],
                 "server": input(json!([{"name": "NEVER", "value": null}]))}),
             json!({"code": "mcp_server_invalid",
                 "details": {"problem": "environment_value_missing", "server": "mcptest",
@@ -781,17 +781,17 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
         ),
         (
             "mcpServers.delete",
-            json!({"revision": kept["revision"], "name": "nessa"}),
+            json!({"ifRevision": kept["revision"], "name": "nessa"}),
             json!({"code": "mcp_server_reserved_name", "details": null}),
         ),
         (
             "mcpServers.delete",
-            json!({"revision": kept["revision"], "name": "unknown"}),
+            json!({"ifRevision": kept["revision"], "name": "unknown"}),
             json!({"code": "mcp_server_not_found", "details": null}),
         ),
         (
             "mcpServers.save",
-            json!({"revision": kept["revision"],
+            json!({"ifRevision": kept["revision"],
                 "server": {"kind": "remote", "name": "x", "command": "/x", "args": [],
                     "env": [], "enabled": true}}),
             json!({"code": "invalid_request", "details": null}),
@@ -803,13 +803,13 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
         ),
         (
             "mcpServers.save",
-            json!({"revision": kept["revision"],
+            json!({"ifRevision": kept["revision"],
                 "server": input(json!([{"name": "API_TOKEN"}]))}),
             json!({"code": "invalid_request", "details": null}),
         ),
         (
             "mcpServers.save",
-            json!({"revision": kept["revision"],
+            json!({"ifRevision": kept["revision"],
                 "server": input(json!([{"name": "1BAD", "value": "v"}]))}),
             json!({"code": "mcp_server_invalid",
                 "details": {"problem": "environment_name", "server": "mcptest",
@@ -828,7 +828,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
         gateway
             .call(
                 "mcpServers.save",
-                json!({"revision": kept["revision"], "server": input(json!([]))}),
+                json!({"ifRevision": kept["revision"], "server": input(json!([]))}),
             )
             .await,
         (
@@ -843,7 +843,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
         gateway
             .call(
                 "mcpServers.save",
-                json!({"revision": kept["revision"],
+                json!({"ifRevision": kept["revision"],
                 "server": input(json!([{"name": "API_TOKEN", "value": null}]))}),
             )
             .await,
@@ -860,7 +860,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
         gateway
             .call(
                 "mcpServers.delete",
-                json!({"revision": kept["revision"], "name": "unknown"}),
+                json!({"ifRevision": kept["revision"], "name": "unknown"}),
             )
             .await,
         (
@@ -873,7 +873,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
         gateway
             .call(
                 "mcpServers.delete",
-                json!({"revision": kept["revision"], "name": "mcptest"}),
+                json!({"ifRevision": kept["revision"], "name": "mcptest"}),
             )
             .await,
         (
@@ -892,7 +892,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
         gateway
             .call(
                 "mcpServers.save",
-                json!({"revision": listed["revision"], "server": input(json!([]))}),
+                json!({"ifRevision": listed["revision"], "server": input(json!([]))}),
             )
             .await,
         (
@@ -906,7 +906,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
         gateway
             .call(
                 "mcpServers.delete",
-                json!({"revision": listed["revision"], "name": "hand-added"}),
+                json!({"ifRevision": listed["revision"], "name": "hand-added"}),
             )
             .await,
         (
@@ -1065,7 +1065,7 @@ async fn spec_workarea_008_a_remove_answers_whether_the_list_went_live() {
         let (ok, removed) = gateway
             .call(
                 "mcpServers.delete",
-                json!({"revision": revision, "name": name}),
+                json!({"ifRevision": revision, "name": name}),
             )
             .await;
         assert!(ok, "{removed}");
@@ -1106,7 +1106,7 @@ async fn spec_workarea_010_a_save_whose_list_would_not_fit_is_refused_and_a_remo
     let (ok, removed) = gateway
         .call(
             "mcpServers.delete",
-            json!({"revision": revision, "name": "s0"}),
+            json!({"ifRevision": revision, "name": "s0"}),
         )
         .await;
     assert!(ok, "{removed}");
@@ -1120,19 +1120,19 @@ async fn spec_workarea_010_a_save_whose_list_would_not_fit_is_refused_and_a_remo
     let (ok, removed) = gateway
         .call(
             "mcpServers.delete",
-            json!({"revision": removed["revision"], "name": "s1"}),
+            json!({"ifRevision": removed["revision"], "name": "s1"}),
         )
         .await;
     assert!(ok, "{removed}");
     let (ok, listed) = gateway.call("mcpServers.list", json!({})).await;
     assert!(ok, "{listed}");
     assert_eq!(listed["revision"], removed["revision"]);
-    assert_eq!(listed["servers"].as_array().unwrap().len(), 14);
+    assert_eq!(listed["items"].as_array().unwrap().len(), 14);
     let old = files.current();
     let (ok, answer) = gateway
         .call(
             "mcpServers.save",
-            json!({"revision": listed["revision"], "server": {"kind": "stdio",
+            json!({"ifRevision": listed["revision"], "server": {"kind": "stdio",
             "name": "s1", "command": absolute("/usr/bin/python3"),
             "args": ["p".repeat(padding)], "env": [], "enabled": true}}),
         )

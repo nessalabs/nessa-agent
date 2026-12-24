@@ -235,7 +235,7 @@ async fn spec_workarea_037_a_refused_save_says_why_and_may_have_begun() {
         (Code::PluginLimitReached, "plugin_limit_reached"),
         (Code::Revoked, "revoked"),
         (Code::SessionNotFound, "session_not_found"),
-        (Code::ArtifactLimitReached, "quota"),
+        (Code::ArtifactLimitReached, "artifact_limit_reached"),
         (Code::RequestReused, "request_reused"),
         (Code::Busy, "busy"),
     ] {

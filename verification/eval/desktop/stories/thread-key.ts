@@ -69,7 +69,7 @@ export default story(
       })
       const waits = agentTool("subscribe", "waited", {
         threadId: "${thread.threadId}",
-        turnId: "${thread.turnId}",
+        executionId: "${thread.executionId}",
       })
       const [threadId, first] = await ask("start a thread on a new machine", [
         agentTool("create_thread", "thread", { ...AWAY_WORK, where: "new" }),
@@ -87,7 +87,7 @@ export default story(
         agentTool("send_message", "sent", { threadId, message: "and once more" }),
         agentTool("subscribe", "waited", {
           threadId,
-          turnId: "${sent.turnId}",
+          executionId: "${sent.executionId}",
         }),
         { do: "text", chunks: [TOLD, "${waited.turn.reply}"] },
       ])

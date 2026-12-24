@@ -86,7 +86,7 @@ function refuseCredential(socket: WebSocketRoute): void {
         minVersion: 1,
         maxVersion: 1,
         nonce: "fixture",
-        expiresAt: 2_000_000_000,
+        expiresAtSeconds: 2_000_000_000,
       },
     }),
   )

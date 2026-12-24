@@ -46,7 +46,7 @@ export default story(
       coordinatorSessionId: COORDINATOR_ID,
       coordinatorOn: true,
       place: {
-        version: 1,
+        revision: 1,
         homeBox: null as string | null,
         twins: [] as Array<{ box: string; channel: string }>,
       },
@@ -77,7 +77,7 @@ export default story(
       ],
       handle: (method) => {
         if (method === "projects.list") {
-          return { ok: true, payload: { channels: [projectChannel], complete: true } }
+          return { ok: true, payload: { items: [projectChannel], complete: true } }
         }
         if (method === "boat.getStatus") {
           return { ok: true, payload: { state: "disconnected" } }

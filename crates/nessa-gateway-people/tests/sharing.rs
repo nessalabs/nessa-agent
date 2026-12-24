@@ -311,7 +311,7 @@ fn grant(kind: &str, id: &str) -> Value {
     let mut params = revoke(kind, id);
     params["access"] = "comment".into();
     params["endsAtMs"] = 9_000.into();
-    params["expectedRevision"] = 3.into();
+    params["ifRevision"] = 3.into();
     params
 }
 
@@ -565,7 +565,7 @@ async fn a_list_shows_each_share_with_the_work_it_opens() {
         "sharedAtMs": 500,
         "revision": 2,
     });
-    assert_eq!(listed, json!({"shares": [shown], "serverNowMs": NOW}));
+    assert_eq!(listed, json!({"items": [shown], "serverNowMs": NOW}));
 }
 
 #[tokio::test]
@@ -578,9 +578,9 @@ async fn a_share_that_has_ended_tells_its_receiver_nothing_of_the_work() {
     let received = ask::<SharesListReceived>(&area, &ada(), json!({}))
         .await
         .unwrap();
-    assert_eq!(received["shares"][0].get("title"), None);
-    assert_eq!(received["shares"][0].get("owner"), None);
-    assert_eq!(received["shares"][1]["title"], "Plan");
+    assert_eq!(received["items"][0].get("title"), None);
+    assert_eq!(received["items"][0].get("owner"), None);
+    assert_eq!(received["items"][1]["title"], "Plan");
     assert_eq!(received.get("next"), None);
 }
 
@@ -601,14 +601,14 @@ async fn a_full_page_of_received_shares_names_where_to_go_on() {
     let resource = json!({"kind": "conversation", "id": last});
     let subject = json!({"kind": "person", "id": "grace"});
     assert_eq!(next, json!({"resource": resource, "subject": subject}));
-    let more = ask::<SharesListReceived>(&area, &ada(), json!({ "cursor": next })).await;
+    let more = ask::<SharesListReceived>(&area, &ada(), json!({ "after": next })).await;
     assert!(more.is_ok());
     let after = shares.after.lock().unwrap().clone();
     assert_eq!(after[0], None);
     let after = after[1].as_ref().unwrap();
     assert_eq!((after.kind, &after.id), (SharedKind::Conversation, &last));
     assert_eq!(after.subject.id(), "grace");
-    let wrong = json!({"cursor": {"resource": {"kind": "galaxy", "id": "c"}, "subject": subject}});
+    let wrong = json!({"after": {"resource": {"kind": "galaxy", "id": "c"}, "subject": subject}});
     let refused = ask::<SharesListReceived>(&area, &ada(), wrong).await;
     assert_eq!(refused, nothing("invalid_request"));
 }
@@ -617,7 +617,7 @@ async fn a_full_page_of_received_shares_names_where_to_go_on() {
 async fn a_shared_project_lists_its_chats() {
     let area = World::of(Shares::default()).area();
     let chats = ask::<SharesListSessions>(&area, &ada(), json!({"projectId": "roadmap"})).await;
-    assert_eq!(chats, Ok(json!({"chats": [], "complete": true})));
+    assert_eq!(chats, Ok(json!({"items": [], "complete": true})));
 }
 
 #[tokio::test]

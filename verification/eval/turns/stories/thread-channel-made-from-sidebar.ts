@@ -142,7 +142,7 @@ export default story(
               tool: "subscribe",
               arguments: {
                 threadId: "${child.threadId}",
-                turnId: "${child.turnId}",
+                executionId: "${child.executionId}",
               },
             },
             save: "waited",

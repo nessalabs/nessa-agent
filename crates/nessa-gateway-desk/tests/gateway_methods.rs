@@ -306,14 +306,14 @@ async fn a_caller_cedar_refuses_or_with_params_changes_nothing() {
         code: "not_allowed",
     });
     let admitting = StandInGate::default();
-    for method in ["health", "reach", "activity", "drain", "reopen"] {
+    for method in ["getHealth", "getReach", "getActivity", "drain", "reopen"] {
         for (gate, params, code) in [
             (&refusing, json!({}), "not_allowed"),
             (&admitting, json!({ "all": true }), "invalid_request"),
         ] {
             let request = way_in
                 .request(
-                    &format!("server.{method}"),
+                    &format!("gateway.{method}"),
                     "frame".into(),
                     params,
                     connected(person("ada", "acme")),

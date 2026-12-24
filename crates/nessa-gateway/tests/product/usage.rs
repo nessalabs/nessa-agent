@@ -326,7 +326,7 @@ async fn spec_usesum_001_rows_join_spend_and_work_by_subject() {
     let listed = call(&fixture.state, &fixture.session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["groups"][0]["groupId"].as_str().unwrap().to_owned();
     let within = summary(
         &fixture,
         json!({"from": DAY, "to": NEXT_DAY, "by": "person", "teamId": root}),
@@ -346,12 +346,12 @@ async fn spec_usesum_001_rows_join_spend_and_work_by_subject() {
 
     let paged = summary(
         &fixture,
-        json!({"from": DAY, "to": NEXT_DAY, "by": "person", "cursor": "bob"}),
+        json!({"from": DAY, "to": NEXT_DAY, "by": "person", "after": "bob"}),
     )
     .await
     .unwrap();
     assert_eq!(paged["rows"].as_array().unwrap().len(), 2);
-    assert_eq!(paged["rows"][0]["subject"]["id"], "carol");
+    assert_eq!(paged["rows"][0]["subject"]["groupId"], "carol");
 }
 
 #[tokio::test]
@@ -360,13 +360,13 @@ async fn spec_usesum_001_a_persons_cost_within_a_team_adds_up_to_the_teams() {
     let listed = call(&fixture.state, &fixture.session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["groups"][0]["groupId"].as_str().unwrap().to_owned();
     let revision = listed["revision"].as_u64().unwrap();
     let made = call(
         &fixture.state,
         &fixture.session,
         "groups.create",
-        json!({"revision": revision, "parentId": root, "name": "Design"}),
+        json!({"ifRevision": revision, "parentId": root, "name": "Design"}),
     )
     .await
     .unwrap();
@@ -399,7 +399,7 @@ async fn spec_usesum_001_a_persons_cost_within_a_team_adds_up_to_the_teams() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|row| row["subject"]["id"] == design.as_str())
+        .find(|row| row["subject"]["groupId"] == design.as_str())
         .unwrap();
     assert_eq!(design_row["costMicros"], 12);
     assert_eq!(teams["rows"], json!([design_row]));
@@ -412,12 +412,12 @@ async fn spec_usesum_005_unattributed_cost_and_the_day_reconciled_through() {
     let listed = call(&fixture.state, &fixture.session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["groups"][0]["groupId"].as_str().unwrap().to_owned();
     let made = call(
         &fixture.state,
         &fixture.session,
         "groups.create",
-        json!({"revision": listed["revision"], "parentId": root, "name": "Design"}),
+        json!({"ifRevision": listed["ifRevision"], "parentId": root, "name": "Design"}),
     )
     .await
     .unwrap();
@@ -513,11 +513,11 @@ async fn spec_usesum_002_a_window_is_whole_utc_days_at_most_366() {
             "invalid_request",
         ),
         (
-            json!({"from": DAY, "to": NEXT_DAY, "by": "team", "cursor": ""}),
+            json!({"from": DAY, "to": NEXT_DAY, "by": "team", "after": ""}),
             "invalid_request",
         ),
         (
-            json!({"from": DAY, "to": NEXT_DAY, "by": "team", "cursor": "c".repeat(513)}),
+            json!({"from": DAY, "to": NEXT_DAY, "by": "team", "after": "c".repeat(513)}),
             "invalid_request",
         ),
         (

@@ -53,7 +53,7 @@ where
 fn every_enterprise_and_directory_method_has_its_handler() {
     let routes = of_one().area().routes();
     for name in nessa_contract_people::methods::names::ALL {
-        let ours = name.starts_with("enterprise.") || name.starts_with("directory.");
+        let ours = name.starts_with("enterprise.");
         let shared = [
             "folderGrants.set",
             "folderGrants.revoke",
@@ -106,7 +106,7 @@ async fn status_is_refused_without_a_current_sign_in_or_a_view() {
     let mut world = of_one();
     world.access = SignedIn::unreadable(AccessError::Unavailable);
     let away = says::<EnterpriseGet>(world, json!({})).await;
-    assert_eq!(away, nothing("busy"));
+    assert_eq!(away, nothing("unavailable"));
     let mut world = of_one();
     world.access = SignedIn::unreadable(AccessError::InvalidCredential);
     let gone = says::<EnterpriseGet>(world, json!({})).await;
@@ -189,8 +189,8 @@ async fn invites_are_listed_for_an_admin_only() {
         let listed = says::<EnterpriseListInvites>(world, json!({}))
             .await
             .unwrap();
-        assert_eq!(listed["invites"][0]["organizationName"], "Beta");
-        assert_eq!(listed["invites"][0]["issuedBy"]["name"], "Ada");
+        assert_eq!(listed["items"][0]["organizationName"], "Beta");
+        assert_eq!(listed["items"][0]["issuedBy"]["name"], "Ada");
         assert_eq!(listed["complete"], true);
     }
     let mut world = of_one();
@@ -323,7 +323,7 @@ async fn each_change_reaches_the_authority_as_it_was_asked() {
             _ => AdminRelayAnswer::Committed(Revision::new(3).unwrap()),
         };
         let (area, relay) = world.linked();
-        let given = with(&params, json!({ "expectedRevision": 2 }));
+        let given = with(&params, json!({ "ifRevision": 2 }));
         let answer = change(&area, method, given).await.unwrap();
         assert_eq!(answer["revision"], 3, "{method}");
         if method == "enterprise.createInvite" {
@@ -342,7 +342,7 @@ async fn each_change_reaches_the_authority_as_it_was_asked() {
 #[tokio::test]
 async fn in_a_served_enterprise_a_change_needs_a_fresh_sign_in() {
     for (method, params, _) in changes() {
-        let given = with(&params, json!({ "expectedRevision": 2 }));
+        let given = with(&params, json!({ "ifRevision": 2 }));
         let (area, relay) = World::served().linked();
         let bare = change(&area, method, given.clone()).await;
         assert_eq!(bare, nothing("enterprise_sign_in_required"), "{method}");
@@ -356,7 +356,7 @@ async fn in_a_served_enterprise_a_change_needs_a_fresh_sign_in() {
 #[tokio::test]
 async fn each_answer_of_the_authority_has_its_refusal() {
     for (method, params, _) in changes() {
-        let given = with(&params, json!({ "expectedRevision": 2 }));
+        let given = with(&params, json!({ "ifRevision": 2 }));
         let answers = |relays| World { relays, ..of_one() };
         let area = answers(AdminRelayAnswer::Refused(Refusal::NotPermitted)).area();
         let not_permitted = change(&area, method, given.clone()).await;
@@ -381,7 +381,7 @@ async fn each_answer_of_the_authority_has_its_refusal() {
             "{method} says the revision there is now, not the one held before"
         );
         for asked in [1, 2] {
-            let given = with(&params, json!({ "expectedRevision": asked }));
+            let given = with(&params, json!({ "ifRevision": asked }));
             let area = answers(AdminRelayAnswer::Conflict).area();
             let not_known = change(&area, method, given).await;
             assert_eq!(
@@ -416,7 +416,7 @@ async fn an_ill_formed_change_reaches_nobody() {
         ("enterprise.restorePerson", json!({ "person": "nobody" })),
     ];
     for (method, params) in bad {
-        let given = with(&params, json!({ "expectedRevision": 2 }));
+        let given = with(&params, json!({ "ifRevision": 2 }));
         let answer = change(&area, method, given).await;
         assert_eq!(answer, nothing("invalid_request"), "{method}");
     }
@@ -432,7 +432,7 @@ async fn a_change_is_prepared_only_from_the_params_of_its_method() {
     for (method, params, _) in changes() {
         let one = prepare(of_one(), method, params.clone()).await;
         let one = one.unwrap();
-        assert_eq!(one["expectedRevision"], 2, "{method}");
+        assert_eq!(one["revision"], 2, "{method}");
         assert_eq!(one["nonce"], Value::Null, "{method}");
         let served = prepare(World::served(), method, params.clone()).await;
         assert_eq!(served.unwrap()["nonce"], "nonce-2", "{method}");
@@ -474,13 +474,13 @@ async fn people_are_paged_and_a_page_too_large_goes_on_from_its_last() {
     let with = |people| World { people, ..of_one() };
     let page = says::<EnterpriseListPeople>(with(everyone(2, 1)), json!({ "standing": "active" }));
     let page = page.await.unwrap();
-    assert_eq!(page["people"].as_array().unwrap().len(), 2);
-    assert_eq!(page["after"], person(2).as_str());
+    assert_eq!(page["items"].as_array().unwrap().len(), 2);
+    assert_eq!(page["next"], person(2).as_str());
     let cut = says::<EnterpriseListPeople>(with(everyone(8, 200)), json!({})).await;
     let cut = cut.unwrap();
-    let kept = cut["people"].as_array().unwrap().len();
+    let kept = cut["items"].as_array().unwrap().len();
     assert!((1..8).contains(&kept), "{kept}");
-    assert_eq!(cut["after"], cut["people"][kept - 1]["person"]);
+    assert_eq!(cut["next"], cut["items"][kept - 1]["person"]);
     let none = says::<EnterpriseListPeople>(with(everyone(1, 9_000)), json!({})).await;
     assert_eq!(none, nothing("too_large"));
 }
@@ -514,7 +514,7 @@ async fn a_gateway_without_an_enterprise_says_so() {
     let leave = ask::<EnterpriseLeave>(&area, &caller(), none()).await;
     assert_eq!(leave, not_configured());
     for (method, params, _) in changes() {
-        let given = with(&params, json!({ "expectedRevision": 2 }));
+        let given = with(&params, json!({ "ifRevision": 2 }));
         assert_eq!(change(&area, method, given).await, not_configured());
     }
 }

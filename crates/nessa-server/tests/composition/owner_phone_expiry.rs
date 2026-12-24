@@ -92,7 +92,7 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
         let before_effects = super::refusals::receiver_effects(&namespace);
         let status = client.ok(
             "phones.getAuthorization",
-            json!({"requestId": prior["original"]["requestId"],
+            json!({"ofRequestId": prior["original"]["ofRequestId"],
             "originalDigest": prior["originalDigest"]}),
         );
         assert_eq!(status["phase"], expected_prior);

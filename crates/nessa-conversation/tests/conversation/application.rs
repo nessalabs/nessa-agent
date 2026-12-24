@@ -2486,7 +2486,7 @@ async fn every_question_the_agent_may_hold_open_is_listed_read_whole_and_answere
             }
         }
         let shown: serde_json::Value = serde_json::from_slice(&whole).unwrap();
-        assert_eq!(shown["question"], entry.question.as_str());
+        assert_eq!(shown["questionSetId"], entry.question.as_str());
         let question_id = if index == 0 {
             "question".to_owned()
         } else {

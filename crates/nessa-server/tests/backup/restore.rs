@@ -534,7 +534,7 @@ impl VerificationSource for SecondInventory {
 
 #[tokio::test]
 async fn a_changed_inventory_body_is_not_a_fence() {
-    let grant = br#"{"sessionId":"conv-1","principalId":"recv-1","credentialId":"cred-1"}"#;
+    let grant = br#"{"conversationId":"conv-1","principalId":"recv-1","credentialId":"cred-1"}"#;
     let log = DeletionLog::default()
         .append(
             DeletionFence::share_grant("conv-1", "recv-1", "cred-1", GrantRole::Comment, 1)
@@ -1827,11 +1827,11 @@ async fn an_older_inventory_is_refused() {
 
 #[tokio::test]
 async fn a_revoked_grant_is_absent_from_quarantine() {
-    let grant = br#"{"sessionId":"conv-1","receiverId":"recv-1","credentialId":"cred-1"}"#;
+    let grant = br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1"}"#;
     let credential = br#"{"id":"cred-9","kind":"device","fingerprint":"ab"}"#;
     let conversation = br#"{"id":"conv-1","title":"kept-out"}"#;
-    let summary = br#"{"sessionId":"conv-1","text":"kept-out"}"#;
-    let tombstone = br#"{"sessionId":"conv-1","tombstone":"stays"}"#;
+    let summary = br#"{"conversationId":"conv-1","text":"kept-out"}"#;
+    let tombstone = br#"{"conversationId":"conv-1","tombstone":"stays"}"#;
     let mut log = DeletionLog::default();
     log = log
         .append(
@@ -1942,9 +1942,9 @@ async fn a_worker_fence_omits_the_environment_peer_credential() {
 #[tokio::test]
 async fn a_reissued_grant_is_kept_and_the_revoked_epoch_is_not() {
     let revoked =
-        br#"{"sessionId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","revision":4}"#;
+        br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":4}"#;
     let renewed =
-        br#"{"sessionId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","revision":9}"#;
+        br#"{"conversationId":"conv-1","receiverId":"recv-1","credentialId":"cred-1","policyRevision":9}"#;
     let log = DeletionLog::default()
         .append(
             DeletionFence::share_grant("conv-1", "recv-1", "cred-1", GrantRole::Read, 4).unwrap(),
@@ -2250,7 +2250,7 @@ async fn a_failed_readiness_mark_records_whether_the_tree_remains() {
 
 #[tokio::test]
 async fn a_newer_fence_omits_the_grant() {
-    let grant = br#"{"sessionId":"conv-2","principalId":"recv-2","credentialId":"cred-2"}"#;
+    let grant = br#"{"conversationId":"conv-2","principalId":"recv-2","credentialId":"cred-2"}"#;
     let bundle = publish(
         vec![Row {
             store: StoreKind::ShareGrants,
@@ -2319,7 +2319,7 @@ async fn a_later_deletion_is_installed_as_a_fence() {
     let tombstone: serde_json::Value =
         serde_json::from_slice(&fs::read(metadata.join(format!("tombstone-{id}"))).unwrap())
             .unwrap();
-    assert_eq!(tombstone["sessionId"], id);
+    assert_eq!(tombstone["conversationId"], id);
     assert_eq!(tombstone["erased"], true);
 
     let namespace = place.quarantine.parent().unwrap().join("gateway");

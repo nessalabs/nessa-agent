@@ -32,7 +32,7 @@ fn with(mut params: Value, more: Value) -> Value {
 }
 
 fn titles(listed: &Value) -> Vec<&str> {
-    let cards = listed["issues"].as_array().unwrap();
+    let cards = listed["items"].as_array().unwrap();
     cards
         .iter()
         .map(|card| card["title"].as_str().unwrap())
@@ -50,7 +50,7 @@ async fn spec_workarea_038_a_task_lands_with_everything_it_was_given() {
                 new_task(),
                 json!({
                     "description": "Two days", "priority": "high", "labels": ["travel"],
-                    "parent": parent.number.get().to_string(), "leadSessionId": "lead",
+                    "parentIssueId": parent.number.get().to_string(), "leadSessionId": "lead",
                     "external": [{"source": "github", "reference": LINK}]
                 }),
             ),
@@ -60,7 +60,7 @@ async fn spec_workarea_038_a_task_lands_with_everything_it_was_given() {
     assert_eq!(fixture.door.asked().last(), Some(&Asked::Project));
     let id = made["issue"]["issueId"].as_str().unwrap();
     let read = fixture
-        .call("issues.get", json!({"issue": id}))
+        .call("issues.get", json!({"issueId": id}))
         .await
         .unwrap();
     assert_eq!(read["issue"]["title"], "Trip");
@@ -167,7 +167,7 @@ async fn spec_workarea_039_a_list_shows_only_the_projects_the_caller_sees() {
     assert_eq!(titles(&listed), ["Second", "First"]);
     assert_eq!(listed["more"], false);
     assert!(!listed.to_string().contains("Secret"));
-    let before = json!({"before": {
+    let before = json!({"after": {
         "incarnation": listed["head"]["incarnation"], "changeSeq": listed["head"]["changeSeq"]
     }});
     let older = fixture.call("issues.list", before).await.unwrap();
@@ -218,7 +218,7 @@ async fn spec_workarea_040_a_plugin_makes_lists_and_reads_tasks_as_itself() {
     fixture.shut(Asked::Issue, IssueErrorCode::NotAllowed);
     let under = with(
         new_task(),
-        json!({"parent": elsewhere.number.get().to_string()}),
+        json!({"parentIssueId": elsewhere.number.get().to_string()}),
     );
     assert_eq!(
         call(&fixture.area, &plugin, "issues.create", under).await,
@@ -241,7 +241,7 @@ async fn spec_workarea_040_no_project_and_no_name_reach_no_task() {
             let params = match method {
                 "issues.create" => new_task(),
                 "issues.list" => json!({}),
-                _ => json!({"issue": issue.id.as_str()}),
+                _ => json!({"issueId": issue.id.as_str()}),
             };
             assert_eq!(
                 call(&fixture.area, &caller, method, params).await,

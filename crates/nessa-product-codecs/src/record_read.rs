@@ -203,7 +203,7 @@ mod tests {
                 .collect(),
         ]
         .into_iter()
-        .zip([94_653, 107_068])
+        .zip([94_651, 107_066])
         {
             let encoded = encode_response(&"\u{0001}".repeat(256), &result(&lengths))
                 .expect("maximal response fits");
@@ -216,12 +216,12 @@ mod tests {
             );
             let parsed: Value = serde_json::from_str(&encoded).unwrap();
             assert_eq!(
-                parsed["payload"]["records"].as_array().unwrap().len(),
+                parsed["payload"]["items"].as_array().unwrap().len(),
                 lengths.len()
             );
             assert_eq!(
                 STANDARD
-                    .decode(parsed["payload"]["records"][0]["payload"].as_str().unwrap())
+                    .decode(parsed["payload"]["items"][0]["payload"].as_str().unwrap())
                     .unwrap()
                     .len(),
                 lengths[0]

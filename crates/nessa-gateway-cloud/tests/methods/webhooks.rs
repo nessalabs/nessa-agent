@@ -34,11 +34,11 @@ async fn a_hook_is_made_given_its_secret_listed_and_removed() {
 
     let given = json!({"hookId": hook, "signingSecret": "whsec_made-by-the-sender"});
     let given = asks(&front, "webhooks.setSigningSecret", given).await;
-    assert_eq!(given["payload"]["hooks"][0]["needsSigningSecret"], false);
+    assert_eq!(given["payload"]["items"][0]["needsSigningSecret"], false);
     let listed = asks(&front, "webhooks.list", json!({})).await;
-    assert_eq!(listed["payload"]["hooks"][0]["hookId"], *hook);
+    assert_eq!(listed["payload"]["items"][0]["hookId"], *hook);
     let gone = asks(&front, "webhooks.revoke", json!({"hookId": hook})).await;
-    assert_eq!(gone["payload"]["hooks"], json!([]));
+    assert_eq!(gone["payload"]["items"], json!([]));
     let audit = world.audit.told.lock().unwrap();
     assert!(!format!("{audit:?}").contains("whsec_"));
 }
@@ -101,8 +101,8 @@ async fn what_is_not_there_is_refused_by_its_own_name() {
             "hook_not_found",
         ),
         (
-            "dismissDeadLetter",
-            json!({"id": nowhere}),
+            "removeDeadLetter",
+            json!({"deadLetterId": "dead_00000000000000000000000000000009"}),
             "dead_letter_not_found",
         ),
     ] {

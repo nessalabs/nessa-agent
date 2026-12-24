@@ -590,13 +590,13 @@ async fn delivery_reauthorizes_page_idle_and_cached_deadline_after_target_deleti
                 assert_eq!(
                     result.unwrap_err(),
                     if deleted {
-                        "conversation_deleted"
+                        "session_deleted"
                     } else {
                         "event_source_preparing"
                     }
                 );
             } else if deleted {
-                assert_eq!(result.unwrap_err(), "conversation_deleted");
+                assert_eq!(result.unwrap_err(), "session_deleted");
             } else {
                 let value = result.unwrap();
                 assert!(value["cursor"].is_string());
@@ -638,11 +638,7 @@ async fn blocked_delivery_authorization_cancels_or_times_out_without_cursor() {
         }
         assert_eq!(
             work.await.unwrap().unwrap_err(),
-            if cancel {
-                "cancelled"
-            } else {
-                "temporarily_unavailable"
-            }
+            if cancel { "cancelled" } else { "busy" }
         );
         service.shutdown().await.unwrap();
     }
@@ -872,7 +868,7 @@ async fn an_ended_turn_whose_history_cannot_be_read_is_refused_not_answered_with
         scripted_follow(EventStart::Beginning, vec![page], 0)
             .await
             .unwrap_err(),
-        "temporarily_unavailable"
+        "busy"
     );
 }
 

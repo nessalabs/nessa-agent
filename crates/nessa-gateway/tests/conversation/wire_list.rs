@@ -34,8 +34,8 @@ fn a_cut_list_says_so_on_the_wire() {
         ))
         .unwrap();
         assert_eq!(wire["complete"], complete);
-        assert_eq!(wire["conversations"][0]["archived"], true);
-        assert_eq!(wire["conversations"][0]["updatedAtMs"], 2);
+        assert_eq!(wire["items"][0]["archived"], true);
+        assert_eq!(wire["items"][0]["updatedAtMs"], 2);
     }
 }
 

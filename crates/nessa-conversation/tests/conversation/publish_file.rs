@@ -965,7 +965,7 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     })
     .await
     .expect("the turn ends");
-    assert_eq!(ended, "temporarily_unavailable");
+    assert_eq!(ended, "busy");
     let late = tools.call("reply_to_artifact_comment", reply.clone()).await;
     assert_eq!(refused(&late), ended);
     assert_eq!(
@@ -1436,11 +1436,11 @@ async fn transcript_tools_are_bound_to_the_calling_chat() {
     let mut tools = client(&fixture).await;
     let identity = tools.call("whoami", json!({})).await;
     assert_eq!(
-        identity["structuredContent"]["conversationId"],
+        identity["structuredContent"]["sessionId"],
         fixture.source.to_string(),
         "{identity}"
     );
-    assert_eq!(identity["structuredContent"]["activeExecutionId"], "turn");
+    assert_eq!(identity["structuredContent"]["activeTurnId"], "turn");
     let invalid = tools
         .call("whoami", json!({"conversationId":id().to_string()}))
         .await;
@@ -1450,14 +1450,14 @@ async fn transcript_tools_are_bound_to_the_calling_chat() {
         .await;
     assert_eq!(page["isError"], false, "{page}");
     assert_eq!(
-        page["structuredContent"]["rootConversationId"],
+        page["structuredContent"]["rootSessionId"],
         fixture.source.to_string()
     );
     let found = tools
         .call("search_transcript", json!({"query":"ACTIVE"}))
         .await;
     assert_eq!(
-        found["structuredContent"]["turns"][0]["said"], "active",
+        found["structuredContent"]["items"][0]["said"], "active",
         "{found}"
     );
     let refused = tools

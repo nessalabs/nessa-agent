@@ -76,7 +76,7 @@ async fn each_person_changes_decision_is_audited_before_it_is_served() {
     assert_eq!(records[0].action_id, owner.action_id);
     assert!(records[0].allowed);
     assert!(!records[0].policies.is_empty());
-    assert_eq!(records[1].action, "changes.list");
+    assert_eq!(records[1].action, "changes.read");
     assert_eq!(records[1].principal, "stranger");
     assert!(!records[1].allowed);
 }

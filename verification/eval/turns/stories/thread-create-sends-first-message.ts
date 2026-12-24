@@ -47,7 +47,7 @@ export default story(
             tool: "subscribe",
             arguments: {
               threadId: "${thread.threadId}",
-              turnId: "${thread.turnId}",
+              executionId: "${thread.executionId}",
             },
           },
           save: "waited",
@@ -56,8 +56,8 @@ export default story(
           do: "text",
           chunks: [
             FIRST_PREFIX,
-            "${thread.threadId} ${thread.turnId} ",
-            "${again.threadId} ${again.turnId}",
+            "${thread.threadId} ${thread.executionId} ",
+            "${again.threadId} ${again.executionId}",
             " | ${changed.error} | ",
             "${waited.turn.reply}",
           ],

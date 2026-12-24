@@ -473,7 +473,7 @@ fn unknown(code: &'static str) -> Result<Value, Said> {
 
 fn saving() -> Value {
     json!({
-        "requestId": "r1", "revision": 7, "ownerId": "team", "name": "Reviewer",
+        "requestId": "r1", "ifRevision": 7, "ownerId": "team", "name": "Reviewer",
         "agent": "claude", "model": "claude-model",
     })
 }
@@ -484,7 +484,7 @@ fn with(mut params: Value, key: &str, value: Value) -> Value {
 }
 
 fn one_profile() -> Value {
-    json!({ "requestId": "r1", "revision": 7, "profileId": PROFILE })
+    json!({ "requestId": "r1", "ifRevision": 7, "profileId": PROFILE })
 }
 
 fn both() -> Value {
@@ -492,12 +492,12 @@ fn both() -> Value {
 }
 
 fn one_connector() -> Value {
-    json!({ "requestId": "r1", "revision": 7, "connectorId": CONNECTOR })
+    json!({ "requestId": "r1", "ifRevision": 7, "connectorId": CONNECTOR })
 }
 
 fn creating(kind: &str, key: &str, value: Value) -> Value {
     let params = json!({
-        "requestId": "r1", "revision": 7, "ownerId": "team", "name": "Slack", "kind": kind,
+        "requestId": "r1", "ifRevision": 7, "ownerId": "team", "name": "Slack", "kind": kind,
     });
     with(params, key, value)
 }
@@ -526,7 +526,7 @@ async fn profiles_are_listed_for_a_team_a_chat_or_a_project() {
         "model": "claude-model", "approvalMode": "auto", "connectorIds": [CONNECTOR],
         "boundSessions": 3,
     });
-    let listed = json!({ "revision": 7, "profiles": [profile] });
+    let listed = json!({ "revision": 7, "items": [profile] });
     let of_the_chat = with(listed.clone(), "sessionProfileId", json!(PROFILE));
     for (params, expected) in [
         (json!({ "ownerId": "team" }), listed.clone()),
@@ -778,7 +778,7 @@ async fn connectors_are_listed_with_their_sign_in() {
             "connectorId": CONNECTOR, "ownerId": "team", "kind": "github_app", "name": "Slack",
             "installationId": 5, "status": statuses[1], "attachedTo": [PROFILE],
         });
-        Ok(json!({ "revision": 7, "connectors": [slack, github] }))
+        Ok(json!({ "revision": 7, "items": [slack, github] }))
     };
     assert_eq!(
         say::<ConnectorsList>(&area, json!({})).await,
@@ -1094,7 +1094,7 @@ async fn the_github_app_is_read_and_registered_once() {
     assert_eq!(
         say::<GithubAppGet>(&registered, json!({})).await,
         Ok(json!({
-            "registered": true, "appId": 7, "slug": "acme", "owner": "acme-org",
+            "registered": true, "githubAppId": 7, "slug": "acme", "owner": "acme-org",
             "installUrl": "https://github.com/apps/acme/installations/new",
         }))
     );

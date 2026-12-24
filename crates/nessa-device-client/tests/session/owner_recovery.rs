@@ -425,7 +425,7 @@ impl Fixture {
                     wire.send(nessa_protocol::protocol::OutgoingMessage::Response(
                         nessa_protocol::protocol::ResponseFrame::success(
                             &request.id,
-                            &serde_json::json!({"conversations":[],"complete":true}),
+                            &serde_json::json!({"items":[],"complete":true}),
                         )
                         .unwrap(),
                     ));

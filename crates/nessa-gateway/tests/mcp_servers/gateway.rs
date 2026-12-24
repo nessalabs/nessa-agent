@@ -153,7 +153,7 @@ mod mcp_app_lane {
         json!({
             "sessionId": fixture.id.to_string(),
             "requestId": request,
-            "app": {
+            "mountId": {
                 "turnId": fixture.execution_id,
                 "toolId": fixture.tool_id,
                 "instanceId": instance,
@@ -286,7 +286,7 @@ mod mcp_app_lane {
             "reviews.read",
             json!({
                 "sessionId": fixture.id.to_string(),
-                "review": permissions[0]["review"],
+                "reviewId": permissions[0]["reviewId"],
                 "offset": 0,
                 "maxBytes": 32768,
             }),
@@ -309,7 +309,7 @@ mod mcp_app_lane {
                 "requestId": "answer",
                 "turnId": review.execution_id,
                 "permissionId": review.permission_id,
-                "review": review.review,
+                "reviewId": review.review,
                 "optionId": "allow",
             }),
         );
@@ -338,7 +338,7 @@ mod mcp_app_lane {
             json!({
                 "sessionId": fixture.id.to_string(),
                 "requestId": "release",
-                "app": app(&fixture, &mount_id(2)),
+                "mountId": app(&fixture, &mount_id(2)),
             }),
         );
         let released = responses(&mut peer, 2).await;
@@ -480,7 +480,7 @@ mod mcp_app_lane {
             json!({
                 "sessionId": fixture.id.to_string(),
                 "requestId": request,
-                "app": app(&fixture, instance),
+                "mountId": app(&fixture, instance),
                 "server": SERVER,
                 "text": text,
             })
@@ -489,7 +489,7 @@ mod mcp_app_lane {
             json!({
                 "sessionId": fixture.id.to_string(),
                 "requestId": request,
-                "app": app(&fixture, INSTANCE),
+                "mountId": app(&fixture, INSTANCE),
                 "server": SERVER,
                 "text": "Showing April",
                 "structuredContentJson": "{\"month\":4}",
@@ -520,7 +520,7 @@ mod mcp_app_lane {
                 "requestId": request,
                 "turnId": review["turnId"],
                 "permissionId": review["permissionId"],
-                "review": review["review"],
+                "reviewId": review["reviewId"],
                 "optionId": option,
             })
         };
@@ -724,7 +724,7 @@ mod mcp_app_lane {
             json!({
                 "sessionId": fixture.id.to_string(),
                 "requestId": request,
-                "app": app(&fixture, INSTANCE),
+                "mountId": app(&fixture, INSTANCE),
                 "server": SERVER,
                 "text": text,
             })
@@ -809,7 +809,7 @@ mod mcp_app_lane {
             json!({
                 "sessionId": fixture.id.to_string(),
                 "requestId": "msg",
-                "app": app(&fixture, INSTANCE),
+                "mountId": app(&fixture, INSTANCE),
                 "server": SERVER,
                 "text": "still this mount",
             }),
@@ -822,12 +822,12 @@ mod mcp_app_lane {
         super::named(&captured, "socket.app_mount");
 
         let mut other = call(&fixture, "b1", "delete_rows");
-        other["app"]["instanceId"] = json!(crate::app_call_test_support::OTHER_INSTANCE);
+        other["mountId"]["instanceId"] = json!(crate::app_call_test_support::OTHER_INSTANCE);
         send_command(&peer, "b1", "mcpApps.callTool", other);
         until(async || fixture.app_reviews().await.len() == 4).await;
 
         let mut third = call(&fixture, "c1", "delete_rows");
-        third["app"]["instanceId"] = json!(mount_id(3));
+        third["mountId"]["instanceId"] = json!(mount_id(3));
         send_command(&peer, "c1", "mcpApps.callTool", third);
         let lane = response(&mut peer).await;
         assert_eq!(lane["id"], "c1");
@@ -849,7 +849,7 @@ mod mcp_app_lane {
                     "requestId": request,
                     "turnId": review.execution_id,
                     "permissionId": review.permission_id,
-                    "review": review.review,
+                    "reviewId": review.review,
                     "optionId": "deny",
                 }),
             );
@@ -937,7 +937,7 @@ mod mcp_app_lane {
                 json!({
                     "sessionId": fixture.id.to_string(),
                     "requestId": release,
-                    "app": app(&fixture, &mount_id(n + 1)),
+                    "mountId": app(&fixture, &mount_id(n + 1)),
                 }),
             );
         }
@@ -1001,7 +1001,7 @@ mod mcp_app_lane {
             json!({
                 "sessionId": fixture.id.to_string(),
                 "requestId": "release",
-                "app": app(&fixture, INSTANCE),
+                "mountId": app(&fixture, INSTANCE),
             }),
         );
         let released = response(&mut peer).await;
@@ -1047,7 +1047,7 @@ mod mcp_app_lane {
         json!({
             "sessionId": fixture.id.to_string(),
             "requestId": request,
-            "app": {
+            "mountId": {
                 "turnId": fixture.execution_id,
                 "toolId": fixture.tool_id,
                 "instanceId": instance,
@@ -1061,7 +1061,7 @@ mod mcp_app_lane {
         json!({
             "sessionId": fixture.id.to_string(),
             "requestId": request,
-            "app": {
+            "mountId": {
                 "turnId": fixture.execution_id,
                 "toolId": fixture.tool_id,
                 "instanceId": instance,

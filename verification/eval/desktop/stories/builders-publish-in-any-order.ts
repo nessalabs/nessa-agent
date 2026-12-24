@@ -186,7 +186,7 @@ const publishHere: Action = {
     }
     const live = await asked(
       () => client.cloud.publishPage(...sameAsk(params)),
-      ["stale_change"],
+      ["page_changed"],
     )
     assert.equal(
       live !== undefined,
@@ -249,7 +249,7 @@ async function putDraftLive(
   const before = cloud.wentLive(pageId).length
   const live = await asked(
     () => client.cloud.restorePageRelease(...sameAsk(params)),
-    ["stale_change"],
+    ["page_changed"],
   )
   assert.equal(live !== undefined, !closed, "a closed draft does not go live")
   const now = cloud.wentLive(pageId).length

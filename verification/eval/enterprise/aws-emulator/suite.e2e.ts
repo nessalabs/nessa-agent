@@ -497,7 +497,7 @@ describe("AWS emulator end-to-end", () => {
 
         const chat = await newChat(admin.client, {
           requestId: `budget-chat-${randomUUID()}`,
-          projectId: project.channelId,
+          projectId: project.projectId,
           agent: "codex",
           model: project.model,
         })

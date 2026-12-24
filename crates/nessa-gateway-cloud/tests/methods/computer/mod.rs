@@ -577,7 +577,7 @@ async fn shows_numbers(on: &Computer, new: &Computer) -> (String, String) {
     assert!(request.get("number").is_none());
     let approval = request["approvalId"].as_str().unwrap().to_owned();
     let first = on.asks("accountKey.listApprovals", json!({})).await;
-    assert_eq!(first, json!({"approvals": [], "numberPending": true}));
+    assert_eq!(first, json!({"items": [], "numberPending": true}));
     new.state().await;
     for _ in 0..3 {
         on.asks("accountKey.listApprovals", json!({})).await;

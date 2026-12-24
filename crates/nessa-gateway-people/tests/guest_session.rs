@@ -271,11 +271,11 @@ async fn nothing_is_refreshed_that_could_not_be_checked_or_written_down() {
     let world = World::new().await;
     *world.journal.broken.lock().unwrap() = true;
     let unwritten = world.refresh(NEXT.sealed()).await;
-    assert_eq!(unwritten, nothing("busy"));
+    assert_eq!(unwritten, nothing("unavailable"));
     *world.journal.broken.lock().unwrap() = false;
     *world.links.0.lock().unwrap() = Err(AccessError::Unavailable);
     let unread = world.refresh(NEXT.sealed()).await;
-    assert_eq!(unread, nothing("busy"));
+    assert_eq!(unread, nothing("unavailable"));
     assert_eq!(world.held_until(), Some(NOW + LIFE));
 }
 
@@ -287,5 +287,5 @@ async fn only_a_guest_refreshes_a_visit() {
     let area = GuestSessionArea { sessions: None };
     let params = json!({ "statement": NEXT.sealed() });
     let refused = ask::<GuestsRefresh>(&area, &guest, params).await;
-    assert_eq!(refused, nothing("busy"));
+    assert_eq!(refused, nothing("unavailable"));
 }

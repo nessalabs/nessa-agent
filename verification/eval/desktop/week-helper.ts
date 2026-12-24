@@ -29,7 +29,7 @@ addEventListener("message", function (event) {
 })
 document.getElementById("list").onclick = function () {
   call("sessions.list", {}).then(function (answer) {
-    var chats = answer.result ? answer.result.conversations : []
+    var chats = answer.result ? answer.result.items : []
     first = chats.length ? chats[0].sessionId : null
     document.getElementById("chats").textContent = answer.error ? answer.error.message : "found " + chats.length
   })

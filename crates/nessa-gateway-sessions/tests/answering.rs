@@ -116,8 +116,8 @@ fn about(chat: &str, key: &str, more: Value) -> Value {
         "turnId": "turn",
         "permissionId": "asks",
         "questionId": "asks",
-        "review": key,
-        "question": key,
+        "reviewId": key,
+        "questionSetId": key,
     });
     let given = params.as_object_mut().unwrap();
     given.extend(more.as_object().unwrap().clone());
@@ -133,16 +133,22 @@ async fn call_with(
     let mut params = params;
     let given = params.as_object_mut().unwrap();
     let (unknown, more): (&[&str], _) = match method {
-        "reviews.answer" => (&["questionId", "question"], json!({ "optionId": "allow" })),
-        "questions.answer" => (&["permissionId", "review"], json!({})),
-        "reviews.cancel" => (&["questionId", "question"], json!({ "reason": "not now" })),
+        "reviews.answer" => (
+            &["questionId", "questionSetId"],
+            json!({ "optionId": "allow" }),
+        ),
+        "questions.answer" => (&["permissionId", "reviewId"], json!({})),
+        "reviews.cancel" => (
+            &["questionId", "questionSetId"],
+            json!({ "reason": "not now" }),
+        ),
         "reviews.read" => (
             &[
                 "requestId",
                 "turnId",
                 "permissionId",
                 "questionId",
-                "question",
+                "questionSetId",
             ],
             json!({ "offset": 0, "maxBytes": 32_768 }),
         ),
@@ -152,7 +158,7 @@ async fn call_with(
                 "turnId",
                 "permissionId",
                 "questionId",
-                "review",
+                "reviewId",
             ],
             json!({ "offset": 0, "maxBytes": 32_768 }),
         ),
@@ -290,7 +296,7 @@ async fn spec_sessarea_091_a_choice_that_may_not_be_remembered_answers_nothing()
     let here = StandInPhone::default;
     for (phone, role, rules, code) in [
         (away, admin(), None, "not_allowed"),
-        (here(), Err(AccessError::Unavailable), None, "busy"),
+        (here(), Err(AccessError::Unavailable), None, "unavailable"),
         (
             here(),
             Err(AccessError::CredentialRevoked),
@@ -303,7 +309,12 @@ async fn spec_sessarea_091_a_choice_that_may_not_be_remembered_answers_nothing()
             Some(RulesFailed::NotAllowed),
             "not_allowed",
         ),
-        (here(), admin(), Some(RulesFailed::Unavailable), "busy"),
+        (
+            here(),
+            admin(),
+            Some(RulesFailed::Unavailable),
+            "unavailable",
+        ),
     ] {
         let mut setup = setup(StandInDoor::default(), phone, standings(role));
         setup.area.rules = rules.map(|failed| Arc::new(Rules(Err(failed))) as Arc<dyn KeptRules>);

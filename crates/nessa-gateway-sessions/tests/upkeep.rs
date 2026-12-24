@@ -344,7 +344,7 @@ fn spec_sessarea_001_a_door_tells_why() {
     for (told, shut) in [
         ("not_allowed", Shut::NotAllowed),
         ("not_signed_in", Shut::NotSignedIn),
-        ("busy", Shut::Unavailable),
+        ("unavailable", Shut::Unavailable),
         ("session_not_found", Shut::Because("session_not_found")),
     ] {
         assert_eq!(Shut::told(told), shut);

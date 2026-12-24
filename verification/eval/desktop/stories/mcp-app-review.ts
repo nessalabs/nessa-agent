@@ -112,14 +112,14 @@ export default story(
     const messageReviewKey = "22222222222242228222222222222222"
     const reviews: Record<string, Record<string, unknown>> = {
       [toolReviewKey]: {
-        review: toolReviewKey,
+        reviewId: toolReviewKey,
         turnId: "run-1",
         permissionId: "perm-tool-1",
         toolId: "call-1",
         title: `An app asks to run ${DESTRUCTIVE_TOOL} on ${SERVER_NAME}`,
         toolName: DESTRUCTIVE_TOOL,
         argumentsJson: "{}",
-        origin: { kind: "app", server: SERVER_NAME, tool: DESTRUCTIVE_TOOL },
+        origin: { kind: "mcpApp", server: SERVER_NAME, tool: DESTRUCTIVE_TOOL },
         ask: "tool",
         options: [
           { id: "allow", label: "Allow", effect: "allow", remembers: false },
@@ -127,14 +127,14 @@ export default story(
         ],
       },
       [messageReviewKey]: {
-        review: messageReviewKey,
+        reviewId: messageReviewKey,
         turnId: "run-1",
         permissionId: "perm-msg-1",
         toolId: "call-1",
         title: `The ${APP_TOOL} app on ${SERVER_NAME} asks to send a message as you`,
         toolName: APP_TOOL,
         argumentsJson: JSON.stringify({ text: "Archive rows older than 30 days." }),
-        origin: { kind: "app", server: SERVER_NAME, tool: APP_TOOL },
+        origin: { kind: "mcpApp", server: SERVER_NAME, tool: APP_TOOL },
         ask: "message",
         options: [
           { id: "allow", label: "Allow", effect: "allow", remembers: false },
@@ -152,14 +152,16 @@ export default story(
         return makeConversationView(now(), revision, {
           messages: [initialMessage],
           permissions: [
-            { review: toolReviewKey, origin: "app", toolName: DESTRUCTIVE_TOOL },
+            { reviewId: toolReviewKey, origin: "mcpApp", toolName: DESTRUCTIVE_TOOL },
           ],
         })
       }
       if (phase === "message") {
         return makeConversationView(now(), revision, {
           messages: [initialMessage],
-          permissions: [{ review: messageReviewKey, origin: "app", toolName: APP_TOOL }],
+          permissions: [
+            { reviewId: messageReviewKey, origin: "mcpApp", toolName: APP_TOOL },
+          ],
         })
       }
       return makeConversationView(now(), revision, {
@@ -239,7 +241,7 @@ export default story(
           return { ok: true, payload: {} }
         }
         if (method === "reviews.read") {
-          const key = String(params.review ?? "")
+          const key = String(params.reviewId ?? "")
           const found = Object.hasOwn(reviews, key) ? reviews[key] : undefined
           if (!found)
             return { ok: false, error: { code: "not_found", message: "unknown review" } }

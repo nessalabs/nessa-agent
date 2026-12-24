@@ -277,7 +277,7 @@ fn on(page: &Value, request: &str) -> Value {
     json!({
         "requestId": request,
         "pageId": page["summary"]["pageId"],
-        "ifRevision": page["summary"]["change"]
+        "ifRevision": page["summary"]["revision"]
     })
 }
 
@@ -306,7 +306,7 @@ async fn an_app_is_published_updated_restored_and_taken_down() {
     assert_eq!(two["summary"]["artifactVersion"], 2);
     let page = json!({"pageId": two["summary"]["pageId"]});
     let releases = publishing.told("pages.listReleases", page.clone()).await;
-    assert_eq!(releases["releases"].as_array().unwrap().len(), 2);
+    assert_eq!(releases["items"].as_array().unwrap().len(), 2);
 
     let back = with(
         on(&two, "request-3"),
@@ -323,14 +323,14 @@ async fn an_app_is_published_updated_restored_and_taken_down() {
     assert_eq!(down["summary"].get("release"), None);
 
     let listed = publishing.told("pages.list", json!({})).await;
-    assert_eq!(listed["pages"][0]["pageId"], one["summary"]["pageId"]);
+    assert_eq!(listed["items"][0]["pageId"], one["summary"]["pageId"]);
     let found = publishing
         .told("pages.findByArtifact", json!({"artifactId": APP}))
         .await;
     assert_eq!(found["page"]["summary"]["state"], "down");
     let visits = publishing.told("pages.listVisits", page.clone()).await;
     assert_eq!(
-        visits["days"],
+        visits["items"],
         json!([{"day": "2025-12-06", "visits": 8}, {"day": "2025-12-05", "visits": 3}])
     );
 
@@ -387,7 +387,7 @@ async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
     let refused = publishing.answer("pages.publish", first("one", APP)).await;
     assert_eq!(refused["error"]["code"], "page_limit_reached");
     let made = publishing.told("pages.list", json!({})).await;
-    assert_eq!(made["pages"].as_array().unwrap().len(), 1);
+    assert_eq!(made["items"].as_array().unwrap().len(), 1);
     assert_eq!(refused["error"]["applied"], "unknown");
     assert_eq!(
         refused["error"]["details"],
@@ -446,7 +446,7 @@ async fn a_change_made_from_an_old_look_is_told_what_is_there_now() {
     let answer = publishing.answer("pages.publish", late).await;
     assert_eq!(answer["error"]["code"], "page_changed");
     let details = &answer["error"]["details"];
-    assert_eq!(details["change"], two["summary"]["change"]);
+    assert_eq!(details["revision"], two["summary"]["revision"]);
     assert_eq!(details["release"], two["summary"]["release"]);
     let again = publishing
         .answer("pages.publish", first("request-4", APP))
@@ -478,7 +478,7 @@ async fn access_and_live_settings_are_changed_on_the_page() {
     let together = json!({
         "requestId": "request-4",
         "pageId": app["summary"]["pageId"],
-        "ifLiveRevision": app["live"]["change"],
+        "ifLiveRevision": app["live"]["revision"],
         "together": true,
         "anyone": "edit"
     });
@@ -505,7 +505,7 @@ async fn a_page_whose_artifact_is_gone_is_not_opened_to_more_people() {
     let together = json!({
         "requestId": "request-2",
         "pageId": page["summary"]["pageId"],
-        "ifLiveRevision": page["live"]["change"],
+        "ifLiveRevision": page["live"]["revision"],
         "together": true,
         "anyone": "edit"
     });
@@ -615,7 +615,7 @@ async fn a_malformed_request_is_refused_before_anything_is_asked() {
         ("pages.publish", unnamed),
         ("pages.publish", bad_name),
         ("pages.get", json!({"pageId": "page_1"})),
-        ("pages.list", json!({"cursor": "a b"})),
+        ("pages.list", json!({"after": "a b"})),
         (
             "pages.restoreRelease",
             with(on(&page, "request-1"), release),
@@ -873,7 +873,7 @@ async fn spec_pagepub_015_only_someone_who_may_publish_can_allow_it() {
     let publishing = Publishing::new().await;
     let agents = publishing.for_agents();
     let ready = agents.prepare(&turn(), wants(APP), 1).await.unwrap();
-    let refused = Err("not_allowed".to_owned());
+    let refused = Err("page_role_too_low".to_owned());
     let asking = turn();
     let person = answered_by("person", "credential-person");
     let someone = answered_by("someone", "credential-person");

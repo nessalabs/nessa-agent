@@ -77,7 +77,7 @@ export default story(
       organizationId: "personal",
       audienceId: "gateway",
       issuedAtSeconds: 1_700_000_000,
-      expiresAt: null,
+      expiresAtSeconds: null,
       revokedAtSeconds: null,
       grants: actions.map((action) => ({
         action,
@@ -118,7 +118,7 @@ export default story(
       now,
       handle: (method, params, socket) => {
         if (method === "credentials.list") {
-          return { ok: true, payload: { credentials: scenario.devices } }
+          return { ok: true, payload: { items: scenario.devices } }
         }
         if (method === "credentials.revoke") {
           scenario.devices = scenario.devices.filter(

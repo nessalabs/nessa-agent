@@ -322,7 +322,7 @@ impl Fixture {
         let answer = self.call(method, on(issue, more)).await.unwrap();
         let stored = self.stored(&issue.id).await;
         assert_eq!(answer["issue"]["issueId"], stored.id.as_str());
-        assert_eq!(answer["issue"]["version"], stored.version);
+        assert_eq!(answer["issue"]["revision"], stored.version);
         stored
     }
 
@@ -332,7 +332,7 @@ impl Fixture {
 }
 
 pub fn on(issue: &Issue, more: Value) -> Value {
-    let mut params = json!({"issue": issue.id.as_str(), "version": issue.version});
+    let mut params = json!({"issueId": issue.id.as_str(), "ifRevision": issue.version});
     for (field, value) in more.as_object().unwrap() {
         params[field] = value.clone();
     }

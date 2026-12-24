@@ -130,7 +130,7 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
         );
         let read = client.ok(
             "phones.getAuthorization",
-            json!({ "requestId": initial["original"]["requestId"],
+            json!({ "ofRequestId": initial["original"]["requestId"],
             "originalDigest": initial["originalDigest"] }),
         );
         assert_eq!(read, initial);
@@ -139,7 +139,7 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
         assert_eq!(
             client.refused(
                 "phones.getAuthorization",
-                json!({ "requestId": initial["original"]["requestId"],
+                json!({ "ofRequestId": initial["original"]["requestId"],
             "originalDigest": changed })
             ),
             "pairing_conflict"

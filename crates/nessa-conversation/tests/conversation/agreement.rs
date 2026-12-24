@@ -46,17 +46,15 @@ fn the_list_schema_states_the_bounds_the_summary_rules_keep() {
         Some(LATEST_TIME_MS)
     );
     assert_eq!(
-        schema["$defs"]["SessionsListResult"]["properties"]["conversations"]["maxItems"].as_u64(),
+        schema["$defs"]["SessionsListResult"]["properties"]["items"]["maxItems"].as_u64(),
         Some(MAX_LISTED_CONVERSATIONS as u64)
     );
     assert_eq!(
-        schema["$defs"]["SessionsListAllResult"]["properties"]["conversations"]["maxItems"]
-            .as_u64(),
+        schema["$defs"]["SessionsListAllResult"]["properties"]["items"]["maxItems"].as_u64(),
         Some(MAX_CATALOGUE_ENTRIES as u64)
     );
     assert_eq!(
-        schema["$defs"]["SessionsListDecisionsResult"]["properties"]["decisions"]["maxItems"]
-            .as_u64(),
+        schema["$defs"]["SessionsListDecisionsResult"]["properties"]["items"]["maxItems"].as_u64(),
         Some(nessa_session_view::view::MAX_DECISIONS_LISTED as u64)
     );
 }
@@ -274,7 +272,7 @@ fn an_apps_message_and_context_schemas_state_the_bounds_the_gateway_keeps() {
         UserMessage::MAX_APP_MODEL_CONTEXTS
     )));
     let app = &defs["SessionMessageMcpApp"]["properties"];
-    assert_eq!(bytes(&app["executionId"]), ExecutionId::MAX_BYTES);
+    assert_eq!(bytes(&app["turnId"]), ExecutionId::MAX_BYTES);
     assert_eq!(bytes(&app["toolId"]), McpAppSource::MAX_TOOL_ID_BYTES);
     assert_eq!(bytes(&app["server"]), MAX_MCP_NAME_BYTES);
     assert_eq!(bytes(&app["tool"]), MAX_MCP_NAME_BYTES);
@@ -288,24 +286,24 @@ fn a_share_states_the_policy_revision_bound_the_gateway_keeps() {
     // the revision a share answers: one bound for both.
     for params in ["GrantsSetParams", "GrantsRevokeParams"] {
         assert_eq!(
-            defs[params]["properties"]["expectedPolicyRevision"]["maximum"].as_u64(),
+            defs[params]["properties"]["ifRevision"]["maximum"].as_u64(),
             Some(MAX_POLICY_REVISION),
             "{params}"
         );
     }
     assert_eq!(
-        defs["GrantsSetResult"]["properties"]["policyRevision"]["maximum"].as_u64(),
+        defs["GrantsSetResult"]["properties"]["revision"]["maximum"].as_u64(),
         Some(MAX_POLICY_REVISION)
     );
     // A revision is a journal sequence, which starts at 1: a share never
     // answers 0, which a change names only for "no grant held".
     assert_eq!(
-        defs["GrantsSetResult"]["properties"]["policyRevision"]["minimum"].as_u64(),
+        defs["GrantsSetResult"]["properties"]["revision"]["minimum"].as_u64(),
         Some(1)
     );
     // A listed grant holds a journal sequence too, never 0.
     assert_eq!(
-        defs["SessionShare"]["properties"]["policyRevision"]["minimum"].as_u64(),
+        defs["SessionShare"]["properties"]["revision"]["minimum"].as_u64(),
         Some(1)
     );
 }
@@ -331,11 +329,11 @@ fn decision_log_and_overview_bounds_match_schema() {
         Some(MAX_DECISION_PROJECT_ID_CHARS as u64)
     );
     assert_eq!(
-        defs["DecisionsListSettledParams"]["properties"]["cursor"]["minLength"].as_u64(),
+        defs["DecisionsListSettledParams"]["properties"]["after"]["minLength"].as_u64(),
         Some(1)
     );
     assert_eq!(
-        defs["DecisionsListSettledParams"]["properties"]["cursor"]["maxLength"].as_u64(),
+        defs["DecisionsListSettledParams"]["properties"]["after"]["maxLength"].as_u64(),
         Some(MAX_DECISION_CURSOR_CHARS as u64)
     );
     assert_eq!(
@@ -343,7 +341,7 @@ fn decision_log_and_overview_bounds_match_schema() {
         Some(MAX_LOG_LIMIT as u64)
     );
     assert_eq!(
-        defs["DecisionsListSettledResult"]["properties"]["rows"]["maxItems"].as_u64(),
+        defs["DecisionsListSettledResult"]["properties"]["items"]["maxItems"].as_u64(),
         Some(MAX_LOG_LIMIT as u64)
     );
     assert_eq!(

@@ -173,7 +173,7 @@ impl Computer {
     async fn listed(&self, computer: &str) -> Vec<Value> {
         let page = json!({"computerId": computer});
         let page = self.asks("copies.list", page).await;
-        page["copies"].as_array().unwrap().clone()
+        page["items"].as_array().unwrap().clone()
     }
 
     async fn reads(&self, computer: &str, artifact: ArtifactId, version: u32) -> Vec<u8> {
@@ -265,7 +265,7 @@ async fn spec_copy_016_another_computer_lists_and_reads_what_this_one_copied() {
 
     lets_in(&first, &second).await;
     let computers = second.asks("copies.listComputers", json!({})).await;
-    let rows = computers["computers"].as_array().unwrap();
+    let rows = computers["items"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["computerId"], first.device());
     let listed = second.listed(&first.device()).await;
@@ -500,7 +500,7 @@ async fn spec_copy_017_every_comment_and_reply_is_in_the_copy() {
     let read = first.copied.artifact(&me, &id).await.unwrap();
     assert_eq!(read.chat_title.as_deref(), Some("Trip plans"));
     let file: Value = serde_json::from_slice(&read.comments.unwrap()).unwrap();
-    let threads = file["comments"].as_array().unwrap();
+    let threads = file["items"].as_array().unwrap();
     assert_eq!(threads.len(), 40);
     assert!(file.get("next").is_none());
     let says = |rows: &Value| -> Vec<String> {
@@ -513,7 +513,7 @@ async fn spec_copy_017_every_comment_and_reply_is_in_the_copy() {
             .map(|n| format!("{what} {n}"))
             .collect::<Vec<_>>()
     };
-    assert_eq!(says(&file["comments"]), named("thread", 40));
+    assert_eq!(says(&file["items"]), named("thread", 40));
     assert_eq!(says(&threads[0]["replies"]), named("reply", 45));
     assert_eq!(threads[0]["outdated"], true);
     assert_eq!(threads[1]["outdated"], false);
@@ -680,15 +680,15 @@ async fn spec_copy_020_params_outside_the_contract_are_refused() {
             "copies.setArtifact",
             json!({"requestId": "a", "artifactId": artifact.replace('0', "A"), "copy": true}),
         ),
-        ("copies.listComputers", json!({"cursor": ""})),
+        ("copies.listComputers", json!({"after": ""})),
         ("copies.list", json!({"computerId": "device_1"})),
         (
             "copies.list",
-            json!({"computerId": device, "cursor": "x".repeat(513)}),
+            json!({"computerId": device, "after": "x".repeat(513)}),
         ),
         (
             "copies.list",
-            json!({"computerId": device, "cursor": "a b/"}),
+            json!({"computerId": device, "after": "a b/"}),
         ),
         ("copies.find", json!({"artifactIds": [artifact, artifact]})),
         ("copies.find", many(0)),
@@ -804,7 +804,7 @@ async fn spec_copy_011_a_list_says_how_many_it_left_out() {
     let asked = json!({"computerId": first.device()});
     let page = first.asks("copies.list", asked).await;
     assert_eq!(page["unreadable"], 1);
-    assert_eq!(page["copies"].as_array().unwrap().len(), 1);
+    assert_eq!(page["items"].as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]

@@ -119,7 +119,7 @@ async fn work_goes_to_a_team_while_its_membership_is_held_still() {
         json!({
             "from": { "kind": "person", "id": "ada" },
             "to": { "kind": "group", "id": "team" },
-            "conversations": 2,
+            "sessions": 2,
         })
     );
     let chat = json!({
@@ -172,7 +172,7 @@ async fn a_team_gets_nothing_when_its_membership_cannot_be_held() {
     ] {
         area.admission = admission;
         let given = give(&area, project_to("group", "team")).await;
-        assert_eq!(given, nothing("busy"));
+        assert_eq!(given, nothing("unavailable"));
     }
     assert!(transfers.asked.lock().unwrap().is_empty());
     give(&area, project_to("person", "ada")).await.unwrap();
@@ -192,7 +192,7 @@ async fn every_refusal_says_whether_the_work_may_have_moved() {
             nothing("profile_not_usable"),
         ),
         (ChannelError::Storage, unknown("unavailable")),
-        (ChannelError::Unavailable, unknown("busy")),
+        (ChannelError::Unavailable, unknown("unavailable")),
     ] {
         let (area, _) = world(Some(error));
         assert_eq!(give(&area, project_to("person", "ada")).await, told);

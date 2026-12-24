@@ -464,7 +464,7 @@ fn target(frame: &RequestFrame) -> Option<String> {
     let named = match frame.method.as_str() {
         "sessions.fork" => frame.params.get("sourceSessionId"),
         "projects.listRules" => frame.params.get("projectId"),
-        "remoteGateways.remove" => frame.params.get("id"),
+        "remoteGateways.remove" => frame.params.get("remoteGatewayId"),
         "boxes.setProvider" => frame.params.get("cloud"),
         "boxes.wake" | "boxes.sleep" | "boxes.rename" | "boxes.delete" | "boxes.remove" => {
             frame.params.get("boxId")
@@ -475,14 +475,14 @@ fn target(frame: &RequestFrame) -> Option<String> {
             .params
             .get("sessionId")
             .or_else(|| frame.params.get("projectId")),
-        method if method.starts_with("terminal.") => frame.params.get("terminalId"),
+        method if method.starts_with("terminals.") => frame.params.get("terminalId"),
         "window.arrange" => frame.params.pointer("/action/sessionId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
         "projects.create" => frame
             .params
             .get("folder")
             .or_else(|| frame.params.get("name")),
-        method if method.starts_with("channel.") => frame.params.get("projectId"),
+        method if method.starts_with("projects.") => frame.params.get("projectId"),
         _ => frame.params.get("sessionId"),
     };
     named

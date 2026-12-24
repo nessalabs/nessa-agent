@@ -6,8 +6,8 @@ import { asOlderHere, asPlacedOnWorker } from "../places.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
 
 const transcript = (view: {
-  messages: readonly { executionId?: string; userText?: string }[]
-}) => view.messages.map(({ executionId, userText }) => [executionId, userText])
+  messages: readonly { turnId?: string; userText?: string }[]
+}) => view.messages.map(({ turnId, userText }) => [turnId, userText])
 
 export default story(
   {

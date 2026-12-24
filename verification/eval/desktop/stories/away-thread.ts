@@ -44,7 +44,7 @@ export default story(
           agentTool("create_thread", "thread", { ...AWAY_WORK, where: "new" }),
           agentTool("subscribe", "waited", {
             threadId: "${thread.threadId}",
-            turnId: "${thread.turnId}",
+            executionId: "${thread.executionId}",
           }),
           {
             do: "text",
@@ -98,7 +98,7 @@ export default story(
         agentTool("send_message", "sent", { threadId, message: "do more work" }),
         agentTool("subscribe", "waited", {
           threadId,
-          turnId: "${sent.turnId}",
+          executionId: "${sent.executionId}",
         }),
         { do: "text", chunks: [TOLD, "${waited.turn.reply}"] },
       ])

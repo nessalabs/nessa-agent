@@ -168,11 +168,11 @@ fn budgets(limits: &Arc<Limits>) -> BudgetsArea {
 }
 
 fn limit(scope: Value) -> Value {
-    json!({"requestId": "r1", "revision": 4, "scope": scope, "period": "month", "limitMicros": 5})
+    json!({"requestId": "r1", "ifRevision": 4, "scope": scope, "period": "month", "limitMicros": 5})
 }
 
 fn unlimited(scope: Value) -> Value {
-    json!({"requestId": "r1", "revision": 4, "scope": scope, "period": "month"})
+    json!({"requestId": "r1", "ifRevision": 4, "scope": scope, "period": "month"})
 }
 
 #[tokio::test]
@@ -195,7 +195,7 @@ async fn a_budget_change_says_whether_it_may_have_been_saved() {
         (
             Save::Answers(LimitApplied::Full),
             nothing("budget_limit_reached"),
-            unknown("busy"),
+            unknown("unavailable"),
         ),
     ] {
         let area = budgets(&Arc::new(Limits::answering(save)));
@@ -410,7 +410,7 @@ fn model_keys(accounts: Accounts, keys: &Arc<Keys>, probe: KeyProbe) -> ModelAcc
 fn set_key(group: &str, revision: u64) -> Value {
     json!({
         "requestId": "r1",
-        "revision": revision,
+        "ifRevision": revision,
         "groupId": group,
         "provider": "anthropic",
         "apiKey": NEW,
@@ -495,7 +495,7 @@ async fn a_key_that_could_not_be_put_back_may_be_in_use() {
     let area = model_keys(Accounts::applying(moved), &keys, KeyProbe::Accepted);
     let cleared = json!({
         "requestId": "r1",
-        "revision": 4,
+        "ifRevision": 4,
         "groupId": "design",
         "provider": "anthropic",
     });

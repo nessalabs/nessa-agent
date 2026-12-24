@@ -292,13 +292,13 @@ export default story(
       )
       const credentials = (
         JSON.parse(listed.stdout) as {
-          readonly credentials: readonly {
+          readonly items: readonly {
             readonly id: string
             readonly principalId: string
-            readonly revokedAt: number | null
+            readonly revokedAtSeconds: number | null
           }[]
         }
-      ).credentials
+      ).items
       const currentCredential = credentials.find(
         (entry) => entry.id === again.receipt?.credentialId,
       )
@@ -315,7 +315,7 @@ export default story(
       assert.equal(
         credentials.filter(
           (entry) =>
-            entry.id.startsWith("host-client:laptop:") && entry.revokedAt === null,
+            entry.id.startsWith("host-client:laptop:") && entry.revokedAtSeconds === null,
         ).length,
         1,
         "only one live credential remains for the client key",

@@ -1169,7 +1169,7 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
     let read = guest
         .call(
             "issues.get",
-            json!({"owner": board, "issue": shared.id.to_string()}),
+            json!({"owner": board, "issueId": shared.id.to_string()}),
         )
         .await
         .unwrap();
@@ -1177,7 +1177,7 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
     let comment = guest
         .call(
             "issues.addComment",
-            json!({"owner": board, "issue": shared.id.to_string(), "body": "Looks right"}),
+            json!({"owner": board, "issueId": shared.id.to_string(), "body": "Looks right"}),
         )
         .await
         .unwrap();
@@ -1185,7 +1185,7 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
     let other = guest
         .call(
             "issues.get",
-            json!({"owner": board, "issue": unshared.id.to_string()}),
+            json!({"owner": board, "issueId": unshared.id.to_string()}),
         )
         .await
         .unwrap();
@@ -1333,7 +1333,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         .unwrap();
     assert_eq!(listed["ok"], true, "{listed}");
 
-    let ids: Vec<&str> = listed["payload"]["chats"]
+    let ids: Vec<&str> = listed["payload"]["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -1480,7 +1480,7 @@ async fn spec_sessarea_024_a_person_let_in_by_a_share_reads_and_pauses() {
     let told = ask("sessions.listDecisions", about(&fixture.id)).await;
     assert_eq!(
         told["payload"],
-        json!({"decisions": [], "complete": true}),
+        json!({"items": [], "complete": true}),
         "{told}"
     );
     let held = ask("decisions.setAutoPick", pause(&fixture.id)).await;
@@ -1497,7 +1497,7 @@ async fn spec_sessarea_024_a_person_let_in_by_a_share_reads_and_pauses() {
         .unwrap();
     assert_eq!(
         told["payload"],
-        json!({"decisions": [], "complete": true}),
+        json!({"items": [], "complete": true}),
         "{told}"
     );
     let held = signed_in

@@ -227,16 +227,16 @@ export interface EnterprisePrepareAdminPayload {
 export interface EnterprisePrepareChangeParams {
   /** The enterprise admin method to prepare. */
   method:
-    | "enterprise.invite"
-    | "enterprise.withdrawInvite"
-    | "enterprise.removeOrg"
+    | "enterprise.createInvite"
+    | "enterprise.revokeInvite"
+    | "enterprise.removeOrganization"
     | "enterprise.setPolicy"
     | "enterprise.setIdentity"
-    | "enterprise.admins.set"
-    | "enterprise.person.rename"
-    | "enterprise.person.suspend"
-    | "enterprise.person.remove"
-    | "enterprise.person.restore"
+    | "enterprise.setAdmins"
+    | "enterprise.renamePerson"
+    | "enterprise.suspendPerson"
+    | "enterprise.removePerson"
+    | "enterprise.restorePerson"
   params: EnterprisePrepareAdminPayload
 }
 /** Result of enterprise.prepareChange: revision and OIDC nonce (null in an enterprise of one) for an admin change. */
@@ -4326,7 +4326,7 @@ export interface RecordsDeleteResult {
   /** Whether this call deleted a record. False when the key held none. */
   deleted: boolean
 }
-/** Why nothing is opened. path_not_found: no such chat, or not one the app may read. */
+/** Why nothing is opened. not_found: no such chat, or not one the app may read. */
 export const ReferenceErrorCode = { NotFound: "not_found" } as const
 export type ReferenceErrorCode =
   (typeof ReferenceErrorCode)[keyof typeof ReferenceErrorCode]
@@ -8448,7 +8448,7 @@ export const VoiceToolName = {
   Rethink: "rethink",
 } as const
 export type VoiceToolName = (typeof VoiceToolName)[keyof typeof VoiceToolName]
-/** What a decision call reads. read_chat: earlier turns of the session, newest first, a page at a time. list_changes: the files the session changed. read_change: one changed file's diff. list_files: a folder inside the session's folder. read_file: a text file inside the session's folder. search_files: lines that contain a word, inside the session's folder. */
+/** What a decision call reads. read_session: earlier turns of the session, newest first, a page at a time. list_changes: the files the session changed. read_change: one changed file's diff. list_files: a folder inside the session's folder. read_file: a text file inside the session's folder. search_files: lines that contain a word, inside the session's folder. */
 export const VoiceReadTool = {
   ReadSession: "read_session",
   ListChanges: "list_changes",
@@ -8462,7 +8462,7 @@ export type VoiceReadTool = (typeof VoiceReadTool)[keyof typeof VoiceReadTool]
 export interface VoiceReadArguments {
   /** list_files, read_file, read_change: a path relative to the session's folder. Empty or absent is the folder itself. */
   path?: string
-  /** read_file and read_change: the byte to start from. read_chat: how many turns to skip from the newest. */
+  /** read_file and read_change: the byte to start from. read_session: how many turns to skip from the newest. */
   offset?: number
   /** search_files: the words to look for, matched without regard to case. */
   query?: string
@@ -8482,7 +8482,7 @@ export interface VoiceCallToolParams {
 export interface VoiceCallToolResult {
   /** What was read, as plain text. A refused path or a file that cannot be read says so here in one line. */
   text: string
-  /** read_chat, read_file and read_change: present when more follows, the offset to read on from. Absent when this is the end. */
+  /** read_session, read_file and read_change: present when more follows, the offset to read on from. Absent when this is the end. */
   next?: number
 }
 /** Result of voice.startCall: how to connect one call. The secret is good for one connection before expiresAtMs; what the call is told and may call was fixed when it was minted. */
@@ -11130,7 +11130,7 @@ export const ArtifactErrorCode = {
   RevisionMoved: "revision_moved",
   ReplaceRequired: "replace_required",
   NotADocument: "not_a_document",
-  VersionCap: "version_cap",
+  VersionLimitReached: "version_limit_reached",
   AttachmentNotFound: "attachment_not_found",
 } as const
 export type ArtifactErrorCode = (typeof ArtifactErrorCode)[keyof typeof ArtifactErrorCode]

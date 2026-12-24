@@ -33,23 +33,26 @@ export default story(
       try {
         let releaseSwitch: (() => void) | undefined
         let releaseSend: (() => void) | undefined
-        await page.routeWebSocket(/\/connection(?:\?|$)/, (socket) => {
-          const server = socket.connectToServer()
-          socket.onMessage((raw) => {
-            const frame = JSON.parse(String(raw))
-            if (frame.params?.sessionId === selection.sessionId) {
-              if (frame.method === "sessions.setAgent") {
-                releaseSwitch = () => server.send(raw)
-                return
+        await page.routeWebSocket(
+          /\/(?:browser\/session|connection)(?:\?|$)/,
+          (socket) => {
+            const server = socket.connectToServer()
+            socket.onMessage((raw) => {
+              const frame = JSON.parse(String(raw))
+              if (frame.params?.sessionId === selection.sessionId) {
+                if (frame.method === "sessions.setAgent") {
+                  releaseSwitch = () => server.send(raw)
+                  return
+                }
+                if (frame.method === "sessions.send") {
+                  releaseSend = () => server.send(raw)
+                  return
+                }
               }
-              if (frame.method === "sessions.send") {
-                releaseSend = () => server.send(raw)
-                return
-              }
-            }
-            server.send(raw)
-          })
-        })
+              server.send(raw)
+            })
+          },
+        )
         await page.reload({ waitUntil: "domcontentloaded" })
         const dock = await openChat(page, selection.sessionId)
         const preview = dock.locator(chat.pendingModelSwitch)

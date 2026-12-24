@@ -358,6 +358,6 @@ fn spec_folder_007_a_row_says_its_folder_and_project_and_a_shared_one_says_neith
     let wire = |at: usize| serde_json::to_value(&answer.items[at]).unwrap();
     assert_eq!(wire(0)["place"]["folderId"], folder.to_string());
     assert_eq!(wire(0)["projectId"], "ch_aaaaaaaaaa");
-    assert_eq!(wire(0)["change"], 1);
+    assert_eq!(wire(0)["revision"], 1);
     assert!(wire(1).get("place").is_none());
 }

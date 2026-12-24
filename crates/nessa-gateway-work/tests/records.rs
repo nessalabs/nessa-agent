@@ -185,16 +185,16 @@ async fn spec_plugrec_003_page_writes_and_lists() {
     assert_eq!(
         listed,
         json!({
-            "records": [{"key": "experiments/a", "json": "{\"name\":\"A\"}", "revision": 1}],
-            "cursor": {"revision": 1, "deletions": 0},
+            "items": [{"key": "experiments/a", "json": "{\"name\":\"A\"}", "revision": 1}],
+            "place": {"revision": 1, "deletions": 0},
             "more": false,
             "restarted": false,
         })
     );
     let changed = lab
-        .call("lab", "records.list", json!({"after": listed["cursor"]}))
+        .call("lab", "records.list", json!({"after": listed["place"]}))
         .await;
-    assert_eq!(changed["records"], json!([]));
+    assert_eq!(changed["items"], json!([]));
     let conflict = lab
         .refusal(
             "lab",
@@ -225,7 +225,7 @@ async fn spec_plugrec_003_other_app_sees_nothing() {
     lab.call("lab", "records.set", json!({"key": "a", "json": "1"}))
         .await;
     let listed = lab.call("notes", "records.list", json!({})).await;
-    assert_eq!(listed["records"], json!([]));
+    assert_eq!(listed["items"], json!([]));
     assert_eq!(
         lab.call("notes", "records.get", json!({"key": "a"})).await,
         json!({})
@@ -264,7 +264,7 @@ async fn spec_plugrec_004_invalid_refused() {
         );
     }
     assert_eq!(
-        lab.call("lab", "records.list", json!({})).await["records"],
+        lab.call("lab", "records.list", json!({})).await["items"],
         json!([])
     );
     let refused = lab
@@ -314,11 +314,11 @@ async fn spec_plugrec_004_the_widest_write_and_page_fit_one_frame() {
         let sent =
             OutgoingMessage::Response(ResponseFrame::success(&"i".repeat(256), &page).unwrap());
         assert!(sent.to_wire_text().unwrap().len() <= MAX_PAYLOAD_BYTES as usize);
-        seen += page["records"].as_array().unwrap().len();
+        seen += page["items"].as_array().unwrap().len();
         if page["more"] == false {
             break;
         }
-        after = page["cursor"].clone();
+        after = page["place"].clone();
     }
     assert_eq!(seen, 303);
 }
@@ -430,7 +430,7 @@ fn spec_plugrec_004_the_schema_states_the_limits_the_store_holds() {
     assert_eq!(write["key"]["maxLength"], MAX_RECORD_KEY_BYTES);
     assert_eq!(write["json"]["x-utf8MaxBytes"], MAX_RECORD_BYTES);
     assert_eq!(
-        of("RecordsListResult")["records"]["maxItems"],
+        of("RecordsListResult")["items"]["maxItems"],
         MAX_PAGE_RECORDS
     );
 }

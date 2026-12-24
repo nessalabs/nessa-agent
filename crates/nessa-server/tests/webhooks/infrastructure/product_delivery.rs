@@ -1330,7 +1330,7 @@ async fn public_reissue_keeps_stopped_sending_history_separate_from_the_new_regi
     drop(connection);
     let mut params = issue_params();
     params["requestId"] = json!("reissue-with-stopped-sending");
-    params["expiresAt"] = json!(200);
+    params["expiresAtSeconds"] = json!(200);
     let next = client.call("credentials.issue", params).await;
     let next_id = next["payload"]["credential"]["id"]
         .as_str()

@@ -59,19 +59,19 @@ fn an_agents_version_is_shown_with_its_lease_turn_and_the_comment_it_answers() {
                 "kind": "agent",
                 "person": "person",
                 "surface": "panel",
-                "executionId": "execution",
+                "turnId": "execution",
             },
-            "recordedAt": 1_700_000_000_000_u64,
-            "executionId": "execution",
+            "recordedAtMs": 1_700_000_000_000_u64,
+            "turnId": "execution",
             "name": "file.txt",
             "digest": format!("sha256:{}", "01".repeat(32)),
-            "mimeType": "text/plain",
+            "mediaType": "text/plain",
             "size": 4,
             "commentId": "07".repeat(16),
         })
     );
     let quiet = shown(lease(None), None);
-    assert!(quiet.get("executionId").is_none());
+    assert!(quiet.get("turnId").is_none());
     assert!(quiet.get("commentId").is_none());
 }
 
@@ -85,7 +85,7 @@ fn spec_plugin_010_an_apps_artifact_reads_as_the_person_with_the_app_beside() {
     );
     assert_eq!(
         saved["source"],
-        serde_json::json!({ "kind": "app", "app": "student-workspace" })
+        serde_json::json!({ "kind": "plugin", "plugin": "student-workspace" })
     );
     assert_eq!(
         saved["actor"],

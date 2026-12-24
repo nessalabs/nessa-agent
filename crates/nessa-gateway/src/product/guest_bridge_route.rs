@@ -20,6 +20,7 @@ use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_product_values::{
     limits::{PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION},
     shapes::ConnectionAuthenticateParams,
+    SharedRefusal,
 };
 use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::product_contract::bridged_close;
@@ -65,7 +66,7 @@ async fn bridge_admission(
     session: &AuthenticatedSession,
 ) -> Result<(), ConnectionCloseReason> {
     let refused = |code: &str| {
-        if code == "busy" {
+        if SharedRefusal::passes(code) {
             ConnectionCloseReason::TemporaryUnavailable
         } else {
             ConnectionCloseReason::AuthorizationLost

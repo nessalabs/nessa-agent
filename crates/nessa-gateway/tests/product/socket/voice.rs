@@ -473,7 +473,7 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
         )
         .await,
     );
-    assert!(renewed["expiresAt"].as_u64().unwrap() > 0);
+    assert!(renewed["expiresAtMs"].as_u64().unwrap() > 0);
     kept.1.store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
         code_of(dispatch(&state, &session, with("3", "voice.callTool", asked)).await),

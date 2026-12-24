@@ -1046,7 +1046,7 @@ fn spec_library_005_every_policy_that_permits_artifact_read_names_its_reach() {
         .flat_map(|source| source.split("@id(\"").skip(1))
         .filter(|policy| {
             policy.contains("permit")
-                && policy.contains("Action::\"artifacts.read\"")
+                && policy.contains("Action::\"artifact.read\"")
                 && policy.contains("principal is NessaConversation::Person")
                 && !policy.contains("resource is NessaConversation::Artifact")
         })

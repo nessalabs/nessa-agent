@@ -276,7 +276,7 @@ async fn a_vouch_that_cannot_be_written_down_is_not_given() {
     });
     let area = vouching(World::holding(Some(view())), journal.clone());
     let said = ask::<VisitorsAttest>(&area, &caller(), to("o2")).await;
-    assert_eq!(said, nothing("busy"));
+    assert_eq!(said, nothing("unavailable"));
     let said = ask::<VisitorsAttest>(&area, &caller(), to("o3")).await;
     assert_eq!(said, nothing("target_not_joined"));
     assert_eq!(journal.kept.lock().unwrap().len(), 2);
@@ -293,11 +293,11 @@ async fn a_visit_that_is_not_named_well_is_refused_and_one_nobody_vouches_for_to
     let mut unread = World::holding(Some(view()));
     unread.registry.held = Err(AccessError::Unavailable);
     let (said, journal) = vouch(unread, &caller(), "o2").await;
-    assert_eq!(said, nothing("busy"));
+    assert_eq!(said, nothing("unavailable"));
     assert!(journal.kept.lock().unwrap().is_empty());
     area.voucher = None;
     let said = ask::<VisitorsAttest>(&area, &caller(), to("o2")).await;
-    assert_eq!(said, nothing("busy"));
+    assert_eq!(said, nothing("unavailable"));
 }
 
 struct Refuses(&'static str);
@@ -328,7 +328,7 @@ impl VisitorPolicyEvaluator for Refuses {
 async fn a_rule_without_a_code_of_its_own_only_says_no() {
     for (rule, told, written) in [
         ("a_new_rule", "not_allowed", "denied"),
-        ("not_a_person", "not_a_person", "not_a_person"),
+        ("not_person_session", "not_a_person", "not_a_person"),
     ] {
         let journal = Arc::new(Journal::default());
         let mut area = vouching(World::holding(Some(view())), journal.clone());

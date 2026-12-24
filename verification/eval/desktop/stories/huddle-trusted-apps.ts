@@ -99,7 +99,7 @@ export default story(
       handoffs: [],
       permissions: answeredAlways
         ? []
-        : [{ review: reviewKey, origin: "app", toolName: APP_TOOL }],
+        : [{ reviewId: reviewKey, origin: "mcpApp", toolName: APP_TOOL }],
       questions: [],
       capabilities: {
         queue: true,
@@ -180,14 +180,14 @@ export default story(
         if (method === "reviews.read") {
           const encoded = Buffer.from(
             JSON.stringify({
-              review: reviewKey,
+              reviewId: reviewKey,
               turnId: "run-1",
               permissionId: "perm-huddle-1",
               toolId: "call-1",
               title: `The ${APP_TOOL} app on ${SERVER_NAME} asks to send a message as you`,
               toolName: APP_TOOL,
               argumentsJson: JSON.stringify({ text: "Hello from talk board." }),
-              origin: { kind: "app", server: SERVER_NAME, tool: APP_TOOL },
+              origin: { kind: "mcpApp", server: SERVER_NAME, tool: APP_TOOL },
               ask: "message",
               options: [
                 { id: "allow", label: "Allow", effect: "allow", remembers: false },
@@ -230,7 +230,7 @@ export default story(
           }
         }
         if (method === "plugins.listTrusted") {
-          return { ok: true, payload: { servers: [...trustedServers] } }
+          return { ok: true, payload: { items: [...trustedServers] } }
         }
         if (method === "plugins.revokeTrust") {
           const server = String(params.server ?? "")

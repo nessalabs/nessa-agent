@@ -195,7 +195,7 @@ async fn spec_compute_025_prices_are_answered_before_any_account_is_connected() 
     let mut rented = rented();
     assert_eq!(
         rented.ok::<ComputePricesList>(json!({})).await,
-        json!({ "prices": [], "complete": true })
+        json!({ "items": [], "complete": true })
     );
     let desk = ComputeDesk::new(Vec::new(), Arc::new(Taken)).with_prices(Arc::new(Taken));
     rented.area.desk = Arc::new(desk);
@@ -203,7 +203,7 @@ async fn spec_compute_025_prices_are_answered_before_any_account_is_connected() 
         rented.ok::<ComputePricesList>(json!({})).await,
         json!({
             "checkedOn": "2026-12-23",
-            "prices": [{ "cloud": "boat", "shape": "small", "gpus": 0, "cpus": 2, "memoryGib": 4, "microsPerHour": 18000 }],
+            "items": [{ "cloud": "boat", "shape": "small", "gpus": 0, "cpus": 2, "memoryGib": 4, "microsPerHour": 18000 }],
             "complete": true,
         })
     );
@@ -213,8 +213,8 @@ async fn spec_compute_025_prices_are_answered_before_any_account_is_connected() 
 async fn spec_compute_020_a_key_is_never_answered_and_odd_params_change_nothing() {
     let rented = rented();
     let before = rented.ok::<ComputeAccountsList>(json!({})).await;
-    assert_eq!(before["accounts"][0]["connected"], false);
-    assert_eq!(before["accounts"][0]["endsMachinesItself"], false);
+    assert_eq!(before["items"][0]["connected"], false);
+    assert_eq!(before["items"][0]["endsMachinesItself"], false);
     for params in [
         json!({ "cloud": "lambda", "key": "has a space" }),
         json!({ "cloud": "lambda", "key": "" }),
@@ -233,7 +233,7 @@ async fn spec_compute_020_a_key_is_never_answered_and_odd_params_change_nothing(
         nothing("compute_not_connected")
     );
     let connected = rented.connect().await;
-    assert_eq!(connected["accounts"][0]["connected"], true);
+    assert_eq!(connected["items"][0]["connected"], true);
     assert!(!connected.to_string().contains(KEY));
     let odd = nothing("invalid_request");
     for params in [
@@ -279,14 +279,14 @@ async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
     let lambda = json!({ "cloud": "lambda" });
     let group = json!({ "cloud": "lambda", "group": "g" });
     let offers = rented.ok::<ComputeOffersList>(lambda.clone()).await;
-    assert_eq!(offers["offers"][0]["shape"], SHAPE);
+    assert_eq!(offers["items"][0]["shape"], SHAPE);
     let started = rented.ok::<ComputeGroupsStart>(start()).await;
     assert_eq!(started["ready"], true);
     assert_eq!(rented.ok::<ComputeGroupsStart>(start()).await, started);
     let groups = rented.ok::<ComputeGroupsList>(lambda.clone()).await;
-    assert_eq!(groups["groups"][0]["machines"], 1);
+    assert_eq!(groups["items"][0]["machines"], 1);
     let addresses = rented.ok::<ComputeGroupsListAddresses>(group.clone()).await;
-    assert_eq!(addresses["addresses"][0]["address"], "10.0.0.0");
+    assert_eq!(addresses["items"][0]["address"], "10.0.0.0");
     assert_eq!(
         rented
             .ask::<ComputeAccountsDisconnect>(lambda.clone())
@@ -300,7 +300,7 @@ async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
         held.push(unreadable);
     });
     let addresses = rented.ok::<ComputeGroupsListAddresses>(group.clone()).await;
-    assert_eq!(addresses["addresses"].as_array().unwrap().len(), 1);
+    assert_eq!(addresses["items"].as_array().unwrap().len(), 1);
     rented.provider.change(|held| held.truncate(1));
 
     let script = json!({ "script": "cat; echo no >&2; exit 3", "input": STANDARD.encode("hi"), "seconds": 20 });
@@ -345,7 +345,7 @@ async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
         nothing("compute_not_found")
     );
     let gone = rented.ok::<ComputeAccountsDisconnect>(lambda).await;
-    assert_eq!(gone["accounts"][0]["connected"], false);
+    assert_eq!(gone["items"][0]["connected"], false);
 }
 
 #[tokio::test]
@@ -392,7 +392,7 @@ async fn spec_compute_020_a_refusal_says_why_and_whether_it_may_have_happened() 
             ComputeError::NotFound,
             nothing_done("compute_not_found", None),
         ),
-        (left, perhaps_done("busy", None)),
+        (left, perhaps_done("unavailable", None)),
     ] {
         let call = rented.provider.calls().len();
         rented.provider.fail(call, Fault::Before(error));

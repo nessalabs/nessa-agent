@@ -278,18 +278,18 @@ async fn an_empty_group_and_a_group_that_is_gone_are_told_apart() {
 #[tokio::test]
 async fn each_change_reaches_the_registry_as_its_caller_asked_it() {
     let world = world(Names::default());
-    let member = json!({ "revision": 3, "groupId": "design", "membershipId": "ada-here" });
+    let member = json!({ "ifRevision": 3, "groupId": "design", "membershipId": "ada-here" });
     let renamed: GroupChangeResult = world
-        .ask::<GroupsRename>(json!({ "revision": 3, "groupId": "design", "name": "Research" }))
+        .ask::<GroupsRename>(json!({ "ifRevision": 3, "groupId": "design", "name": "Research" }))
         .await
         .unwrap();
     assert_eq!((renamed.revision, renamed.group_id.as_str()), (4, "design"));
     world
-        .ask::<GroupsMove>(json!({ "revision": 3, "groupId": "design", "parentId": "root" }))
+        .ask::<GroupsMove>(json!({ "ifRevision": 3, "groupId": "design", "parentId": "root" }))
         .await
         .unwrap();
     world
-        .ask::<GroupsDelete>(json!({ "revision": 3, "groupId": "design" }))
+        .ask::<GroupsDelete>(json!({ "ifRevision": 3, "groupId": "design" }))
         .await
         .unwrap();
     world.ask::<GroupsAddMember>(member.clone()).await.unwrap();
@@ -329,7 +329,7 @@ async fn each_change_reaches_the_registry_as_its_caller_asked_it() {
 #[tokio::test]
 async fn each_new_group_gets_an_id_of_its_own() {
     let world = world(Names::default());
-    let params = json!({ "revision": 3, "parentId": "root", "name": "Design" });
+    let params = json!({ "ifRevision": 3, "parentId": "root", "name": "Design" });
     let first = world.ask::<GroupsCreate>(params.clone()).await.unwrap();
     let second = world.ask::<GroupsCreate>(params).await.unwrap();
     assert_ne!(first.group_id, second.group_id);
@@ -346,7 +346,7 @@ async fn each_new_group_gets_an_id_of_its_own() {
 async fn an_id_or_a_name_no_group_holds_reaches_no_registry() {
     let world = world(Names::default());
     let change = |field: &str, value: &str| {
-        let mut params = json!({ "revision": 3, "groupId": "design" });
+        let mut params = json!({ "ifRevision": 3, "groupId": "design" });
         params[field] = value.into();
         params
     };
@@ -382,7 +382,7 @@ async fn an_id_or_a_name_no_group_holds_reaches_no_registry() {
             .await,
         invalid()
     );
-    let create = json!({ "revision": 3, "parentId": "", "name": "Design" });
+    let create = json!({ "ifRevision": 3, "parentId": "", "name": "Design" });
     assert_eq!(world.refuses::<GroupsCreate>(create).await, invalid());
     assert!(world.registry.changed.lock().unwrap().is_empty());
 }
@@ -390,7 +390,7 @@ async fn an_id_or_a_name_no_group_holds_reaches_no_registry() {
 #[tokio::test]
 async fn spec_livedoc_015_a_change_that_may_be_saved_asks_who_reaches_what() {
     let world = world(Names::default());
-    let delete = || json!({ "revision": 3, "groupId": "design" });
+    let delete = || json!({ "ifRevision": 3, "groupId": "design" });
     world.ask::<GroupsList>(json!({})).await.unwrap();
     assert_eq!(world.told(), 0);
     world.ask::<GroupsDelete>(delete()).await.unwrap();
@@ -412,6 +412,7 @@ where
     let fails = |error| *world.registry.fails.lock().unwrap() = Some(error);
     let because = |refused: Option<Refused<M::Error>>| match refused {
         Some(Refused::Because(error)) => error.code(),
+        Some(Refused::Shared(SharedRefusal::Unavailable)) => "unavailable",
         other => panic!("{} answered {other:?}", M::NAME),
     };
     for refusal in EVERY_RULE {
@@ -436,7 +437,7 @@ where
     assert_eq!(world.refuses::<M>(params.clone()).await, moved);
     fails(GroupAdminError::Unavailable);
     match world.refuses::<M>(params).await {
-        Some(Refused::Unknown(error)) => assert_eq!(error.code(), "unavailable"),
+        Some(Refused::UnknownShared(SharedRefusal::Unavailable)) => {}
         other => panic!("{} answered {other:?}", M::NAME),
     }
 }
@@ -463,25 +464,25 @@ async fn spec_gwcall_002_a_group_refusal_says_whether_it_happened() {
     let root = (GroupRefusal::RootFixed, "group_root_fixed");
     let deep = (GroupRefusal::TooDeep, "group_too_deep");
     let nobody = (GroupRefusal::MemberNotFound, "group_member_not_found");
-    let member = json!({ "revision": 3, "groupId": "design", "membershipId": "ada-here" });
+    let member = json!({ "ifRevision": 3, "groupId": "design", "membershipId": "ada-here" });
     ends::<GroupsCreate>(
-        json!({ "revision": 3, "parentId": "root", "name": "Design" }),
+        json!({ "ifRevision": 3, "parentId": "root", "name": "Design" }),
         &[no_parent, deep, nobody],
     )
     .await;
     ends::<GroupsRename>(
-        json!({ "revision": 3, "groupId": "design", "name": "Research" }),
+        json!({ "ifRevision": 3, "groupId": "design", "name": "Research" }),
         &[gone, nobody],
     )
     .await;
     let cycle = (GroupRefusal::Cycle, "group_cycle");
     ends::<GroupsMove>(
-        json!({ "revision": 3, "groupId": "design", "parentId": "root" }),
+        json!({ "ifRevision": 3, "groupId": "design", "parentId": "root" }),
         &[gone, no_parent, root, cycle, deep, nobody],
     )
     .await;
     ends::<GroupsDelete>(
-        json!({ "revision": 3, "groupId": "design" }),
+        json!({ "ifRevision": 3, "groupId": "design" }),
         &[
             gone,
             root,

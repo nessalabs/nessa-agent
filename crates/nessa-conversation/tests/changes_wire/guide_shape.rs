@@ -9,7 +9,7 @@ fn schema() -> Value {
 fn the_domain_bounds_agree_with_the_published_schema() {
     let defs = &schema()["$defs"];
     assert_eq!(
-        defs["ChangesListResult"]["properties"]["files"]["maxItems"],
+        defs["ChangesListResult"]["properties"]["items"]["maxItems"],
         json!(crate::changes_wire::MAX_PAGE_ROWS)
     );
     assert_eq!(

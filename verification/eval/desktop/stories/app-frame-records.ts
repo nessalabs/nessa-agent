@@ -28,8 +28,8 @@ function draw() {
 function look() {
   call("records.list", after ? { prefix: "notes/", after: after } : { prefix: "notes/" }).then(function (page) {
     if (page.restarted) held = {}
-    page.records.forEach(function (record) { held[record.key] = record })
-    after = page.cursor
+    page.items.forEach(function (record) { held[record.key] = record })
+    after = page.place
     draw()
     setTimeout(look, page.more ? 0 : 300)
   }).catch(failed)

@@ -59,7 +59,6 @@ export const probes = [
     document: page,
     name: "Join a reader whose own key the statement does not name",
     expectedRules: ["JoinsOnlyWithOwnStatement", "EveNeverReachesP"],
-    mutate: (spec) =>
-      spec.replace(`  /\\ GuestsGetKey(s) = GuestsGetKey(r)\n`, `  /\\ TRUE\n`),
+    mutate: (spec) => spec.replace(`  /\\ GuestKey(s) = GuestKey(r)\n`, `  /\\ TRUE\n`),
   },
 ]

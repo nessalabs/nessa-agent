@@ -94,7 +94,7 @@ async fn spec_follow_028_a_paired_gateway_is_told_each_grant_and_goes_on_after_a
     assert_eq!(start["whole"], true, "{start}");
     assert_eq!(start["change"]["sessionId"], id, "{start}");
     assert_eq!(start["change"]["grant"]["capabilities"], "read", "{start}");
-    let first = start["change"]["grant"]["revision"].clone();
+    let first = start["change"]["grant"]["policyRevision"].clone();
 
     let more = ShareAccess::new(Capabilities::comment(), None).unwrap();
     fixture.grant_to(ShareGrantTransition::Grant(more)).await;

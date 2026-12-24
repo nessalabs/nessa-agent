@@ -24,7 +24,7 @@ fn failure(error: GatewayCallError) -> RegistryFailure {
 
 fn row(value: &Value) -> Option<RemoteRow> {
     Some(RemoteRow {
-        id: value["id"].as_str()?.to_owned(),
+        id: value["remoteGatewayId"].as_str()?.to_owned(),
         ssh_alias: value["sshAlias"].as_str()?.to_owned(),
         gateway_id: value["gatewayId"].as_str()?.to_owned(),
         build_version: value["buildVersion"].as_str()?.to_owned(),
@@ -58,7 +58,10 @@ impl Registry for LaptopRegistry<'_> {
     fn credential(&mut self, id: &str) -> Result<String, RegistryFailure> {
         let answer = self
             .gateway
-            .call("remoteGateways.getCredential", json!({"id": id}))
+            .call(
+                "remoteGateways.getCredential",
+                json!({"remoteGatewayId": id}),
+            )
             .map_err(failure)?;
         answer["credential"]
             .as_str()
@@ -84,7 +87,7 @@ impl Registry for LaptopRegistry<'_> {
 
     fn remove(&mut self, id: &str) -> Result<(), RegistryFailure> {
         self.gateway
-            .call("remoteGateways.remove", json!({"id": id}))
+            .call("remoteGateways.remove", json!({"remoteGatewayId": id}))
             .map(|_| ())
             .map_err(failure)
     }

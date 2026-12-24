@@ -1513,8 +1513,8 @@ async fn spec_gwcall_013_a_lent_key_and_the_organization_statements_wait_without
             "organization.attestGuest",
             "organization.listKeys",
             "shareOffers.create",
-            "shareOffers.revoke",
             "shareOffers.list",
+            "shareOffers.revoke",
         ]
     );
 }

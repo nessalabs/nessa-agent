@@ -36,7 +36,7 @@ use serde_json::{json, Value};
 const ARTIFACT: &str = "0123456789abcdef0123456789abcdef";
 const THREAD: &str = "fedcba9876543210fedcba9876543210";
 const CHAT: &str = "00000000-0000-4000-8000-000000000001";
-const AWAY: &str = "busy";
+const AWAY: &str = "unavailable";
 const READS: [&str; 4] = [
     "artifacts.get",
     "artifacts.listVersions",
@@ -276,7 +276,7 @@ fn params(method: &str) -> Value {
             json!({"artifactId": ARTIFACT})
         }
         "artifacts.listReplies" => {
-            json!({"artifactId": ARTIFACT, "commentId": THREAD, "before": "4"})
+            json!({"artifactId": ARTIFACT, "commentId": THREAD, "after": "4"})
         }
         "artifacts.addComment" => {
             json!({"requestId": "change", "artifactId": ARTIFACT, "version": 1, "text": "Why?"})
@@ -358,12 +358,12 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
         async move { call(area, caller, &method, params).await }
     };
     let versions = asked("artifacts.listVersions", json!({})).await.unwrap();
-    assert_eq!(versions["versions"].as_array().unwrap().len(), 1);
+    assert_eq!(versions["items"].as_array().unwrap().len(), 1);
     assert_eq!(versions["more"], false);
     let later = asked("artifacts.listVersions", json!({"after": 1}));
-    assert_eq!(later.await.unwrap()["versions"], json!([]));
+    assert_eq!(later.await.unwrap()["items"], json!([]));
     let newest = asked("artifacts.get", json!({})).await.unwrap();
-    assert_eq!(newest["artifact"], versions["versions"][0]);
+    assert_eq!(newest["artifact"], versions["items"][0]);
     assert_eq!(newest["artifact"]["name"], "Plan.md");
     let started = asked(
         "artifacts.addComment",
@@ -387,17 +387,17 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
     .unwrap();
     assert_eq!(resolved["comment"]["resolved"], true);
     let listed = asked("artifacts.listComments", json!({})).await.unwrap();
-    assert_eq!(listed["comments"][0]["text"], "Why?");
-    assert_eq!(listed["comments"][0]["author"]["person"], "ann");
-    assert_eq!(listed["comments"][0]["author"]["personName"], "Ann of org");
-    assert_eq!(listed["change"], resolved["change"]);
+    assert_eq!(listed["items"][0]["text"], "Why?");
+    assert_eq!(listed["items"][0]["author"]["person"], "ann");
+    assert_eq!(listed["items"][0]["author"]["personName"], "Ann of org");
+    assert_eq!(listed["revision"], resolved["revision"]);
     let earlier = asked(
         "artifacts.listReplies",
-        json!({"commentId": thread, "before": "9"}),
+        json!({"commentId": thread, "after": "9"}),
     )
     .await
     .unwrap();
-    assert_eq!(earlier["replies"][0]["text"], "So.");
+    assert_eq!(earlier["items"][0]["text"], "So.");
     assert_eq!(
         asked(
             "artifacts.addReply",
@@ -595,9 +595,9 @@ async fn spec_workarea_025_a_bad_request_reaches_nothing() {
     let no_text = || json!(" ");
     let anchor = json!({"quote": "", "prefix": "", "suffix": ""});
     let mut bad = vec![
-        ("artifacts.listComments", "cursor", short()),
+        ("artifacts.listComments", "after", short()),
         ("artifacts.listReplies", "commentId", short()),
-        ("artifacts.listReplies", "before", short()),
+        ("artifacts.listReplies", "after", short()),
         ("artifacts.addComment", "text", no_text()),
         ("artifacts.addComment", "anchor", anchor),
         ("artifacts.addComment", "version", json!(u64::MAX)),

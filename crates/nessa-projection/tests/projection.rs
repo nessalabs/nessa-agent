@@ -197,7 +197,7 @@ fn application_absences_project_as_not_implemented() {
     assert_eq!(value["permissionDeferral"], "unsupported_not_implemented");
     assert_eq!(value["preToolPolicy"], "unsupported_not_implemented");
     assert_eq!(value["policyEndTurn"], "unknown");
-    assert_eq!(value["policyCloseSession"], "unknown");
+    assert_eq!(value["policyCloseAgentSession"], "unknown");
     assert_eq!(value["incomingElicitation"], "unknown");
 }
 
@@ -1128,15 +1128,7 @@ fn a_tool_without_an_mcp_identity_is_written_as_before() {
     keys.sort();
     assert_eq!(
         keys,
-        [
-            "details",
-            "executionId",
-            "input",
-            "kind",
-            "status",
-            "title",
-            "toolId"
-        ]
+        ["details", "input", "kind", "status", "title", "toolId", "turnId",]
     );
 }
 
@@ -3791,13 +3783,13 @@ mod notes {
                 {
                     "messageId": "note-1", "text": "said 1", "acceptedAtMs": 1,
                     "delivery": "next_turn", "deliveryState": "assigned",
-                    "executionId": "execution",
+                    "turnId": "execution",
                     "author": {"kind": "owner", "surface": "phone"},
                 },
                 {
                     "messageId": "note-2", "text": "said 2", "acceptedAtMs": 2,
                     "delivery": "next_turn", "deliveryState": "retired",
-                    "retiredReason": "permission_lost", "afterExecutionId": "execution",
+                    "retiredReason": "permission_lost", "afterTurnId": "execution",
                     "author": {"kind": "grant", "surface": "phone"},
                 },
                 {

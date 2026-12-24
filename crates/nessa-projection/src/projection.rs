@@ -94,7 +94,7 @@ pub const MAX_REVIEW_ENTRY_BYTES: usize = 160;
 pub const MAX_REVIEW_LIST_BYTES: usize = MAX_LISTED_REVIEWS * MAX_REVIEW_ENTRY_BYTES;
 pub use nessa_contract_sessions::limits::MAX_QUESTION_ENTRY_MESSAGE_BYTES;
 /// The most one question entry takes of a view, encoded, with its comma.
-pub const MAX_QUESTION_ENTRY_BYTES: usize = 112;
+pub const MAX_QUESTION_ENTRY_BYTES: usize = 120;
 /// What the most questions a view can list take of it: the SDK holds no
 /// more than [`MAX_OPEN_QUESTIONS`] open at once.
 pub const MAX_QUESTION_LIST_BYTES: usize = MAX_OPEN_QUESTIONS * MAX_QUESTION_ENTRY_BYTES;

@@ -522,7 +522,7 @@ async fn a_closed_conversation_is_shown_let_go_and_not_opened_again() {
     assert_eq!(view(&let_go)["capabilities"]["queue"], false);
     client.nothing_told(&id).await;
     let listed = fixture.call("sessions.list", json!({})).await;
-    let row = listed["payload"]["conversations"]
+    let row = listed["payload"]["items"]
         .as_array()
         .unwrap()
         .iter()

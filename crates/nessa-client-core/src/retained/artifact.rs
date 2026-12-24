@@ -303,7 +303,7 @@ fn file_step(step: FileStep) -> ArtifactFileStep {
 pub(super) fn held_file_failure(error: GatewayError) -> ReadFailure {
     match error {
         GatewayError::HeldFile(HeldFileRefusal::Conversation(code)) => match code {
-            SessionErrorCode::Busy => ReadFailure::Unreachable,
+            SessionErrorCode::Busy | SessionErrorCode::Unavailable => ReadFailure::Unreachable,
             code => ReadFailure::Product(code),
         },
         other => failure(other),

@@ -32,7 +32,7 @@ export default story(
       gatewayEpoch: "0123456789abcdef0123456789abcdef",
       launchSources: [],
       runtimes: [],
-      agents: [
+      items: [
         {
           agent: "claude",
           launchSource: "default",

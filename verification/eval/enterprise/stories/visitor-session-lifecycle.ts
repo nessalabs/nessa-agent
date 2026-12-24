@@ -342,13 +342,13 @@ export default story(
 
       const receivedRes = await visitorSocket.request("shares.listReceived", {})
       assert.equal(receivedRes.ok, true, "visitor reads shares.listReceived")
-      const receivedShares = Array.isArray(receivedRes.payload?.shares)
-        ? (receivedRes.payload.shares as Array<Record<string, unknown>>)
+      const receivedShares = Array.isArray(receivedRes.payload?.items)
+        ? (receivedRes.payload.items as Array<Record<string, unknown>>)
         : []
       assert.ok(
         receivedShares.some((share) => {
           const res = share.resource as Record<string, unknown> | undefined
-          return res?.kind === "conversation" && res?.id === conversationId
+          return res?.kind === "session" && res?.id === conversationId
         }),
         "shared conversation appears in visitor shares.listReceived",
       )

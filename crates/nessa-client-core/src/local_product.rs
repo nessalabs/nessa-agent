@@ -6,6 +6,7 @@
 //! the gateway. No protocol payload or server message enters diagnostics.
 use nessa_contract_machines::shapes::{VaultErrorCode, VaultPassphraseChangeStatus};
 use nessa_product_values::shapes::{ConnectionChallenge, ConnectionReady};
+use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -517,7 +518,7 @@ pub enum ExchangeError {
 fn refusal(code: &str) -> LocalProductError {
     match code {
         "not_signed_in" => LocalProductError::Unauthorized,
-        "busy" => LocalProductError::Unavailable,
+        code if SharedRefusal::passes(code) => LocalProductError::Unavailable,
         "not_allowed" => LocalProductError::Denied,
         "credential_capacity" => LocalProductError::Capacity,
         code => match serde_json::from_value::<VaultErrorCode>(Value::String(code.to_owned())) {

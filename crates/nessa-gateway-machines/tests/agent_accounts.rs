@@ -134,7 +134,7 @@ async fn a_person_adds_renames_and_picks_a_default_account() {
     let directory = tempfile::tempdir().unwrap();
     let area = area(directory.path(), MembershipRole::Admin);
     let listed = call::<AgentAccountsList>(&area, json!({})).await.unwrap();
-    assert_eq!(listed["accounts"].as_array().unwrap().len(), 2);
+    assert_eq!(listed["items"].as_array().unwrap().len(), 2);
     let add = json!({
         "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder"
     });
@@ -142,7 +142,7 @@ async fn a_person_adds_renames_and_picks_a_default_account() {
     assert_eq!(work["state"], "active");
     assert_eq!(work["signIn"], "unknown");
     assert_eq!(call::<AgentAccountsAdd>(&area, add).await.unwrap(), work);
-    let id = work["id"].as_str().unwrap().to_owned();
+    let id = work["accountId"].as_str().unwrap().to_owned();
     assert!(directory.path().join("accounts/codex").join(&id).is_dir());
     assert_eq!(
         call::<AgentAccountsAdd>(
@@ -162,7 +162,7 @@ async fn a_person_adds_renames_and_picks_a_default_account() {
     );
     let renamed = call::<AgentAccountsRename>(
         &area,
-        json!({ "agent": "codex", "id": id, "label": "Job", "expectedRevision": 1 }),
+        json!({ "agent": "codex", "accountId": id, "label": "Job", "ifRevision": 1 }),
     )
     .await
     .unwrap();
@@ -170,25 +170,25 @@ async fn a_person_adds_renames_and_picks_a_default_account() {
     assert_eq!(
         call::<AgentAccountsRename>(
             &area,
-            json!({ "agent": "codex", "id": id, "label": "Old", "expectedRevision": 1 })
+            json!({ "agent": "codex", "accountId": id, "label": "Old", "ifRevision": 1 })
         )
         .await,
         moved(&json!(2))
     );
     assert_eq!(
-        call::<AgentAccountsSetDefault>(&area, json!({ "agent": "codex", "id": id })).await,
+        call::<AgentAccountsSetDefault>(&area, json!({ "agent": "codex", "accountId": id })).await,
         Ok(json!({}))
     );
     assert_eq!(
         call::<AgentAccountsSetDefault>(
             &area,
-            json!({ "agent": "codex", "id": "acct_zzzzzzzzzz" })
+            json!({ "agent": "codex", "accountId": "acct_zzzzzzzzzz" })
         )
         .await,
         nothing("account_not_found")
     );
     let listed = call::<AgentAccountsList>(&area, json!({})).await.unwrap();
-    let accounts = listed["accounts"].as_array().unwrap();
+    let accounts = listed["items"].as_array().unwrap();
     assert_eq!(accounts.len(), 3);
     assert_eq!(accounts[2]["label"], "Job");
     assert_eq!(accounts[2]["isDefault"], true);
@@ -214,13 +214,17 @@ async fn a_member_adds_their_own_account_but_does_not_rename_the_shared_default(
     assert_eq!(
         call::<AgentAccountsRename>(
             &area,
-            json!({ "agent": "codex", "id": "default", "label": "Mine", "expectedRevision": 0 })
+            json!({ "agent": "codex", "accountId": "default", "label": "Mine", "ifRevision": 0 })
         )
         .await,
         nothing("not_allowed")
     );
     assert_eq!(
-        call::<AgentAccountsSetDefault>(&area, json!({ "agent": "codex", "id": work["id"] })).await,
+        call::<AgentAccountsSetDefault>(
+            &area,
+            json!({ "agent": "codex", "accountId": work["accountId"] })
+        )
+        .await,
         Ok(json!({}))
     );
 }
@@ -237,10 +241,10 @@ async fn a_member_sets_their_own_key_accounts_key_and_it_is_never_answered_back(
     .await
     .unwrap();
     assert_eq!(made["keySet"], false);
-    let id = made["id"].as_str().unwrap().to_owned();
+    let id = made["accountId"].as_str().unwrap().to_owned();
     let set = json!({
-        "requestId": "k1", "agent": "claude", "id": id, "key": "sk-secret-1",
-        "expectedRevision": made["revision"]
+        "requestId": "k1", "agent": "claude", "accountId": id, "key": "sk-secret-1",
+        "ifRevision": made["revision"]
     });
     let keyed = call::<AgentAccountsSetKey>(&area, set.clone())
         .await
@@ -258,23 +262,23 @@ async fn a_member_sets_their_own_key_accounts_key_and_it_is_never_answered_back(
     );
     let refused = [
         (
-            json!({ "requestId": "k2", "agent": "claude", "id": id, "key": "sk-secret-2", "expectedRevision": made["revision"] }),
+            json!({ "requestId": "k2", "agent": "claude", "accountId": id, "key": "sk-secret-2", "ifRevision": made["revision"] }),
             moved(&keyed["revision"]),
         ),
         (
-            json!({ "requestId": "k1", "agent": "claude", "id": id, "key": "sk-secret-2", "expectedRevision": keyed["revision"] }),
+            json!({ "requestId": "k1", "agent": "claude", "accountId": id, "key": "sk-secret-2", "ifRevision": keyed["revision"] }),
             nothing("invalid_request"),
         ),
         (
-            json!({ "requestId": "k3", "agent": "claude", "id": id, "key": "has space", "expectedRevision": keyed["revision"] }),
+            json!({ "requestId": "k3", "agent": "claude", "accountId": id, "key": "has space", "ifRevision": keyed["revision"] }),
             nothing("invalid_request"),
         ),
         (
-            json!({ "requestId": "k4", "agent": "claude", "id": "default", "key": "sk-secret-2", "expectedRevision": 0 }),
+            json!({ "requestId": "k4", "agent": "claude", "accountId": "default", "key": "sk-secret-2", "ifRevision": 0 }),
             nothing("not_allowed"),
         ),
         (
-            json!({ "requestId": "k5", "agent": "claude", "id": "acct_zzzzzzzzzz", "key": "sk-secret-2", "expectedRevision": 1 }),
+            json!({ "requestId": "k5", "agent": "claude", "accountId": "acct_zzzzzzzzzz", "key": "sk-secret-2", "ifRevision": 1 }),
             nothing("account_not_found"),
         ),
     ];
@@ -286,11 +290,11 @@ async fn a_member_sets_their_own_key_accounts_key_and_it_is_never_answered_back(
         );
     }
     let listed = call::<AgentAccountsList>(&area, json!({})).await.unwrap();
-    let row = listed["accounts"]
+    let row = listed["items"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|account| account["id"] == id.as_str())
+        .find(|account| account["accountId"] == id.as_str())
         .unwrap()
         .clone();
     assert_eq!(row, keyed);
@@ -315,13 +319,18 @@ async fn a_member_gets_the_sign_in_for_their_own_folder_account_on_its_folder() 
         )
         .await
         .unwrap();
-        made.insert((agent, kind), account["id"].as_str().unwrap().to_owned());
+        made.insert(
+            (agent, kind),
+            account["accountId"].as_str().unwrap().to_owned(),
+        );
     }
     let codex = &made[&("codex", "folder")];
-    let command =
-        call::<AgentAccountsGetSignInCommand>(&area, json!({ "agent": "codex", "id": codex }))
-            .await
-            .unwrap();
+    let command = call::<AgentAccountsGetSignInCommand>(
+        &area,
+        json!({ "agent": "codex", "accountId": codex }),
+    )
+    .await
+    .unwrap();
     let folder = AccountFolders::path(
         &DiskAccountFolders::new(directory.path()),
         AgentId::CODEX,
@@ -337,16 +346,19 @@ async fn a_member_gets_the_sign_in_for_their_own_folder_account_on_its_folder() 
     );
     let refused = [
         (
-            json!({ "agent": "claude", "id": made[&("claude", "folder")] }),
+            json!({ "agent": "claude", "accountId": made[&("claude", "folder")] }),
             "agent_not_installed",
         ),
         (
-            json!({ "agent": "claude", "id": made[&("claude", "apiKey")] }),
+            json!({ "agent": "claude", "accountId": made[&("claude", "apiKey")] }),
             "invalid_request",
         ),
-        (json!({ "agent": "codex", "id": "default" }), "not_allowed"),
         (
-            json!({ "agent": "codex", "id": "acct_zzzzzzzzzz" }),
+            json!({ "agent": "codex", "accountId": "default" }),
+            "not_allowed",
+        ),
+        (
+            json!({ "agent": "codex", "accountId": "acct_zzzzzzzzzz" }),
             "account_not_found",
         ),
     ];
@@ -373,18 +385,18 @@ async fn a_member_removes_their_own_account_answered_removing_then_gone() {
     )
     .await
     .unwrap();
-    let id = made["id"].as_str().unwrap().to_owned();
+    let id = made["accountId"].as_str().unwrap().to_owned();
     let refused = [
         (
-            json!({ "agent": "codex", "id": id, "expectedRevision": 99 }),
+            json!({ "agent": "codex", "accountId": id, "ifRevision": 99 }),
             moved(&made["revision"]),
         ),
         (
-            json!({ "agent": "codex", "id": "default", "expectedRevision": 0 }),
+            json!({ "agent": "codex", "accountId": "default", "ifRevision": 0 }),
             nothing("not_allowed"),
         ),
         (
-            json!({ "agent": "codex", "id": "acct_zzzzzzzzzz", "expectedRevision": 1 }),
+            json!({ "agent": "codex", "accountId": "acct_zzzzzzzzzz", "ifRevision": 1 }),
             nothing("account_not_found"),
         ),
     ];
@@ -397,7 +409,7 @@ async fn a_member_removes_their_own_account_answered_removing_then_gone() {
     }
     let removing = call::<AgentAccountsDelete>(
         &area,
-        json!({ "agent": "codex", "id": id, "expectedRevision": made["revision"] }),
+        json!({ "agent": "codex", "accountId": id, "ifRevision": made["revision"] }),
     )
     .await
     .unwrap();
@@ -405,11 +417,11 @@ async fn a_member_removes_their_own_account_answered_removing_then_gone() {
     assert_eq!(removing["revision"], made["revision"].as_u64().unwrap() + 1);
     for _ in 0..200 {
         let listed = call::<AgentAccountsList>(&area, json!({})).await.unwrap();
-        if listed["accounts"]
+        if listed["items"]
             .as_array()
             .unwrap()
             .iter()
-            .all(|account| account["id"] != id.as_str())
+            .all(|account| account["accountId"] != id.as_str())
         {
             return;
         }
@@ -450,8 +462,8 @@ async fn a_key_that_could_not_be_kept_may_have_been() {
     let add = json!({ "requestId": "r1", "agent": "claude", "label": "Key", "kind": "apiKey" });
     let made = call::<AgentAccountsAdd>(&area, add).await.unwrap();
     let set = json!({
-        "requestId": "k1", "agent": "claude", "id": made["id"], "key": "sk-1",
-        "expectedRevision": made["revision"]
+        "requestId": "k1", "agent": "claude", "accountId": made["accountId"], "key": "sk-1",
+        "ifRevision": made["revision"]
     });
     let refused = call::<AgentAccountsSetKey>(&area, set).await;
     assert_eq!(refused, unknown("unavailable"));
@@ -465,7 +477,7 @@ async fn an_agent_or_account_nobody_has_changes_nothing() {
         json!({ "requestId": "r1", "agent": "Not an agent", "label": "Work", "kind": "folder" });
     let refused = call::<AgentAccountsAdd>(&area, agent).await;
     assert_eq!(refused, nothing("invalid_request"));
-    let account = json!({ "agent": "codex", "id": "../elsewhere" });
+    let account = json!({ "agent": "codex", "accountId": "../elsewhere" });
     let refused = call::<AgentAccountsSetDefault>(&area, account).await;
     assert_eq!(refused, nothing("invalid_request"));
 }
@@ -474,7 +486,7 @@ async fn an_agent_or_account_nobody_has_changes_nothing() {
 async fn a_caller_whose_standing_cannot_be_read_changes_nothing() {
     let directory = tempfile::tempdir().unwrap();
     for (error, code) in [
-        (AccessError::Unavailable, "busy"),
+        (AccessError::Unavailable, "unavailable"),
         (AccessError::CredentialRevoked, "not_allowed"),
     ] {
         let mut area = area(directory.path(), MembershipRole::Admin);
@@ -493,7 +505,7 @@ async fn a_gateway_that_keeps_no_accounts_says_so_and_changes_nothing() {
     area.accounts = None;
     let listed = call::<AgentAccountsList>(&area, json!({})).await;
     assert_eq!(listed, nothing("unavailable"));
-    let chosen = json!({ "agent": "codex", "id": "default" });
+    let chosen = json!({ "agent": "codex", "accountId": "default" });
     let chosen = call::<AgentAccountsSetDefault>(&area, chosen).await;
     assert_eq!(chosen, nothing("unavailable"));
 }

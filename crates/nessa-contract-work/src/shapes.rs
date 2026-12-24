@@ -3024,8 +3024,8 @@ pub enum ArtifactErrorCode {
     ReplaceRequired,
     #[serde(rename = "not_a_document")]
     NotADocument,
-    #[serde(rename = "version_cap")]
-    VersionCap,
+    #[serde(rename = "version_limit_reached")]
+    VersionLimitReached,
     #[serde(rename = "attachment_not_found")]
     AttachmentNotFound,
 }
@@ -3042,7 +3042,7 @@ impl ArtifactErrorCode {
             Self::RevisionMoved => "revision_moved",
             Self::ReplaceRequired => "replace_required",
             Self::NotADocument => "not_a_document",
-            Self::VersionCap => "version_cap",
+            Self::VersionLimitReached => "version_limit_reached",
             Self::AttachmentNotFound => "attachment_not_found",
         }
     }

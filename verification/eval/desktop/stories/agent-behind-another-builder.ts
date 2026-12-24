@@ -99,7 +99,7 @@ export default story(
 
       cloud.publishAs("Maya", made.page, html("one", "Maya's"))
       const refused = await asks("add my day", await next(html("one", "mine"), "error"))
-      assert.match(refused, /Update: stale_change/, `the agent said ${refused}`)
+      assert.match(refused, /Update: page_changed/, `the agent said ${refused}`)
       assert.equal(cloud.switches.length, 1, "nothing of the agent's went live")
       assert.equal(cloud.served(made.page, "index.html"), html("one", "Maya's"))
 

@@ -93,7 +93,7 @@ async fn every_refusal(error: PeerError) -> [Said; 5] {
     let area = PeersArea { peers: Some(peers) };
     let ada = owner(person("ada", "acme"));
     let enroll = json!({"address": "10.0.0.2:4000", "code": CODE});
-    let follow = json!({"peerKey": key(), "conversations": [], "keepBytes": KEPT});
+    let follow = json!({"peerKey": key(), "sessions": [], "keepBytes": KEPT});
     [
         ask::<PeerGatewaysList>(&area, &ada, json!({}))
             .await
@@ -123,7 +123,7 @@ fn unknown(code: &'static str) -> Said {
 
 #[tokio::test]
 async fn each_refusal_says_whether_the_change_may_have_happened() {
-    let never = || unknown("busy");
+    let never = || unknown("unavailable");
     let busy = every_refusal(PeerError::Busy).await;
     let expected = || nothing("busy");
     assert_eq!(
@@ -192,7 +192,7 @@ async fn a_choice_is_kept_in_the_callers_name_and_told_back() {
         peers: Some(peers.clone()),
     };
     let ada = owner(person("ada", "acme"));
-    let follow = json!({"peerKey": key(), "conversations": [], "keepBytes": KEPT});
+    let follow = json!({"peerKey": key(), "sessions": [], "keepBytes": KEPT});
     let told = ask::<PeerGatewaysSetCopied>(&area, &ada, follow)
         .await
         .unwrap();

@@ -258,7 +258,7 @@ impl ConversationService {
                 conversation: id.clone(),
                 action: match action {
                     AccessAction::ChangesGuideWrite => "changes.guide_write",
-                    _ => "changes.list",
+                    _ => "changes.read",
                 },
                 organization: caller.organization_id.as_str().to_owned(),
                 principal: caller.principal_id.as_str().to_owned(),

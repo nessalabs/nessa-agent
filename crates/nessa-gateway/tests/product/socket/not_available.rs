@@ -35,14 +35,14 @@ fn arranging() -> Vec<(&'static str, Value)> {
 }
 
 fn docs() -> Vec<&'static str> {
-    methods_of(&["doc"])
+    methods_of(&["docs"])
 }
 
 fn nessa_cloud() -> Vec<&'static str> {
     methods_of(&[
-        "nessaCloud",
-        "nessaCloudHooks",
-        "page",
+        "cloud",
+        "webhooks",
+        "pages",
         "copies",
         "accountKey",
     ])

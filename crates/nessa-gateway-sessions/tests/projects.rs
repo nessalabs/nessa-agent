@@ -83,7 +83,7 @@ async fn create(setup: &Setup, params: Value) -> Told {
 
 async fn a_project(setup: &Setup) -> String {
     let made = create(setup, a_create("first")).await.unwrap();
-    made["channel"]["projectId"].as_str().unwrap().to_owned()
+    made["project"]["projectId"].as_str().unwrap().to_owned()
 }
 
 const METHODS: [&str; 9] = [
@@ -147,11 +147,11 @@ fn is_a_read(method: &str) -> bool {
 async fn spec_sessarea_061_a_project_is_made_and_told() {
     let setup = setup();
     let told = create(&setup, a_create("first")).await.unwrap();
-    assert_eq!(told["channel"]["name"], "Notes");
-    assert_eq!(told["channel"]["approvalMode"], "ask");
-    assert_eq!(told["channel"]["place"]["version"], 0);
+    assert_eq!(told["project"]["name"], "Notes");
+    assert_eq!(told["project"]["approvalMode"], "ask");
+    assert_eq!(told["project"]["place"]["revision"], 0);
     assert_eq!(
-        told["channel"]["owner"],
+        told["project"]["owner"],
         json!({ "kind": "person", "id": "person" })
     );
     assert_eq!(create(&setup, a_create("first")).await.unwrap(), told);
@@ -272,9 +272,9 @@ async fn spec_sessarea_062_an_answer_that_is_lost_is_unknown() {
 }
 
 async fn a_twin(setup: &Setup) -> String {
-    let root = json!({ "twinOf": { "gateway": "gw_mac", "channel": "default" } });
+    let root = json!({ "twinOf": { "gateway": "gw_mac", "project": "default" } });
     let made = create(setup, with(a_create("twin"), root)).await.unwrap();
-    made["channel"]["projectId"].as_str().unwrap().to_owned()
+    made["project"]["projectId"].as_str().unwrap().to_owned()
 }
 
 #[tokio::test]
@@ -435,7 +435,7 @@ async fn spec_sessarea_062_members_and_the_turn_are_held_until_a_project_is_made
         setup.area.teams = Some(Arc::new(StillMembers(Some(members.clone()))));
         let owner = json!({ "owner": { "kind": kind, "id": "person" } });
         let told = create(&setup, with(a_create("first"), owner.clone())).await;
-        assert_eq!(told.unwrap()["channel"]["owner"], owner["owner"]);
+        assert_eq!(told.unwrap()["project"]["owner"], owner["owner"]);
         let seen = sees.seen.lock().unwrap().clone();
         let all = ["asked", "before", "after", "placed"];
         assert_eq!(seen, all.map(|during| (during, holds, true)), "{kind}");
@@ -471,7 +471,7 @@ async fn spec_sessarea_062_a_project_made_before_its_agent_left_is_told_again() 
         let made = by::<ProjectsCreate>(&setup.area, &caller, a_create("first")).await;
         setup.kept.stop_offering_agents();
         let again = by::<ProjectsCreate>(&setup.area, &caller, a_create("first")).await;
-        assert_eq!(again.unwrap()["channel"], made.unwrap()["channel"]);
+        assert_eq!(again.unwrap()["project"], made.unwrap()["project"]);
         let new = by::<ProjectsCreate>(&setup.area, &caller, a_create("second")).await;
         assert_eq!(new, Err(("invalid_request", Applied::No)));
         setup.kept.refuse(ChannelError::Forbidden);
@@ -488,7 +488,7 @@ async fn spec_sessarea_062_an_app_cannot_choose_where_issues_come_from() {
     let told = by::<ProjectsCreate>(&setup.area, &app, issues).await;
     assert_eq!(told, Err(("not_allowed", Applied::No)));
     let made = by::<ProjectsCreate>(&setup.area, &app, a_create("first")).await;
-    let id = made.unwrap()["channel"]["projectId"].clone();
+    let id = made.unwrap()["project"]["projectId"].clone();
     let id = ChannelId::new(id.as_str().unwrap()).unwrap();
     let owner = setup.kept.projects()[0].owner().clone();
     let repository = GithubRepo::parse("acme/app").unwrap();
@@ -518,29 +518,29 @@ async fn spec_sessarea_063_settings_and_home_are_changed_and_told() {
     let setup = setup();
     let project = a_project(&setup).await;
     let off = call(&setup.area, "projects.setCoordinator", &project).await;
-    assert_eq!(off.unwrap()["channel"]["coordinatorOn"], false);
+    assert_eq!(off.unwrap()["project"]["coordinatorOn"], false);
     let off = call(&setup.area, "projects.setCoordinator", "default").await;
     let off = off.unwrap();
-    assert_eq!(off["channel"]["projectId"], "default");
-    assert_eq!(off["channel"]["coordinatorOn"], false);
+    assert_eq!(off["project"]["projectId"], "default");
+    assert_eq!(off["project"]["coordinatorOn"], false);
     let set = call(&setup.area, "projects.setDefaults", &project).await;
-    assert_eq!(set.unwrap()["channel"]["model"], "other");
+    assert_eq!(set.unwrap()["project"]["model"], "other");
 
     let to = |version: u64, home: Value| {
         let params = json!({ "projectId": project, "requestId": "home",
             "ifRevision": version, "home": home });
         by::<ProjectsSetHome>(&setup.area, OnceCaller::get(), params)
     };
-    let twin = json!({ "box": BOX, "channel": "ch_bbbbbbbbbb" });
+    let twin = json!({ "box": BOX, "project": "ch_bbbbbbbbbb" });
     let none = to(0, twin.clone()).await;
     assert_eq!(none, Err(("box_not_found", Applied::No)));
     setup.kept.put_box(BOX);
     let moved = to(0, twin.clone()).await.unwrap();
-    let place = json!({ "version": 1, "homeBox": BOX, "twins": [twin] });
-    assert_eq!(moved["channel"]["place"], place);
+    let place = json!({ "revision": 1, "homeBox": BOX, "twins": [twin] });
+    assert_eq!(moved["project"]["place"], place);
     let stale = to(0, json!(null)).await;
     assert_eq!(stale, Err(("revision_moved", Applied::No)));
-    let wrong = to(1, json!({ "box": "box", "channel": "ch_bbbbbbbbbb" })).await;
+    let wrong = to(1, json!({ "box": "box", "project": "ch_bbbbbbbbbb" })).await;
     assert_eq!(wrong, Err(("invalid_request", Applied::No)));
 }
 

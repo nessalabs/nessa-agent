@@ -205,7 +205,7 @@ pub(super) async fn available(
     };
     match admitted.await {
         Ok(()) => Ok(Some(bound.provider_id.clone())),
-        Err(code) if code == SharedRefusal::Unavailable.code() => Err(NotKnown),
+        Err(code) if SharedRefusal::passes(code) => Err(NotKnown),
         Err(_) => Ok(None),
     }
 }

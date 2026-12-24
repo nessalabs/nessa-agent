@@ -96,7 +96,7 @@ async fn spec_sessarea_095_a_refusal_says_whether_the_place_may_have_moved() {
     for (why, code) in [
         (Shut::NotAllowed, "not_allowed"),
         (Shut::NotSignedIn, "not_signed_in"),
-        (Shut::Unavailable, "busy"),
+        (Shut::Unavailable, "unavailable"),
         (Shut::Because("session_not_found"), "session_not_found"),
         (Shut::Because("not_supported"), "not_supported"),
         (Shut::Because("invalid_request"), "invalid_request"),

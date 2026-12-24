@@ -11,7 +11,7 @@ export async function loseFirstSwitchAnswer(
   const attempts: string[] = []
   const answers: unknown[] = []
   let reconnected = false
-  await page.routeWebSocket(/\/connection(?:\?|$)/, (socket) => {
+  await page.routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, (socket) => {
     const server = socket.connectToServer()
     const pending = new Set<string>()
     const reconnect = answers.length > 0

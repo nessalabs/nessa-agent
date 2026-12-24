@@ -19,7 +19,7 @@ fn call(product: &NativeProductSession, method: &str, params: Value) -> Value {
 }
 
 fn ids(list: &Value) -> BTreeSet<String> {
-    let rows = list["conversations"].as_array().unwrap();
+    let rows = list["items"].as_array().unwrap();
     let ids: BTreeSet<_> = rows
         .iter()
         .map(|row| row["sessionId"].as_str().unwrap().into())
@@ -35,7 +35,7 @@ fn check(product: &NativeProductSession, expected: &BTreeSet<String>) {
     let observed = call(product, "sessions.listAll", json!({}));
     assert_eq!(&ids(&observed), expected);
     assert_eq!(observed["complete"], true);
-    assert!(observed.get("cursor").is_none());
+    assert!(observed.get("next").is_none());
 }
 
 fn listed(

@@ -119,7 +119,7 @@ async fn spec_workarea_044_each_refusal_keeps_its_own_code() {
         ("invalid_request", "invalid_request"),
         ("not_allowed", "not_allowed"),
         ("not_signed_in", "not_signed_in"),
-        ("something_new", "busy"),
+        ("something_new", "unavailable"),
     ] {
         let files = Arc::new(Files {
             refuses: Some(code),

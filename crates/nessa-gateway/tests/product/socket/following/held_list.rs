@@ -31,14 +31,14 @@ impl Parts {
 
     fn chats(&self) -> Vec<&Value> {
         assert_eq!(self.held.len() as u64, self.of, "every part came");
-        let chats = |part: &'_ Value| part["conversations"].as_array().unwrap().len();
+        let chats = |part: &'_ Value| part["sessions"].as_array().unwrap().len();
         assert!(self
             .held
             .values()
             .all(|part| self.of == 1 || chats(part) > 0));
         self.held
             .values()
-            .flat_map(|part| part["conversations"].as_array().unwrap())
+            .flat_map(|part| part["sessions"].as_array().unwrap())
             .collect()
     }
 }

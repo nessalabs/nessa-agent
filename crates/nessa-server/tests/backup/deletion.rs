@@ -83,7 +83,7 @@ async fn revoked_grants_of_every_role_are_inventoried() {
     assert_eq!(facts.grants.len(), 1);
     let live = String::from_utf8(facts.grants[0].bytes.clone()).unwrap();
     assert!(live.contains("\"capabilities\":\"read+comment+drive\""));
-    assert!(live.contains("revision"));
+    assert!(live.contains("policyRevision"));
     assert!(live.contains("kept-party"));
 
     let source = GrantFences {

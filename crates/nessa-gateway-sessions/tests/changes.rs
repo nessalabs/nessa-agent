@@ -64,7 +64,7 @@ async fn setup() -> Setup {
     };
     let read = by::<ChangesList>(&area, json!({ "sessionId": CHAT })).await;
     let read = read.unwrap();
-    assert_eq!(read["files"][0]["path"], "notes.txt");
+    assert_eq!(read["items"][0]["path"], "notes.txt");
     Setup {
         area,
         kept,
@@ -86,7 +86,7 @@ async fn call(setup: &Setup, method: &str) -> Told {
         }
         "changes.getGuide" => by::<ChangesGetGuide>(area, on).await,
         _ => {
-            let params = json!({ "sessionId": setup.chat, "version": setup.version,
+            let params = json!({ "sessionId": setup.chat, "ifVersion": setup.version,
                 "guide": a_guide("notes.txt") });
             by::<ChangesSetGuide>(area, params).await
         }
@@ -159,7 +159,7 @@ async fn spec_sessarea_067_only_a_guide_can_be_kept_without_an_answer() {
             let setup = setup().await;
             setup.kept.next(fault);
             let (told, applied, _) = call(&setup, method).await.unwrap_err();
-            assert_eq!(told, "busy");
+            assert_eq!(told, "unavailable");
             let expected = match method {
                 "changes.setGuide" => Applied::Unknown,
                 _ => Applied::No,
@@ -179,7 +179,7 @@ async fn spec_sessarea_012_no_changes_without_conversations() {
     };
     for method in METHODS {
         let told = call(&setup, method).await;
-        let none = ("busy", Applied::No, None);
+        let none = ("unavailable", Applied::No, None);
         assert_eq!(told, Err(none), "{method}");
     }
 }

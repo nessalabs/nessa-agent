@@ -255,7 +255,7 @@ async fn keys_name_the_organization_signing_key_and_relay() {
         json!({
             "organizationId": "org-1",
             "organizationName": "org-1",
-            "keys": [key_of(&fixture.org_key).hex()],
+            "items": [key_of(&fixture.org_key).hex()],
             "relay": "relay.example:7443",
         })
     );
@@ -395,7 +395,7 @@ async fn an_offer_is_made_listed_and_withdrawn() {
 
     let listed = |params| async move {
         let listed = ask::<ShareOffersList>(area, &caller("reader"), params).await;
-        listed.unwrap()["offers"].clone()
+        listed.unwrap()["items"].clone()
     };
     assert_eq!(
         listed(json!({})).await,

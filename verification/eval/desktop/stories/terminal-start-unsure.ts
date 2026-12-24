@@ -31,7 +31,7 @@ export default story(
       {
         now: () => world.clock.wallNow(),
         handle: (method, _params, _socket, emitEvent) => {
-          if (method === "terminals.list") return { ok: true, payload: { terminals: [] } }
+          if (method === "terminals.list") return { ok: true, payload: { items: [] } }
           if (method !== "terminals.open") return undefined
           openAttempts += 1
           emitEvent("terminals.listChanged", { terminals: [started] })

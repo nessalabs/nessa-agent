@@ -935,7 +935,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "quota",
       "replace_required",
       "not_a_document",
-      "version_cap",
+      "version_limit_reached",
       "attachment_not_found",
     ],
   },

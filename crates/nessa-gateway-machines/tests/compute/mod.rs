@@ -595,7 +595,7 @@ async fn spec_compute_006_each_record_is_a_file_with_target_cause_and_initiator(
     assert_eq!(started["cloud"], "lambda");
     assert_eq!(started["group"], "g");
     assert_eq!(started["machines"][0], "i1");
-    assert_eq!(started["details"]["endsAtSeconds"], 9);
+    assert_eq!(started["details"]["endsAt"], 9);
     assert_eq!(started["cause"], "caller_requested");
     assert_eq!(started["initiator"]["principalId"], BY);
     assert_eq!(started["observedAtMs"], 7);

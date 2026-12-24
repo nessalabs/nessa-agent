@@ -115,7 +115,7 @@ async fn a_gateway_is_added_listed_read_and_removed_in_the_callers_name() {
     let area = here.area();
     let ada = owner(person("ada", "acme"));
     let told = json!({
-        "id": "id0",
+        "remoteGatewayId": "id0",
         "sshAlias": "box",
         "gatewayId": GATEWAY,
         "buildVersion": "0.2.2",
@@ -128,12 +128,13 @@ async fn a_gateway_is_added_listed_read_and_removed_in_the_callers_name() {
         .await
         .unwrap();
     assert_eq!(listed, json!({"items": [told]}));
-    let credential = ask::<RemoteGatewaysGetCredential>(&area, &ada, json!({"id": "id0"})).await;
+    let credential =
+        ask::<RemoteGatewaysGetCredential>(&area, &ada, json!({"remoteGatewayId": "id0"})).await;
     assert_eq!(
         credential.unwrap(),
-        json!({"id": "id0", "credential": "secret"})
+        json!({"remoteGatewayId": "id0", "credential": "secret"})
     );
-    let removed = ask::<RemoteGatewaysRemove>(&area, &ada, json!({"id": "id0"})).await;
+    let removed = ask::<RemoteGatewaysRemove>(&area, &ada, json!({"remoteGatewayId": "id0"})).await;
     assert_eq!(removed.unwrap(), told);
     let records = here.audit.records.lock().unwrap();
     assert!(!records.is_empty());
@@ -179,9 +180,10 @@ async fn a_refused_change_says_that_nothing_happened() {
     let no_port = ask::<RemoteGatewaysAdd>(&area, &ada, added(GATEWAY)).await;
     assert_eq!(no_port.unwrap_err(), nothing("remote_no_port"));
     here.ports.taken.store(false, Ordering::SeqCst);
-    let missing = ask::<RemoteGatewaysRemove>(&area, &ada, json!({"id": "id9"})).await;
+    let missing = ask::<RemoteGatewaysRemove>(&area, &ada, json!({"remoteGatewayId": "id9"})).await;
     assert_eq!(missing.unwrap_err(), nothing("remote_not_found"));
-    let unread = ask::<RemoteGatewaysGetCredential>(&area, &ada, json!({"id": "id9"})).await;
+    let unread =
+        ask::<RemoteGatewaysGetCredential>(&area, &ada, json!({"remoteGatewayId": "id9"})).await;
     assert_eq!(unread.unwrap_err(), nothing("remote_not_found"));
     ask::<RemoteGatewaysAdd>(&area, &ada, added(GATEWAY))
         .await
@@ -196,7 +198,7 @@ async fn a_refused_change_says_that_nothing_happened() {
 async fn a_save_that_gave_no_answer_may_have_happened_and_a_read_never_has() {
     for (failure, code) in [
         (StoreFailure::Locked, "vault_locked"),
-        (StoreFailure::Unavailable, "busy"),
+        (StoreFailure::Unavailable, "unavailable"),
     ] {
         let here = Here::default();
         let area = here.area();
@@ -210,13 +212,15 @@ async fn a_save_that_gave_no_answer_may_have_happened_and_a_read_never_has() {
             .await
             .unwrap_err();
         assert_eq!(unsaved, unknown(code));
-        let kept = ask::<RemoteGatewaysRemove>(&area, &ada, json!({"id": "id0"})).await;
+        let kept =
+            ask::<RemoteGatewaysRemove>(&area, &ada, json!({"remoteGatewayId": "id0"})).await;
         assert_eq!(kept.unwrap_err(), unknown(code));
         *here.store.unread.lock().unwrap() = Some(failure);
         let list = ask::<RemoteGatewaysList>(&area, &ada, json!({})).await;
         assert_eq!(list.unwrap_err(), nothing(code));
         let credential =
-            ask::<RemoteGatewaysGetCredential>(&area, &ada, json!({"id": "id0"})).await;
+            ask::<RemoteGatewaysGetCredential>(&area, &ada, json!({"remoteGatewayId": "id0"}))
+                .await;
         assert_eq!(credential.unwrap_err(), nothing(code));
     }
 }

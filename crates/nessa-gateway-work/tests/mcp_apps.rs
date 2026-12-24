@@ -36,7 +36,7 @@ fn params(method: &str) -> Value {
     let mut params = json!({
         "sessionId": CHAT,
         "requestId": "r-1",
-        "app": { "turnId": "e", "toolId": "t", "instanceId": MOUNT },
+        "mountId": { "turnId": "e", "toolId": "t", "instanceId": MOUNT },
     });
     let own = match method {
         "mcpApps.callTool" => {
@@ -402,7 +402,7 @@ async fn spec_workarea_036_a_busy_lane_an_unlisted_code_and_a_servers_own_error(
     for (code, nothing, told, happened) in [
         (Code::Busy, false, "busy", Happened::Unknown),
         (Code::InvalidRequest, true, "invalid_request", Happened::No),
-        (Code::RevisionMoved, true, "busy", Happened::No),
+        (Code::SessionLimitReached, true, "unavailable", Happened::No),
     ] {
         let calls = Scripted::failing(failed(code, nothing));
         let refusal = refusal(Some(calls), "mcpApps.release", params("mcpApps.release")).await;

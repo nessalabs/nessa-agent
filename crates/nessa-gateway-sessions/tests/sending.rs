@@ -106,6 +106,13 @@ fn with(chat: &str, more: Value) -> Value {
     params
 }
 
+fn about(chat: &str, more: Value) -> Value {
+    let mut params = json!({ "sessionId": chat, "ofRequestId": "request" });
+    let given = params.as_object_mut().unwrap();
+    given.extend(more.as_object().unwrap().clone());
+    params
+}
+
 fn says(text: &str) -> Value {
     json!({ "turnId": "turn", "text": text, "attachments": [], "files": [] })
 }
@@ -132,13 +139,13 @@ async fn call_as(
         "turns.stop" => ask::<TurnsStop>(area, caller, turn()).await,
         "sessions.getReceipt" => {
             let stop = json!({ "operation": "stop", "turnId": "turn" });
-            ask::<SessionsGetReceipt>(area, caller, with(chat, stop)).await
+            ask::<SessionsGetReceipt>(area, caller, about(chat, stop)).await
         }
         "sessions.addNote" => {
             let note = json!({ "text": "look", "delivery": "next_turn" });
             ask::<SessionsAddNote>(area, caller, with(chat, note)).await
         }
-        _ => ask::<SessionsGetNote>(area, caller, with(chat, json!({}))).await,
+        _ => ask::<SessionsGetNote>(area, caller, about(chat, json!({}))).await,
     }
 }
 
@@ -147,7 +154,7 @@ async fn call(area: &SendingArea, method: &str, chat: &str) -> Result<Value, Sai
 }
 
 async fn receipt(area: &SendingArea, asked: Value) -> Result<Value, Said> {
-    ask::<SessionsGetReceipt>(area, &me(), with(CHAT, asked)).await
+    ask::<SessionsGetReceipt>(area, &me(), about(CHAT, asked)).await
 }
 
 fn nothing(code: &'static str) -> Said {
@@ -158,7 +165,7 @@ fn nothing(code: &'static str) -> Said {
 async fn spec_sessarea_081_a_chat_is_made_and_its_receipt_is_found() {
     let setup = an_owner();
     let made = json!({ "sessionId": CHAT });
-    let ready = json!({ "found": true, "requestId": "request", "stage": "ready" });
+    let ready = json!({ "found": true, "ofRequestId": "request", "stage": "ready" });
 
     assert_eq!(call(&setup.area, "sessions.create", CHAT).await, Ok(made));
     assert_eq!(
@@ -237,7 +244,7 @@ async fn spec_sessarea_082_a_turn_is_sent_stopped_and_looked_up() {
     assert_eq!(turn.message.text, "hello");
     assert_eq!(turn.message.sent_from.as_ref().unwrap().client, "stand-in");
 
-    let settled = |outcome: &str| json!({ "found": true, "requestId": "request", "stage": "settled", "outcome": outcome });
+    let settled = |outcome: &str| json!({ "found": true, "ofRequestId": "request", "stage": "settled", "outcome": outcome });
     let missing = json!({ "operation": "steer", "turnId": "other", "text": "hello" });
     assert_eq!(
         receipt(&setup.area, missing).await,
@@ -251,13 +258,13 @@ async fn spec_sessarea_082_a_turn_is_sent_stopped_and_looked_up() {
         call(&setup.area, "sessions.getReceipt", CHAT).await,
         Ok(settled("already_final"))
     );
-    let none = with(
+    let none = about(
         CHAT,
-        json!({ "operation": "stop", "turnId": "turn", "requestId": "no" }),
+        json!({ "operation": "stop", "turnId": "turn", "ofRequestId": "no" }),
     );
     assert_eq!(
         ask::<SessionsGetReceipt>(&setup.area, &me(), none).await,
-        Ok(json!({ "found": false, "requestId": "no" }))
+        Ok(json!({ "found": false, "ofRequestId": "no" }))
     );
 }
 
@@ -372,15 +379,20 @@ async fn spec_sessarea_084_a_note_is_left_and_found() {
         "acceptedAtMs": 7,
         "deliveryState": "pending",
     });
-    let mut found = left.clone();
-    found["found"] = json!(true);
+    let found = json!({
+        "found": true,
+        "ofRequestId": "request",
+        "messageId": "note-1",
+        "acceptedAtMs": 7,
+        "deliveryState": "pending",
+    });
 
     assert_eq!(call(&setup.area, "sessions.addNote", CHAT).await, Ok(left));
     assert_eq!(call(&setup.area, "sessions.getNote", CHAT).await, Ok(found));
-    let none = json!({ "sessionId": CHAT, "requestId": "never" });
+    let none = json!({ "sessionId": CHAT, "ofRequestId": "never" });
     assert_eq!(
         ask::<SessionsGetNote>(&setup.area, &me(), none).await,
-        Ok(json!({ "found": false, "requestId": "never" }))
+        Ok(json!({ "found": false, "ofRequestId": "never" }))
     );
 }
 

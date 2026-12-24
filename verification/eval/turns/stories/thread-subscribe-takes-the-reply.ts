@@ -56,7 +56,7 @@ export default story(
             tool: "subscribe",
             arguments: {
               threadId: "${thread.threadId}",
-              turnId: "${thread.turnId}",
+              executionId: "${thread.executionId}",
             },
           },
           save: "waited",

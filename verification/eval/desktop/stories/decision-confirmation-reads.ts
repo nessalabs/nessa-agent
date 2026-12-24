@@ -32,7 +32,7 @@ export default story(
     const out = new Map<string, (raw: string) => void>()
     const held = new Map<string, Held>()
     const failing = new Set<string>()
-    await page.routeWebSocket(/\/connection(?:\?|$)/, (socket) => {
+    await page.routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, (socket) => {
       const server = socket.connectToServer()
       socket.onMessage((raw) => {
         const frame = JSON.parse(String(raw))
@@ -85,7 +85,7 @@ export default story(
           id: frame.id,
           decided:
             frame.ok === true &&
-            frame.payload.decisions.some(
+            frame.payload.items.some(
               (one: { ask: { askId: string }; outcome?: { state: string } }) =>
                 one.ask.askId === askId && one.outcome?.state === "decided",
             ),

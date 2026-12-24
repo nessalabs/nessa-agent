@@ -169,7 +169,7 @@ async fn owner_phone_remember_answer_stores_no_rule() {
             "sessionId": id,
             "requestId": request,
             "turnId": "exec-1",
-            "review": "0123456789abcdef0123456789abcdef",
+            "reviewId": "0123456789abcdef0123456789abcdef",
             "permissionId": "perm-1",
             "optionId": option,
         })

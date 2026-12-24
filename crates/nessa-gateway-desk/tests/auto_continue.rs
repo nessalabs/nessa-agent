@@ -84,8 +84,8 @@ async fn each_refusal_says_whether_the_switch_may_have_changed() {
         (NotSet::NotAllowed, "not_allowed", Happened::No),
         (NotSet::Unreadable, "invalid_request", Happened::No),
         (NotSet::RequestReused, "request_reused", Happened::No),
-        (NotSet::NobodyAnswered, "busy", Happened::No),
-        (NotSet::Unsure, "busy", Happened::Unknown),
+        (NotSet::NobodyAnswered, "unavailable", Happened::No),
+        (NotSet::Unsure, "unavailable", Happened::Unknown),
     ] {
         let (told, _) = ask(Err(why), &StandInGate::default(), switch(true)).await;
         let Told::Refusal(refusal) = told else {

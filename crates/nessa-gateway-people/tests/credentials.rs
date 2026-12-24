@@ -339,12 +339,12 @@ async fn a_credential_is_issued_once_listed_and_revoked() {
     assert_eq!(again["secretUnavailable"], true);
     assert!(again.get("secret").is_none());
     let mut other = reader("r-1");
-    other["expiresAt"] = json!(NOW + 60);
+    other["expiresAtSeconds"] = json!(NOW + 60);
     assert_eq!(world.issue(other).await, nothing("credential_conflict"));
 
     let listed = world.list(json!({})).await.unwrap();
     let ids = |listed: &Value| -> Vec<String> {
-        let listed = listed["credentials"].as_array().unwrap().iter();
+        let listed = listed["items"].as_array().unwrap().iter();
         let ids = listed.map(|credential| credential["id"].as_str().unwrap().to_owned());
         ids.collect()
     };
@@ -423,8 +423,8 @@ async fn what_does_not_hold_together_is_refused_before_the_store() {
     for params in [
         with("requestId", json!("")),
         with("requestId", json!("x".repeat(201))),
-        with("expiresAt", json!(NOW)),
-        with("expiresAt", json!(9_007_199_254_740_992_u64)),
+        with("expiresAtSeconds", json!(NOW)),
+        with("expiresAtSeconds", json!(9_007_199_254_740_992_u64)),
         with("grants", json!([])),
         elsewhere,
         someone,
@@ -518,7 +518,7 @@ async fn a_revoke_whose_tunnel_secret_stays_says_that_it_happened_in_part() {
     let revoked = world.revoke("r-1", "first").await;
     assert_eq!(revoked, unknown("audit_unavailable"));
     let listed = world.list(json!({})).await.unwrap();
-    assert_eq!(listed["credentials"][0]["revokedAtSeconds"], NOW);
+    assert_eq!(listed["items"][0]["revokedAtSeconds"], NOW);
 }
 
 #[tokio::test]
@@ -550,7 +550,7 @@ async fn a_login_code_waits_for_its_credential_until_it_is_withdrawn() {
     let world = world();
     let minted = world.code().await.unwrap();
     assert_eq!(
-        (&minted["code"], &minted["expiresAt"]),
+        (&minted["code"], &minted["expiresAtSeconds"]),
         (&json!("c0de"), &json!(NOW + 120))
     );
     let id = minted["credentialId"].as_str().unwrap();
@@ -564,5 +564,5 @@ async fn a_login_code_waits_for_its_credential_until_it_is_withdrawn() {
     *world.codes.refuses.lock().unwrap() = Some(NotMinted::TooMany);
     assert_eq!(world.code().await, nothing("browser_login_codes_full"));
     *world.codes.refuses.lock().unwrap() = Some(NotMinted::Unavailable);
-    assert_eq!(world.code().await, nothing("busy"));
+    assert_eq!(world.code().await, nothing("unavailable"));
 }

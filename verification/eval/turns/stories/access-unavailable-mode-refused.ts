@@ -32,44 +32,47 @@ export default story(
     const window = await people.owner.window("chromium")
     try {
       let refusedCalls = 0
-      await window.page.routeWebSocket(/\/connection$/, (ws) => {
-        const server = ws.connectToServer()
-        ws.onMessage((raw) => {
-          if (typeof raw === "string") {
-            try {
-              const frame = JSON.parse(raw) as {
-                id?: string
-                method?: string
-                params?: { mode?: string }
-              }
-              if (
-                frame.method === "sessions.setApprovalMode" &&
-                frame.params?.mode === "full" &&
-                frame.id
-              ) {
-                refusedCalls += 1
-                ws.send(
-                  JSON.stringify({
-                    type: "res",
-                    id: frame.id,
-                    ok: false,
-                    error: {
-                      code: "approval_mode_unavailable",
-                      message: "Full access is not available for this model",
-                    },
-                  }),
-                )
+      await window.page.routeWebSocket(
+        /\/(?:browser\/session|connection)(?:\?|$)/,
+        (ws) => {
+          const server = ws.connectToServer()
+          ws.onMessage((raw) => {
+            if (typeof raw === "string") {
+              try {
+                const frame = JSON.parse(raw) as {
+                  id?: string
+                  method?: string
+                  params?: { mode?: string }
+                }
+                if (
+                  frame.method === "sessions.setApprovalMode" &&
+                  frame.params?.mode === "full" &&
+                  frame.id
+                ) {
+                  refusedCalls += 1
+                  ws.send(
+                    JSON.stringify({
+                      type: "res",
+                      id: frame.id,
+                      ok: false,
+                      error: {
+                        code: "approval_mode_unavailable",
+                        message: "Full access is not available for this model",
+                      },
+                    }),
+                  )
+                  return
+                }
+              } catch {
+                server.send(raw)
                 return
               }
-            } catch {
-              server.send(raw)
-              return
             }
-          }
-          server.send(raw)
-        })
-        server.onMessage((raw) => ws.send(raw))
-      })
+            server.send(raw)
+          })
+          server.onMessage((raw) => ws.send(raw))
+        },
+      )
 
       await window.page.reload({ waitUntil: "domcontentloaded" })
       await waitFor(

@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn preview_siblings_keep_the_configured_route() {
-        let base = Url::parse("wss://gateway.example/tenant/room/session/?box=boat").unwrap();
+        let base = Url::parse("wss://gateway.example/tenant/room/connection/?box=boat").unwrap();
         assert_eq!(
             channel_url(&base, "control").unwrap().as_str(),
             "wss://gateway.example/tenant/room/preview/control?box=boat"

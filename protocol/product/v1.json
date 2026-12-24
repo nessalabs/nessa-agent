@@ -600,16 +600,16 @@
         "method": {
           "type": "string",
           "enum": [
-            "enterprise.invite",
-            "enterprise.withdrawInvite",
-            "enterprise.removeOrg",
+            "enterprise.createInvite",
+            "enterprise.revokeInvite",
+            "enterprise.removeOrganization",
             "enterprise.setPolicy",
             "enterprise.setIdentity",
-            "enterprise.admins.set",
-            "enterprise.person.rename",
-            "enterprise.person.suspend",
-            "enterprise.person.remove",
-            "enterprise.person.restore"
+            "enterprise.setAdmins",
+            "enterprise.renamePerson",
+            "enterprise.suspendPerson",
+            "enterprise.removePerson",
+            "enterprise.restorePerson"
           ],
           "description": "The enterprise admin method to prepare."
         },
@@ -11612,7 +11612,7 @@
     "ReferenceErrorCode": {
       "type": "string",
       "enum": ["not_found"],
-      "description": "Why nothing is opened. path_not_found: no such chat, or not one the app may read."
+      "description": "Why nothing is opened. not_found: no such chat, or not one the app may read."
     },
     "ReferenceKind": {
       "type": "string",
@@ -21624,7 +21624,7 @@
         "read_file",
         "search_files"
       ],
-      "description": "What a decision call reads. read_chat: earlier turns of the session, newest first, a page at a time. list_changes: the files the session changed. read_change: one changed file's diff. list_files: a folder inside the session's folder. read_file: a text file inside the session's folder. search_files: lines that contain a word, inside the session's folder."
+      "description": "What a decision call reads. read_session: earlier turns of the session, newest first, a page at a time. list_changes: the files the session changed. read_change: one changed file's diff. list_files: a folder inside the session's folder. read_file: a text file inside the session's folder. search_files: lines that contain a word, inside the session's folder."
     },
     "VoiceReadArguments": {
       "type": "object",
@@ -21641,7 +21641,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "read_file and read_change: the byte to start from. read_chat: how many turns to skip from the newest."
+          "description": "read_file and read_change: the byte to start from. read_session: how many turns to skip from the newest."
         },
         "query": {
           "type": "string",
@@ -21693,7 +21693,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "read_chat, read_file and read_change: present when more follows, the offset to read on from. Absent when this is the end."
+          "description": "read_session, read_file and read_change: present when more follows, the offset to read on from. Absent when this is the end."
         }
       },
       "required": ["text"]
@@ -28494,7 +28494,7 @@
         "revision_moved",
         "replace_required",
         "not_a_document",
-        "version_cap",
+        "version_limit_reached",
         "attachment_not_found"
       ],
       "description": "Why the gateway refused to read what an artifact holds, or to comment on it or record a new version. artifact_not_found and session_not_found also answer for one the caller may not reach, and session_not_found for a chat that was deleted. capabilities_refused: the chat is one another gateway shares, and it can't be changed from here. comment_target_gone: the artifact, or the comment that was answered, is no longer there. quota: the artifact holds as many comments, or the gateway as many bytes, as it keeps. rate_limited: the person wrote too many comments in a minute. request_reused: the request id was already used for something else. revision_moved: a newer version came after ifVersion. replace_required: someone else changed the same text since ifVersion. not_a_document: only a markdown or HTML artifact can be revised. version_limit_reached: the artifact has as many versions as the gateway keeps. attachment_not_found: the uploaded bytes are not held."

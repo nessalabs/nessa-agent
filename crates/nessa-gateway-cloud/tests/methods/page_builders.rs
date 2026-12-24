@@ -346,7 +346,7 @@ async fn people_are_listed_changed_and_removed() {
         .ask("pages.listPeople", json!({"pageId": page}))
         .await
         .unwrap();
-    let maya = listed["people"]
+    let maya = listed["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -356,7 +356,7 @@ async fn people_are_listed_changed_and_removed() {
     let changed = dana
         .ask(
             "pages.setRole",
-            json!({"requestId": "role", "pageId": page, "personId": maya["personId"], "ifPersonRevision": maya["change"], "role": "view"}),
+            json!({"requestId": "role", "pageId": page, "personId": maya["personId"], "ifPersonRevision": maya["revision"], "role": "view"}),
         )
         .await
         .unwrap();
@@ -364,14 +364,14 @@ async fn people_are_listed_changed_and_removed() {
     let old = dana
         .ask(
             "pages.removePerson",
-            json!({"requestId": "old", "pageId": page, "personId": maya["personId"], "ifPersonRevision": maya["change"]}),
+            json!({"requestId": "old", "pageId": page, "personId": maya["personId"], "ifPersonRevision": maya["revision"]}),
         )
         .await;
     assert_eq!(old.unwrap_err(), "page_changed");
     let removed = dana
         .ask(
             "pages.removePerson",
-            json!({"requestId": "gone", "pageId": page, "personId": maya["personId"], "ifPersonRevision": changed["person"]["change"]}),
+            json!({"requestId": "gone", "pageId": page, "personId": maya["personId"], "ifPersonRevision": changed["person"]["revision"]}),
         )
         .await
         .unwrap();
@@ -453,7 +453,7 @@ async fn an_earlier_save_is_listed_and_put_back() {
         .ask("pages.listSaves", json!({"pageId": page}))
         .await
         .unwrap();
-    assert_eq!(listed["saves"][0]["saveId"], save.as_str());
+    assert_eq!(listed["items"][0]["saveId"], save.as_str());
     let live = Pages::live_page(dana.pages.as_ref(), &page).await.unwrap();
     let put = dana
         .ask(
@@ -490,7 +490,7 @@ async fn a_long_name_still_fits_the_answer() {
         .ask("pages.listPeople", json!({"pageId": page}))
         .await
         .unwrap();
-    let shown = listed["people"]
+    let shown = listed["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -533,7 +533,7 @@ async fn a_page_whose_artifact_is_gone_is_not_opened_to_more_people() {
     let save = service.add_save(&page);
     service.join(&page, "user_maya", "Maya", CloudPageRole::View);
     let listed = dana.ask("pages.listPeople", json!({"pageId": page})).await;
-    let listed = listed.unwrap()["people"].take();
+    let listed = listed.unwrap()["items"].take();
     let mut people = listed.as_array().unwrap().iter();
     let maya = people.find(|person| person["name"] == "Maya").unwrap();
     let live = Pages::live_page(dana.pages.as_ref(), &page).await.unwrap();
@@ -545,7 +545,7 @@ async fn a_page_whose_artifact_is_gone_is_not_opened_to_more_people() {
         ),
         (
             "pages.setRole",
-            json!({"requestId": "role", "pageId": page, "personId": maya["personId"], "ifPersonRevision": maya["change"], "role": "build"}),
+            json!({"requestId": "role", "pageId": page, "personId": maya["personId"], "ifPersonRevision": maya["revision"], "role": "build"}),
         ),
         (
             "pages.restoreSave",

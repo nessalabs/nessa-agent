@@ -164,8 +164,8 @@ impl Client {
                 shown.place = Some(payload["place"].clone());
             }
             let change = &payload["change"];
-            if !change["issue"].is_null() {
-                let issue = change["issue"].clone();
+            if !change["issueId"].is_null() {
+                let issue = change["issueId"].clone();
                 shown
                     .titles
                     .push(issue["title"].as_str().unwrap().to_owned());
@@ -301,7 +301,7 @@ async fn spec_follow_025_a_task_moves_with_its_comments_and_its_sub_tasks() {
     let standing = first.issues.iter().find(|issue| issue["title"] == "parent");
     let entries = standing.unwrap()["entryCount"].as_u64();
     let body = "x".repeat(CommentBody::MAX_BYTES);
-    let comment = json!({"issue": parent.id.as_str(), "body": body, "intent": "note"});
+    let comment = json!({"issueId": parent.id.as_str(), "body": body, "intent": "note"});
     client.send("say", "issues.addComment", comment);
     let commented = client
         .shown_until("tasks", |shown, _| {
@@ -338,7 +338,7 @@ async fn spec_follow_025_a_follow_of_every_project_counts_and_shows_only_what_th
     let shown = client.all_now("tasks").await;
     assert_eq!(shown.titles, ["Mine", "Also mine"]);
     assert_eq!(shown.facts, [counted(2)]);
-    let children = json!({"issue": hidden.id.as_str()});
+    let children = json!({"parentIssueId": hidden.id.as_str()});
     let children = client.ask("issues.listChildren", children).await;
     assert_eq!(children["error"]["code"], "not_allowed", "{children}");
 
@@ -431,27 +431,27 @@ async fn spec_follow_025_a_task_s_sub_tasks_are_read_in_pages() {
     let mut titles = Vec::new();
     let mut cursor = None;
     loop {
-        let mut params = json!({"issue": parent.id.as_str()});
+        let mut params = json!({"parentIssueId": parent.id.as_str()});
         if let Some(cursor) = cursor.take() {
-            params["cursor"] = cursor;
+            params["after"] = cursor;
         }
         let reply = client.ask("issues.listChildren", params).await;
         assert_eq!(reply["ok"], true, "{reply}");
         let page = &reply["payload"];
-        for issue in page["issues"].as_array().unwrap() {
+        for issue in page["items"].as_array().unwrap() {
             titles.push(issue["title"].as_str().unwrap().to_owned());
         }
         if page["complete"] == true {
-            assert!(page.get("cursor").is_none(), "{page}");
+            assert!(page.get("next").is_none(), "{page}");
             break;
         }
-        cursor = Some(page["cursor"].clone());
+        cursor = Some(page["next"].clone());
     }
     let expected: Vec<_> = (0..300).map(|n| format!("child {n}")).collect();
     assert_eq!(titles, expected);
     let stranger = IssueId::mint();
     let gone = client
-        .ask("issues.listChildren", json!({"issue": stranger.as_str()}))
+        .ask("issues.listChildren", json!({"parentIssueId": stranger.as_str()}))
         .await;
     assert_eq!(gone["error"]["code"], "issue_not_found", "{gone}");
     client.close().await;
@@ -695,7 +695,7 @@ async fn spec_follow_026_a_follow_that_can_not_learn_what_it_may_tell_is_asked_f
     let told = client.told("tasks").await;
     assert_eq!(told["event"], "follows.ended", "{told}");
     assert_eq!(told["payload"]["again"], true, "{told}");
-    assert_eq!(told["payload"]["refusal"]["code"], "busy", "{told}");
+    assert_eq!(told["payload"]["refusal"]["code"], "unavailable", "{told}");
     client.close().await;
 }
 
@@ -756,7 +756,7 @@ async fn spec_follow_026_a_shared_project_tells_its_tasks_but_not_its_source_or_
     ] {
         client.follow_issues("other", what.clone()).await;
         let told = client.told("other").await;
-        assert_eq!(refusal(&told), "not_allowed", "{what}");
+        assert_eq!(refusal(&told), "issue_not_permitted", "{what}");
     }
     ended.store(true, Ordering::SeqCst);
     client.nothing_told("tasks").await;

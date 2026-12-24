@@ -196,7 +196,7 @@ async fn spec_connwork_009_the_id_it_heard_of() {
     connection.ask("groups.list", json!({})).await;
     loop {
         let message = connection.next().await.expect("an answer");
-        if message["id"] == "1" {
+        if message["groupId"] == "1" {
             assert_eq!(message["ok"], true, "{message}");
             break;
         }

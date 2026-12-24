@@ -42,7 +42,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": SET_CHANGE_GUIDE_TOOL,
-            "description": "Write the guide a reviewer reads for this change: an overview (title, summary, 3 to 5 points, the flow before and after as sequence diagrams, or why the flow did not change), 1 to 6 core parts in reading order each with the files that do it, and smaller changes in labelled groups. Every changed file must be in a part or a group. version is the version read_changes answered; if anything changed since, this answers guide_stale with the current version: read the changes again and write the guide for it. Lines are 1-based and inclusive, on the new side (the old side for a deleted file). Refusals name what to fix.",
+            "description": "Write the guide a reviewer reads for this change: an overview (title, summary, 3 to 5 points, the flow before and after as sequence diagrams, or why the flow did not change), 1 to 6 core parts in reading order each with the files that do it, and smaller changes in labelled groups. Every changed file must be in a part or a group. version is the version read_changes answered; if anything changed since, this answers revision_moved with the current version: read the changes again and write the guide for it. Lines are 1-based and inclusive, on the new side (the old side for a deleted file). Refusals name what to fix.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

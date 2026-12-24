@@ -238,7 +238,7 @@ impl Voucher {
 fn refusing(rule: &str) -> Option<VisitorsAttestError> {
     use VisitorsAttestError as Code;
     Some(match rule {
-        "not_a_person" => Code::NotAPerson,
+        "not_person_session" => Code::NotAPerson,
         "view_too_old" => Code::ViewTooOld,
         "target_not_joined" => Code::TargetNotJoined,
         "not_active_member" => Code::NotActiveMember,

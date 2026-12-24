@@ -120,7 +120,7 @@ fn good(method: &str) -> Value {
         "decisions.explain" => json!({ "askId": id('2'), "reason": "Still called." }),
         "decisions.setHelper" => json!({
             "change": { "kind": "set", "key": "screen", "value": false },
-            "baseRev": 1,
+            "ifRevision": 1,
         }),
         "decisions.showAnyway" => json!({ "sessionId": QUIET, "askId": id('3') }),
         "decisions.deleteHelperNote" => json!({ "noteId": NOTE }),
@@ -146,7 +146,7 @@ async fn spec_sessarea_024_a_chat_tells_what_it_asked() {
     let told = as_person(&setup, "sessions.listDecisions", good(READS[0])).await;
     let told = told.unwrap();
     assert_eq!(told["complete"], true);
-    let decisions = told["decisions"].as_array().unwrap();
+    let decisions = told["items"].as_array().unwrap();
     let states: Vec<_> = decisions
         .iter()
         .map(|decision| {
@@ -199,7 +199,7 @@ async fn spec_sessarea_024_who_the_door_lets_in_acts() {
     let setup = setup(StandInDoor::opening_as(owner.clone()));
     let guest = caller("guest");
     let read = ask(&setup.area, READS[0], &guest, good(READS[0])).await;
-    assert_eq!(read.unwrap()["decisions"].as_array().unwrap().len(), 2);
+    assert_eq!(read.unwrap()["items"].as_array().unwrap().len(), 2);
     let paused = ask(&setup.area, CHANGES[0], &guest, good(CHANGES[0])).await;
     assert_eq!(paused, Ok(json!({ "applied": true })));
     assert_eq!(setup.book.changed_by()[0].principal_id, owner);
@@ -229,25 +229,25 @@ async fn spec_sessarea_025_the_log_is_told_newest_first() {
     let whole = as_person(&setup, "decisions.listSettled", json!({}))
         .await
         .unwrap();
-    assert_eq!(ask_ids(&whole["rows"]), [id('3'), id('2'), id('1')]);
-    assert!(whole.get("cursor").is_none());
+    assert_eq!(ask_ids(&whole["items"]), [id('3'), id('2'), id('1')]);
+    assert!(whole.get("next").is_none());
 
     let params = json!({ "projectId": "default", "limit": 1 });
     let first = as_person(&setup, "decisions.listSettled", params)
         .await
         .unwrap();
-    assert_eq!(ask_ids(&first["rows"]), [id('3')]);
-    let params = json!({ "cursor": first["cursor"], "limit": 5 });
+    assert_eq!(ask_ids(&first["items"]), [id('3')]);
+    let params = json!({ "after": first["next"], "limit": 5 });
     let rest = as_person(&setup, "decisions.listSettled", params)
         .await
         .unwrap();
-    assert_eq!(ask_ids(&rest["rows"]), [id('2'), id('1')]);
+    assert_eq!(ask_ids(&rest["items"]), [id('2'), id('1')]);
 
     let params = json!({ "projectId": "ch_bbbbbbbbbb" });
     let other = as_person(&setup, "decisions.listSettled", params)
         .await
         .unwrap();
-    assert!(ask_ids(&other["rows"]).is_empty());
+    assert!(ask_ids(&other["items"]).is_empty());
 }
 
 #[tokio::test]
@@ -263,7 +263,7 @@ async fn spec_sessarea_025_a_reason_is_told_back_and_kept() {
     let log = as_person(&setup, "decisions.listSettled", json!({}))
         .await
         .unwrap();
-    assert_eq!(log["rows"][1]["reason"], "Still called.");
+    assert_eq!(log["items"][1]["reason"], "Still called.");
 }
 
 #[tokio::test]
@@ -316,11 +316,11 @@ async fn spec_sessarea_027_each_helper_change_is_made() {
         let before = as_person(&setup, "decisions.getHelper", json!({})).await;
         let before = before.unwrap();
         assert_ne!(before["defaults"][field], value, "{change}");
-        let params = json!({ "change": change, "baseRev": before["rev"] });
+        let params = json!({ "change": change, "ifRevision": before["revision"] });
         let told = as_person(&setup, "decisions.setHelper", params).await;
         let told = told.unwrap()["helper"].take();
         assert_eq!(told["defaults"][field], value, "{change}");
-        assert_eq!(told["rev"], 2);
+        assert_eq!(told["revision"], 2);
         let after = as_person(&setup, "decisions.getHelper", json!({})).await;
         assert_eq!(after, Ok(told));
     }
@@ -333,7 +333,7 @@ async fn spec_sessarea_027_a_project_can_have_its_own() {
         let params = json!({
             "projectId": "default",
             "change": { "kind": kind },
-            "baseRev": base,
+            "ifRevision": base,
         });
         let told = as_person(&setup, "decisions.setHelper", params).await;
         assert_eq!(told.unwrap()["helper"]["own"].is_object(), own, "{kind}");
@@ -341,7 +341,7 @@ async fn spec_sessarea_027_a_project_can_have_its_own() {
     let params = json!({
         "projectId": "default",
         "change": { "kind": "clearModel" },
-        "baseRev": 4,
+        "ifRevision": 4,
     });
     let told = as_person(&setup, "decisions.setHelper", params).await;
     assert!(told.unwrap()["helper"]["own"].get("model").is_none());
@@ -365,7 +365,7 @@ async fn spec_sessarea_027_a_change_that_makes_no_sense_is_refused() {
         json!({ "kind": "inherit", "agent": "claude" }),
         json!({ "kind": "clearModel", "easyAfterSeconds": 120 }),
     ] {
-        let params = json!({ "projectId": "default", "change": change, "baseRev": 1 });
+        let params = json!({ "projectId": "default", "change": change, "ifRevision": 1 });
         let told = as_person(&setup, "decisions.setHelper", params.clone()).await;
         assert_eq!(told, invalid(), "{params}");
     }
@@ -432,7 +432,7 @@ async fn spec_sessarea_026_what_cannot_be_is_refused_before_anything_changes() {
         ),
         (
             "decisions.listSettled",
-            json!({ "cursor": "x" }),
+            json!({ "after": "x" }),
             because(Code::InvalidRequest),
         ),
         (
@@ -462,7 +462,7 @@ async fn spec_sessarea_026_what_cannot_be_is_refused_before_anything_changes() {
         ),
         (
             "decisions.setHelper",
-            json!({ "change": { "kind": "clearModel" }, "baseRev": 7 }),
+            json!({ "change": { "kind": "clearModel" }, "ifRevision": 7 }),
             because(Code::RevisionMoved),
         ),
         (

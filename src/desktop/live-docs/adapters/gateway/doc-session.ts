@@ -522,7 +522,7 @@ function notKept(cause: unknown): undefined {
   console.error("What is kept of a document could not be read", cause)
 }
 
-const answersOfAnyMethod = new Set(["invalid_request", "busy"])
+const answersOfAnyMethod = new Set(["invalid_request", "busy", "unavailable"])
 
 function answered(cause: unknown): boolean {
   const code = refusalCode(cause)

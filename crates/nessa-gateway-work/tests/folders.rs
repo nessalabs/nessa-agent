@@ -97,7 +97,7 @@ impl Gateway {
 
     async fn shown(&self) -> Vec<Value> {
         let page = self.answer("folders.list", json!({})).await;
-        page["folders"].as_array().unwrap().clone()
+        page["items"].as_array().unwrap().clone()
     }
 }
 
@@ -200,20 +200,20 @@ async fn spec_workarea_004_each_method_does_its_work() {
     assert_eq!(
         gateway.shown().await,
         [
-            json!({"folderId": trips, "name": "Trips", "place": {}, "reach": "own", "change": 1}),
-            json!({"folderId": paris, "name": "Paris", "place": {"folderId": trips}, "reach": "own", "change": 1}),
+            json!({"folderId": trips, "name": "Trips", "place": {}, "reach": "own", "revision": 1}),
+            json!({"folderId": paris, "name": "Paris", "place": {"folderId": trips}, "reach": "own", "revision": 1}),
         ]
     );
     let renamed =
         json!({"requestId": "rename", "folderId": trips, "ifName": "Trips", "name": "Travel"});
     assert_eq!(
         gateway.answer("folders.rename", renamed).await,
-        json!({"requestId": "rename", "folder": {"folderId": trips, "name": "Travel", "place": {}, "change": 2}})
+        json!({"requestId": "rename", "folder": {"folderId": trips, "name": "Travel", "place": {}, "revision": 2}})
     );
     let moved = json!({"requestId": "move", "folderId": paris, "place": {}});
     assert_eq!(
         gateway.answer("folders.move", moved).await,
-        json!({"requestId": "move", "folder": {"folderId": paris, "name": "Paris", "place": {}, "change": 2}})
+        json!({"requestId": "move", "folder": {"folderId": paris, "name": "Paris", "place": {}, "revision": 2}})
     );
     let deleted = json!({"requestId": "delete", "folderId": trips});
     assert_eq!(
@@ -232,11 +232,11 @@ async fn spec_workarea_004_a_list_goes_on_where_it_stopped() {
         gateway.made(&format!("folder {number}"), json!({})).await;
     }
     let first = gateway.answer("folders.list", json!({})).await;
-    assert_eq!(first["folders"].as_array().unwrap().len(), 50);
+    assert_eq!(first["items"].as_array().unwrap().len(), 50);
     let rest = gateway
-        .answer("folders.list", json!({"cursor": first["next"]}))
+        .answer("folders.list", json!({"after": first["next"]}))
         .await;
-    assert_eq!(rest["folders"][0]["name"], "folder 50");
+    assert_eq!(rest["items"][0]["name"], "folder 50");
     assert_eq!(rest.get("next"), None);
 }
 
@@ -259,17 +259,17 @@ async fn spec_workarea_004_a_list_shows_a_teams_folder_and_the_project_it_is_in(
         asked: Mutex::default(),
     });
     let gateway = Gateway::over(library.clone());
-    let asked = json!({"projectId": PROJECT, "cursor": "7"});
+    let asked = json!({"projectId": PROJECT, "after": "7"});
     assert_eq!(
         gateway.answer("folders.list", asked).await,
         json!({
-            "folders": [{
+            "items": [{
                 "folderId": ABSENT,
                 "name": "Trips",
                 "place": {"projectId": PROJECT},
                 "projectId": PROJECT,
                 "reach": "group",
-                "change": 3
+                "revision": 3
             }],
             "next": "9"
         })
@@ -320,7 +320,7 @@ async fn spec_workarea_005_a_refused_change_says_why_and_that_nothing_happened()
         (
             "folders.rename",
             json!({"folderId": trips, "ifName": "Old", "name": "New"}),
-            "stale_change",
+            "revision_moved",
         ),
         (
             "folders.rename",
@@ -423,7 +423,7 @@ async fn spec_workarea_005_each_rule_of_the_library_has_its_code_on_each_method(
         ),
         (
             LibraryRule::NameMoved,
-            [STORE, "stale_change", STORE, STORE],
+            [STORE, "revision_moved", STORE, STORE],
         ),
         (LibraryRule::Cycle, [STORE, STORE, "folder_cycle", STORE]),
         (
@@ -522,7 +522,7 @@ async fn spec_workarea_006_a_list_that_can_not_be_read_changed_nothing() {
 async fn spec_workarea_007_whoever_the_door_refuses_reaches_nothing() {
     for (why, code) in [
         (SharedRefusal::NotAllowed, "not_allowed"),
-        (SharedRefusal::Unavailable, "busy"),
+        (SharedRefusal::Unavailable, "unavailable"),
     ] {
         let library = Answers::arranging(NotArranged::Lost);
         let gateway = Gateway::behind(Door(Err(why)), Some(library.clone()));

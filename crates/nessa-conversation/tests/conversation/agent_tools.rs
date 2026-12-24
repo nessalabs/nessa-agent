@@ -820,7 +820,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     let changed_passive = client.call("send_message",json!({"threadId":worker,"message":"different context","mode":"passive","requestId":"worker-note"})).await;
     assert_eq!(
         changed_passive["structuredContent"]["error"],
-        "idempotency_conflict"
+        "request_reused"
     );
     assert_eq!(
         *provider.executions.lock().unwrap(),
@@ -1194,10 +1194,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         )
         .await;
     assert_eq!(refused["isError"], true);
-    assert_eq!(
-        refused["structuredContent"]["error"],
-        "conversation_not_found"
-    );
+    assert_eq!(refused["structuredContent"]["error"], "session_not_found");
     // The same explicit logical request stays scoped to each tool command.
     let same_request_create = client
         .call(
@@ -4334,20 +4331,14 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
             json!({"requestId":"second-create","message":"first work"}),
         )
         .await;
-    assert_eq!(
-        waiting["structuredContent"]["error"], "temporarily_unavailable",
-        "{waiting}"
-    );
+    assert_eq!(waiting["structuredContent"]["error"], "busy", "{waiting}");
     let sending = client
         .call(
             "send_message",
             json!({"threadId":worker,"message":"work","requestId":"worker-send"}),
         )
         .await;
-    assert_eq!(
-        sending["structuredContent"]["error"], "temporarily_unavailable",
-        "{sending}"
-    );
+    assert_eq!(sending["structuredContent"]["error"], "busy", "{sending}");
     assert!(started.elapsed() < Duration::from_secs(10 + 2));
     drop(held);
 

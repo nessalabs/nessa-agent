@@ -255,9 +255,9 @@ fn spec_sessarea_009_null_is_refused() {
     let set = |params| serde_json::from_value::<ReplyStylesSetParams>(params);
     assert!(read(json!({})).is_ok());
     assert!(read(json!({ "projectId": null })).is_err());
-    assert!(set(json!({ "role": "thread", "mode": "off" })).is_ok());
+    assert!(set(json!({ "role": "session", "mode": "off" })).is_ok());
     for field in ["projectId", "text"] {
-        let mut params = json!({ "role": "thread", "mode": "off" });
+        let mut params = json!({ "role": "session", "mode": "off" });
         params[field] = json!(null);
         assert!(set(params).is_err(), "{field}");
     }

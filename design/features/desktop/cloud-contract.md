@@ -164,7 +164,7 @@ and the screens do not depend on how:
 - **Whole lists.** `standing().computers`, `publishedAmong` and `statesOf` are
   whole for what was asked, so an adapter reads every page. `visits` has one row
   for each day asked for, with zero for a day nobody came.
-- **Refusal codes.** `stale_change` and `already_published` are `changed_since`: another window or
+- **Refusal codes.** `page_changed` and `already_published` are `changed_since`: another window or
   computer was first. `publish_unconfirmed` and
   a socket that closed before its answer are `unanswered`.
   `cloud_unreachable` and storage or audit failures are

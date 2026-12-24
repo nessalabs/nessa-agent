@@ -501,7 +501,7 @@ impl Harness {
     }
 }
 fn issue_params() -> Value {
-    json!({"requestId":"product-hook-issue","principal":{"id":"hook","kind":"integration"},"membership":{"id":"hook-member","principalId":"hook","organizationId":"org","role":"member","state":"active"},"expiresAt":100,"grants":[{"action":"sessions.history","resource":{"organizationId":"org","id":"gateway"}}]})
+    json!({"requestId":"product-hook-issue","principal":{"id":"hook","kind":"integration"},"membership":{"id":"hook-member","principalId":"hook","organizationId":"org","role":"member","state":"active"},"expiresAtSeconds":100,"grants":[{"action":"sessions.history","resource":{"organizationId":"org","id":"gateway"}}]})
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn product_credential_issue_registers_and_share_targets_the_actual_webhook_principal() {
@@ -1201,7 +1201,7 @@ async fn fresh_public_issue_retires_an_expired_idle_registration_before_reissue(
     f.clock.0.store(100_000, Ordering::SeqCst);
     let mut request = issue_params();
     request["requestId"] = json!("reissue-after-expiry");
-    request["expiresAt"] = json!(200);
+    request["expiresAtSeconds"] = json!(200);
     let next = client.call("credentials.issue", request).await;
     // Collect cleanup before assertions so a failing counterexample owns no server.
     let intents = f.store.intents().await.unwrap();

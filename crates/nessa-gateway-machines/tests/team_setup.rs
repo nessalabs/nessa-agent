@@ -200,7 +200,7 @@ async fn at_most_64_profiles_are_listed_and_the_rest_is_said() {
     assert_eq!(
         few.unwrap(),
         json!({
-            "profiles": [
+            "items": [
                 { "name": "team-0", "region": "eu-west-1", "kind": "singleSignOn" },
                 { "name": "team-1", "kind": "singleSignOn" },
             ],
@@ -213,7 +213,7 @@ async fn at_most_64_profiles_are_listed_and_the_rest_is_said() {
     };
     let many = ask::<AwsSetupListProfiles>(&many.area(), &caller(), json!({})).await;
     let many = many.unwrap();
-    assert_eq!(many["profiles"].as_array().unwrap().len(), 64);
+    assert_eq!(many["items"].as_array().unwrap().len(), 64);
     assert_eq!(many["truncated"], true);
 }
 

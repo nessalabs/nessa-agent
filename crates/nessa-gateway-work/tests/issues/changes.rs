@@ -25,15 +25,16 @@ const METHODS: [&str; 9] = [
 ];
 
 fn params(method: &str, issue: &Issue) -> Value {
-    let named = json!({"issue": issue.id.as_str()});
+    let named = json!({"issueId": issue.id.as_str()});
     match method {
-        "issues.getText" | "issues.listChildren" => named,
-        "issues.getGithub" => json!({"issue": issue.id.as_str(), "refresh": "cached"}),
+        "issues.getText" => named,
+        "issues.listChildren" => json!({"parentIssueId": issue.id.as_str()}),
+        "issues.getGithub" => json!({"issueId": issue.id.as_str(), "refresh": "cached"}),
         "issues.update" => on(issue, json!({"title": "Renamed"})),
         "issues.setStatus" => on(issue, json!({"action": "close"})),
         "issues.setLead" => on(issue, json!({"sessionId": "lead"})),
         "issues.setHelper" => on(issue, json!({"sessionId": "helper", "helping": true})),
-        "issues.addComment" => json!({"issue": issue.id.as_str(), "body": "Seen"}),
+        "issues.addComment" => json!({"issueId": issue.id.as_str(), "body": "Seen"}),
         "issues.setExternalLink" => on(
             issue,
             json!({"external": {"source": "github", "reference": LINK}, "linked": true}),
@@ -61,7 +62,7 @@ async fn spec_workarea_027_an_edit_changes_what_it_names_and_leaves_the_rest() {
 
     let number = parent.number.get().to_string();
     let under = fixture
-        .change("issues.update", &edited, json!({"parent": number}))
+        .change("issues.update", &edited, json!({"parentIssueId": number}))
         .await;
     assert_eq!(under.parent, Some(parent.id.clone()));
     assert_eq!(under.labels, edited.labels);
@@ -71,7 +72,7 @@ async fn spec_workarea_027_an_edit_changes_what_it_names_and_leaves_the_rest() {
     assert_eq!(kept.parent, Some(parent.id.clone()));
     assert_eq!(kept.description.as_str(), "");
     let alone = fixture
-        .change("issues.update", &kept, json!({"parent": null}))
+        .change("issues.update", &kept, json!({"parentIssueId": null}))
         .await;
     assert_eq!(alone.parent, None);
 }
@@ -190,17 +191,17 @@ async fn spec_workarea_027_long_text_and_sub_tasks_are_read() {
     let parent = fixture.open("Parent", None).await;
     let first = fixture.open("First", Some(&parent)).await;
     let second = fixture.open("Second", Some(&parent)).await;
-    let named = json!({"issue": parent.id.as_str()});
+    let named = json!({"issueId": parent.id.as_str()});
     let text = fixture.call("issues.getText", named.clone()).await.unwrap();
     assert_eq!(text, json!({"text": "As it was", "bytes": 9}));
     let said = fixture
         .call(
             "issues.addComment",
-            json!({"issue": parent.id.as_str(), "body": "Seen", "intent": "plan"}),
+            json!({"issueId": parent.id.as_str(), "body": "Seen", "intent": "plan"}),
         )
         .await
         .unwrap();
-    let entry = json!({"issue": parent.id.as_str(), "entryId": said["entryId"], "field": "body"});
+    let entry = json!({"issueId": parent.id.as_str(), "entryId": said["entryId"], "field": "body"});
     let text = fixture.call("issues.getText", entry).await.unwrap();
     assert_eq!(text["text"], "Seen");
     for wrong in [json!({"field": "title"}), json!({"entryId": ""})] {
@@ -215,10 +216,13 @@ async fn spec_workarea_027_long_text_and_sub_tasks_are_read() {
     }
 
     let children = fixture
-        .call("issues.listChildren", named.clone())
+        .call(
+            "issues.listChildren",
+            params("issues.listChildren", &parent),
+        )
         .await
         .unwrap();
-    let shown: Vec<&Value> = children["issues"]
+    let shown: Vec<&Value> = children["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -226,12 +230,13 @@ async fn spec_workarea_027_long_text_and_sub_tasks_are_read() {
         .collect();
     assert_eq!(shown, [first.id.as_str(), second.id.as_str()]);
     assert_eq!(children["complete"], true);
-    let mut after = named.clone();
-    after["cursor"] = json!({"number": first.number.get()});
+    let children = params("issues.listChildren", &parent);
+    let mut after = children.clone();
+    after["after"] = json!({"number": first.number.get()});
     let rest = fixture.call("issues.listChildren", after).await.unwrap();
-    assert_eq!(rest["issues"].as_array().unwrap().len(), 1);
-    let mut far = named;
-    far["cursor"] = json!({"number": u64::from(u32::MAX) + 1});
+    assert_eq!(rest["items"].as_array().unwrap().len(), 1);
+    let mut far = children;
+    far["after"] = json!({"number": u64::from(u32::MAX) + 1});
     assert_eq!(
         fixture.call("issues.listChildren", far).await,
         no("invalid_request")
@@ -271,7 +276,7 @@ async fn spec_workarea_030_a_new_lead_is_started_only_for_a_task_that_can_take_i
     let issue = fixture.open("Task", None).await;
     let start = json!({"startLead": {}});
     let mut old = on(&issue, start.clone());
-    old["version"] = json!(issue.version + 7);
+    old["ifRevision"] = json!(issue.version + 7);
     assert_eq!(
         fixture.call("issues.setLead", old).await,
         no("revision_moved")
@@ -377,7 +382,7 @@ async fn spec_workarea_028_a_comment_wakes_the_lead_only_when_the_owner_wrote_it
             person: "kai".into(),
         },
     );
-    let comment = json!({"issue": issue.id.as_str(), "body": "From a share"});
+    let comment = json!({"issueId": issue.id.as_str(), "body": "From a share"});
     let said = call(&fixture.area, &kai, "issues.addComment", comment)
         .await
         .unwrap();
@@ -396,7 +401,7 @@ async fn spec_workarea_028_a_comment_wakes_the_lead_only_when_the_owner_wrote_it
     assert_eq!(written.author, Actor::Person(principal("kai")));
 
     fixture.door.shared.store(false, Ordering::SeqCst);
-    let comment = json!({"issue": issue.id.as_str(), "body": "From the owner"});
+    let comment = json!({"issueId": issue.id.as_str(), "body": "From the owner"});
     fixture.call("issues.addComment", comment).await.unwrap();
     let owed = owed(&fixture.store).await;
     assert_eq!(owed.len(), 1);
@@ -489,13 +494,13 @@ async fn spec_workarea_029_each_method_tells_its_own_refusals() {
     let mut fixture = Fixture::new();
     let parent = fixture.open("Parent", None).await;
     let child = fixture.open("Child", Some(&parent)).await;
-    let id = |issue: &Issue| json!({"parent": issue.id.as_str()});
+    let id = |issue: &Issue| json!({"parentIssueId": issue.id.as_str()});
     for (issue, edit, code) in [
         (&parent, id(&parent), "issue_own_parent"),
         (&parent, id(&child), "issue_parent_cycle"),
         (&parent, json!({"title": "Parent"}), "issue_unchanged"),
-        (&parent, json!({"parent": "999"}), "issue_not_found"),
-        (&parent, json!({"parent": "x"}), "invalid_request"),
+        (&parent, json!({"parentIssueId": "999"}), "issue_not_found"),
+        (&parent, json!({"parentIssueId": "x"}), "invalid_request"),
         (&parent, json!({"title": ""}), "invalid_request"),
     ] {
         assert_eq!(
@@ -504,7 +509,7 @@ async fn spec_workarea_029_each_method_tells_its_own_refusals() {
         );
     }
     let mut stale = params("issues.update", &parent);
-    stale["version"] = json!(parent.version + 3);
+    stale["ifRevision"] = json!(parent.version + 3);
     assert_eq!(
         fixture.call("issues.update", stale).await,
         no("revision_moved")

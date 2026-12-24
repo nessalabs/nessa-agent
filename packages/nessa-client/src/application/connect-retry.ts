@@ -62,7 +62,8 @@ export function isRetryableConnectionError(error: unknown): boolean {
   return (
     error instanceof RetryableConnectError ||
     (error instanceof NessaConnectionClosedError && error.retryable) ||
-    (error instanceof NessaRpcError && error.code === "busy")
+    (error instanceof NessaRpcError &&
+      (error.code === "busy" || error.code === "unavailable"))
   )
 }
 

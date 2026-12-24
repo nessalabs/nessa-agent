@@ -119,7 +119,7 @@ impl Fixture {
 
     async fn root(&self) -> String {
         let listed = self.call("groups.list", json!({})).await.unwrap();
-        listed["groups"][0]["id"].as_str().unwrap().to_owned()
+        listed["items"][0]["groupId"].as_str().unwrap().to_owned()
     }
 
     async fn team(&self, name: &str) -> String {
@@ -128,7 +128,7 @@ impl Fixture {
         let made = self
             .call(
                 "groups.create",
-                json!({"revision": listed["revision"], "parentId": root, "name": name}),
+                json!({"ifRevision": listed["ifRevision"], "parentId": root, "name": name}),
             )
             .await
             .unwrap();
@@ -145,7 +145,7 @@ impl Fixture {
 
 fn set(request: &str, revision: u64, group: &str, key: &str) -> Value {
     json!({
-        "requestId": request, "revision": revision, "groupId": group,
+        "requestId": request, "ifRevision": revision, "groupId": group,
         "provider": "anthropic", "apiKey": key,
     })
 }
@@ -161,7 +161,7 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
             .call("modelKeys.list", json!({"groupId": root}))
             .await
             .unwrap(),
-        json!({"groupId": root, "revision": 0, "keys": [], "fallsBackToOrganization": false})
+        json!({"groupId": root, "revision": 0, "items": [], "fallsBackToOrganization": false})
     );
     assert_eq!(
         fixture
@@ -207,13 +207,13 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
             .call("modelKeys.list", json!({"groupId": red}))
             .await
             .unwrap(),
-        json!({"groupId": red, "revision": 1, "keys": ["anthropic"], "fallsBackToOrganization": false})
+        json!({"groupId": red, "revision": 1, "items": ["anthropic"], "fallsBackToOrganization": false})
     );
     assert_eq!(
         fixture
             .call(
                 "modelKeys.delete",
-                json!({"requestId": "red-3", "revision": 1, "groupId": red, "provider": "anthropic"}),
+                json!({"requestId": "red-3", "ifRevision": 1, "groupId": red, "provider": "anthropic"}),
             )
             .await
             .unwrap(),
@@ -224,7 +224,7 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
         fixture
             .call("modelKeys.list", json!({"groupId": red}))
             .await
-            .unwrap()["keys"],
+            .unwrap()["items"],
         json!([])
     );
 }
@@ -292,7 +292,7 @@ async fn spec_macc_004_only_live_groups_and_well_formed_commands() {
         set("r", 0, &root, ""),
         set("r", 0, &root, "sk ant"),
         set("r", 0, &root, &"k".repeat(513)),
-        json!({"requestId": "r", "revision": 0, "groupId": root, "provider": "gemini", "apiKey": KEY}),
+        json!({"requestId": "r", "ifRevision": 0, "groupId": root, "provider": "gemini", "apiKey": KEY}),
         json!({"groupId": root, "extra": 1}),
     ] {
         let method = if params.get("apiKey").is_some() {
@@ -318,7 +318,7 @@ async fn spec_macc_004_members_are_refused() {
         ("modelKeys.set", set("r", 0, "grp_any", KEY)),
         (
             "modelKeys.delete",
-            json!({"requestId": "r", "revision": 0, "groupId": "grp_any", "provider": "openai"}),
+            json!({"requestId": "r", "ifRevision": 0, "groupId": "grp_any", "provider": "openai"}),
         ),
     ] {
         assert_eq!(
@@ -420,7 +420,7 @@ async fn spec_macc_001_a_failed_commit_puts_the_key_back() {
                 &failing,
                 &fixture.session,
                 "modelKeys.delete",
-                json!({"requestId": "third", "revision": 1, "groupId": root, "provider": "anthropic"}),
+                json!({"requestId": "third", "ifRevision": 1, "groupId": root, "provider": "anthropic"}),
             )
             .await
         ),
@@ -463,7 +463,7 @@ async fn spec_macc_004_an_orphaned_key_of_a_deleted_team_is_cleared() {
     let cleared = fixture
         .call(
             "modelKeys.delete",
-            json!({"requestId": "sweep", "revision": 0, "groupId": gone, "provider": "anthropic"}),
+            json!({"requestId": "sweep", "ifRevision": 0, "groupId": gone, "provider": "anthropic"}),
         )
         .await
         .unwrap();

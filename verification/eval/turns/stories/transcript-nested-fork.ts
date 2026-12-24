@@ -51,7 +51,7 @@ export default story(
         },
         {
           do: "text",
-          chunks: ["${identity.sessionId} found ", "${hits.turns.0.said}"],
+          chunks: ["${identity.sessionId} found ", "${hits.items.0.said}"],
         },
         { do: "end" },
       ],

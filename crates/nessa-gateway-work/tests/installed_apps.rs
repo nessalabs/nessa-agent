@@ -375,21 +375,25 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
     let gateway = gateway();
     let window = gateway.window();
     let installed = gateway.installed(&window, "notes", &notes()).await;
-    assert_eq!(installed["app"]["appId"], "notes");
-    assert_eq!(installed["app"]["setup"]["step"], "live");
+    assert_eq!(installed["plugin"]["pluginId"], "notes");
+    assert_eq!(installed["plugin"]["setup"]["step"], "live");
 
     let listed = gateway.call(&window, "plugins.list", json!({})).await;
-    assert_eq!(listed["apps"].as_array().unwrap().len(), 1);
-    assert_eq!(listed["apps"][0]["conversations"], 3);
-    assert_eq!(listed["apps"][0]["running"], 2);
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["items"][0]["sessions"], 3);
+    assert_eq!(listed["items"][0]["running"], 2);
 
     let read = gateway
-        .call(&window, "plugins.getPackage", json!({"appId": "notes"}))
+        .call(&window, "plugins.getPackage", json!({"pluginId": "notes"}))
         .await;
     assert_eq!(read["package"], notes());
 
     let held = gateway
-        .call(&window, "plugins.getPermissions", json!({"appId": "notes"}))
+        .call(
+            &window,
+            "plugins.getPermissions",
+            json!({"pluginId": "notes"}),
+        )
         .await;
     assert_eq!(
         held,
@@ -399,7 +403,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
         .call(
             &window,
             "plugins.issueCredential",
-            json!({"requestId": "i", "appId": "notes"}),
+            json!({"requestId": "i", "pluginId": "notes"}),
         )
         .await;
     assert_eq!(issued["credential"], "secret");
@@ -408,7 +412,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
         .call(
             &window,
             "plugins.stopSessions",
-            json!({"requestId": "s", "appId": "notes"}),
+            json!({"requestId": "s", "pluginId": "notes"}),
         )
         .await;
     assert_eq!(stopped["stopped"], 2);
@@ -416,7 +420,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
         .call(
             &window,
             "plugins.revokeCredentials",
-            json!({"requestId": "r", "appId": "notes"}),
+            json!({"requestId": "r", "pluginId": "notes"}),
         )
         .await;
     assert_eq!(revoked["revoked"], 1);
@@ -425,7 +429,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
             &window,
             "plugins.setPermission",
             json!({
-                "requestId": "p", "appId": "notes", "permission": "sessions.change", "on": false,
+                "requestId": "p", "pluginId": "notes", "permission": "sessions.change", "on": false,
             }),
         )
         .await;
@@ -434,10 +438,10 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
         .call(
             &window,
             "plugins.setPinned",
-            json!({"requestId": "m", "appId": "notes", "sidebar": true}),
+            json!({"requestId": "m", "pluginId": "notes", "sidebar": true}),
         )
         .await;
-    assert_eq!(pinned["app"]["mountedSidebar"], true);
+    assert_eq!(pinned["plugin"]["mountedSidebar"], true);
 
     let next = package("notes", "1.1.0", &["sessions.change"], b"<p>newer</p>");
     let update = |approval: Value| {
@@ -449,22 +453,22 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
     let shown = gateway
         .call(&window, "plugins.update", update(json!({})))
         .await;
-    assert!(shown.get("app").is_none());
+    assert!(shown.get("plugin").is_none());
     assert_eq!(shown["turnedOff"], json!(["sessions.change"]));
     let approved = update(json!({"reviewedDigest": shown["review"]["digest"]}));
     let updated = gateway.call(&window, "plugins.update", approved).await;
-    assert_eq!(updated["app"]["packageVersion"], "1.1.0");
+    assert_eq!(updated["plugin"]["packageVersion"], "1.1.0");
 
     let gone = gateway
         .call(
             &window,
             "plugins.uninstall",
-            json!({"requestId": "g", "appId": "notes"}),
+            json!({"requestId": "g", "pluginId": "notes"}),
         )
         .await;
-    assert_eq!(gone["appId"], "notes");
+    assert_eq!(gone["pluginId"], "notes");
     let listed = gateway.call(&window, "plugins.list", json!({})).await;
-    assert_eq!(listed, json!({"apps": []}));
+    assert_eq!(listed, json!({"items": []}));
 }
 
 #[tokio::test]
@@ -475,7 +479,7 @@ async fn spec_workarea_031_a_team_approves_a_version_and_blocks_a_source() {
         .call(&window, "plugins.review", json!({"package": notes()}))
         .await;
     let approve = json!({
-        "requestId": "a", "appId": "notes", "digest": review["digest"],
+        "requestId": "a", "pluginId": "notes", "digest": review["digest"],
         "approved": true, "package": notes(),
     });
     let changed = gateway
@@ -486,14 +490,14 @@ async fn spec_workarea_031_a_team_approves_a_version_and_blocks_a_source() {
         .call(&window, "plugins.listCatalog", json!({}))
         .await;
     let offered = |entries: &Value| {
-        entries["entries"]
+        entries["items"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|entry| entry["appId"] == "notes")
+            .any(|entry| entry["pluginId"] == "notes")
     };
     assert!(offered(&catalogue));
-    let asked_for = json!({"appId": "notes", "digest": review["digest"]});
+    let asked_for = json!({"pluginId": "notes", "digest": review["digest"]});
     let read = gateway
         .call(&window, "plugins.getCatalogPackage", asked_for)
         .await;
@@ -534,7 +538,7 @@ async fn spec_workarea_032_what_one_window_sends_no_other_can_name() {
         ("plugin_transfer_not_found", Happened::No)
     );
     let found = gateway.call(&mine, "plugins.review", review.clone()).await;
-    assert_eq!(found["appId"], "notes");
+    assert_eq!(found["pluginId"], "notes");
     assert_eq!(
         gateway.refused(&mine, "plugins.review", review).await,
         ("plugin_transfer_not_found", Happened::No)
@@ -547,7 +551,7 @@ async fn spec_workarea_032_an_answer_past_one_frame_is_read_back_in_parts() {
     let window = gateway.window();
     let page = vec![b'x'; 700 * 1024];
     let sent = gateway.send(&window, &page).await;
-    let starter = json!({"appId": "big", "packageVersion": "1.0.0", "pageTransfer": sent});
+    let starter = json!({"pluginId": "big", "packageVersion": "1.0.0", "pageTransfer": sent});
     let made = gateway
         .call(&window, "plugins.createStarter", starter)
         .await;
@@ -634,8 +638,8 @@ async fn spec_workarea_033_a_refusal_says_whether_anything_happened() {
         .call(&window, "plugins.install", install("i", &digest))
         .await;
 
-    let notes = |request: &str| json!({"requestId": request, "appId": "notes"});
-    let absent = json!({"requestId": "r", "appId": "absent"});
+    let notes = |request: &str| json!({"requestId": request, "pluginId": "notes"});
+    let absent = json!({"requestId": "r", "pluginId": "absent"});
     for method in [
         "plugins.uninstall",
         "plugins.stopSessions",
@@ -689,7 +693,7 @@ async fn spec_workarea_033_what_is_not_well_formed_is_refused_before_anything() 
     let digest = "a".repeat(64);
     for (method, params) in [
         ("plugins.list", json!({"app": "x"})),
-        ("plugins.getPackage", json!({"appId": "No Such"})),
+        ("plugins.getPackage", json!({"pluginId": "No Such"})),
         ("plugins.review", json!({})),
         (
             "plugins.review",
@@ -697,19 +701,19 @@ async fn spec_workarea_033_what_is_not_well_formed_is_refused_before_anything() 
         ),
         (
             "plugins.createStarter",
-            json!({"appId": "a", "packageVersion": "1", "server": "node", "page": "eA=="}),
+            json!({"pluginId": "a", "packageVersion": "1", "server": "node", "page": "eA=="}),
         ),
         (
             "plugins.stopSessions",
-            json!({"requestId": "", "appId": "notes"}),
+            json!({"requestId": "", "pluginId": "notes"}),
         ),
         (
             "plugins.revokeCredentials",
-            json!({"requestId": "r".repeat(129), "appId": "notes"}),
+            json!({"requestId": "r".repeat(129), "pluginId": "notes"}),
         ),
         (
             "plugins.uninstall",
-            json!({"requestId": "r".repeat(257), "appId": "notes"}),
+            json!({"requestId": "r".repeat(257), "pluginId": "notes"}),
         ),
         (
             "plugins.update",
@@ -717,18 +721,18 @@ async fn spec_workarea_033_what_is_not_well_formed_is_refused_before_anything() 
         ),
         (
             "plugins.setVersionApproved",
-            json!({"requestId": "a", "appId": "notes", "digest": digest, "approved": true}),
+            json!({"requestId": "a", "pluginId": "notes", "digest": digest, "approved": true}),
         ),
         (
             "plugins.setVersionApproved",
             json!({
-                "requestId": "a", "appId": "notes", "digest": digest, "approved": false,
+                "requestId": "a", "pluginId": "notes", "digest": digest, "approved": false,
                 "package": notes(),
             }),
         ),
         (
             "plugins.getCatalogPackage",
-            json!({"appId": "notes", "digest": "A".repeat(64)}),
+            json!({"pluginId": "notes", "digest": "A".repeat(64)}),
         ),
         (
             "plugins.setSourceBlocked",
@@ -758,10 +762,10 @@ async fn spec_workarea_033_a_gateway_that_keeps_no_apps_says_so() {
     for (method, params) in [
         ("plugins.list", json!({})),
         ("plugins.listCatalog", json!({})),
-        ("plugins.getPackage", json!({"appId": "notes"})),
+        ("plugins.getPackage", json!({"pluginId": "notes"})),
         (
             "plugins.stopSessions",
-            json!({"requestId": "s", "appId": "notes"}),
+            json!({"requestId": "s", "pluginId": "notes"}),
         ),
         (
             "plugins.beginTransfer",
@@ -822,7 +826,7 @@ async fn spec_workarea_034_an_always_allowed_app_is_listed_until_it_is_taken_bac
     let ask = |method: &'static str, params: Value| on_trust(Some(trusts.clone()), method, params);
     assert_eq!(
         ask("plugins.listTrusted", json!({})).await,
-        Told::Answer(json!({"servers": ["figma"]}))
+        Told::Answer(json!({"items": ["figma"]}))
     );
     for applied in [true, false] {
         assert_eq!(
@@ -843,7 +847,12 @@ async fn spec_workarea_034_an_untrust_that_did_not_answer_may_have_happened() {
         ..Trusts::default()
     });
     for (trusts, params, code, happened) in [
-        (Some(lost), untrust("figma"), "busy", Happened::Unknown),
+        (
+            Some(lost),
+            untrust("figma"),
+            "unavailable",
+            Happened::Unknown,
+        ),
         (None, untrust("figma"), "not_supported", Happened::No),
         (
             Some(Arc::default()),

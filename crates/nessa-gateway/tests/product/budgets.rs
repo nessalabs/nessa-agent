@@ -180,7 +180,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
         call(&state, &session, "budgets.list", json!({}))
             .await
             .unwrap(),
-        json!({"revision": 0, "limits": []})
+        json!({"revision": 0, "items": []})
     );
     assert_eq!(
         code(
@@ -196,7 +196,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
         "budgets.list takes no filter"
     );
     let org = json!({
-        "requestId": "set-org", "revision": 0,
+        "requestId": "set-org", "ifRevision": 0,
         "scope": {"kind": "organization"}, "period": "month", "limitMicros": 5_000_000,
     });
     let set = call(&state, &session, "budgets.set", org.clone())
@@ -213,7 +213,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
         &session,
         "budgets.set",
         json!({
-            "requestId": "set-again", "revision": 0,
+            "requestId": "set-again", "ifRevision": 0,
             "scope": {"kind": "organization"}, "period": "day", "limitMicros": 1,
         }),
     )
@@ -228,7 +228,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
         &session,
         "budgets.set",
         json!({
-            "requestId": "set-reader", "revision": 1,
+            "requestId": "set-reader", "ifRevision": 1,
             "scope": {"kind": "person", "id": "reader"}, "period": "day", "limitMicros": 700,
         }),
     )
@@ -239,7 +239,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
         .await
         .unwrap();
     assert_eq!(listed["revision"], 2);
-    let limits = listed["limits"].as_array().unwrap();
+    let limits = listed["items"].as_array().unwrap();
     assert_eq!(limits.len(), 2);
     assert_eq!(limits[0]["scope"], json!({"kind": "organization"}));
     assert_eq!(limits[0]["spentMicros"], 300);
@@ -259,7 +259,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
         &session,
         "budgets.delete",
         json!({
-            "requestId": "drop-reader", "revision": 2,
+            "requestId": "drop-reader", "ifRevision": 2,
             "scope": {"kind": "person", "id": "reader"}, "period": "day",
         }),
     )
@@ -269,7 +269,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
     let listed = call(&state, &session, "budgets.list", json!({}))
         .await
         .unwrap();
-    assert_eq!(listed["limits"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -293,7 +293,7 @@ async fn spec_budget_002_live_team_or_active_person() {
         (json!({"kind": "galaxy", "id": "x"}), "invalid_request"),
     ] {
         let params = json!({
-            "requestId": "r", "revision": 0, "scope": scope, "period": "day", "limitMicros": 1,
+            "requestId": "r", "ifRevision": 0, "scope": scope, "period": "day", "limitMicros": 1,
         });
         assert_eq!(
             code(call(&state, &session, "budgets.set", params).await),
@@ -312,7 +312,7 @@ async fn spec_budget_002_live_team_or_active_person() {
                 &session,
                 "budgets.set",
                 json!({
-                    "requestId": "r", "revision": 0,
+                    "requestId": "r", "ifRevision": 0,
                     "scope": {"kind": "team", "id": root}, "period": "day", "limitMicros": 1,
                 }),
             )
@@ -330,7 +330,7 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
     let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["items"][0]["groupId"].as_str().unwrap().to_owned();
     for n in 1..=3 {
         spend(&ledger, n, "grp_other", "reader", 10).await;
     }
@@ -357,7 +357,7 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
     )
     .await
     .unwrap();
-    let rows = first["rows"].as_array().unwrap();
+    let rows = first["items"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["sessionId"], CONVERSATION);
     assert_eq!(rows[0]["turnId"], "turn_1");
@@ -378,31 +378,31 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
         &state,
         &session,
         "usage.listModelRequests",
-        json!({"limit": 2, "cursor": first["cursor"]}),
+        json!({"limit": 2, "after": first["next"]}),
     )
     .await
     .unwrap();
-    assert_eq!(next["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(next["items"].as_array().unwrap().len(), 2);
     assert!(
-        next["rows"][0].get("providerRequestId").is_none(),
+        next["items"][0].get("providerRequestId").is_none(),
         "a provider request id over 256 bytes"
     );
-    assert_eq!(next["rows"][1]["usage"]["unsplitInput"], 40);
-    assert_eq!(next["rows"][1]["usage"]["unsplitCeiling"], "cacheWrite1h");
+    assert_eq!(next["items"][1]["usage"]["unsplitInput"], 40);
+    assert_eq!(next["items"][1]["usage"]["unsplitCeiling"], "cacheWrite1h");
     assert!(
-        next["rows"][1].get("model").is_none(),
+        next["items"][1].get("model").is_none(),
         "a request that named no model"
     );
-    assert!(next.get("cursor").is_none());
+    assert!(next.get("next").is_none());
     let from_start = call(
         &state,
         &session,
         "usage.listModelRequests",
-        json!({"cursor": ""}),
+        json!({"after": ""}),
     )
     .await
     .unwrap();
-    assert_eq!(from_start["rows"].as_array().unwrap().len(), 4);
+    assert_eq!(from_start["items"].as_array().unwrap().len(), 4);
     let everything = call(
         &state,
         &session,
@@ -411,7 +411,7 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
     )
     .await
     .unwrap();
-    assert_eq!(everything["rows"].as_array().unwrap().len(), 4);
+    assert_eq!(everything["items"].as_array().unwrap().len(), 4);
     assert_eq!(
         code(
             call(
@@ -444,7 +444,7 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
     )
     .await
     .unwrap();
-    assert!(later["rows"].as_array().unwrap().is_empty());
+    assert!(later["items"].as_array().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -459,7 +459,7 @@ async fn spec_budget_004_member_refused() {
         (
             "budgets.set",
             json!({
-                "requestId": "r", "revision": 0,
+                "requestId": "r", "ifRevision": 0,
                 "scope": {"kind": "organization"}, "period": "day", "limitMicros": 1,
             }),
         ),
@@ -489,7 +489,7 @@ async fn spec_budget_001_request_id_names_one_command() {
     let (state, session, _ledger) = admin(&directory).await;
     let org = |request: &str, limit: u64| {
         json!({
-            "requestId": request, "revision": 0,
+            "requestId": request, "ifRevision": 0,
             "scope": {"kind": "organization"}, "period": "day", "limitMicros": limit,
         })
     };
@@ -519,7 +519,7 @@ async fn spec_budget_001_request_id_names_one_command() {
                 &session,
                 "budgets.delete",
                 json!({
-                    "requestId": "first", "revision": 1,
+                    "requestId": "first", "ifRevision": 1,
                     "scope": {"kind": "organization"}, "period": "day",
                 }),
             )
@@ -532,7 +532,7 @@ async fn spec_budget_001_request_id_names_one_command() {
         &session,
         "budgets.delete",
         json!({
-            "requestId": "drop-month", "revision": 1,
+            "requestId": "drop-month", "ifRevision": 1,
             "scope": {"kind": "organization"}, "period": "month",
         }),
     )
@@ -544,8 +544,8 @@ async fn spec_budget_001_request_id_names_one_command() {
         "removing no limit changes nothing"
     );
     for params in [
-        json!({"cursor": "abc"}),
-        json!({"cursor": "-1"}),
+        json!({"after": "abc"}),
+        json!({"after": "-1"}),
         json!({"sinceMs": 9_007_199_254_740_992_u64}),
         json!({"sessionId": CONVERSATION.to_uppercase()}),
     ] {

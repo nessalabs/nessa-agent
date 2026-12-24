@@ -22,7 +22,7 @@ async function holdEvents(page: Page): Promise<Hold> {
   let refused = 0
   const held: (() => void)[] = []
   const answers = new Set<string>()
-  await page.routeWebSocket(/\/connection(?:\?|$)/, (socket) => {
+  await page.routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, (socket) => {
     const server = socket.connectToServer()
     socket.onMessage((raw) => {
       const frame = JSON.parse(String(raw))

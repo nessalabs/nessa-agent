@@ -55,7 +55,7 @@ impl SourceHarness for ArtifactFixture {
         let count = self.comments.fetch_add(1, Ordering::SeqCst);
         let ask = json!({"requestId": format!("comment {count}"), "artifactId": self.artifact, "version": 1, "text": "Shorter."});
         self.inner.carried_out("artifacts.addComment", ask).await;
-        format!("\"change\":{}", self.stands().await)
+        format!("\"revision\":{}", self.stands().await)
     }
 }
 
@@ -71,7 +71,7 @@ impl Client {
         let change = &told["payload"]["change"];
         (
             change["version"].as_u64().unwrap(),
-            change["change"].as_u64().unwrap(),
+            change["revision"].as_u64().unwrap(),
         )
     }
 }

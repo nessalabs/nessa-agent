@@ -117,7 +117,7 @@ told! {
         Stale => RevisionMoved,
         ReplaceRequired => ReplaceRequired,
         NotADocument => NotADocument,
-        VersionCap => VersionCap,
+        VersionCap => VersionLimitReached,
         UploadNotHeld => AttachmentNotFound,
     } never {
         CommentGone TooOften

@@ -37,7 +37,7 @@ async fn a_rule_store_that_breaks_answers_try_again_and_keeps_the_rule() {
     let session = authenticate(&state).await;
 
     for (fault, code) in [
-        (RuleCatalogError::Unavailable, "busy"),
+        (RuleCatalogError::Unavailable, "unavailable"),
         (RuleCatalogError::Refused, "not_allowed"),
     ] {
         rules.break_catalog(fault);
@@ -47,7 +47,7 @@ async fn a_rule_store_that_breaks_answers_try_again_and_keeps_the_rule() {
 
     rules.mend_catalog();
     let kept = payload(listed(&state, &session).await);
-    assert_eq!(kept["rules"][0]["id"], "kept");
+    assert_eq!(kept["items"][0]["ruleId"], "kept");
     assert_eq!(payload(revoked(&state, &session).await)["applied"], true);
     assert_eq!(payload(revoked(&state, &session).await)["applied"], false);
 }

@@ -112,7 +112,7 @@ async fn the_caller_comes_first_then_the_deepest_groups_by_name() {
         choices,
         json!({
             "revision": 7,
-            "owners": [
+            "items": [
                 { "owner": { "kind": "person", "id": "ada" }, "name": null, "people": 1 },
                 group("design", "Design", 2),
                 group("web", "Web", 1),
@@ -128,7 +128,7 @@ async fn who_reaches_an_owner_is_read_from_what_the_caller_reaches() {
     assert_eq!(
         everyone.unwrap(),
         json!({
-            "people": [
+            "items": [
                 { "principalId": "ada", "displayName": "Ada", "you": true },
                 { "principalId": "ben", "displayName": "Ben", "you": false },
             ],
@@ -137,7 +137,7 @@ async fn who_reaches_an_owner_is_read_from_what_the_caller_reaches() {
     );
     let yours = ask::<OwnersListPeople>(Ok(teams()), of("person", "ada")).await;
     assert_eq!(
-        yours.unwrap()["people"],
+        yours.unwrap()["items"],
         json!([{ "principalId": "ada", "displayName": "Ada", "you": true }])
     );
     for elsewhere in [of("group", "sales"), of("person", "ben")] {
@@ -181,7 +181,7 @@ async fn a_list_too_long_for_one_answer_is_cut_and_says_so() {
         .await
         .unwrap();
     assert_eq!(page["complete"], false);
-    let listed = page["people"].as_array().unwrap().len();
+    let listed = page["items"].as_array().unwrap().len();
     assert!((1..=128).contains(&listed), "{listed}");
     assert!(page.to_string().len() <= MAX_PAYLOAD_BYTES as usize - 900);
 }

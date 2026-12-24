@@ -15,7 +15,7 @@ async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show()
     first.names.calls(&second.device(), "Studio");
     let (approval, number) = shows_numbers(&first, &second).await;
     let listed = first.asks("accountKey.listApprovals", json!({})).await;
-    let row = &listed["approvals"][0];
+    let row = &listed["items"][0];
     assert_eq!(row["approvalId"], approval);
     assert_eq!(row["number"], number);
     assert_eq!(row["deviceName"], "Studio");
@@ -40,7 +40,7 @@ async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show()
     assert_eq!(second.state().await["state"], "changing");
     second.settles().await;
 
-    let devices = first.asks("accountKey.listDevices", json!({})).await["devices"].clone();
+    let devices = first.asks("accountKey.listDevices", json!({})).await["items"].clone();
     let find = |computer: &Computer| {
         let rows = devices.as_array().unwrap().iter();
         rows.filter(|one| one["deviceId"] == computer.device())
@@ -109,7 +109,7 @@ async fn spec_keyrun_005_each_refusal_has_its_own_code() {
         "last_device"
     );
     let without_the_key = second.asks("accountKey.listDevices", json!({})).await;
-    assert_eq!(without_the_key["devices"], json!([]));
+    assert_eq!(without_the_key["items"], json!([]));
     first.service.fail_next([Fault::Offline]);
     assert_eq!(
         first.refuses("accountKey.getStatus", json!({})).await,
@@ -162,8 +162,8 @@ async fn spec_keyrun_005_params_outside_the_contract_are_refused() {
             "accountKey.recover",
             json!({"requestId": "a", "recoveryCode": "short"}),
         ),
-        ("accountKey.listDevices", json!({"cursor": "not a cursor"})),
-        ("accountKey.listApprovals", json!({"cursor": ""})),
+        ("accountKey.listDevices", json!({"after": "not a cursor"})),
+        ("accountKey.listApprovals", json!({"after": ""})),
         (
             "accountKey.removeDevice",
             json!({"requestId": "a", "deviceId": "b", "code": "short"}),
@@ -218,7 +218,7 @@ async fn spec_keyrun_012_a_lost_code_is_replaced_and_the_other_computer_says_yes
         (&json!("replaced"), &json!(2))
     );
     second.names.calls("device_phone", "Pixel");
-    let listed = second.asks("accountKey.listDevices", json!({})).await["devices"].clone();
+    let listed = second.asks("accountKey.listDevices", json!({})).await["items"].clone();
     let phone = json!({"deviceId": "device_phone", "name": "Pixel", "kind": "computer", "thisDevice": false, "signedIn": true});
     assert_eq!(
         listed,
@@ -385,12 +385,7 @@ async fn spec_keyrun_009_names_never_hold_up_an_approval_and_are_asked_for_spari
     has_a_key(&first).await;
     shows_numbers(&first, &second).await;
     first.names.asked.store(0, Ordering::SeqCst);
-    let name = |rows: &Value| {
-        rows["approvals"][0]["deviceName"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-    };
+    let name = |rows: &Value| rows["items"][0]["deviceName"].as_str().unwrap().to_owned();
     let device = second.device();
     let fallback = format!("Device {}", &device[device.len() - 4..]);
     let asks = || first.asks("accountKey.listApprovals", json!({}));
@@ -428,7 +423,7 @@ async fn spec_ndev_070_a_device_without_the_key_is_signed_out_from_settings() {
     let (first, _, _) = two_computers().await;
     has_a_key(&first).await;
     first.names.calls("device_phone", "Pixel");
-    let shown = first.asks("accountKey.listDevices", json!({})).await["devices"].clone();
+    let shown = first.asks("accountKey.listDevices", json!({})).await["items"].clone();
     let phone = json!({"deviceId": "device_phone", "name": "Pixel", "kind": "computer", "thisDevice": false, "opens": false, "signedIn": true});
     assert_eq!(shown.as_array().unwrap().len(), 2);
     assert_eq!(shown[1], phone);
@@ -437,7 +432,7 @@ async fn spec_ndev_070_a_device_without_the_key_is_signed_out_from_settings() {
     let done = first.asks("accountKey.signOutDevice", asked).await;
     assert_eq!(done["requestId"], "out");
     assert_eq!(done["status"]["state"], "ready");
-    let left = first.asks("accountKey.listDevices", json!({})).await["devices"].clone();
+    let left = first.asks("accountKey.listDevices", json!({})).await["items"].clone();
     assert_eq!(left.as_array().unwrap().len(), 1);
     let own = json!({"requestId": "own", "deviceId": first.device()});
     let refused = first.answers("accountKey.signOutDevice", own).await;

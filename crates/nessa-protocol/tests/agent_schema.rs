@@ -41,9 +41,9 @@ fn agents_where(fact: impl Fn(&AgentDescriptor) -> bool) -> BTreeSet<String> {
 #[test]
 fn spec_agent_001_registries_match_descriptors_agent_lists_hold_every_agent() {
     for (definition_name, field) in [
-        ("AgentsListResult", "agents"),
-        ("AgentsListRuntimesResult", "agents"),
-        ("AgentsListDetailsResult", "agents"),
+        ("AgentsListResult", "items"),
+        ("AgentsListRuntimesResult", "items"),
+        ("AgentsListDetailsResult", "items"),
         ("AgentsListResult", "launchSources"),
         ("AgentsListResult", "runtimes"),
     ] {

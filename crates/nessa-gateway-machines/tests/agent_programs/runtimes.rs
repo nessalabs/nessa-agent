@@ -356,7 +356,7 @@ async fn spec_runupd_002_the_catalog_carries_the_published_statuses() {
     let status = call::<AgentsListRuntimes>(&setup.area, json!({}))
         .await
         .unwrap();
-    assert_eq!(listed["runtimes"], status["agents"]);
+    assert_eq!(listed["runtimes"], status["items"]);
     assert_eq!(listed["runtimes"][0]["pinned"], true);
     assert_eq!(listed["runtimes"][0]["generation"], 2);
 }
@@ -368,7 +368,7 @@ async fn spec_runupd_002_status_starts_no_runtime_check() {
         let status = call::<AgentsListRuntimes>(&setup.area, json!({}))
             .await
             .unwrap();
-        assert_eq!(status["agents"][0]["generation"], 1);
+        assert_eq!(status["items"][0]["generation"], 1);
         let listed = call::<AgentsList>(&setup.area, json!({})).await.unwrap();
         assert_eq!(listed["runtimes"][0]["generation"], 1, "{listed}");
     }
@@ -432,7 +432,7 @@ async fn spec_runupd_009_a_recheck_the_resolver_cannot_start_still_counts() {
             call::<AgentsCheckRuntimes>(&setup.area, json!({ "requestId": format!("r{attempt}") }))
                 .await;
         if attempt < RECHECKS_PER_WINDOW {
-            assert_eq!(answer, unknown("busy"));
+            assert_eq!(answer, unknown("unavailable"));
         } else {
             rate_limited(answer);
         }
@@ -531,7 +531,7 @@ async fn a_pin_that_can_not_be_checked_or_stored_says_whether_it_may_be_in_effec
     let path = json!("/usr/local/bin/claude");
     assert_eq!(
         pin(&unchecked, path.clone(), "pin-1").await,
-        nothing("busy")
+        nothing("unavailable")
     );
     assert!(unchecked.audit.records.lock().unwrap().is_empty());
     let unstored = setup(Runtimes::new(false, None));

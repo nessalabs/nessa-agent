@@ -59,7 +59,7 @@ pub(super) fn not_admitted(code: &'static str) -> NotRead {
         code,
         details: None,
     };
-    if code == SharedRefusal::Unavailable.code() {
+    if SharedRefusal::passes(code) {
         NotRead::Again(Some(refusal))
     } else {
         NotRead::Refused(refusal)

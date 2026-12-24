@@ -2282,7 +2282,7 @@ async fn spec_appright_004_an_approved_update_that_names_no_choice_turns_nothing
             &[Everything],
             &[Everything],
             &[Everything, SessionsReadEverywhere],
-            &["sessions.read.everywhere", "everything"],
+            &["everything", "sessions.read.everywhere"],
         ),
     ];
     for (first, off, next, expected) in cases {

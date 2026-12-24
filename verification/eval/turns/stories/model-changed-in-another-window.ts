@@ -24,7 +24,7 @@ export default story(
     try {
       let release: (() => void) | undefined
       const sends: unknown[] = []
-      await page.routeWebSocket(/\/connection(?:\?|$)/, (socket) => {
+      await page.routeWebSocket(/\/(?:browser\/session|connection)(?:\?|$)/, (socket) => {
         const server = socket.connectToServer()
         socket.onMessage((raw) => {
           const frame = JSON.parse(String(raw))

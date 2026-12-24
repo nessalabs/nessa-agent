@@ -400,7 +400,7 @@ fn online_product_aggregate_boundary_and_read_privilege_are_actual() {
         &params,
     );
     assert_eq!(accepted["ok"], true, "{accepted}");
-    assert_eq!(accepted["payload"]["records"].as_array().unwrap().len(), 1);
+    assert_eq!(accepted["payload"]["items"].as_array().unwrap().len(), 1);
     params.request.max_payload_bytes += 1;
     let refused = client.call(
         nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS,

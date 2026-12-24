@@ -46,7 +46,7 @@ fn both_rule_methods_have_their_handler() {
     for name in nessa_contract_people::methods::names::ALL {
         assert_eq!(
             routes.answers(name),
-            name.starts_with("organization."),
+            ["organization.getPolicy", "organization.setPolicy"].contains(name),
             "{name}"
         );
     }
@@ -97,7 +97,7 @@ async fn the_rule_is_the_chosen_one_or_the_enterprises() {
 async fn a_change_is_recorded_as_the_callers_and_told_to_who_follows_it() {
     let (area, registry, told) = area(Registry::default(), None);
     let rule = json!({ "directory": "hidden", "sharingOut": false, "sharingIn": false });
-    let set = json!({ "revision": 4, "rule": rule });
+    let set = json!({ "ifRevision": 4, "rule": rule });
     let set = ask::<OrganizationSetPolicy>(&area, &caller(), set).await;
     assert_eq!(set, Ok(json!({ "revision": 5 })));
     let asked = registry.asked.lock().unwrap().clone();
@@ -140,7 +140,7 @@ async fn a_refused_change_says_why_and_who_follows_it_hears_only_what_may_have_h
             ..Registry::default()
         };
         let (area, _, told) = area(registry, None);
-        let set = json!({ "revision": 4, "rule": null });
+        let set = json!({ "ifRevision": 4, "rule": null });
         let answer = ask::<OrganizationSetPolicy>(&area, &caller(), set).await;
         assert_eq!(answer, Err(said), "{error:?}");
         assert_eq!(told.0.load(Ordering::SeqCst), heard, "{error:?}");

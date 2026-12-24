@@ -283,7 +283,7 @@ async fn only_a_new_invitation_can_be_one_too_many() {
     let [create, rest @ ..] = refused(full).await;
     assert_eq!(create, nothing("pairing_limit_reached"));
     for said in rest {
-        assert_eq!(said, unknown("busy"));
+        assert_eq!(said, unknown("unavailable"));
     }
 }
 

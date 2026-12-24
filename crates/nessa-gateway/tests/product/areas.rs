@@ -220,7 +220,7 @@ async fn spec_gwcall_003_a_role_taken_away_after_signing_in() {
 #[tokio::test]
 async fn spec_gwcall_002_the_wire_says_whether_it_happened() {
     let world = world(Does::Refuses).await;
-    let delete = json!({ "revision": 1, "groupId": "design" });
+    let delete = json!({ "ifRevision": 1, "groupId": "design" });
     for (method, params, said) in [
         ("groups.list", json!({}), Applied::No),
         ("groups.delete", json!({ "groupId": 7 }), Applied::No),
@@ -409,7 +409,7 @@ async fn spec_gwcall_011_the_gateway_writes_one_line_for_each_end() {
     }
     lines.0.lock().unwrap().clear();
     let world = world(Does::Answers).await;
-    let gone = json!({ "revision": 1, "groupId": "design" });
+    let gone = json!({ "ifRevision": 1, "groupId": "design" });
     let unknown = call(&world.state, &world.session, "groups.delete", gone).await;
     assert_eq!(code(unknown), "unavailable");
     says(

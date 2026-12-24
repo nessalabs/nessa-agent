@@ -84,7 +84,7 @@ async fn spec_appref_001_each_refusal_opens_nothing_and_says_so() {
     });
     for (up, gate, params, code) in [
         (true, an_app(), chat(NOT_ITS_CHAT), "not_found"),
-        (false, an_app(), chat(ITS_CHAT), "busy"),
+        (false, an_app(), chat(ITS_CHAT), "unavailable"),
         (true, an_app(), chat("x"), "invalid_request"),
         (
             true,

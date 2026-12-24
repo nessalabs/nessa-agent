@@ -51,7 +51,7 @@ export default story(
         },
         {
           do: "text",
-          chunks: [DELEGATED_PREFIX, "${thread.threadId}", " ", "${thread.turnId}"],
+          chunks: [DELEGATED_PREFIX, "${thread.threadId}", " ", "${thread.executionId}"],
         },
         { do: "end" },
       ],

@@ -573,9 +573,9 @@ const PAIRING_GRANT: &str = PAIRED_READER[0];
 
 /// The command's request id, or the frame id when the command names none.
 fn command_request_id(frame: &RequestFrame) -> String {
-    frame
-        .params
-        .get("requestId")
+    ["requestId", "ofRequestId"]
+        .iter()
+        .find_map(|name| frame.params.get(name))
         .and_then(serde_json::Value::as_str)
         .filter(|id| !id.trim().is_empty())
         .unwrap_or(frame.id.as_str())

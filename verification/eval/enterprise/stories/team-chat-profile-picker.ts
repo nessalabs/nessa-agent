@@ -325,7 +325,7 @@ export default story(
             const hook = (
               globalThis as unknown as Record<string, (id: string) => Promise<void>>
             )[place]
-            const conversationId = frame.params?.conversationId ?? ""
+            const sessionId = frame.params?.sessionId ?? ""
             void hook?.(conversationId).then(() => originalSend.call(this, data))
           }
           return restoreSend

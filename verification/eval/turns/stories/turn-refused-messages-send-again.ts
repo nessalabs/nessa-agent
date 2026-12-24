@@ -35,33 +35,36 @@ export default story(
     const window = await people.owner.window("chromium")
     try {
       let refuseCount = 0
-      await window.page.routeWebSocket(/\/connection$/, (ws) => {
-        const server = ws.connectToServer()
-        ws.onMessage((raw) => {
-          if (typeof raw === "string" && refuseCount > 0) {
-            try {
-              const frame = JSON.parse(raw) as { id?: string; method?: string }
-              if (frame.method === "sessions.send" && frame.id) {
-                refuseCount -= 1
-                ws.send(
-                  JSON.stringify({
-                    type: "res",
-                    id: frame.id,
-                    ok: false,
-                    error: { code: "unavailable", message: "offline" },
-                  }),
-                )
+      await window.page.routeWebSocket(
+        /\/(?:browser\/session|connection)(?:\?|$)/,
+        (ws) => {
+          const server = ws.connectToServer()
+          ws.onMessage((raw) => {
+            if (typeof raw === "string" && refuseCount > 0) {
+              try {
+                const frame = JSON.parse(raw) as { id?: string; method?: string }
+                if (frame.method === "sessions.send" && frame.id) {
+                  refuseCount -= 1
+                  ws.send(
+                    JSON.stringify({
+                      type: "res",
+                      id: frame.id,
+                      ok: false,
+                      error: { code: "unavailable", message: "offline" },
+                    }),
+                  )
+                  return
+                }
+              } catch {
+                server.send(raw)
                 return
               }
-            } catch {
-              server.send(raw)
-              return
             }
-          }
-          server.send(raw)
-        })
-        server.onMessage((raw) => ws.send(raw))
-      })
+            server.send(raw)
+          })
+          server.onMessage((raw) => ws.send(raw))
+        },
+      )
 
       await window.page.reload({ waitUntil: "domcontentloaded" })
       await waitFor(

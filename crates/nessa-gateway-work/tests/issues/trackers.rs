@@ -163,7 +163,7 @@ impl Trackers for StandInTrackers {
 }
 
 fn open_page(issue: &Issue) -> Value {
-    json!({"issue": issue.id.as_str(), "slot": "issue.details"})
+    json!({"issueId": issue.id.as_str(), "slot": "issue.details"})
 }
 
 fn close_issue() -> Value {
@@ -251,11 +251,11 @@ async fn spec_workarea_043_a_provider_is_tried_and_told_to_close() {
     for (refusal, told) in [
         (
             ProbeRefused::NotAsked(SharedRefusal::Unavailable),
-            ("busy", "no"),
+            ("unavailable", "no"),
         ),
         (
             ProbeRefused::Asked(SharedRefusal::Unavailable),
-            ("busy", "unknown"),
+            ("unavailable", "unknown"),
         ),
         (
             ProbeRefused::NotRecorded { asked: true },

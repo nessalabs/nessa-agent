@@ -402,7 +402,7 @@ fn grants(authority: &Authority, actions: &[&str]) {
 /// one host.
 fn composed_catalog() -> AgentsListResult {
     serde_json::from_value(json!({
-        "agents": [{
+        "items": [{
             "agent": "claude",
             "launchSource": "default",
             "defaultModel": "test",
@@ -937,7 +937,7 @@ impl SubscriptionFixture {
     async fn listed(&self) -> Vec<Value> {
         let listed = self.call("sessions.list", json!({})).await;
         assert_eq!(listed["ok"], true, "{listed}");
-        listed["payload"]["conversations"]
+        listed["payload"]["items"]
             .as_array()
             .unwrap()
             .clone()
@@ -1565,7 +1565,7 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     let uses = grant_uses(&fixture);
     let recorded = use_for(&uses, "before-link");
     assert_eq!(recorded["grant"]["principalId"], "gateway:peer");
-    assert_eq!(recorded["grant"]["revision"], comment_epoch);
+    assert_eq!(recorded["grant"]["policyRevision"], comment_epoch);
     assert!(recorded["grant"]["personId"].is_null());
     assert_eq!(recorded["target"]["action"], "conversation.comment");
     let send = fixture
@@ -1586,7 +1586,7 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     let uses = grant_uses(&fixture);
     let linked_use = use_for(&uses, "with-link");
     assert_eq!(linked_use["grant"]["personId"], "principal");
-    assert_eq!(linked_use["grant"]["revision"], comment_epoch);
+    assert_eq!(linked_use["grant"]["policyRevision"], comment_epoch);
     let still = fixture
         .call(
             "sessions.send",
@@ -1608,7 +1608,7 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     let uses = grant_uses(&fixture);
     let driven_use = use_for(&uses, "send-driven");
     assert_eq!(driven_use["grant"]["principalId"], "gateway:peer");
-    assert_eq!(driven_use["grant"]["revision"], drive_epoch);
+    assert_eq!(driven_use["grant"]["policyRevision"], drive_epoch);
     assert_eq!(driven_use["grant"]["personId"], "principal");
     assert_eq!(driven_use["target"]["action"], "conversation.drive");
     let session = crate::conversation::application::conversation_session(&fixture.id);
@@ -1758,7 +1758,7 @@ async fn a_comment_or_drive_grant_reads_on_the_socket_as_read_does() {
         let listed = fixture.call("sessions.list", json!({})).await;
         assert_eq!(listed["ok"], true, "{listed}");
         assert_eq!(
-            listed["payload"]["conversations"].as_array().unwrap().len(),
+            listed["payload"]["items"].as_array().unwrap().len(),
             1
         );
         fixture.grant_to(ShareGrantTransition::Revoke).await;
@@ -1817,19 +1817,19 @@ fn drive_params(method: &str, id: &ConversationId, execution: &str) -> Value {
         }
         "reviews.answer" => {
             params["permissionId"] = json!("permission");
-            params["review"] = json!("0123456789abcdef0123456789abcdef");
+            params["reviewId"] = json!("0123456789abcdef0123456789abcdef");
             params["optionId"] = json!("allow");
         }
         "reviews.cancel" => {
             params["permissionId"] = json!("permission");
-            params["review"] = json!("0123456789abcdef0123456789abcdef");
+            params["reviewId"] = json!("0123456789abcdef0123456789abcdef");
             params["reason"] = json!("no");
         }
         "reviews.read" => {
             let _ = execution;
             params = json!({
                 "sessionId": id.to_string(),
-                "review": "0123456789abcdef0123456789abcdef",
+                "reviewId": "0123456789abcdef0123456789abcdef",
                 "offset": 0,
                 "maxBytes": 1,
             });
@@ -1838,18 +1838,19 @@ fn drive_params(method: &str, id: &ConversationId, execution: &str) -> Value {
             let _ = execution;
             params = json!({
                 "sessionId": id.to_string(),
-                "question": "0123456789abcdef0123456789abcdef",
+                "questionSetId": "0123456789abcdef0123456789abcdef",
                 "offset": 0,
                 "maxBytes": 1,
             });
         }
         "questions.answer" => {
             params["questionId"] = json!("question");
-            params["question"] = json!("0123456789abcdef0123456789abcdef");
+            params["questionSetId"] = json!("0123456789abcdef0123456789abcdef");
         }
         // The receipt of the message `SubscriptionFixture::turn` sent.
         "sessions.getReceipt" => {
-            params["requestId"] = json!(format!("send-{execution}"));
+            params.as_object_mut().unwrap().remove("requestId");
+            params["ofRequestId"] = json!(format!("send-{execution}"));
             params["operation"] = json!("submit");
             params["text"] = json!(format!("question {execution}"));
             params["attachments"] = json!([]);
@@ -2354,7 +2355,7 @@ fn note_params(id: &ConversationId, request: &str, text: &str) -> Value {
 fn comment_params(method: &str, id: &ConversationId, request: &str) -> Value {
     match method {
         "sessions.addNote" => note_params(id, request, "x"),
-        _ => json!({"sessionId": id.to_string(), "requestId": request}),
+        _ => json!({"sessionId": id.to_string(), "ofRequestId": request}),
     }
 }
 
@@ -2510,7 +2511,7 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
     let status = fixture
         .call(
             "sessions.getNote",
-            json!({"sessionId": fixture.id.to_string(), "requestId": "comment"}),
+            json!({"sessionId": fixture.id.to_string(), "ofRequestId": "comment"}),
         )
         .await;
     assert_eq!(status["payload"]["found"], true, "{status}");
@@ -2737,7 +2738,7 @@ async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
     let status = fixture
         .call(
             "sessions.getNote",
-            json!({"sessionId": fixture.id.to_string(), "requestId": "one-more"}),
+            json!({"sessionId": fixture.id.to_string(), "ofRequestId": "one-more"}),
         )
         .await;
     assert_eq!(status["payload"]["found"], false, "{status}");
@@ -2776,11 +2777,11 @@ async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
 async fn message_status_finds_the_callers_own_note_by_its_request() {
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
-    let status = |request: &str| json!({"sessionId": fixture.id.to_string(), "requestId": request});
+    let status = |request: &str| json!({"sessionId": fixture.id.to_string(), "ofRequestId": request});
     let unknown = fixture.call("sessions.getNote", status("never")).await;
     assert_eq!(
         unknown["payload"],
-        json!({"found": false, "requestId": "never"}),
+        json!({"found": false, "ofRequestId": "never"}),
         "{unknown}"
     );
     let receipt = fixture
@@ -2843,7 +2844,7 @@ async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
     let status = fixture
         .call(
             "sessions.getNote",
-            json!({"sessionId": fixture.id.to_string(), "requestId": "longest"}),
+            json!({"sessionId": fixture.id.to_string(), "ofRequestId": "longest"}),
         )
         .await;
     assert_eq!(status["error"]["code"], "session_deleted", "{status}");
@@ -3029,7 +3030,7 @@ fn next_turn_params(id: &ConversationId, request: &str, text: &str) -> Value {
 
 /// `sessions.getNote` params for request `request`.
 fn status_params(id: &ConversationId, request: &str) -> Value {
-    json!({"sessionId": id.to_string(), "requestId": request})
+    json!({"sessionId": id.to_string(), "ofRequestId": request})
 }
 
 /// Rows J22 and J24: the owner leaves a note for the next turn. It is
@@ -4209,7 +4210,7 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
     let answer = fixture
         .call("folderGrants.set", share("phone", "/no/such/folder"))
         .await;
-    assert_eq!(answer["error"]["code"], "not_found", "{answer}");
+    assert_eq!(answer["error"]["code"], "path_not_found", "{answer}");
     let answer = fixture
         .call("folderGrants.set", share("phone", &shown))
         .await;
@@ -4219,7 +4220,7 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
     );
     let listed = fixture.call("folderGrants.list", json!({})).await;
     assert_eq!(
-        listed["payload"]["grants"],
+        listed["payload"]["items"],
         json!([{
             "receiverId": "phone-receiver",
             "revision": answer["payload"]["revision"],
@@ -4232,7 +4233,7 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
     let rest = fixture
         .call("folderGrants.list", json!({"after": "r:phone-receiver"}))
         .await;
-    assert_eq!(rest["payload"], json!({"grants":[]}));
+    assert_eq!(rest["payload"], json!({"items":[]}));
     let revoke = json!({"requestId": "revoke-phone", "credentialId": "phone"});
     let revoked = fixture.call("folderGrants.revoke", revoke.clone()).await;
     assert!(
@@ -4247,6 +4248,6 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         .await;
     assert_eq!(again["payload"], json!({}), "{again}");
     let listed = fixture.call("folderGrants.list", json!({})).await;
-    assert_eq!(listed["payload"]["grants"][0]["capabilities"], json!([]));
-    assert!(listed["payload"]["grants"][0].get("path").is_none());
+    assert_eq!(listed["payload"]["items"][0]["capabilities"], json!([]));
+    assert!(listed["payload"]["items"][0].get("path").is_none());
 }

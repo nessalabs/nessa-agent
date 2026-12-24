@@ -428,7 +428,7 @@ fn inventory_and_load_refuse_oversized_stored_manifests() {
 #[test]
 fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
     use nessa_local_database::OpenError;
-    for version in [1, 9] {
+    for version in [1, 10] {
         let (_fixture, path) = private_database();
         let _private =
             nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
@@ -445,7 +445,7 @@ fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
         };
         assert!(
             match version {
-                9 => matches!(refused, OpenError::Damaged(_)),
+                10 => matches!(refused, OpenError::Damaged(_)),
                 _ => matches!(refused, OpenError::Upgrade { from: 5, .. }),
             },
             "{refused:?}"
@@ -525,7 +525,7 @@ PRAGMA user_version = 1;",
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
 }
 
 #[test]
@@ -945,7 +945,7 @@ fn spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record()
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
 }
 
 fn asked(request_id: &str) -> nessa_app_package::AppsRequester {
@@ -1673,4 +1673,65 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
         }]
     );
     assert_eq!(store.team_rules().unwrap().approved().count(), 1);
+}
+
+#[test]
+fn spec_appright_006_a_version_9_stores_rights_take_their_new_names() {
+    use nessa_apps_core::update::VersionTrust;
+    use nessa_types::app_rights::PluginRight;
+    let (_fixture, path) = private_database();
+    drop(InstalledAppStore::open(&path).unwrap());
+    let held = package("notes", b"<h1>app</h1>".to_vec());
+    let mut manifest = serde_json::from_slice::<serde_json::Value>(held.manifest().json()).unwrap();
+    manifest["requestedCapabilities"] =
+        json!(["chats.read", "devices.read.everywhere", "issues.change"]);
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute(
+            "INSERT INTO installed_apps (app_id, manifest) VALUES ('notes', ?1)",
+            params![manifest.to_string().as_bytes()],
+        )
+        .unwrap();
+    connection
+        .execute_batch(
+            r#"INSERT INTO installed_app_setup
+                 (app_id, install_id, step, generation, trust, turned_off, chosen_off)
+                 VALUES ('notes', 'notes', 3, 0, 'team', '["chats.read"]', '["chats.read"]');
+               PRAGMA user_version = 9;"#,
+        )
+        .unwrap();
+    for (name, bytes) in held.assets() {
+        connection
+            .execute(
+                "INSERT INTO installed_app_assets (app_id, path, bytes) VALUES ('notes', ?1, ?2)",
+                params![name, bytes],
+            )
+            .unwrap();
+    }
+    drop(connection);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let app = ExtensionAppId::new("notes").unwrap();
+    let loaded = store.load(&app).unwrap().unwrap();
+    let asks: Vec<_> = loaded
+        .manifest()
+        .requested_capabilities()
+        .iter()
+        .copied()
+        .collect();
+    assert_eq!(
+        asks,
+        [
+            PluginRight::SessionsRead,
+            PluginRight::IssuesChange,
+            PluginRight::MachinesReadEverywhere,
+        ]
+    );
+    let setup = store.setup(&app).unwrap().unwrap();
+    assert_eq!(setup.turned_off, ["sessions.read"]);
+    assert_eq!(setup.trust, VersionTrust::Local);
+    let renamed = store.renamed_permissions().unwrap();
+    assert_eq!(renamed.len(), 1);
+    assert_eq!(renamed[0].store_version, 10);
+    assert_eq!(renamed[0].turned_off.1, ["sessions.read"]);
 }

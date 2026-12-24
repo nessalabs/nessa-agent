@@ -40,7 +40,7 @@ const SESSION_READY = {
   membershipId: "membership",
   credentialId: "owner-credential",
   audienceId: "gateway",
-  expiresAt: 2_000_000_000,
+  expiresAtSeconds: 2_000_000_000,
   grants: [
     ...readPermissions.map(GRANT),
     ...workPermissions.map(GRANT),
@@ -82,7 +82,7 @@ const AGENTS_LIST = {
   gatewayEpoch: "0123456789abcdef0123456789abcdef",
   launchSources: [],
   runtimes: [],
-  agents: [
+  items: [
     {
       agent: "claude",
       launchSource: "default",
@@ -135,7 +135,7 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
         event: "connection.challenged",
         seq: 1,
         stateVersion: 0,
-        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAt: 2_000_000_000 },
+        payload: { minVersion: 1, maxVersion: 1, nonce, expiresAtSeconds: 2_000_000_000 },
       }),
     )
     socket.onMessage((raw) => {
@@ -165,11 +165,11 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
         return
       }
       if (frame.method === "projects.list") {
-        send({ ok: true, payload: { channels: [], complete: true } })
+        send({ ok: true, payload: { items: [], complete: true } })
         return
       }
       if (frame.method === "plugins.list") {
-        send({ ok: true, payload: { apps: [] } })
+        send({ ok: true, payload: { items: [] } })
         return
       }
       if (frame.method === "sessions.followList") {
@@ -204,7 +204,7 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
         return
       }
       if (frame.method === "terminals.list") {
-        send({ ok: true, payload: { terminals: [] } })
+        send({ ok: true, payload: { items: [] } })
         return
       }
       if (frame.method === "accountKey.getStatus") {

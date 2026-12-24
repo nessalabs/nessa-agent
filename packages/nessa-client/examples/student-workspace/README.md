@@ -60,4 +60,4 @@ const review = await client.plugins.review({ package: pkg })
 await client.plugins.install({ package: pkg, reviewedDigest: review.digest })
 ```
 
-Once installed, pin `student-workspace` to the desktop sidebar from Settings or via `plugins.setPinned({ requestId, appId: "student-workspace", sidebar: true })`. When mounted, `SandboxedDocumentFrame` injects Nessa's active theme tokens and `nessa.onTheme` tells the page of each light/dark change.
+Once installed, pin `student-workspace` to the desktop sidebar from Settings or via `plugins.setPinned({ requestId, pluginId: "student-workspace", sidebar: true })`. When mounted, `SandboxedDocumentFrame` injects Nessa's active theme tokens and `nessa.onTheme` tells the page of each light/dark change.

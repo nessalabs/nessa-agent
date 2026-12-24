@@ -80,5 +80,5 @@ async fn spec_workarea_007_a_paired_device_reaches_no_folder_through_the_real_ga
     fixture.state = owners;
     let after = fixture.carried_out("folders.list", json!({})).await;
     assert_eq!(after, before);
-    assert_eq!(after["folders"].as_array().unwrap().len(), 1);
+    assert_eq!(after["items"].as_array().unwrap().len(), 1);
 }

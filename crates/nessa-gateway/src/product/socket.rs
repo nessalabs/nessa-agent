@@ -1626,7 +1626,7 @@ mod tests {
         };
         assert!(response.ok);
         assert_eq!(
-            response.payload.unwrap()["rules"].as_array().unwrap().len(),
+            response.payload.unwrap()["items"].as_array().unwrap().len(),
             1
         );
     }
@@ -2659,7 +2659,7 @@ mod tests {
     fn pairing_deny_and_cancel_are_controls() {
         for method in PRODUCT_READY_METHODS
             .iter()
-            .filter(|method| method.starts_with("pairing."))
+            .filter(|method| method.starts_with("pairings."))
         {
             let control = matches!(*method, "pairings.deny" | "pairings.cancel");
             assert_eq!(
@@ -3038,9 +3038,9 @@ mod tests {
                     panic!("record reply expected")
                 };
                 let page_json: Value = serde_json::from_str(&text).unwrap();
-                assert_eq!(page_json["payload"]["records"].as_array().unwrap().len(), 2);
-                assert_eq!(page_json["payload"]["records"][0]["position"], "1");
-                assert_eq!(page_json["payload"]["records"][1]["position"], "2");
+                assert_eq!(page_json["payload"]["items"].as_array().unwrap().len(), 2);
+                assert_eq!(page_json["payload"]["items"][0]["position"], "1");
+                assert_eq!(page_json["payload"]["items"][1]["position"], "2");
                 assert_eq!(page_json["payload"]["request"]["target"], "2");
                 assert_eq!(
                     page_json["payload"]["request"]["scope"]["accessEpoch"],
@@ -3139,7 +3139,7 @@ mod tests {
             ),
             (
                 "agents.setEnabled",
-                json!({"agent": "quokka", "enabled": true, "launchDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "requestId": "on"}),
+                json!({"agent": "quokka", "enabled": true, "ifLaunchDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "requestId": "on"}),
             ),
         ];
         for (method, _) in &commands {
@@ -3170,7 +3170,7 @@ mod tests {
                 let expected = match (reached, *method) {
                     (false, _) => "not_allowed",
                     (true, "agents.setExecutablePath" | "agents.setEnabled") => "not_supported",
-                    (true, _) => "busy",
+                    (true, _) => "unavailable",
                 };
                 assert_eq!(answer["code"], expected, "{method} for {role:?}");
             }
@@ -3193,7 +3193,7 @@ mod tests {
                 ),
                 (
                     "agents.setEnabled",
-                    json!({"agent": "quokka", "enabled": true, "launchDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "requestId": ""}),
+                    json!({"agent": "quokka", "enabled": true, "ifLaunchDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "requestId": ""}),
                 ),
                 (
                     "agents.setEnabled",
@@ -3201,7 +3201,7 @@ mod tests {
                 ),
                 (
                     "agents.setEnabled",
-                    json!({"agent": "quokka", "enabled": true, "launchDigest": "ABC", "requestId": "on"}),
+                    json!({"agent": "quokka", "enabled": true, "ifLaunchDigest": "ABC", "requestId": "on"}),
                 ),
             ];
             for (method, params) in malformed.iter().filter(|_| reached) {
@@ -4375,11 +4375,11 @@ mod tests {
                 "unconfigured gateway must not advertise {wire}"
             );
         }
-        for wire in PRODUCT_READY_METHODS
-            .iter()
-            .copied()
-            .filter(|wire| wire.starts_with("org.") || wire.starts_with("share."))
-        {
+        for wire in PRODUCT_READY_METHODS.iter().copied().filter(|wire| {
+            ["organization.", "shares.", "shareOffers."]
+                .iter()
+                .any(|family| wire.starts_with(family))
+        }) {
             let reply = dispatch(&state, &session, request("1", wire)).await;
             let error_code = match reply {
                 OutgoingMessage::Response(response) => response.error.map(|error| error.code),

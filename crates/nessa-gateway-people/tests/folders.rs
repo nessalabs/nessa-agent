@@ -248,7 +248,7 @@ async fn the_policy_is_told_when_a_paired_device_asks() {
     };
     let (known, grants) = area(Grants::default(), mine("acme", true));
     let listed = ask::<FolderGrantsList>(&known, &caller, json!({})).await;
-    assert_eq!(listed, Ok(json!({"grants": []})));
+    assert_eq!(listed, Ok(json!({"items": []})));
     assert!(grants.asked.lock().unwrap()[0].paired);
 
     let (ended, _) = area(Grants::default(), mine("acme", false));
@@ -256,7 +256,7 @@ async fn the_policy_is_told_when_a_paired_device_asks() {
     assert_eq!(listed, nothing("not_signed_in"));
     let (mismatched, _) = area(Grants::default(), mine("beta", true));
     let listed = ask::<FolderGrantsList>(&mismatched, &caller, json!({})).await;
-    assert_eq!(listed, nothing("busy"));
+    assert_eq!(listed, nothing("unavailable"));
 }
 
 #[tokio::test]
@@ -284,9 +284,9 @@ async fn spec_gwcall_002_a_folder_refusal_says_whether_it_happened() {
         assert_eq!(revoked, expected, "{error:?}");
     }
     let folders = [
-        (WalkRefusal::Missing, "not_found"),
+        (WalkRefusal::Missing, "path_not_found"),
         (WalkRefusal::Special, "not_a_folder"),
-        (WalkRefusal::Unsupported, "unsupported"),
+        (WalkRefusal::Unsupported, "folder_not_supported"),
     ];
     for (folder, code) in folders {
         let area = failing(E::Unusable(folder));
@@ -346,9 +346,9 @@ async fn grants_are_listed_after_the_last_one_seen() {
     });
     let tablet = json!({"receiverId": "tablet", "revision": 9, "capabilities": []});
     let listed = ask::<FolderGrantsList>(&area, &ada(), json!({})).await;
-    assert_eq!(listed, Ok(json!({"grants": [phone, tablet]})));
+    assert_eq!(listed, Ok(json!({"items": [phone, tablet]})));
     let rest = ask::<FolderGrantsList>(&area, &ada(), json!({"after": "r:phone"})).await;
-    assert_eq!(rest, Ok(json!({"grants": [tablet]})));
+    assert_eq!(rest, Ok(json!({"items": [tablet]})));
     for after in ["phone", "x:phone", "r:", ""] {
         let refused = ask::<FolderGrantsList>(&area, &ada(), json!({ "after": after })).await;
         assert_eq!(refused, nothing("invalid_request"), "{after:?}");

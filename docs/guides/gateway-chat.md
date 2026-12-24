@@ -43,7 +43,7 @@ to these commands instead of tracking provider launch budgets.
 
 First provision the gateway and panel credential using [local auth](local-auth.md).
 Use the same stage, data directory and instance for the server and native panel.
-The panel connects to `ws://127.0.0.1:7421/session` in the dev stage — the stage
+The panel connects to `ws://127.0.0.1:7421/connection` in the dev stage — the stage
 decides the port (`protocol/defaults/gateway-ports.json`), and the installed
 app's `prod` service keeps 7420. This authenticates local access;
 remote TLS/device provisioning is not included in this delivery.

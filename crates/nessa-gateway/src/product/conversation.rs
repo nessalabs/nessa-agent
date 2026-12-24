@@ -47,14 +47,20 @@ pub(super) fn trace_refused_command(method: &str, response: &OutgoingMessage) {
 }
 
 pub(super) fn trace_refused(method: &str, code: &str) {
-    if !method.starts_with("conversation.")
-        && !method.starts_with("decision.")
-        && !method.starts_with("project.")
-        && !method.starts_with("rule.")
+    if ![
+        "sessions.",
+        "turns.",
+        "reviews.",
+        "questions.",
+        "decisions.",
+        "permissionRules.",
+    ]
+    .iter()
+    .any(|family| method.starts_with(family))
     {
         return;
     }
-    tracing::warn!(method, code, "conversation command refused");
+    tracing::warn!(method, code, "session command refused");
 }
 
 pub(super) struct ReadView {

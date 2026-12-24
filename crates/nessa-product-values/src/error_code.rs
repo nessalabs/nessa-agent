@@ -6,6 +6,14 @@ use serde_json::Value;
 
 use crate::SharedRefusal;
 
+impl SharedRefusal {
+    /// Whether a refusal with this code passes on its own, so that asking
+    /// again later can be answered.
+    pub fn passes(code: &str) -> bool {
+        matches!(Self::from_code(code), Some(Self::Busy | Self::Unavailable))
+    }
+}
+
 /// A typed reason a method was refused.
 pub trait ErrorCode: Debug + 'static {
     /// The code as the wire spells it.

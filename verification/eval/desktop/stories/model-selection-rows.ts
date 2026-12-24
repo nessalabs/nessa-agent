@@ -126,92 +126,95 @@ export default story(
         const teamId = "group-rows"
         let frames = 0
         const sentAfter: number[] = []
-        await page.routeWebSocket(/\/connection(?:\?|$)/, (socket) => {
-          const server = socket.connectToServer()
-          socket.onMessage((raw) => {
-            const frame = JSON.parse(String(raw))
-            if (
-              teamModel &&
-              frame.method === "agentProfiles.list" &&
-              frame.params.sessionId === conversationId
-            ) {
-              const profileId = "pf_aaaaaaaaaa"
-              socket.send(
-                JSON.stringify({
-                  type: "res",
-                  id: frame.id,
-                  ok: true,
-                  payload: {
-                    revision: teamModel === current.modelId ? 1 : 2,
-                    sessionProfileId: profileId,
-                    profiles: [
-                      {
-                        profileId,
-                        ownerId: teamId,
-                        name: "Review",
-                        agent: "codex",
-                        model: teamModel,
-                        approvalMode: "ask",
-                        connectorIds: [],
-                        boundSessions: 1,
-                      },
-                    ],
-                  },
-                }),
-              )
-              return
-            }
-            if (frame.method === "sessions.send" || frame.method === "sessions.steer") {
-              const { turnId, text, ifAskId } = frame.params
-              if (ifAskId) {
-                answers.push({ turnId, ifAskId, text })
-                const refuse = (code: string, applied: "no" | "unknown") =>
-                  socket.send(
-                    JSON.stringify({
-                      type: "res",
-                      id: frame.id,
-                      ok: false,
-                      error: { code, message: code, applied },
-                    }),
-                  )
-                if (answers.length === 1) refuse("invalid_request", "no")
-                else loseAnswer = () => refuse("submission_unresolved", "unknown")
+        await page.routeWebSocket(
+          /\/(?:browser\/session|connection)(?:\?|$)/,
+          (socket) => {
+            const server = socket.connectToServer()
+            socket.onMessage((raw) => {
+              const frame = JSON.parse(String(raw))
+              if (
+                teamModel &&
+                frame.method === "agentProfiles.list" &&
+                frame.params.sessionId === conversationId
+              ) {
+                const profileId = "pf_aaaaaaaaaa"
+                socket.send(
+                  JSON.stringify({
+                    type: "res",
+                    id: frame.id,
+                    ok: true,
+                    payload: {
+                      revision: teamModel === current.modelId ? 1 : 2,
+                      sessionProfileId: profileId,
+                      items: [
+                        {
+                          profileId,
+                          ownerId: teamId,
+                          name: "Review",
+                          agent: "codex",
+                          model: teamModel,
+                          approvalMode: "ask",
+                          connectorIds: [],
+                          boundSessions: 1,
+                        },
+                      ],
+                    },
+                  }),
+                )
                 return
               }
-              sent.push(frame.params.ifSelection)
-              messages.push({ turnId, text })
-              sentAfter.push(frames)
-              socket.send(
-                JSON.stringify({
-                  type: "res",
-                  id: frame.id,
-                  ok: false,
-                  error: {
-                    code: "selection_changed",
-                    message: "Selection changed",
-                    applied: "no",
-                  },
-                }),
-              )
-            } else server.send(raw)
-          })
-          server.onMessage((raw) => {
-            const frame = JSON.parse(String(raw))
-            if (teamModel && frame.payload?.channels?.length) {
-              frame.payload.channels[0].owner = { kind: "group", id: teamId }
-              socket.send(JSON.stringify(frame))
-              return
-            }
-            if (
-              frame.event === "follows.changed" &&
-              frame.payload.change?.view?.sessionId === conversationId
-            ) {
-              frames++
-              frame.payload.change.view.handoffs = handoffs
-              socket.send(JSON.stringify(frame))
-            } else socket.send(raw)
-          })
-        })
+              if (frame.method === "sessions.send" || frame.method === "sessions.steer") {
+                const { turnId, text, ifAskId } = frame.params
+                if (ifAskId) {
+                  answers.push({ turnId, ifAskId, text })
+                  const refuse = (code: string, applied: "no" | "unknown") =>
+                    socket.send(
+                      JSON.stringify({
+                        type: "res",
+                        id: frame.id,
+                        ok: false,
+                        error: { code, message: code, applied },
+                      }),
+                    )
+                  if (answers.length === 1) refuse("invalid_request", "no")
+                  else loseAnswer = () => refuse("submission_unresolved", "unknown")
+                  return
+                }
+                sent.push(frame.params.ifSelection)
+                messages.push({ turnId, text })
+                sentAfter.push(frames)
+                socket.send(
+                  JSON.stringify({
+                    type: "res",
+                    id: frame.id,
+                    ok: false,
+                    error: {
+                      code: "selection_changed",
+                      message: "Selection changed",
+                      applied: "no",
+                    },
+                  }),
+                )
+              } else server.send(raw)
+            })
+            server.onMessage((raw) => {
+              const frame = JSON.parse(String(raw))
+              if (teamModel && frame.payload?.channels?.length) {
+                frame.payload.channels[0].owner = { kind: "group", id: teamId }
+                socket.send(JSON.stringify(frame))
+                return
+              }
+              if (
+                frame.event === "follows.changed" &&
+                frame.payload.change?.view?.sessionId === conversationId
+              ) {
+                frames++
+                frame.payload.change.view.handoffs = handoffs
+                socket.send(JSON.stringify(frame))
+              } else socket.send(raw)
+            })
+          },
+        )
         await page.reload({ waitUntil: "domcontentloaded" })
         const dock = await openChat(page, conversationId)
         const pane = page.locator(chat.focusedPane)

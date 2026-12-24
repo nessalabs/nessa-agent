@@ -159,7 +159,7 @@ export default story(
               transport: "scripted",
               callUrl: `${wsOrigin}/voice-scripted`,
               clientSecret: `eval-secret-${callsStarted}`,
-              expiresAt: now() + 60_000,
+              expiresAtMs: now() + 60_000,
               model: "gpt-realtime",
             },
           }

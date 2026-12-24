@@ -128,7 +128,7 @@ async fn spec_livedoc_014_through_the_methods() {
         assert_eq!(copy.text(), "plan");
         windows.push((live, copy));
     }
-    let here = event(&mut one, "docs.setPresence").await;
+    let here = event(&mut one, "docs.presenceChanged").await;
     assert_eq!(
         (&here["liveId"], &here["here"]),
         (&windows[0].0, &json!(true))
@@ -169,7 +169,7 @@ async fn spec_livedoc_014_through_the_methods() {
     assert_eq!(long["error"]["code"], "invalid_request");
     let left = answer(&mut one, "docs.leave", json!({"liveId": live})).await;
     assert_eq!(left["ok"], true);
-    let gone = event(&mut two, "docs.setPresence").await;
+    let gone = event(&mut two, "docs.presenceChanged").await;
     assert_eq!(gone["here"], false);
     let ended = json!({"liveId": live, "data": "AA=="});
     let ended = answer(&mut one, "docs.setPresence", ended).await;

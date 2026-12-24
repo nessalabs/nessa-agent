@@ -817,7 +817,7 @@ async fn spec_workarea_017_every_method_about_a_repository_needs_the_sign_in_and
             "{method}"
         );
         assert_eq!(desk.github.asked(), Vec::<String>::new());
-        let writes = method.ends_with("Comment");
+        let writes = !method.starts_with("github.list");
         for (failure, code, landed) in [
             (
                 GithubReadFailure::Unauthorized,
@@ -900,7 +900,7 @@ async fn spec_workarea_018_the_repositories_of_every_installation_are_listed_by_
     desk.github
         .says(page(2), Ok(json!({"repositories": [found(1, REPOSITORY)]})));
     let told = desk.answer("github.listRepositories", json!({})).await;
-    let listed = told["repositories"].as_array().unwrap();
+    let listed = told["items"].as_array().unwrap();
     assert_eq!(listed.len(), 100);
     assert_eq!(
         listed[0],
@@ -929,7 +929,7 @@ async fn spec_workarea_018_a_repository_list_too_long_to_tell_is_cut_and_says_so
     }
     let told = desk.answer("github.listRepositories", json!({})).await;
     assert!(told.to_string().len() <= ROOM + 100);
-    let listed = told["repositories"].as_array().unwrap();
+    let listed = told["items"].as_array().unwrap();
     assert!(listed.len() < 699 && listed.len() > 100, "{}", listed.len());
     assert_eq!(listed[0]["id"], 1);
     assert_eq!(told["complete"], false);
@@ -943,8 +943,8 @@ async fn spec_workarea_018_comments_are_told_and_cut_to_their_room() {
         .answer("github.listComments", params("github.listComments"))
         .await;
     assert_eq!(told["truncated"], false);
-    assert_eq!(told["comments"][0]["id"], 9);
-    assert_eq!(told["comments"][0]["body"], "Hello");
+    assert_eq!(told["items"][0]["id"], 9);
+    assert_eq!(told["items"][0]["body"], "Hello");
     let long: Vec<Value> = (1..=100)
         .map(|id| comment(id, &"x".repeat(60_000)))
         .collect();
@@ -953,7 +953,7 @@ async fn spec_workarea_018_comments_are_told_and_cut_to_their_room() {
         .answer("github.listComments", params("github.listComments"))
         .await;
     assert_eq!(told["truncated"], true);
-    assert!(!told["comments"].as_array().unwrap().is_empty());
+    assert!(!told["items"].as_array().unwrap().is_empty());
     assert!(told.to_string().len() <= ROOM + 100);
 }
 

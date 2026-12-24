@@ -65,6 +65,7 @@ const refusals: Readonly<Record<CloudUsageErrorCode, CloudRefusal["kind"]>> = {
 const beforeTheUsage: ReadonlyMap<string | undefined, CloudRefusal["kind"]> = new Map([
   ["invalid_request", "malformed"],
   ["busy", "unavailable"],
+  ["unavailable", "unavailable"],
 ])
 
 function refusalFrom(cause: unknown): CloudRefusal {

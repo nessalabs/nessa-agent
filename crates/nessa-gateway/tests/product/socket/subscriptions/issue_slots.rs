@@ -224,13 +224,13 @@ async fn without_a_provider_an_issue_has_no_slot_page_but_names_its_versions() {
     let reply = ask(
         &mut client,
         "issues.openSlot",
-        json!({"issue": issue.id.as_str(), "slot": "issue.details"}),
+        json!({"issueId": issue.id.as_str(), "slot": "issue.details"}),
     )
     .await;
     assert_eq!(reply["ok"], true, "{reply}");
     assert_eq!(
         reply["payload"],
-        json!({"issueRevision": issue.version, "sourceVersion": 0})
+        json!({"issueRevision": issue.version, "sourceRevision": 0})
     );
     client.close().await;
 }
@@ -243,7 +243,7 @@ async fn a_provider_issue_answers_its_page_and_the_one_input_it_may_see() {
     let reply = ask(
         &mut client,
         "issues.openSlot",
-        json!({"issue": issue.id.as_str(), "slot": "issue.details"}),
+        json!({"issueId": issue.id.as_str(), "slot": "issue.details"}),
     )
     .await;
     assert_eq!(reply["ok"], true, "{reply}");
@@ -273,7 +273,7 @@ async fn a_page_the_provider_does_not_list_or_cannot_make_shows_the_plain_issue(
     let reply = ask(
         &mut client,
         "issues.openSlot",
-        json!({"issue": issue.id.as_str(), "slot": "issue.details"}),
+        json!({"issueId": issue.id.as_str(), "slot": "issue.details"}),
     )
     .await;
     assert!(reply["payload"].get("page").is_none(), "{reply}");
@@ -282,7 +282,7 @@ async fn a_page_the_provider_does_not_list_or_cannot_make_shows_the_plain_issue(
     let reply = ask(
         &mut client,
         "issues.openSlot",
-        json!({"issue": issue.id.as_str(), "slot": "issue.details"}),
+        json!({"issueId": issue.id.as_str(), "slot": "issue.details"}),
     )
     .await;
     assert!(reply["payload"].get("page").is_none(), "{reply}");
@@ -291,7 +291,7 @@ async fn a_page_the_provider_does_not_list_or_cannot_make_shows_the_plain_issue(
     let reply = ask(
         &mut client,
         "issues.openSlot",
-        json!({"issue": issue.id.as_str(), "slot": "issue.details"}),
+        json!({"issueId": issue.id.as_str(), "slot": "issue.details"}),
     )
     .await;
     assert!(reply["payload"].get("page").is_none(), "{reply}");
@@ -301,7 +301,7 @@ async fn a_page_the_provider_does_not_list_or_cannot_make_shows_the_plain_issue(
         let reply = ask(
             &mut client,
             "issues.openSlot",
-            json!({"issue": issue.id.as_str(), "slot": "issue.details"}),
+            json!({"issueId": issue.id.as_str(), "slot": "issue.details"}),
         )
         .await;
         assert!(reply["payload"].get("pageId").is_none(), "{uri}: {reply}");
@@ -322,7 +322,7 @@ async fn a_page_past_one_frame_comes_back_as_a_transfer() {
     let reply = ask(
         &mut client,
         "issues.openSlot",
-        json!({"issue": issue.id.as_str(), "slot": "issue.details"}),
+        json!({"issueId": issue.id.as_str(), "slot": "issue.details"}),
     )
     .await;
     assert_eq!(reply["ok"], true, "{reply}");
@@ -365,7 +365,7 @@ async fn open_page(client: &mut Client, issue: &str) -> String {
     let reply = ask(
         client,
         "issues.openSlot",
-        json!({"issue": issue, "slot": "issue.details"}),
+        json!({"issueId": issue, "slot": "issue.details"}),
     )
     .await;
     reply["payload"]["pageId"]
@@ -492,7 +492,7 @@ async fn a_connection_full_of_pages_refuses_another_and_keeps_the_ones_it_holds(
     let full = ask(
         &mut client,
         "issues.openSlot",
-        json!({"issue": id, "slot": "issue.details"}),
+        json!({"issueId": id, "slot": "issue.details"}),
     )
     .await;
     assert_eq!(full["error"]["code"], "issue_slot_limit_reached", "{full}");
@@ -556,7 +556,7 @@ async fn an_ended_grant_ends_the_page_for_good_and_an_unlisted_page_takes_no_cal
     let plain = ask(
         &mut client,
         "issues.openSlot",
-        json!({"issue": id, "slot": "issue.details"}),
+        json!({"issueId": id, "slot": "issue.details"}),
     )
     .await;
     assert!(plain["payload"].get("pageId").is_none(), "{plain}");
@@ -661,7 +661,7 @@ async fn a_page_or_input_past_the_published_bounds_opens_no_instance() {
     let reply = ask(
         &mut client,
         "issues.openSlot",
-        json!({"issue": issue.id.as_str(), "slot": "issue.details"}),
+        json!({"issueId": issue.id.as_str(), "slot": "issue.details"}),
     )
     .await;
     assert_eq!(reply["ok"], true, "{reply}");
@@ -671,7 +671,7 @@ async fn a_page_or_input_past_the_published_bounds_opens_no_instance() {
     let reply = ask(
         &mut client,
         "issues.openSlot",
-        json!({"issue": issue.id.as_str(), "slot": "issue.details"}),
+        json!({"issueId": issue.id.as_str(), "slot": "issue.details"}),
     )
     .await;
     assert_eq!(reply["ok"], true, "{reply}");
@@ -708,11 +708,11 @@ async fn a_source_switched_while_the_provider_answers_ends_the_page_before_any_w
     let switched = ask(
         &mut writer,
         "issues.setSource",
-        json!({"projectId": "default", "source": {"kind": "nessa"}, "sourceVersion": 0}),
+        json!({"projectId": "default", "source": {"kind": "nessa"}, "ifSourceRevision": 0}),
     )
     .await;
     assert_eq!(
-        switched["payload"]["sync"]["sourceVersion"], 1,
+        switched["payload"]["sync"]["sourceRevision"], 1,
         "{switched}"
     );
     release.notify_one();

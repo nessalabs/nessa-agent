@@ -226,7 +226,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
-    let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
+    let root = listed["groups"][0]["groupId"].as_str().unwrap().to_owned();
     assert_eq!(listed["groups"][0]["parentId"], Value::Null);
     let revision = listed["revision"].as_u64().unwrap();
 
@@ -234,7 +234,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         &state,
         &session,
         "groups.create",
-        json!({"revision": revision, "parentId": root, "name": "Design"}),
+        json!({"ifRevision": revision, "parentId": root, "name": "Design"}),
     )
     .await
     .unwrap();
@@ -244,7 +244,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         &state,
         &session,
         "groups.rename",
-        json!({"revision": revision, "groupId": design, "name": "Research"}),
+        json!({"ifRevision": revision, "groupId": design, "name": "Research"}),
     )
     .await
     .unwrap_err();
@@ -256,7 +256,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         &state,
         &session,
         "groups.create",
-        json!({"revision": revision, "parentId": design, "name": "Web"}),
+        json!({"ifRevision": revision, "parentId": design, "name": "Web"}),
     )
     .await
     .unwrap();
@@ -280,7 +280,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
                 &state,
                 &session,
                 "groups.move",
-                json!({"revision": revision, "groupId": design, "parentId": web})
+                json!({"ifRevision": revision, "groupId": design, "parentId": web})
             )
             .await
         ),
@@ -305,7 +305,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
                     &state,
                     &session,
                     method,
-                    json!({"revision": revision, "groupId": root, "membershipId": "reader-membership"})
+                    json!({"ifRevision": revision, "groupId": root, "membershipId": "reader-membership"})
                 )
                 .await
             ),
@@ -317,7 +317,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         &state,
         &session,
         "groups.addMember",
-        json!({"revision": revision, "groupId": web, "membershipId": "membership"}),
+        json!({"ifRevision": revision, "groupId": web, "membershipId": "membership"}),
     )
     .await
     .expect("an admin puts themselves in a group");
@@ -325,7 +325,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         &state,
         &session,
         "groups.addMember",
-        json!({"revision": joined["revision"], "groupId": web, "membershipId": "reader-membership"}),
+        json!({"ifRevision": joined["ifRevision"], "groupId": web, "membershipId": "reader-membership"}),
     )
     .await
     .unwrap();
@@ -337,7 +337,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|group| group["id"] == web.as_str())
+        .find(|group| group["groupId"] == web.as_str())
         .unwrap();
     assert_eq!(web_view["memberCount"], 2);
     let members = call(
@@ -349,7 +349,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     .await
     .unwrap();
     assert_eq!(
-        members["members"],
+        members["items"],
         json!([
             {"membershipId": "membership", "principalId": "principal", "displayName": "Ada"},
             {"membershipId": "reader-membership", "principalId": "reader", "displayName": "Grace"}
@@ -373,7 +373,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
                 &state,
                 &session,
                 "groups.create",
-                json!({"revision": 1, "parentId": root, "name": " padded"})
+                json!({"ifRevision": 1, "parentId": root, "name": " padded"})
             )
             .await
         ),

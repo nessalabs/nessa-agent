@@ -34,7 +34,7 @@ export default story(
         organizationId: "personal",
         audienceId: "gateway",
         issuedAtSeconds: 1_700_000_000,
-        expiresAt: null,
+        expiresAtSeconds: null,
         revokedAtSeconds: null,
         grants: [
           {
@@ -61,7 +61,7 @@ export default story(
       now,
       handle: (method) => {
         if (method === "credentials.list") {
-          return { ok: true, payload: { credentials: devices } }
+          return { ok: true, payload: { items: devices } }
         }
         if (method === "pairings.getTunnel") {
           return {
@@ -110,7 +110,7 @@ export default story(
             organizationId: "personal",
             audienceId: "gateway",
             issuedAtSeconds: Math.floor(now() / 1000),
-            expiresAt: null,
+            expiresAtSeconds: null,
             revokedAtSeconds: null,
             grants: ownerPhonePermissions.map((action) => ({
               action,

@@ -734,7 +734,7 @@ async fn serve_session_delivers_rule_change_immediately_after_ready() {
     assert_eq!(event["event"], "projects.ruleChanged");
     assert_eq!(event["payload"]["projectId"], "default");
     assert_eq!(event["payload"]["ruleId"], expected_rule_id);
-    assert_eq!(event["payload"]["rev"], 1);
+    assert_eq!(event["payload"]["revision"], 1);
 
     drop(peer);
     timeout(Duration::from_secs(2), task)

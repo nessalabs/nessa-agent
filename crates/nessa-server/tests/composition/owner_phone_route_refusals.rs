@@ -289,7 +289,7 @@ async fn phone_status_keeps_original_revocation_after_actual_rebind_back() {
     let journal_before = receiver_effects(&namespace);
     tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
-        assert_eq!(client.refused("phones.getAuthorization",json!({"requestId":initial["original"]["requestId"],"originalDigest":initial["originalDigest"]})),"unavailable");
+        assert_eq!(client.refused("phones.getAuthorization",json!({"ofRequestId":initial["original"]["requestId"],"originalDigest":initial["originalDigest"]})),"unavailable");
     });
     unchanged(&path, &before);
     assert_eq!(receiver_effects(&namespace), journal_before);

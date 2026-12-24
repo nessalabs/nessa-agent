@@ -193,7 +193,7 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
                 with(
                     "1",
                     "plugins.setPinned",
-                    json!({ "requestId": "", "appId": "notes", "sidebar": true })
+                    json!({ "requestId": "", "pluginId": "notes", "sidebar": true })
                 )
             )
             .await
@@ -208,7 +208,7 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
                 with(
                     "2",
                     "plugins.setPinned",
-                    json!({ "requestId": "x".repeat(257), "appId": "notes", "sidebar": true })
+                    json!({ "requestId": "x".repeat(257), "pluginId": "notes", "sidebar": true })
                 )
             )
             .await
@@ -223,7 +223,7 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
                 with(
                     "3",
                     "plugins.setPinned",
-                    json!({ "requestId": "m1", "appId": "notes", "sidebar": true })
+                    json!({ "requestId": "m1", "pluginId": "notes", "sidebar": true })
                 )
             )
             .await
@@ -237,7 +237,7 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
             with(
                 "4",
                 "plugins.createStarter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
             ),
         )
         .await,
@@ -265,12 +265,12 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
             with(
                 "6",
                 "plugins.setPinned",
-                json!({ "requestId": "m2", "appId": "notes", "sidebar": true }),
+                json!({ "requestId": "m2", "pluginId": "notes", "sidebar": true }),
             ),
         )
         .await,
     );
-    assert_eq!(pinned["app"]["mountedSidebar"], json!(true));
+    assert_eq!(pinned["plugin"]["mountedSidebar"], json!(true));
     let listed = payload(dispatch(&state, &session, request("7", "plugins.list")).await);
     assert_eq!(listed["apps"][0]["mountedSidebar"], json!(true));
     let unpinned = payload(
@@ -280,12 +280,12 @@ async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
             with(
                 "8",
                 "plugins.setPinned",
-                json!({ "requestId": "m3", "appId": "notes", "sidebar": false }),
+                json!({ "requestId": "m3", "pluginId": "notes", "sidebar": false }),
             ),
         )
         .await,
     );
-    assert!(unpinned["app"].get("mountedSidebar").is_none());
+    assert!(unpinned["plugin"].get("mountedSidebar").is_none());
 }
 
 #[tokio::test]
@@ -311,7 +311,7 @@ async fn a_caller_without_plugins_manage_installs_nothing() {
     let starter = with(
         "1",
         "plugins.createStarter",
-        json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+        json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
     );
     assert_eq!(
         code_of(dispatch(&state, &session, starter).await),
@@ -344,7 +344,7 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
             with(
                 "1",
                 "plugins.createStarter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0", "server": "bun" }),
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0", "server": "bun" }),
             ),
         )
         .await,
@@ -374,7 +374,7 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
             with(
                 "3",
                 "plugins.createStarter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
             ),
         )
         .await,
@@ -383,7 +383,7 @@ async fn a_dynamic_starter_names_its_server_and_what_it_asks_for() {
     let unknown = with(
         "4",
         "plugins.createStarter",
-        json!({ "appId": "notes", "packageVersion": "1.0.0", "server": "deno" }),
+        json!({ "pluginId": "notes", "packageVersion": "1.0.0", "server": "deno" }),
     );
     assert_eq!(
         code_of(dispatch(&state, &session, unknown).await),
@@ -402,7 +402,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             with(
                 "1",
                 "plugins.createStarter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
             ),
         )
         .await,
@@ -445,8 +445,8 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
     );
     assert_eq!(
         installed,
-        json!({ "requestId": "r1", "app": {
-            "appId": "notes",
+        json!({ "requestId": "r1", "plugin": {
+            "pluginId": "notes",
             "packageVersion": "1.0.0",
             "digest": digest,
             "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
@@ -456,13 +456,13 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
     );
     assert_eq!(
         payload(dispatch(&state, &session, request("5", "plugins.list")).await),
-        json!({ "apps": [{
-            "appId": "notes",
+        json!({ "items": [{
+            "pluginId": "notes",
             "packageVersion": "1.0.0",
             "digest": digest,
             "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
             "commands": [],
-            "conversations": 0,
+            "sessions": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },
         }] })
@@ -471,7 +471,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
         dispatch(
             &state,
             &session,
-            with("6", "plugins.getPackage", json!({ "appId": "notes" })),
+            with("6", "plugins.getPackage", json!({ "pluginId": "notes" })),
         )
         .await,
     );
@@ -488,15 +488,15 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             with(
                 "7",
                 "plugins.uninstall",
-                json!({ "requestId": "u1", "appId": "notes" }),
+                json!({ "requestId": "u1", "pluginId": "notes" }),
             ),
         )
         .await,
     );
-    assert_eq!(removed, json!({ "requestId": "u1", "appId": "notes" }));
+    assert_eq!(removed, json!({ "requestId": "u1", "pluginId": "notes" }));
     assert_eq!(
         payload(dispatch(&state, &session, request("8", "plugins.list")).await),
-        json!({ "apps": [] })
+        json!({ "items": [] })
     );
     assert_eq!(kept.0.lock().unwrap().len(), 4);
 }
@@ -516,7 +516,7 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
             with(
                 "1",
                 "plugins.createStarter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
             ),
         )
         .await,
@@ -552,7 +552,7 @@ async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
         }),
     );
     let installed = payload(dispatch(&state, &session, install).await);
-    assert_eq!(installed["app"]["commands"], commands);
+    assert_eq!(installed["plugin"]["commands"], commands);
 
     let app = ExtensionAppId::new("notes").unwrap();
     let mut store = SqliteAppStore::open(&folder.path().join("private/apps.sqlite3")).unwrap();
@@ -587,7 +587,7 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
             with(
                 "1",
                 "plugins.createStarter",
-                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
             ),
         )
         .await,
@@ -605,7 +605,7 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
     let mounted = with(
         "3",
         "plugins.setPinned",
-        json!({ "requestId": "m1", "appId": "notes", "sidebar": true }),
+        json!({ "requestId": "m1", "pluginId": "notes", "sidebar": true }),
     );
     payload(dispatch(&state, &session, mounted).await);
 
@@ -779,7 +779,7 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
                 with(
                     "0",
                     "plugins.createStarter",
-                    json!({ "appId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
+                    json!({ "pluginId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
                 ),
             )
             .await
@@ -794,7 +794,7 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
             with(
                 "1",
                 "plugins.createStarter",
-                json!({ "appId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
+                json!({ "pluginId": "big", "packageVersion": "1.0.0", "pageTransfer": page_transfer }),
             ),
         )
         .await,
@@ -864,12 +864,12 @@ async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
         )
         .await,
     );
-    assert_eq!(installed["app"]["appId"], "big");
+    assert_eq!(installed["plugin"]["pluginId"], "big");
     let read = payload(
         dispatch(
             &state,
             &session,
-            with("5", "plugins.getPackage", json!({ "appId": "big" })),
+            with("5", "plugins.getPackage", json!({ "pluginId": "big" })),
         )
         .await,
     );
@@ -910,11 +910,11 @@ async fn shapes_are_checked_before_anything_is_kept() {
         (
             "1",
             "plugins.createStarter",
-            json!({ "appId": "nessa", "packageVersion": "1" }),
+            json!({ "pluginId": "nessa", "packageVersion": "1" }),
         ),
-        ("2", "plugins.createStarter", json!({ "appId": "notes" })),
-        ("3", "plugins.getPackage", json!({ "appId": "Not An Id" })),
-        ("4", "plugins.uninstall", json!({ "appId": "notes" })),
+        ("2", "plugins.createStarter", json!({ "pluginId": "notes" })),
+        ("3", "plugins.getPackage", json!({ "pluginId": "Not An Id" })),
+        ("4", "plugins.uninstall", json!({ "pluginId": "notes" })),
         ("5", "plugins.list", json!({ "extra": true })),
         (
             "6",
@@ -950,7 +950,7 @@ async fn spec_plugin_006_a_member_neither_approves_nor_blocks() {
         (
             "1",
             "plugins.setVersionApproved",
-            json!({ "requestId": "a1", "appId": "notes", "digest": "a".repeat(64), "approved": true }),
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": "a".repeat(64), "approved": true }),
         ),
         (
             "2",
@@ -975,12 +975,12 @@ async fn spec_plugin_006_an_approval_or_block_that_names_nothing_valid_is_refuse
         (
             "1",
             "plugins.setVersionApproved",
-            json!({ "requestId": "a1", "appId": "notes", "digest": "A".repeat(64), "approved": true }),
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": "A".repeat(64), "approved": true }),
         ),
         (
             "2",
             "plugins.setVersionApproved",
-            json!({ "requestId": "a1", "appId": "notes", "digest": "a".repeat(63), "approved": true }),
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": "a".repeat(63), "approved": true }),
         ),
         (
             "3",
@@ -1163,7 +1163,7 @@ mod credentials {
             let made = payload(
                 self.call(
                     "plugins.createStarter",
-                    json!({ "appId": app, "packageVersion": "1.0.0" }),
+                    json!({ "pluginId": app, "packageVersion": "1.0.0" }),
                 )
                 .await,
             );
@@ -1213,7 +1213,7 @@ mod credentials {
         let issue = |request: &str, digest: Value| {
             fixture.call(
                 "plugins.issueCredential",
-                json!({ "requestId": request, "appId": "notes", "digest": digest }),
+                json!({ "requestId": request, "pluginId": "notes", "digest": digest }),
             )
         };
         assert_eq!(
@@ -1240,7 +1240,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.issueCredential",
-                    json!({ "requestId": "c1", "appId": "notes" }),
+                    json!({ "requestId": "c1", "pluginId": "notes" }),
                 )
                 .await,
         );
@@ -1262,7 +1262,7 @@ mod credentials {
         let refused = fixture
             .call(
                 "plugins.setPermission",
-                json!({ "requestId": "p1", "appId": "notes", "permission": "sessions.change", "on": false }),
+                json!({ "requestId": "p1", "pluginId": "notes", "permission": "sessions.change", "on": false }),
             )
             .await;
         assert!(!code_of(refused).is_empty());
@@ -1300,7 +1300,7 @@ mod credentials {
         let off = json!(["sessions.read", "sessions.change", "sessions.change.everywhere"]);
         let held = payload(
             fixture
-                .call("plugins.getPermissions", json!({ "appId": "notes" }))
+                .call("plugins.getPermissions", json!({ "pluginId": "notes" }))
                 .await,
         );
         assert_eq!(held["turnedOff"], off);
@@ -1323,7 +1323,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.setPermission",
-                        json!({ "requestId": permission, "appId": "notes", "permission": permission, "on": on }),
+                        json!({ "requestId": permission, "pluginId": "notes", "permission": permission, "on": on }),
                     )
                     .await,
             );
@@ -1350,7 +1350,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.createStarter",
-                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                    json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
                 )
                 .await,
         );
@@ -1379,7 +1379,7 @@ mod credentials {
                 )
                 .await,
         );
-        assert_eq!(same["app"]["appId"], json!("notes"));
+        assert_eq!(same["plugin"]["pluginId"], json!("notes"));
     }
 
     #[tokio::test]
@@ -1393,7 +1393,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.setPermission",
-                        json!({ "requestId": "p1", "appId": "notes", "permission": "sessions.change", "on": false }),
+                        json!({ "requestId": "p1", "pluginId": "notes", "permission": "sessions.change", "on": false }),
                     )
                     .await
             ),
@@ -1434,7 +1434,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.issueCredential",
-                    json!({ "requestId": "c1", "appId": "notes" }),
+                    json!({ "requestId": "c1", "pluginId": "notes" }),
                 )
                 .await,
         );
@@ -1444,7 +1444,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.setPermission",
-                        json!({ "requestId": "p2", "appId": "notes", "permission": "sessions.change", "on": true }),
+                        json!({ "requestId": "p2", "pluginId": "notes", "permission": "sessions.change", "on": true }),
                     )
                     .await
             ),
@@ -1464,7 +1464,7 @@ mod credentials {
             .await;
         fixture.install("quiet", &[]).await;
         let read =
-            |app: &'static str| fixture.call("plugins.getPermissions", json!({ "appId": app }));
+            |app: &'static str| fixture.call("plugins.getPermissions", json!({ "pluginId": app }));
         assert_eq!(
             payload(read("notes").await),
             json!({ "requested": ["sessions.read", "sessions.change", "sessions.change.everywhere"], "turnedOff": ["sessions.change.everywhere"] })
@@ -1477,7 +1477,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.setPermission",
-                        json!({ "requestId": request, "appId": "notes", "permission": "sessions.change.everywhere", "on": on }),
+                        json!({ "requestId": request, "pluginId": "notes", "permission": "sessions.change.everywhere", "on": on }),
                     )
                     .await,
             );
@@ -1486,7 +1486,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.issueCredential",
-                        json!({ "requestId": format!("c-{request}"), "appId": "notes" }),
+                        json!({ "requestId": format!("c-{request}"), "pluginId": "notes" }),
                     )
                     .await,
             );
@@ -1510,7 +1510,7 @@ mod credentials {
             let refused = fixture
                 .call(
                     "plugins.setPermission",
-                    json!({ "requestId": "p1", "appId": "notes", "permission": "sessions.change.everywhere", "on": on }),
+                    json!({ "requestId": "p1", "pluginId": "notes", "permission": "sessions.change.everywhere", "on": on }),
                 )
                 .await;
             assert_eq!(code_of(refused), "plugin_permission_not_requested");
@@ -1534,7 +1534,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.issueCredential",
-                    json!({ "requestId": "c1", "appId": "notes" }),
+                    json!({ "requestId": "c1", "pluginId": "notes" }),
                 )
                 .await,
         );
@@ -1542,10 +1542,10 @@ mod credentials {
             issued,
             json!({
                 "requestId": "c1",
-                "appId": "notes",
+                "pluginId": "notes",
                 "credentialId": "app-1",
                 "credential": "app-1.secret",
-                "expiresAt": 99,
+                "expiresAtSeconds": 99,
                 "capabilities": ["sessions.read", "sessions.change", "issues.read"],
             })
         );
@@ -1576,7 +1576,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.issueCredential",
-                        json!({ "requestId": "c1", "appId": "notes" }),
+                        json!({ "requestId": "c1", "pluginId": "notes" }),
                     )
                     .await
             ),
@@ -1591,7 +1591,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.revokeCredentials",
-                        json!({ "requestId": "r1", "appId": "notes" }),
+                        json!({ "requestId": "r1", "pluginId": "notes" }),
                     )
                     .await
             ),
@@ -1608,7 +1608,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.issueCredential",
-                        json!({ "requestId": "c1", "appId": "notes" }),
+                        json!({ "requestId": "c1", "pluginId": "notes" }),
                     )
                     .await
             ),
@@ -1620,7 +1620,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.issueCredential",
-                        json!({ "requestId": "c2", "appId": "notes" }),
+                        json!({ "requestId": "c2", "pluginId": "notes" }),
                     )
                     .await
             ),
@@ -1640,25 +1640,25 @@ mod credentials {
         assert_eq!(local.get("source"), None);
         assert_eq!(
             payload(fixture.call("plugins.list", json!({})).await),
-            json!({ "apps": [
+            json!({ "items": [
                 {
-                    "appId": "calendar",
+                    "pluginId": "calendar",
                     "packageVersion": "1.0.0",
                     "digest": local["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
                     "commands": [],
-                    "conversations": 0,
+                    "sessions": 0,
                     "running": 0,
                     "setup": { "step": "live", "trust": "local" },
                 },
                 {
-                    "appId": "notes",
+                    "pluginId": "notes",
                     "packageVersion": "1.0.0",
                     "digest": review["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
                     "commands": [],
                     "source": "apps.example.com",
-                    "conversations": 0,
+                    "sessions": 0,
                     "running": 0,
                     "setup": { "step": "live", "trust": "local" },
                 },
@@ -1673,7 +1673,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.createStarter",
-                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                    json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
                 )
                 .await,
         );
@@ -1682,7 +1682,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.setVersionApproved",
-                        json!({ "requestId": "a0", "appId": "notes", "digest": made["review"]["digest"], "approved": true, "package": made["package"] }),
+                        json!({ "requestId": "a0", "pluginId": "notes", "digest": made["review"]["digest"], "approved": true, "package": made["package"] }),
                     )
                     .await
             ),
@@ -1711,7 +1711,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.setVersionApproved",
-                        json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package }),
+                        json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": true, "package": package }),
                     )
                     .await
             ),
@@ -1747,7 +1747,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.issueCredential",
-                        json!({ "requestId": "c1", "appId": "notes" }),
+                        json!({ "requestId": "c1", "pluginId": "notes" }),
                     )
                     .await
             ),
@@ -1774,7 +1774,7 @@ mod credentials {
         );
         let listed = payload(fixture.call("plugins.list", json!({})).await);
         assert_eq!(listed["apps"].as_array().unwrap().len(), 1);
-        assert_eq!(listed["apps"][0]["appId"], json!("calendar"));
+        assert_eq!(listed["apps"][0]["pluginId"], json!("calendar"));
         assert!(fixture.kept.0.lock().unwrap().iter().any(|record| {
             record.app_id == "notes"
                 && record.event == AppsEvent::Uninstalled
@@ -1795,7 +1795,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.uninstall",
-                        json!({ "requestId": "u1", "appId": "notes" }),
+                        json!({ "requestId": "u1", "pluginId": "notes" }),
                     )
                     .await
             ),
@@ -1807,7 +1807,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.issueCredential",
-                        json!({ "requestId": "c1", "appId": "notes" }),
+                        json!({ "requestId": "c1", "pluginId": "notes" }),
                     )
                     .await
             ),
@@ -1818,7 +1818,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.uninstall",
-                    json!({ "requestId": "u1", "appId": "notes" }),
+                    json!({ "requestId": "u1", "pluginId": "notes" }),
                 )
                 .await,
         );
@@ -1827,7 +1827,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.issueCredential",
-                    json!({ "requestId": "c2", "appId": "notes" }),
+                    json!({ "requestId": "c2", "pluginId": "notes" }),
                 )
                 .await,
         );
@@ -1843,7 +1843,7 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.uninstall",
-                        json!({ "requestId": "u1", "appId": "notes" }),
+                        json!({ "requestId": "u1", "pluginId": "notes" }),
                     )
                     .await
             ),
@@ -1851,13 +1851,13 @@ mod credentials {
         );
         assert_eq!(
             payload(fixture.call("plugins.list", json!({})).await),
-            json!({ "apps": [{
-            "appId": "notes",
+            json!({ "items": [{
+            "pluginId": "notes",
             "packageVersion": "1.0.0",
             "digest": review["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
                     "commands": [],
-            "conversations": 0,
+            "sessions": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },
         }] }),
@@ -1868,7 +1868,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.uninstall",
-                    json!({ "requestId": "u2", "appId": "notes" }),
+                    json!({ "requestId": "u2", "pluginId": "notes" }),
                 )
                 .await,
         );
@@ -1878,11 +1878,11 @@ mod credentials {
                 fixture
                     .call(
                         "plugins.revokeCredentials",
-                        json!({ "requestId": "r1", "appId": "calendar" }),
+                        json!({ "requestId": "r1", "pluginId": "calendar" }),
                     )
                     .await
             ),
-            json!({ "requestId": "r1", "appId": "calendar", "revoked": 1 })
+            json!({ "requestId": "r1", "pluginId": "calendar", "revoked": 1 })
         );
     }
 
@@ -1893,7 +1893,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.createStarter",
-                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                    json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
                 )
                 .await,
         );
@@ -1943,7 +1943,7 @@ mod credentials {
             );
             let held = payload(
                 fixture
-                    .call("plugins.getPermissions", json!({ "appId": "notes" }))
+                    .call("plugins.getPermissions", json!({ "pluginId": "notes" }))
                     .await,
             );
             assert_eq!(held["turnedOff"], off, "{method}");
@@ -1960,7 +1960,7 @@ mod credentials {
             fixture
                 .call(
                     "plugins.createStarter",
-                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                    json!({ "pluginId": "notes", "packageVersion": "1.0.0" }),
                 )
                 .await,
         );
@@ -1998,7 +1998,7 @@ mod credentials {
         assert_eq!(asked["requestId"], json!("u1"));
         assert_eq!(asked["review"]["trust"], json!("local"));
         assert_eq!(asked["turnedOff"], json!(["sessions.change"]));
-        assert_eq!(asked.get("app"), None);
+        assert_eq!(asked.get("plugin"), None);
         let digest = asked["review"]["digest"].clone();
         assert_ne!(digest, first["digest"]);
         let updated = payload(
@@ -2009,8 +2009,8 @@ mod credentials {
                 )
                 .await,
         );
-        assert_eq!(updated["app"]["digest"], digest);
-        assert_eq!(updated["app"]["packageVersion"], json!("1.1.0"));
+        assert_eq!(updated["plugin"]["digest"], digest);
+        assert_eq!(updated["plugin"]["packageVersion"], json!("1.1.0"));
         assert_eq!(updated.get("turnedOff"), None);
         assert_eq!(
             payload(fixture.call("plugins.list", json!({})).await)["apps"][0]["digest"],
@@ -2085,7 +2085,7 @@ mod catalogue {
                 state,
                 session,
                 "plugins.createStarter",
-                json!({ "appId": app, "packageVersion": version }),
+                json!({ "pluginId": app, "packageVersion": version }),
             )
             .await,
         );
@@ -2123,7 +2123,7 @@ mod catalogue {
             .iter()
             .map(|entry| {
                 (
-                    entry["appId"].as_str().unwrap().to_owned(),
+                    entry["pluginId"].as_str().unwrap().to_owned(),
                     entry["trust"].as_str().unwrap().to_owned(),
                 )
             })
@@ -2160,7 +2160,7 @@ mod catalogue {
             ("plugins.listCatalog", json!({})),
             (
                 "plugins.getCatalogPackage",
-                json!({ "appId": SHIPPED[0].app, "digest": SHIPPED[0].digest }),
+                json!({ "pluginId": SHIPPED[0].app, "digest": SHIPPED[0].digest }),
             ),
         ] {
             assert_eq!(
@@ -2190,7 +2190,7 @@ mod catalogue {
                 &state,
                 &session,
                 "plugins.getCatalogPackage",
-                json!({ "appId": SHIPPED[0].app, "digest": SHIPPED[0].digest }),
+                json!({ "pluginId": SHIPPED[0].app, "digest": SHIPPED[0].digest }),
             )
             .await,
         );
@@ -2224,7 +2224,7 @@ mod catalogue {
                     &state,
                     &session,
                     "plugins.setVersionApproved",
-                    json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package }),
+                    json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": true, "package": package }),
                 )
                 .await
             ),
@@ -2238,7 +2238,7 @@ mod catalogue {
                     &state,
                     &session,
                     "plugins.setVersionApproved",
-                    json!({ "requestId": "a2", "appId": "notes", "digest": next_digest, "approved": true, "transfer": transfer }),
+                    json!({ "requestId": "a2", "pluginId": "notes", "digest": next_digest, "approved": true, "transfer": transfer }),
                 )
                 .await
             ),
@@ -2277,7 +2277,7 @@ mod catalogue {
                 &state,
                 &session,
                 "plugins.getCatalogPackage",
-                json!({ "appId": "notes", "digest": digest }),
+                json!({ "pluginId": "notes", "digest": digest }),
             )
             .await,
         );
@@ -2305,7 +2305,7 @@ mod catalogue {
                         &state,
                         &session,
                         "plugins.setVersionApproved",
-                        json!({ "requestId": "a1", "appId": app, "digest": named, "approved": true, "package": bytes }),
+                        json!({ "requestId": "a1", "pluginId": app, "digest": named, "approved": true, "package": bytes }),
                     )
                     .await
                 ),
@@ -2313,9 +2313,9 @@ mod catalogue {
             );
         }
         for params in [
-            json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true }),
-            json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": false, "package": package }),
-            json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package, "transfer": "00000000-0000-0000-0000-000000000000" }),
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": true }),
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": false, "package": package }),
+            json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": true, "package": package, "transfer": "00000000-0000-0000-0000-000000000000" }),
         ] {
             assert_eq!(
                 code_of(call(&state, &session, "plugins.setVersionApproved", params).await),
@@ -2348,7 +2348,7 @@ mod catalogue {
                 &state,
                 &session,
                 "plugins.setVersionApproved",
-                json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package }),
+                json!({ "requestId": "a1", "pluginId": "notes", "digest": digest, "approved": true, "package": package }),
             )
             .await,
         );
@@ -2358,7 +2358,7 @@ mod catalogue {
                     &state,
                     &session,
                     "plugins.setVersionApproved",
-                    json!({ "requestId": "a2", "appId": "notes", "digest": digest, "approved": false }),
+                    json!({ "requestId": "a2", "pluginId": "notes", "digest": digest, "approved": false }),
                 )
                 .await
             ),
@@ -2388,7 +2388,7 @@ mod catalogue {
                     &state,
                     &session,
                     "plugins.getCatalogPackage",
-                    json!({ "appId": "notes", "digest": digest }),
+                    json!({ "pluginId": "notes", "digest": digest }),
                 )
                 .await
             ),
@@ -2415,7 +2415,7 @@ mod catalogue {
                     &state,
                     &session,
                     "plugins.setVersionApproved",
-                    json!({ "requestId": request, "appId": app, "digest": digest, "approved": true, "package": package }),
+                    json!({ "requestId": request, "pluginId": app, "digest": digest, "approved": true, "package": package }),
                 )
                 .await,
             );
@@ -2454,7 +2454,7 @@ mod catalogue {
                         &state,
                         &session,
                         "plugins.getCatalogPackage",
-                        json!({ "appId": app, "digest": digest }),
+                        json!({ "pluginId": app, "digest": digest }),
                     )
                     .await
                 ),
@@ -2466,7 +2466,7 @@ mod catalogue {
                 &state,
                 &session,
                 "plugins.uninstall",
-                json!({ "requestId": "u1", "appId": "notes" }),
+                json!({ "requestId": "u1", "pluginId": "notes" }),
             )
             .await,
         );
@@ -2479,7 +2479,7 @@ mod catalogue {
                 &state,
                 &session,
                 "plugins.getCatalogPackage",
-                json!({ "appId": "notes", "digest": later_digest }),
+                json!({ "pluginId": "notes", "digest": later_digest }),
             )
             .await,
         );
@@ -2509,7 +2509,7 @@ mod catalogue {
                 &state,
                 &session,
                 "plugins.setVersionApproved",
-                json!({ "requestId": format!("a{approved}"), "appId": app, "digest": digest, "approved": true, "package": package }),
+                json!({ "requestId": format!("a{approved}"), "pluginId": app, "digest": digest, "approved": true, "package": package }),
             )
             .await;
             match answer {
@@ -2558,7 +2558,7 @@ mod catalogue {
                     &state,
                     &session,
                     "plugins.getCatalogPackage",
-                    json!({ "appId": app, "digest": refused.1 }),
+                    json!({ "pluginId": app, "digest": refused.1 }),
                 )
                 .await
             ),
@@ -3092,7 +3092,7 @@ mod admission {
         asked();
         for (method, params) in [
             ("issues.list", json!({ "projectId": board.own })),
-            ("issues.get", json!({ "issue": board.in_own })),
+            ("issues.get", json!({ "issueId": board.in_own })),
         ] {
             let answered = asked_of(&mut peer, method, method, params).await;
             assert_eq!(answered["ok"], true, "{answered}");
@@ -3273,11 +3273,11 @@ mod admission {
             &mut peer,
             "own",
             "issues.get",
-            json!({ "issue": board.in_own }),
+            json!({ "issueId": board.in_own }),
         )
         .await;
         assert_eq!(own["ok"], true, "{own}");
-        let other = json!({ "issue": board.in_another });
+        let other = json!({ "issueId": board.in_another });
         let refused = asked_of(&mut peer, "other", "issues.get", other).await;
         assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
         let records = gateway.journal.settled(2).await;
@@ -3378,7 +3378,7 @@ mod admission {
         use crate::product::budgets::{budgeted, holding, ledger, spend};
 
         let limit = json!({
-            "requestId": "limit-1", "revision": 0, "scope": { "kind": "organization" },
+            "requestId": "limit-1", "ifRevision": 0, "scope": { "kind": "organization" },
             "period": "month", "limitMicros": 5_000_000
         });
         for (may, changes) in [
@@ -3420,7 +3420,7 @@ mod admission {
             )
             .await;
             assert_eq!(
-                rows["payload"]["rows"].as_array().unwrap().len(),
+                rows["payload"]["items"].as_array().unwrap().len(),
                 2,
                 "{rows}"
             );
@@ -3432,7 +3432,7 @@ mod admission {
             );
             let set = asked_of(&mut peer, "set", "budgets.set", limit.clone()).await;
             let kept = asked_of(&mut peer, "kept", "budgets.list", json!({})).await;
-            let limits = kept["payload"]["limits"].as_array().unwrap();
+            let limits = kept["payload"]["items"].as_array().unwrap();
             if changes {
                 assert_eq!(set["payload"], json!({ "revision": 1 }), "{set}");
                 let by = limits[0]["setBy"].as_str().unwrap();
@@ -3686,7 +3686,7 @@ mod admission {
                 &mut peer,
                 "key",
                 "remoteGateways.getCredential",
-                json!({ "id": "box-1" }),
+                json!({ "remoteGatewayId": "box-1" }),
             )
             .await;
             assert_eq!(key["error"]["code"], "not_allowed", "{key}");
@@ -3706,14 +3706,14 @@ mod admission {
                 &mut peer,
                 "gone",
                 "remoteGateways.remove",
-                json!({ "id": "box-1" }),
+                json!({ "remoteGatewayId": "box-1" }),
             )
             .await;
             let after = asked_of(&mut peer, "after", "remoteGateways.list", json!({})).await;
             let left = after["payload"]["items"].as_array().unwrap().len();
             let records = kept.1.lock().unwrap().clone();
             if changing {
-                assert_eq!(gone["payload"]["id"], "box-1", "{gone}");
+                assert_eq!(gone["payload"]["remoteGatewayId"], "box-1", "{gone}");
                 assert_eq!((left, records.len()), (0, 2));
                 assert!(records[1].caller.principal_id.starts_with("app:"));
             } else {
@@ -4241,7 +4241,7 @@ mod admission {
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(ready["ok"], true, "{ready}");
         let listed = asked_of(&mut peer, "list", "projects.list", json!({})).await;
-        let channels = listed["payload"]["channels"].as_array().unwrap();
+        let channels = listed["payload"]["items"].as_array().unwrap();
         assert_eq!(channels.len(), 1, "{listed}");
         assert_eq!(channels[0]["projectId"], json!(board.own), "{listed}");
         for (id, project, answer) in [
@@ -4283,13 +4283,13 @@ mod admission {
         let made = asked_of(&mut peer, "n1", "projects.create", new.clone()).await;
         assert_eq!(made["ok"], true, "{made}");
         assert_eq!(
-            made["payload"]["channel"]["owner"],
+            made["payload"]["project"]["owner"],
             json!({ "kind": "person", "id": "owner" }),
             "{made}"
         );
         let listed = asked_of(&mut peer, "list", "projects.list", json!({})).await;
         assert!(
-            listed["payload"]["channels"].as_array().unwrap().len() >= 3,
+            listed["payload"]["items"].as_array().unwrap().len() >= 3,
             "{listed}"
         );
         let mut team = new.clone();
@@ -4297,7 +4297,7 @@ mod admission {
         team["owner"] = json!({ "kind": "group", "id": "team" });
         let mut tracked = new;
         tracked["requestId"] = json!("n3");
-        tracked["issues"] = json!({ "kind": "github", "repository": "a/b" });
+        tracked["items"] = json!({ "kind": "github", "repository": "a/b" });
         let mut full = tracked.clone();
         full.as_object_mut().unwrap().remove("issues");
         full["requestId"] = json!("n4");
@@ -4425,7 +4425,7 @@ mod admission {
                 &mut peer,
                 "read",
                 "issues.get",
-                json!({ "issue": board.in_own })
+                json!({ "issueId": board.in_own })
             )
             .await,
             "unavailable"

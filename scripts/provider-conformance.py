@@ -27,7 +27,7 @@ WIRE = Draft202012Validator(
 FIXTURE = ROOT / "crates/nessa-gateway/tests/providers/board.py"
 SCOPE = "synthetic-team-42"
 PROJECT = {"projectId": "default"}
-BOARD = {**PROJECT, "providerSourceVersion": 1}
+BOARD = {**PROJECT, "ifSourceRevision": 1}
 MARKDOWN = "Retry **uploads** with `backoff`."
 SECRET = "synthetic-" + uuid.uuid4().hex
 
@@ -413,7 +413,7 @@ def check_write_denial(root, program, scope, call, issue):
     token = card.pop("closeToken")
     assert token and card == issue
     params = dict(**BOARD, issueId=issue["issueId"], closeToken=token)
-    call("issueProviders.closeIssue", params, error="forbidden")
+    call("issueProviders.closeIssue", params, error="not_allowed")
     assert not (root / "dispatch").exists()
     assert (root / "upstream").read_text() == "v1"
 
@@ -462,7 +462,7 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
         with gateway(binary, opts, port) as (_, call):
             if mode == "first":
                 source = dict(kind="provider", providerId="contract")
-                call("issues.setSource", dict(**PROJECT, source=source, sourceVersion=0))
+                call("issues.setSource", dict(**PROJECT, source=source, ifSourceRevision=0))
             else:
                 assert saved(data) == (checkpoint, receipts)
             if mode in sync_failures:
@@ -612,7 +612,7 @@ def review_profile(root, binaries, fixture, scope):
     check_wire(program, scope)
     with gateway(binaries / "nessa", opts, port) as (_, call):
         source = dict(kind="provider", providerId="contract")
-        call("issues.setSource", dict(**PROJECT, source=source, sourceVersion=0))
+        call("issues.setSource", dict(**PROJECT, source=source, ifSourceRevision=0))
         status = call("issues.syncSource", BOARD)["status"]
         assert status["lastOutcome"] == "complete"
 

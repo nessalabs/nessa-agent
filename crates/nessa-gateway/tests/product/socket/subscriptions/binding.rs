@@ -70,7 +70,7 @@ async fn spec_provider_011_binding_owner() {
         json!({"binding":{"providerId":"other","projectId":"default"}}),
         json!({"binding":{"providerId":"qa-tracker","projectId":"ch_aaaaaaaaaa"}}),
     ] {
-        assert_eq!(check(&mut client, wrong).await["error"]["code"], "busy");
+        assert_eq!(check(&mut client, wrong).await["error"]["code"], "unavailable");
     }
     for malformed in [
         json!({"binding":null}),
@@ -89,7 +89,7 @@ async fn spec_provider_011_binding_owner() {
     );
     client.send("source", "issues.getSource", json!({"projectId":"default"}));
     let source = client.reply("source").await.0;
-    assert_eq!(source["payload"]["sync"]["sourceVersion"], 0);
+    assert_eq!(source["payload"]["sync"]["sourceRevision"], 0);
     client.send("sync", "issues.syncSource", json!({"projectId":"default"}));
     assert_eq!(
         client.reply("sync").await.0["error"]["code"],
@@ -169,10 +169,10 @@ async fn select_source(writer: &mut Client) {
     writer.send(
         "set",
         "issues.setSource",
-        json!({"projectId":"default","source":{"kind":"nessa"},"sourceVersion":0}),
+        json!({"projectId":"default","source":{"kind":"nessa"},"ifSourceRevision":0}),
     );
     assert_eq!(
-        writer.reply("set").await.0["payload"]["sync"]["sourceVersion"],
+        writer.reply("set").await.0["payload"]["sync"]["sourceRevision"],
         1
     );
 }
@@ -250,7 +250,7 @@ async fn a_stored_source_blocks_launch_but_allows_an_authorized_release() {
 }
 
 fn selection(version: u64) -> Value {
-    json!({"projectId":"default","source":{"kind":"provider","providerId":"qa-tracker"},"sourceVersion":version})
+    json!({"projectId":"default","source":{"kind":"provider","providerId":"qa-tracker"},"ifSourceRevision":version})
 }
 
 async fn select(client: &mut Client, params: Value) -> Value {
@@ -293,7 +293,7 @@ async fn spec_provider_012_source_selection() {
         );
     }
     assert!(!root.path().join("started").exists());
-    let expected = json!({"projectId":"default","source":{"kind":"provider","state":"armed"},"sync":{"state":"off","sourceVersion":1}});
+    let expected = json!({"projectId":"default","source":{"kind":"provider","state":"armed"},"sync":{"state":"off","sourceRevision":1}});
     assert_eq!(select(&mut client, selection(0)).await["payload"], expected);
     assert_eq!(select(&mut client, selection(1)).await["payload"], expected);
     assert_eq!(
@@ -311,7 +311,7 @@ async fn spec_provider_012_source_selection() {
         client.reply("create").await.0["error"]["code"],
         "project_issues_external"
     );
-    let release = json!({"projectId":"default","source":{"kind":"nessa"},"sourceVersion":1});
+    let release = json!({"projectId":"default","source":{"kind":"nessa"},"ifSourceRevision":1});
     assert_eq!(
         select(&mut client, release).await["payload"]["sync"]["sourceVersion"],
         2
@@ -330,7 +330,7 @@ async fn spec_provider_012_restricted_selection() {
         );
         client.send("read", "issues.getSource", json!({"projectId":"default"}));
         assert_eq!(
-            client.reply("read").await.0["payload"]["sync"]["sourceVersion"],
+            client.reply("read").await.0["payload"]["sync"]["sourceRevision"],
             0
         );
         client.close().await;
@@ -447,7 +447,7 @@ async fn registry_change_before_selection_commit_prevents_the_write() {
         );
         client.send("read", "issues.getSource", json!({"projectId":"default"}));
         assert_eq!(
-            client.reply("read").await.0["payload"]["sync"]["sourceVersion"],
+            client.reply("read").await.0["payload"]["sync"]["sourceRevision"],
             0
         );
         client.close().await;
@@ -485,7 +485,7 @@ async fn registry_hold_is_released_only_after_the_source_commit() {
     }));
     let mut client = connect(state, &session);
     assert_eq!(
-        select(&mut client, selection(0)).await["payload"]["sync"]["sourceVersion"],
+        select(&mut client, selection(0)).await["payload"]["sync"]["sourceRevision"],
         1
     );
     assert!(observed.committed.load(Ordering::SeqCst));
@@ -505,7 +505,7 @@ async fn a_provider_must_be_released_under_fresh_authority_before_github_resolut
         select(&mut client, unversioned).await["error"]["code"],
         "revision_moved"
     );
-    let github = json!({"projectId":"default","source":{"kind":"github","repository":"example/qa"},"sourceVersion":1});
+    let github = json!({"projectId":"default","source":{"kind":"github","repository":"example/qa"},"ifSourceRevision":1});
     assert_eq!(
         select(&mut client, github).await["error"]["code"],
         "not_allowed"
@@ -522,7 +522,7 @@ async fn a_provider_must_be_released_under_fresh_authority_before_github_resolut
     detached.accounts.group_admission = Some(admission.clone());
     let (entered, resume) = admission.wait.as_ref().unwrap();
     let mut writer = connect(detached, &session);
-    let release = json!({"projectId":"default","source":{"kind":"nessa"},"sourceVersion":1});
+    let release = json!({"projectId":"default","source":{"kind":"nessa"},"ifSourceRevision":1});
     writer.send("release", "issues.setSource", release.clone());
     timeout(EXPECTED, entered.notified()).await.unwrap();
     grants(&authority, &["machines.read", "agents.read"]);
@@ -536,7 +536,7 @@ async fn a_provider_must_be_released_under_fresh_authority_before_github_resolut
     timeout(EXPECTED, entered.notified()).await.unwrap();
     resume.notify_one();
     assert_eq!(
-        writer.reply("again").await.0["payload"]["sync"]["sourceVersion"],
+        writer.reply("again").await.0["payload"]["sync"]["sourceRevision"],
         2
     );
     writer.close().await;

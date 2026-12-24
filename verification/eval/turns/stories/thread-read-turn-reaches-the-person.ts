@@ -68,7 +68,7 @@ export default story(
               tool: "subscribe",
               arguments: {
                 threadId: "${thread.threadId}",
-                turnId: "${thread.turnId}",
+                executionId: "${thread.executionId}",
               },
             },
             save: "waited",
@@ -120,8 +120,8 @@ export default story(
               server: "nessa-agents",
               tool: "read_turn",
               arguments: {
-                threadId: "${prompt.source.sessionId}",
-                turnId: "${prompt.source.turnId}",
+                threadId: "${prompt.source.conversationId}",
+                executionId: "${prompt.source.executionId}",
                 earlier: 3,
               },
             },

@@ -42,7 +42,7 @@ const AGENTS_LIST = {
   catalog: { revision: 1, source: "baseline", overrideState: "none" },
   snapshotId: 1,
   gatewayEpoch: "0".repeat(32),
-  agents: [
+  items: [
     {
       agent: "claude",
       launchSource: "default",
@@ -121,7 +121,7 @@ export function makeSessionReady(
     membershipId: "membership",
     credentialId: "owner-credential",
     audienceId: "gateway",
-    expiresAt: 2_000_000_000,
+    expiresAtSeconds: 2_000_000_000,
     grants: [grant("sessions.history"), ...managePermissions.map(grant)],
     complete: true,
     methods: [...methods],
@@ -216,7 +216,12 @@ export async function openScriptedGatewayPage(
           event: "connection.challenged",
           seq: 1,
           stateVersion: 0,
-          payload: { minVersion: 1, maxVersion: 1, nonce, expiresAt: 2_000_000_000 },
+          payload: {
+            minVersion: 1,
+            maxVersion: 1,
+            nonce,
+            expiresAtSeconds: 2_000_000_000,
+          },
         }),
       )
 
@@ -292,14 +297,14 @@ export async function openScriptedGatewayPage(
         } else if (frame.method === "connection.get") {
           result = { ok: true, payload: sessionReady }
         } else if (frame.method === "projects.list") {
-          result = { ok: true, payload: { channels: [], complete: true } }
+          result = { ok: true, payload: { items: [], complete: true } }
         } else if (frame.method === "mcpServers.list") {
           result = {
             ok: true,
-            payload: { complete: true, revision: "eval-fixture", servers: [] },
+            payload: { complete: true, revision: "eval-fixture", items: [] },
           }
         } else if (frame.method === "terminals.list") {
-          result = { ok: true, payload: { terminals: [] } }
+          result = { ok: true, payload: { items: [] } }
         } else if (frame.method === "agents.listDetails") {
           result = { ok: true, payload: agentsDescribed }
         } else if (frame.method === "agents.list") {
@@ -316,15 +321,15 @@ export async function openScriptedGatewayPage(
         } else if (frame.method === "voice.getStatus") {
           result = { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
         } else if (frame.method === "shares.listReceived") {
-          result = { ok: true, payload: { shares: [], serverNowMs: options.now() } }
+          result = { ok: true, payload: { items: [], serverNowMs: options.now() } }
         } else if (frame.method === "shares.getCandidates") {
           result = { ok: true, payload: { people: [], teams: [], complete: true } }
         } else if (frame.method === "organization.getLink") {
           result = { ok: true, payload: {} }
         } else if (frame.method === "budgets.list") {
-          result = { ok: true, payload: { revision: 0, limits: [] } }
+          result = { ok: true, payload: { revision: 0, items: [] } }
         } else if (frame.method === "credentials.list") {
-          result = { ok: true, payload: { credentials: [] } }
+          result = { ok: true, payload: { items: [] } }
         } else if (frame.method === "vault.getStatus") {
           result = { ok: true, payload: vaultStatus("unlocked") }
         } else {
@@ -337,7 +342,7 @@ export async function openScriptedGatewayPage(
       })
     }
   await page.routeWebSocket(
-    /\/(?:browser\/)?session(?:\?|$)/,
+    /\/(?:browser\/session|connection)(?:\?|$)/,
     serve(makeSessionReady(options.methods)),
   )
   for (const remote of options.remotes ?? [])

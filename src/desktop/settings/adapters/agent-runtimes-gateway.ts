@@ -69,10 +69,12 @@ const commandCodes: ReadonlySet<string> = new Set(
   Object.values(AgentRuntimeCommandErrorCode),
 )
 
-type Refusal = AgentRuntimeCommandErrorCode | "not_allowed" | "invalid_request"
+type Refusal =
+  AgentRuntimeCommandErrorCode | "not_allowed" | "invalid_request" | "unavailable"
 
 function refusalOf(code: string): Refusal | undefined {
-  return commandCodes.has(code) || code === "not_allowed" || code === "invalid_request"
+  return commandCodes.has(code) ||
+    ["not_allowed", "invalid_request", "unavailable"].includes(code)
     ? (code as Refusal)
     : undefined
 }
@@ -111,6 +113,7 @@ function problemFor(
     case "agent_runtime_audit_failed":
       return { kind: "not-saved" }
     case "busy":
+    case "unavailable":
     case "request_reused":
       return { kind: "busy" }
     case "invalid_request":

@@ -55,7 +55,7 @@ export async function openNativePage(
       throw new Error(`WebDriver refused ${method} ${path}: ${JSON.stringify(answer)}`)
     return answer.value
   }
-  const { sessionId } = await ask<{ readonly sessionId: string }>("POST", "/connection", {
+  const { sessionId } = await ask<{ readonly sessionId: string }>("POST", "/session", {
     capabilities: {
       alwaysMatch: { "webkitgtk:browserOptions": { binary, args: [] } },
     },

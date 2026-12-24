@@ -17,7 +17,7 @@ fn project() -> Value {
 fn nessa(version: Option<u64>) -> Value {
     match version {
         Some(version) => {
-            json!({"projectId": "default", "source": {"kind": "nessa"}, "sourceVersion": version})
+            json!({"projectId": "default", "source": {"kind": "nessa"}, "ifSourceRevision": version})
         }
         None => json!({"projectId": "default", "source": {"kind": "nessa"}}),
     }
@@ -29,7 +29,7 @@ fn github(repository: &str) -> Value {
 
 fn provider(version: u64) -> Value {
     json!({
-        "projectId": "default", "sourceVersion": version,
+        "projectId": "default", "ifSourceRevision": version,
         "source": {"kind": "provider", "providerId": PROVIDER}
     })
 }
@@ -53,7 +53,7 @@ async fn spec_workarea_041_a_project_takes_its_tasks_from_one_place() {
     assert_eq!(read["source"], set["source"]);
     let synced = fixture.call("issues.syncSource", project()).await.unwrap();
     assert_eq!(synced["status"]["state"], "syncing");
-    let version = set["sync"]["sourceVersion"].as_u64().unwrap();
+    let version = set["sync"]["sourceRevision"].as_u64().unwrap();
     assert_eq!(
         fixture
             .call("issues.setSource", nessa(Some(version + 5)))
@@ -101,7 +101,7 @@ async fn spec_workarea_041_a_source_that_makes_no_sense_changes_nothing() {
         );
     }
     let read = fixture.call("issues.getSource", project()).await.unwrap();
-    assert_eq!(read["sync"]["sourceVersion"], 0);
+    assert_eq!(read["sync"]["sourceRevision"], 0);
 }
 
 #[tokio::test]
@@ -110,7 +110,7 @@ async fn spec_workarea_041_a_provider_is_chosen_and_left_while_nothing_else_move
     let chosen = fixture.call("issues.setSource", provider(0)).await.unwrap();
     assert_eq!(chosen["source"]["kind"], "provider");
     assert_eq!(fixture.trackers.went(), [Went::Select("default".into(), 0)]);
-    let version = chosen["sync"]["sourceVersion"].as_u64().unwrap();
+    let version = chosen["sync"]["sourceRevision"].as_u64().unwrap();
     assert_eq!(
         fixture.call("issues.setSource", github(REPOSITORY)).await,
         no("not_allowed")
@@ -132,7 +132,7 @@ async fn spec_workarea_041_a_provider_is_chosen_and_left_while_nothing_else_move
     fixture
         .trackers
         .refuses(TrackerRefused::before(IssueErrorCode::NotAllowed));
-    let version = left["sync"]["sourceVersion"].as_u64().unwrap();
+    let version = left["sync"]["sourceRevision"].as_u64().unwrap();
     assert_eq!(
         fixture.call("issues.setSource", provider(version)).await,
         no("not_allowed")
@@ -170,7 +170,7 @@ async fn spec_workarea_041_a_named_provider_version_is_brought_up_to_date_by_the
         .call("issues.syncSource", named.clone())
         .await
         .unwrap();
-    assert_eq!(synced["status"]["sourceVersion"], 4);
+    assert_eq!(synced["status"]["sourceRevision"], 4);
     fixture
         .trackers
         .refuses(TrackerRefused::during(IssueErrorCode::RevisionMoved));

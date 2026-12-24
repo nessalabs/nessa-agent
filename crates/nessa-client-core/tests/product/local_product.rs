@@ -102,7 +102,6 @@ fn recognized_change_publication_audit_and_preseal_refusals_are_preserved() {
         "vault_change_unconfirmed",
         "vault_change_unconfirmed_unrecorded",
         "vault_changed_unrecorded",
-        "busy",
         "vault_locked",
         "vault_held_elsewhere",
         "vault_passphrase_policy",
@@ -241,7 +240,7 @@ fn a_recognized_preseal_refusal_keeps_the_existing_owner_connection() {
         "vault.setPassphrase",
         json!({"passphrase":"disposable replacement phrase"}),
     );
-    assert!(matches!(changed, Err(LocalProductError::Vault(code)) if code.as_str() == "busy"));
+    assert!(matches!(changed, Err(LocalProductError::Unavailable)));
     let state: Value = client.request("vault.getStatus", json!({})).unwrap();
     assert_eq!(state["state"], "unlocked");
     worker.join().unwrap();
