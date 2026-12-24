@@ -7,11 +7,13 @@ use nessa_conversation::application::{ConversationService, PermissionRuleCatalog
 use nessa_gateway_frame::Routes;
 use nessa_issues::application::IssueSources;
 
+use crate::answering::{AnsweringArea, Questions, Reviews};
 use crate::attachments::{AttachmentsArea, ServiceUploads, UploadDoor, Uploads};
 use crate::changes::{ChangesArea, ChatChanges};
 use crate::conversation_service::{
-    CatalogRules, ServiceChanges, ServiceDecisions, ServiceProjectRules, ServiceProjects,
-    ServiceReplyStyles, ServiceRunning, ServiceUpkeep, SourcesOfIssues,
+    CatalogRules, ServiceAnswers, ServiceChanges, ServiceDecisions, ServiceHistory,
+    ServiceProjectRules, ServiceProjects, ServiceReplyStyles, ServiceRunning, ServiceSending,
+    ServiceUpkeep, SourcesOfIssues,
 };
 use crate::decisions::DecisionsArea;
 use crate::door::ChatDoor;
@@ -19,16 +21,24 @@ use crate::no_conversations::NoConversations;
 use crate::permission_rules::{KeptRules, PermissionRulesArea};
 use crate::project_rules::{ProjectRulesArea, RulesOfProjects};
 use crate::projects::{IssueOrigins, ProjectsArea};
+use crate::reading::{ChatHistory, ChatViews, ReadingArea};
 use crate::reply_styles::{ReplyStyleArea, ReplyStyleChoices};
 use crate::running::RunningArea;
+use crate::sending::{NewChats, Notes, ReplyTimes, SendingArea, Turns};
+use crate::standings::{PhoneDoor, Standings};
 use crate::upkeep::{ChatUpkeep, UpkeepArea};
 use crate::voice::application::{AutoPickPause, VoiceCalls};
 use crate::voice::{CallDoor, VoiceArea, WaitingDecisions};
+use crate::webhook_places::{WebhookPlaces, WebhookPlacesArea};
 
 pub struct SessionsArea {
     pub door: Arc<dyn ChatDoor>,
     pub call_door: Arc<dyn CallDoor>,
     pub upload_door: Arc<dyn UploadDoor>,
+    pub phone: Arc<dyn PhoneDoor>,
+    pub views: Arc<dyn ChatViews>,
+    pub times: Arc<dyn ReplyTimes>,
+    pub places: Arc<dyn WebhookPlaces>,
     pub calls: Option<Arc<VoiceCalls>>,
     pub service: Option<ConversationService>,
     pub rules: Option<Arc<dyn PermissionRuleCatalog>>,
@@ -59,15 +69,84 @@ impl SessionsArea {
         ReplyStyleArea { styles }
     }
 
-    pub fn permission_rules(&self) -> PermissionRulesArea {
-        let rules: Arc<dyn KeptRules> = match &self.rules {
-            Some(rules) => Arc::new(CatalogRules(rules.clone())),
-            None => Arc::new(NoConversations),
-        };
-        PermissionRulesArea {
+    fn standings(&self) -> Standings {
+        Standings {
             access: self.access.clone(),
             clock: self.clock.clone(),
-            rules,
+        }
+    }
+
+    fn kept_rules(&self) -> Option<Arc<dyn KeptRules>> {
+        let rules = self.rules.clone()?;
+        Some(Arc::new(CatalogRules(rules)))
+    }
+
+    pub fn permission_rules(&self) -> PermissionRulesArea {
+        PermissionRulesArea {
+            standings: self.standings(),
+            rules: self
+                .kept_rules()
+                .unwrap_or_else(|| Arc::new(NoConversations)),
+        }
+    }
+
+    pub fn sending(&self) -> SendingArea {
+        let (chats, turns, notes): (Arc<dyn NewChats>, Arc<dyn Turns>, Arc<dyn Notes>) =
+            match &self.service {
+                Some(service) => {
+                    let sending = Arc::new(ServiceSending(service.clone()));
+                    (sending.clone(), sending.clone(), sending)
+                }
+                None => {
+                    let none = Arc::new(NoConversations);
+                    (none.clone(), none.clone(), none)
+                }
+            };
+        SendingArea {
+            door: self.door.clone(),
+            phone: self.phone.clone(),
+            standings: self.standings(),
+            teams: self.teams.clone(),
+            times: self.times.clone(),
+            chats,
+            turns,
+            notes,
+        }
+    }
+
+    pub fn reading(&self) -> ReadingArea {
+        let history: Arc<dyn ChatHistory> = match &self.service {
+            Some(service) => Arc::new(ServiceHistory(service.clone())),
+            None => Arc::new(NoConversations),
+        };
+        ReadingArea {
+            door: self.door.clone(),
+            views: self.views.clone(),
+            history,
+        }
+    }
+
+    pub fn webhook_places(&self) -> WebhookPlacesArea {
+        WebhookPlacesArea {
+            places: self.places.clone(),
+        }
+    }
+
+    pub fn answering(&self) -> AnsweringArea {
+        let (reviews, questions): (Arc<dyn Reviews>, Arc<dyn Questions>) = match &self.service {
+            Some(service) => {
+                let answers = Arc::new(ServiceAnswers(service.clone()));
+                (answers.clone(), answers)
+            }
+            None => (Arc::new(NoConversations), Arc::new(NoConversations)),
+        };
+        AnsweringArea {
+            door: self.door.clone(),
+            phone: self.phone.clone(),
+            standings: self.standings(),
+            rules: self.kept_rules(),
+            reviews,
+            questions,
         }
     }
 
@@ -195,6 +274,10 @@ impl SessionsArea {
             .join(self.changes().routes())
             .join(self.attachments().routes())
             .join(self.running().routes())
+            .join(self.sending().routes())
+            .join(self.answering().routes())
+            .join(self.reading().routes())
+            .join(self.webhook_places().routes())
             .join(self.voice().routes())
     }
 }

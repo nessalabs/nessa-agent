@@ -1735,11 +1735,23 @@ pub struct ConversationSendParams {
     pub files: Vec<LinkedFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spoken: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub expected_ask_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub returns_ask: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub follow_up_of: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_grant_id: Option<String>,
@@ -1848,11 +1860,23 @@ pub struct ConversationReceiptParams {
     pub operation: ConversationCommandOperation,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub expected_ask_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub returns_ask: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub follow_up_of: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -2526,8 +2550,8 @@ pub enum CatalogueReadErrorCode {
     ReadTimeout,
     #[serde(rename = "response_too_large")]
     ResponseTooLarge,
-    #[serde(rename = "server_busy")]
-    ServerBusy,
+    #[serde(rename = "temporarily_unavailable")]
+    TemporarilyUnavailable,
 }
 impl CatalogueReadErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -2544,7 +2568,7 @@ impl CatalogueReadErrorCode {
             Self::OversizedEntry => "oversized_entry",
             Self::ReadTimeout => "read_timeout",
             Self::ResponseTooLarge => "response_too_large",
-            Self::ServerBusy => "server_busy",
+            Self::TemporarilyUnavailable => "temporarily_unavailable",
         }
     }
 }

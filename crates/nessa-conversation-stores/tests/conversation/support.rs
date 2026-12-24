@@ -39,8 +39,8 @@ use nessa_agent_ports::agent_execution::executions::{
     PermissionAuthoritySource,
 };
 use nessa_agent_ports::agent_execution::permissions::{
-    PermissionAnswer, PermissionCancellation, PermissionCancellationRequest, PermissionResolution,
-    PermissionSelectionState, QuestionAnswer,
+    CancellationOrigin, PermissionAnswer, PermissionCancellation, PermissionCancellationRequest,
+    PermissionResolution, PermissionSelectionState, QuestionAnswer,
 };
 use nessa_agent_ports::agent_execution::providers::{
     AgentProvider, ApprovalMode, CleanupFuture, CleanupReport, CloseOutcome, ExecutionEventStream,
@@ -3323,13 +3323,22 @@ impl ProviderSessionBackend for Backend {
     }
     fn cancel_permission(
         &self,
-        _: PermissionCancellationRequest,
+        request: PermissionCancellationRequest,
     ) -> ProviderOperationFuture<'_, PermissionCancellation> {
-        Box::pin(async {
-            Err(ProviderOperationFailure::new(
-                AgentError::StalePermission,
-                ProviderSessionState::Usable,
-            ))
+        Box::pin(async move {
+            let settles = self.factory.answer_succeeds.load(Ordering::SeqCst);
+            let cancelled = settles.then(|| {
+                self.controller.lock().unwrap().cancel_permission(
+                    &request.execution_id,
+                    &request.id,
+                    request.reason,
+                    CancellationOrigin::Client(request.actor),
+                )
+            });
+            cancelled
+                .transpose()
+                .and_then(|record| record.flatten().ok_or(AgentError::StalePermission))
+                .map_err(|error| ProviderOperationFailure::new(error, ProviderSessionState::Usable))
         })
     }
     fn close(&self, request: SessionCloseRequest) -> CleanupFuture<'_> {

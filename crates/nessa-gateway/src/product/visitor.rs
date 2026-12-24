@@ -321,10 +321,10 @@ pub(super) async fn shared_answer(
     }
     let answer = match way_in::standing(state, identity, &frame).await {
         Err(code) => nothing_done(&frame.id, code),
-        Ok(initiation) => match method.as_str() {
-            "artifact.read" => super::attachment::dispatch_read(state, identity, frame).await,
-            _ => super::conversation::dispatch_from(state, identity, frame, initiation, None).await,
-        },
+        Ok(_) if method == "artifact.read" => {
+            super::attachment::dispatch_read(state, identity, frame).await
+        }
+        Ok(_) => nothing_done(&frame.id, "unknown_method"),
     };
     from_handler(&method, answer)
 }

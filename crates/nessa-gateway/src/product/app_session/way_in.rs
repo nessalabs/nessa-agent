@@ -77,6 +77,7 @@ pub(super) async fn answer(
     session: &ScopedAppSession,
     journal: &Arc<SocketJournal>,
     frame: RequestFrame,
+    client: &str,
     asking: &Asking,
 ) -> Result<OutgoingMessage, AccessError> {
     let call = Arc::new(AppCall {
@@ -93,7 +94,8 @@ pub(super) async fn answer(
     let connected = session.app_identity().clone();
     let method = frame.method.clone();
     let journaled = Journaled::App(call.clone());
-    let answer = areas::answer_in_a_lane(state, connected, frame, &gate, journaled).await;
+    let answer =
+        areas::answer_in_a_lane(state, connected, frame, &gate, Some(client), journaled).await;
     match call.stopped.get() {
         Some(Stopped::SessionEnds(error)) => Err(*error),
         _ => {

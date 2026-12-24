@@ -132,6 +132,56 @@
       "approval_mode_uncertain",
       "approval_request_conflict",
       "model_change_uncertain"
+    ],
+    "startingAChat": [
+      "submission_conflict",
+      "submission_unresolved",
+      "channel_not_found",
+      "app_limit_reached",
+      "revoked",
+      "owner_required",
+      "profile_required",
+      "profile_not_usable",
+      "model_account_missing",
+      "drive_policy_unenforceable",
+      "approval_mode_not_applied",
+      "model_change_not_applied",
+      "turn_running"
+    ],
+    "takingATurn": [
+      "submission_conflict",
+      "submission_unresolved",
+      "steering_unconfirmed",
+      "revoked",
+      "revoked_after_save",
+      "unavailable_after_save",
+      "share_comment_only",
+      "stale_permission",
+      "ask_not_settled",
+      "selection_changed",
+      "turn_running",
+      "approval_mode_not_applied",
+      "model_change_not_applied",
+      "profile_required",
+      "profile_not_usable",
+      "owner_required",
+      "model_account_missing",
+      "drive_policy_unenforceable",
+      "app_limit_reached",
+      "image_input_unsupported",
+      "attachment_not_found",
+      "attachment_unavailable",
+      "comment_target_gone",
+      "message_quota_exceeded",
+      "outputs_full"
+    ],
+    "readingACopy": [
+      "wrong_owner",
+      "wrong_receiver",
+      "stale_epoch",
+      "unverifiable",
+      "identity_changed",
+      "read_timeout"
     ]
   },
   "methods": {
@@ -388,32 +438,81 @@
     "conversation.create": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": {
-        "limit": "workspaceStart",
-        "with": ["channelId", "environment"]
-      }
+      "answeredWithin": "workspaceStart",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        {
+          "group": "startingAChat"
+        }
+      ]
     },
     "conversation.read": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "profile_required",
+        "profile_not_usable",
+        "model_account_missing",
+        "owner_required",
+        "revoked"
+      ]
     },
     "conversation.recordsHead": {
       "changes": false,
       "repeat": "safe",
-      "answeredWithin": "passiveRead"
+      "answeredWithin": "passiveRead",
+      "errors": [
+        {
+          "group": "readingACopy"
+        },
+        "history_pruned",
+        "record_too_large",
+        "source_preparing"
+      ]
     },
     "conversation.recordsPage": {
       "changes": false,
       "repeat": "safe",
-      "answeredWithin": "passiveRead"
+      "answeredWithin": "passiveRead",
+      "errors": [
+        {
+          "group": "readingACopy"
+        },
+        "history_pruned",
+        "record_too_large",
+        "source_preparing"
+      ]
     },
     "conversation.list": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "conversation_configuration_changed"
+      ]
     },
     "conversation.observe": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "conversation_configuration_changed"
+      ]
     },
     "conversation.send": {
       "changes": true,
@@ -422,12 +521,34 @@
         "crates/nessa-conversation/tests/conversation/mutation_commands.rs::a_settled_submit_reopens_without_enqueueing_again",
         "crates/nessa-conversation/tests/conversation/mutation_commands.rs::a_submit_identity_conflicts_with_changed_bytes_or_a_creation_request"
       ],
-      "answeredWithin": "workspaceStart"
+      "answeredWithin": "workspaceStart",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        {
+          "group": "takingATurn"
+        }
+      ]
     },
     "conversation.steer": {
       "changes": true,
       "repeat": "once",
-      "answeredWithin": "workspaceStart"
+      "answeredWithin": "workspaceStart",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        {
+          "group": "takingATurn"
+        }
+      ]
     },
     "conversation.remove": {
       "changes": true,
@@ -444,42 +565,158 @@
     },
     "conversation.stop": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "submission_conflict",
+        "submission_unresolved",
+        "steering_unconfirmed",
+        "turn_running",
+        "revoked",
+        "revoked_after_save",
+        "unavailable_after_save",
+        "share_comment_only"
+      ],
+      "answeredWithin": "workspaceStart"
     },
     "conversation.receipt": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "conversation_closed",
+        "conversation_configuration_changed",
+        "agent_unavailable",
+        "agent_operation_failed",
+        "revoked",
+        "share_comment_only",
+        "submission_conflict",
+        "submission_unresolved",
+        "channel_not_found"
+      ]
     },
     "conversation.message": {
       "changes": true,
       "repeat": "remembered",
       "proofs": [
         "crates/nessa-gateway/tests/product/socket/subscriptions.rs::a_retried_note_answers_its_first_receipt_and_another_conflicts"
-      ]
+      ],
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "idempotency_conflict",
+        "message_quota_exceeded",
+        "revoked",
+        "share_comment_only"
+      ],
+      "answeredWithin": "workspaceStart"
     },
     "conversation.messageStatus": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "conversation_closed",
+        "conversation_configuration_changed",
+        "agent_unavailable",
+        "agent_operation_failed",
+        "revoked",
+        "share_comment_only"
+      ]
     },
     "conversation.answer": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "stale_permission",
+        "submission_unresolved",
+        "revoked",
+        "share_comment_only"
+      ],
+      "anyErrorDetails": "ConversationPermissionAnswerErrorDetails"
     },
     "conversation.permissionReview": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "conversation_closed",
+        "conversation_configuration_changed",
+        "agent_unavailable",
+        "agent_operation_failed",
+        "revoked",
+        "share_comment_only",
+        "stale_permission"
+      ]
     },
     "conversation.questionReview": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "conversation_closed",
+        "conversation_configuration_changed",
+        "agent_unavailable",
+        "agent_operation_failed",
+        "revoked",
+        "share_comment_only",
+        "stale_permission"
+      ]
     },
     "conversation.answerQuestion": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "stale_permission",
+        "submission_unresolved",
+        "revoked",
+        "share_comment_only"
+      ]
     },
     "conversation.cancel": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        "stale_permission",
+        "submission_unresolved",
+        "revoked",
+        "share_comment_only"
+      ]
     },
     "conversation.close": {
       "changes": true,
@@ -943,17 +1180,38 @@
     "conversation.catalogueHead": {
       "changes": false,
       "repeat": "safe",
-      "answeredWithin": "passiveRead"
+      "answeredWithin": "passiveRead",
+      "errors": [
+        {
+          "group": "readingACopy"
+        },
+        "source_unavailable",
+        "oversized_entry"
+      ]
     },
     "conversation.catalogueManifest": {
       "changes": false,
       "repeat": "safe",
-      "answeredWithin": "passiveRead"
+      "answeredWithin": "passiveRead",
+      "errors": [
+        {
+          "group": "readingACopy"
+        },
+        "source_unavailable",
+        "oversized_entry"
+      ]
     },
     "conversation.catalogueResolve": {
       "changes": false,
       "repeat": "safe",
-      "answeredWithin": "passiveRead"
+      "answeredWithin": "passiveRead",
+      "errors": [
+        {
+          "group": "readingACopy"
+        },
+        "source_unavailable",
+        "oversized_entry"
+      ]
     },
     "mcp.callTool": {
       "changes": true,
@@ -1808,28 +2066,79 @@
     },
     "conversation.readEarlier": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        }
+      ]
     },
     "conversation.whoami": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "conversation_closed",
+        "conversation_configuration_changed",
+        "agent_operation_failed"
+      ]
     },
     "conversation.readTranscript": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "conversation_closed",
+        "conversation_configuration_changed",
+        "agent_operation_failed"
+      ]
     },
     "conversation.searchTranscript": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "conversation_closed",
+        "conversation_configuration_changed",
+        "agent_operation_failed"
+      ]
     },
     "conversation.readAttachment": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "conversation_closed",
+        "conversation_configuration_changed",
+        "agent_operation_failed",
+        "attachment_not_found",
+        "attachment_unavailable",
+        "attachment_storage_unavailable"
+      ]
     },
     "conversation.peek": {
       "changes": false,
       "repeat": "safe",
-      "answeredWithin": "passiveRead"
+      "answeredWithin": "passiveRead",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        }
+      ]
     },
     "conversation.setModel": {
       "changes": true,
@@ -1881,7 +2190,19 @@
     },
     "conversation.fork": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        {
+          "group": "startingAChat"
+        }
+      ],
+      "answeredWithin": "workspaceStart"
     },
     "vault.status": {
       "changes": false,
@@ -2120,12 +2441,14 @@
       "answeredWithin": {
         "limit": "passiveRead",
         "with": ["includeSourceHead"]
-      }
+      },
+      "errors": ["conversations_not_configured", "conversation_not_found"]
     },
     "conversation.webhook.reset": {
       "changes": true,
       "repeat": "once",
-      "requestIdOf": "the frozen capture that conversation.webhook.cursor answered with"
+      "requestIdOf": "the frozen capture that conversation.webhook.cursor answered with",
+      "errors": ["conversations_not_configured", "conversation_not_found"]
     },
     "conversation.resetSandbox": {
       "changes": true,
@@ -3005,7 +3328,16 @@
     },
     "conversation.setProfile": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "idempotency_conflict",
+        "profile_not_usable",
+        "conversation_configuration_changed",
+        "revoked"
+      ]
     },
     "connector.authorize": {
       "changes": true,

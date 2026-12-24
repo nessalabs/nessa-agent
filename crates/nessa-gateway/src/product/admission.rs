@@ -19,7 +19,6 @@
 use std::sync::Arc;
 
 use crate::product::method_list::ProductMethod;
-use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_product_values::ProductLane;
 use nessa_protocol::protocol::RequestFrame;
 use tokio::sync::Semaphore;
@@ -170,17 +169,13 @@ impl Admitted {
 pub struct Authorized {
     method: ProductMethod,
     frame: RequestFrame,
-    initiation: Initiation,
 }
 
 impl Authorized {
-    /// `request` authorized as `initiation`, or `None` when it names no
-    /// manifest method.
-    pub(super) fn new(request: Request, initiation: Initiation) -> Option<Self> {
+    pub(super) fn new(request: Request) -> Option<Self> {
         Some(Self {
             method: request.method?,
             frame: request.frame,
-            initiation,
         })
     }
 
@@ -188,7 +183,7 @@ impl Authorized {
         self.method
     }
 
-    pub fn into_parts(self) -> (RequestFrame, Initiation) {
-        (self.frame, self.initiation)
+    pub fn into_frame(self) -> RequestFrame {
+        self.frame
     }
 }

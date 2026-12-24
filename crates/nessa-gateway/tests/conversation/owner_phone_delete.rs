@@ -5,8 +5,9 @@ use crate::conversation::application::{
     ConversationLimits,
 };
 use crate::conversation_test_support::{self, EveryConversationGranted};
+use crate::product::chat_access::tests::dispatch;
 use crate::product::chat_access::tests::{close_chat, delete_chat, set_model};
-use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
+use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
@@ -57,7 +58,7 @@ async fn call(
     params: Value,
 ) -> ResponseFrame {
     response(
-        dispatch_conversation(
+        dispatch(
             state,
             session,
             RequestFrame::new(id, method, &params).unwrap(),

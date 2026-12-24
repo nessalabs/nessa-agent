@@ -10,7 +10,7 @@ sources:
   - "docs/guides/gateway-chat.md"
   - "docs/ARCHITECTURE.md"
   - "crates/nessa-sdk/docs/agent_execution/agent.md"
-  - "crates/nessa-gateway/src/product/conversation.rs"
+  - "crates/nessa-gateway-sessions/src/sending/handlers.rs"
   - "crates/nessa-agent-ports/src/agent_execution/sessions/message_commit_clock.rs"
   - "packages/nessa-client/src/application/client-chat.test.ts"
   - "packages/nessa-client/src/application/requests-in-doubt.ts"

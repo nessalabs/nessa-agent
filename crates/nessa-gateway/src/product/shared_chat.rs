@@ -1198,7 +1198,7 @@ mod tests {
     use crate::conversation::application::{
         AccessAction, CommentReader, ConversationCaller, ConversationLimits,
     };
-    use crate::product::conversation::dispatch;
+    use crate::product::chat_access::tests::dispatch;
     use crate::product::{ArtifactAccess, ChatAccess, ProductDependencies, ProductRouteState};
     use nessa_gateway_frame::{testing::admitted, AdmittedAs};
 
@@ -1684,6 +1684,25 @@ mod tests {
 
         let door = ChatAccess::over(state.clone());
         let chat = ConversationId::new(&id).unwrap();
+        let owner = admitted(session.clone(), AdmittedAs::Owner);
+        for (method, answered) in [
+            ("conversation.receipt", true),
+            ("conversation.messageStatus", true),
+            ("conversation.permissionReview", true),
+            ("conversation.questionReview", true),
+            ("conversation.decisions", false),
+        ] {
+            let opened = door
+                .open(
+                    method,
+                    &owner,
+                    &chat,
+                    "read-1".to_owned(),
+                    AccessAction::Act,
+                )
+                .await;
+            assert_eq!(opened.is_ok(), answered, "{method}");
+        }
         for when_deleted in [AccessAction::Act, AccessAction::Erase] {
             for (admitted_as, code) in [
                 (AdmittedAs::Owner, "capabilities_refused"),

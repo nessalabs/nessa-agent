@@ -9606,6 +9606,7 @@
           "description": "The person said this message aloud and it was transcribed, rather than typed. Kept on the turn's origin audit record as the client's claim; it changes nothing about how the message is handled. Omitted means typed."
         },
         "expectedAskId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -9613,11 +9614,13 @@
           "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
         },
         "returnsAsk": {
+          "x-refuses-null": true,
           "type": "boolean",
           "const": true,
           "description": "With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup."
         },
         "followUpOf": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -9780,6 +9783,7 @@
           "description": "Required for submit, steer, and stop. The captured turn."
         },
         "expectedAskId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -9787,11 +9791,13 @@
           "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
         },
         "returnsAsk": {
+          "x-refuses-null": true,
           "type": "boolean",
           "const": true,
           "description": "With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup."
         },
         "followUpOf": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -16264,7 +16270,7 @@
         "oversized_entry",
         "read_timeout",
         "response_too_large",
-        "server_busy"
+        "temporarily_unavailable"
       ],
       "description": "Typed catalogue admission, source, capacity, and transport refusals."
     },

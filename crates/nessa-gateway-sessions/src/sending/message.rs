@@ -1,0 +1,160 @@
+use nessa_contract_sessions::shapes::{
+    ConversationArtifactReference, ConversationCreateParams, ConversationExpectedSelection,
+    ConversationReceiptParams, ConversationSendParams, ImageAttachment, LinkedFile,
+    UploadedFileAttachment,
+};
+use nessa_conversation::application::{
+    RequestedAgent, RequestedConversation, SentFrom, SubmittedArtifact, SubmittedFile,
+    SubmittedImage, SubmittedMessage, SubmittedUpload,
+};
+use nessa_conversation::domain::ChannelId;
+use nessa_session_view::domain::ConversationModelId;
+use nessa_types::agents::AgentId;
+
+use crate::running::mode;
+
+pub(super) struct Malformed;
+
+fn images(images: Vec<ImageAttachment>) -> Vec<SubmittedImage> {
+    images
+        .into_iter()
+        .map(|image| SubmittedImage {
+            digest: image.digest,
+            media_type: image.mime_type,
+            size: image.size,
+        })
+        .collect()
+}
+
+fn uploads(uploads: Option<Vec<UploadedFileAttachment>>) -> Vec<SubmittedUpload> {
+    uploads
+        .unwrap_or_default()
+        .into_iter()
+        .map(|file| SubmittedUpload {
+            digest: file.digest,
+            media_type: file.mime_type,
+            size: file.size,
+            name: file.name,
+        })
+        .collect()
+}
+
+fn files(files: Vec<LinkedFile>) -> Vec<SubmittedFile> {
+    files
+        .into_iter()
+        .map(|file| SubmittedFile { path: file.path })
+        .collect()
+}
+
+fn artifact(artifact: ConversationArtifactReference) -> SubmittedArtifact {
+    SubmittedArtifact {
+        artifact: artifact.artifact_id,
+        version: u32::try_from(artifact.version).unwrap_or(u32::MAX),
+        quote: artifact.quote,
+        comment: artifact.comment_id,
+    }
+}
+
+fn selection(
+    expected: ConversationExpectedSelection,
+) -> Result<(AgentId, ConversationModelId), Malformed> {
+    let agent = AgentId::parse(&expected.agent).ok_or(Malformed)?;
+    let model = ConversationModelId::new(expected.model).map_err(|_| Malformed)?;
+    Ok((agent, model))
+}
+
+pub(super) fn sent(
+    params: ConversationSendParams,
+    client: Option<&str>,
+) -> Result<SubmittedMessage, Malformed> {
+    Ok(SubmittedMessage {
+        expected_ask_id: params.expected_ask_id,
+        returns_ask: params.returns_ask.unwrap_or(false),
+        follow_up_of: params.follow_up_of,
+        voice_grant_id: params.voice_grant_id,
+        expected_selection: params.expected_selection.map(selection).transpose()?,
+        sent_from: client.map(|client| SentFrom {
+            client: client.to_owned(),
+            spoken: params.spoken.unwrap_or(false),
+        }),
+        uploads: uploads(params.uploads),
+        text: params.text,
+        images: images(params.attachments),
+        files: files(params.files),
+        artifact: params.artifact.map(artifact),
+    })
+}
+
+pub(super) fn looked_up(params: ConversationReceiptParams) -> Result<SubmittedMessage, Malformed> {
+    if asks_for_a_chat(&params) {
+        return Err(Malformed);
+    }
+    Ok(SubmittedMessage {
+        expected_ask_id: params.expected_ask_id,
+        returns_ask: params.returns_ask.unwrap_or(false),
+        follow_up_of: params.follow_up_of,
+        voice_grant_id: None,
+        expected_selection: None,
+        sent_from: None,
+        uploads: uploads(params.uploads),
+        text: params.text.ok_or(Malformed)?,
+        images: images(params.attachments.unwrap_or_default()),
+        files: files(params.files.unwrap_or_default()),
+        artifact: params.artifact.map(artifact),
+    })
+}
+
+pub(super) fn asks_for_a_chat(params: &ConversationReceiptParams) -> bool {
+    params.agent.is_some()
+        || params.model.is_some()
+        || params.approval_mode.is_some()
+        || params.environment.is_some()
+}
+
+pub(super) fn says_something(params: &ConversationReceiptParams) -> bool {
+    params.expected_ask_id.is_some()
+        || params.returns_ask.is_some()
+        || params.follow_up_of.is_some()
+        || params.text.is_some()
+        || params.attachments.is_some()
+        || params.files.is_some()
+        || params.uploads.is_some()
+}
+
+fn agent(name: &str) -> RequestedAgent {
+    AgentId::parse(name).map_or(RequestedAgent::Unknown, RequestedAgent::Known)
+}
+
+fn project(id: Option<String>) -> Result<Option<ChannelId>, Malformed> {
+    id.as_deref()
+        .map(ChannelId::new)
+        .transpose()
+        .map_err(|_| Malformed)
+}
+
+pub(super) fn wanted(params: ConversationCreateParams) -> Result<RequestedConversation, Malformed> {
+    Ok(RequestedConversation {
+        agent: params.agent.as_deref().map(agent),
+        model: params.model,
+        approval_mode: params.approval_mode.map(mode),
+        environment: params.environment,
+        channel: project(params.channel_id)?,
+        fork: false,
+    })
+}
+
+pub(super) fn wanted_before(
+    params: ConversationReceiptParams,
+) -> Result<RequestedConversation, Malformed> {
+    if params.execution_id.is_some() || says_something(&params) {
+        return Err(Malformed);
+    }
+    Ok(RequestedConversation {
+        agent: params.agent.as_deref().map(agent),
+        model: params.model,
+        approval_mode: params.approval_mode.map(mode),
+        environment: params.environment,
+        channel: project(params.channel_id)?,
+        fork: false,
+    })
+}

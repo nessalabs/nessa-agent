@@ -57,6 +57,31 @@ answered_by_areas! {
     GroupDelete
     GroupAddMember
     GroupRemoveMember
+    ConversationRead
+    ConversationReadEarlier
+    ConversationPeek
+    ConversationList
+    ConversationObserve
+    ConversationWhoami
+    ConversationReadTranscript
+    ConversationSearchTranscript
+    ConversationReadAttachment
+    ConversationCreate
+    ConversationFork
+    ConversationSetProfile
+    ConversationSend
+    ConversationSteer
+    ConversationStop
+    ConversationReceipt
+    ConversationMessage
+    ConversationMessageStatus
+    ConversationAnswer
+    ConversationAnswerQuestion
+    ConversationCancel
+    ConversationPermissionReview
+    ConversationQuestionReview
+    ConversationWebhookCursor
+    ConversationWebhookReset
     ConversationRename
     ConversationArchive
     ConversationUnarchive
@@ -367,6 +392,7 @@ pub(super) async fn answer_in_a_lane(
     connected: AuthenticatedSession,
     frame: RequestFrame,
     gate: &dyn Gate,
+    client: Option<&str>,
     journaled: Journaled,
 ) -> OutgoingMessage {
     let run = request_runs::begin(&state.runs, &frame);
@@ -379,7 +405,7 @@ pub(super) async fn answer_in_a_lane(
     } = frame;
     let connected = state
         .connection_work
-        .connected(&connected, None, None, standing_of(state));
+        .connected(&connected, None, client, standing_of(state));
     let areas = &state.areas;
     let Some(request) = areas.request(&method, id.clone(), params, connected, ends) else {
         return nothing_done(&id, "unknown_method");

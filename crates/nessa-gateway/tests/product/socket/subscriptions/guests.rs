@@ -385,6 +385,7 @@ struct Guest {
 
 impl Guest {
     fn open(state: ProductRouteState, key: DeviceKey) -> Self {
+        let state = crate::product::chat_access::tests::with_sessions_area(&state);
         let (input, incoming) = tokio::sync::mpsc::unbounded_channel();
         let (outgoing, output) = tokio::sync::mpsc::unbounded_channel();
         let socket = tokio::spawn(async move {
