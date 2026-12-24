@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import type { ServerHealthResult } from "@nessa/client/internal"
 import { gateway, mock, story } from "../../src/index.ts"
 import { connectPerson } from "../../src/person.ts"
+import { everyCredential } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -20,15 +22,16 @@ export default story(
     )
 
     const client = await people.owner.client()
-    const health = await client.server.health()
+    const health =
+      (await client.calls.connection.getGatewayHealth()) as ServerHealthResult
     assert.equal(health.ok, true)
 
-    const session = await client.auth.session()
+    const session = await client.calls.connection.get()
     assert.ok(session.organizationId.length > 0)
     assert.ok(session.gatewayId.length > 0)
 
     const principalId = `eval-auth-${randomUUID().slice(0, 8)}`
-    const issued = await client.credentials.issue({
+    const issued = await client.calls.organization.issueCredential({
       principal: { id: principalId, kind: "integration" },
       membership: {
         id: `${principalId}-membership`,
@@ -48,7 +51,7 @@ export default story(
         },
       ],
     })
-    const listedBefore = await client.credentials.list()
+    const listedBefore = await everyCredential(client)
     assert.ok(
       listedBefore.credentials.some((cred) => cred.id === issued.credential.id),
       "issued credential must appear in credential.list",
@@ -61,14 +64,16 @@ export default story(
     const issuedSecret = issued.secret
     const issuedClient = await connectPerson(served, principalId, issuedSecret)
     try {
-      const issuedSession = await issuedClient.auth.session()
+      const issuedSession = await issuedClient.calls.connection.get()
       assert.equal(issuedSession.principalId, principalId)
     } finally {
       issuedClient.close()
     }
 
-    await client.credentials.revoke(issued.credential.id)
-    const listedAfter = await client.credentials.list()
+    await client.calls.organization.revokeCredential({
+      credentialId: issued.credential.id,
+    })
+    const listedAfter = await everyCredential(client)
     const revoked = listedAfter.credentials.find(
       (cred) => cred.id === issued.credential.id,
     )
@@ -98,7 +103,7 @@ export default story(
 
     await world.server.restart()
     const afterRestart = await people.owner.client()
-    const restartedList = await afterRestart.credentials.list()
+    const restartedList = await everyCredential(afterRestart)
     const stillRevoked = restartedList.credentials.find(
       (cred) => cred.id === issued.credential.id,
     )

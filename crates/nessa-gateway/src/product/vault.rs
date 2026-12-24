@@ -3,15 +3,14 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
+use crate::nessa_cloud::application::CloudConnectionWatcher;
 use crate::vault::application::{verify_and_retire, Migration, MigrationSnapshot};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::{
-    product::generated::{
-        VaultPassphraseChangeState, VaultPassphraseChangeStatus, VaultPassphraseParams,
-        VaultRecoveryCode, VaultRecoveryCodeParams, VaultState, VaultStatus,
-    },
-    protocol::{OutgoingMessage, RequestFrame},
+use nessa_contract_machines::shapes::{
+    VaultPassphraseChangeState, VaultPassphraseChangeStatus, VaultPassphraseParams,
+    VaultRecoveryCode, VaultRecoveryCodeParams, VaultState, VaultStatus,
 };
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_vault::{
     application::{Caller, ChangeReceipt, Lease, Session, Standing, Vault},
     domain::{ChangePublication, Failure, Passphrase, RecoveryCode, Status},
@@ -130,6 +129,9 @@ pub(super) async fn dispatch(
         Ok(Reply::Code(made)) => success(&frame.id, &made),
         Ok(Reply::Standing(standing)) => {
             if opens {
+                if let Some(hooks) = &state.accounts.nessa_cloud_hooks {
+                    hooks.connection_changed();
+                }
                 if let Some(github) = &state.accounts.github {
                     if github.restore().await.is_err() {
                         tracing::warn!(

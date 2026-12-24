@@ -19,10 +19,9 @@ use conversation_support::{
     AcceptingModeAudit, ObservedPolicy, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit,
     RecordingModeExecutionAudit, TestClock, DELETION_BUDGETS,
 };
-use nessa_protocol::product::generated::{
-    AgentsListResult, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_SHARE_PAGE,
-    SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
-};
+use nessa_contract_machines::shapes::AgentsListResult;
+use nessa_contract_people::limits::MAX_SHARE_PAGE;
+use nessa_product_values::limits::{MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, SUBSCRIPTION_DELIVERY_TIMEOUT_MS};
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use std::task::Waker;
 use tempfile::TempDir;
@@ -282,6 +281,25 @@ fn settled(frame: &Value, messages: usize) -> bool {
         && view(frame)["messages"].as_array().is_some_and(|all| {
             all.len() == messages && all.iter().all(|message| message["status"] == "completed")
         })
+}
+
+fn chat_grants(state: &ProductRouteState) -> nessa_gateway_frame::Routes {
+    let (devices, conversations, grants) = state.reads.passive_read.clone().unwrap();
+    nessa_gateway_people::ChatGrantsArea {
+        grants: Some(Arc::new(nessa_gateway_people::ChatGrants {
+            conversations,
+            devices,
+            grants,
+            access: state.access.clone(),
+            gateway: state.gateway.clone(),
+            policy: state.reads.conversation_access.clone().unwrap(),
+            inventory: state.conversation.fence_capture.clone(),
+        })),
+        webhooks: None,
+        reviews: None,
+        clock: state.clock.clone(),
+    }
+    .routes()
 }
 
 struct SubscriptionFixture {
@@ -1877,6 +1895,9 @@ impl SubscriptionFixture {
             self.state
                 .clone()
                 .with_passive_read(devices, metadata.clone(), metadata, policy);
+        if self.state.methods_not_set_up().contains(&"conversation.share") {
+            self.state = self.state.clone().with_areas(chat_grants(&self.state));
+        }
         self
     }
 
@@ -2384,102 +2405,6 @@ async fn an_unpaired_device_reads_nothing_whatever_it_was_granted() {
     }
 }
 
-/// Row G8: share refuses what the owner cannot grant, and writes nothing.
-#[tokio::test]
-async fn share_refuses_what_the_owner_cannot_grant() {
-    let fixture = SubscriptionFixture::new()
-        .await
-        .with_devices(Devices::new(&[
-            ("phone", "phone", "principal", true),
-            ("stranger", "stranger", "someone-else", true),
-            ("gone", "gone", "principal", false),
-        ]));
-    *fixture.authority.snapshot.lock().unwrap() =
-        snapshot(MembershipRole::Admin, MembershipStatus::Active);
-    // The fake answers every share target with this snapshot, and a target
-    // must hold the read it is being shared (row I1).
-    grants(
-        &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
-    );
-    let share = |id: String, credential: &str| json!({"conversationId": id, "requestId": format!("share-{credential}"), "credentialId": credential, "capabilities": ["read"]});
-    for credential in ["stranger", "gone", "nobody"] {
-        let answer = fixture
-            .call(
-                "conversation.share",
-                share(fixture.id.to_string(), credential),
-            )
-            .await;
-        assert_eq!(
-            answer["error"]["code"], "share_target_not_paired",
-            "{credential}: {answer}"
-        );
-    }
-    let missing = Uuid::new_v4().to_string();
-    let answer = fixture
-        .call("conversation.share", share(missing.clone(), "phone"))
-        .await;
-    assert_eq!(
-        answer["error"]["code"], "conversation_not_found",
-        "{answer}"
-    );
-    // Ownership is asked before the credential is looked at: a missing id
-    // answers the same whether the credential names another owner's active
-    // device or nothing at all.
-    for credential in ["stranger", "nobody"] {
-        let answer = fixture
-            .call("conversation.share", share(missing.clone(), credential))
-            .await;
-        assert_eq!(
-            answer["error"]["code"], "conversation_not_found",
-            "{credential}: {answer}"
-        );
-    }
-    let shares = fixture
-        .call(
-            "conversation.shares",
-            json!({"conversationId": fixture.id.to_string(), "pageSize": MAX_SHARE_PAGE}),
-        )
-        .await;
-    assert_eq!(shares["payload"]["items"], json!([]), "{shares}");
-    let answer = fixture
-        .call("conversation.share", share(fixture.id.to_string(), "phone"))
-        .await;
-    assert_eq!(answer["payload"]["applied"], true, "{answer}");
-    let shares = fixture
-        .call(
-            "conversation.shares",
-            json!({"conversationId": fixture.id.to_string(), "pageSize": MAX_SHARE_PAGE}),
-        )
-        .await;
-    assert_eq!(shares["payload"]["items"][0]["credentialId"], "phone");
-    assert_eq!(
-        shares["payload"]["items"][0]["capabilities"],
-        json!(["read"])
-    );
-    let deleted = fixture
-        .call(
-            "conversation.delete",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "delete"}),
-        )
-        .await;
-    assert_eq!(deleted["ok"], true, "{deleted}");
-    let answer = fixture
-        .call("conversation.share", share(fixture.id.to_string(), "phone"))
-        .await;
-    assert_eq!(answer["error"]["code"], "conversation_deleted", "{answer}");
-    // A new request: the share's own request id names the other change, so
-    // reusing it for the unshare would be refused invalid_request (row G16).
-    // An unshare names no role: it ends a grant of any role (row J8).
-    let unshare = json!({
-        "conversationId": fixture.id.to_string(),
-        "requestId": "unshare-phone",
-        "credentialId": "phone",
-    });
-    let answer = fixture.call("conversation.unshare", unshare).await;
-    assert_eq!(answer["payload"]["applied"], true, "{answer}");
-}
-
 /// Comment and drive are written when Cedar permits `grant.comment` and
 /// `grant.drive`. That is the capability, for a gateway and for any other
 /// principal the binding reads. The journal names the principal. A match on
@@ -2498,7 +2423,7 @@ async fn a_peer_is_granted_comment_and_drive_and_the_journal_names_the_principal
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
     grants(
         &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     {
         let mut targets = fixture.authority.target_principal.lock().unwrap();
@@ -2679,7 +2604,7 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     .await
     .unwrap();
     let fixture = fixture
-        .signed_in_as_peer(&nessa_types::permissions::person_and(&["credential.manage"]))
+        .signed_in_as_peer(&nessa_types::permissions::owner())
         .await;
     let note = fixture
         .call(
@@ -2880,106 +2805,6 @@ async fn a_peer_command_is_refused_when_its_admission_audit_cannot_be_recorded()
     );
 }
 
-/// Rows J29 and J30 on the wire: `conversation.share` answers the grant's
-/// `policyRevision`, the one `conversation.shares` lists; a share or unshare
-/// naming an `expectedPolicyRevision` the grant no longer holds is refused
-/// `share_grant_changed` and changes nothing; one past the schema's bound is
-/// refused `invalid_request`; one naming what it holds is made.
-#[tokio::test]
-async fn share_answers_its_revision_and_refuses_a_stale_expected_one() {
-    let fixture = SubscriptionFixture::new()
-        .await
-        .with_devices(Devices::new(&[("phone", "phone", "principal", true)]));
-    *fixture.authority.snapshot.lock().unwrap() =
-        snapshot(MembershipRole::Admin, MembershipStatus::Active);
-    grants(
-        &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
-    );
-    let id = fixture.id.to_string();
-    let listed = || async {
-        fixture
-            .call(
-                "conversation.shares",
-                json!({"conversationId": id, "pageSize": MAX_SHARE_PAGE}),
-            )
-            .await["payload"]["items"]
-            .clone()
-    };
-    let share = |request: &str, role: &str, expected: Option<u64>| {
-        let mut params = json!({
-            "conversationId": id,
-            "requestId": request,
-            "credentialId": "phone",
-            "capabilities": match role {
-                "read" => json!(["read"]),
-                "comment" => json!(["read", "comment"]),
-                "drive" => json!(["read", "comment", "drive"]),
-                other => json!([other]),
-            },
-        });
-        if let Some(expected) = expected {
-            params["expectedPolicyRevision"] = json!(expected);
-        }
-        params
-    };
-    let first = fixture
-        .call("conversation.share", share("share-1", "read", None))
-        .await;
-    assert_eq!(first["payload"]["applied"], true, "{first}");
-    let revision = first["payload"]["policyRevision"].as_u64().unwrap();
-    assert_eq!(listed().await[0]["policyRevision"], revision);
-    let changed = fixture
-        .call(
-            "conversation.share",
-            share("share-2", "comment", Some(revision)),
-        )
-        .await;
-    let moved = changed["payload"]["policyRevision"].as_u64().unwrap();
-    assert!(moved > revision, "{changed}");
-    let before = listed().await;
-    assert_eq!(before[0]["policyRevision"], moved);
-    let stale = fixture
-        .call(
-            "conversation.share",
-            share("share-3", "read", Some(revision)),
-        )
-        .await;
-    assert_eq!(stale["error"]["code"], "share_grant_changed", "{stale}");
-    let stale = fixture
-        .call(
-            "conversation.unshare",
-            json!({"conversationId": id, "requestId": "unshare-1", "credentialId": "phone", "expectedPolicyRevision": revision}),
-        )
-        .await;
-    assert_eq!(stale["error"]["code"], "share_grant_changed", "{stale}");
-    assert_eq!(listed().await, before);
-    // Past the schema's bound, a JSON safe integer: refused as malformed.
-    let past = 9_007_199_254_740_992_u64;
-    for (method, params) in [
-        ("conversation.share", share("share-big", "read", Some(past))),
-        (
-            "conversation.unshare",
-            json!({"conversationId": id, "requestId": "unshare-big", "credentialId": "phone", "expectedPolicyRevision": past}),
-        ),
-    ] {
-        let big = fixture.call(method, params).await;
-        assert_eq!(big["error"]["code"], "invalid_request", "{method}: {big}");
-    }
-    assert_eq!(listed().await, before);
-    let revoked = fixture
-        .call(
-            "conversation.unshare",
-            json!({"conversationId": id, "requestId": "unshare-2", "credentialId": "phone", "expectedPolicyRevision": moved}),
-        )
-        .await;
-    assert_eq!(revoked["payload"]["applied"], true, "{revoked}");
-    assert_eq!(listed().await, json!([]));
-}
-
-// Roles and tool policies on the socket (issue 707): rows J1, J3, J7 and
-// J11 to J14 of docs/design/read-grants.md.
-
 /// Row J1: a device holding a Comment or a Drive grant reads on the
 /// socket exactly as one holding Read (G12): `conversation.read` and a view
 /// subscription and grant-scoped lists are admitted.
@@ -3166,7 +2991,7 @@ async fn a_drive_grant_drives_only_the_conversation_it_names() {
 #[tokio::test]
 async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
     use crate::conversation::application::ShareGrantTransition;
-    use nessa_protocol::product::generated::{action_for_method, PRODUCT_READY_METHODS};
+    use crate::product::method_list::{PRODUCT_READY_METHODS, action_for_method};
     let own_checks = [
         "conversation.read",
         "conversation.readEarlier",
@@ -3358,93 +3183,6 @@ async fn a_paired_party_the_policy_cannot_decide_is_told_temporarily_unavailable
         );
     }
     assert!(policy.asked() > 0);
-}
-
-/// A paired device holding `credential.manage` still shares, unshares and
-/// lists the shares of nothing: the policy refuses every one, on a
-/// conversation it was granted and on a missing id alike, `forbidden`.
-#[tokio::test]
-async fn a_paired_device_shares_nothing_whatever_id_it_names() {
-    use crate::conversation::application::ShareGrantTransition;
-    let fixture = SubscriptionFixture::new()
-        .await
-        .with_devices(this_device(true));
-    fixture
-        .grant_to(ShareGrantTransition::Grant(drive_access()))
-        .await;
-    *fixture.authority.snapshot.lock().unwrap() =
-        snapshot(MembershipRole::Admin, MembershipStatus::Active);
-    grants(
-        &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
-    );
-    let missing = Uuid::new_v4().to_string();
-    for id in [fixture.id.to_string(), missing] {
-        for (method, params) in [
-            (
-                "conversation.share",
-                json!({"conversationId": id, "requestId": "share", "credentialId": "credential", "capabilities": ["read"]}),
-            ),
-            (
-                "conversation.unshare",
-                json!({"conversationId": id, "requestId": "unshare", "credentialId": "credential"}),
-            ),
-            (
-                "conversation.shares",
-                json!({"conversationId": id, "pageSize": MAX_SHARE_PAGE}),
-            ),
-        ] {
-            let answer = fixture.call(method, params).await;
-            assert_eq!(
-                answer["error"]["code"], "forbidden",
-                "{method} {id}: {answer}"
-            );
-        }
-    }
-}
-
-/// The checked-in policy, except that it cannot decide `action`.
-struct UndecidedOn(AccessAction);
-impl ConversationAccessPolicyEvaluator for UndecidedOn {
-    fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision {
-        if ask.action == self.0 {
-            return AccessDecision::Deny(AccessDenial::Unavailable);
-        }
-        crate::conversation_test_support::access_policy_ref().evaluate(ask)
-    }
-}
-
-/// A share the policy cannot decide is a storage failure the owner may
-/// retry, never a party refused, and writes nothing.
-#[tokio::test]
-async fn a_share_the_policy_cannot_decide_is_unavailable() {
-    let fixture = SubscriptionFixture::new().await.with_devices_asking(
-        Devices::new(&[("phone", "phone", "principal", true)]),
-        Arc::new(UndecidedOn(AccessAction::Share)),
-    );
-    *fixture.authority.snapshot.lock().unwrap() =
-        snapshot(MembershipRole::Admin, MembershipStatus::Active);
-    grants(
-        &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
-    );
-    let answer = fixture
-        .call(
-            "conversation.share",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "share", "credentialId": "phone", "capabilities": ["read"]}),
-        )
-        .await;
-    assert_eq!(
-        answer["error"]["code"], "conversation_storage_unavailable",
-        "{answer}"
-    );
-    let shares = fixture
-        .call(
-            "conversation.shares",
-            json!({"conversationId": fixture.id.to_string(), "pageSize": MAX_SHARE_PAGE}),
-        )
-        .await;
-    assert_eq!(shares["payload"]["items"], json!([]), "{shares}");
 }
 
 /// Row J13: the role is read at each command. Lowered to Read, the next
@@ -4174,309 +3912,6 @@ async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
         )
         .await;
     assert_eq!(status["error"]["code"], "conversation_deleted", "{status}");
-}
-
-/// The owner's share fixture: a paired device `phone` and `tablet`, and the
-/// owner's session able to share with them.
-/// The credential `credential` reads as `principal`, not the session's actor.
-/// A grant is keyed by that principal, so two credentials of one principal
-/// are one row. Comment and drive are written only when this principal is
-/// the binding owner.
-fn reads_as(fixture: &SubscriptionFixture, credential: &str, principal: &str) {
-    fixture.authority.target_principal.lock().unwrap().insert(
-        credential.to_owned(),
-        nessa_auth::domain::PrincipalId::new(principal).unwrap(),
-    );
-}
-
-async fn sharing_fixture() -> SubscriptionFixture {
-    let fixture = SubscriptionFixture::new()
-        .await
-        .with_devices(Devices::new(&[
-            ("phone", "phone", "principal", true),
-            ("tablet", "tablet", "principal", true),
-        ]));
-    *fixture.authority.snapshot.lock().unwrap() =
-        snapshot(MembershipRole::Admin, MembershipStatus::Active);
-    grants(
-        &fixture.authority,
-        &nessa_types::permissions::person_and(&["credential.manage"]),
-    );
-    fixture
-}
-
-/// Row J3: a role and policy that do not fit together, or a policy past its
-/// bounds or of no known shape, are refused `invalid_request` and write
-/// nothing.
-#[tokio::test]
-async fn a_share_whose_role_and_policy_do_not_fit_is_refused_and_writes_nothing() {
-    use crate::conversation::domain::ToolRules;
-    let fixture = sharing_fixture().await;
-    let longest = "x".repeat(ToolRules::MAX_RULE_BYTES);
-    let too_long = format!("{longest}x");
-    let too_many: Vec<String> = (0..=ToolRules::MAX_RULES)
-        .map(|n| format!("t{n}"))
-        .collect();
-    let refused = [
-        json!({"capabilities": ["read", "comment", "drive"]}),
-        json!({"capabilities": ["read"], "policy": {"preset": "no_shell"}}),
-        json!({"capabilities": ["read", "comment"], "policy": {"preset": "all"}}),
-        json!({"capabilities": ["read", "comment", "drive"], "policy": {"allow": [], "deny": too_many}}),
-        json!({"capabilities": ["read", "comment", "drive"], "policy": {"allow": [], "deny": []}}),
-        json!({"capabilities": ["read", "comment", "drive"], "policy": {"allow": [too_long], "deny": []}}),
-        json!({"capabilities": ["read", "comment", "drive"], "policy": {"allow": [" Read"], "deny": []}}),
-        json!({"capabilities": ["read", "comment", "drive"], "policy": {"allow": ["Read"]}}),
-        json!({"capabilities": ["read", "comment", "drive"], "policy": {"preset": "all", "deny": []}}),
-        json!({"capabilities": ["read", "comment", "drive"], "policy": {}}),
-        json!({"capabilities": ["owner"]}),
-        json!({}),
-    ];
-    for (n, terms) in refused.into_iter().enumerate() {
-        let mut params = json!({
-            "conversationId": fixture.id.to_string(),
-            "requestId": format!("share-{n}"),
-            "credentialId": "phone",
-        });
-        for (key, value) in terms.as_object().unwrap() {
-            params[key] = value.clone();
-        }
-        let answer = fixture.call("conversation.share", params).await;
-        assert_eq!(
-            answer["error"]["code"], "invalid_request",
-            "{terms}: {answer}"
-        );
-    }
-    let shares = fixture
-        .call(
-            "conversation.shares",
-            json!({"conversationId": fixture.id.to_string(), "pageSize": MAX_SHARE_PAGE}),
-        )
-        .await;
-    assert_eq!(shares["payload"]["items"], json!([]), "{shares}");
-    let journaled: i64 = nessa_local_database::rusqlite::Connection::open(
-        fixture
-            ._directory
-            .path()
-            .join("conversations")
-            .join("metadata.sqlite3").with_extension("grants.sqlite3"),
-    )
-    .unwrap()
-    .query_row("SELECT COUNT(*) FROM share_grant_changes", [], |row| {
-        row.get(0)
-    })
-    .unwrap();
-    assert_eq!(journaled, 0, "nothing was journaled");
-    // The longest pattern is accepted.
-    let answer = fixture
-        .call(
-            "conversation.share",
-            json!({
-                "conversationId": fixture.id.to_string(),
-                "requestId": "share-longest",
-                "credentialId": "phone",
-                "capabilities": ["read", "comment", "drive"],
-                "policy": {"allow": [longest], "deny": []},
-            }),
-        )
-        .await;
-    assert_eq!(answer["payload"]["applied"], true, "{answer}");
-}
-
-/// A Drive grant's policy names its tools and nothing else: `commandHosts`,
-/// the machines an older build let its turns run commands on, is no field
-/// since every gateway runs only its own agents (ADR 1417), so a share
-/// naming it, even empty, is refused `invalid_request` and changes nothing.
-#[tokio::test]
-async fn a_drive_policy_naming_command_hosts_is_refused() {
-    let fixture = sharing_fixture().await;
-    let share = |request: &str, policy: Value| {
-        json!({
-            "conversationId": fixture.id.to_string(),
-            "requestId": request,
-            "credentialId": "phone",
-            "capabilities": ["read", "comment", "drive"],
-            "policy": policy,
-        })
-    };
-    for (n, policy) in [
-        json!({"preset": "all", "commandHosts": ["devbox"]}),
-        json!({"preset": "no_shell", "commandHosts": []}),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let answer = fixture
-            .call("conversation.share", share(&format!("hosts-{n}"), policy.clone()))
-            .await;
-        assert_eq!(
-            answer["error"]["code"], "invalid_request",
-            "{policy}: {answer}"
-        );
-    }
-    assert!(fixture
-        .metadata
-        .grants(&fixture.id)
-        .await
-        .unwrap()
-        .grants
-        .iter()
-        .all(|grant| grant.access.policy().is_none()));
-}
-
-/// `conversation.shares` returns one page and resumes after the cursor it
-/// named. A page size outside 1 through the published page size, and a
-/// request that names none, are `invalid_request`.
-#[tokio::test]
-async fn shares_returns_one_page_and_refuses_a_page_size_past_its_bound() {
-    let fixture = sharing_fixture().await;
-    // Two grants are two principals. Tablet is not the session's actor, so
-    // its read grant is a second row.
-    reads_as(&fixture, "tablet", "reader-tablet");
-    let id = fixture.id.to_string();
-    let share = |request: &str, credential: &str| {
-        json!({
-            "conversationId": id,
-            "requestId": request,
-            "credentialId": credential,
-            "capabilities": ["read"],
-        })
-    };
-    for (request, credential) in [("phone", "phone"), ("tablet", "tablet")] {
-        let answer = fixture
-            .call("conversation.share", share(request, credential))
-            .await;
-        assert_eq!(answer["payload"]["applied"], true, "{answer}");
-    }
-    let first = fixture
-        .call(
-            "conversation.shares",
-            json!({"conversationId": id, "pageSize": 1}),
-        )
-        .await;
-    let items = first["payload"]["items"].as_array().unwrap();
-    assert_eq!(items.len(), 1, "{first}");
-    let revision = first["payload"]["changeRevision"].as_u64().unwrap();
-    assert!(revision >= 1, "{first}");
-    let cursor = first["payload"]["cursor"].clone();
-    assert_eq!(cursor["credentialId"], items[0]["credentialId"]);
-    let second = fixture
-        .call(
-            "conversation.shares",
-            json!({"conversationId": id, "pageSize": 1, "cursor": cursor}),
-        )
-        .await;
-    assert_eq!(second["payload"]["items"].as_array().unwrap().len(), 1);
-    assert_eq!(second["payload"]["changeRevision"].as_u64(), Some(revision));
-    assert!(second["payload"].get("cursor").is_none(), "{second}");
-    assert_ne!(
-        second["payload"]["items"][0]["credentialId"],
-        items[0]["credentialId"]
-    );
-    for size in [0, MAX_SHARE_PAGE + 1] {
-        let answer = fixture
-            .call(
-                "conversation.shares",
-                json!({"conversationId": id, "pageSize": size}),
-            )
-            .await;
-        assert_eq!(
-            answer["error"]["code"], "invalid_request",
-            "{size}: {answer}"
-        );
-    }
-    let missing = fixture
-        .call("conversation.shares", json!({"conversationId": id}))
-        .await;
-    assert_eq!(missing["error"]["code"], "invalid_request", "{missing}");
-}
-
-/// Row J7: `conversation.shares` reports each grant's role, its policy when
-/// it drives, and its policy revision, which moves when the owner changes
-/// the role or the policy and not otherwise.
-#[tokio::test]
-async fn shares_reports_each_grants_role_policy_and_policy_revision() {
-    let fixture = sharing_fixture().await;
-    // Tablet holds drive. Phone holds read. The two grants stay two rows.
-    reads_as(&fixture, "phone", "reader-phone");
-    let share = |request: &str, credential: &str, terms: Value| {
-        let mut params = json!({
-            "conversationId": fixture.id.to_string(),
-            "requestId": request,
-            "credentialId": credential,
-        });
-        for (key, value) in terms.as_object().unwrap() {
-            params[key] = value.clone();
-        }
-        params
-    };
-    let rules = json!({"allow": ["Read", "Grep"], "deny": ["Bash(rm -rf:*)"]});
-    for params in [
-        share("phone", "phone", json!({"capabilities": ["read"]})),
-        share(
-            "tablet",
-            "tablet",
-            json!({"capabilities": ["read", "comment", "drive"], "policy": rules}),
-        ),
-    ] {
-        let answer = fixture.call("conversation.share", params).await;
-        assert_eq!(answer["payload"]["applied"], true, "{answer}");
-    }
-    let listed = || async {
-        let shares = fixture
-            .call(
-                "conversation.shares",
-                json!({"conversationId": fixture.id.to_string(), "pageSize": MAX_SHARE_PAGE}),
-            )
-            .await;
-        let items = shares["payload"]["items"].as_array().unwrap().clone();
-        let by = |credential: &str| {
-            items
-                .iter()
-                .find(|item| item["credentialId"] == credential)
-                .unwrap()
-                .clone()
-        };
-        (by("phone"), by("tablet"))
-    };
-    let (phone, tablet) = listed().await;
-    assert_eq!(phone["capabilities"], json!(["read"]));
-    assert!(phone.get("policy").is_none(), "{phone}");
-    assert_eq!(tablet["capabilities"], json!(["read", "comment", "drive"]));
-    assert_eq!(tablet["policy"], rules);
-    let first = tablet["policyRevision"].as_u64().unwrap();
-    assert!(first > phone["policyRevision"].as_u64().unwrap());
-    // The same terms again move nothing; another policy moves the revision.
-    let again = fixture
-        .call(
-            "conversation.share",
-            share(
-                "tablet-again",
-                "tablet",
-                json!({"capabilities": ["read", "comment", "drive"], "policy": rules}),
-            ),
-        )
-        .await;
-    assert_eq!(again["payload"]["applied"], false, "{again}");
-    assert_eq!(listed().await.1["policyRevision"].as_u64().unwrap(), first);
-    let preset = json!({"preset": "read_only_tools"});
-    let changed = fixture
-        .call(
-            "conversation.share",
-            share(
-                "tablet-preset",
-                "tablet",
-                json!({"capabilities": ["read", "comment", "drive"], "policy": preset}),
-            ),
-        )
-        .await;
-    assert_eq!(changed["payload"]["applied"], true, "{changed}");
-    let (phone_after, tablet) = listed().await;
-    assert_eq!(tablet["policy"], preset);
-    assert!(tablet["policyRevision"].as_u64().unwrap() > first);
-    assert_eq!(
-        phone_after, phone,
-        "another grant's change moves nothing here"
-    );
 }
 
 // Application audit is called after the SDK acknowledgement and observed
@@ -5781,7 +5216,7 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         SqliteDirectoryGrants,
     };
     use std::os::unix::fs::PermissionsExt;
-    let fixture = SubscriptionFixture::new()
+    let mut fixture = SubscriptionFixture::new()
         .await
         .with_devices(Devices::new(&[
             ("phone", "phone-receiver", "principal", true),
@@ -5790,7 +5225,7 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         ]));
     *fixture.authority.snapshot.lock().unwrap() =
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
-    grants(&fixture.authority, &["machines.read", "agents.read", "credential.manage"]);
+    grants(&fixture.authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     let store = TempDir::new().unwrap();
     std::fs::set_permissions(store.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let path = directory_grants_path(store.path());
@@ -5809,6 +5244,12 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         )),
         Arc::new(LocalDirectoryFiles),
     );
+    let devices = fixture.state.reads.passive_read.as_ref();
+    let folders = nessa_gateway_people::FoldersArea {
+        grants: Some(fixture.service.clone()),
+        devices: devices.map(|(devices, _, _)| devices.clone()),
+    };
+    fixture.state = fixture.state.with_areas(folders.routes());
     let folder = TempDir::new().unwrap();
     let canonical = std::fs::canonicalize(folder.path()).unwrap();
     let share = |credential: &str, path: &str| {

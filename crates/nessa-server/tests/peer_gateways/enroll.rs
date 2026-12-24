@@ -704,8 +704,6 @@ async fn pin_at(native: SocketAddr) -> [u8; 44] {
     .unwrap()
 }
 
-/// A member's credential: active, but not an admin, so Cedar refuses it
-/// `credential.manage`.
 fn member_token(fixture: &Fixture) -> String {
     let IssueCredentialOutcome::Issued { evidence, .. } = fixture
         .registry
@@ -1436,7 +1434,7 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     cancel(&fixture, id).await;
 
     // As many peers as the list holds: one real, the rest placeholders.
-    let fillers: Vec<_> = (1..nessa_protocol::product::generated::MAX_PEERS)
+    let fillers: Vec<_> = (1..nessa_contract_machines::limits::MAX_PEERS)
         .map(|index| dialing.directory.join(format!("{:064x}.json", index)))
         .collect();
     for filler in &fillers {

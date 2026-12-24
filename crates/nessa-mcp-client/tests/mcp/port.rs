@@ -473,13 +473,20 @@ fn spec_mcpport_009_only_composition() {
         let Ok(manifest) = std::fs::read_to_string(each.join("Cargo.toml")) else {
             continue;
         };
+        let for_tests_only = manifest
+            .split_once("test-support = [")
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .is_some_and(|(feature, _)| feature.contains("\"dep:nessa-mcp-client\""))
+            && manifest.matches("dep:nessa-mcp-client").count() == 1;
         let mut section = "";
         for line in manifest.lines() {
             if line.starts_with('[') {
                 section = line;
             }
             let named = line.contains("nessa-mcp-client") || section.contains("nessa-mcp-client");
-            if named && section.contains("dependencies") && !section.contains("dev-dependencies") {
+            let optional = for_tests_only && line.contains("optional = true");
+            let shipped = section.contains("dependencies") && !section.contains("dev-dependencies");
+            if named && shipped && !optional {
                 naming.push(each.file_name().unwrap().to_string_lossy().into_owned());
             }
         }

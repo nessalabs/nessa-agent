@@ -3,6 +3,7 @@ import type { Locator, Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, chooseRowAction, openChat } from "../pages/chat.ts"
 import { STEP_MS, isEnded, replyText, sendFromDock, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const DELEGATED_PREFIX = "Delegated to "
 
@@ -15,14 +16,14 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const created = await client.conversation.create({ agent: "codex" })
+    const created = await newChat(client, { agent: "codex" })
     const parentId = created.conversationId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
     })
     const seedPrompt = "seed before delegate"
-    await client.conversation.submit(client.conversation.prepare(parentId, seedPrompt))
+    await sendText(client, parentId, seedPrompt)
     const seed = await waitForTurn(
       client,
       parentId,
@@ -77,7 +78,7 @@ export default story(
 
     const reports = await waitFor(
       async () => {
-        const view = await client.conversation.read(parentId)
+        const view = await client.calls.sessions.get({ conversationId: parentId })
         const found = view.messages.filter(
           (each) =>
             !seenBeforeDelegate.has(each.executionId) &&
@@ -108,7 +109,7 @@ export default story(
     await reportLine.waitFor({ state: "visible", timeout: STEP_MS })
 
     const childTitle =
-      (await client.conversation.list({})).conversations.find(
+      (await client.calls.sessions.list()).conversations.find(
         (each) => each.conversationId === childId,
       )?.title ?? ""
     const lineText = (await reportLine.innerText()).replace(/\s+/g, " ").trim()
@@ -140,14 +141,14 @@ export default story(
 
     await openChat(window.page, parentId)
     const beforeForkIds = new Set(
-      (await client.conversation.list({})).conversations.map(
+      (await client.calls.sessions.list()).conversations.map(
         (each) => each.conversationId,
       ),
     )
     await chooseRowAction(window.page, parentId, "Fork", abort)
     const forkId = await waitFor(
       async () =>
-        (await client.conversation.list({})).conversations.find(
+        (await client.calls.sessions.list()).conversations.find(
           (each) => !beforeForkIds.has(each.conversationId),
         )?.conversationId,
       (id) => id !== undefined,
@@ -156,7 +157,7 @@ export default story(
     )
     assert.ok(forkId !== undefined)
 
-    const forked = await client.conversation.read(forkId)
+    const forked = await client.calls.sessions.get({ conversationId: forkId })
     const copied = forked.handoffs
       .flatMap((each) => each.turns ?? [])
       .find((each) => each.said === report.userText)

@@ -1,4 +1,4 @@
-use nessa_protocol::nessa_cloud::devices::{validate_name, MAX_NAME_BYTES};
+use nessa_protocol::nessa_cloud::device_name::{validate_name, MAX_NAME_BYTES};
 use regex::Regex;
 
 const DEFAULT_PHONE_NAME: &str = "iPhone";

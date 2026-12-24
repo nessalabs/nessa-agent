@@ -16,6 +16,8 @@ pub struct NewDescription<'a> {
 
 #[async_trait]
 pub trait AccountDevices: Send + Sync {
+    fn service_now_ms(&self) -> u64;
+
     async fn list(&self, holding: &Arc<Holding>) -> Result<DeviceList, CallError>;
 
     async fn describe(
@@ -23,6 +25,8 @@ pub trait AccountDevices: Send + Sync {
         holding: &Arc<Holding>,
         description: NewDescription<'_>,
     ) -> Result<Device, CallError>;
+
+    async fn remove(&self, holding: &Arc<Holding>, sign_in: &str) -> Result<(), CallError>;
 }
 
 pub fn cause(error: &CallError) -> &'static str {

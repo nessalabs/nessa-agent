@@ -5,6 +5,7 @@ import { asApp } from "../client.ts"
 import { waitForBrief } from "../turns.ts"
 import { LEAD_AGENT, agentWorld } from "../world.ts"
 import { WITH_WINDOW, openTasks, ownerWindow, row } from "../window/issues-view.ts"
+import { newChat, sendText, stopTurnOf } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -20,16 +21,18 @@ export default story(
     const helperId = randomUUID()
     const title = "Helper shows plan progress"
     await asApp(people, async (client) => {
-      await client.conversation.create({ conversationId: leadId, agent: LEAD_AGENT })
-      await client.conversation.create({ conversationId: helperId, agent: LEAD_AGENT })
-      const created = await client.issues.create({
-        projectId: "default",
-        title,
-        leadThreadId: leadId,
-      })
+      await newChat(client, { conversationId: leadId, agent: LEAD_AGENT })
+      await newChat(client, { conversationId: helperId, agent: LEAD_AGENT })
+      const created = (
+        await client.calls.issues.create({
+          projectId: "default",
+          title,
+          leadThreadId: leadId,
+        })
+      ).issue
       await waitForBrief(client, leadId, created, abort)
-      const current = await client.issues.read(created.issueId)
-      await client.issues.setHelper({
+      const current = await client.calls.issues.get({ issue: created.issueId })
+      await client.calls.issues.setHelper({
         issue: created.issueId,
         version: current.issue.version,
         threadId: helperId,
@@ -49,12 +52,10 @@ export default story(
           { do: "wait-cancel" },
         ],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(helperId, "Run helper plan"),
-      )
+      await sendText(client, helperId, "Run helper plan")
       const listed = await waitFor(
         async () =>
-          (await client.conversation.list({})).conversations.find(
+          (await client.calls.sessions.list()).conversations.find(
             (each) => each.conversationId === helperId,
           ),
         (found) => found?.plan !== undefined,
@@ -86,12 +87,12 @@ export default story(
       assert.deepEqual(window.errors(), [])
     } finally {
       await asApp(people, async (client) => {
-        const view = await client.conversation.read(helperId)
+        const view = await client.calls.sessions.get({ conversationId: helperId })
         const running = view.messages.find((turn) => turn.status === "running")
         const target = executionTargets(view).find(
           (candidate) => candidate.executionId === running?.executionId,
         )
-        if (target) await client.conversation.stop(target)
+        if (target) await stopTurnOf(client, target)
       })
     }
   },

@@ -145,7 +145,9 @@ fn spec_connwork_007_facts_only() {
 fn spec_connwork_009_all_areas() {
     let (first, second) = (Arc::new(Notes::default()), Arc::new(Notes::default()));
     let connection = StandInConnection::with_room_for(1, &ConnectionIds::default());
-    let areas = OnConnections::new(vec![first.clone(), second.clone()]);
+    let areas = OnConnections::default()
+        .and("first", first.clone())
+        .and("second", second.clone());
     let until_it_ends = areas.opened(connection.opened("ana", "acme"));
     for area in [&first, &second] {
         assert!(area.kept.find(connection.id()).is_some());
@@ -161,8 +163,10 @@ fn spec_connwork_009_one_breaks_at_the_start() {
     let notes = Arc::new(Notes::default());
     let connection = StandInConnection::with_room_for(1, &ConnectionIds::default());
     let breaks = Arc::new(Breaks { at_the_start: true });
-    let _until_it_ends =
-        OnConnections::new(vec![breaks, notes.clone()]).opened(connection.opened("ana", "acme"));
+    let _until_it_ends = OnConnections::default()
+        .and("breaks", breaks)
+        .and("notes", notes.clone())
+        .opened(connection.opened("ana", "acme"));
     assert!(notes.kept.find(connection.id()).is_some());
 }
 
@@ -175,7 +179,10 @@ fn spec_connwork_009_one_breaks_at_the_end() {
             at_the_start: false,
         })
     };
-    let until_it_ends = OnConnections::new(vec![breaks(), breaks(), notes.clone()])
+    let until_it_ends = OnConnections::default()
+        .and("breaks", breaks())
+        .and("breaks too", breaks())
+        .and("notes", notes.clone())
         .opened(connection.opened("ana", "acme"));
     drop(until_it_ends);
     assert!(notes.kept.find(connection.id()).is_none());

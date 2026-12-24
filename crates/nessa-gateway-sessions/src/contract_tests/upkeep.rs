@@ -1,12 +1,13 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation::application::ConversationCaller;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::Applied;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_session_view::domain::{ConversationId, ConversationTitle};
 
 use crate::door::Opened;
-use crate::upkeep::{ChatUpkeep, Failed};
+use crate::failed::Failed;
+use crate::upkeep::ChatUpkeep;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {

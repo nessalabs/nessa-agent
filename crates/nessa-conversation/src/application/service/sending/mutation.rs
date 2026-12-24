@@ -21,7 +21,7 @@ use nessa_agent_ports::agent_execution::commands::{
 };
 use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
 use nessa_agent_ports::agent_execution::providers::ProviderSessionState;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_view::view::is_interaction_key;
 use nessa_telemetry::Run;
 use nessa_types::app_identity::ExtensionAppId;
@@ -67,6 +67,14 @@ impl ConversationService {
     /// admit those commands when the store is absent.
     pub fn bind_commands(&self, storage: Arc<dyn CreationStorage>) {
         let _ = self.inner.sending.commands.set(storage);
+    }
+
+    pub async fn may_submit(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        ensure_live(self, id, caller).await
     }
 
     /// The bound command store, when composition or a test has supplied one.

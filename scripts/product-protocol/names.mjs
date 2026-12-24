@@ -362,29 +362,25 @@ function rights({ names, manifest }, add) {
     if (!used.has(permission)) add(`permission ${permission} has no method`)
 }
 
+function namedAgain({ names, manifest, namedAgain: found }, add) {
+  for (const [file, methods] of Object.entries(names.namedAgain)) {
+    const asked = methods.map((method) => own(manifest.methods, method)?.grant)
+    const named = found[file].filter(
+      (permission) => holderOf(names, permission) === "manage",
+    )
+    differences(new Set(asked), new Set(named), `permission named in ${file}`, add)
+  }
+}
+
+const holderOf = (names, permission) => own(names.permissions, permission)?.holder
+
 function holders({ names, manifest, policy, policyActions, paired, secondChecks }, add) {
-  const conditions = new Map()
-  for (const [today, row] of Object.entries(names.methods)) {
+  for (const [today, { permission }] of Object.entries(names.methods)) {
     const grant = own(manifest.methods, today)?.grant
-    const permission = row.permission && own(names.permissions, row.permission)
     if (!grant || !permission) continue
-    const rule = own(policy, grant)
-    if (!rule) {
-      add(`${today}: the policy never permits ${grant}`)
-      continue
-    }
-    const heldWith = permission.heldWith ?? row.permission
-    const narrowed = rule.held !== heldWith
-    if (narrowed !== Object.hasOwn(names.narrowed, today))
-      add(
-        `${today}: ${row.permission} comes with ${heldWith}, ` +
-          `the method with ${rule.held}; narrowed must say so exactly then`,
-      )
-    if (narrowed) continue
-    const known = conditions.get(row.permission) ?? rule.conditions
-    conditions.set(row.permission, known)
-    if (known !== rule.conditions)
-      add(`${today}: ${row.permission} has methods the policy decides in another way`)
+    if (grant !== permission)
+      add(`${today}: ${permission} is not what the method asks for, ${grant}`)
+    if (!own(policy, grant)) add(`${today}: the policy never permits ${grant}`)
   }
   for (const [file, actions] of Object.entries(names.secondChecks))
     for (const [action, permission] of Object.entries(actions))
@@ -496,7 +492,17 @@ function sessions({ names, definitions }, add) {
 export function namesProblems(input) {
   const problems = []
   const add = (problem) => problems.push(problem)
-  for (const rule of [rows, unique, wording, shapes, rights, holders, plugins, sessions])
+  for (const rule of [
+    rows,
+    unique,
+    wording,
+    shapes,
+    rights,
+    holders,
+    namedAgain,
+    plugins,
+    sessions,
+  ])
     rule(input, add)
   return problems
 }

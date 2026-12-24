@@ -2,25 +2,27 @@ use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::{Caller, DraftAsk, Place, Taken};
 use nessa_builders::domain::{BuildersProblem, PagesProblem, Published};
-use nessa_cloud_contract::{Mode, Save};
-use nessa_protocol::product::generated::{
-    ArtifactPlace, Page, PageAccess, PageArtifactResult, PageChangeResult, PageCheckOutParams,
-    PageCloseDraftParams, PageCopyParams, PageErrorCode, PageLiveRelease, PagePublishDraftParams,
-    PageRestoreSaveParams, PageRestoreSaveResult, PageSave, PageSavesParams, PageSavesResult,
-    PageStandingParams, PageStandingResult,
+use nessa_cloud_contract::{PageReach, Save};
+use nessa_contract_cloud::shapes::{
+    Page, PageArtifactResult, PageChangeResult, PageCheckOutParams, PageCloseDraftParams,
+    PageCopyParams, PageErrorCode, PageLiveRelease, PagePublishDraftParams, PageRestoreSaveParams,
+    PageRestoreSaveResult, PageSave, PageSavesParams, PageSavesResult, PageStandingParams,
+    PageStandingResult,
 };
+use nessa_product_values::shapes::{ArtifactPlace, PageAccess};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::not_available::refuse;
 use super::page_building::PageBuilderRoutes;
+use super::page_refusal::PageRefusal;
 use super::socket::{admit_grant, failure, success};
 use super::state::ProductRouteState;
 
 #[async_trait]
 pub trait PageViews: Send + Sync {
-    async fn view(&self, caller: &Caller, page: &str) -> Result<Page, PageErrorCode>;
+    async fn view(&self, caller: &Caller, page: &str) -> Result<Page, PageRefusal>;
 }
 
 pub(super) fn caller(session: &AuthenticatedSession) -> Caller {
@@ -32,10 +34,11 @@ pub(super) fn caller(session: &AuthenticatedSession) -> Caller {
     }
 }
 
-fn mode(access: PageAccess) -> Mode {
+fn reach(access: PageAccess) -> PageReach {
     match access {
-        PageAccess::Public => Mode::Public,
-        PageAccess::Private => Mode::Private,
+        PageAccess::Public => PageReach::Public,
+        PageAccess::Link => PageReach::Link,
+        PageAccess::Private => PageReach::Private,
     }
 }
 
@@ -80,15 +83,27 @@ pub(super) fn cut(name: &str, most_bytes: usize) -> &str {
 
 pub(super) async fn asked<Params: DeserializeOwned>(
     params: Value,
-    work: impl AsyncFnOnce(Params) -> Result<OutgoingMessage, PageErrorCode>,
-) -> Result<OutgoingMessage, PageErrorCode> {
+    work: impl AsyncFnOnce(Params) -> Result<OutgoingMessage, PageRefusal>,
+) -> Result<OutgoingMessage, PageRefusal> {
     let params = serde_json::from_value(params).map_err(|_| PageErrorCode::InvalidRequest)?;
     work(params).await
 }
 
-pub(super) fn code_of(problem: BuildersProblem) -> PageErrorCode {
+pub(super) fn refusal_of(problem: BuildersProblem) -> PageRefusal {
     match problem {
-        BuildersProblem::Pages(problem) => cloud_code(&problem),
+        BuildersProblem::Pages(PagesProblem::Paused { for_everyone }) => {
+            PageRefusal::Paused { for_everyone }
+        }
+        BuildersProblem::Pages(PagesProblem::LimitReached(limit)) => {
+            PageRefusal::LimitReached(limit)
+        }
+        problem => code_of(&problem).into(),
+    }
+}
+
+fn code_of(problem: &BuildersProblem) -> PageErrorCode {
+    match problem {
+        BuildersProblem::Pages(problem) => cloud_code(problem),
         BuildersProblem::InvalidLink => PageErrorCode::InvalidRequest,
         BuildersProblem::PageNotFound => PageErrorCode::PageNotFound,
         BuildersProblem::PersonNotFound => PageErrorCode::PersonNotFound,
@@ -133,8 +148,8 @@ fn cloud_code(problem: &PagesProblem) -> PageErrorCode {
         PagesProblem::RequestReused => PageErrorCode::RequestConflict,
         PagesProblem::CopiesOff => PageErrorCode::CopiesOff,
         PagesProblem::PageStopped => PageErrorCode::PageStopped,
-        PagesProblem::Paused => PageErrorCode::PublishingPaused,
-        PagesProblem::LimitReached => PageErrorCode::PageLimitReached,
+        PagesProblem::Paused { .. } => PageErrorCode::PublishingPaused,
+        PagesProblem::LimitReached(_) => PageErrorCode::PageLimitReached,
         PagesProblem::CursorExpired | PagesProblem::Refused => PageErrorCode::InvalidRequest,
     }
 }
@@ -224,7 +239,7 @@ pub(super) async fn dispatch(
                 let here = builders
                     .standing(&caller, &params.page_id)
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 Ok(success(
                     &id,
                     &PageStandingResult {
@@ -252,11 +267,11 @@ pub(super) async fn dispatch(
                         &caller,
                         &params.request_id,
                         &params.page_id,
-                        mode(params.access),
+                        reach(params.access),
                         over,
                     )
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 Ok(artifact_answer(&id, params.request_id, taken))
             })
             .await
@@ -272,7 +287,7 @@ pub(super) async fn dispatch(
                         &place(params.place)?,
                     )
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 Ok(artifact_answer(&id, params.request_id, taken))
             })
             .await
@@ -293,7 +308,7 @@ pub(super) async fn dispatch(
                 builders
                     .publish_draft(&caller, &params.request_id, &ask)
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 let page = after_change(&ask.page).await?;
                 Ok(success(
                     &id,
@@ -317,7 +332,7 @@ pub(super) async fn dispatch(
                         &params.release,
                     )
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 let page = after_change(&params.page_id).await?;
                 Ok(success(
                     &id,
@@ -336,7 +351,7 @@ pub(super) async fn dispatch(
                 let listed = builders
                     .saves(&params.page_id, params.cursor.as_deref())
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 Ok(success(
                     &id,
                     &PageSavesResult {
@@ -360,7 +375,7 @@ pub(super) async fn dispatch(
                         params.expected_live_change,
                     )
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 let page = after_change(&params.page_id).await?;
                 Ok(success(
                     &id,
@@ -375,5 +390,5 @@ pub(super) async fn dispatch(
         }
         _ => return failure(&id, "unknown_method"),
     };
-    answered.unwrap_or_else(|code| failure(&id, code.as_str()))
+    answered.unwrap_or_else(|refusal| refusal.answer(&id))
 }

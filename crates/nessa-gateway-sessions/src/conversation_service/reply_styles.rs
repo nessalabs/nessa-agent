@@ -1,8 +1,8 @@
 use async_trait::async_trait;
+use nessa_contract_sessions::methods::{ReplyStyleRead, ReplyStyleSet};
 use nessa_conversation::application::{ConversationCaller, ConversationError, ConversationService};
 use nessa_conversation::domain::{ChannelId, ReplyStyle, ReplyStyleSettings, StyleRole};
 use nessa_product_values::Method;
-use nessa_protocol::product::methods::{ReplyStyleRead, ReplyStyleSet};
 
 use super::told;
 use crate::reply_styles::{ReplyStyleChoices, StylesFailed};

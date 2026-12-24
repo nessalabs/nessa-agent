@@ -1,9 +1,12 @@
 use crate::domain::ConversationRefusal;
 use nessa_agent_ports::agent_execution::{
-    agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
+    agents::AgentError,
+    commands::{CreationFailure, CreationStorageError},
+    permissions::PermissionSelectionState,
+    sessions::StorageError,
 };
 use nessa_conversation_core::project_rules::RuleState;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use std::{error::Error, fmt};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -260,6 +263,17 @@ impl From<ConversationRefusal> for ConversationError {
 impl From<AgentError> for ConversationError {
     fn from(error: AgentError) -> Self {
         Self::Agent(error)
+    }
+}
+impl From<CreationFailure<ConversationError>> for ConversationError {
+    fn from(failure: CreationFailure<ConversationError>) -> Self {
+        match failure {
+            CreationFailure::Target(error) => error,
+            CreationFailure::Conflict => Self::Agent(AgentError::SubmissionConflict),
+            CreationFailure::Interrupted(_) => Self::Agent(AgentError::SubmissionUnresolved),
+            CreationFailure::Storage(CreationStorageError::Storage(error)) => Self::Storage(error),
+            CreationFailure::Storage(_) | CreationFailure::TaskFault(_) => Self::Unavailable,
+        }
     }
 }
 impl From<StorageError> for ConversationError {

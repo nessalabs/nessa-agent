@@ -8,6 +8,7 @@ import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import {
   pairedReaderPermissions,
+  managePermissions,
   readPermissions,
   workPermissions,
 } from "../../src/permissions.ts"
@@ -92,7 +93,7 @@ const SESSION_READY = {
   grants: [
     ...readPermissions.map(grant),
     ...workPermissions.map(grant),
-    grant("credential.manage"),
+    ...managePermissions.map(grant),
   ],
   complete: true,
   methods: [
@@ -175,7 +176,7 @@ function credential(id: string, actions: readonly string[], issuedAt = 1_700_000
 const DEVICES = [
   credential("device-phone-0001", pairedReaderPermissions, 1_700_000_000),
   credential("device-tablet-0002", pairedReaderPermissions, 1_710_000_000),
-  credential("owner-credential", [...readPermissions, "credential.manage"]),
+  credential("owner-credential", [...readPermissions, ...managePermissions]),
 ]
 
 const protocol = JSON.parse(
@@ -338,6 +339,14 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         }
       case "terminal.list":
         return { ok: true, payload: { terminals: [] } }
+      case "accountKey.status":
+        return {
+          ok: false,
+          error: {
+            code: "nessa_cloud_not_configured",
+            message: "nessa_cloud_not_configured",
+          },
+        }
       case "pairing.pending":
         return { ok: true, payload: { complete: true, items: [] } }
       case "conversation.shares": {
@@ -372,8 +381,6 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       }
       case "workspace.publish":
         return { ok: true, payload: { revision: params.revision, applied: true } }
-      case "accountKey.status":
-        return { ok: false, error: { code: "not_available", message: "not_available" } }
       default:
         unexpected.push(method)
         return {

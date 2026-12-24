@@ -1,7 +1,8 @@
 import type { CopiesChange, CopiesStanding } from "../../cloud/model/copies"
 import type { HeldChange } from "../../cloud/model/held"
+import { higherPlanHelps, storageFull } from "../../cloud/model/limit-words"
 import { runOf, type CloudRefusal } from "../../cloud/model/refusal"
-import type { CloudUsage } from "../../cloud/model/usage"
+import { aHigherPlanHelps, type CloudUsage } from "../../cloud/model/usage"
 import { syncSwitch } from "./cloud-sync"
 
 export interface Heard<T> {
@@ -47,7 +48,7 @@ export function accountCloudView({
   const refusal = usage && (lostAccount ?? usage.refusal)
   const failed = refusal && readReason(refusal)
   const line = usage?.asking && numbers ? undefined : failed
-  const sync = standing && syncView(standing, change, opening, line)
+  const sync = standing && syncView(standing, change, opening, line, usage?.value?.tier)
   const saidBelow =
     numbers !== undefined &&
     change.kind === "unsure" &&
@@ -77,6 +78,7 @@ function syncView(
   change: HeldChange<CopiesChange>,
   opening: boolean,
   said: string | undefined,
+  tier: CloudUsage["tier"] | undefined,
 ): SyncView {
   const { on, resting, full } = syncSwitch(standing.value, change)
   const unsaid = (reason: string | undefined) => (reason === said ? undefined : reason)
@@ -109,9 +111,14 @@ function syncView(
   }
   return {
     ...view,
-    text: full ? "Nessa Cloud is full. New artifacts stay on this computer." : undefined,
+    text: full ? fullText(tier) : undefined,
     again: undefined,
   }
+}
+
+function fullText(tier: CloudUsage["tier"] | undefined): string {
+  const help = tier && aHigherPlanHelps(tier) ? ` ${higherPlanHelps}` : ""
+  return `${storageFull} New artifacts stay on this computer.${help}`
 }
 
 function mayPass(refusal: CloudRefusal): boolean {
@@ -140,7 +147,7 @@ function changeReason(refusal: CloudRefusal): string | undefined {
     case "not_your_account":
       return "Only the person who signed in here can sync."
     case "limit_reached":
-      return "Nessa Cloud is full."
+      return storageFull
     case "unanswered":
     case "malformed":
     case "unavailable":

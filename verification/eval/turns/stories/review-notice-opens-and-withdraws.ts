@@ -11,6 +11,7 @@ import {
   type HostNotice,
 } from "../pages/chat.ts"
 import { STEP_MS, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -39,7 +40,7 @@ export default story(
       abort,
       "ask",
     )
-    const listed = (await client.conversation.list({})).conversations.find(
+    const listed = (await client.calls.sessions.list()).conversations.find(
       (each) => each.conversationId === otherId,
     )
     const title = listed?.title
@@ -52,11 +53,13 @@ export default story(
       const waitForNotice = async (exclude?: HostNotice) => {
         const found = await waitFor(
           async () => {
-            const view = await client.conversation.read(otherId).catch(() => null)
+            const view = await client.calls.sessions
+              .get({ conversationId: otherId })
+              .catch(() => null)
             const review = view?.permissions?.[0]
             if (review === undefined) return undefined
-            const detail = await client.conversation
-              .permissionReview(otherId, review.review)
+            const detail = await client.chat
+              .readReview({ conversationId: otherId, review: review.review })
               .catch(() => undefined)
             if (detail === undefined) return undefined
             const notices = await hostNotices(window.page)
@@ -96,12 +99,12 @@ export default story(
         ],
       })
       const firstSeen = new Set(
-        (await client.conversation.read(otherId)).messages.map(
+        (await client.calls.sessions.get({ conversationId: otherId })).messages.map(
           (each) => each.executionId,
         ),
       )
       const firstPrompt = "trigger review notice in hidden chat"
-      await client.conversation.submit(client.conversation.prepare(otherId, firstPrompt))
+      await sendText(client, otherId, firstPrompt)
 
       const posted = await waitForNotice()
       assert.equal(posted.notice.body, title)
@@ -149,7 +152,7 @@ export default story(
       })
       const secondSeen = new Set(afterFirst.messages.map((each) => each.executionId))
       const secondPrompt = "trigger second review notice before reload"
-      await client.conversation.submit(client.conversation.prepare(otherId, secondPrompt))
+      await sendText(client, otherId, secondPrompt)
 
       const again = await waitForNotice(posted.notice)
       await window.page.reload()
@@ -172,10 +175,10 @@ export default story(
         "reloaded window to re-sync waiting review notice to host",
       )
 
-      const detail = await client.conversation.permissionReview(
-        otherId,
-        again.review.review,
-      )
+      const detail = await client.chat.readReview({
+        conversationId: otherId,
+        review: again.review.review,
+      })
       const deny = detail.options.find((each) => each.effect === "deny")
       assert.ok(deny, "waiting review must offer a deny option")
       const [target] = permissionTargets({
@@ -190,7 +193,7 @@ export default story(
         ],
       })
       assert.ok(target)
-      await client.conversation.answer(target, deny.id)
+      await client.chat.answerReview(target, deny.id)
 
       await waitForNoticeTakenBack(
         window.page,

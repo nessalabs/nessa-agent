@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
+import { isGeneratedContract } from "./product-protocol/outputs.mjs"
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url))
 const DESCRIPTORS = "crates/nessa-types/src/agents/vendors"
@@ -13,6 +14,8 @@ const SKIPPED_FOLDERS = new Set([
   "target",
   "dist",
   "tests",
+  "contract_tests",
+  "stand_ins",
   "examples",
   "fixtures",
   "fixture",
@@ -154,7 +157,8 @@ export function findings(path, source, runs) {
 function shared(path) {
   const parts = path.split(sep)
   if (parts.some((part) => SKIPPED_FOLDERS.has(part) || part === "vendors")) return false
-  if (TEST_FILES.test(path.split(sep).join("/"))) return false
+  const name = path.split(sep).join("/")
+  if (TEST_FILES.test(name) || isGeneratedContract(name)) return false
   return EXTENSIONS.some((extension) => path.endsWith(extension))
 }
 

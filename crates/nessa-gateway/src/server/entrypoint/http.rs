@@ -35,7 +35,6 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
             "/onboarding/described",
             get(agents_handler::handle_http_described),
         )
-        .route("/preview/{channel}", get(crate::product::preview::upgrade))
         .route("/session", get(product_upgrade))
         .route("/guest/{key}/session", get(guest_upgrade))
         .route(
@@ -105,7 +104,7 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
 /// another origin both ask before they can sign in. The answer names no
 /// person and no secret, and no cookie is read or sent with it.
 async fn identity_discovery(State(state): State<crate::product::ProductRouteState>) -> Response {
-    use nessa_protocol::product::generated::{AuthorizeParameter, IdentityProviderDiscovery};
+    use nessa_contract_people::shapes::{AuthorizeParameter, IdentityProviderDiscovery};
     const ANY_ORIGIN: (header::HeaderName, &str) = (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
     let Some(descriptor) = &state.browser.hosted_sign_in else {
         return ([ANY_ORIGIN], StatusCode::NOT_FOUND).into_response();
@@ -182,7 +181,7 @@ async fn browser_upgrade(
     let session = match (&state.browser.sessions, page.cookie(&headers)) {
         (Some(store), Some(id)) => match nessa_timer::clock::timeout(
             state.settings.handshake_timeout(),
-            crate::browser_session::application::ReadBrowserSession {
+            nessa_browser_sessions::application::ReadBrowserSession {
                 store: store.as_ref(),
             }
             .execute(id, state.clock.unix_seconds()),

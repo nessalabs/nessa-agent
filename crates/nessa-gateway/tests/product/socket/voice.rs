@@ -2,13 +2,14 @@
 // shape-checked before anything is kept, `voice_not_configured` without
 // voice, and no answer ever holding the key (`docs/design/voice-chat.md`).
 use super::*;
+use crate::product::chat_access::tests::with_calls;
 use nessa_vault::application::{SecretStore, SecretUnavailable};
-use crate::voice::application::{
+use nessa_gateway_sessions::voice::application::{
     AuditUnavailable, MintFailure, ReadOutcome, RealtimeProvider, VoiceAudit,
     VoiceCaller, VoiceCalls, VoiceEvent, VoiceRecord,
 };
-use crate::voice::decision::CallSetup;
-use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
+use nessa_gateway_sessions::voice::decision::CallSetup;
+use nessa_gateway_sessions::voice::domain::{CallGrant, CallTransport, VoiceKey};
 
 const KEY: &str = "sk-route-test-key";
 const CHAT: &str = "00000000-0000-4000-8000-000000000001";
@@ -24,7 +25,7 @@ fn with_chat(state: ProductRouteState) -> ProductRouteState {
 }
 
 #[derive(Default)]
-struct Memory(Mutex<Option<Vec<u8>>>);
+pub(super) struct Memory(pub(super) Mutex<Option<Vec<u8>>>);
 
 impl SecretStore for Memory {
     fn read(&self) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, SecretUnavailable> {
@@ -56,7 +57,10 @@ impl RealtimeProvider for Minting {
 }
 
 #[derive(Default)]
-struct Kept(Mutex<Vec<VoiceRecord>>, std::sync::atomic::AtomicBool);
+pub(super) struct Kept(
+    pub(super) Mutex<Vec<VoiceRecord>>,
+    std::sync::atomic::AtomicBool,
+);
 
 impl VoiceAudit for Kept {
     fn record(&self, record: &VoiceRecord) -> Result<(), AuditUnavailable> {
@@ -69,7 +73,7 @@ impl VoiceAudit for Kept {
     }
 }
 
-fn voice() -> (Arc<VoiceCalls>, Arc<Memory>, Arc<Kept>) {
+pub(super) fn voice() -> (Arc<VoiceCalls>, Arc<Memory>, Arc<Kept>) {
     let memory = Arc::new(Memory::default());
     let kept = Arc::new(Kept::default());
     let calls = Arc::new(VoiceCalls::new(
@@ -113,7 +117,7 @@ async fn a_gateway_without_conversations_starts_no_call() {
         MembershipStatus::Active,
         &nessa_types::permissions::work_and(&[]),
     );
-    let state = state.with_voice(calls);
+    let state = with_calls(&state, calls);
     let session = authenticate(&state).await;
     let start = with("1", "voice.startCall", json!({ "conversationId": CHAT }));
     assert_eq!(
@@ -123,14 +127,14 @@ async fn a_gateway_without_conversations_starts_no_call() {
 }
 
 #[tokio::test]
-async fn the_key_methods_need_credential_manage_and_a_call_conversation_write() {
+async fn the_key_methods_need_voice_manage_and_a_call_conversation_write() {
     let (calls, memory, _) = voice();
     let (state, authority) = fixture(MembershipRole::Member);
-    let state = with_chat(state.with_voice(calls));
+    let state = with_calls(&with_chat(state), calls);
     *authority.snapshot.lock().unwrap() = snapshot_with(
-        MembershipRole::Member,
+        MembershipRole::Admin,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&[]),
+        &owner_without("voice.manage"),
     );
     let session = authenticate(&state).await;
     let save = with("1", "voice.saveKey", json!({ "key": KEY }));
@@ -149,7 +153,7 @@ async fn the_key_methods_need_credential_manage_and_a_call_conversation_write() 
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["credential.manage"],
+        &nessa_types::permissions::MANAGE,
     );
     let start = with(
         "3",
@@ -166,9 +170,9 @@ async fn a_saved_key_is_never_answered_and_shapes_are_checked_first() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["credential.manage"]),
+        &nessa_types::permissions::work_and(&nessa_types::permissions::MANAGE),
     );
-    let state = with_chat(state.with_voice(calls));
+    let state = with_calls(&with_chat(state), calls);
     let session = authenticate(&state).await;
     for (id, params) in [
         ("1", json!({ "key": "has a space" })),
@@ -235,14 +239,15 @@ async fn a_paired_device_calls_only_about_a_chat_that_exists() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["credential.manage"]),
+        &nessa_types::permissions::work_and(&nessa_types::permissions::MANAGE),
     );
-    let state = state.with_voice(calls).with_passive_read(
+    let state = state.with_passive_read(
         Arc::new(RecordBinding),
         repository_of(vec![owned_conversation(CHAT, "owner")]),
         Arc::new(GrantedConversation(CHAT.into())),
         Arc::new(conversation_support::ObservedPolicy::default()),
     );
+    let state = with_calls(&state, calls);
     let session = authenticate(&state).await;
     let saved = payload(dispatch(&state, &session, with("1", "voice.saveKey", json!({ "key": KEY }))).await);
     assert_eq!(saved["keySaved"], true);
@@ -253,9 +258,8 @@ async fn a_paired_device_calls_only_about_a_chat_that_exists() {
         "voice.startCall",
         json!({ "conversationId": "00000000-0000-4000-8000-0000000000ff" }),
     );
-    // `code_of` holds that the answer is a refusal.
     let refused = code_of(dispatch(&state, &session, missing).await);
-    assert!(!refused.is_empty());
+    assert_eq!(refused, "forbidden");
     assert_eq!(kept.0.lock().unwrap().len(), records);
 }
 
@@ -263,7 +267,7 @@ async fn a_paired_device_calls_only_about_a_chat_that_exists() {
 async fn a_decision_read_needs_voice_read_and_a_live_grant() {
     let (calls, _, kept) = voice();
     let (state, authority) = fixture(MembershipRole::Member);
-    let state = with_chat(state.with_voice(calls));
+    let state = with_calls(&with_chat(state), calls);
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
@@ -313,14 +317,14 @@ async fn a_decision_read_needs_voice_read_and_a_live_grant() {
     let refused = kept.0.lock().unwrap().last().map(|record| record.event.clone());
     assert_eq!(
         refused,
-        Some(crate::voice::application::VoiceEvent::DecisionRead {
+        Some(nessa_gateway_sessions::voice::application::VoiceEvent::DecisionRead {
             grant_id: "00000000-0000-4000-8000-00000000abcd".into(),
             conversation_id: None,
             ask_id: ask_id.clone(),
             tool: "read_file",
             target: Some("src/main.rs".into()),
             offset: Some(4096),
-            outcome: crate::voice::application::ReadOutcome::NoGrant,
+            outcome: nessa_gateway_sessions::voice::application::ReadOutcome::NoGrant,
         })
     );
 }
@@ -332,9 +336,9 @@ async fn a_decision_call_needs_the_conversation_service_to_read_its_ask() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["credential.manage"]),
+        &nessa_types::permissions::work_and(&nessa_types::permissions::MANAGE),
     );
-    let state = with_chat(state.with_voice(calls));
+    let state = with_calls(&with_chat(state), calls);
     let session = authenticate(&state).await;
     dispatch(&state, &session, with("1", "voice.saveKey", json!({ "key": KEY }))).await;
     let bad = with("2", "voice.startCall", json!({ "place": "unknown" }));
@@ -350,7 +354,7 @@ async fn a_decision_call_needs_the_conversation_service_to_read_its_ask() {
 async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_not_answered() {
     let (calls, _, kept) = voice();
     let (state, authority) = fixture(MembershipRole::Member);
-    let state = state.with_voice(calls.clone());
+    let state = with_calls(&state, calls.clone());
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
@@ -367,7 +371,7 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
     let ask_id = "a".repeat(32);
     let setup = CallSetup {
         instructions: "brief".into(),
-        tools: crate::voice::decision::decisions_tools(),
+        tools: nessa_gateway_sessions::voice::decision::decisions_tools(),
     };
     let (_, grant_id, _) = calls
         .start_decisions_call(caller, setup)

@@ -1,5 +1,5 @@
 use super::{error_code, ConversationError};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 
 impl ConversationError {
     pub(crate) fn sounds_early(&self) -> bool {
@@ -11,6 +11,13 @@ impl ConversationError {
             Self::AfterItBegan(Box::new(self))
         } else {
             self
+        }
+    }
+
+    pub(crate) fn once_it_happened(self) -> Self {
+        match self {
+            Self::AfterItBegan(_) => self,
+            error => Self::AfterItBegan(Box::new(error)),
         }
     }
 

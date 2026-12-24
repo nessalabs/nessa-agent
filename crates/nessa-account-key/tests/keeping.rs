@@ -5,7 +5,9 @@ use std::sync::{atomic::Ordering, Arc};
 use nessa_account_key::application::{
     Action, CopySignature, Initiator, Outcome, Status, UnsignedCopy, Upkept,
 };
-use nessa_account_key::domain::{code_of, devices_of, AccountKeyProblem, KeyServiceProblem};
+use nessa_account_key::domain::{
+    code_of, devices_of, AccountKeyProblem, KeyServiceProblem, LINK_KEY_START,
+};
 use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
 use nessa_cloud_contract::{ArtifactKey, ContentsDigest, KeyHolder, KeyRef, KeyUse};
 use support::{account, by_person, halves, order, order_by, Cloud};
@@ -1540,6 +1542,74 @@ async fn spec_acctkey_020_a_key_for_copies_never_opens_as_a_key_for_a_page() {
     let versions = cloud.service.versions(&page);
     assert_eq!(versions.len(), 2);
     assert!(versions.iter().all(|one| one.r#use == KeyUse::Page));
+}
+
+#[tokio::test]
+async fn spec_acctkey_032_a_links_key_stays_the_same_and_goes_to_no_server() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let friend = cloud.first_device(2, 7, 2).await;
+    let keys = laptop.keys();
+    let id = format!("{LINK_KEY_START}{}", "0".repeat(28));
+    let access = async |to| {
+        keys.set_server_access(order(keys), to).await.unwrap();
+        assert_eq!(keys.keep_up().await, Ok(Upkept::Resting));
+    };
+    access(true).await;
+    let first = keys
+        .artifact_key_for(order(keys), &id, KeyUse::Page)
+        .await
+        .unwrap();
+    keys.share_artifact_key(order(keys), &id, &friend.account)
+        .await
+        .unwrap();
+    for number in 2..=4 {
+        let removed = cloud.next_device(&laptop, number).await;
+        keys.remove_device(order(keys), &removed.name, Some("code 1"))
+            .await
+            .unwrap();
+        assert_eq!(keys.keep_up().await, Ok(Upkept::Resting));
+        access(false).await;
+        access(true).await;
+        let versions = cloud.service.versions(&id);
+        assert_eq!(versions.len(), 1);
+        assert_eq!(versions[0].key, first.key);
+        assert!(!has_servers(&cloud, &id));
+        for device in [&laptop, &friend] {
+            let opened = device
+                .keys()
+                .open_artifact_key(&laptop.account, &id, KeyUse::Page, Some(1))
+                .await
+                .unwrap();
+            assert_eq!(opened.secret.expose(), first.secret.expose());
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_acctkey_032_a_removed_device_can_not_choose_a_links_key() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let thief = cloud.next_device(&laptop, 2).await;
+    let id = format!("{LINK_KEY_START}{}", "0".repeat(28));
+    let theirs = thief
+        .keys()
+        .artifact_key_for(order(thief.keys()), &id, KeyUse::Page)
+        .await
+        .unwrap();
+    let forged = cloud.service.versions(&id);
+    cloud.service.replace_key(&id, Vec::new());
+    let keys = laptop.keys();
+    keys.remove_device(order(keys), &thief.name, Some("code 1"))
+        .await
+        .unwrap();
+    assert_eq!(keys.keep_up().await, Ok(Upkept::Resting));
+    cloud.service.replace_key(&id, forged);
+    let made = async || keys.artifact_key_for(order(keys), &id, KeyUse::Page).await;
+    assert_eq!(made().await.err(), Some(AccountKeyProblem::KeyChanging));
+    assert_eq!(keys.keep_up().await, Ok(Upkept::Resting));
+    let mine = made().await.unwrap();
+    assert_ne!(mine.secret.expose(), theirs.secret.expose());
 }
 
 #[tokio::test]

@@ -107,7 +107,7 @@ fn facts(role: &str) -> UsageLimitPreferenceFacts {
         role: role.into(),
         active: true,
         grants: vec![UsageLimitPreferenceGrant {
-            action: "credential.manage".into(),
+            action: "machines.manage".into(),
             resource_id: "gateway".into(),
             organization_id: "org".into(),
         }],

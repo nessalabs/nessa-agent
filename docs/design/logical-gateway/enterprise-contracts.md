@@ -1126,7 +1126,7 @@ The outcomes:
 - `provider_refused`: a 4xx or 5xx came before any stream, or the model has no price. The cost is 0.
 - `refused_*`: the cost is 0.
 
-The wire shape is `ModelUsageRow` in `protocol/product/v1.json`, returned by `modelUsage.list` (grant `usage.read`). Stress and P3-3 read the row as it is.
+The wire shape is `ModelUsageRow` in `protocol/product/v1.json`, returned by `modelUsage.list` (grant `usage.manage`). Stress and P3-3 read the row as it is.
 
 Deleted (P2-5a PR 2c-3): `token_usage`, `UsageLedger`, `TurnUsage`, the usage flush (`record_settled_usage`, which ran before an unfinished mark was cleared and before an owner transfer), and `nessa-conversation/src/application/service/usage_ledger.rs`. Outcome row S1b is retired; N-P5-1 replaces it. A metadata file made before keeps an unused `token_usage` table (no schema version change, per CODING_STANDARDS); nothing reads or writes it.
 
@@ -1167,7 +1167,7 @@ Invariants:
 
 The organization limit counts all of the organization's spend. Falling back from a keyless team to the org key is a payer rule, never a budget rule.
 
-Methods: `budget.list/set/remove` (grant `budget.manage`) are implemented by P2-5. P3-3 adds only `usage.summary`, reconciliation and the UI.
+Methods: `budget.list/set/remove` (grant `usage.manage`) are implemented by P2-5. P3-3 adds only `usage.summary`, reconciliation and the UI.
 
 ## 6. Refusal wire
 
@@ -1388,22 +1388,12 @@ Smoke: `deployment check`, then one sign-in and one turn. The HostedRestore base
 
 ### 14.1 Namespace `Nessa` (`crates/nessa-auth/src/adapters/cedar/schema.json`, `policies.cedar`; P2-5 appends)
 
-Schema: the actions `usage.read` and `budget.manage`, each with `appliesTo {principalTypes:["Actor"], resourceTypes:["Resource"], context:{}}`. `credential.manage` is unchanged and gates `modelAccount.get/setKey/clearKey`. `organization.same` already forbids cross-org access.
-
-```cedar
-// An organization's usage and cost limits belong to its admins: an active
-// admin who manages this gateway's credentials. Room in a limit is decided in
-// Rust (ADR 803); Cedar decides only who may read and set limits.
-@id("usage.read")
-permit (principal is Nessa::Actor, action == Nessa::Action::"usage.read", resource is Nessa::Resource)
-when { principal.active && principal.role == "admin" &&
-       principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId }) };
-
-@id("budget.manage")
-permit (principal is Nessa::Actor, action == Nessa::Action::"budget.manage", resource is Nessa::Resource)
-when { principal.active && principal.role == "admin" &&
-       principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId }) };
-```
+Usage and cost limits are the permission `usage.manage`, and model keys are
+`account.manage`: two of the permissions of administration, which the one policy
+`manage.permission` allows an active admin who holds the one asked for
+([AUTHZ-007](../../../design/features/enterprise/access-policy.md)). Room in a limit
+is decided in Rust (ADR 803); Cedar decides only who may read and set limits.
+`organization.same` already forbids cross-org access.
 
 Evaluator tests: a member with the grant is refused; an inactive admin is refused; a foreign org is refused; an admin is allowed.
 

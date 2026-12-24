@@ -27,17 +27,11 @@
 
 mod acting;
 mod admission;
-pub(crate) mod agents_describe;
-pub mod agents_listing;
-mod app_artifacts;
 mod app_conversations;
-mod app_references;
 mod app_session;
 mod app_tabs;
 mod areas;
-mod artifact_comments;
-mod artifact_library;
-mod artifact_opened;
+mod artifact_access;
 mod attachment;
 pub mod catalogue_read;
 mod event_sequence;
@@ -60,36 +54,32 @@ pub mod turn_timing;
 pub mod visitor;
 mod webhook_reset;
 pub mod wire;
-mod workspace;
 
+pub use artifact_access::ArtifactAccess;
 pub use chat_access::ChatAccess;
+pub use conversation::wire_summary;
 pub(crate) use following::MOST_ANSWERS_WAITING;
 pub use guest::follow_guests;
 pub use guest_bridge_route::{bridge_path, serve_bridge};
+pub use issue_access::{IssueAccess, IssueBoard, LeadRefused};
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use org_link::ServiceLinks;
-pub use shares::restore_enterprise_offers;
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    catalog_status, GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState,
-    SessionSettings,
+    GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
 };
 
-mod agent37;
-mod boat;
 mod budgets;
+mod call_access;
 mod changes;
 mod channel;
 mod chat_access;
-mod cloud;
 mod cloud_account;
-mod cloud_aws;
 mod cloud_boxes;
-mod compute;
 mod conversation;
-mod directory;
+mod credential_shapes;
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
 mod groups;
@@ -102,25 +92,19 @@ mod owners;
 #[path = "../../tests/product/people.rs"]
 mod people;
 pub use installed_apps::{catalogue_fits, listing_fits};
-mod issue_github;
+mod issue_access;
 mod issue_source;
 mod issues;
 mod model_accounts;
 pub use budgets::BudgetRoutes;
 pub use model_accounts::ModelAccountRoutes;
-mod provider_board;
-mod provider_probe;
-mod provider_slots;
-mod remote;
-mod team_profiles;
-pub use issues::{
-    entry_preview as issue_entry_preview, error_code as issue_error_code,
-    wire_entry as issue_entry_wire, wire_issue as issue_wire,
-};
-pub use team_profiles::RegistryPresence;
 mod guest;
 mod guest_bridge_route;
 mod mcp_apps;
+pub(crate) mod method_list;
+#[cfg(test)]
+#[path = "../../tests/product/method_list.rs"]
+mod method_list_tests;
 mod native;
 mod nessa_cloud;
 mod nessa_cloud_hooks;
@@ -128,16 +112,13 @@ mod org_link;
 mod pairing;
 mod pairing_waiting;
 mod peers;
-pub mod preview;
+mod provider_board;
+mod provider_probe;
+mod provider_slots;
+mod remote;
 mod second_right;
-mod shares;
-mod terminal;
-mod voice;
 
 pub use native::{DeviceCredentials, NativeSessions};
-
-mod agent_accounts;
-mod agent_runtime;
 
 #[cfg(test)]
 pub use conversation::dispatch as dispatch_conversation;
@@ -151,6 +132,7 @@ pub use usage::UsageRoutes;
 mod account_key;
 pub use account_key::AccountKeyRoutes;
 mod artifacts;
+mod cloud_params;
 mod cloud_usage;
 pub mod copied_chats;
 mod copies;
@@ -164,6 +146,8 @@ pub use page_builds::PageViews;
 mod page_building;
 pub use page_building::{PageBuilderRoutes, PageBuilding, SignedInBuilding};
 mod page_people;
+mod page_refusal;
+pub use page_refusal::PageRefusal;
 mod publish;
 pub use publish::PublishedViews;
 mod vault;

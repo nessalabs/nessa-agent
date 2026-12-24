@@ -92,7 +92,7 @@ credential exchange.
 | `turn.control` | Cancel; steer only when the binding supports it |
 | `approval.respond` | Answer the specific allowed pending interaction |
 | `conversation.message` | Record collaboration input on allowed targets in phase B |
-| `credential.manage` | Existing owner administration; never granted implicitly to agent tools |
+| The permissions of administration | Existing owner administration; never granted implicitly to agent tools |
 
 A send-only caller can check its own message receipt/status, but cannot read the
 target's history or other senders' receipts. Retries and status reads require

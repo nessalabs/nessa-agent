@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { openAppPage, uninstallApp } from "../pages/apps.ts"
+import { sentPackage } from "../../src/client-steps.ts"
 
 const APP = "semester-notes"
 const FOCUSED = "data-pane-focused"
@@ -80,7 +81,9 @@ export default story(
   async ({ people, abort }) => {
     const owner = await people.owner.client()
     const pkg = semesterNotes()
-    const review = await owner.apps.review(pkg)
+    const review = await owner.calls.plugins.review({
+      transfer: await sentPackage(owner, pkg),
+    })
     assert.deepEqual(
       review.views.map((view) => [view.id, view.opens, view.places]),
       [
@@ -89,8 +92,14 @@ export default story(
       ],
       "APPPANE-001 views-listed: the review names the app's views",
     )
-    await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
-    await owner.apps.setMounted(APP, true, `eval-${randomUUID()}`)
+    await owner.calls.plugins.install(
+      { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+      { requestId: `eval-${randomUUID()}` },
+    )
+    await owner.calls.plugins.setPinned(
+      { appId: APP, sidebar: true },
+      { requestId: `eval-${randomUUID()}` },
+    )
 
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened

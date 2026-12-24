@@ -17,10 +17,10 @@ use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, Work
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
-use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
-use nessa_protocol::product::generated::{
+use nessa_contract_people::shapes::{
     GroupListResult, GroupMemberView, GroupMembersResult, GroupView,
 };
+use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -68,7 +68,7 @@ pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStor
             credential_id: "credential".into(),
             issued_at: 50,
             expires_at: None,
-            grants: vec![grant("credential.manage")],
+            grants: vec![grant("organization.manage")],
         })
         .unwrap();
     store
@@ -199,7 +199,7 @@ pub(crate) async fn session_without_areas(
     *authority.snapshot.lock().unwrap() = snapshot_with(
         role,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["machines.read", "agents.read", "credential.manage"]),
+        &nessa_types::permissions::owner(),
     );
     let state = state
         .with_groups(store.clone(), store.clone())
@@ -395,8 +395,8 @@ async fn a_member_is_forbidden_every_group_method() {
         "group.removeMember",
     ] {
         assert_eq!(
-            nessa_protocol::product::generated::action_for_method(method),
-            Some("group.manage")
+            crate::product::method_list::action_for_method(method),
+            Some("organization.manage")
         );
         assert_eq!(
             code(call(&state, &session, method, json!({})).await),
@@ -411,7 +411,7 @@ async fn a_member_is_forbidden_every_group_method() {
 #[test]
 fn the_largest_answers_fit_one_frame() {
     use nessa_auth::domain::{MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES};
-    use nessa_protocol::product::generated::MAX_PAYLOAD_BYTES;
+    use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
     let escaped = "\\".repeat(MAX_IDENTIFIER_BYTES);
     let list = GroupListResult {
         revision: 9_007_199_254_740_991,
@@ -443,75 +443,6 @@ fn the_largest_answers_fit_one_frame() {
     ] {
         assert!(bytes < budget, "{bytes}");
     }
-}
-
-struct CountedAdmission(std::sync::atomic::AtomicUsize);
-
-impl nessa_auth::application::ports::AccessAdmission for CountedAdmission {
-    fn hold<'a>(
-        &'a self,
-        _: &'a nessa_auth::domain::CredentialId,
-    ) -> nessa_auth::application::ports::PortFuture<'a, nessa_auth::application::ports::AccessHold>
-    {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Box::pin(async { Err(nessa_auth::application::ports::AccessError::Unavailable) })
-    }
-}
-
-/// A share change is decided by the caller's memberships (the owner a team
-/// they are in), whatever its subject, so it holds the registry's admission
-/// before anything else: a membership change waits until it is written.
-#[tokio::test]
-async fn every_share_change_holds_the_registry_admission_first() {
-    let directory = tempfile::tempdir().unwrap();
-    let store = registry(&directory);
-    let admission = Arc::new(CountedAdmission(Default::default()));
-    let (state, authority) = fixture(MembershipRole::Admin);
-    *authority.snapshot.lock().unwrap() = super::socket::route_fixture::snapshot_with(
-        MembershipRole::Admin,
-        nessa_auth::domain::MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&[]),
-    );
-    let state = state.with_groups(store, admission.clone());
-    let signed_in = AuthenticateSession {
-        policy: state.policy.as_ref(),
-        verifier: state.verifier.as_ref(),
-        access: state.access.as_ref(),
-        clock: state.clock.as_ref(),
-    }
-    .execute(
-        &CredentialEvidence::new(b"secret".to_vec()).unwrap(),
-        state.audience(),
-    )
-    .await
-    .unwrap();
-    for (method, subject) in [
-        ("share.grant", json_subject("person", "reader")),
-        ("share.revoke", json_subject("person", "reader")),
-        ("share.grant", json_subject("group", "team")),
-    ] {
-        let mut params = serde_json::json!({
-            "requestId": "r",
-            "resource": {"kind": "conversation", "id": "c"},
-            "subject": subject,
-        });
-        if method == "share.grant" {
-            params["access"] = "read".into();
-        }
-        assert_eq!(
-            code(call(&state, &signed_in, method, params).await),
-            "share_store_unavailable"
-        );
-    }
-    assert_eq!(
-        admission.0.load(std::sync::atomic::Ordering::SeqCst),
-        3,
-        "a share change asked nothing of the registry's admission"
-    );
-}
-
-fn json_subject(kind: &str, id: &str) -> Value {
-    serde_json::json!({"kind": kind, "id": id})
 }
 
 #[tokio::test]

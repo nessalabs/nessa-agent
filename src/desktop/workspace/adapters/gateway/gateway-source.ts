@@ -10,19 +10,22 @@ import {
   isRetryableConnectionError,
   NessaConnectionClosedError,
   RetryableConnectError,
-  NessaConversationControlError,
-  NessaConversationMutationError,
   NessaRpcError,
   refusalCode,
   NessaSessionUnavailableError,
   type AgentsApi,
-  type ChannelApi,
-  type ConnectionState,
-  type ConversationApi,
-  type ConversationListApi,
   CallFailed,
-  heldConversationList,
   Refusal,
+  conversationCommandFailed,
+  conversationRefusalText,
+  channelRules,
+  type Channel as WireChannel,
+  type ClientChat,
+  type ClientGroups,
+  type ProfileListResult,
+  type ConnectionState,
+  type ConversationListApi,
+  heldConversationList,
   conversationTitle,
   conversationWorkspaceTimeoutMs,
   ordinaryWaitMs,
@@ -41,8 +44,6 @@ import {
   type QuestionDetails,
   type ReviewDetail,
   type ReviewDetails,
-  type StopThreadResult,
-  type TeamApi,
   type ConversationViewApi,
   type ConversationViewFollowed,
 } from "@nessa/client/internal"
@@ -113,38 +114,42 @@ import {
 
 /** What the adapter asks of a gateway client: its conversations, its subscriptions, and how its connection stands. */
 export interface GatewayClient {
-  readonly conversation: Pick<
-    ConversationApi,
-    | "create"
-    | "submit"
-    | "answer"
-    | "permissionReview"
-    | "questionReview"
+  readonly chat: Pick<
+    ClientChat,
+    | "send"
+    | "readReview"
+    | "readQuestion"
+    | "answerReview"
     | "answerQuestion"
-    | "stop"
-    | "setApprovalMode"
-    | "setUsageLimitAutoContinue"
     | "setModel"
-    | "switchAgent"
-    | "fork"
-    | "read"
-    | "readEarlier"
-    | "archive"
-    | "rename"
-    | "delete"
-  > &
-    Partial<Pick<ConversationApi, "message" | "startFresh" | "whoami">>
-  readonly calls: UploadingClient["calls"]
+    | "setAgent"
+    | "addNote"
+  >
   readonly files: UploadingClient["files"]
-  readonly team?: TeamApi
   readonly conversationView: ConversationViewApi
   readonly conversationList: ConversationListApi
-  /** The person's channels, which the index lists and a new session names. */
-  readonly channels: Pick<ChannelApi, "list" | "create">
-  /** The gateway's agents, whose default its default channel starts new sessions on. */
-  readonly agents: Pick<AgentsApi, "list" | "follow">
-  /** Stops the active execution, which the gateway names from its own peek. */
-  stopThread(threadId: string): Promise<StopThreadResult>
+  readonly agents: Pick<AgentsApi, "follow">
+  readonly calls: UploadingClient["calls"] & {
+    readonly agents: Pick<ClientGroups["agents"], "list">
+    readonly projects: Pick<ClientGroups["projects"], "list">
+    readonly organization: Pick<ClientGroups["organization"], "listAgentProfiles">
+    readonly connection: Pick<ClientGroups["connection"], "setGatewayAutoContinue">
+    readonly sessions: Pick<
+      ClientGroups["sessions"],
+      | "create"
+      | "getActiveTurn"
+      | "stopTurn"
+      | "setApprovalMode"
+      | "setProfile"
+      | "startFresh"
+      | "fork"
+      | "getEarlier"
+      | "getIdentity"
+      | "archive"
+      | "rename"
+      | "delete"
+    >
+  }
   readonly connectionState: ConnectionState
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
   /**
@@ -464,7 +469,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         loader: questionDetails({
           read: (question, signal) =>
             client("person").then((connected) =>
-              connected.conversation.questionReview(sessionId, question, { signal }),
+              connected.chat.readQuestion(
+                { conversationId: sessionId, question },
+                { signal },
+              ),
             ),
           changed: () => {
             reapply(sessionId)
@@ -622,6 +630,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   let current: { client: C; off: () => void } | undefined
   let connecting: Promise<C> | undefined
   let connectedBefore = false
+  let drops = 0
   // A socket that is down publishes an empty set. The client hands a new
   // socket's first set to the listener even when it arrived before the
   // listener was added, so nothing here keeps or replays an older one: an
@@ -664,6 +673,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         restore()
         resync()
       } else if (state.status === "reconnecting" || state.status === "closed") {
+        drops += 1
         // A review cannot be answered while this socket is down. An empty
         // snapshot closes the notice (`a connection that is not up clears
         // waiting-review notices`). The set still waiting is put back when
@@ -881,7 +891,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * A note whose answer was lost, by chat: sent again with its first
    * identity, so the gateway answers the first rather than keeping a second.
    */
-  const notes = new Map<string, { text: string; retry: () => Promise<unknown> }>()
+  const notes = new Map<string, { text: string; requestId: string }>()
   const notesSending = new Map<string, { text: string; sent: Promise<void> }>()
   const guestRefusalListeners = new Set<
     (conversationId: string, refusal: unknown) => void
@@ -1192,7 +1202,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const readAgents = async (live: () => boolean): Promise<AgentsListResult> => {
     const asked = agentsWrites
     try {
-      const catalog = await dispatch(live, (connected) => connected.agents.list())
+      const catalog = await dispatch(live, (connected) => connected.calls.agents.list({}))
       if (!live()) throw new WorkspaceSourceError("unavailable")
       if (agentsWrites === asked) holdAgents(catalog)
     } catch (error) {
@@ -1211,7 +1221,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * when it does not answer.
    */
   const listChannels = async (live: () => boolean): Promise<readonly Channel[]> => {
-    const read = dispatch(live, (connected) => connected.channels.list())
+    const read = dispatch(live, (connected) => everyProject(connected.calls.projects))
     read.catch(noop)
     const asked = await readAgents(live)
     const latest = () => {
@@ -1221,7 +1231,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     try {
       const listed = await read
       const { catalog, startsOn } = latest()
-      const made = listed.channels.map((wire) => channelFrom(wire, catalog))
+      const made = listed.map((wire) => channelFrom(wire, catalog))
       return made.some((channel) => channel.id === gatewayChannel.id)
         ? made
         : [runningAgents(startingOn(gatewayChannel, startsOn), catalog), ...made]
@@ -1284,10 +1294,13 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   ): Promise<ConversationEarlier | undefined> => {
     return within((live) =>
       dispatch(live, (connected) =>
-        connected.conversation.readEarlier(sessionId, before, after),
+        connected.calls.sessions.getEarlier({
+          conversationId: sessionId,
+          ...(typeof before === "number" ? { beforeTurn: before } : { before }),
+          ...(after === undefined ? {} : { fromTurn: after }),
+        }),
       ).catch((error: unknown) => {
-        if (error instanceof NessaRpcError && error.code === "invalid_request")
-          return undefined
+        if (refusalCode(error) === ConversationErrorCode.InvalidRequest) return undefined
         throw error
       }),
     )
@@ -1360,7 +1373,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       loader = reviewDetails({
         read: (review, signal) =>
           client("person").then((connected) =>
-            connected.conversation.permissionReview(sessionId, review, { signal }),
+            connected.chat.readReview({ conversationId: sessionId, review }, { signal }),
           ),
         changed,
       })
@@ -1675,9 +1688,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         (effect === "allow" && lasting !== remembersAllow(option))
       )
         throw new WorkspaceSourceError("not-supported")
-      await dispatch(live, (connected) =>
-        connected.conversation.answer(target, option.id),
-      )
+      await dispatch(live, (connected) => connected.chat.answerReview(target, option.id))
     })
 
   const source: GatewaySource<C> = {
@@ -1824,13 +1835,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const open = async (live: () => boolean) => {
         await create(live)
         if (profileId) {
-          const result = await dispatch(live, (connected) => {
-            if (!connected.team) throw new WorkspaceSourceError("not-supported")
-            return connected.team.setProfile(sessionId, profileId, {
-              requestId: profileRequestId,
-              ifUnbound: message.profileIfUnbound,
-            })
-          })
+          const result = await dispatch(live, (connected) =>
+            connected.calls.sessions.setProfile(
+              {
+                conversationId: sessionId,
+                profileId,
+                ...(message.profileIfUnbound ? { ifUnbound: true } : {}),
+              },
+              { requestId: profileRequestId },
+            ),
+          )
           message.onProfileBindingResult?.(result.applied)
         }
       }
@@ -1850,7 +1864,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         try {
           await dispatch(live, (connected) => {
             held(sessionId)
-            return connected.conversation.create({
+            return connected.calls.sessions.create({
               conversationId: sessionId,
               agent,
               model: model.modelId,
@@ -1871,15 +1885,19 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         }
       }
       let dispatched = false
-      const submit = async (live: () => boolean, submitted: PreparedSubmission) => {
-        await dispatch(live, (connected) => {
+      const submit = async (
+        live: () => boolean,
+        ended: AbortSignal,
+        submitted: PreparedSubmission,
+      ) => {
+        await dispatch(live, async (connected) => {
           held(submitted.conversationId)
           try {
             dispatched = true
-            return connected.conversation.submit(
-              submitted,
-              waitsOnWorkspace ? { waitsOnWorkspace } : undefined,
-            )
+            return await connected.chat.send(submitted, {
+              signal: ended,
+              ...(waitsOnWorkspace ? { waitsOnWorkspace } : {}),
+            })
           } catch (error) {
             // A client argument refusal is explicit, unlike a lost acknowledgement.
             if (error instanceof TypeError)
@@ -1895,12 +1913,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         if (prepared) {
           const submitted = prepared
           if (!waitsOnWorkspace)
-            return within(async (live) => {
+            return within(async (live, ended) => {
               await open(live)
-              await submit(live, submitted)
+              await submit(live, ended, submitted)
             })
           await within((live) => open(live), undefined, budgetMs)
-          await within((live) => submit(live, submitted), undefined, budgetMs)
+          await within(
+            (live, ended) => submit(live, ended, submitted),
+            undefined,
+            budgetMs,
+          )
           return
         }
         const read = options.imageBytes
@@ -1925,7 +1947,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             ),
           )
         const submitted = submission(attachments, uploads)
-        await within((live) => submit(live, submitted), undefined, budgetMs)
+        await within((live, ended) => submit(live, ended, submitted), undefined, budgetMs)
       }
       return send().catch((error: unknown) => {
         if (dispatched) throw error
@@ -1936,8 +1958,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       within(async (live) => {
         const channel = channelId === undefined ? undefined : gatewayChannelId(channelId)
         const listed = await dispatch(live, (connected) => {
-          if (!connected.team) throw new WorkspaceSourceError("not-supported")
-          return connected.team.profilesFor(
+          return connected.calls.organization.listAgentProfiles(
             channel ? { channelId: channel } : { conversationId: sessionId },
           )
         })
@@ -1951,9 +1972,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       within(async (live) => {
         try {
           await dispatch(live, (connected) => {
-            if (!connected.conversation.whoami)
-              throw new WorkspaceSourceError("not-supported")
-            return connected.conversation.whoami(sessionId)
+            return connected.calls.sessions.getIdentity({ conversationId: sessionId })
           })
           return "kept"
         } catch (error) {
@@ -2006,11 +2025,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       }),
     startFresh: (sessionId) =>
       within((live) =>
-        dispatch(live, (connected) => {
-          const { startFresh } = connected.conversation
-          if (!startFresh) throw new WorkspaceSourceError("unavailable")
-          return startFresh(sessionId, { requestId: crypto.randomUUID() })
-        }).then(
+        dispatch(live, (connected) =>
+          connected.calls.sessions.startFresh({ conversationId: sessionId }),
+        ).then(
           (started) => started.applied,
           (error: unknown) => {
             throw refusalOf(error)
@@ -2053,9 +2070,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
               )
             : undefined
         if (!target) throw new WorkspaceSourceError("not-waiting")
-        await dispatch(live, (connected) => {
+        await dispatch(live, async (connected) => {
           try {
-            return connected.conversation.answerQuestion(
+            return await connected.chat.answerQuestion(
               target,
               choices === null
                 ? null
@@ -2075,11 +2092,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           }
         })
       }),
-    // Two owners, each asked for its own: the view says which turns the
-    // person queued, and they are withdrawn first, so none starts once the
-    // active one ends; the gateway's peek names the active execution
-    // (`stopThread`), since a view's message can still say running after
-    // its turn stopped.
     stop: (sessionId, _initiator) =>
       within(async (live, ended) => {
         await transcriptOf(sessionId, "person", ended)
@@ -2094,14 +2106,26 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         for (const target of queued)
           await dispatch(live, (connected) => {
             held(sessionId)
-            return connected.conversation.stop(target)
+            return connected.calls.sessions.stopTurn({
+              conversationId: target.conversationId,
+              executionId: target.executionId,
+            })
           })
-        const result = await dispatch(live, (connected) => {
+        const stopped = await dispatch(live, async (connected) => {
           held(sessionId)
-          return connected.stopThread(sessionId)
+          const { sessions } = connected.calls
+          const dropsBefore = drops
+          const { executionId } = await sessions.getActiveTurn(
+            { conversationId: sessionId },
+            { signal: ended },
+          )
+          if (!live() || drops !== dropsBefore)
+            throw new WorkspaceSourceError("unavailable")
+          if (executionId === null) return false
+          await sessions.stopTurn({ conversationId: sessionId, executionId })
+          return true
         })
-        if (result.outcome === "no_active_turn" && queued.length === 0)
-          throw new WorkspaceSourceError("not-waiting")
+        if (!stopped && queued.length === 0) throw new WorkspaceSourceError("not-waiting")
       }),
     // Committed by the gateway, which refuses it while a turn runs. The
     // conversation saying so follows as a frame, as an answer's does (D12).
@@ -2109,13 +2133,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       within(async (live) => {
         await dispatch(live, (connected) => {
           held(sessionId)
-          return connected.conversation.setApprovalMode(sessionId, mode)
+          return connected.calls.sessions.setApprovalMode({
+            conversationId: sessionId,
+            mode,
+          })
         })
       }),
     setUsageLimitAutoContinue: (enabled, _initiator) =>
       within(async (live, ended) => {
         await dispatch(live, (connected) =>
-          connected.conversation.setUsageLimitAutoContinue(enabled),
+          connected.calls.connection.setGatewayAutoContinue({ enabled }),
         )
         // The receipt can precede its streamed frame. Complete only after
         // the existing frame owners have published fresh snapshots, which
@@ -2132,14 +2159,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           return await dispatch(live, async (connected) => {
             held(sessionId)
             if (method === "setModel")
-              return connected.conversation.setModel(sessionId, modelId, {
-                requestId,
-                agent,
-              })
-            const switched = await connected.conversation.switchAgent(
-              sessionId,
-              agent,
-              modelId,
+              return connected.chat.setModel(
+                { conversationId: sessionId, agent, model: modelId },
+                { requestId },
+              )
+            const switched = await connected.chat.setAgent(
+              { conversationId: sessionId, agent, model: modelId },
               { requestId },
             )
             if (switched.requestId !== requestId)
@@ -2162,7 +2187,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           const refused = refusalOf(error)
           throw new WorkspaceModelError(
             refused instanceof WorkspaceSourceError ? refused.reason : "unavailable",
-            !(error instanceof NessaConversationControlError) || error.uncertain,
+            mayHaveHappened(error),
             refused instanceof WorkspaceSourceError ? refused.diagnostic : undefined,
           )
         }
@@ -2180,7 +2205,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           // Its own timer, so one that never answers does not hold the lists
           // behind it (C5); and sent only while the archive's call is open (C6).
           await within(() =>
-            dispatch(live, (connected) => connected.conversation.archive(sessionId)),
+            dispatch(live, (connected) =>
+              connected.calls.sessions.archive({ conversationId: sessionId }),
+            ),
           )
           remove(sessionId)
         })
@@ -2211,7 +2238,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           await within(() =>
             dispatch(live, (connected) => {
               held(sessionId)
-              return connected.conversation.rename(sessionId, title)
+              return connected.calls.sessions.rename({ conversationId: sessionId, title })
             }),
           )
           asked.stored = true
@@ -2238,7 +2265,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const conversationId = crypto.randomUUID()
         await dispatch(live, (connected) => {
           held(sessionId)
-          return connected.conversation.fork(sessionId, { conversationId })
+          return connected.calls.sessions.fork({
+            sourceConversationId: sessionId,
+            conversationId,
+          })
         })
         const { turn, settled } = inTurn(listing, async () => {
           const source = rows.get(sessionId)
@@ -2269,15 +2299,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         }
         const { turn, settled } = inTurn(listing, async () => {
           held(sessionId)
-          await within(() =>
-            dispatch(live, (connected) => connected.conversation.delete(sessionId)).catch(
-              (error: unknown) => {
-                // Deleted, with only its erasure or its record unfinished:
-                // gone all the same, and the failure still says so.
-                if (deletedAnyway(error)) gone()
-                throw error
-              },
-            ),
+          await within((_live, ended) =>
+            dispatch(live, (connected) =>
+              connected.calls.sessions.delete(
+                { conversationId: sessionId },
+                { signal: ended },
+              ),
+            ).catch((error: unknown) => {
+              if (deletedAnyway(error)) gone()
+              throw error
+            }),
           )
           gone()
         })
@@ -2366,21 +2397,19 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const sending = notesSending.get(sessionId)
       if (sending?.text === text) return sending.sent
       const sent = guestStep(sessionId, () =>
-        within(async () => {
+        within(async (_live, ended) => {
           const connected = await client("person")
-          const { conversation } = connected
-          if (!conversation.message) throw new WorkspaceSourceError("unavailable")
           const unsettled = notes.get(sessionId)
+          const requestId =
+            unsettled?.text === text ? unsettled.requestId : crypto.randomUUID()
           try {
-            await (unsettled?.text === text
-              ? unsettled.retry()
-              : conversation.message(sessionId, text, "record_only", {
-                  requestId: crypto.randomUUID(),
-                }))
+            await connected.chat.addNote(
+              { conversationId: sessionId, text, delivery: "record_only" },
+              { requestId, signal: ended },
+            )
             notes.delete(sessionId)
           } catch (error) {
-            if (error instanceof NessaConversationMutationError && error.uncertain)
-              notes.set(sessionId, { text, retry: () => error.retry() })
+            if (mayHaveHappened(error)) notes.set(sessionId, { text, requestId })
             else notes.delete(sessionId)
             throw error
           }
@@ -2441,7 +2470,7 @@ function followRefusal(error: unknown): unknown {
   return refusalOf(error)
 }
 
-function chatProfiles(listed: Awaited<ReturnType<TeamApi["profilesFor"]>>): ChatProfiles {
+function chatProfiles(listed: ProfileListResult): ChatProfiles {
   return {
     profiles: listed.profiles.map(({ profileId, name, agent, model, approvalMode }) => ({
       id: profileId,
@@ -2578,12 +2607,8 @@ function deletedConversation(error: unknown): boolean {
 }
 
 function conversationCodeOf(error: unknown): ConversationErrorCode | undefined {
-  return error instanceof NessaConversationMutationError ||
-    error instanceof NessaConversationControlError
-    ? error.code
-    : error instanceof NessaRpcError || error instanceof Refusal
-      ? conversationErrorCode(error.code)
-      : undefined
+  const code = refusalCode(error)
+  return code === undefined ? undefined : conversationErrorCode(code)
 }
 
 /**
@@ -2691,12 +2716,9 @@ function readHint(error: unknown): {
   closeReason?: string
   socket?: string
 } {
-  if (error instanceof NessaRpcError) return { code: error.code }
-  if (
-    error instanceof NessaConversationMutationError ||
-    error instanceof NessaConversationControlError
-  )
-    return error.code === undefined ? {} : { code: error.code }
+  if (error instanceof NessaRpcError || error instanceof Refusal)
+    return { code: error.code }
+  if (error instanceof CallFailed) return { socket: error.reason }
   if (error instanceof NessaConnectionClosedError)
     return {
       code: String(error.code),
@@ -2708,17 +2730,48 @@ function readHint(error: unknown): {
   return {}
 }
 
+async function everyProject(
+  projects: Pick<ClientGroups["projects"], "list">,
+): Promise<readonly WireChannel[]> {
+  const found: WireChannel[] = []
+  let after: string | undefined
+  for (let page = 0; page <= channelRules.maxChannels + 1; page += 1) {
+    const listed = await projects.list(after === undefined ? {} : { after })
+    found.push(...listed.channels)
+    if (listed.complete) return found
+    after = listed.cursor
+  }
+  throw new Error("The gateway's channels do not end")
+}
+
+function mayHaveHappened(error: unknown): boolean {
+  return !(
+    (error instanceof Refusal || error instanceof CallFailed) &&
+    error.applied === "no"
+  )
+}
+
 export function refusalOf(error: unknown): unknown {
   if (error instanceof WorkspaceSourceError) return error
-  if (
-    error instanceof NessaConversationMutationError ||
-    error instanceof NessaConversationControlError
-  )
+  if (error instanceof Refusal) {
+    const code = conversationErrorCode(error.code)
+    const uncertain = mayHaveHappened(error)
     return new WorkspaceSourceError(
-      error.code === undefined ? "unavailable" : reasonFor(error.code, error.uncertain),
+      code === undefined ? "unavailable" : reasonFor(code, uncertain),
       undefined,
-      { message: error.message, code: error.code },
-      error.uncertain,
+      {
+        message: conversationRefusalText(error) ?? conversationCommandFailed,
+        code: error.code,
+      },
+      uncertain,
+    )
+  }
+  if (error instanceof CallFailed)
+    return new WorkspaceSourceError(
+      "unavailable",
+      undefined,
+      undefined,
+      mayHaveHappened(error),
     )
   if (error instanceof NessaRpcError) {
     const code = conversationErrorCode(error.code)

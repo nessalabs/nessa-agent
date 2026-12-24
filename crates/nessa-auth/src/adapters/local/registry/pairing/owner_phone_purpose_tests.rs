@@ -141,7 +141,7 @@ fn spec_authz_009_a_phone_whose_signed_words_changed_loads_and_is_refused() {
         &mut more,
         &[
             &nessa_types::permissions::OWNER_PHONE[..],
-            &["credential.manage"],
+            &["machines.manage"],
         ]
         .concat(),
     );

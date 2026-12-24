@@ -1,9 +1,3 @@
-use crate::browser_session::{
-    application::{
-        invalidation_reason, BrowserSessionVerifier, ClaimLoginCode, ReadBrowserSession, SignIn,
-    },
-    domain::value_objects::{LoginCode, RemovalReason},
-};
 use crate::core::served_origin::{PageOrigin, ServedOrigin};
 use crate::product::ProductRouteState;
 use axum::{
@@ -15,6 +9,12 @@ use axum::{
 use nessa_auth::application::{
     ports::{AccessError, SessionEvidence},
     session::{AuthenticateSession, ResumeSession},
+};
+use nessa_browser_sessions::{
+    application::{
+        invalidation_reason, BrowserSessionVerifier, ClaimLoginCode, ReadBrowserSession, SignIn,
+    },
+    domain::value_objects::{LoginCode, RemovalReason},
 };
 use serde::Deserialize;
 use std::fmt::Write;

@@ -30,7 +30,7 @@ export async function unlockFromTheBox(
       "published",
       abort,
     )
-    await client.vault.lock()
+    await client.calls.account.lockVault()
     const { page, errors } = await people.owner.window(engine)
     page.setDefaultTimeout(20_000)
     await openArtifactInWindow(page, chat, "trip.html", abort)

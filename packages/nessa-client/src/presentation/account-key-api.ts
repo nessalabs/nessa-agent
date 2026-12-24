@@ -16,6 +16,7 @@ import {
   type AccountKeyReplaceCodeParams,
   type AccountKeyRequestParams,
   type AccountKeySetServerAccessParams,
+  type AccountKeySignOutDeviceParams,
   type AccountKeyStatus,
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
@@ -32,6 +33,7 @@ export type AccountKeyApi = {
   recover(params: AccountKeyRecoverParams): Promise<AccountKeyChangeResult>
   devices(cursor?: string): Promise<AccountKeyDevicesResult>
   removeDevice(params: AccountKeyRemoveDeviceParams): Promise<AccountKeyChangeResult>
+  signOutDevice(params: AccountKeySignOutDeviceParams): Promise<AccountKeyChangeResult>
   replaceCode(params: AccountKeyReplaceCodeParams): Promise<AccountKeyChangeResult>
   acceptReplaced(params: AccountKeyAcceptReplacedParams): Promise<AccountKeyChangeResult>
   setServerAccess(
@@ -78,6 +80,7 @@ export function createAccountKeyApi(port: RpcRequester): AccountKeyApi {
     recover: (params) => call(ProductMethod.AccountKeyRecover, params),
     devices: (cursor) => call(ProductMethod.AccountKeyDevices, from(cursor)),
     removeDevice: (params) => call(ProductMethod.AccountKeyRemoveDevice, params),
+    signOutDevice: (params) => call(ProductMethod.AccountKeySignOutDevice, params),
     replaceCode: (params) => call(ProductMethod.AccountKeyReplaceCode, params),
     acceptReplaced: (params) => call(ProductMethod.AccountKeyAcceptReplaced, params),
     setServerAccess: (params) => call(ProductMethod.AccountKeySetServerAccess, params),

@@ -167,7 +167,7 @@ export default story(
       assert.equal((await outcomeOf(client, refundChat, refund.askId))?.settledBy, "chat")
       await waitForHelperTurn(claude, learnPrompt(refund.askId), abort)
 
-      const asked = await client.conversation.changeRule({
+      const asked = await client.calls.projects.changeRule({
         projectId,
         action: "ask_question",
         text: RULE_QUESTION,
@@ -178,7 +178,7 @@ export default story(
           assumption: 0,
         },
       })
-      const rule = (await client.conversation.list({})).conversations.find(
+      const rule = (await client.calls.sessions.list()).conversations.find(
         (each) => each.ask?.askId === asked.askId,
       )?.ask
       assert.ok(rule, "the rule question is asked")
@@ -231,7 +231,8 @@ export default story(
       await sendBack.click({ timeout: STEP_MS })
       await waitFor(
         async () =>
-          (await client.conversation.decisionOverview(projectId)).helper.own?.sendBack,
+          (await client.calls.sessions.getDecisionOverview({ projectId })).helper.own
+            ?.sendBack,
         (on) => on === true,
         abort,
         "the gateway to keep the sending back setting",
@@ -276,17 +277,17 @@ export default story(
         "the switch in the window lets the helper send an ask back",
       )
       const lintDecision = async () =>
-        (await client.conversation.decisions(lintChat)).decisions.find(
-          (each) => each.outcome?.state === "returned",
-        )
+        (
+          await client.calls.sessions.listDecisions({ conversationId: lintChat })
+        ).decisions.find((each) => each.outcome?.state === "returned")
       const lint = await lintDecision()
       assert.ok(lint)
       assert.equal(lint.outcome?.settledBy, "helper")
       assert.equal(lint.canShowAnyway, true)
       await waitFor(
         async () =>
-          (await client.conversation.read(lintChat)).messages.find((each) =>
-            each.userText.includes(`[Decision helper] ${LINT_REASON}`),
+          (await client.calls.sessions.get({ conversationId: lintChat })).messages.find(
+            (each) => each.userText.includes(`[Decision helper] ${LINT_REASON}`),
           )?.status,
         isEnded,
         abort,

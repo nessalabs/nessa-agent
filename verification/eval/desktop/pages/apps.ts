@@ -1,9 +1,9 @@
 import type { Locator, Page } from "playwright"
-import { randomUUID } from "node:crypto"
 import type { DesktopHost, Person, PersonClient, Window } from "../../src/api.ts"
 import { waitFor } from "../../src/index.ts"
 import { openSettings, settingsPanel } from "../../src/window-settings.ts"
 import { changedStarter } from "../apps.ts"
+import { approveVersion } from "../../src/client-steps.ts"
 
 export async function hostWindow(
   person: Person,
@@ -45,12 +45,7 @@ export async function offerApp(
     (manifest) => ({ ...manifest, source: "apps.example.com" }),
     runtime,
   )
-  await owner.apps.approveVersion(
-    appId,
-    review.digest,
-    { approved: true, package: pkg },
-    randomUUID(),
-  )
+  await approveVersion(owner, appId, review.digest, pkg)
   return review.digest
 }
 

@@ -28,7 +28,7 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Required scenarios: lane-full, session-ended, a-role-taken-away-after-signing-in, denied, bad-params, not-set-up
 - **GWCALL-004** [model]: A handler starts only on a yes that Cedar gave to this request, for the session as it stood then.
   Model rules: gateway-call#EntersOnlyWhenAllowed
-- **GWCALL-005**: A handler gets a caller only the way in can make: who asks, in which organization, with which credential, what they were admitted as, and the id of their request. Nothing in the params changes it. The request id is the client's own text: it is for records and for fitting an answer, never for deciding who may do something.
+- **GWCALL-005**: A handler gets a caller only the way in can make: who asks, in which organization, with which credential, on which connection, from which client, what they were admitted as, and the id of their request. Nothing in the params changes it. The request id is the client's own text: it is for records and for fitting an answer, never for deciding who may do something.
   Required scenarios: facts-from-the-session
 - **GWCALL-006**: A handler that breaks is answered instead of closing the connection. For a method that changes something the answer is unknown.
   Required scenarios: change-panics, read-panics
@@ -206,6 +206,22 @@ no area sets up fails the test that composes a real server.
 - `record.*`: a write or a delete refused for its key, its value, a conflict, a full
   store or an app that is gone says that nothing happened. A person whose params can't
   be read is refused as `invalid_request` instead of `forbidden`.
+- `artifact.library`, `.opened`, `.chats`, `.create`, `.rename`, `.move`, `.delete`,
+  `.link` and `.unlink`: a gateway without chats, or without a store for artifacts,
+  refuses them as `unknown_method`. A change that was refused says that nothing
+  happened, and one whose end the store didn't tell says that it may have. Opening in a
+  chat that was deleted says `conversation_not_found`.
+- `artifact.get`, `.versions`, `.comments`, `.replies`, `.comment`, `.reply`, `.resolve`
+  and `.revise`: a gateway without chats, or without a store for artifacts, refuses them
+  as `unknown_method`, and a deleted chat is `conversation_not_found`. What the store
+  can't answer is `temporarily_unavailable`, also when it was an agent that did not start.
+- `issue.readText`, `.children`, `.readGithub`, `.update`, `.setStatus`, `.handOff`,
+  `.setHelper`, `.comment` and `.linkExternal`: params that can't be read are refused as
+  `invalid_request` before it is asked whose issues they are. A change whose save didn't
+  answer says that it may have happened, and so does a hand-off to a new thread when it
+  isn't known whether the thread was started. That thread is deleted, unless it does lead the issue.
+  `.readGithub` has two minutes, because it may ask GitHub many times, and a hand-off to a
+  new thread as long as starting a chat.
 - An installed app or a visitor gets the same treatment for a method that has moved: a
   deadline, an answer when the handler breaks, and `temporarily_unavailable` when the
   gateway is full. A visitor's answer that is too large to send is refused as
@@ -222,8 +238,29 @@ no area sets up fails the test that composes a real server.
   says that it may have happened, and visits from this gateway look at the link
   again.
 - `guest.key`, `guest.dial` and `guest.hangUp`: a refusal says that nothing happened,
-  which is said of the call: visits of a link that is gone still end. `guest.refresh`
-  stays with the visitor's own session.
+  which is said of the call: visits of a link that is gone still end.
+- `guest.refresh`: when the link can't be read or the change can't be written down, the
+  answer is `temporarily_unavailable` instead of `guest_session_ended`. The held session
+  is unchanged either way.
+- `owner.transfer`: params that can't be read are refused before a gateway without
+  conversations is. When the move broke off after a part of it was saved, the answer says
+  that it may have happened. Giving work to a group, here or by `channel.create` with a
+  group as its owner, holds the registry's admission from before the policy reads who is
+  in the group until the owner is written.
+- `visitor.statement`: when the registry can't be read, or there is no journal to write in,
+  the answer is `temporarily_unavailable`, and nobody is vouched for.
+- `profile.*`, `connector.*` and `githubApp.*`: params that can't be read are refused before
+  a missing store is. A request id used before with other params is refused as
+  `request_reused` instead of `invalid_request`. When the save of a profile, a connector
+  or a sign-in got no answer, the refusal says that it may have happened. A GitHub App
+  connector whose name or owner is not well formed is refused before GitHub is asked.
+  Any refusal of `connector.authorize` that comes after the service was asked says that it
+  may have happened, because a client may be registered there. `connector.authorize` may
+  take 120 seconds, and `connector.create`, `.remove` and `.revoke` 70, because each can
+  wait for the service or for GitHub. A gateway that can't hold the sign-in still refuses
+  every change as unavailable.
+  `connector_busy` and `audit_unavailable` are gone from the connector codes: nothing
+  gave them.
 - `org.unlink`, `org.linkStatus` and `guest.key` take no params, and now refuse any as
   `invalid_request`.
 - `credential.*` and `browser.loginCode`: params that can't be read are refused as
@@ -233,6 +270,50 @@ no area sets up fails the test that composes a real server.
   refused as `credential_store_unavailable`, and the answer says that it may have
   happened. A refused `credential.revoke` that took back a waiting login code says
   so too.
+- `share.grant`, `share.revoke`, `share.list`, `share.received`, `share.chats` and
+  `share.candidates`: a paired device that may not ask, and params that can't be read,
+  are refused before a gateway without conversations is. When the shares couldn't be
+  saved or read back, the answer to a change says that it may have happened. When the
+  teams, the linked organization or the caller's sign-in couldn't be read, it says that
+  nothing happened. The answer to a change is about the share: another organization is
+  told of it afterwards, and told again until it hears.
+- `directory.share` and `directory.revoke`: when the grant couldn't be saved, the
+  answer says that it may have happened. When the pairing or the folder couldn't be
+  read, it says that nothing happened.
+- `conversation.share`, `conversation.unshare` and `conversation.shares`: params of the
+  wrong shape and an id that is no chat's are refused first, also for a paired device
+  and on a gateway without conversations. When the pairing or the webhooks couldn't be
+  read, the answer to a change says that nothing happened, and when the grants couldn't
+  be read or saved, that it may have happened. A chat that couldn't be read is the
+  first on a gateway with webhooks, which reads it before the change begins, and the
+  second on one without. Every store that fails is `conversation_storage_unavailable`.
+- `boat.*`, `agent37.*`, `cloud.read`, `cloud.choose` and `cloud.aws.*`: a change whose
+  save failed, or whose new state couldn't be read back, says that it may have happened. So does
+  a key or token that a cloud refused after it had begun to set up the workspace for it,
+  choosing Boat when its sign-in has run out, because that sign-in is then forgotten, and
+  leaving Agent37 with a locked vault, because new boxes may already go to Boat again. A
+  gateway on Windows refuses the first four as `unknown_method`, and an installed app is no longer offered a method its gateway doesn't answer. When the vault or a cloud
+  fails in a way that only making a box can, the answer is `temporarily_unavailable`.
+- `compute.*`: a refusal whose cause is the provider's own words now holds them as
+  `reason` in its details. They used to be in the message, which is now only the code.
+  Settings reads them there. A size, time or script outside the limits is told by its code alone. Once a provider was
+  asked to start, stop or run something, its refusal says that it may have happened, because
+  a part of it can have. So does a change that couldn't be recorded, and an account that
+  couldn't be saved or forgotten.
+- `agentAccount.*`: a `revision_conflict` now says the revision there is. A change that
+  couldn't be saved, or whose key couldn't be kept or put back, says that it may have
+  happened. One that breaks answers `account_store_unavailable`, and one
+  that takes more than 25 seconds is refused as unknown.
+- `agents.*`, the agents' programs: params that can't be read are refused as
+  `invalid_request` before a gateway without agents says so. `agents.list` says
+  `temporarily_unavailable` when the list can't be made, where it said that no agents
+  are configured. For the native hooks, the launch source and the restart that applies
+  it, a record that couldn't be written is `agent_runtime_audit_failed` instead of
+  `audit_unavailable`, a choice that couldn't be stored is
+  `agent_runtime_storage_failed`, and a request id used for another choice is
+  `request_reused` instead of `invalid_request`. A gateway that can't start itself
+  again says `gateway_cannot_restart` instead of `unsupported`. Our windows show the
+  same words for these as before.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

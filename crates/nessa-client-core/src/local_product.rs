@@ -4,12 +4,9 @@
 //! The connection lifetime owns server-side session resources; dropping it closes
 //! the socket. Consumers own command interpretation and authorization remains at
 //! the gateway. No protocol payload or server message enters diagnostics.
-use nessa_protocol::{
-    product::generated::{
-        ProductSessionReady, SessionChallenge, VaultErrorCode, VaultPassphraseChangeStatus,
-    },
-    protocol::{OutgoingMessage, ResponseFrame},
-};
+use nessa_contract_machines::shapes::{VaultErrorCode, VaultPassphraseChangeStatus};
+use nessa_product_values::shapes::{ProductSessionReady, SessionChallenge};
+use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::{

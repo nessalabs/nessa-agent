@@ -36,7 +36,11 @@ async function turns(): Promise<void> {
   for (let turn = 0; turn < 50; turn += 1) await Promise.resolve()
 }
 
-const timeUsedUp: CloudRefusal = { kind: "limit_reached", limit: "live_time", most: 3 }
+const timeUsedUp: CloudRefusal = {
+  kind: "limit_reached",
+  limit: "live_seconds_per_month",
+  most: 3,
+}
 
 const met: readonly (readonly [
   "offline" | "absent" | "refused",

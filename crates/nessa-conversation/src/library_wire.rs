@@ -1,7 +1,7 @@
 use nessa_artifacts::domain::Place;
-use nessa_protocol::product::generated::ArtifactPlace;
+use nessa_product_values::shapes::{ArtifactKind, ArtifactPlace};
 
-use crate::application::library_place;
+use crate::application::{library_place, ArtifactKind as Kind};
 
 pub fn place_asked(place: &ArtifactPlace) -> Option<Place> {
     library_place(place.folder_id.as_deref(), place.channel_id.as_deref())
@@ -11,6 +11,26 @@ pub fn place_told(place: &Place) -> ArtifactPlace {
     ArtifactPlace {
         folder_id: place.folder().map(|id| id.to_string()),
         channel_id: place.project().map(|project| project.as_str().to_owned()),
+    }
+}
+
+pub fn kind_told(kind: Kind) -> ArtifactKind {
+    match kind {
+        Kind::Document => ArtifactKind::Document,
+        Kind::Page => ArtifactKind::Page,
+        Kind::Dashboard => ArtifactKind::Dashboard,
+        Kind::Text => ArtifactKind::Text,
+        Kind::Word => ArtifactKind::Word,
+        Kind::Spreadsheet => ArtifactKind::Spreadsheet,
+        Kind::Slides => ArtifactKind::Slides,
+        Kind::Pdf => ArtifactKind::Pdf,
+        Kind::Image => ArtifactKind::Image,
+        Kind::Video => ArtifactKind::Video,
+        Kind::Audio => ArtifactKind::Audio,
+        Kind::Code => ArtifactKind::Code,
+        Kind::Data => ArtifactKind::Data,
+        Kind::Archive => ArtifactKind::Archive,
+        Kind::Other => ArtifactKind::Other,
     }
 }
 

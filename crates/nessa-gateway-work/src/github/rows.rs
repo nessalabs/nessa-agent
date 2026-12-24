@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
-use nessa_github::domain::{parse_rfc3339, CommitSha};
-use nessa_protocol::product::generated::{
+use nessa_contract_work::shapes::{
     GithubFeedCheckRun, GithubFeedComment, GithubFeedIssue, GithubFeedPull,
 };
+use nessa_github::domain::{parse_rfc3339, CommitSha};
 use serde_json::Value;
 
 pub(super) const MAX_COMMENT_BODY_CHARS: usize = 8192;

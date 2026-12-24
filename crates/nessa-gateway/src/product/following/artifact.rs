@@ -3,16 +3,17 @@ use crate::conversation::application::{
     error_code, ArtifactIndexEntry, ArtifactReach, ConversationService,
 };
 use crate::product::{
-    conversation::{caller, reads_artifacts_in},
-    state::ProductRouteState,
+    artifact_access::reads_through, conversation::caller, state::ProductRouteState,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_work::shapes::ArtifactFollowed;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Then, Woken};
+use nessa_product_values::limits::FOLLOW_ASK_AGAIN_MS;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{product_method, ArtifactFollowed, FOLLOW_ASK_AGAIN_MS};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_session_view::domain::ConversationId;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
 
@@ -28,14 +29,14 @@ pub(in crate::product) struct OneArtifact {
     state: ProductRouteState,
     kept: Option<Kept>,
     artifact: ArtifactId,
-    chat: Option<String>,
+    chat: Option<ConversationId>,
 }
 
 impl OneArtifact {
     pub(in crate::product) fn new(
         state: &ProductRouteState,
         artifact: ArtifactId,
-        chat: Option<String>,
+        chat: Option<ConversationId>,
     ) -> Self {
         Self {
             state: state.clone(),
@@ -49,11 +50,8 @@ impl OneArtifact {
         let Some(chat) = &self.chat else {
             return Ok(ArtifactReach::Artifact);
         };
-        let admitted = reads_artifacts_in(&self.state, session, chat, false)
-            .await
-            .map_err(|error| not_read(error_code(&error)))?;
-        match admitted {
-            Ok((chat, reader)) => Ok(ArtifactReach::Chat(chat, reader)),
+        match reads_through(&self.state, session, chat).await {
+            Ok(reader) => Ok(ArtifactReach::Chat(chat.clone(), reader)),
             Err(code) if no_such_chat(code) => {
                 Err(not_read(ConversationErrorCode::ConversationNotFound))
             }
@@ -100,7 +98,10 @@ impl Followed for OneArtifact {
         let never = NotRead::Refused(SharedRefusal::NotSupported.into());
         let kept = self.kept.as_ref().ok_or(never)?;
         let _turn = request_turn(&self.state).await?;
-        let caller = caller(session, product_method::ARTIFACT_FOLLOW.to_owned());
+        let caller = caller(
+            session,
+            nessa_contract_work::methods::names::ARTIFACT_FOLLOW.to_owned(),
+        );
         let reach = self.reach(session).await?;
         let read = kept
             .service

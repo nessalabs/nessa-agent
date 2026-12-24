@@ -58,7 +58,7 @@ async function mcpPath(
   abort: AbortSignal,
 ): Promise<string> {
   rmSync(pathFile, { force: true })
-  await client.mcpServers.inspect("envprobe").catch(() => undefined)
+  await client.calls.plugins.checkMcpServer({ name: "envprobe" }).catch(() => undefined)
   const recorded = await waitFor(
     () => (existsSync(pathFile) ? readFileSync(pathFile, "utf8") : undefined),
     (text) => text !== undefined,
@@ -94,8 +94,8 @@ export default story(
     place(server, probeServer(pathFile))
 
     const owner = await people.owner.app()
-    const { revision } = await owner.mcpServers.list()
-    await owner.mcpServers.save({
+    const { revision } = await owner.calls.plugins.listMcpServers()
+    await owner.calls.plugins.saveMcpServer({
       revision,
       server: {
         kind: "stdio",
@@ -158,7 +158,7 @@ export default story(
     )
 
     const after = await people.owner.connect({ app: true })
-    const status = await after.agents.runtimeStatus()
+    const status = await after.calls.agents.listRuntimes()
     assert.ok(status.agents.length > 0, "the gateway serves while the profile hangs")
     const fallback = await mcpPath(after, pathFile, abort)
     assert.ok(fallback.length > 0, "an MCP server still gets a PATH")

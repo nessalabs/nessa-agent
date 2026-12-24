@@ -106,11 +106,11 @@
     },
     {
       "method": "terminal.open",
-      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
       "method": "terminal.list",
-      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
       "method": "terminal.attach",
@@ -130,19 +130,23 @@
     },
     {
       "method": "terminal.input",
-      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
       "method": "terminal.history",
       "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
+      "method": "terminal.read",
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
       "method": "terminal.close",
-      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
       "method": "terminal.rename",
-      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
       "method": "terminal.resumeSettings",
@@ -265,6 +269,10 @@
       "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
+      "method": "page.replaceLink",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
       "method": "page.setOptions",
       "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
@@ -373,6 +381,10 @@
       "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
     },
     {
+      "method": "accountKey.signOutDevice",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
       "method": "accountKey.removeDevice",
       "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
     },
@@ -418,161 +430,161 @@
     {
       "name": "server.activity",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "server.drain",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "server.reopen",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "credential.issue",
       "params": "CredentialIssueParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "credential.list",
       "params": "CredentialListParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "credential.revoke",
       "params": "CredentialRevokeParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "group.list",
       "params": null,
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "group.members",
       "params": "GroupMembersParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "group.create",
       "params": "GroupCreateParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "person.rename",
       "params": "PersonRenameParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "person.membership",
       "params": null,
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "person.invite",
       "params": "PersonInviteParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "person.invites",
       "params": "PersonInvitesParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "person.withdrawInvite",
       "params": "PersonWithdrawInviteParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "person.remove",
       "params": "PersonRemoveParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "person.restore",
       "params": "PersonRestoreParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "person.setRole",
       "params": "PersonSetRoleParams",
-      "grant": "person.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "group.rename",
       "params": "GroupRenameParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "group.move",
       "params": "GroupMoveParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "group.delete",
       "params": "GroupDeleteParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "group.addMember",
       "params": "GroupMemberParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "group.removeMember",
       "params": "GroupMemberParams",
-      "grant": "group.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "browser.loginCode",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -978,21 +990,21 @@
     {
       "name": "agents.applyLaunchSources",
       "params": "AgentsApplyLaunchSourcesParams",
-      "grant": "credential.manage",
+      "grant": "agents.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "agents.setLaunchSource",
       "params": "AgentsSetLaunchSourceParams",
-      "grant": "credential.manage",
+      "grant": "agents.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "agents.setNativeHooks",
       "params": "AgentsSetNativeHooksParams",
-      "grant": "credential.manage",
+      "grant": "agents.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -1006,21 +1018,21 @@
     {
       "name": "agents.recheckRuntimes",
       "params": "AgentsRecheckRuntimesParams",
-      "grant": "runtime.manage",
+      "grant": "agents.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "agents.setExecutablePath",
       "params": "AgentsSetExecutablePathParams",
-      "grant": "runtime.manage",
+      "grant": "agents.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "agents.setEnabled",
       "params": "AgentsSetEnabledParams",
-      "grant": "runtime.manage",
+      "grant": "agents.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -1034,7 +1046,7 @@
     {
       "name": "conversation.setUsageLimitAutoContinue",
       "params": "ConversationSetUsageLimitAutoContinueParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -1097,133 +1109,133 @@
     {
       "name": "mcpServers.list",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "mcpServers.save",
       "params": "McpServersSaveParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "mcpServers.remove",
       "params": "McpServersRemoveParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "mcpServers.inspect",
       "params": "McpServersInspectParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "mcpServers.authorize",
       "params": "McpServersAuthorizeParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "mcpServers.revoke",
       "params": "McpServersRevokeParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "apps.trusted",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "apps.untrust",
       "params": "AppsUntrustParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "apps.starter",
       "params": "AppsStarterParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "apps.review",
       "params": "AppsReviewParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "apps.installed",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "apps.read",
       "params": "AppsReadParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "apps.catalogue",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "apps.catalogueRead",
       "params": "AppsCatalogueReadParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "apps.approveVersion",
       "params": "AppsApproveVersionParams",
-      "grant": "org.policy.set",
+      "grant": "plugins.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "apps.blockSource",
       "params": "AppsBlockSourceParams",
-      "grant": "org.policy.set",
+      "grant": "plugins.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "apps.setMounted",
       "params": "AppsSetMountedParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "apps.permissions",
       "params": "AppsPermissionsParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "apps.setPermission",
       "params": "AppsSetPermissionParams",
-      "grant": "credential.manage",
+      "grant": "plugins.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -1237,98 +1249,98 @@
     {
       "name": "phone.authorize",
       "params": "PhoneAuthorizeParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "phone.status",
       "params": "PhoneStatusParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "pairing.create",
       "params": "PairingCreateParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "pairing.pending",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "pairing.status",
       "params": "PairingInvitationParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "pairing.approve",
       "params": "PairingApproveParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "pairing.deny",
       "params": "PairingInvitationParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "pairing.cancel",
       "params": "PairingInvitationParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "pairing.setLinking",
       "params": "PairingSetLinkingParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "pairing.setTunnel",
       "params": "PairingSetTunnelParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "pairing.tunnel",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "github.liveEvents",
       "params": "GithubLiveEventsParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "github.status",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "github.connect",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -1342,91 +1354,91 @@
     {
       "name": "github.cancel",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "github.disconnect",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "github.repositories",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "github.feed",
       "params": "GithubFeedParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "github.comments",
       "params": "GithubCommentsParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "github.addComment",
       "params": "GithubAddCommentParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "github.reactComment",
       "params": "GithubReactCommentParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "github.unreactComment",
       "params": "GithubUnreactCommentParams",
-      "grant": "credential.manage",
+      "grant": "issues.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "peer.enroll",
       "params": "PeerEnrollParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "peer.list",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "peer.forget",
       "params": "PeerForgetParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "peer.relay",
       "params": "PeerRelayParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "peer.follow",
       "params": "PeerFollowParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -1440,7 +1452,7 @@
     {
       "name": "remote.remove",
       "params": "RemoteIdParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": true
     },
@@ -1454,42 +1466,42 @@
     {
       "name": "conversation.share",
       "params": "ConversationShareParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.unshare",
       "params": "ConversationUnshareParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "conversation.shares",
       "params": "ConversationSharesParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "directory.share",
       "params": "DirectoryShareParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "directory.revoke",
       "params": "DirectoryRevokeParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "directory.grants",
       "params": "DirectoryGrantsParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "readOnly": true,
       "destructive": false
     },
@@ -1706,238 +1718,245 @@
     {
       "name": "vault.status",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "vault.setup",
       "params": "VaultPassphraseParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "vault.unlock",
       "params": "VaultPassphraseParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "vault.changePassphrase",
       "params": "VaultPassphraseParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "vault.lock",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "boat.status",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "boat.save",
       "params": "BoatSaveParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "boat.signIn",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "boat.cancelSignIn",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "boat.disconnect",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "agent37.status",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "agent37.save",
       "params": "Agent37SaveParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "agent37.disconnect",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "cloud.read",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "cloud.choose",
       "params": "CloudChooseParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.aws.profiles",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "cloud.aws.begin",
       "params": "AwsSetupBeginParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.aws.read",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "cloud.aws.plan",
       "params": "AwsSetupPlanParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.aws.back",
       "params": "AwsSetupPressParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.aws.approve",
       "params": "AwsSetupPressParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "cloud.aws.remove",
       "params": "AwsSetupPressParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "cloud.aws.again",
       "params": "AwsSetupPressParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.aws.close",
       "params": "AwsSetupCloseParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.aws.gateway",
       "params": "AwsSetupGatewayParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "cloud.boxes.list",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "cloud.boxes.create",
       "params": "CloudBoxCreateParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.boxes.ensure",
       "params": "CloudBoxEnsureParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.boxes.wake",
       "params": "CloudBoxIdParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.boxes.sleep",
       "params": "CloudBoxIdParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.boxes.rename",
       "params": "CloudBoxRenameParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "cloud.boxes.delete",
       "params": "CloudBoxIdParams",
-      "grant": "credential.manage",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "cloud.boxes.remove",
+      "params": "CloudBoxRemoveParams",
+      "grant": "machines.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "conversation.webhook.cursor",
       "params": "ConversationWebhookCursorParams",
-      "grant": "credential.manage",
+      "grant": "sessions.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.webhook.reset",
       "params": "ConversationWebhookResetParams",
-      "grant": "credential.manage",
+      "grant": "sessions.manage",
       "readOnly": false,
       "destructive": true
     },
@@ -1951,21 +1970,21 @@
     {
       "name": "voice.status",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "voice.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "voice.saveKey",
       "params": "VoiceSaveKeyParams",
-      "grant": "credential.manage",
+      "grant": "voice.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "voice.forgetKey",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "voice.manage",
       "readOnly": false,
       "destructive": true
     },
@@ -2210,21 +2229,21 @@
     {
       "name": "org.link",
       "params": "OrgLinkParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "org.gatewayProof",
       "params": "OrgGatewayProofParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "org.unlink",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": true
     },
@@ -2238,28 +2257,28 @@
     {
       "name": "enterprise.leave",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "enterprise.inspectInvite",
       "params": "EnterpriseTokenParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "enterprise.join",
       "params": "EnterpriseTokenParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "enterprise.repin",
       "params": "EnterpriseTokenParams",
-      "grant": "credential.manage",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -2364,7 +2383,7 @@
     {
       "name": "org.policy.set",
       "params": "OrgPolicySetParams",
-      "grant": "org.policy.set",
+      "grant": "organization.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -2399,21 +2418,21 @@
     {
       "name": "guest.key",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "guest.dial",
       "params": "GuestDialParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "guest.hangUp",
       "params": "GuestHangUpParams",
-      "grant": "credential.manage",
+      "grant": "sharing.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -2427,56 +2446,56 @@
     {
       "name": "budget.list",
       "params": null,
-      "grant": "budget.manage",
+      "grant": "usage.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "budget.set",
       "params": "BudgetSetParams",
-      "grant": "budget.manage",
+      "grant": "usage.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "budget.remove",
       "params": "BudgetRemoveParams",
-      "grant": "budget.manage",
+      "grant": "usage.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "modelUsage.list",
       "params": "ModelUsageListParams",
-      "grant": "usage.read",
+      "grant": "usage.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "usage.summary",
       "params": "UsageSummaryParams",
-      "grant": "usage.read",
+      "grant": "usage.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "modelAccount.get",
       "params": "ModelAccountParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "modelAccount.setKey",
       "params": "ModelAccountSetKeyParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "modelAccount.clearKey",
       "params": "ModelAccountClearKeyParams",
-      "grant": "credential.manage",
+      "grant": "account.manage",
       "readOnly": false,
       "destructive": true
     },
@@ -2574,70 +2593,70 @@
     {
       "name": "nessaCloud.status",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "nessaCloud.signIn",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "nessaCloud.cancelSignIn",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "nessaCloud.disconnect",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "nessaCloudHooks.list",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "nessaCloudHooks.create",
       "params": "NessaCloudHookCreateParams",
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "nessaCloudHooks.setSigningSecret",
+      "params": "NessaCloudHookSetSigningSecretParams",
+      "grant": "cloud.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "nessaCloudHooks.revoke",
       "params": "NessaCloudHookRevokeParams",
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "readOnly": false,
       "destructive": true
     },
     {
-      "name": "nessaCloudHooks.quota",
-      "params": null,
-      "grant": "credential.manage",
-      "readOnly": true,
-      "destructive": false
-    },
-    {
       "name": "nessaCloudHooks.deadLetters",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "nessaCloudHooks.dismissDeadLetter",
       "params": "NessaCloudDismissDeadLetterParams",
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "readOnly": false,
       "destructive": false
     },
@@ -2728,49 +2747,49 @@
     {
       "name": "page.list",
       "params": "PageListParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "page.find",
       "params": "PageFindParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "page.read",
       "params": "PageReadParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "page.releases",
       "params": "PageReleasesParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "page.saves",
       "params": "PageSavesParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "page.visits",
       "params": "PageVisitsParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "page.standing",
       "params": "PageStandingParams",
-      "grant": "page.read",
+      "grant": "pages.read",
       "readOnly": true,
       "destructive": false
     },
@@ -2798,98 +2817,105 @@
     {
       "name": "nessaCloud.usage",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "cloud.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "compute.accounts",
       "params": null,
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "compute.connect",
       "params": "ComputeConnectParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "compute.disconnect",
       "params": "ComputeDisconnectParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": false,
       "destructive": true
     },
     {
+      "name": "compute.prices",
+      "params": null,
+      "grant": "compute.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "compute.offers",
       "params": "ComputeCloudParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "compute.groups",
       "params": "ComputeCloudParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "compute.group",
       "params": "ComputeGroupParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "compute.start",
       "params": "ComputeStartParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "compute.stop",
       "params": "ComputeGroupParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "compute.addresses",
       "params": "ComputeGroupParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "compute.run",
       "params": "ComputeRunParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "compute.startJob",
       "params": "ComputeStartJobParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "compute.readJob",
       "params": "ComputeReadJobParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "compute.stopJob",
       "params": "ComputeJobParams",
-      "grant": "credential.manage",
+      "grant": "compute.manage",
       "readOnly": false,
       "destructive": true
     }

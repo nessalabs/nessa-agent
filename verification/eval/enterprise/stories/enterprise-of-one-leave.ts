@@ -15,16 +15,16 @@ export default story(
     const owner = await people.owner.client()
     const ada = await people.ada.client()
     await assert.rejects(
-      ada.enterprise.leave(),
+      ada.calls.organization.leaveEnterprise(),
       (error: unknown) => /forbidden/.test(String(error)),
       "only an organization admin asks to leave",
     )
     await assert.rejects(
-      owner.enterprise.leave(),
+      owner.calls.organization.leaveEnterprise(),
       (error: unknown) => /enterprise_of_one/.test(String(error)),
       "an enterprise of one cannot be left",
     )
-    const status = await owner.enterprise.status()
+    const status = await owner.calls.organization.getEnterprise()
     assert.equal(status.ofOne, true)
     assert.equal(status.organizations[0]?.state, "joined", "nothing changed")
   },

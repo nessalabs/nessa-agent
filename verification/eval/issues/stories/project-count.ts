@@ -16,16 +16,18 @@ export default story(
     await inAnotherWindow(people, (watcher) =>
       asOwner(people, async (writer) => {
         const other = await secondProject(writer)
-        await writer.issues.create({ projectId: "default", title: "Default one" })
+        await writer.calls.issues.create({ projectId: "default", title: "Default one" })
         const feed = follow(watcher, {}, abort)
         const openIn = (projectId: string) =>
           feed.counts?.projects.find((each) => each.projectId === projectId)?.open
         await feed.until(() => openIn("default") === 1, "default counted once")
         assert.equal(openIn(other), undefined, "a project with no issues is listed")
-        const made = await writer.issues.create({ projectId: other, title: "Other one" })
+        const made = (
+          await writer.calls.issues.create({ projectId: other, title: "Other one" })
+        ).issue
         await feed.until(() => openIn(other) === 1, "the new project's issue counted")
         assert.equal(openIn("default"), 1)
-        await writer.issues.setStatus({
+        await writer.calls.issues.setStatus({
           issue: made.issueId,
           version: made.version,
           action: "close",

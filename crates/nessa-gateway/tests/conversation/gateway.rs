@@ -247,6 +247,10 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                     "conversation.unarchive",
                     "conversation.rename",
                     "conversation.delete",
+                    "conversation.remove",
+                    "conversation.reorder",
+                    "conversation.close",
+                    "conversation.setApprovalMode",
                 ]
                 .contains(&method)
                 {
@@ -257,6 +261,12 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 }
                 if method == "conversation.rename" {
                     params["title"] = json!("Lisbon");
+                }
+                match method {
+                    "conversation.remove" => params["executionId"] = json!("turn"),
+                    "conversation.reorder" => params["executionIds"] = json!(["turn"]),
+                    "conversation.setApprovalMode" => params["mode"] = json!("ask"),
+                    _ => {}
                 }
                 let response = chat_request(&state, &session, method, params).await;
                 assert!(!response.ok);
@@ -271,7 +281,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     }
     #[tokio::test]
     async fn the_agent_catalog_requires_the_gateway_read_grant() {
-        let state = chat_state();
+        let state = answering_agents(chat_state(), Arc::new(APerson));
         for (credential, allowed) in [("reader", true), ("owner-phone", true), ("foreign", false)] {
             let session = chat_session(&state, credential).await;
             let response = chat_request(&state, &session, "agents.list", json!({})).await;

@@ -6,7 +6,7 @@ use crate::local_product::HostedAddress;
 use crate::product::{
     LocalProductConnector, ProductCompletion, ProductFailure, ProductSession, ThreadProductWake,
 };
-use nessa_protocol::product::generated::{product_event, SessionChallenge, PRODUCT_VERSION};
+use nessa_product_values::{limits::PRODUCT_VERSION, shapes::SessionChallenge};
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::json;
 use std::net::{TcpListener, TcpStream};
@@ -50,7 +50,7 @@ fn hosted(
         let mut gateway = Gateway(tungstenite::accept(socket).unwrap());
         gateway.send(&OutgoingMessage::Event(
             EventFrame::push(
-                product_event::SESSION_CHALLENGE,
+                nessa_product_values::events::SESSION_CHALLENGE,
                 &SessionChallenge {
                     min_version: PRODUCT_VERSION,
                     max_version: PRODUCT_VERSION,

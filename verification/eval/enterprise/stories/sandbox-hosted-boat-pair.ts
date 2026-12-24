@@ -17,6 +17,7 @@ import { startModelProvider } from "../fake-model-probe.ts"
 import { startHostedCell } from "../hosted-cell.ts"
 import { startPostgresDeployment } from "../postgres-deployment.ts"
 import { recordedRunners, writeRunnerWrapper } from "../sandbox-gateway.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const MARKER = "kept-across-a-boat-sleep.txt"
 const IDLE_MS = 2_000
@@ -128,18 +129,16 @@ export default story(
         client = await pg.connect(leader)
 
         const conversationId = randomUUID()
-        await client.conversation.create({ conversationId, agent: "claude" })
+        await newChat(client, { conversationId, agent: "claude" })
 
         const firstText = `hosted boat turn one ${seed}`
         await claude.queueTurn({
           steps: [{ do: "text", chunks: [`boat-reply-1-${seed}`] }, { do: "end" }],
         })
-        await client.conversation.submit(
-          client.conversation.prepare(conversationId, firstText),
-        )
+        await sendText(client, conversationId, firstText)
         await waitFor(
           async () =>
-            (await client!.conversation.read(conversationId)).messages.some(
+            (await client!.calls.sessions.get({ conversationId })).messages.some(
               (each) => each.userText === firstText && each.status === "completed",
             ),
           (done) => done,
@@ -149,7 +148,7 @@ export default story(
 
         const awake = await waitFor(
           async () => {
-            const { sandbox } = await client!.conversation.read(conversationId)
+            const { sandbox } = await client!.calls.sessions.get({ conversationId })
             return sandbox?.state === "awake" && (sandbox.generation ?? 0) > 0
               ? sandbox
               : null
@@ -184,7 +183,7 @@ export default story(
         assert.ok(running.length > 0)
         await waitFor(
           async () => {
-            const { sandbox } = await client!.conversation.read(conversationId)
+            const { sandbox } = await client!.calls.sessions.get({ conversationId })
             return sandbox?.state === "asleep" && sandbox.generation === firstGen
           },
           (asleep) => asleep,
@@ -208,12 +207,10 @@ export default story(
         await claude.queueTurn({
           steps: [{ do: "text", chunks: [`boat-reply-2-${seed}`] }, { do: "end" }],
         })
-        await client.conversation.submit(
-          client.conversation.prepare(conversationId, secondText),
-        )
+        await sendText(client, conversationId, secondText)
         await waitFor(
           async () =>
-            (await client!.conversation.read(conversationId)).messages.some(
+            (await client!.calls.sessions.get({ conversationId })).messages.some(
               (each) => each.userText === secondText && each.status === "completed",
             ),
           (done) => done,
@@ -223,7 +220,7 @@ export default story(
 
         const next = await waitFor(
           async () => {
-            const { sandbox } = await client!.conversation.read(conversationId)
+            const { sandbox } = await client!.calls.sessions.get({ conversationId })
             return sandbox?.state === "awake" && (sandbox.generation ?? 0) > firstGen
               ? sandbox
               : null

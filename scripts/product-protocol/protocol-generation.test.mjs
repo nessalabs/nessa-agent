@@ -5,6 +5,7 @@ import {
   cpSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -40,7 +41,7 @@ test("event filter bounds and conditional metadata publish from their schema own
       "utf8",
     )
     const rust = readFileSync(
-      join(path, "crates/nessa-protocol/src/product/generated.rs"),
+      join(path, "crates/nessa-contract-sessions/src/limits.rs"),
       "utf8",
     )
     assert.match(ts, /minKinds: 2/)
@@ -75,7 +76,7 @@ test("[APPRIGHT-001|unit|right-declared-once] a right published for one method r
     assert.match(ts, /"issues\.change": \["issues\.read", "issues\.change"\]/)
     assert.match(rust, /Self::IssuesChange => &\[Self::IssuesRead, Self::IssuesChange\]/)
     assert.match(
-      read("crates/nessa-protocol/src/product/generated.rs"),
+      read("crates/nessa-gateway/src/product/method_list.rs"),
       /ProductMethod::IssueUpdate\s*=>\s*Some\(/,
     )
   }))
@@ -104,7 +105,7 @@ test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while r
       /Self::IssuesChangeEverywhere => Some\(AppMethodRight \{\s*group: AppRightGroup::Issues,\s*access: AppRightAccess::Change,\s*reach: AppRightReach::Everywhere,/,
     )
     const methods = readFileSync(
-      join(path, "crates/nessa-protocol/src/product/generated.rs"),
+      join(path, "crates/nessa-gateway/src/product/method_list.rs"),
       "utf8",
     ).replace(/\s+/g, " ")
     const reach = (name) =>
@@ -234,6 +235,57 @@ test("[CONTRACT-009|test|nothing-is-written] a refused manifest changes no gener
     assert.match(refused.stderr, /Shared error busy must say on one line what it means/)
   }))
 
+function contractFiles(path) {
+  const crates = readdirSync(join(path, "crates")).filter(
+    (name) => name.startsWith("nessa-contract-") || name === "nessa-product-values",
+  )
+  return new Map(
+    crates.flatMap((crate) =>
+      readdirSync(join(path, "crates", crate, "src")).map((file) => [
+        `${crate}/${file}`,
+        readFileSync(join(path, "crates", crate, "src", file), "utf8"),
+      ]),
+    ),
+  )
+}
+
+test("[CONTRACT-023|test|a-method-changes-its-own-area-only] a new method leaves every other area's crate as it was", () =>
+  fixture((path) => {
+    const first = generate(path, "generate-product-protocol")
+    assert.equal(first.status, 0, first.stderr)
+    const before = contractFiles(path)
+    edit(path, "protocol/product/v1.json", (schema) => {
+      schema.$defs.FolderPeekParams = schema.$defs.FolderListParams
+    })
+    edit(path, "protocol/product/manifest.json", ({ methods }) => {
+      methods["folder.peek"] = { ...methods["folder.list"], params: "FolderPeekParams" }
+    })
+    edit(path, "protocol/product/names.json", ({ methods }) => {
+      methods["folder.peek"] = {
+        ...methods["folder.list"],
+        name: "folders.get",
+        client: "artifacts.peekFolders",
+      }
+    })
+    edit(path, "protocol/product/method-facts.json", ({ methods }) => {
+      methods["folder.peek"] = methods["folder.list"]
+    })
+    edit(path, "protocol/product/surface-hints.json", (hints) => {
+      hints["folder.peek"] = hints["folder.list"]
+    })
+    const second = generate(path, "generate-product-protocol")
+    assert.equal(second.status, 0, second.stderr)
+    const after = contractFiles(path)
+    assert.ok(before.size > 20)
+    assert.deepEqual([...after.keys()], [...before.keys()])
+    assert.deepEqual(
+      [...after]
+        .filter(([file, text]) => before.get(file) !== text)
+        .map(([file]) => file),
+      ["nessa-contract-work/methods.rs", "nessa-contract-work/shapes.rs"],
+    )
+  }))
+
 test("late generic Rust refusal preserves every artifact", () =>
   fixture((path) => {
     edit(path, "protocol/schemas/v1/common.json", (schema) => {
@@ -279,15 +331,17 @@ test("a method with no declared grant is refused before any artifact is written"
     assert.match(result.stderr, /mcpServers\.list has no declared grant/)
   }))
 
-test("a method that does not name its answer is refused before any artifact is written", () =>
+test("[CONTRACT-025|test|a-method-without-an-answer] a method that does not name its answer is refused before any artifact is written", () =>
   fixture((path) => {
-    edit(path, "protocol/product/manifest.json", (manifest) => {
-      delete manifest.methods["server.health"].result
-    })
-    const result = unchanged(path, productOutputs, () =>
-      generate(path, "generate-product-protocol"),
-    )
-    assert.match(result.stderr, /Product method server\.health must declare its result/)
+    for (const nothing of [undefined, null]) {
+      edit(path, "protocol/product/manifest.json", (manifest) => {
+        manifest.methods["server.health"].result = nothing
+      })
+      const result = unchanged(path, productOutputs, () =>
+        generate(path, "generate-product-protocol"),
+      )
+      assert.match(result.stderr, /Product method server\.health must declare its result/)
+    }
   }))
 
 test("a method whose answer names no definition is refused before any artifact is written", () =>
@@ -308,11 +362,14 @@ test("a method with no surface entry is refused before any artifact is written",
         params: null,
         grant: "machines.read",
         lane: "requests",
-        result: null,
+        result: "EmptyResult",
       }
     })
     edit(path, "protocol/product/method-facts.json", (facts) => {
       facts.methods["example.extra"] = { changes: false, repeat: "safe" }
+    })
+    edit(path, "protocol/product/names.json", ({ methods }) => {
+      methods["example.extra"] = { ...methods["server.health"], name: "example.extra" }
     })
     const result = unchanged(path, productOutputs, () =>
       generate(path, "generate-product-protocol"),
@@ -373,7 +430,7 @@ test("passive timing publishes changed phase values and their derived client flo
       "utf8",
     )
     const rust = readFileSync(
-      join(path, "crates/nessa-protocol/src/product/generated.rs"),
+      join(path, "crates/nessa-product-values/src/limits.rs"),
       "utf8",
     )
     assert.match(ts, /readTimeoutMs: 61/)
@@ -404,7 +461,7 @@ test("MCP App call timing publishes its parts, the client's deadline, and the ga
       "utf8",
     )
     const contract = readFileSync(
-      join(path, "crates/nessa-protocol/src/product_contract/generated.rs"),
+      join(path, "crates/nessa-product-values/src/limits.rs"),
       "utf8",
     )
     const published = ts.slice(ts.indexOf("export const mcpAppCallTiming"))
@@ -731,11 +788,11 @@ test("pairing owner changes derive auth constants and published shape before dri
       values.manualCodeBytes + 1,
     )
     const routes = readFileSync(
-      join(path, "crates/nessa-protocol/src/product/generated.rs"),
+      join(path, "crates/nessa-contract-machines/src/shapes.rs"),
       "utf8",
     )
-    assert.match(routes, /pub device_key: \[u8; DeviceKey::LENGTH\],/)
-    assert.match(routes, /pub invitation_id: \[u8; InvitationId::LENGTH\],/)
+    assert.ok(routes.includes(`pub device_key: [u8; ${values.deviceKeyBytes}],`))
+    assert.ok(routes.includes(`pub invitation_id: [u8; ${values.identityBytes}],`))
     assert.equal(generate(path, "generate-product-protocol", ["--check"]).status, 0)
     writeFileSync(
       join(path, "crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs"),
@@ -776,7 +833,7 @@ test("subscription identity and view cursor publish the schema to rust and types
     assert.equal(result.status, 0, result.stderr)
     const output = (name) => readFileSync(join(path, name), "utf8")
     const ts = output("packages/nessa-client/src/generated/product.ts")
-    const rust = output("crates/nessa-protocol/src/product/generated.rs")
+    const rust = output("crates/nessa-product-values/src/limits.rs")
     assert.ok(
       ts.includes(`conversationSubscriptionIdPattern = ${JSON.stringify(pattern)}`),
     )
@@ -792,6 +849,9 @@ test("subscription identity and view cursor publish the schema to rust and types
     assert.match(rust, /MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 9;/)
     assert.match(rust, /DECIMAL_U64_PATTERN: &str =/)
     assert.match(rust, /MAX_DECIMAL_U64_CHARACTERS: usize = 20;/)
-    assert.match(rust, /TRANSCRIPT_STATES: &\[&str\] = &\["alpha", "beta"\];/)
+    assert.match(
+      output("crates/nessa-contract-sessions/src/limits.rs"),
+      /TRANSCRIPT_STATES: &\[&str\] = &\["alpha", "beta"\];/,
+    )
     assert.match(ts, /transcriptStates = \["alpha", "beta"\] as const/)
   }))

@@ -9,6 +9,7 @@ import {
 } from "../../src/index.ts"
 import { chat, openChat } from "../../turns/pages/chat.ts"
 import { sendFromDock, STEP_MS, waitForTurn } from "../../turns/turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export const PROJECT = "payments"
 export const SCREEN_PROMPT = "Screen this ask."
@@ -102,35 +103,34 @@ export async function openScreenedProject(
   client: PersonClient,
   options: { readonly notes?: string; readonly coordinator: boolean },
 ) {
-  const { agents } = await client.agents.list()
+  const { agents } = await client.calls.agents.list()
   const modelOf = (name: string) => {
     const agent = agents.find((each) => each.agent === name)
     const model = agent?.defaultModel ?? agent?.models[0]?.modelId
     assert.ok(model, `the gateway offers a model for ${name}`)
     return model
   }
-  const created = await client.channels.create({
-    requestId: randomUUID(),
-    name: PROJECT,
-    agent: "codex",
-    model: modelOf("codex"),
-    ...options,
-  })
+  const created = (
+    await client.calls.projects.create(
+      { name: PROJECT, agent: "codex", model: modelOf("codex"), ...options },
+      { requestId: randomUUID() },
+    )
+  ).channel
   const projectId = created.channelId
-  let { rev } = (await client.conversation.decisionOverview(projectId)).helper
+  let { rev } = (await client.calls.sessions.getDecisionOverview({ projectId })).helper
   for (const change of [
     { kind: "own" },
     { kind: "set", key: "screen", value: true },
     { kind: "setModel", agent: "claude", model: modelOf("claude") },
   ] as const) {
-    const saved = await client.conversation.setDecisionHelper({
+    const saved = await client.calls.sessions.setDecisionHelper({
       projectId,
       change,
       baseRev: rev,
     })
     rev = saved.helper.rev
   }
-  const { own } = (await client.conversation.decisionOverview(projectId)).helper
+  const { own } = (await client.calls.sessions.getDecisionOverview({ projectId })).helper
   assert.equal(own?.screen, true, "the project screens its asks")
   assert.equal(own?.sendBack, false, "sending asks back is off until it is turned on")
   return {
@@ -146,7 +146,7 @@ export async function newProjectChat(
   projectId: string,
   abort: AbortSignal,
 ): Promise<string> {
-  const created = await client.conversation.create({
+  const created = await newChat(client, {
     conversationId: randomUUID(),
     requestId: randomUUID(),
     agent: "codex",
@@ -157,7 +157,7 @@ export async function newProjectChat(
   await codex.queueTurn({
     steps: [{ do: "text", chunks: ["Ready."] }, { do: "end" }],
   })
-  await client.conversation.submit(client.conversation.prepare(conversationId, greeting))
+  await sendText(client, conversationId, greeting)
   await waitForTurn(
     client,
     conversationId,
@@ -233,7 +233,7 @@ export async function closeDecisions(view: Locator): Promise<void> {
 }
 
 export async function askOf(client: PersonClient, conversationId: string) {
-  return (await client.conversation.list({})).conversations.find(
+  return (await client.calls.sessions.list()).conversations.find(
     (each) => each.conversationId === conversationId,
   )?.ask
 }
@@ -258,7 +258,7 @@ export async function outcomeOf(
   conversationId: string,
   askId: string,
 ) {
-  return (await client.conversation.decisions(conversationId)).decisions.find(
+  return (await client.calls.sessions.listDecisions({ conversationId })).decisions.find(
     (each) => each.ask.askId === askId,
   )?.outcome
 }

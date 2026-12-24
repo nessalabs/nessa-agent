@@ -73,7 +73,7 @@ export default story(
         "retry on the original model",
       )
       assert.ok((await row.innerText()).includes("The model changed in another window"))
-      const refused = await client.conversation.read(conversationId)
+      const refused = await client.calls.sessions.get({ conversationId })
       assert.equal(refused.model, selection.target.modelId)
       assert.equal(
         refused.messages.some((message) => message.userText === prompt),

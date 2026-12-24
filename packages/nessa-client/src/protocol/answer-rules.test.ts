@@ -52,9 +52,13 @@ const box = {
   boxId: "box",
   name: "Box",
   cloud: "boat",
-  vm: "vm",
+  machine: "vm",
   url: "wss://box",
   state: "running",
+  mayRun: true,
+  extraMachines: [],
+  lostItsLabel: false,
+  onAnotherAccount: false,
   createdAtMs: 1,
   updatedAtMs: 2,
 }
@@ -67,6 +71,7 @@ const hook = {
   url: "https://hooks.example/h",
   createdAt: 1,
   deliveredCount: 0,
+  needsSigningSecret: false,
 }
 const tunnel = {
   enabled: true,
@@ -293,12 +298,6 @@ const cases: readonly Case[] = [
     {
       "is a provider still arming": { source: { kind: "provider", state: "pending" } },
     },
-  ],
-  [
-    "server.health",
-    {},
-    { ok: true, runtimeStatus: "ready", uptimeMs: 1 },
-    { "is no health": { uptimeMs: "long" } },
   ],
   [
     "auth.session",
@@ -568,8 +567,17 @@ const cases: readonly Case[] = [
   [
     "cloud.boxes.list",
     {},
-    { boxes: [box], complete: true },
-    { "names none": { boxes: [{ ...box, name: "" }] } },
+    {
+      boxes: [box, { ...box, state: "asking", machine: undefined, url: undefined }],
+      complete: true,
+      otherMachines: [{ cloud: "boat", id: "vm-2" }],
+      unread: [],
+    },
+    {
+      "names none": { boxes: [{ ...box, name: "" }] },
+      "refuses without a reason": { boxes: [{ ...box, state: "refused" }] },
+      "gives a reason for nothing": { boxes: [{ ...box, refusedFor: "gone" }] },
+    },
   ],
   [
     "cloud.boxes.create",
@@ -577,7 +585,8 @@ const cases: readonly Case[] = [
     { cloudBox: box, credential: "c" },
     {
       "gives an empty credential": { credential: "" },
-      "gives a box without an address": { cloudBox: { ...box, url: "" } },
+      "gives a box without an address": { cloudBox: { ...box, url: undefined } },
+      "gives a box that is not made": { cloudBox: { ...box, state: "setting_up" } },
     },
   ],
   [
@@ -596,7 +605,16 @@ const cases: readonly Case[] = [
     "cloud.boxes.delete",
     { boxId: "box" },
     { boxId: "box", deleted: true },
-    { "did not delete": { deleted: false } },
+    { "is about another box": { boxId: "other" } },
+  ],
+  [
+    "cloud.boxes.remove",
+    { requestId: "ask", boxId: "box" },
+    { requestId: "ask", boxId: "box" },
+    {
+      "is about another box": { boxId: "other" },
+      "answers another request": { requestId: "other" },
+    },
   ],
   [
     "nessaCloud.status",
@@ -900,7 +918,7 @@ const alike: Partial<Record<keyof ProductMethods, readonly (keyof ProductMethods
     "nessaCloud.cancelSignIn",
     "nessaCloud.disconnect",
   ],
-  "nessaCloudHooks.list": ["nessaCloudHooks.revoke"],
+  "nessaCloudHooks.list": ["nessaCloudHooks.setSigningSecret", "nessaCloudHooks.revoke"],
   "pairing.status": ["pairing.deny", "pairing.cancel"],
   "channel.create": ["channel.setCoordinator", "channel.setDefaults", "channel.setHome"],
   "replyStyle.read": ["replyStyle.set"],

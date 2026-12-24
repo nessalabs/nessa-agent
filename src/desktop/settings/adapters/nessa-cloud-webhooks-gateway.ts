@@ -4,21 +4,20 @@ import {
   NessaCloudHooksError,
   NessaCloudHooksErrorCode,
   NessaCloudHooksStreamState,
+  type NessaCloudDeadLetter,
   type NessaCloudDeadLettersResult,
   type NessaCloudHookCreateParams,
   type NessaCloudHookCreateResult,
   type NessaCloudHooksApi,
   type NessaCloudHooksListResult,
-  type NessaCloudHooksQuotaResult,
 } from "@nessa/client/internal"
 import nessaCloudDefaults from "../../../../protocol/defaults/nessa-cloud.json"
-import { tierLabel, type NessaCloudProblem } from "./nessa-cloud-gateway"
+import type { NessaCloudProblem } from "./nessa-cloud-gateway"
 
 export const NESSA_CLOUD_WEB_ORIGIN = nessaCloudDefaults.webUrl.replace(/\/+$/, "")
 
-export function githubAppConnectUrl(hookUrl: string, alreadyConnected: boolean): string {
-  const path = alreadyConnected ? "/integrations/github" : "/api/github/install"
-  return `${NESSA_CLOUD_WEB_ORIGIN}${path}?hookUrl=${encodeURIComponent(hookUrl)}`
+export function githubAppConnectUrl(hookUrl: string): string {
+  return `${NESSA_CLOUD_WEB_ORIGIN}/integrations/github#hookUrl=${encodeURIComponent(hookUrl)}`
 }
 
 export interface NessaCloudWebhooksClient {
@@ -35,54 +34,58 @@ function requireWebhooks(client: NessaCloudWebhooksClient): NessaCloudHooksApi {
 export interface WebhookProviderPreset {
   readonly id: NessaCloudHookProvider
   readonly label: string
-  readonly signatureHeader: string
   readonly instructions: string
+  readonly secretIsFrom?: string
 }
 
 export const WEBHOOK_PROVIDER_PRESETS: readonly WebhookProviderPreset[] = [
   {
     id: NessaCloudHookProvider.GithubApp,
     label: "GitHub App (Nessa Cloud)",
-    signatureHeader: "X-Nessa-Cloud-Signature",
     instructions:
-      "Connect GitHub at cloud.nessalabs.ai/integrations/github and paste this webhook URL — Nessa Cloud signs and forwards CI failures automatically.",
+      "Paste this URL in Nessa Cloud → Integrations → GitHub. Nessa Cloud signs what it sends here.",
   },
   {
     id: NessaCloudHookProvider.Github,
     label: "GitHub",
-    signatureHeader: "X-Hub-Signature-256",
     instructions:
-      "Paste the URL as Payload URL (application/json) and the signing secret under Secret in GitHub → Settings → Webhooks.",
+      "In GitHub → Settings → Webhooks, paste the URL as Payload URL, choose application/json, and paste the secret.",
   },
   {
     id: NessaCloudHookProvider.Linear,
     label: "Linear",
-    signatureHeader: "Linear-Signature",
+    secretIsFrom: "Linear",
     instructions:
-      "Paste the URL and signing secret in Linear → Settings → API → Webhooks.",
+      "In Linear → Settings → API → Webhooks, add this URL. Then paste the signing secret that Linear shows.",
   },
   {
     id: NessaCloudHookProvider.Stripe,
     label: "Stripe",
-    signatureHeader: "Stripe-Signature",
+    secretIsFrom: "Stripe",
     instructions:
-      "Send Stripe-Signature (t=<unix>,v1=<hmac>) signed with this secret, or bridge from your Stripe webhook forwarder.",
+      "In Stripe, add an event destination with this URL. Then paste the signing secret that Stripe shows.",
   },
   {
     id: NessaCloudHookProvider.Sentry,
     label: "Sentry",
-    signatureHeader: "Sentry-Hook-Signature",
+    secretIsFrom: "Sentry",
     instructions:
-      "Paste the URL and client secret in your Sentry internal integration webhook settings.",
+      "In your Sentry integration, paste this URL as Webhook URL. Then paste its client secret here.",
   },
   {
     id: NessaCloudHookProvider.Custom,
     label: "Custom HTTP",
-    signatureHeader: "X-Nessa-Signature",
     instructions:
-      "Send POST JSON with X-Nessa-Signature: sha256=<hmac-sha256-hex> (or t=<unix>,v1=<hmac>).",
+      "Send JSON with X-Nessa-Signature: sha256=<HMAC-SHA256 of the body, in hex>.",
   },
 ]
+
+export function webhookPreset(provider: NessaCloudHookProvider): WebhookProviderPreset {
+  return (
+    WEBHOOK_PROVIDER_PRESETS.find((preset) => preset.id === provider) ??
+    WEBHOOK_PROVIDER_PRESETS[0]
+  )
+}
 
 const providerLabels: Record<NessaCloudHookProvider, string> = {
   [NessaCloudHookProvider.GithubApp]: "GitHub App",
@@ -96,59 +99,60 @@ const providerLabels: Record<NessaCloudHookProvider, string> = {
 const streamLabels: Record<NessaCloudHooksStreamState, string> = {
   [NessaCloudHooksStreamState.Idle]: "Idle",
   [NessaCloudHooksStreamState.Connecting]: "Connecting…",
-  [NessaCloudHooksStreamState.Live]: "Listening for encrypted events",
+  [NessaCloudHooksStreamState.Live]: "Listening for webhooks",
   [NessaCloudHooksStreamState.Reconnecting]: "Reconnecting…",
 }
 
 const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
+  [NessaCloudDeadLetterReason.GivenUp]:
+    "Nessa Cloud keeps webhooks for 14 days. Send them again from the service they came from.",
   [NessaCloudDeadLetterReason.UnknownHook]:
-    "Webhook ID is no longer registered on this gateway.",
-  [NessaCloudDeadLetterReason.UnknownKey]:
-    "Encrypted with an unrecognized inbox public key.",
-  [NessaCloudDeadLetterReason.DecryptionFailed]:
-    "HPKE authenticity or decryption check failed.",
-  [NessaCloudDeadLetterReason.InvalidEnvelope]:
-    "Compressed envelope exceeded bounds or was malformed.",
-  [NessaCloudDeadLetterReason.MissingSignature]:
-    "Missing required provider signature header.",
-  [NessaCloudDeadLetterReason.DuplicateSignature]:
-    "Rejected ambiguous duplicate signature headers.",
-  [NessaCloudDeadLetterReason.InvalidSignature]: "Webhook signature verification failed.",
+    "It came to an address that isn’t in this list.",
+  [NessaCloudDeadLetterReason.CannotBeOpened]:
+    "It arrived damaged, or it was meant for another computer.",
+  [NessaCloudDeadLetterReason.Unreadable]: "It arrived damaged.",
+  [NessaCloudDeadLetterReason.NoSigningSecret]:
+    "It came before you gave this webhook its signing secret.",
+  [NessaCloudDeadLetterReason.MissingSignature]: "It wasn’t signed.",
+  [NessaCloudDeadLetterReason.DuplicateSignature]: "It was signed more than once.",
+  [NessaCloudDeadLetterReason.InvalidSignature]:
+    "Its signature doesn’t match this webhook’s signing secret.",
   [NessaCloudDeadLetterReason.StaleTimestamp]:
-    "Signature timestamp was outside the 5-minute replay window.",
+    "It was signed more than five minutes before it arrived.",
   [NessaCloudDeadLetterReason.BudgetExceeded]:
-    "Paused by per-hook turn budget (10 turns per 15 minutes).",
+    "This webhook had already sent 10 messages in 15 minutes.",
   [NessaCloudDeadLetterReason.UnauthorizedCreator]:
-    "The credential that created this webhook is no longer authorized.",
+    "The person who made this webhook no longer has access.",
   [NessaCloudDeadLetterReason.ConversationUnavailable]:
-    "Target chat was deleted or is no longer writable.",
+    "Its chat was deleted or can’t be written to.",
+  [NessaCloudDeadLetterReason.TurnRefused]: "The chat didn’t take it.",
+  [NessaCloudDeadLetterReason.TurnUnconfirmed]: mayHaveReached(undefined),
+  [NessaCloudDeadLetterReason.EventIdReused]:
+    "It has the id of an earlier webhook, with another message.",
 }
 
 const refusals: Record<NessaCloudHooksErrorCode, string> = {
-  [NessaCloudHooksErrorCode.VaultLocked]:
-    "Unlock Nessa to manage encrypted incoming webhooks.",
+  [NessaCloudHooksErrorCode.VaultLocked]: "Unlock Nessa to manage incoming webhooks.",
   [NessaCloudHooksErrorCode.NessaCloudNotConfigured]:
     "Nessa Cloud webhooks are not configured on this gateway.",
   [NessaCloudHooksErrorCode.NessaCloudNotConnected]:
     "Sign in to Nessa Cloud before creating webhooks.",
-  [NessaCloudHooksErrorCode.NessaCloudTokenExpired]:
-    "Your Nessa Cloud session expired. Sign in again from Accounts.",
   [NessaCloudHooksErrorCode.InvalidRequest]:
-    "Check the webhook name and target chat, then try again.",
+    "Nessa couldn’t use that. Check what you typed and try again.",
   [NessaCloudHooksErrorCode.HookLimitReached]:
-    "This gateway has reached its local webhook limit (100).",
+    "You have as many webhooks as you can have. Remove one first.",
   [NessaCloudHooksErrorCode.HookNotFound]:
     "That webhook was already removed from this gateway.",
   [NessaCloudHooksErrorCode.DeadLetterNotFound]:
-    "That rejected delivery notice was already dismissed.",
+    "This list has changed since you opened it. This is the newest one.",
   [NessaCloudHooksErrorCode.ConversationNotFound]:
     "The selected chat could not be found.",
   [NessaCloudHooksErrorCode.ConversationForbidden]:
     "You do not have permission to deliver turns into that chat.",
-  [NessaCloudHooksErrorCode.NessaCloudQuotaExceeded]:
-    "Your Nessa Cloud account has reached its webhook limit for this plan tier.",
+  [NessaCloudHooksErrorCode.WebhooksPaused]:
+    "Nessa Cloud isn’t making new webhooks right now. Try again later.",
   [NessaCloudHooksErrorCode.NessaCloudUpstreamUnavailable]:
-    "Nessa Cloud webhook service could not be reached. Try again.",
+    "Nessa Cloud could not be reached. Try again.",
   [NessaCloudHooksErrorCode.NessaCloudStorageUnavailable]:
     "Nessa could not save webhook state in your encrypted vault.",
   [NessaCloudHooksErrorCode.NessaCloudAuditUnavailable]:
@@ -169,6 +173,23 @@ export function deadLetterReasonText(reason: NessaCloudDeadLetterReason): string
     : "Delivery could not be verified."
 }
 
+function mayHaveReached(chat: string | undefined): string {
+  return chat === undefined
+    ? "It may have reached a chat. Look for it before you send it again."
+    : `It may have reached ${chat}. Look there before you send it again.`
+}
+
+export function deadLetterDetail(entry: NessaCloudDeadLetter, chat?: string): string {
+  const reason =
+    entry.reason === NessaCloudDeadLetterReason.TurnUnconfirmed
+      ? mayHaveReached(chat)
+      : deadLetterReasonText(entry.reason)
+  const isTheTitle = entry.reason === NessaCloudDeadLetterReason.GivenUp
+  return entry.count === 1 || isTheTitle
+    ? reason
+    : `${reason} This happened to ${entry.count} webhooks.`
+}
+
 export function nessaCloudHooksErrorText(
   refusal: NessaCloudHooksErrorCode | undefined,
   fallback: string,
@@ -187,38 +208,23 @@ export function nessaCloudHooksProblem(
   return { text: nessaCloudHooksErrorText(cause.refusal, fallback), runId: cause.runId }
 }
 
-export function formatQuotaSummary(quota: NessaCloudHooksQuotaResult): string {
-  const tier = tierLabel(quota.tier)
-  const ingest = `${quota.dailyIngestUsed.toLocaleString("en-US")} / ${quota.dailyIngestLimit.toLocaleString("en-US")} events today`
-  const queued =
-    quota.queuedEvents > 0
-      ? ` · ${quota.queuedEvents.toLocaleString("en-US")} queued`
-      : ""
-  return `${tier} plan · ${ingest}${queued}`
+export function deadLetterTitle(entry: NessaCloudDeadLetter): string {
+  if (entry.reason === NessaCloudDeadLetterReason.GivenUp) {
+    return entry.count === 1 ? "1 webhook missed" : `Up to ${entry.count} webhooks missed`
+  }
+  if (entry.hookLabel) return entry.hookLabel
+  if (entry.provider) return webhookProviderLabel(entry.provider)
+  const isAboutSeveral = entry.hookId === undefined && entry.count > 1
+  return isAboutSeveral ? "Several addresses" : "Unknown address"
 }
 
-export function sampleCurlCommand(
-  url: string,
-  secret: string,
-  provider: NessaCloudHookProvider,
-): string {
-  if (provider === NessaCloudHookProvider.Custom) {
-    return `BODY='{"title":"Deploy finished","summary":"v1.4.2 is live"}'
+export function sampleCurlCommand(url: string, secret: string): string {
+  return `BODY='{"title":"Deploy finished","summary":"v1.4.2 is live"}'
 SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac '${secret}' -hex | awk '{print $2}')
 curl -X POST '${url}' \\
   -H 'Content-Type: application/json' \\
   -H "X-Nessa-Signature: sha256=$SIG" \\
   -d "$BODY"`
-  }
-  const preset =
-    WEBHOOK_PROVIDER_PRESETS.find((item) => item.id === provider) ??
-    WEBHOOK_PROVIDER_PRESETS[0]
-  if (provider === NessaCloudHookProvider.GithubApp) {
-    return `# Paste ${url} in Nessa Cloud → Integrations → GitHub
-# Signed automatically by Nessa Cloud (${preset.signatureHeader})`
-  }
-  return `# Header required at ${url}:
-# ${preset.signatureHeader} (HMAC-SHA256 using your signing secret)`
 }
 
 export interface NessaCloudWebhooksGateway {
@@ -226,8 +232,11 @@ export interface NessaCloudWebhooksGateway {
   readonly create: (
     params: NessaCloudHookCreateParams,
   ) => Promise<NessaCloudHookCreateResult>
+  readonly setSigningSecret: (
+    hookId: string,
+    signingSecret: string,
+  ) => Promise<NessaCloudHooksListResult>
   readonly revoke: (hookId: string) => Promise<NessaCloudHooksListResult>
-  readonly quota: () => Promise<NessaCloudHooksQuotaResult>
   readonly deadLetters: () => Promise<NessaCloudDeadLettersResult>
   readonly dismissDeadLetter: (id: string) => Promise<NessaCloudDeadLettersResult>
 }
@@ -238,8 +247,9 @@ export function nessaCloudWebhooksGateway(
   return {
     list: async () => requireWebhooks(await connected()).list(),
     create: async (params) => requireWebhooks(await connected()).create(params),
+    setSigningSecret: async (hookId, signingSecret) =>
+      requireWebhooks(await connected()).setSigningSecret({ hookId, signingSecret }),
     revoke: async (hookId) => requireWebhooks(await connected()).revoke({ hookId }),
-    quota: async () => requireWebhooks(await connected()).quota(),
     deadLetters: async () => requireWebhooks(await connected()).deadLetters(),
     dismissDeadLetter: async (id) =>
       requireWebhooks(await connected()).dismissDeadLetter({ id }),

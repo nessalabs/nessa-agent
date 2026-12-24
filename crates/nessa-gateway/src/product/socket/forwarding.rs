@@ -4,17 +4,19 @@ use std::time::Duration;
 
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_protocol::product::generated::{
-    product_event, product_method, PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
+use nessa_contract_desk::events::BROWSER_AGENT;
+use nessa_contract_desk::shapes::BrowserAgentChanged;
+use nessa_contract_sessions::shapes::{
+    PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
 };
-use nessa_protocol::product_contract::generated::SessionCloseReason;
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_protocol::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
 use tokio::sync::{mpsc, watch, Semaphore};
 
 use super::standing::{close_reason, current_session_now};
 use super::writer::{QueuedResponse, WireResponse};
 use crate::conversation::application::{
-    AccessDecision, ReviewBoard, ReviewNoticeAuditFailure, ReviewNoticeClaim, WindowCommand,
+    AccessDecision, ReviewBoard, ReviewNoticeAuditFailure, ReviewNoticeClaim,
 };
 use crate::product::read_access::ReviewNoticeVisibility;
 use crate::product::state::ProductRouteState;
@@ -71,19 +73,23 @@ pub(super) async fn send_browser_signal(
     };
     let queued = QueuedResponse {
         message: WireResponse::Pushed {
-            name: "browser.agent",
-            payload: Box::new(serde_json::json!({
-                "tab": signal.tab,
-                "active": signal.active,
-                "reset": signal.reset,
-                "tabs": signal.tabs,
-            })),
+            name: BROWSER_AGENT,
+            payload: agent_tabs(BrowserAgentChanged {
+                tab: signal.tab.clone(),
+                active: signal.active,
+                reset: signal.reset,
+                tabs: signal.tabs.clone(),
+            }),
         },
         _slot: Arc::new(permit),
         _record_work: None,
         _mount: None,
     };
     send.send(queued).await.is_ok()
+}
+
+fn agent_tabs(changed: BrowserAgentChanged) -> Box<serde_json::Value> {
+    Box::new(serde_json::to_value(changed).expect("strings and flags are always JSON"))
 }
 
 pub(super) struct BrowserAgentReset {
@@ -98,41 +104,18 @@ impl Drop for BrowserAgentReset {
         };
         let _ = self.send.try_send(QueuedResponse {
             message: WireResponse::Pushed {
-                name: "browser.agent",
-                payload: Box::new(serde_json::json!({
-                    "tab": "",
-                    "active": false,
-                    "reset": true,
-                    "tabs": [],
-                })),
+                name: BROWSER_AGENT,
+                payload: agent_tabs(BrowserAgentChanged {
+                    tab: String::new(),
+                    active: false,
+                    reset: true,
+                    tabs: Vec::new(),
+                }),
             },
             _slot: Arc::new(permit),
             _record_work: None,
             _mount: None,
         });
-    }
-}
-
-pub(super) async fn forward_window_commands(
-    mut commands: mpsc::Receiver<WindowCommand>,
-    send: mpsc::Sender<QueuedResponse>,
-    slots: Arc<Semaphore>,
-) {
-    while let Some(command) = commands.recv().await {
-        let Ok(permit) = slots.clone().acquire_owned().await else {
-            break;
-        };
-        let queued = QueuedResponse {
-            message: WireResponse::WindowCommand {
-                payload: Box::new(crate::product::workspace::command(&command)),
-            },
-            _slot: Arc::new(permit),
-            _record_work: None,
-            _mount: None,
-        };
-        if send.send(queued).await.is_err() {
-            break;
-        }
     }
 }
 
@@ -186,7 +169,7 @@ pub(super) async fn admit_rule_changes_session(
     let frame = RequestFrame {
         kind: "req".to_owned(),
         id: String::new(),
-        method: product_method::PROJECT_RULES.to_owned(),
+        method: nessa_contract_sessions::methods::names::PROJECT_RULES.to_owned(),
         params: serde_json::Value::Null,
     };
     crate::product::read_access::admit_request(state, &current, &frame).await?;
@@ -284,61 +267,6 @@ pub(super) async fn forward_doc_signals(
 ) {
     let slots = Arc::new(Semaphore::new(crate::live_docs::DOC_EVENT_SLOTS));
     while let Some(crate::live_docs::DocSignal { name, payload }) = signals.recv().await {
-        let Ok(permit) = slots.clone().acquire_owned().await else {
-            break;
-        };
-        let queued = QueuedResponse {
-            message: WireResponse::Pushed {
-                name,
-                payload: Box::new(payload),
-            },
-            _slot: Arc::new(permit),
-            _record_work: None,
-            _mount: None,
-        };
-        if send.send(queued).await.is_err() {
-            break;
-        }
-    }
-}
-
-pub(super) async fn forward_terminal_signals(
-    mut signals: crate::terminal::TerminalSignals,
-    hub: Arc<crate::terminal::TerminalHub>,
-    owner: crate::terminal::TerminalOwner,
-    send: mpsc::Sender<QueuedResponse>,
-    slots: Arc<Semaphore>,
-) {
-    use crate::terminal::TerminalSignal;
-    use nessa_protocol::product::generated::{TerminalListed, TerminalOutput};
-    while let Some(signal) = signals.recv().await {
-        let (name, payload) = match signal {
-            TerminalSignal::Output {
-                terminal_id,
-                view_id,
-                message,
-            } => (
-                product_event::TERMINAL_OUTPUT,
-                serde_json::to_value(TerminalOutput {
-                    terminal_id,
-                    view_id,
-                    message,
-                }),
-            ),
-            TerminalSignal::Listed => (
-                product_event::TERMINAL_LISTED,
-                serde_json::to_value(TerminalListed {
-                    terminals: hub
-                        .list(&owner)
-                        .iter()
-                        .map(crate::product::terminal::summary)
-                        .collect(),
-                }),
-            ),
-        };
-        let Ok(payload) = payload else {
-            continue;
-        };
         let Ok(permit) = slots.clone().acquire_owned().await else {
             break;
         };

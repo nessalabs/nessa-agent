@@ -9,23 +9,19 @@ import {
   type NessaCloudHookCreateParams,
   type NessaCloudHookCreateResult,
   type NessaCloudHookRevokeParams,
+  type NessaCloudHookSetSigningSecretParams,
   type NessaCloudHooksListResult,
-  type NessaCloudHooksQuotaResult,
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 
 export type NessaCloudHooksApi = {
-  /** List encrypted incoming webhooks and the inbox stream lifecycle state without exposing secrets. */
   list(): Promise<NessaCloudHooksListResult>
-  /** Register an encrypted incoming webhook bound to a target conversation, returning its signing secret once. */
   create(params: NessaCloudHookCreateParams): Promise<NessaCloudHookCreateResult>
-  /** Revoke an encrypted incoming webhook remotely and delete its local vault binding. */
+  setSigningSecret(
+    params: NessaCloudHookSetSigningSecretParams,
+  ): Promise<NessaCloudHooksListResult>
   revoke(params: NessaCloudHookRevokeParams): Promise<NessaCloudHooksListResult>
-  /** Read account-wide webhook ingest, egress, and offline queue quota usage. */
-  quota(): Promise<NessaCloudHooksQuotaResult>
-  /** List bounded recent local dead-letter rejections. */
   deadLetters(): Promise<NessaCloudDeadLettersResult>
-  /** Dismiss one local dead-letter entry by identifier. */
   dismissDeadLetter(
     params: NessaCloudDismissDeadLetterParams,
   ): Promise<NessaCloudDeadLettersResult>
@@ -68,9 +64,13 @@ export function createNessaCloudHooksApi(port: RpcRequester): NessaCloudHooksApi
         provider: params.provider,
         conversationId: params.conversationId,
       }),
+    setSigningSecret: (params) =>
+      call(ProductMethod.NessaCloudHooksSetSigningSecret, {
+        hookId: params.hookId,
+        signingSecret: params.signingSecret,
+      }),
     revoke: (params) =>
       call(ProductMethod.NessaCloudHooksRevoke, { hookId: params.hookId }),
-    quota: () => call(ProductMethod.NessaCloudHooksQuota, {}),
     deadLetters: () => call(ProductMethod.NessaCloudHooksDeadLetters, {}),
     dismissDeadLetter: (params) =>
       call(ProductMethod.NessaCloudHooksDismissDeadLetter, { id: params.id }),

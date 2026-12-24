@@ -10,8 +10,6 @@ mod settings_scope;
 mod share_access;
 mod tool_call;
 mod vm_lifetime;
-mod window_action;
-mod workspace_window;
 pub use channel::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelRefusal, ChannelRequest, ChannelResources, DefaultCoordinator,
@@ -28,11 +26,6 @@ pub use share_access::{
     ToolPolicyError, ToolPreset, ToolRules,
 };
 pub use tool_call::{ToolCall, ToolSource};
-pub use window_action::{OpenPlace, WindowAction, WindowActionSeverity, WindowSide, WindowView};
-pub use workspace_window::{
-    AppViewRef, PaneContent, PanePlace, WidgetRef, WindowArrangement, WindowColumn, WindowPane,
-    WindowPanel, WindowRefusal, WindowShowing, WorkspaceWindow, MAX_PANEL_TABS,
-};
 
 pub use project_icon::{
     choose as choose_icon, find as find_icon, looks_like_picture, rank as rank_icon, walks_into,

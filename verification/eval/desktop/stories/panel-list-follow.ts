@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -21,13 +22,11 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["panel list follow reply"] }, { do: "end" }],
     })
-    await client.conversation.create({ conversationId, agent: agent.kind })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "Panel catalogue first"),
-    )
+    await newChat(client, { conversationId, agent: agent.kind })
+    await sendText(client, conversationId, "Panel catalogue first")
     await waitFor(
       async () => {
-        const view = await client.conversation.read(conversationId)
+        const view = await client.calls.sessions.get({ conversationId })
         return view.messages.at(-1)?.status === "completed"
       },
       (done) => done,
@@ -43,7 +42,7 @@ export default story(
       "externally created conversation to appear in window list",
     )
 
-    await client.conversation.archive(conversationId)
+    await client.calls.sessions.archive({ conversationId })
     await waitFor(
       () => row.count(),
       (count) => count === 0,
@@ -51,7 +50,7 @@ export default story(
       "externally archived conversation to leave active list",
     )
 
-    await client.conversation.unarchive(conversationId)
+    await client.calls.sessions.unarchive({ conversationId })
     await waitFor(
       () => row.count(),
       (count) => count > 0,
@@ -59,7 +58,7 @@ export default story(
       "externally unarchived conversation to return to active list",
     )
 
-    await client.conversation.delete(conversationId)
+    await client.calls.sessions.delete({ conversationId })
     await waitFor(
       () => row.count(),
       (count) => count === 0,

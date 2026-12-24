@@ -41,7 +41,7 @@ export default story(
       const joined = await socket.request("doc.join", ask)
       assert.equal(joined.canWrite, true)
 
-      await owner.conversation.delete(chat, { deleteArtifacts: true })
+      await owner.calls.sessions.delete({ conversationId: chat, deleteArtifacts: true })
       const [ended] = await waitFor(
         async () => socket.events.filter(({ event }) => event === "doc.ended"),
         (seen) => seen.length > 0,

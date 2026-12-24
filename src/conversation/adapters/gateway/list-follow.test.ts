@@ -3,14 +3,13 @@ import {
   Refusal,
   type ConversationListFollowed,
   type FollowOptions,
-  type NessaClient,
 } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import {
   FakeFollowGateway,
   FakeFollowTiming,
 } from "../../../../packages/nessa-client/src/ports/follow-link-fake"
-import { FOLLOW_RETRY_MS, gatewayEffects } from "./effects"
+import { FOLLOW_RETRY_MS, gatewayEffects, type ChatConnection } from "./effects"
 
 type Link = FakeFollowGateway<ConversationListFollowed, Refusal>
 
@@ -46,7 +45,7 @@ function panel(wait: () => Promise<void> = async () => {}) {
         return following(link, timing, options)
       },
     },
-  } as unknown as NessaClient
+  } as unknown as ChatConnection
   const waited = vi.fn(wait)
   const effects = gatewayEffects(
     () => client,

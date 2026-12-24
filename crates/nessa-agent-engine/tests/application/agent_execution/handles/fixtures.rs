@@ -34,7 +34,7 @@ use nessa_agent_engine::agent_execution::{
 use nessa_session_store::InMemoryStorage;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc, Mutex,
+    Arc, Barrier, Mutex,
 };
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 
@@ -58,17 +58,32 @@ impl ExecutionAudit for Audit {
 }
 
 /// Refuses every save while `refusing`. While `misreporting` it keeps each save
-/// and says that it failed.
+/// and says that it failed. A save
+/// that says what `holding` names waits, and panics after that when `panicking`.
 #[derive(Default)]
 pub struct Storage {
     kept: InMemoryStorage,
     pub refusing: Arc<AtomicBool>,
     pub misreporting: Arc<AtomicBool>,
+    pub panicking: Arc<AtomicBool>,
+    pub holding: Arc<watch::Sender<Option<&'static str>>>,
+    held: Arc<watch::Sender<Option<&'static str>>>,
+}
+impl Storage {
+    /// Wait until a save waits that says what `holding` names.
+    pub async fn held(&self) {
+        let named = *self.holding.borrow();
+        let mut held = self.held.subscribe();
+        held.wait_for(|held| *held == named).await.unwrap();
+    }
 }
 struct Lease {
     kept: Box<dyn SessionStorageLease>,
     refusing: Arc<AtomicBool>,
     misreporting: Arc<AtomicBool>,
+    panicking: Arc<AtomicBool>,
+    holding: Arc<watch::Sender<Option<&'static str>>>,
+    held: Arc<watch::Sender<Option<&'static str>>>,
 }
 fn disk_full() -> StorageError {
     StorageError::Io("disk full".into())
@@ -80,6 +95,9 @@ impl SessionStorage for Storage {
                 kept: self.kept.open(id).await?,
                 refusing: self.refusing.clone(),
                 misreporting: self.misreporting.clone(),
+                panicking: self.panicking.clone(),
+                holding: self.holding.clone(),
+                held: self.held.clone(),
             }) as Box<dyn SessionStorageLease>)
         })
     }
@@ -100,7 +118,20 @@ impl SessionStorageLease for Lease {
             let save = self.kept.save_changes(binding, units);
             return Box::pin(async { save.await.and(Err(disk_full())) });
         }
-        self.kept.save_changes(binding, units)
+        let named = |words: &str| format!("{units:?}").contains(words);
+        let waits = self.holding.borrow().filter(|words| named(words));
+        let save = self.kept.save_changes(binding, units);
+        Box::pin(async move {
+            if waits.is_some() {
+                self.held.send_replace(waits);
+                let mut holding = self.holding.subscribe();
+                holding.wait_for(|now| *now != waits).await.unwrap();
+                if self.panicking.swap(false, Ordering::SeqCst) {
+                    panic!("the store panicked")
+                }
+            }
+            save.await
+        })
     }
     fn erase(&self) -> StorageFuture<'_, ()> {
         self.kept.erase()
@@ -200,8 +231,31 @@ pub enum Release {
     Fails,
 }
 
+/// What the program does when it is asked to stop its turn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Stopping {
+    /// It cannot stop one turn.
+    Cannot,
+    /// It agrees, and goes on.
+    Agrees,
+    /// It never answers.
+    Waits,
+    /// It says that it failed, and goes on.
+    Fails,
+    /// It refuses the first stop once a second one is there, which it agrees to.
+    RefusesTheFirst,
+}
+
 struct Session {
     capabilities: EffectiveCapabilities,
+    stopping: Mutex<Stopping>,
+    asked_to_stop: Notify,
+    dead: AtomicBool,
+    second_stop: AtomicBool,
+    handing_over: Mutex<Option<Arc<Barrier>>>,
+    refuse_first: Notify,
+    preparing: Notify,
+    ready: watch::Sender<Release>,
     controller: Mutex<ExecutionController>,
     said: Mutex<Option<mpsc::UnboundedSender<ExecutionEvent>>>,
     waiting: Mutex<Option<oneshot::Sender<String>>>,
@@ -214,6 +268,14 @@ impl Asking {
         let id = ExecutionSessionId::new("asking").unwrap();
         Self(Arc::new(Session {
             capabilities: capabilities(),
+            stopping: Mutex::new(Stopping::Cannot),
+            asked_to_stop: Notify::new(),
+            dead: AtomicBool::new(false),
+            second_stop: AtomicBool::new(false),
+            handing_over: Mutex::default(),
+            refuse_first: Notify::new(),
+            preparing: Notify::new(),
+            ready: watch::Sender::new(Release::Works),
             controller: Mutex::new(ExecutionController::new(id)),
             said: Mutex::default(),
             waiting: Mutex::default(),
@@ -224,6 +286,38 @@ impl Asking {
 
     pub fn release(&self, release: Release) {
         self.0.release.send_replace(release);
+    }
+
+    pub fn stopping(self, stopping: Stopping) -> Self {
+        *self.0.stopping.lock().unwrap() = stopping;
+        self
+    }
+
+    /// Right before it takes its next turn, meet the test at `gate` twice.
+    pub fn meeting_at_handoff(self, gate: Arc<Barrier>) -> Self {
+        *self.0.handing_over.lock().unwrap() = Some(gate);
+        self
+    }
+
+    /// The program is gone in the middle of its turn.
+    pub fn dies(&self) {
+        self.0.dead.store(true, Ordering::SeqCst);
+        self.0.waiting.lock().unwrap().take();
+    }
+
+    /// Wait until the program was asked to stop its turn.
+    pub async fn asked_to_stop(&self) {
+        self.0.asked_to_stop.notified().await;
+    }
+
+    /// Say whether the program gets ready for its next turns.
+    pub fn ready(&self, ready: Release) {
+        self.0.ready.send_replace(ready);
+    }
+
+    /// Wait until the program gets ready for a turn.
+    pub async fn preparing(&self) {
+        self.0.preparing.notified().await;
     }
 
     /// Wait until the program is being released.
@@ -296,6 +390,18 @@ impl Session {
         CleanupReport::confirmed(CloseOutcome { forced: false })
     }
 
+    fn lost(&self, turn: &ExecutionId) -> ProviderExecutionReply {
+        self.said.lock().unwrap().take();
+        let failed = Err(PermissionCancellationReason::execution_failed());
+        let mut controller = self.controller.lock().unwrap();
+        controller.finish_execution(turn, failed).unwrap();
+        ProviderExecutionReply::Finished(ExecutionReport::new(
+            None,
+            Some(AgentError::Transport("pipe".into())),
+            ProviderSessionState::CleanupRequired,
+        ))
+    }
+
     fn say(&self, event: ExecutionEvent) {
         let said = self.said.lock().unwrap();
         said.as_ref().unwrap().send(event).unwrap();
@@ -357,8 +463,41 @@ impl ProviderSessionBackend for Session {
         let controller = self.controller.lock().unwrap();
         controller.permission_authority_source().read()
     }
+    fn supports_turn_cancel(&self) -> bool {
+        *self.stopping.lock().unwrap() != Stopping::Cannot
+    }
+    fn cancel_turn(&self, _: ExecutionId) -> ProviderOperationFuture<'_, ()> {
+        Box::pin(async {
+            self.asked_to_stop.notify_one();
+            let stopping = *self.stopping.lock().unwrap();
+            match stopping {
+                Stopping::Agrees => Ok(()),
+                Stopping::Waits => std::future::pending().await,
+                Stopping::RefusesTheFirst => {
+                    if self.second_stop.load(Ordering::SeqCst) {
+                        self.refuse_first.notify_one();
+                        return Ok(());
+                    }
+                    self.second_stop.store(true, Ordering::SeqCst);
+                    self.refuse_first.notified().await;
+                    Err(refused(AgentError::Unsupported("not active".into())))
+                }
+                Stopping::Cannot | Stopping::Fails => {
+                    Err(refused(AgentError::Transport("pipe".into())))
+                }
+            }
+        })
+    }
     fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async {
+            self.preparing.notify_one();
+            let mut ready = self.ready.subscribe();
+            let ready = ready.wait_for(|how| *how != Release::Waits).await;
+            if *ready.unwrap() == Release::Fails {
+                return Err(refused(AgentError::Transport("pipe".into())));
+            }
+            Ok(())
+        })
     }
     fn execute(
         &self,
@@ -366,7 +505,12 @@ impl ProviderSessionBackend for Session {
         handoff: NativeExecutionHandoff,
     ) -> ProviderExecutionFuture<'_> {
         Box::pin(async move {
-            let input = match input.await.and_then(|input| handoff().map(|()| input)) {
+            let input = input.await;
+            if let Some(gate) = self.handing_over.lock().unwrap().take() {
+                gate.wait();
+                gate.wait();
+            }
+            let input = match input.and_then(|input| handoff().map(|()| input)) {
                 Ok(input) => input,
                 Err(error) => return ProviderExecutionReply::Rejected(error),
             };
@@ -380,16 +524,7 @@ impl ProviderSessionBackend for Session {
                 .begin_execution(turn.clone());
             begun.unwrap();
             if input.user_message.text_str() == "break" {
-                let lost = AgentError::Transport("pipe".into());
-                self.said.lock().unwrap().take();
-                let failed = Err(PermissionCancellationReason::execution_failed());
-                let mut controller = self.controller.lock().unwrap();
-                controller.finish_execution(&turn, failed).unwrap();
-                return ProviderExecutionReply::Finished(ExecutionReport::new(
-                    None,
-                    Some(lost),
-                    ProviderSessionState::CleanupRequired,
-                ));
+                return self.lost(&turn);
             }
             self.ask(&turn, input.user_message.text_str());
             let outcome = match answered.await {
@@ -398,6 +533,7 @@ impl ProviderSessionBackend for Session {
                     self.say(ExecutionEvent::new(turn.clone(), words));
                     ExecutionOutcome::Completed
                 }
+                Err(_dead) if self.dead.load(Ordering::SeqCst) => return self.lost(&turn),
                 Err(_closed) => ExecutionOutcome::Cancelled,
             };
             let mut controller = self.controller.lock().unwrap();

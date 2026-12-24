@@ -7,17 +7,13 @@ use super::{
 use nessa_auth::{
     application::session::AuthenticatedSession, domain::pairing::OwnerPhoneRequestId,
 };
-use nessa_device_pairing::infrastructure::PhoneAuthorization;
-use nessa_protocol::{
-    product::{
-        generated::{
-            PairingActivationStop, PairingErrorCode, PhoneAuthorizationStatus,
-            PhoneAuthorizeParams, PhoneStatusParams,
-        },
-        owner_phone,
-    },
-    protocol::{OutgoingMessage, RequestFrame},
+use nessa_contract_machines::shapes::{
+    PairingActivationStop, PairingErrorCode, PhoneAuthorizationStatus, PhoneAuthorizeParams,
+    PhoneStatusParams,
 };
+use nessa_device_pairing::infrastructure::PhoneAuthorization;
+use nessa_product_codecs::owner_phone;
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::{de::DeserializeOwned, Serialize};
 
 // Serde also accepts positional struct sequences. Round-tripping the published

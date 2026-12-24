@@ -291,9 +291,6 @@ pub trait AppCredentialAuthority: Send + Sync {
         rights: AppRights,
     ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal>;
 
-    /// Revoke every live credential of `app` in `organization` for
-    /// `issuer`, the owner's principal (admitted to `credential.manage`
-    /// before this is asked); how many there were.
     fn revoke_all<'a>(
         &'a self,
         organization: String,
@@ -388,6 +385,12 @@ pub trait AppProjects: Send + Sync {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SetupChoice {
+    pub turned_off: Option<Vec<AppRight>>,
+    pub sidebar: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptChoice {
     pub turned_off: Vec<AppRight>,
     pub sidebar: bool,
 }
@@ -404,13 +407,32 @@ pub struct Installed {
     pub mounted_sidebar: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppPermissions {
     pub requested: Vec<AppRight>,
     pub turned_off: Vec<AppRight>,
 }
 
 impl AppPermissions {
+    pub(super) fn chosen(
+        &self,
+        requested: Vec<AppRight>,
+        turned_off: Option<Vec<AppRight>>,
+    ) -> Self {
+        let turned_off = turned_off.unwrap_or_else(|| {
+            let still_on: Vec<_> = self
+                .on()
+                .into_iter()
+                .filter(|held| requested.contains(held))
+                .collect();
+            let newly_wide = requested.iter().copied().filter(|each| {
+                each.starts_off() && !still_on.iter().any(|held| held.includes(*each))
+            });
+            self.turned_off.iter().copied().chain(newly_wide).collect()
+        });
+        Self::of(requested, &turned_off)
+    }
+
     pub(super) fn stored(requested: Vec<AppRight>, turned_off: &[String]) -> Self {
         let turned_off: Vec<_> = turned_off
             .iter()
@@ -467,7 +489,7 @@ pub trait AppStore: AppRecords + Send {
         package: &VerifiedPackage,
         trust: VersionTrust,
         install_id: &str,
-        choice: &SetupChoice,
+        choice: &KeptChoice,
     ) -> Result<(), StoreRefusal>;
     fn update(
         &mut self,
@@ -720,7 +742,7 @@ pub enum UpdateApprover {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateApproval {
     pub reviewed_digest: String,
-    pub turned_off: Vec<AppRight>,
+    pub turned_off: Option<Vec<AppRight>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1762,12 +1784,10 @@ impl InstalledApps {
         if review.trust == VersionTrust::Blocked {
             return Err(AppsError::Blocked);
         }
-        let choice = SetupChoice {
-            turned_off: AppPermissions::of(
-                review.requested_capabilities.clone(),
-                &choice.turned_off,
-            )
-            .turned_off,
+        let choice = KeptChoice {
+            turned_off: AppPermissions::default()
+                .chosen(review.requested_capabilities.clone(), choice.turned_off)
+                .turned_off,
             sidebar: choice.sidebar && review.asks_for_sidebar,
         };
         let app = verified.manifest().app_id().clone();
@@ -2008,13 +2028,15 @@ impl InstalledApps {
             return Err(AppsError::LimitReached);
         }
         let widened = widens(&asks_of(&existing), &asks_of(&verified));
-        let still_off =
-            AppPermissions::stored(review.requested_capabilities.clone(), &setup.turned_off)
-                .turned_off;
+        let permissions = AppPermissions::stored(requested(&existing), &setup.turned_off);
+        let still_off = permissions
+            .chosen(review.requested_capabilities.clone(), None)
+            .turned_off;
         let (approved_by, turned_off) = match approval {
             Some(approval) => (
                 UpdateApprover::Person,
-                AppPermissions::of(review.requested_capabilities.clone(), &approval.turned_off)
+                permissions
+                    .chosen(review.requested_capabilities.clone(), approval.turned_off)
                     .turned_off,
             ),
             None => match decide(UpdateFacts {

@@ -3,7 +3,7 @@
 //! The five names are the phone send contract's. `Draft` is earlier: the text
 //! is saved and `conversation.send` has not been asked.
 
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 
 /// Who asked for the transition.
 ///

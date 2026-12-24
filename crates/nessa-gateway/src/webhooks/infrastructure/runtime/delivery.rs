@@ -12,10 +12,9 @@ use nessa_auth::{
     application::credential_admin::CredentialAdminError,
     domain::{CredentialId, Resource},
 };
-use nessa_protocol::product::generated::{
-    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
-};
-use nessa_protocol::protocol::{WebhookPendingOutcome, WebhookRefusal};
+use nessa_contract_desk::shapes::{WebhookPendingOutcome, WebhookRefusal};
+use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::domain::{Limits, PageRequest};
 use nessa_timer::clock::Instant;
@@ -358,7 +357,7 @@ impl WebhookRuntime {
             Ok(RecordReadValue::Page(value)) => value,
             _ => return Ok(()),
         };
-        let encoded = nessa_protocol::product::record_read::encode_page(
+        let encoded = nessa_product_codecs::record_read::encode_page(
             "webhook-source",
             &request,
             value.clone(),

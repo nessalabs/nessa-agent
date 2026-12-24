@@ -13,7 +13,7 @@ use nessa_conversation::application::{
 };
 use nessa_conversation::domain::ChannelId;
 use nessa_conversation_stores::conversation_test_support::{bind_artifact_store, fixture};
-use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
+use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{Caller, LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::folders::{
@@ -63,7 +63,13 @@ impl Gateway {
         let ends = Arc::new(KeptEnds::default());
         let request = self
             .areas
-            .request(method, "frame".into(), params, person(who, "org"), ends)
+            .request(
+                method,
+                "frame".into(),
+                params,
+                connected(person(who, "org")),
+                ends,
+            )
             .expect("the area has the method");
         let admitted = self
             .areas

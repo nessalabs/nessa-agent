@@ -11,6 +11,7 @@ import {
   waitForBrief,
 } from "../turns.ts"
 import { LEAD_AGENT } from "../world.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export type AskedIssue = {
   readonly issueId: string
@@ -65,7 +66,7 @@ export async function createLedIssueWithAsk(
   abort: AbortSignal,
 ): Promise<AskedIssue> {
   const leadId = randomUUID()
-  await client.conversation.create({ conversationId: leadId, agent: LEAD_AGENT })
+  await newChat(client, { conversationId: leadId, agent: LEAD_AGENT })
   const named = await sendAndSettle(
     client,
     leadId,
@@ -73,11 +74,13 @@ export async function createLedIssueWithAsk(
     new Set(),
     abort,
   )
-  const created = await client.issues.create({
-    projectId: "default",
-    title: options.title,
-    leadThreadId: leadId,
-  })
+  const created = (
+    await client.calls.issues.create({
+      projectId: "default",
+      title: options.title,
+      leadThreadId: leadId,
+    })
+  ).issue
   const briefed = await waitForBrief(client, leadId, created, abort)
   const seenBeforeAsk = new Set([
     ...named.view.messages.map((each) => each.executionId),

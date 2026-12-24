@@ -1,17 +1,18 @@
 use super::*;
 use async_trait::async_trait;
+use nessa_gateway_machines::agent_programs::AgentsListing;
 use nessa_gateway_machines::agents::{
     application::{NativeHooksAgent, NativeHooksChange},
     infrastructure::NativeHooksPreferences,
 };
-use crate::product::{agents_listing::AgentsListing, following::Agents};
+use crate::product::following::Agents;
 use nessa_catalog::application::CatalogSnapshot;
 use nessa_gateway_follows::{Followed, Limits, Place};
 use std::sync::atomic::AtomicUsize;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
-use nessa_protocol::product::generated::{
-    AgentsListResult, FollowsChanged, MAX_CONNECTION_FOLLOWS,
-};
+use nessa_contract_desk::shapes::FollowsChanged;
+use nessa_contract_machines::shapes::AgentsListResult;
+use nessa_product_values::limits::MAX_CONNECTION_FOLLOWS;
 
 struct AgentsFixture {
     inner: SubscriptionFixture,
@@ -28,7 +29,8 @@ impl AgentsFixture {
         let hooks =
             NativeHooksPreferences::open(directory.path().join("hooks"), Arc::new(TestClock))
                 .unwrap();
-        inner.state = inner.state.clone().with_native_hooks(hooks.clone());
+        let state = inner.state.clone().with_native_hooks(hooks.clone());
+        inner.state = answering_agents(state, Arc::new(APerson));
         let fixture = Self {
             inner,
             hooks,
@@ -122,7 +124,7 @@ async fn spec_follow_023_review_notices_and_follows_share_one_numbering() {
     let state = fixture.state.clone().with_permission_rules(board.clone());
     let mut client = connect(state, &fixture.session);
     let snapshot = client.next().await;
-    assert_eq!(snapshot["event"], product_event::PERMISSION_REVIEW_WAITING);
+    assert_eq!(snapshot["event"], nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING);
     assert_eq!(snapshot["seq"], CHALLENGE_EVENT_SEQUENCE + 1);
     client.send("follow", "agents.follow", json!({"followId": "agents"}));
     let told = client.told("agents").await;
@@ -139,7 +141,7 @@ async fn spec_follow_023_review_notices_and_follows_share_one_numbering() {
             break message;
         }
     };
-    assert_eq!(changed["event"], product_event::PERMISSION_REVIEW_WAITING);
+    assert_eq!(changed["event"], nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING);
     assert_eq!(changed["seq"], CHALLENGE_EVENT_SEQUENCE + 3, "{changed}");
     client.close().await;
 }
@@ -221,7 +223,7 @@ async fn spec_follow_022_agents_that_can_not_be_listed_now_are_asked_for_again()
 #[tokio::test]
 async fn spec_follow_022_a_gateway_without_agents_says_so_for_good() {
     let mut fixture = AgentsFixture::new().await;
-    fixture.inner.state.agents.catalog = None;
+    fixture.inner.state.agents.listing = None;
     let mut client = fixture.inner.connect();
     assert_eq!(client.follow_agents("agents").await["ok"], true);
     assert_eq!(refusal(&client.told("agents").await), "unknown_method");

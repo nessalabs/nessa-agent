@@ -1,7 +1,8 @@
 use super::*;
 use crate::nessa_cloud::publish::AccountPageKeys;
 use crate::product::account_key::the_page_after;
-use nessa_account_key::application::DeviceView;
+use crate::nessa_cloud::account_key::application::{AccountDeviceView, NamedDevice, NamedKind};
+use nessa_cloud_contract::KeyRef;
 use nessa_publish::application::{Caller as Publisher, KeyProblem, PageKeys};
 use nessa_shared_docs::domain::key_for_room;
 
@@ -43,8 +44,8 @@ async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show()
             .collect::<Vec<_>>()
     };
     assert_eq!(devices.as_array().unwrap().len(), 2);
-    let own = json!({"deviceId": first.device(), "name": "Laptop 1", "kind": "computer", "thisDevice": true});
-    let other = json!({"deviceId": second.device(), "name": "Studio", "kind": "computer", "thisDevice": false});
+    let own = json!({"deviceId": first.device(), "name": "Laptop 1", "kind": "computer", "thisDevice": true, "opens": true, "signedIn": false});
+    let other = json!({"deviceId": second.device(), "name": "Studio", "kind": "computer", "thisDevice": false, "opens": true, "signedIn": true});
     assert_eq!(find(&first), [own]);
     assert_eq!(find(&second), [other]);
 }
@@ -103,10 +104,8 @@ async fn spec_keyrun_005_each_refusal_has_its_own_code() {
         first.refuses("accountKey.removeDevice", itself).await,
         "last_device"
     );
-    assert_eq!(
-        second.refuses("accountKey.devices", json!({})).await,
-        "account_key_missing"
-    );
+    let without_the_key = second.asks("accountKey.devices", json!({})).await;
+    assert_eq!(without_the_key["devices"], json!([]));
     first.service.fail_next([Fault::Offline]);
     assert_eq!(
         first.refuses("accountKey.status", json!({})).await,
@@ -180,7 +179,10 @@ async fn spec_keyrun_012_a_lost_code_is_replaced_and_the_other_computer_says_yes
 
     let shown = second.state().await;
     assert_eq!((&shown["state"], &shown["version"]), (&json!("replaced"), &json!(2)));
-    has_code(&second, "accountKey.devices", json!({}), "account_key_replaced").await;
+    second.names.calls("device_phone", "Pixel");
+    let listed = second.asks("accountKey.devices", json!({})).await["devices"].clone();
+    let phone = json!({"deviceId": "device_phone", "name": "Pixel", "kind": "computer", "thisDevice": false, "signedIn": true});
+    assert_eq!(listed, json!([phone]), "nothing tells here who holds the new key");
     let yes = json!({"requestId": "me", "version": 2});
     second.asks("accountKey.acceptReplaced", yes).await;
     second.settles().await;
@@ -288,19 +290,15 @@ async fn spec_keyrun_001_a_sign_out_whose_history_failed_still_ends_the_answers(
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_009_names_never_hold_up_the_list_and_are_asked_for_sparingly() {
+async fn spec_keyrun_009_names_never_hold_up_an_approval_and_are_asked_for_sparingly() {
     let (first, second, _) = two_computers().await;
     has_a_key(&first).await;
-    lets_in(&first, &second).await;
+    shows_numbers(&first, &second).await;
     first.names.asked.store(0, Ordering::SeqCst);
-    let name = |rows: &Value| {
-        let rows = rows["devices"].as_array().unwrap().iter();
-        let mut other = rows.filter(|one| one["thisDevice"] == false);
-        other.next().unwrap()["name"].as_str().unwrap().to_owned()
-    };
+    let name = |rows: &Value| rows["approvals"][0]["deviceName"].as_str().unwrap().to_owned();
     let device = second.device();
     let fallback = format!("Device {}", &device[device.len() - 4..]);
-    let asks = || first.asks("accountKey.devices", json!({}));
+    let asks = || first.asks("accountKey.approvals", json!({}));
     let asked = || first.names.asked.load(Ordering::SeqCst);
     assert_eq!(name(&asks().await), fallback);
     assert_eq!(asked(), 0);
@@ -328,6 +326,42 @@ async fn spec_keyrun_009_names_never_hold_up_the_list_and_are_asked_for_sparingl
 }
 
 #[tokio::test]
+async fn spec_ndev_070_a_device_without_the_key_is_signed_out_from_settings() {
+    let (first, _, _) = two_computers().await;
+    has_a_key(&first).await;
+    first.names.calls("device_phone", "Pixel");
+    let shown = first.asks("accountKey.devices", json!({})).await["devices"].clone();
+    let phone = json!({"deviceId": "device_phone", "name": "Pixel", "kind": "computer", "thisDevice": false, "opens": false, "signedIn": true});
+    assert_eq!(shown.as_array().unwrap().len(), 2);
+    assert_eq!(shown[1], phone);
+
+    let asked = json!({"requestId": "out", "deviceId": "device_phone"});
+    let done = first.asks("accountKey.signOutDevice", asked).await;
+    assert_eq!(done["requestId"], "out");
+    assert_eq!(done["status"]["state"], "ready");
+    let left = first.asks("accountKey.devices", json!({})).await["devices"].clone();
+    assert_eq!(left.as_array().unwrap().len(), 1);
+    let own = json!({"requestId": "own", "deviceId": first.device()});
+    has_code(&first, "accountKey.signOutDevice", own, "invalid_request").await;
+}
+
+#[tokio::test]
+async fn spec_ndev_071_a_colleague_signs_no_device_out_and_that_is_on_record() {
+    let (mut first, _, _) = two_computers().await;
+    has_a_key(&first).await;
+    first.names.calls("device_phone", "Pixel");
+    first.is_used_by_a_colleague().await;
+    let asked = json!({"requestId": "out", "deviceId": "device_phone"});
+    has_code(&first, "accountKey.signOutDevice", asked, "forbidden").await;
+    assert_eq!(first.names.listed.lock().unwrap().len(), 1);
+    let refused = CloudAuditEvent::DeviceRemovalFailed {
+        device: "device_phone".into(),
+        cause: "forbidden",
+    };
+    assert_eq!(first.cloud_audit.events.lock().unwrap().last(), Some(&refused));
+}
+
+#[tokio::test]
 async fn spec_keyrun_001_no_list_is_given_after_signing_out_while_names_were_read() {
     let (first, second, _) = two_computers().await;
     has_a_key(&first).await;
@@ -349,9 +383,15 @@ async fn spec_keyrun_001_no_list_is_given_after_signing_out_while_names_were_rea
 fn spec_keyrun_010_a_list_longer_than_a_page_is_read_once_each() {
     let rows: Vec<_> = (0..120)
         .rev()
-        .map(|number| DeviceView {
-            device: format!("device_{number}"),
-            this: false,
+        .map(|number| AccountDeviceView {
+            named: NamedDevice {
+                device: format!("device_{number}"),
+                name: format!("Computer {number}"),
+                kind: NamedKind::Computer,
+            },
+            is_this_one: false,
+            opens: Some(true),
+            is_signed_in: true,
         })
         .collect();
     let mut cursor: Option<String> = None;
@@ -371,6 +411,7 @@ fn spec_keyrun_010_a_list_longer_than_a_page_is_read_once_each() {
 }
 
 const ROOM: &str = "room_00000000000000000000000000000001";
+const PAGE: &str = "page_00000000000000000000000000000001";
 const OTHER_ROOM: &str = "room_00000000000000000000000000000002";
 
 fn publisher() -> Publisher {
@@ -433,6 +474,29 @@ async fn spec_pagepub_016_without_an_account_key_here_nothing_is_made() {
     for computer in [&first, &second] {
         let records = computer.records();
         assert!(!records.iter().any(|one| one["action"] == "make-artifact-key"));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_023_a_link_has_a_key_of_its_own_on_every_computer() {
+    let (first, second, _) = two_computers().await;
+    has_a_key(&first).await;
+    lets_in(&first, &second).await;
+    let keys = page_keys(&first);
+    let made = keys.key_for_link(&publisher(), USER, PAGE, 3).await.unwrap();
+    let next = keys.key_for_link(&publisher(), USER, PAGE, 4).await.unwrap();
+    assert_ne!(next.key.key, made.key.key);
+    assert_ne!(next.secret.expose(), made.secret.expose());
+    let there = page_keys(&second);
+    let read = async |page: &str, key: &KeyRef| {
+        let found = there.key_in_link(&publisher(), USER, USER, page, key).await;
+        found.map(|found| found.secret.expose().to_vec())
+    };
+    let secret = made.secret.expose().to_vec();
+    assert_eq!(read(PAGE, &made.key).await, Ok(secret));
+    let of_room = there.key_for_room(&publisher(), USER, ROOM).await.unwrap();
+    for (page, key) in [("page_other", &made.key), (PAGE, &of_room.key)] {
+        assert_eq!(read(page, key).await, Err(KeyProblem::Unavailable));
     }
 }
 

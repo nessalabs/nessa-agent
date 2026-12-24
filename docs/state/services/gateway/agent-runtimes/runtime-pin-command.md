@@ -10,7 +10,7 @@ summary: "An admin pins the file an agent's own program is. The path is
   still starts the generation, so what is published follows what is stored."
 parent: gateway-agent-runtime-status
 sources:
-  - crates/nessa-gateway/src/product/agent_runtime.rs
+  - crates/nessa-gateway-machines/src/agent_programs/mod.rs
   - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
   - crates/nessa-gateway-machines/src/agents/infrastructure/launch_sources.rs
   - crates/nessa-gateway-machines/src/agents/application/runtime_commands.rs
@@ -102,7 +102,7 @@ stateDiagram-v2
 
 ## Re-check budget
 
-`agents.recheckRuntimes` is a command under `runtime.manage`. A managed gateway
+`agents.recheckRuntimes` is a command under `agents.manage`. A managed gateway
 refuses it first. A request id the same principal used among the gateway's
 last `x-recheckBudget.remembered` Re-checks answers that Re-check's generations again (the same agent) or
 `request_reused` (another), and spends nothing. Each gateway then accepts

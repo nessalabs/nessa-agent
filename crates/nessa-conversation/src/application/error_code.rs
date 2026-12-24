@@ -9,7 +9,23 @@ use nessa_agent_ports::agent_execution::{
     providers::ImageInputRefusal,
     sessions::StorageError,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_session_view::view::ConversationAgentExit;
+
+pub fn agent_exit(error: &ConversationError) -> Option<ConversationAgentExit> {
+    match error.cause() {
+        ConversationError::Agent(
+            AgentError::AgentExited(exit)
+            | AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+                AttachmentFailureCode::AgentExited(exit),
+            )),
+        ) => Some(ConversationAgentExit {
+            code: exit.code,
+            signal: exit.signal,
+        }),
+        _ => None,
+    }
+}
 
 pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
     match error {

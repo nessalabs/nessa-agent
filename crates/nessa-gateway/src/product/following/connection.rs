@@ -10,7 +10,6 @@ use super::{
 };
 use crate::conversation::application::WindowFocus;
 use crate::product::{
-    artifact_comments::artifact,
     conversation::conversation_id,
     passive_read::deadlines::PASSIVE_READ_TIMEOUT,
     refusals::nothing_done,
@@ -18,15 +17,20 @@ use crate::product::{
     state::{note_limit, ProductRouteState},
     subscription::SubscriptionDeliveries,
 };
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_desk::shapes::FollowsStopParams;
+use nessa_contract_machines::shapes::AgentsFollowParams;
+use nessa_contract_people::shapes::GrantsFollowParams;
+use nessa_contract_sessions::shapes::ConversationFollowListParams;
+use nessa_contract_sessions::shapes::ConversationFollowViewParams;
+use nessa_contract_work::shapes::{ArtifactFollowParams, IssueFollowParams};
 use nessa_gateway_follows::{Access, Followed, Follows, GatewayName, Limits, NotOpened, Opening};
-use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::product::generated::{
-    product_method, AgentsFollowParams, ArtifactFollowParams, ConversationFollowListParams,
-    ConversationFollowViewParams, EmptyResult, FollowErrorCode, FollowsStopParams,
-    GrantsFollowParams, IssueFollowParams, FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS,
-    MAX_CONNECTION_FOLLOW_READS,
+use nessa_product_values::{
+    limits::{FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS, MAX_CONNECTION_FOLLOW_READS},
+    shapes::{EmptyResult, FollowErrorCode},
 };
+use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
 use serde::de::DeserializeOwned;
@@ -66,13 +70,13 @@ impl ConnectionFollows {
     pub fn method(method: &str) -> bool {
         matches!(
             method,
-            product_method::AGENTS_FOLLOW
-                | product_method::ARTIFACT_FOLLOW
-                | product_method::CONVERSATION_FOLLOW_LIST
-                | product_method::CONVERSATION_FOLLOW_VIEW
-                | product_method::GRANTS_FOLLOW
-                | product_method::ISSUE_FOLLOW
-                | product_method::FOLLOWS_STOP
+            nessa_contract_machines::methods::names::AGENTS_FOLLOW
+                | nessa_contract_work::methods::names::ARTIFACT_FOLLOW
+                | nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_LIST
+                | nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW
+                | nessa_contract_people::methods::names::GRANTS_FOLLOW
+                | nessa_contract_work::methods::names::ISSUE_FOLLOW
+                | nessa_contract_desk::methods::names::FOLLOWS_STOP
         )
     }
 
@@ -108,7 +112,7 @@ impl ConnectionFollows {
         if !valid_product_request(frame) {
             return Err(SharedRefusal::InvalidRequest.code());
         }
-        if frame.method == product_method::FOLLOWS_STOP {
+        if frame.method == nessa_contract_desk::methods::names::FOLLOWS_STOP {
             let stop: FollowsStopParams = params(frame)?;
             self.follows.stop(&stop.follow_id);
             return Ok(());
@@ -119,28 +123,35 @@ impl ConnectionFollows {
             method,
             also,
         };
-        if frame.method == product_method::ARTIFACT_FOLLOW {
+        if frame.method == nessa_contract_work::methods::names::ARTIFACT_FOLLOW {
             none_is_null(frame, &["conversationId"])?;
             let follow: ArtifactFollowParams = params(frame)?;
-            let artifact =
-                artifact(&follow.artifact_id).map_err(|_| SharedRefusal::InvalidRequest.code())?;
-            let also = match follow.conversation_id {
+            let artifact = ArtifactId::parse(&follow.artifact_id)
+                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+            let chat = follow.conversation_id.as_deref().map(conversation_id);
+            let chat = chat
+                .transpose()
+                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+            let also = match chat {
                 Some(_) => Also::Nothing,
                 None => Also::OwnSession,
             };
-            let source = OneArtifact::new(state, artifact, follow.conversation_id);
-            let access = access(product_method::ARTIFACT_FOLLOW, also);
+            let source = OneArtifact::new(state, artifact, chat);
+            let access = access(nessa_contract_work::methods::names::ARTIFACT_FOLLOW, also);
             return self.open(follow.follow_id, None, source, access);
         }
-        if frame.method == product_method::CONVERSATION_FOLLOW_LIST {
+        if frame.method == nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_LIST {
             none_is_null(frame, &["after", "archived"])?;
             let follow: ConversationFollowListParams = params(frame)?;
             let archived = follow.archived.unwrap_or(false);
             let source = ConversationList::new(state, &follow.follow_id, archived);
-            let access = access(product_method::CONVERSATION_FOLLOW_LIST, Also::Nothing);
+            let access = access(
+                nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_LIST,
+                Also::Nothing,
+            );
             return self.open(follow.follow_id, follow.after, source, access);
         }
-        if frame.method == product_method::CONVERSATION_FOLLOW_VIEW {
+        if frame.method == nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW {
             let follow: ConversationFollowViewParams = params(frame)?;
             let conversation = conversation_id(&follow.conversation_id)
                 .map_err(|_| SharedRefusal::InvalidRequest.code())?;
@@ -152,25 +163,31 @@ impl ConnectionFollows {
             };
             return self.open(follow.follow_id, None, source, access);
         }
-        if frame.method == product_method::GRANTS_FOLLOW {
+        if frame.method == nessa_contract_people::methods::names::GRANTS_FOLLOW {
             none_is_null(frame, &["after"])?;
             let follow: GrantsFollowParams = params(frame)?;
-            let access = access(product_method::GRANTS_FOLLOW, Also::Nothing);
+            let access = access(
+                nessa_contract_people::methods::names::GRANTS_FOLLOW,
+                Also::Nothing,
+            );
             return self.open(follow.follow_id, follow.after, Grants::new(state), access);
         }
-        if frame.method == product_method::ISSUE_FOLLOW {
+        if frame.method == nessa_contract_work::methods::names::ISSUE_FOLLOW {
             none_is_null(frame, &["projectId", "owner", "after", "closedSince"])?;
             let follow: IssueFollowParams = params(frame)?;
             let source = Issues::new(state, session, &follow)
                 .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
             let access = access(
-                product_method::ISSUE_FOLLOW,
+                nessa_contract_work::methods::names::ISSUE_FOLLOW,
                 Also::Board(Box::new(source.board())),
             );
             return self.open(follow.follow_id, follow.after, source, access);
         }
         let follow: AgentsFollowParams = params(frame)?;
-        let access = access(product_method::AGENTS_FOLLOW, Also::Nothing);
+        let access = access(
+            nessa_contract_machines::methods::names::AGENTS_FOLLOW,
+            Also::Nothing,
+        );
         self.open(follow.follow_id, None, Agents::new(state), access)
     }
 

@@ -3,10 +3,9 @@ import {
   following,
   type AgentsListResult,
   type FollowOptions,
-  type NessaClient,
 } from "@nessa/client/internal"
 import { FakeFollowGateway } from "../../../packages/nessa-client/src/ports/follow-link-fake"
-import { followAgentChoices } from "./agent-choices"
+import { followAgentChoices, type FollowsAgents } from "./agent-choices"
 
 type AgentsLink = FakeFollowGateway<AgentsListResult, unknown>
 
@@ -20,7 +19,7 @@ function gateway() {
   const timing = { after: () => () => undefined, chance: () => 0 }
   const client = {
     agents: { follow: (options: FollowOptions) => following(link(), timing, options) },
-  } as unknown as NessaClient
+  } satisfies FollowsAgents
   const send = (open: number, change: AgentsListResult) =>
     opens[open].tell({ whole: true, change })
   return { client, opens, send }
@@ -147,7 +146,7 @@ it("follows again on the retry after a refusal", async () => {
 it("waits for the retry when there is no gateway to follow", async () => {
   const { client, opens } = gateway()
   const { retry, waiting } = retries()
-  let current: NessaClient | null = null
+  let current: FollowsAgents | null = null
   const stop = followAgentChoices(
     () => current,
     retry,

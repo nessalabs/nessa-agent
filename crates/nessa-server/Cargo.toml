@@ -34,6 +34,10 @@ terminals = ["nessa-gateway-desk/terminals"]
 eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 
 [dependencies]
+nessa-contract-desk = { path = "../nessa-contract-desk" }
+nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-contract-people = { path = "../nessa-contract-people" }
+nessa-contract-work = { path = "../nessa-contract-work" }
 nessa-session-view = { path = "../nessa-session-view" }
 url = "2"
 nessa-host-core = { path = "../nessa-host-core" }
@@ -43,6 +47,7 @@ nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
+nessa-machine-keys = { path = "../nessa-machine-keys" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
 nessa-product-values = { path = "../nessa-product-values" }
@@ -76,6 +81,7 @@ nessa-changes = { path = "../nessa-changes" }
 nessa-changes-git = { path = "../nessa-changes-git" }
 # Issues (nessa-agent#1540), composed in composition/issues.rs.
 nessa-issues = { path = "../nessa-issues" }
+nessa-issues-wire = { path = "../nessa-issues-wire" }
 nessa-app-package = { path = "../nessa-app-package" }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-apps-core = { path = "../nessa-apps-core" }
@@ -100,10 +106,13 @@ nessa-local-database = { path = "../nessa-local-database", features = ["encrypti
 zeroize = "=1.9.0"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
+nessa-browser-session-store = { path = "../nessa-browser-session-store" }
+nessa-browser-sessions = { path = "../nessa-browser-sessions" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-enterprise = { path = "../nessa-enterprise" }
 nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-types = { path = "../nessa-types" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
@@ -148,6 +157,10 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
+nessa-browser-session-store = { path = "../nessa-browser-session-store", features = ["test-support"] }
+nessa-product-codecs = { path = "../nessa-product-codecs" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 hex = "0.4"
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }

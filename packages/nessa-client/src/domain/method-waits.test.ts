@@ -25,8 +25,16 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "conversation.delete": 243_000 + travelMs,
     "conversation.send": 363_000 + travelMs,
     "conversation.steer": 363_000 + travelMs,
+    "artifact.save": 363_000 + travelMs,
+    "conversation.startFresh": 363_000 + travelMs,
+    "conversation.reorder": 363_000 + travelMs,
+    "conversation.remove": 363_000 + travelMs,
+    "conversation.close": 363_000 + travelMs,
+    "conversation.resetSandbox": 363_000 + travelMs,
+    "conversation.setApprovalMode": 363_000 + travelMs,
+    "conversation.setModel": 363_000 + travelMs,
+    "conversation.switchAgent": 363_000 + travelMs,
     "conversation.subscribe": 45_000,
-    "conversation.followList": 45_000,
     "credential.issue": 45_000,
     "conversation.subscribeEvents": 45_000,
     "conversation.peek": 45_000,
@@ -46,12 +54,17 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "mcpServers.remove": 70_000 + travelMs,
     "mcpServers.revoke": 70_000 + travelMs,
     "mcpServers.authorize": 120_000 + travelMs,
+    "connector.authorize": 120_000 + travelMs,
+    "connector.create": 70_000 + travelMs,
+    "connector.remove": 70_000 + travelMs,
+    "connector.revoke": 70_000 + travelMs,
     "github.repositories": 120_000 + travelMs,
     "github.feed": 120_000 + travelMs,
     "github.comments": 120_000 + travelMs,
     "github.addComment": 120_000 + travelMs,
     "github.reactComment": 120_000 + travelMs,
     "github.unreactComment": 120_000 + travelMs,
+    "issue.readGithub": 120_000 + travelMs,
     "github.status": 150_000 + travelMs,
     "github.liveEvents": 150_000 + travelMs,
     "github.connect": 150_000 + travelMs,
@@ -62,6 +75,15 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "page.publishDraft": 120_000 + travelMs,
     "page.copy": 120_000 + travelMs,
     "page.checkOut": 120_000 + travelMs,
+    "boat.status": 60_000 + travelMs,
+    "boat.save": 240_000 + travelMs,
+    "boat.signIn": 60_000 + travelMs,
+    "boat.cancelSignIn": 60_000 + travelMs,
+    "boat.disconnect": 60_000 + travelMs,
+    "agent37.save": 150_000 + travelMs,
+    "cloud.choose": 60_000 + travelMs,
+    "cloud.aws.begin": 150_000 + travelMs,
+    "cloud.aws.gateway": 60_000 + travelMs,
     "cloud.boxes.create": 240_000 + travelMs,
     "cloud.boxes.ensure": 240_000 + travelMs,
     "cloud.boxes.wake": 150_000 + travelMs,
@@ -96,6 +118,9 @@ it("reads the parameters where they decide the wait", () => {
     conversationWorkspaceTimeoutMs,
   )
   expect(wait("conversation.create", { conversationId: "c" })).toBeUndefined()
+  expect(wait("issue.handOff", { startLead: {} })).toBe(conversationWorkspaceTimeoutMs)
+  expect(wait("issue.handOff", { threadId: null })).toBeUndefined()
+  expect(wait("issue.readGithub")).toBe(120_000 + travelMs)
   expect(wait("conversation.webhook.cursor", { includeSourceHead: true })).toBe(45_000)
   expect(wait("conversation.webhook.cursor")).toBeUndefined()
   expect(

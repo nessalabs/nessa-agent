@@ -39,6 +39,8 @@ use tokio::sync::{oneshot, watch};
 
 #[path = "scheduling/audit_logging.rs"]
 mod audit_logging;
+#[path = "scheduling/stopping.rs"]
+mod stopping;
 
 #[derive(Default)]
 struct SettlementPanickingAudit {

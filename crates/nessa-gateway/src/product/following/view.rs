@@ -15,13 +15,12 @@ use crate::product::{
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_sessions::shapes::ConversationViewFollowed;
 use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Refusal, Then, Woken};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationViewCursor;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    product_method, ConversationViewCursor, ConversationViewFollowed,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_session_view::domain::ConversationId;
 use serde_json::Value;
 use std::sync::Arc;
@@ -44,7 +43,7 @@ impl Access for ViewAccess {
 
     async fn admit(&self) -> Result<Viewer, NotRead> {
         let _turn = request_turn(&self.state).await?;
-        let method = product_method::CONVERSATION_FOLLOW_VIEW;
+        let method = nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW;
         let session = admit_now(&self.state, &self.session, method)
             .await
             .map_err(not_admitted)?;
@@ -198,7 +197,7 @@ impl Followed for ChatView {
                 &kept.service,
                 &viewer.session,
                 &self.conversation,
-                product_method::CONVERSATION_FOLLOW_VIEW,
+                nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW,
                 ReadOpening::LiveOnly,
                 viewer.granted.as_ref(),
             )

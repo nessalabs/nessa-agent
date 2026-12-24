@@ -9,7 +9,7 @@ use crate::nessa_cloud::{
     domain::{CloudAccount, ConnectEnd},
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
+use nessa_contract_cloud::shapes::{
     NessaCloudAccount, NessaCloudDirectoryState, NessaCloudErrorCode, NessaCloudSignInCause,
     NessaCloudSignInState, NessaCloudStatus,
 };
@@ -83,7 +83,7 @@ async fn without_anothers_page(
         }
     };
     if let Some(CloudSignInView::Waiting { by, url, .. }) = sign_in {
-        let is_theirs = is_its_person(state, session, by.clone(), "accountKey.manage").await;
+        let is_theirs = is_its_person(state, session, by.clone(), "accountKey.change").await;
         if !matches!(is_theirs, Ok(true)) {
             url.clear();
         }

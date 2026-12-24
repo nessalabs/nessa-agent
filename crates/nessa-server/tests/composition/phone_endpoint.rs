@@ -27,7 +27,7 @@ fn token(registry: &LocalCredentialStore, read: bool) -> String {
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
             grants: [
-                "credential.manage",
+                "machines.manage",
                 if read {
                     "machines.read"
                 } else {
@@ -110,7 +110,7 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
             })
         );
         let discovery = serde_json::from_value(first.clone()).unwrap();
-        assert!(nessa_protocol::product::owner_phone::context(discovery).is_ok());
+        assert!(nessa_product_codecs::owner_phone::context(discovery).is_ok());
         assert_eq!(client.ok("phone.endpoint", json!({})), first);
         for params in [
             json!([]),

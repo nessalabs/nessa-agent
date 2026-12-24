@@ -4,10 +4,8 @@ use nessa_auth::{
     adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
     domain::pairing::OwnerPhoneRequestId,
 };
-use nessa_protocol::product::{
-    generated::{PhoneAuthorizeParams, PhoneDiscovery},
-    owner_phone,
-};
+use nessa_contract_machines::shapes::{PhoneAuthorizeParams, PhoneDiscovery};
+use nessa_product_codecs::owner_phone;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
@@ -36,7 +34,7 @@ fn credential(registry: &LocalCredentialStore) -> String {
             },
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
-            grants: nessa_types::permissions::person_and(&["credential.manage"])
+            grants: nessa_types::permissions::owner()
                 .into_iter()
                 .map(|action| CredentialGrantDto {
                     action: action.into(),

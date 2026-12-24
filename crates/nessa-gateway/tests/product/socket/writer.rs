@@ -520,7 +520,7 @@ async fn successful_read_during_held_authority(input: HeldAuthorityInput, stalle
         )
         .with_record_source(source.clone());
     state.access = held.clone();
-    state.uptime_clock = effects.clone();
+    state = state.with_only_area(about_this_gateway(effects.clone()));
     state.settings = SessionSettings::new(
         Duration::from_secs(60),
         Duration::from_secs(60),
@@ -731,7 +731,7 @@ async fn held_input_authority_does_not_suspend_credential_expiry() {
     });
     let effects = Arc::new(HealthEffects(AtomicUsize::new(0)));
     state.access = held.clone();
-    state.uptime_clock = effects.clone();
+    state = state.with_only_area(about_this_gateway(effects.clone()));
     state.settings = SessionSettings::new(
         Duration::from_secs(60),
         Duration::from_secs(60),
@@ -778,7 +778,7 @@ async fn periodic_authority_cannot_authorize_deferred_input() {
         });
         let effects = Arc::new(HealthEffects(AtomicUsize::new(0)));
         state.access = held.clone();
-        state.uptime_clock = effects.clone();
+        state = state.with_only_area(about_this_gateway(effects.clone()));
         state.settings = SessionSettings::new(
             Duration::from_secs(60),
             Duration::from_secs(60),
@@ -1389,7 +1389,7 @@ fn offered_last_frame(
     let written = deliveries.offer(
         "subscription",
         crate::product::subscription::Outgoing::Event {
-            name: product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+            name: nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
             payload: json!({}),
         },
         crate::product::subscription::Deadline::Last(deadline),

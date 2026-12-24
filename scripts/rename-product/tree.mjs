@@ -189,7 +189,6 @@ export function openTree(root) {
         ...Object.values(manifest.methods).map(({ grant }) => grant),
         ...Object.keys(policyChecks),
         ...policyActions(root),
-        ...Object.keys(readJson(root, otherProtocol).methods),
       ])
     },
   }

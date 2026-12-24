@@ -20,6 +20,8 @@ test-support = [
 ]
 
 [dependencies]
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
@@ -32,11 +34,11 @@ nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
-nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-publish-core = { path = "../nessa-publish-core" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }

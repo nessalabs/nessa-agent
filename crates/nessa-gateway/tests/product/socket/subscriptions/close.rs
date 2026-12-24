@@ -182,7 +182,7 @@ async fn spec_provider_018_close_denied() {
     fs::write(root.path().join("scenario"), "close-hold").unwrap();
     client.send("held", "providers.closeIssue", params);
     started(&root).await;
-    grants(&authority, &["machines.read", "agents.read", "credential.manage"]);
+    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     fs::write(root.path().join("release"), "").unwrap();
     assert_eq!(client.reply("held").await.0["ok"], false);
     assert!(!root.path().join("dispatch").exists());
@@ -257,7 +257,7 @@ async fn revoke_after_apply_withholds_close_outcome() {
     fs::write(root.path().join("scenario"), "close-after").unwrap();
     client.send("held", "providers.closeIssue", params);
     started(&root).await;
-    grants(&authority, &["machines.read", "agents.read", "credential.manage"]);
+    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
     fs::write(root.path().join("release"), "").unwrap();
     let response = client.reply("held").await.0;
     assert_eq!(response["ok"], false);

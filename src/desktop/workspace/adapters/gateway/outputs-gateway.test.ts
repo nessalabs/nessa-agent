@@ -52,7 +52,7 @@ describe("deleting an artifact", () => {
 
   it("passes on any other refusal", async () => {
     for (const [code, answers] of [
-      ["library_audit_unavailable", { delete: "library_audit_unavailable" }],
+      ["library_storage_unavailable", { delete: "library_storage_unavailable" }],
       [
         "conversation_not_found",
         { delete: "artifact_not_found", unlink: "conversation_not_found" },

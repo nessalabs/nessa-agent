@@ -1,12 +1,13 @@
 //! What a program that embeds an agent sees through its handles.
 mod fixtures;
+mod waiting;
 
-use self::fixtures::{Asking, Audit, Broken, NeverOpens, Release, Storage};
+use self::fixtures::{Asking, Audit, Broken, NeverOpens, Release, Stopping, Storage};
 use super::support::{
     capabilities, capabilities_within, close_action, AgentProvider, ExecutionOutcome,
     PermissionOptionId, Resumed, SessionId, SessionManager, TokenLimits,
 };
-use nessa_agent_domain::agent_execution::questions::QuestionChoice;
+use nessa_agent_domain::agent_execution::{executions::SchedulingCause, questions::QuestionChoice};
 use nessa_agent_engine::{
     agent_execution::{
         providers::stand_in::{Conduct, StandInAgent, WORKING},
@@ -60,6 +61,18 @@ impl Host {
         let agent = self.open(provider).await;
         within(agent.start()).await.unwrap();
         agent
+    }
+
+    /// Why the saved turn ended, and who asked for that.
+    async fn saved_ending(&self, turn: &str) -> (SchedulingCause, Option<String>) {
+        let session = SessionId::new("conversation").unwrap();
+        let saved = self.storage.open(session).await.unwrap().load().await;
+        let saved = saved.unwrap();
+        let mut turns = saved.snapshot().unwrap().invocations.iter();
+        let turn = turns.find(|record| record.request.execution_id.as_str() == turn);
+        let ending = turn.unwrap().scheduling.last().unwrap();
+        let actor = ending.actor.as_ref();
+        (ending.cause, actor.map(|actor| actor.principal_id().into()))
     }
 
     /// Resume the one turn the session owes, as a host does, and wait for its end.
@@ -528,6 +541,7 @@ async fn spec_embed_022_a_permission_is_answered_once() {
             panic!("{waiting:?}");
         };
         assert_eq!(found.id(), review.id());
+        assert_eq!(review.id().to_string(), "permission:review");
         if listed {
             review = found.clone();
         }
@@ -613,6 +627,7 @@ async fn spec_embed_022_a_question_is_answered_or_declined() {
             panic!("{waiting:?}");
         };
         assert_eq!(found.id(), asked.id());
+        assert_eq!(asked.id().to_string(), "question:ask");
         let reviews = agent.reviews();
         let refused = within(reviews.choose(&asked, choose("red"))).await;
         assert!(

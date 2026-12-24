@@ -21,7 +21,6 @@ export type {
   EventFrame,
   Frame,
   GatewayError,
-  HealthResult,
   ReqFrame,
   ResFrame,
   Scope,
@@ -37,9 +36,7 @@ export type {
   SessionChallenge,
 } from "./types.js"
 
-export { Event, Method, type EventName, type MethodName } from "../generated/catalog.js"
 export { isEventFrame, isResponseFrame, parseWireMessage } from "./decode.js"
-export { assertHealthResult } from "./validate.js"
 export { assertProductSessionReady, assertSessionChallenge } from "./validate.js"
 export { ProductEvent, ProductMethod } from "./product-types.js"
 export { buildRequestFrame, encodeWireMessage } from "./encode.js"

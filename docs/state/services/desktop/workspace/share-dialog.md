@@ -10,7 +10,8 @@ summary: A project's Access page and the Share dialog read the shares on a piece
   with sees is desktop-workspace-shared-with-you.
 sources:
   - docs/state/tla/services/desktop/workspace/ShareDialog.tla
-  - crates/nessa-gateway/src/product/shares.rs
+  - crates/nessa-gateway-people/src/sharing/changing.rs
+  - crates/nessa-gateway-people/src/sharing/reading.rs
   - src/desktop/teams/model/team-reads.ts
   - src/desktop/shares/model/shares.ts
   - src/desktop/shares/adapters/shares-gateway.ts

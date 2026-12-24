@@ -1,17 +1,15 @@
-use super::issues::{board_access, project_allowed, requested_owner, BoardAccess};
+use super::issue_access::{board_access, project_allowed, requested_owner, BoardAccess};
 use super::socket::{admit_action, admit_now, current_identity, failure, success, Standing};
 use super::state::ProductRouteState;
 use crate::providers::{Probe, ProbeError};
 use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::application::ports::{AccessHold, AccessSnapshot};
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_work::shapes::{ProviderProbeParams, ProviderProbeResult};
 use nessa_issues::application::provider::ProviderAction;
 use nessa_issues::application::{SourceKind, SourceState};
 use nessa_issues::domain::ProjectId;
 use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::product::generated::{
-    product_method, ProviderProbeParams, ProviderProbeResult,
-};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 async fn admitted(
@@ -22,9 +20,13 @@ async fn admitted(
     expected: Option<u64>,
 ) -> Result<(AuthenticatedSession, Option<Box<AccessSnapshot>>), &'static str> {
     let Some(binding) = &probe.binding else {
-        return admit_now(state, session, product_method::PROVIDERS_PROBE)
-            .await
-            .map(|caller| (caller, None));
+        return admit_now(
+            state,
+            session,
+            nessa_contract_work::methods::names::PROVIDERS_PROBE,
+        )
+        .await
+        .map(|caller| (caller, None));
     };
     let purpose = expected.map_or(Purpose::Probe, Purpose::Select);
     project_admission(state, session, request, &binding.project, purpose).await
@@ -41,16 +43,17 @@ pub(super) enum Purpose {
 pub(super) fn admitted_actions(purpose: Purpose) -> Vec<&'static str> {
     let mut actions = Vec::new();
     if !matches!(purpose, Purpose::Release(_)) {
-        actions.push(product_method::PROVIDERS_PROBE);
+        actions.push(nessa_contract_work::methods::names::PROVIDERS_PROBE);
     }
-    actions.push(product_method::ISSUE_SET_SOURCE);
+    actions.push(nessa_contract_work::methods::names::ISSUE_SET_SOURCE);
     if let Purpose::Board(_, _, method) = purpose {
         actions.push(method);
         if matches!(
             method,
-            product_method::CHANGES_READ | product_method::PROVIDERS_CLOSE_ISSUE
+            nessa_contract_sessions::methods::names::CHANGES_READ
+                | nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE
         ) {
-            actions.push(product_method::ISSUE_LIST);
+            actions.push(nessa_contract_work::methods::names::ISSUE_LIST);
         }
     }
     actions
@@ -69,7 +72,7 @@ pub(super) async fn project_admission(
     else {
         return Err("forbidden");
     };
-    let action = product_method::ISSUE_SET_SOURCE;
+    let action = nessa_contract_work::methods::names::ISSUE_SET_SOURCE;
     for method in admitted_actions(purpose) {
         admit_action(state, &current, method).await?;
     }
@@ -96,7 +99,8 @@ pub(super) async fn project_admission(
     if let Purpose::Board(
         version,
         registration,
-        method @ (product_method::CHANGES_READ | product_method::PROVIDERS_CLOSE_ISSUE),
+        method @ (nessa_contract_sessions::methods::names::CHANGES_READ
+        | nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE),
     ) = purpose
     {
         let context = current.context();
@@ -106,7 +110,7 @@ pub(super) async fn project_admission(
             registration,
             version,
         };
-        let action = if method == product_method::PROVIDERS_CLOSE_ISSUE {
+        let action = if method == nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE {
             ProviderAction::Close
         } else {
             ProviderAction::Reviews
@@ -184,13 +188,16 @@ pub(super) async fn available(
     let purpose = match view.kind {
         SourceKind::Nessa => Purpose::Select(version),
         SourceKind::Provider(id) if id == bound.registration => {
-            Purpose::Board(version, id, product_method::ISSUE_SYNC)
+            Purpose::Board(version, id, nessa_contract_work::methods::names::ISSUE_SYNC)
         }
         _ => return Ok(None),
     };
     let admitted = async {
         let (caller, _) = project_admission(state, session, request, project, purpose).await?;
-        for method in [product_method::ISSUE_SYNC, product_method::ISSUE_LIST] {
+        for method in [
+            nessa_contract_work::methods::names::ISSUE_SYNC,
+            nessa_contract_work::methods::names::ISSUE_LIST,
+        ] {
             admit_action(state, &caller, method).await?;
         }
         Ok::<_, &'static str>(())
@@ -257,9 +264,13 @@ pub(super) async fn check(
                         Some(caller)
                     },
                     async {
-                        admit_now(&state, &session, product_method::PROVIDERS_PROBE)
-                            .await
-                            .ok()
+                        admit_now(
+                            &state,
+                            &session,
+                            nessa_contract_work::methods::names::PROVIDERS_PROBE,
+                        )
+                        .await
+                        .ok()
                     },
                 )
                 .await;

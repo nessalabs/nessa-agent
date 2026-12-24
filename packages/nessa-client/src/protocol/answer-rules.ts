@@ -60,7 +60,7 @@ import {
   pairingTunnelResult,
 } from "./pairing-validate.js"
 import { brokenAnswer, fittingAnswer } from "./product-shape.js"
-import { assertHealthResult, assertProductSessionReady } from "./validate.js"
+import { assertProductSessionReady } from "./validate.js"
 
 type Sent<M extends keyof ProductMethods> = ProductMethods[M] extends { requestId: true }
   ? ProductMethods[M]["params"] & { readonly requestId: string }
@@ -91,6 +91,8 @@ const received = (answer: { executionId: string }, sent: { executionId: string }
   same("executionId")(answer, sent)
 const createdBox = (answer: CloudBoxCreateResult): void => {
   cloudBox(answer.cloudBox)
+  if (answer.cloudBox.state !== "running")
+    throw new TypeError("Invalid created cloud box")
   namedFields(answer, ["credential"])
 }
 const reviewed = (answer: unknown, sent: { offset: number; maxBytes: number }): void =>
@@ -109,7 +111,6 @@ const transcribed = (
 }
 
 export const answerRules: AnswerRules = {
-  "server.health": assertHealthResult,
   "auth.session": assertProductSessionReady,
   "session.refresh": assertProductSessionReady,
 
@@ -132,15 +133,17 @@ export const answerRules: AnswerRules = {
   "cloud.boxes.wake": (answer) => namedFields(answer, ["boxId", "url"]),
   "cloud.boxes.sleep": (answer) => cloudBox(answer.cloudBox),
   "cloud.boxes.rename": (answer) => cloudBox(answer.cloudBox),
-  "cloud.boxes.delete": (answer) => {
-    namedFields(answer, ["boxId"])
-    if (!answer.deleted) throw new TypeError("Invalid cloud box delete confirmation")
+  "cloud.boxes.delete": same("boxId"),
+  "cloud.boxes.remove": (answer, sent) => {
+    same("requestId")(answer, sent)
+    same("boxId")(answer, sent)
   },
   "nessaCloud.status": nessaCloudStatus,
   "nessaCloud.signIn": nessaCloudStatus,
   "nessaCloud.cancelSignIn": nessaCloudStatus,
   "nessaCloud.disconnect": nessaCloudStatus,
   "nessaCloudHooks.list": nessaCloudHooks,
+  "nessaCloudHooks.setSigningSecret": nessaCloudHooks,
   "nessaCloudHooks.revoke": nessaCloudHooks,
   "nessaCloudHooks.create": ({ hook }) => {
     if (!webAddress(hook.url)) throw new TypeError("Invalid Nessa Cloud webhook URL")

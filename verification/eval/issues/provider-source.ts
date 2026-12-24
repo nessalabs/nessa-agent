@@ -44,13 +44,13 @@ export async function bindProvider(
   people: Readonly<Record<string, Person>>,
   binding: ProviderBinding,
 ): Promise<ProviderSource & { restart(): Promise<void> }> {
-  const session = await asOwner(people, (client) => client.auth.session())
+  const session = await asOwner(people, (client) => client.calls.connection.get())
   const env = providerEnv(session, binding, randomUUID())
   await world.server.restart({ env })
   const version = async (client: PersonClient) =>
-    (await client.issues.readSource("default")).sync.sourceVersion
+    (await client.calls.issues.getSource({ projectId: "default" })).sync.sourceVersion
   await asOwner(people, async (client) =>
-    client.issues.setSource({
+    client.calls.issues.setSource({
       projectId: "default",
       source: { kind: "provider", providerId: binding.providerId },
       sourceVersion: await version(client),
@@ -61,14 +61,18 @@ export async function bindProvider(
       await world.server.restart({ env })
     },
     async lastOutcome(client) {
-      return (await client.issues.readSource("default")).sync.lastOutcome
+      return (await client.calls.issues.getSource({ projectId: "default" })).sync
+        .lastOutcome
     },
     async sync(client) {
-      await client.issues.sync("default", await version(client))
+      await client.calls.issues.syncSource({
+        projectId: "default",
+        providerSourceVersion: await version(client),
+      })
     },
     async board(client) {
       const providerSourceVersion = await version(client)
-      const { providerBoard } = await client.issues.list({
+      const { providerBoard } = await client.calls.issues.list({
         projectId: "default",
         providerSourceVersion,
       })
@@ -81,7 +85,7 @@ export async function bindProvider(
     },
     async discussion(client, issueId) {
       const providerSourceVersion = await version(client)
-      const { providerBoard } = await client.issues.list({
+      const { providerBoard } = await client.calls.issues.list({
         projectId: "default",
         providerSourceVersion,
         providerDiscussionFor: issueId,

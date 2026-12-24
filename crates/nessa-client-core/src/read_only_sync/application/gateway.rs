@@ -1,6 +1,5 @@
-use nessa_protocol::product_contract::generated::{
-    CatalogueReadErrorCode, ConversationErrorCode, RecordReadErrorCode, SessionCloseReason,
-};
+use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
+use nessa_product_values::shapes::{ConversationErrorCode, SessionCloseReason};
 use nessa_protocol::product_contract::{connection_outcome, ConnectionOutcome};
 use std::io::{Read, Result as IoResult, Write};
 use std::net::SocketAddr;

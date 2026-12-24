@@ -3,7 +3,11 @@ import type { Page, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, story, waitFor } from "../../src/index.ts"
-import { readPermissions, workPermissions } from "../../src/permissions.ts"
+import {
+  managePermissions,
+  readPermissions,
+  workPermissions,
+} from "../../src/permissions.ts"
 import { tellList } from "../pages/list-follow.ts"
 
 const FAKE_GATEWAY = "ws://127.0.0.1:7499"
@@ -40,7 +44,7 @@ const SESSION_READY = {
   grants: [
     ...readPermissions.map(GRANT),
     ...workPermissions.map(GRANT),
-    GRANT("credential.manage"),
+    ...managePermissions.map(GRANT),
   ],
   complete: true,
   methods: [

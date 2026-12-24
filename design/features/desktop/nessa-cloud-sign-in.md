@@ -27,7 +27,7 @@ They can sign out here, or remove this computer from another device. Either way 
 
 ## Plan
 
-- [x] `protocol` `nessaCloud.{status,signIn,cancelSignIn,disconnect}` under `credential.manage`, and the addresses in `protocol/defaults/nessa-cloud.json`.
+- [x] `protocol` `nessaCloud.{status,signIn,cancelSignIn,disconnect}` under `cloud.manage`, and the addresses in `protocol/defaults/nessa-cloud.json`.
 - [x] `gateway` Sign in and out with the device's token through [the one client](../gateway/cloud-client.md); the sign-ins, the device and its keys in the vault; the local address that takes the answer.
 - [x] `desktop` `NessaCloudRow` and `NessaCloudSignInDialog` in `src/desktop/settings`.
 - [ ] `paste` Paste the answer from another computer's browser, for a computer without one.

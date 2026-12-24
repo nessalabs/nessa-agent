@@ -1,0 +1,128 @@
+{
+  "shapes": {
+    "shared": [
+      "ArtifactAnchor",
+      "ArtifactComment",
+      "ArtifactCommentReply",
+      "ConversationSubscriptionErrorCode",
+      "ConversationViewCursor",
+      "ProductSessionReady",
+      "RecordScope",
+      "SessionAuthenticateParams",
+      "SessionChallenge",
+      "SessionRefreshParams",
+      "SessionTermination"
+    ],
+    "people": [
+      "ConnectorRevisionConflictDetails",
+      "GroupRevisionConflictDetails",
+      "IdentityProviderDiscovery",
+      "ProfileRevisionConflictDetails"
+    ],
+    "machines": [
+      "BoatRuntimeSelection",
+      "BudgetRevisionConflictDetails",
+      "ModelAccountRevisionConflictDetails",
+      "VmLifetimeMode",
+      "VmLifetimeSeconds"
+    ],
+    "sessions": [
+      "ConversationPermission",
+      "ConversationPermissionAnswerErrorDetails",
+      "ConversationQuestion",
+      "ConversationSelectionErrorDetails",
+      "VoiceToolName"
+    ],
+    "work": ["IssueEntryAck"],
+    "cloud": ["CloudLimitDetails", "PageChangedDetails", "PublishingPausedDetails"]
+  },
+  "limits": {
+    "shared": [
+      "CONVERSATION_SUBSCRIPTION_ID_PATTERN",
+      "DECIMAL_U64_PATTERN",
+      "FOLLOW_ASK_AGAIN_MS",
+      "MAX_AUTH_CREDENTIAL_CHARACTERS",
+      "MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS",
+      "MAX_CONNECTION_FOLLOWS",
+      "MAX_CONNECTION_FOLLOW_READS",
+      "MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS",
+      "MAX_DECIMAL_U64_CHARACTERS",
+      "MAX_EXECUTABLE_PATH_BYTES",
+      "MAX_MCP_MESSAGE_BYTES",
+      "MAX_PAYLOAD_BYTES",
+      "MAX_PHYSICAL_RECORD_PAYLOAD_BYTES",
+      "MAX_PRINCIPAL_ID_BYTES",
+      "MAX_PRODUCT_CLIENT_ID_CHARACTERS",
+      "MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS",
+      "MAX_RECORD_RESPONSE_BYTES",
+      "MAX_RUNTIME_NOTES",
+      "MAX_RUNTIME_NOTE_NAMES",
+      "MAX_VIEW_CURSOR_INCARNATION_CHARACTERS",
+      "MCP_APP_CALL_TIMEOUT_MS",
+      "MCP_APP_READ_TIMEOUT_MS",
+      "MCP_APP_REVIEW_DEADLINE_MS",
+      "MCP_RESOURCE_TICKET_MS",
+      "MCP_SERVER_INSPECT_DEADLINE_MS",
+      "MCP_SERVER_INSPECT_MAX_CONCURRENT",
+      "MCP_SERVER_INSPECT_MAX_TOOL_PAGES",
+      "MCP_SERVER_INSPECT_MAX_UI_READS",
+      "MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS",
+      "MIN_VIEW_CURSOR_INCARNATION_CHARACTERS",
+      "PASSIVE_DELIVERY_TIMEOUT_MS",
+      "PASSIVE_MIN_REQUEST_TIMEOUT_MS",
+      "PASSIVE_READ_TIMEOUT_MS",
+      "PRODUCT_HANDSHAKE_METHOD",
+      "PRODUCT_SESSION_PATH",
+      "PRODUCT_VERSION",
+      "RECHECKS_PER_WINDOW",
+      "RECHECK_WINDOW_MS",
+      "REMEMBERED_RECHECKS",
+      "SUBSCRIPTION_DELIVERY_TIMEOUT_MS"
+    ],
+    "people": ["MAX_LISTED_CREDENTIALS", "MAX_LISTED_DIRECTORY_GRANTS", "MAX_SHARE_PAGE"],
+    "machines": [
+      "MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES",
+      "MAX_NATIVE_HOOKS_REQUEST_ID_BYTES",
+      "MAX_PEERS",
+      "MAX_RUNTIME_REQUEST_ID_BYTES",
+      "MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS",
+      "MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS"
+    ],
+    "sessions": [
+      "BACKGROUND_TASK_ID_PATTERN",
+      "MAX_BACKGROUND_TASK_ID_CHARACTERS",
+      "MAX_EVENT_SUBSCRIPTION_KINDS",
+      "MAX_LISTED_CONVERSATIONS",
+      "MAX_LISTED_REVIEWS",
+      "MAX_QUESTION_ENTRY_MESSAGE_BYTES",
+      "MAX_RECORD_PAGE_PAYLOAD_BYTES",
+      "MAX_RECORD_PAGE_RECORDS",
+      "MAX_REVIEW_ENTRY_TOOL_NAME_BYTES",
+      "MAX_REVIEW_RANGE_BYTES",
+      "MAX_VOICE_READ_OFFSET",
+      "MAX_VOICE_READ_PATH_CHARACTERS",
+      "MAX_VOICE_READ_QUERY_CHARACTERS",
+      "MIN_BACKGROUND_TASK_ID_CHARACTERS",
+      "MIN_EVENT_SUBSCRIPTION_KINDS",
+      "NON_NULL_EVENT_SUBSCRIPTION_OPTIONS",
+      "TRANSCRIPT_STATES",
+      "UNIQUE_EVENT_SUBSCRIPTION_KINDS"
+    ],
+    "work": [
+      "DEFAULT_LIBRARY_PAGE",
+      "LIBRARY_PAGE_BYTES",
+      "MAX_APP_TRANSFER_BYTES",
+      "MAX_APP_TRANSFER_PART_BYTES",
+      "MAX_ISSUE_COUNTS_PROJECTS",
+      "MAX_LIBRARY_PAGE",
+      "MAX_LIBRARY_QUERY_CHARS",
+      "MAX_MCP_CONTEXT_BYTES",
+      "MIN_MCP_MESSAGE_CHARACTERS"
+    ],
+    "desk": ["MAX_SAVED_TERMINAL_PROGRAMS"],
+    "cloud": ["MAX_CLOUD_REQUEST_ID_BYTES"]
+  },
+  "events": {
+    "shared": ["session.challenge", "session.terminated"]
+  }
+}

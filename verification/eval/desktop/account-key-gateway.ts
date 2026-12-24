@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import type { Page } from "playwright"
 import type { CheckContext } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
@@ -10,7 +10,6 @@ import { walkThroughSignIn } from "./sign-in-answer.ts"
 
 const PASSPHRASE = "eval account key window passphrase"
 const DATABASE = "account-key.db"
-const IDENTITY = join("nessa-cloud", "gateway-key")
 const STEP_MS = 20_000
 export const keyRow = '[data-setting="who-can-unlock"]'
 
@@ -34,13 +33,16 @@ export async function withAccountKey(
 ) {
   const cloud = await pretendAccountCloud(world.server.directory)
   try {
-    await check(await signedIn({ world, people, abort }, cloud.config))
+    await check(await signedIn({ world, people, abort }, cloud))
   } finally {
     await cloud.close()
   }
 }
 
-async function signedIn({ world, people, abort }: Context, config: string) {
+async function signedIn(
+  { world, people, abort }: Context,
+  { config, devices }: Awaited<ReturnType<typeof pretendAccountCloud>>,
+) {
   const restarted = async () => {
     await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
     return people.owner.app()
@@ -51,47 +53,61 @@ async function signedIn({ world, people, abort }: Context, config: string) {
       .map((entry) => join(world.server.directory, entry))
   const databases = () => files((path) => path.includes(DATABASE))
   const newCode = async () => {
-    const { code } = await owner.vault.makeRecoveryCode()
-    await owner.vault.confirmRecoveryCode(code)
+    const isBusy = (error: unknown) => String(error).includes("vault_busy")
+    const made = await waitFor(
+      () =>
+        owner.calls.account.createVaultRecoveryCode().catch((error: unknown) => {
+          if (isBusy(error)) return undefined
+          throw error
+        }),
+      (made) => made !== undefined,
+      abort,
+      "the vault to be free",
+    )
+    assert.ok(made)
+    const { code } = made
+    await owner.calls.account.confirmVaultRecoveryCode({ code })
     return code
   }
   const signsIn = async () => {
-    const { signIn } = await owner.nessaCloud.signIn()
+    const { signIn } = await owner.calls.cloud.signIn()
     assert.ok(signIn?.url !== undefined)
     await walkThroughSignIn(signIn.url)
     await waitFor(
-      () => owner.nessaCloud.status(),
+      () => owner.calls.cloud.getStatus(),
       (status) => status.state === "connected",
       abort,
       "the pretend Nessa Cloud to be connected",
     )
   }
   let owner = await restarted()
-  await owner.vault.setup(PASSPHRASE)
+  await owner.calls.account.createVault({ passphrase: PASSPHRASE })
   await signsIn()
   const code = await newCode()
-  await owner.accountKey.create({ requestId: "make" })
+  await owner.calls.cloud.createAccountKey({}, { requestId: "make" })
   return {
     code,
+    devices,
     newCode,
     owner: () => owner,
     keeps: () => databases().map((path) => [path, readFileSync(path)] as const),
     forgets: async (all: readonly (readonly [string, Buffer])[] = []) => {
-      await owner.vault.lock()
+      await owner.calls.account.lockVault()
       assert.ok(databases().length > 0, "the gateway keeps a database")
       for (const path of databases()) rmSync(path, { force: true })
       for (const [path, kept] of all) writeFileSync(path, kept, { mode: 0o600 })
       owner = await restarted()
-      await owner.vault.unlock(PASSPHRASE)
+      await owner.calls.account.unlockVault({ passphrase: PASSPHRASE })
     },
     becomesAnotherComputer: async () => {
-      await owner.nessaCloud.disconnect()
-      await owner.vault.lock()
-      const identities = files((path) => path.endsWith(IDENTITY))
-      assert.equal(identities.length, 1, "the gateway keeps one identity")
-      for (const path of [...identities, ...databases()]) rmSync(path, { force: true })
+      await owner.calls.cloud.disconnect()
+      await owner.calls.account.lockVault()
+      const vaults = files((path) => basename(path) === "vault")
+      assert.equal(vaults.length, 1, "the gateway keeps one vault")
+      for (const path of [...vaults, ...databases()])
+        rmSync(path, { force: true, recursive: true })
       owner = await restarted()
-      await owner.vault.unlock(PASSPHRASE)
+      await owner.calls.account.createVault({ passphrase: PASSPHRASE })
       await signsIn()
     },
     inSettings: async (

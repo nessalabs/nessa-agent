@@ -61,7 +61,7 @@ impl Registered {
                 credential_id: "owner-key".into(),
                 issued_at: 1,
                 expires_at: None,
-                grants: vec![grant("credential.manage")],
+                grants: vec![grant("organization.manage")],
             })
             .unwrap();
         let clock = Arc::new(Time(AtomicU64::new(10_000)));

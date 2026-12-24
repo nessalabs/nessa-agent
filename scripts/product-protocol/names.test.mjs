@@ -50,8 +50,8 @@ test("[NAMES-001|test|row-left-over] a row for something gone is refused", () =>
   finds(({ names }) => {
     names.values.TabKind.no_such_kind = "other"
   }, /TabKind no_such_kind is not/)
-  finds(({ manifest }) => {
-    manifest.events["browser.agent"] = null
+  finds(({ names }) => {
+    names.undeclaredEvents["browser.agent"] = { name: "window.other", area: "desk" }
   }, /browser\.agent is declared now/)
 })
 
@@ -63,7 +63,7 @@ test("[NAMES-002|test|one-name-twice] two things never get one name", () => {
     names.methods["issue.read"].client = "issues.list"
   }, /client calls of .*would all be called issues\.list/)
   finds(({ names }) => {
-    names.undeclaredEvents["browser.agent"].name = "pairings.waitingChanged"
+    names.events["browser.agent"].name = "pairings.waitingChanged"
   }, /events .*would all be called pairings\.waitingChanged/)
   finds(({ names }) => {
     names.values.WorkspacePaneKind.widget = "plugin"
@@ -224,24 +224,21 @@ test("[NAMES-004|test|right-fits] a permission is about the thing and what is do
 test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of today's policy", () => {
   finds(({ names }) => {
     names.methods["conversation.read"].permission = "sessions.history"
-  }, /conversation\.read: sessions.history comes with sessions\.history, the method with sessions\.read/)
-  finds(({ names }) => {
-    names.methods["accountKey.approve"].permission = "accountKey.read"
-  }, /accountKey.read has methods the policy decides in another way/)
-  finds(({ names }) => {
-    names.narrowed["conversation.send"] = "No reason."
-  }, /conversation\.send: .*narrowed must/)
+  }, /conversation\.read: sessions.history is not what the method asks for, sessions\.read/)
   finds(({ manifest }) => {
     manifest.methods["conversation.send"].grant = "issues.change"
-  }, /conversation\.send: sessions.change comes with sessions\.change, the method with issues\.change/)
-  finds(({ policy }) => delete policy["page.share"], /never permits page\.share/)
+  }, /conversation\.send: sessions.change is not what the method asks for, issues\.change/)
+  finds(({ policy }) => delete policy["pages.share"], /never permits pages\.share/)
   finds(({ names }) => {
     names.secondChecks["page_builds.rs"]["artifacts.change"] = "artifacts.burn"
   }, /secondChecks page_builds\.rs: artifacts.burn/)
   finds(({ secondChecks }) => {
     secondChecks["issues.rs"] = { "owner.surface": true }
   }, /second check issues\.rs owner\.surface has no row/)
-  finds(({ paired }) => paired.reads.delete("grants.follow"), /paired read grants\.follow/)
+  finds(
+    ({ paired }) => paired.reads.delete("grants.follow"),
+    /paired read grants\.follow/,
+  )
   finds(({ paired }) => paired.commands.add("issue.read"), /paired command issue\.read/)
   finds(({ names }) => {
     names.paired.permission = "sessions.peek"

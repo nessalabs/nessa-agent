@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
 import { waitForTurn } from "../turns.ts"
+import { newChat, preparedMessage, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -11,16 +12,14 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const created = await client.conversation.create({ agent: "codex" })
+    const created = await newChat(client, { agent: "codex" })
     const conversationId = created.conversationId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["earlier answer"] }, { do: "end" }],
     })
     const earlierText = "earlier message before resend"
-    const earlier = await client.conversation.submit(
-      client.conversation.prepare(conversationId, earlierText),
-    )
+    const earlier = await sendText(client, conversationId, earlierText)
     const firstSettled = await waitForTurn(
       client,
       conversationId,
@@ -36,8 +35,8 @@ export default story(
       steps: [{ do: "text", chunks: ["retried answer"] }, { do: "end" }],
     })
     const retriedText = "prepared message sent twice"
-    const prepared = client.conversation.prepare(conversationId, retriedText)
-    const submitted = await client.conversation.submit(prepared)
+    const prepared = await preparedMessage(conversationId, retriedText)
+    const submitted = await client.chat.send(prepared)
     const settled = await waitForTurn(
       client,
       conversationId,
@@ -49,14 +48,14 @@ export default story(
     assert.equal(settled.turn.status, "completed")
     assert.equal(settled.turn.executionId, submitted.executionId)
 
-    const again = await client.conversation.submit(prepared)
+    const again = await client.chat.send(prepared)
     assert.equal(
       again.executionId,
       submitted.executionId,
       "resubmitting a settled request id must return the original executionId",
     )
 
-    const view = await client.conversation.read(conversationId)
+    const view = await client.calls.sessions.get({ conversationId })
     const matching = view.messages.filter((each) => each.userText === retriedText)
     assert.equal(matching.length, 1, "the conversation must hold the resent message once")
   },

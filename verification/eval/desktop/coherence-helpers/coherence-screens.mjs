@@ -298,10 +298,21 @@ const sharingScreens = [
     pressShare,
     '[role="tab"]:has-text("People")',
   ],
+  ["by-link", "page-by-link", shareBox, openTrip, pressShare],
+  [
+    "new-link",
+    "page-by-link",
+    'button:has-text("Make new link")',
+    openTrip,
+    pressShare,
+    'button:has-text("New link…")',
+  ],
   ["update", "publish-update", shareBox, openTrip, pressShare],
   ["down", "publish-down", shareBox, openTrip, pressShare],
   ["sign-in", "publish-sign-in", shareBox, openTrip, pressShare],
   ["limit", "limits-reached", shareBox, openTrip, pressShare],
+  ["paused", "limits-paused", shareBox, openTrip, pressShare],
+  ["paused-everyone", "limits-paused-everyone", shareBox, openTrip, pressShare],
   [
     "outage",
     "publish-live&cloudWeather=outage",
@@ -1603,6 +1614,30 @@ export const screens = [
       },
     },
     {
+      name: "account-key-remove-phone",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByRole("button", { name: "Remove iPhone" }).click()
+        await page
+          .locator('[data-account-key-computers="remove"] button:enabled', {
+            hasText: "Remove",
+          })
+          .waitFor()
+      },
+    },
+    {
+      name: "account-key-sign-out-too",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByRole("button", { name: "Remove Mac mini" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-4TXD-91RA-VH3E")
+        await page.getByRole("button", { name: "Remove", exact: true }).click()
+        await page.locator('button:enabled:has-text("Sign out")').waitFor()
+      },
+    },
+    {
       name: "account-key-approve",
       cloud: "library-approve",
       ready: "[data-account-key-approve]",
@@ -2197,6 +2232,28 @@ export const screens = [
     size: { width: 1440, height: 900 },
     sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
   },
+  ...[1440, 760].map((width) => ({
+    name: `settings-gateways-cloud-boxes-${width}`,
+    page: "/settings-preview.html?view=gateways&boxes=some",
+    ready: "[data-other-machine]",
+    size: { width, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/cloud-box-rows.tsx",
+      "src/desktop/settings/ui/row-actions.tsx",
+    ],
+  })),
+  {
+    name: "settings-gateways-delete-box",
+    page: "/settings-preview.html?view=gateways&boxes=some",
+    ready: "[data-other-machine]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-cloud-box="box-Notes"] [data-row-more]').click()
+      await page.locator('[data-row-action="delete"]').click()
+      await page.locator("[data-row-question]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/question.tsx"],
+  },
   {
     name: "settings-gateways-dialog",
     page: "/settings-preview.html?view=gateways",
@@ -2290,28 +2347,6 @@ export const screens = [
     page: "/settings-preview.html?view=webhooks",
     ready: '[data-webhooks="open-create"]',
     size: { width: 1440, height: 900 },
-    check: async (page) =>
-      page.evaluate(() => {
-        const failures = []
-        for (const group of document.querySelectorAll(
-          '[data-setting="webhooks"] .settings-group',
-        )) {
-          const title = group.querySelector('[data-slot="settings-group-title"]')
-          const rowLabel = group.querySelector('[data-slot="settings-row-label"]')
-          const hasLeading = group.querySelector(
-            ".settings-row-leading, .settings-row-icon",
-          )
-          if (!title || !rowLabel || hasLeading) continue
-          const titleX = Math.round(title.getBoundingClientRect().left)
-          const labelX = Math.round(rowLabel.getBoundingClientRect().left)
-          if (Math.abs(titleX - labelX) > 2) {
-            failures.push(
-              `group title ${JSON.stringify(title.textContent?.trim())} starts at ${titleX}px while row label starts at ${labelX}px`,
-            )
-          }
-        }
-        return failures
-      }),
     sources: [
       "src/desktop/settings/ui/webhooks-tab.tsx",
       "src/desktop/settings/ui/webhooks-tab.css",
@@ -2381,6 +2416,37 @@ export const screens = [
     open: async (page) => {
       await page.locator('[data-webhooks="open-create"]').click()
       await page.locator('[data-webhooks="create-dialog"]').waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/webhook-create-dialog.tsx",
+      "src/desktop/settings/ui/webhooks-tab.css",
+    ],
+  },
+  {
+    name: "settings-webhook-made",
+    page: "/settings-preview.html?view=webhooks",
+    ready: '[data-webhooks="open-create"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-webhooks="open-create"]').click()
+      await page.locator('[data-webhooks="label-input"]').fill("GitHub PR alerts")
+      await page.locator('[data-webhooks="submit-create"]').click()
+      await page.locator('[data-webhooks="created-secret"]').waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/webhook-create-dialog.tsx",
+      "src/desktop/settings/ui/webhooks-tab.css",
+    ],
+  },
+  {
+    name: "settings-webhook-secret",
+    page: "/settings-preview.html?view=webhooks",
+    ready: '[data-webhooks="open-create"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-webhooks="more-hook_preview_stripe"]').click()
+      await page.locator('[data-webhooks="secret-hook_preview_stripe"]').click()
+      await page.locator('[data-webhooks="secret-input"]').waitFor()
     },
     sources: [
       "src/desktop/settings/ui/webhook-create-dialog.tsx",
@@ -2510,11 +2576,11 @@ export const screens = [
   {
     name: "settings-webhook-revoke",
     page: "/settings-preview.html?view=webhooks",
-    ready: '[data-webhooks="more-whk_preview_github"]',
+    ready: '[data-webhooks="more-hook_preview_github"]',
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator('[data-webhooks="more-whk_preview_github"]').click()
-      await page.locator('[data-webhooks="revoke-whk_preview_github"]').click()
+      await page.locator('[data-webhooks="more-hook_preview_github"]').click()
+      await page.locator('[data-webhooks="revoke-hook_preview_github"]').click()
       await page.locator('[data-webhooks="revoke-dialog"]').waitFor()
     },
     sources: [

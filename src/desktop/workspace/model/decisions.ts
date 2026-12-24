@@ -62,9 +62,6 @@ export function toDecide(decisions: readonly Decision[]): number {
 /** The decisions dialog's filter: what waits on the person, everything, or what is settled. */
 export type DecisionsFilter = "waiting" | "all" | "decided"
 
-/** How many decisions Chat context lists before "See all". */
-export const decisionsShown = 3
-
 /**
  * Waiting first, then as the gateway listed them: newest first, in the
  * order they were asked, which a clock that stepped back cannot reorder.

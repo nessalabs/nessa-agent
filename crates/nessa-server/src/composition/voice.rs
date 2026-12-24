@@ -8,8 +8,10 @@
 use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};
-use crate::voice::application::VoiceCalls;
-use crate::voice::infrastructure::{DurableVoiceAudit, RealtimeEndpoint, RealtimeHttps};
+use nessa_gateway_sessions::voice::application::VoiceCalls;
+use nessa_gateway_sessions::voice::infrastructure::{
+    DurableVoiceAudit, RealtimeEndpoint, RealtimeHttps,
+};
 
 /// The voice calls kept under `namespace`, or `None` — logged — when the
 /// provider file cannot be used or no HTTP client can be built. Without them
@@ -35,7 +37,8 @@ pub(super) fn compose(
             }
         },
     };
-    let Some(provider) = RealtimeHttps::new(endpoint) else {
+    nessa_https_archives::infrastructure::https_archives::install_tls_backend();
+    let Some(provider) = RealtimeHttps::new(endpoint, reqwest::Client::builder()) else {
         tracing::error!("voice is off this run: no HTTPS client could be built");
         return None;
     };

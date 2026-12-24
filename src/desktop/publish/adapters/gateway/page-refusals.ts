@@ -1,7 +1,12 @@
 import {
-  NessaPagesError,
-  NessaSessionUnavailableError,
+  CallFailed,
+  cloudLimitOf,
+  failedRun,
   PageErrorCode,
+  publishingPausedForEveryone,
+  Refusal,
+  refusalAmong,
+  refusalCode,
   type NessaCloudUsage,
   type NessaCloudUsageAmount,
 } from "@nessa/client/internal"
@@ -10,7 +15,10 @@ import {
   inRun,
   type CloudLimit,
   type CloudRefusal,
+  type LimitReached,
 } from "../../../cloud/model/refusal"
+import { aHigherPlanHelps } from "../../../cloud/model/usage"
+import { LibraryRefused } from "../../../workspace/model/artifact-library"
 
 type Plain = Exclude<
   CloudRefusal["kind"],
@@ -45,7 +53,7 @@ const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLi
     [PageErrorCode.NotPublishable]: "not_publishable",
     [PageErrorCode.CopiesOff]: "copies_off",
     [PageErrorCode.PageTooLarge]: { limit: "page_size" },
-    [PageErrorCode.PageLimitReached]: { limit: "published_pages" },
+    [PageErrorCode.PageLimitReached]: { limit: "account" },
     [PageErrorCode.PublishingPaused]: "paused",
     [PageErrorCode.PageStopped]: "page_stopped",
     [PageErrorCode.NotLive]: "not_allowed",
@@ -65,53 +73,92 @@ const beforePages: ReadonlyMap<string | undefined, Plain> = new Map([
   ["temporarily_unavailable", "unavailable"],
 ])
 
+const unanswered: CloudRefusal = { kind: "unanswered" }
+
+const failures: ReadonlyMap<CallFailed["reason"], CloudRefusal> = new Map([
+  ["not_connected", { kind: "offline" }],
+  ["unreadable", { kind: "malformed" }],
+])
+
 export function refusalFrom(cause: unknown): CloudRefusal {
   if (cause instanceof CloudRefused) return cause.refusal
-  return inRun(saidBy(cause), cause instanceof NessaPagesError ? cause.runId : undefined)
+  if (cause instanceof LibraryRefused) return libraryRefusal(cause.cause)
+  return inRun(saidBy(cause), failedRun(cause))
+}
+
+function libraryRefusal(cause: unknown): CloudRefusal {
+  const isAnswered = cause instanceof Refusal || cause instanceof CallFailed
+  return isAnswered ? refusalFrom(cause) : { kind: "offline" }
 }
 
 function plainly(kind: Plain): CloudRefusal {
   return { kind } as CloudRefusal
 }
 
+const pageRefusal = refusalAmong(PageErrorCode)
+
+function isRepeatInDoubt(cause: unknown): boolean {
+  return cause instanceof Refusal && cause.repeated && cause.applied === "unknown"
+}
+
 function saidBy(cause: unknown): CloudRefusal {
-  if (cause instanceof NessaSessionUnavailableError) return { kind: "offline" }
-  if (!(cause instanceof NessaPagesError)) return { kind: "unanswered" }
-  if (cause.failure === "not_sent") return { kind: "offline" }
-  if (cause.failure === "malformed") return { kind: "malformed" }
-  if (cause.refusal === undefined)
-    return plainly(beforePages.get(cause.code) ?? "unanswered")
-  const said = refusals[cause.refusal]
+  if (cause instanceof CallFailed) return failures.get(cause.reason) ?? unanswered
+  if (isRepeatInDoubt(cause)) return unanswered
+  const refused = pageRefusal(cause)
+  if (refused === undefined)
+    return plainly(beforePages.get(refusalCode(cause)) ?? "unanswered")
+  const reached = cloudLimitOf(cause)
+  if (reached) {
+    const { allowed: most, limit, tierHelps, whileNew, resetsAt } = reached
+    return {
+      kind: "limit_reached",
+      limit,
+      most,
+      tierHelps,
+      whileNew,
+      ...(resetsAt === undefined ? {} : { resetsAt }),
+    }
+  }
+  const forEveryone = publishingPausedForEveryone(cause)
+  if (forEveryone !== undefined) return { kind: "paused", forEveryone }
+  const said = refusals[refused]
   return typeof said === "string"
     ? plainly(said)
     : { kind: "limit_reached", limit: said.limit }
 }
 
-export function isRefusedAs(cause: unknown, ...codes: readonly PageErrorCode[]): boolean {
-  return (
-    cause instanceof NessaPagesError &&
-    cause.refusal !== undefined &&
-    codes.includes(cause.refusal)
-  )
+export function isRefusedAs(cause: unknown, code: PageErrorCode): boolean {
+  return !isRepeatInDoubt(cause) && pageRefusal(cause) === code
 }
 
 function isFull({ used, limit }: NessaCloudUsageAmount): boolean {
   return limit !== undefined && used >= limit
 }
 
-type LimitReached = Extract<CloudRefusal, { readonly kind: "limit_reached" }>
+const dayMs = 24 * 60 * 60_000
+
+export function firstPublishLimit({
+  pages,
+  publishesToday,
+  tier,
+  readAt,
+}: NessaCloudUsage): LimitReached | undefined {
+  if (isFull(pages))
+    return {
+      ...reached("pages", pages),
+      tierHelps: aHigherPlanHelps(tier),
+    }
+  return isFull(publishesToday)
+    ? {
+        ...reached("publishes_per_day", publishesToday),
+        resetsAt: (Math.floor(readAt / dayMs) + 1) * dayMs,
+      }
+    : undefined
+}
 
 function reached(
   limit: CloudLimit,
   { limit: most }: NessaCloudUsageAmount,
 ): LimitReached {
   return { kind: "limit_reached", limit, ...(most === undefined ? {} : { most }) }
-}
-
-export function dayLimit({ publishesToday }: NessaCloudUsage): LimitReached | undefined {
-  return isFull(publishesToday) ? reached("publishes_today", publishesToday) : undefined
-}
-
-export function firstPublishLimit(usage: NessaCloudUsage): LimitReached | undefined {
-  return isFull(usage.pages) ? reached("published_pages", usage.pages) : dayLimit(usage)
 }

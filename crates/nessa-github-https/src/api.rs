@@ -62,16 +62,6 @@ impl GithubHttps {
             .map(|client| Self { app, client })
     }
 
-    pub async fn read_unique_repository(
-        &self,
-        token: &AccessToken,
-        repository: &GithubRepository,
-        kind: GithubReadKind,
-    ) -> GithubResponse {
-        self.repository_get(token, repository, kind, ReadMode::Unique)
-            .await
-    }
-
     async fn repository_get(
         &self,
         token: &AccessToken,
@@ -360,7 +350,6 @@ fn write_response(sent: Result<Answer, Failed>) -> GithubResponse {
 enum ReadMode<'a> {
     Standard,
     Conditional(&'a str),
-    Unique,
 }
 
 fn read_response(sent: Result<Answer, Failed>, mode: ReadMode<'_>) -> GithubResponse {
@@ -388,7 +377,7 @@ fn conditional_answer(
     if answer.status == 304 && matches!(mode, ReadMode::Conditional(_)) {
         return Ok(GithubBody::NotModified);
     }
-    repository_answer(answer, mode).map(|value| GithubBody::Fresh {
+    repository_answer(answer).map(|value| GithubBody::Fresh {
         value,
         bytes: answer.body.len(),
     })
@@ -397,17 +386,9 @@ fn conditional_answer(
 /// What a repository read's answer means. A 403 is a rate limit when
 /// GitHub says so in its headers or names a rate limit in its message
 /// (the secondary limit), and a refused sign-in otherwise.
-fn repository_answer(answer: &Answer, mode: ReadMode<'_>) -> Result<Value, GithubReadFailure> {
+fn repository_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
     match answer.status {
-        200 => match mode {
-            ReadMode::Unique => std::str::from_utf8(&answer.body)
-                .ok()
-                .and_then(|text| nessa_protocol::protocol::unique_value(text).ok())
-                .ok_or(GithubReadFailure::InvalidAnswer),
-            ReadMode::Standard | ReadMode::Conditional(_) => {
-                serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer)
-            }
-        },
+        200 => serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer),
         403 if answer.rate_limited || names_rate_limit(&answer.body) => {
             Err(GithubReadFailure::RateLimited)
         }
@@ -427,7 +408,7 @@ fn write_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
             serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer)
         }
         204 => Ok(Value::Null),
-        _ => repository_answer(answer, ReadMode::Standard),
+        _ => repository_answer(answer),
     }
 }
 
@@ -722,27 +703,8 @@ mod tests {
     }
 
     #[test]
-    fn provider_reads_require_unique_keys_and_share_repository_statuses() {
-        let duplicate = || Answer {
-            body: br#"{"private":true,"private":false}"#.to_vec(),
-            ..answer(200, json!({}))
-        };
-        assert_eq!(
-            read_response(Ok(duplicate()), ReadMode::Unique).body,
-            Err(GithubReadFailure::InvalidAnswer)
-        );
-        assert!(
-            matches!(read_response(Ok(duplicate()), ReadMode::Standard).body, Ok(GithubBody::Fresh { value, .. }) if value == json!({"private":false}))
-        );
-        for status in [200, 304, 403, 404, 429, 500] {
-            let read = |mode| read_response(Ok(answer(status, json!({"id":7}))), mode).body;
-            assert_eq!(read(ReadMode::Unique), read(ReadMode::Standard));
-        }
-    }
-
-    #[test]
     fn repository_reads_refuse_redirects_errors_and_malformed_answers() {
-        let standard = |a: &Answer| repository_answer(a, ReadMode::Standard);
+        let standard = |a: &Answer| repository_answer(a);
         assert_eq!(standard(&answer(200, json!({"id":7}))), Ok(json!({"id":7})));
         for (status, failure) in [
             (301, GithubReadFailure::Moved),

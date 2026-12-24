@@ -18,6 +18,7 @@ import {
   samePeerKey,
   type PairedGateway,
 } from "../pair-gateways.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const UI_TIMEOUT_MS = 30_000
 
@@ -29,15 +30,19 @@ async function grantSharedChat(
   abort: AbortSignal,
 ): Promise<PairedGateway> {
   const paired = await pairGateway(follower, grantor, grantorAddress, abort)
-  await grantor.conversation.share(conversationId, paired.credentialId, ["read"])
-  await follower.peer.follow({
+  await grantor.calls.sharing.setGrant({
+    conversationId,
+    credentialId: paired.credentialId,
+    capabilities: ["read"],
+  })
+  await follower.calls.machines.setPeerGatewayCopied({
     peerKey: [...paired.peerKey],
     conversations: [conversationId],
     keepBytes: 268_435_456,
   })
   await waitFor(
     async () => {
-      const { conversations } = await follower.conversation.list({})
+      const { conversations } = await follower.calls.sessions.list()
       return conversations.some((row) => row.conversationId === conversationId)
     },
     (listed) => listed,
@@ -78,29 +83,27 @@ export default story(
     try {
       const chatId = randomUUID()
       const title = `Shared chat ${seed}`
-      await grantor.client.conversation.create({
+      await newChat(grantor.client, {
         conversationId: chatId,
         agent: agents.codex.kind,
       })
       await agents.codex.queueTurn({
         steps: [{ do: "text", chunks: [`grantor reply ${seed}`] }, { do: "end" }],
       })
-      await grantor.client.conversation.submit(
-        grantor.client.conversation.prepare(chatId, "hello from the grantor"),
-      )
+      await sendText(grantor.client, chatId, "hello from the grantor")
       await waitFor(
         async () =>
-          (await grantor.client.conversation.list({})).conversations.some(
+          (await grantor.client.calls.sessions.list()).conversations.some(
             (each) => each.conversationId === chatId && Boolean(each.title),
           ),
         (listed) => listed,
         AbortSignal.any([abort, AbortSignal.timeout(30_000)]),
         "granted chat to be listed on grantor",
       )
-      await grantor.client.conversation.rename(chatId, title)
+      await grantor.client.calls.sessions.rename({ conversationId: chatId, title })
       await waitFor(
         async () =>
-          (await grantor.client.conversation.list({})).conversations.some(
+          (await grantor.client.calls.sessions.list()).conversations.some(
             (each) => each.conversationId === chatId && each.title === title,
           ),
         (named) => named,
@@ -149,15 +152,19 @@ export default story(
             .map((msg) => msg.userText)
             .filter((text): text is string => Boolean(text))
 
-        const followerSaid = saidOf(await follower.conversation.read(chatId))
-        const grantorSaid = saidOf(await grantor.client.conversation.read(chatId))
+        const followerSaid = saidOf(
+          await follower.calls.sessions.get({ conversationId: chatId }),
+        )
+        const grantorSaid = saidOf(
+          await grantor.client.calls.sessions.get({ conversationId: chatId }),
+        )
         assert.ok(followerSaid.includes("hello from the grantor"))
         assert.deepEqual(followerSaid, grantorSaid.slice(0, followerSaid.length))
 
         await waitFor(
           async () => {
-            const peer = (await follower.peer.list()).items.find((item) =>
-              samePeerKey(item.peerKey, peerKey!),
+            const peer = (await follower.calls.machines.listPeerGateways()).items.find(
+              (item) => samePeerKey(item.peerKey, peerKey!),
             )
             return peer?.sync?.state === "synced" && peer.sync.conversations === 1
           },
@@ -170,12 +177,10 @@ export default story(
         await agents.codex.queueTurn({
           steps: [{ do: "text", chunks: [`follow-up reply ${seed}`] }, { do: "end" }],
         })
-        await grantor.client.conversation.submit(
-          grantor.client.conversation.prepare(chatId, marker),
-        )
+        await sendText(grantor.client, chatId, marker)
         await waitFor(
           async () => {
-            const view = await follower.conversation.read(chatId)
+            const view = await follower.calls.sessions.get({ conversationId: chatId })
             return saidOf(view).filter((text) => text === marker).length === 1
           },
           (saved) => saved,
@@ -211,14 +216,19 @@ export default story(
           `follower refusal reads ${JSON.stringify(refusal)}`,
         )
 
-        const grantorAfter = await grantor.client.conversation.read(chatId)
+        const grantorAfter = await grantor.client.calls.sessions.get({
+          conversationId: chatId,
+        })
         assert.equal(
           JSON.stringify(grantorAfter).includes(note),
           false,
           "follower note was never written on grantor",
         )
 
-        await grantor.client.conversation.unshare(chatId, granted.credentialId)
+        await grantor.client.calls.sharing.revokeGrant({
+          conversationId: chatId,
+          credentialId: granted.credentialId,
+        })
         await waitFor(
           async () =>
             (await page.locator(`[data-session-row="${chatId}"]`).count()) === 0,
@@ -230,7 +240,10 @@ export default story(
         await window.close()
       }
     } finally {
-      if (peerKey) await follower.peer.forget({ peerKey: [...peerKey] }).catch(() => {})
+      if (peerKey)
+        await follower.calls.machines
+          .removePeerGateway({ peerKey: [...peerKey] })
+          .catch(() => {})
       await grantor.close()
     }
   },

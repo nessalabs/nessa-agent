@@ -17,12 +17,13 @@ use async_trait::async_trait;
 use futures_util::{future::select_all, FutureExt};
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
 use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
-use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ConversationListFollowed, ConversationLive, ConversationRow, ConversationsLive,
-    ConversationsShared, FOLLOW_ASK_AGAIN_MS,
+    ConversationsShared,
 };
+use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
+use nessa_product_values::limits::FOLLOW_ASK_AGAIN_MS;
+use nessa_product_values::SharedRefusal;
 use nessa_session_view::{domain::ConversationId, view::ConversationListEntry};
 use nessa_timer::clock;
 use serde::Serialize;

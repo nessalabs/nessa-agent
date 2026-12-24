@@ -48,10 +48,16 @@ pub fn refusal(problem: CloudProblem) -> Response {
         CloudProblem::NotFound => (404, json!({})),
         CloudProblem::SlowDown { seconds } => (429, json!({ "retryAfterSeconds": seconds })),
         CloudProblem::LimitReached => {
-            let bytes = json!({ "limit": "copy_bytes", "allowed": 10, "used": 10, "asked": 1 });
-            (403, bytes)
+            let full = json!({
+                "code": "over_limit", "limit": "stored_bytes", "allowed": 10, "used": 10,
+                "asked": 1, "tierHelps": true, "whileNew": false
+            });
+            (403, full)
         }
-        CloudProblem::Paused => (403, json!({ "feature": "copies", "forEveryone": true })),
+        CloudProblem::Paused => (
+            403,
+            json!({ "code": "feature_paused", "feature": "copies", "forEveryone": true }),
+        ),
         _ => (409, json!({ "newest": 2, "current": 2, "parts": [] })),
     };
     let mut error = json!({ "code": problem.cause(), "message": "no" });

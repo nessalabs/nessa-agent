@@ -3,9 +3,9 @@ use crate::conversation::application::{GrantLogPlace, ShareGrants};
 use crate::product::{read_access::paired_receiver, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_people::shapes::{GrantFollowed, GrantHeld};
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{GrantFollowed, GrantHeld};
 use std::sync::Arc;
 use tokio::sync::watch;
 

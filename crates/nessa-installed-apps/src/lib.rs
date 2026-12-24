@@ -15,11 +15,6 @@
 //!
 //! `AppStore` is reached through a `HeldStore`: one lock, and the way off the
 //! async threads that the store's adapter supplies.
-//!
-//! Arrows are calls. Cedar admits every method as `credential.manage`, so
-//! only the owner's own window reaches here. The gateway is the one
-//! authority on what is installed: a window renders only what `apps.read`
-//! hands it, and installs only the bytes whose digest it showed the owner.
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod application;
 pub mod records;

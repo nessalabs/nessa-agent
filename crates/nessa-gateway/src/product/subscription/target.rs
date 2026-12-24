@@ -10,10 +10,8 @@ use nessa_agent_ports::agent_execution::sessions::{
     ChangeWatchState, CommittedChangeWatch, StorageError,
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
-    product_event, product_method, MAX_PAYLOAD_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
-};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::limits::{MAX_PAYLOAD_BYTES, SUBSCRIPTION_DELIVERY_TIMEOUT_MS};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_session_view::domain::ConversationId;
 use nessa_timer::clock::Instant;
@@ -31,7 +29,7 @@ fn envelope_bytes() -> usize {
     static BYTES: OnceLock<usize> = OnceLock::new();
     *BYTES.get_or_init(|| {
         let frame = EventFrame::push(
-            product_event::FOLLOWS_CHANGED,
+            nessa_contract_desk::events::FOLLOWS_CHANGED,
             &Value::Null,
             u64::MAX,
             u64::MAX,
@@ -81,7 +79,7 @@ pub(super) async fn authorize_batch(
     session: &AuthenticatedSession,
     target: &Target,
 ) -> Result<AuthenticatedSession, &'static str> {
-    let method = product_method::CONVERSATION_SUBSCRIBE_EVENTS;
+    let method = nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_EVENTS;
     let current = admit_now(state, session, method).await?;
     read_access::admit_conversation(state, &current, &target.conversation).await?;
     Ok(current)
@@ -140,7 +138,7 @@ mod tests {
         let largest = Value::from("x".repeat(room));
         assert!(fits(&largest));
         assert!(!fits(&Value::from("x".repeat(room + 1))));
-        let name = product_event::FOLLOWS_CHANGED;
+        let name = nessa_contract_desk::events::FOLLOWS_CHANGED;
         let frame = EventFrame::push(name, &largest, u64::MAX, u64::MAX).unwrap();
         let text = OutgoingMessage::Event(frame).to_wire_text().unwrap();
         assert!(text.len() <= MAX_PAYLOAD_BYTES as usize);

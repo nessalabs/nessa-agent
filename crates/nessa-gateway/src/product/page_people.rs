@@ -1,7 +1,7 @@
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::{PersonHere, PersonState};
 use nessa_cloud_contract::{InviteRole, PageRole as CloudPageRole};
-use nessa_protocol::product::generated::{
+use nessa_contract_cloud::shapes::{
     PageErrorCode, PageInviteParams, PageInviteRole, PagePeopleParams, PagePeopleResult,
     PagePerson, PagePersonResult, PagePersonState, PageRemovePersonParams, PageRemovePersonResult,
     PageRole, PageSetRoleParams,
@@ -9,7 +9,7 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 use super::not_available::refuse;
-use super::page_builds::{asked, caller, code_of, cursor_fits, cut, ids_fit, request_fits};
+use super::page_builds::{asked, caller, cursor_fits, cut, ids_fit, refusal_of, request_fits};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 
@@ -76,7 +76,7 @@ pub(super) async fn dispatch(
                 let listed = builders
                     .people(&params.page_id, params.cursor.as_deref())
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 Ok(success(
                     &id,
                     &PagePeopleResult {
@@ -92,7 +92,7 @@ pub(super) async fn dispatch(
                 request_fits(&params.request_id)?;
                 ids_fit(&[&params.page_id])?;
                 if !email_fits(&params.email) {
-                    return Err(PageErrorCode::InvalidRequest);
+                    return Err(PageErrorCode::InvalidRequest.into());
                 }
                 let person = builders
                     .invite(
@@ -103,7 +103,7 @@ pub(super) async fn dispatch(
                         cloud_role(params.role),
                     )
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 Ok(person_answer(&id, params.request_id, person))
             })
             .await
@@ -122,7 +122,7 @@ pub(super) async fn dispatch(
                         cloud_role(params.role),
                     )
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 Ok(person_answer(&id, params.request_id, person))
             })
             .await
@@ -140,7 +140,7 @@ pub(super) async fn dispatch(
                         params.expected_person_change,
                     )
                     .await
-                    .map_err(code_of)?;
+                    .map_err(refusal_of)?;
                 Ok(success(
                     &id,
                     &PageRemovePersonResult {
@@ -153,7 +153,7 @@ pub(super) async fn dispatch(
         }
         _ => return failure(&id, "unknown_method"),
     };
-    answered.unwrap_or_else(|code| failure(&id, code.as_str()))
+    answered.unwrap_or_else(|refusal| refusal.answer(&id))
 }
 
 fn person_answer(id: &str, request_id: String, person: PersonHere) -> OutgoingMessage {

@@ -111,7 +111,7 @@ fn listed(
     )
     .and_then(|listing| listing.compiled_defaults(snapshot))
     .unwrap();
-    crate::product::agents_listing::AgentsListing::list(&listing, snapshot).unwrap()
+    nessa_gateway_machines::agent_programs::AgentsListing::list(&listing, snapshot).unwrap()
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn namespace_with_registry() -> (tempfile::TempDir, std::path::PathBuf, LocalCre
             credential_id: "credential".into(),
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
-            grants: ["credential.manage".into()]
+            grants: ["organization.manage".into()]
                 .into_iter()
                 .map(|action| CredentialGrantDto {
                     action,
@@ -473,7 +473,7 @@ async fn startup_records_offline_credential_rotations_once() {
             issued_at: now - 1,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "credential.manage".into(),
+                action: "organization.manage".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),
@@ -494,7 +494,7 @@ async fn startup_records_offline_credential_rotations_once() {
             .unwrap();
     }
     store
-        .recover_owner("owner-new".into(), &["credential.manage"], now, None)
+        .recover_owner("owner-new".into(), &["organization.manage"], now, None)
         .unwrap();
     nessa_local_storage::create_directory(&namespace.join("receiver-access")).unwrap();
     let log = FileDeletionLog::open(namespace.join("backup")).unwrap();
@@ -1429,7 +1429,11 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("nessa-terminal-helper");
     let runtime = tracing::subscriber::with_default(subscriber, || {
-        prepare_terminal_runtime(dir.path(), Some(missing.clone()))
+        prepare_terminal_runtime(
+            dir.path(),
+            Some(missing.clone()),
+            &Arc::new(crate::terminal::SystemTerminalHost),
+        )
     });
     assert!(runtime.is_none());
     let output = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
@@ -1484,8 +1488,10 @@ async fn waiting_in_a_composed_server(settings: Option<&str>) -> Vec<&'static st
     let product = product_state(&config, Arc::new(StartupClock), None, &leader)
         .await
         .unwrap();
-    let waiting = product.routes.methods_not_set_up();
-    drop(product);
+    let bound = std::net::SocketAddr::from(([127, 0, 0, 1], 8080));
+    let team = super::super::team_connectors::compose;
+    let served = team(product.routes, &leader, &config, bound, None, None);
+    let waiting = served.await.unwrap().methods_not_set_up();
     leader.release().await.unwrap();
     waiting
 }

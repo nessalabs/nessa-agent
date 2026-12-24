@@ -166,6 +166,7 @@ mod unix_stub {
                     return vec![HelperMessage::OpenFailed {
                         id,
                         reason: "already open".into(),
+                        may_have_run: false,
                     }];
                 }
                 match guardian.spawn_shell() {
@@ -184,6 +185,7 @@ mod unix_stub {
                     None => vec![HelperMessage::OpenFailed {
                         id,
                         reason: "stub could not start a shell".into(),
+                        may_have_run: false,
                     }],
                 }
             }

@@ -344,6 +344,8 @@ impl SharedChats for OneSharedChat {
             vec![serde_json::from_value(json!({
                 "conversationId": Uuid::from_u128(77).to_string(),
                 "title": "Elsewhere",
+                "preview": null,
+                "createdAtMs": 1,
                 "updatedAtMs": 1,
                 "running": false,
                 "archived": false,

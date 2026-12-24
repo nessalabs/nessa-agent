@@ -10,6 +10,8 @@ use crate::application::{
 };
 use crate::domain::ChannelId;
 use nessa_agent_domain::agent_execution::leases::EnvironmentRef;
+use nessa_auth::application::app_credential::is_app_principal;
+use nessa_auth::domain::Owner;
 use nessa_conversation_core::ConversationId;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -121,10 +123,14 @@ impl ConversationService {
     ) -> Result<TerminalPlace, ConversationError> {
         match origin {
             TerminalOrigin::Channel(channel) => {
+                let owner = self.writing_app(caller)?.map_or_else(
+                    || caller.owner(),
+                    |app| Owner::person(caller.organization_id.clone(), app.acts_for),
+                );
                 self.admit_terminal(
                     caller,
                     AccessResource::Catalogue {
-                        owner: &caller.owner(),
+                        owner: &owner,
                         app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
                     },
                 )?;
@@ -167,9 +173,12 @@ impl ConversationService {
                 })
                 .ok_or(ConversationError::Unavailable),
             Some(id) => {
-                let channel = self
-                    .channel_for_action(caller, id, AccessAction::ChannelUse)
-                    .await?;
+                let action = if is_app_principal(&caller.principal_id) {
+                    AccessAction::TerminalUse
+                } else {
+                    AccessAction::ChannelUse
+                };
+                let channel = self.channel_for_action(caller, id, action).await?;
                 Ok(TerminalPlace::Here {
                     folder: channel.folder().path.as_path().to_path_buf(),
                 })

@@ -24,7 +24,7 @@ export default story(
       "auto",
     )
     const before = new Set(
-      (await client.conversation.list({})).conversations.map(
+      (await client.calls.sessions.list()).conversations.map(
         (each) => each.conversationId,
       ),
     )
@@ -84,7 +84,7 @@ export default story(
       above.startsWith("access_above_caller"),
       `a thread asked above its Auto parent was not refused: ${above}`,
     )
-    const made = (await client.conversation.list({})).conversations
+    const made = (await client.calls.sessions.list()).conversations
       .map((each) => each.conversationId)
       .filter((id) => !before.has(id))
     assert.deepEqual(
@@ -92,9 +92,18 @@ export default story(
       new Set([keptId, plainId]),
       "the refused call made a thread",
     )
-    assert.equal((await client.conversation.read(keptId)).approvalMode, "auto")
-    assert.equal((await client.conversation.read(plainId)).approvalMode, "ask")
-    assert.equal((await client.conversation.read(parentId)).approvalMode, "auto")
+    assert.equal(
+      (await client.calls.sessions.get({ conversationId: keptId })).approvalMode,
+      "auto",
+    )
+    assert.equal(
+      (await client.calls.sessions.get({ conversationId: plainId })).approvalMode,
+      "ask",
+    )
+    assert.equal(
+      (await client.calls.sessions.get({ conversationId: parentId })).approvalMode,
+      "auto",
+    )
     assert.deepEqual(window.errors(), [])
   },
 )

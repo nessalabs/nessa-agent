@@ -10,12 +10,16 @@ description = "The gateway's handlers for the machines and agent programs a gate
 test-support = []
 
 [dependencies]
+nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-product-values = { path = "../nessa-product-values" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-compute = { path = "../nessa-compute" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 nessa-login-shell = { path = "../nessa-login-shell" }
 nessa-processes = { path = "../nessa-processes" }
@@ -24,6 +28,8 @@ nessa-conversation = { path = "../nessa-conversation" }
 nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
 getrandom = "0.3"
+nessa-https-archives = { path = "../nessa-https-archives" }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "http2", "json", "rustls-no-provider", "stream"] }
 sha2 = "0.10"
 tempfile = "3"
 zeroize = "=1.9.0"
@@ -45,11 +51,11 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
+nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
 nessa-host-release = { path = "../nessa-host-release" }
 base64 = "0.22"
 futures-util = "0.3"
 libc = "0.2"
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "http2", "json", "rustls-no-provider", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 url = "2"
@@ -62,6 +68,7 @@ nessa-keychain = { path = "../nessa-keychain" }
 security-framework = "3.7"
 
 [dev-dependencies]
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-acp = { path = "../nessa-acp" }
 nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
@@ -73,6 +80,7 @@ nessa-session-store = { path = "../nessa-session-store" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 axum = { version = "0.8", features = ["ws"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", features = ["agent37", "testing"] }
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 

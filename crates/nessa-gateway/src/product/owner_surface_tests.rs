@@ -1,7 +1,8 @@
 use super::guest_bridge_route::bridge_admits;
+use super::second_right;
 use super::session_journal::SocketJournal;
 use super::state::{ProductDependencies, ProductRouteState};
-use super::{second_right, shares};
+use crate::product::method_list::ProductMethod;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::dto::CredentialTransitionDto;
 use nessa_auth::application::origin::CredentialOrigin;
@@ -20,9 +21,7 @@ use nessa_auth::domain::{
     Resource, ResourceId,
 };
 use nessa_gateway_machines::agents::application::{AgentProbe, AgentProbeEvidence};
-use nessa_protocol::product::generated::ProductMethod;
-use nessa_protocol::product_contract::generated::SessionCloseReason;
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_types::agents::AgentId;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -181,31 +180,12 @@ fn route_state(
     )
 }
 
-fn frame(method: &str, params: serde_json::Value) -> RequestFrame {
-    RequestFrame {
-        kind: "req".to_owned(),
-        id: "req-1".to_owned(),
-        method: method.to_owned(),
-        params,
-    }
-}
-
-fn error_code(message: &OutgoingMessage) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_str(&message.to_wire_text().unwrap()).unwrap();
-    value
-        .get("error")
-        .and_then(|err| err.get("code"))
-        .and_then(|code| code.as_str())
-        .map(str::to_owned)
-}
-
 #[tokio::test]
 async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
-    let grants = &nessa_types::permissions::work_and(&[
+    let grants = &nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
         "sessions.history",
         "artifacts.read",
-        "credential.manage",
-    ]);
+    ]));
     let paired_snap = snapshot_for("cred-paired", IssuanceCause::DevicePairing, grants);
     let owner_snap = snapshot_for("cred-owner", IssuanceCause::Bootstrap, grants);
     let unavail_snap = snapshot_for("cred-unavail", IssuanceCause::Bootstrap, grants);
@@ -242,7 +222,7 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
             enterprise
                 || others.contains(name)
                 || name.starts_with("org.attest")
-                || name.starts_with("share.offer")
+                || name.starts_with("share.")
         });
     for method in guarded {
         let paired = second_right::admit(&state, &paired, method, &search).await;
@@ -252,22 +232,6 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
         let away = second_right::admit(&state, &unavailable, method, &search).await;
         assert_eq!(away, Err("temporarily_unavailable"), "{method}");
     }
-
-    let paired_shares = shares::dispatch(
-        &state,
-        &paired,
-        frame("share.received", serde_json::json!({})),
-    )
-    .await;
-    assert_eq!(error_code(&paired_shares).as_deref(), Some("forbidden"));
-    let owner_shares = shares::dispatch(
-        &state,
-        &owner,
-        frame("share.received", serde_json::json!({})),
-    )
-    .await;
-    assert_ne!(error_code(&owner_shares).as_deref(), Some("forbidden"));
-    assert_ne!(error_code(&owner_shares).as_deref(), Some("unauthorized"));
 
     let paired_journal = SocketJournal::enter(&state, SessionKind::Person, paired.clone())
         .await
@@ -290,31 +254,24 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
 }
 
 #[tokio::test]
-async fn guest_and_visitor_sessions_bypass_owner_surface_check_on_shares_dispatch() {
-    let guest_id = format!("{GUEST_CREDENTIAL_PREFIX}slot-1");
-    let visitor_id = format!("{VISITOR_CREDENTIAL_PREFIX}slot-1");
-    let guest = authenticate(
-        &guest_id,
-        snapshot_for(&guest_id, IssuanceCause::Bootstrap, &[]),
-    )
-    .await;
-    let visitor = authenticate(
-        &visitor_id,
-        snapshot_for(&visitor_id, IssuanceCause::Bootstrap, &[]),
-    )
-    .await;
+async fn someone_shared_with_from_elsewhere_needs_no_right_over_this_window() {
     let state = route_state(HashMap::new());
-
-    for session in [guest, visitor] {
-        let answer = shares::dispatch(
-            &state,
-            &session,
-            frame("share.received", serde_json::json!({})),
-        )
-        .await;
-        let code = error_code(&answer);
-        assert_ne!(code.as_deref(), Some("forbidden"));
-        assert_ne!(code.as_deref(), Some("unauthorized"));
+    let methods = ProductMethod::ALL.iter().map(|method| method.as_str());
+    let shares = methods.filter(|name| name.starts_with("share.") && !name.contains("offer"));
+    let shares: Vec<_> = shares.collect();
+    assert_eq!(shares.len(), 6);
+    for prefix in [GUEST_CREDENTIAL_PREFIX, VISITOR_CREDENTIAL_PREFIX] {
+        let id = format!("{prefix}slot-1");
+        let session = snapshot_for(&id, IssuanceCause::Bootstrap, &[]);
+        let session = authenticate(&id, session).await;
+        for method in &shares {
+            let admitted =
+                second_right::admit(&state, &session, method, &serde_json::Value::Null).await;
+            assert_eq!(admitted, Ok(()), "{id} {method}");
+        }
+        let linking =
+            second_right::admit(&state, &session, "org.link", &serde_json::Value::Null).await;
+        assert!(linking.is_err());
     }
 }
 

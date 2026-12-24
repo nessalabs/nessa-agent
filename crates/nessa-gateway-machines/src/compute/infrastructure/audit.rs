@@ -47,6 +47,9 @@ fn acted(action: &Action) -> (&'static str, Value) {
 fn initiator(by: &Initiator) -> Value {
     match by {
         Initiator::Person(principal) => json!({ "kind": "principal", "principalId": principal }),
+        Initiator::Agent { principal, chat } => {
+            json!({ "kind": "agent", "principalId": principal, "conversationId": chat })
+        }
         Initiator::Nessa => json!({ "kind": "system", "component": "compute_sweep" }),
     }
 }
@@ -197,7 +200,7 @@ impl AccountAudit for DurableComputeAudit {
             "action": action,
             "details": details,
             "cause": match event.by {
-                Initiator::Person(_) => "caller_requested",
+                Initiator::Person(_) | Initiator::Agent { .. } => "caller_requested",
                 Initiator::Nessa => "swept",
             },
             "initiator": initiator(&event.by),

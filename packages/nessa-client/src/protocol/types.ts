@@ -7,7 +7,6 @@ export type {
   ClientRole,
   EventFrame,
   GatewayError,
-  HealthResult,
   ReqFrame,
   ResFrame,
   Scope,
@@ -43,5 +42,5 @@ export type ClientEventMap = {
   "terminal.output": import("../generated/product.js").TerminalOutput
   "terminal.listed": import("../generated/product.js").TerminalListed
   "rule.changed": import("../generated/product.js").RuleChanged
-  "browser.agent": { tab: string; active: boolean; reset?: boolean; tabs?: string[] }
+  "browser.agent": import("../generated/product.js").BrowserAgentChanged
 }

@@ -21,7 +21,8 @@ use crate::agent_execution::{
     permissions::ActionContext,
     providers::{
         AgentProvider, CleanupReport, NativeExecutionHandoff, OperationCapabilities,
-        ProviderOpenControl, ProviderOperationFailure, ProviderSessionState, SessionCloseRequest,
+        ProviderOpenControl, ProviderOperationFailure, ProviderSession, ProviderSessionState,
+        SessionCloseRequest,
     },
     sessions::{
         attachment::AttachmentLease, AttachedProvider, InvocationCancellationEvent, SessionManager,
@@ -99,15 +100,71 @@ enum WorkPhase {
 struct OwnedWork {
     work_generation: WorkGeneration,
     phase: WorkPhase,
+    execution: Option<ExecutionId>,
+    asks: StopAsks,
     // The first stop affecting this owner; later cleanup/close cannot replace its cause.
     cancellation: watch::Sender<Option<InvocationCancellationEvent>>,
 }
+/// Who asked the agent program to stop one turn. An ask counts from the moment it is
+/// made, until the program refuses it: an answer that got lost may have stopped the turn.
+#[derive(Default)]
+struct StopAsks {
+    accepted: Option<ActionContext>,
+    unanswered: Vec<(u64, ActionContext)>,
+}
+impl StopAsks {
+    fn first(&self) -> Option<&ActionContext> {
+        let unanswered = self.unanswered.first().map(|(_, actor)| actor);
+        self.accepted.as_ref().or(unanswered)
+    }
+    fn answered(&mut self, ask: u64, refused: bool) {
+        let Some(at) = self.unanswered.iter().position(|(id, _)| *id == ask) else {
+            return;
+        };
+        let (_, actor) = self.unanswered.remove(at);
+        if !refused {
+            self.accepted.get_or_insert(actor);
+        }
+    }
+}
+impl OwnedWork {
+    fn stopped_before_handoff(&self) -> bool {
+        let first = self.cancellation.borrow();
+        let stopped = first
+            .as_ref()
+            .is_some_and(|stop| stop.cause == SchedulingCause::TurnStopped);
+        stopped && !matches!(self.phase, WorkPhase::Executing)
+    }
+}
 #[derive(Clone)]
 pub(super) struct ActiveExecution {
-    work: u64,
     work_generation: WorkGeneration,
     pub(super) id: ExecutionId,
     pub(super) configured: Arc<dyn AgentProvider>,
+}
+fn turn_stopped(actor: Option<ActionContext>) -> InvocationCancellationEvent {
+    InvocationCancellationEvent {
+        cause: SchedulingCause::TurnStopped,
+        actor,
+    }
+}
+/// What a stop of one turn found, and did, in one look.
+pub(super) enum TurnStop {
+    /// No turn here has that id: it waits, its outcome is known, or it has ended.
+    Absent,
+    /// It is never given to the agent program, and ends as stopped.
+    Stopped,
+    /// It ends with the agent, for the reason that was there first.
+    Closing,
+    /// The agent program has it and cannot stop one turn.
+    Unsupported,
+    /// The agent program has it, and is to be asked. The answer goes to
+    /// [`SessionLifecycle::turn_stop_answered`].
+    Ask {
+        session: ProviderSession,
+        permit: WorkPermit,
+        turn: u64,
+    },
 }
 /// Why something asks to be let in, which decides whether a close that waits
 /// for the taken work to end still lets it.
@@ -342,7 +399,11 @@ impl WorkPermit {
         *self.binding.lock().expect("work binding")
     }
     pub(super) fn activate(&self) -> Result<(), AgentError> {
-        self.owner.activate_waiting(self)
+        self.owner.activate_waiting(self, None)
+    }
+    /// [`Self::activate`] for the turn `id`, which a stop finds from here on.
+    pub(super) fn select(&self, id: ExecutionId) -> Result<(), AgentError> {
+        self.owner.activate_waiting(self, Some(id))
     }
     pub(super) fn defer(&self) -> Result<(), AgentError> {
         self.owner.defer_active(self)
@@ -408,6 +469,31 @@ impl WorkPermit {
     }
     pub(super) fn cancellation(&self) -> Option<InvocationCancellationEvent> {
         self.cancellation.borrow().clone()
+    }
+    /// Whether a stop of this one turn reached it before the agent program did.
+    pub(super) fn turn_stopped(&self) -> bool {
+        let state = self.owner.state.lock().expect("session lifecycle");
+        let work = state.work.get(&self.id).expect("owned work permit");
+        work.stopped_before_handoff()
+    }
+    /// The outcome of the turn is known, so no later stop finds it. True when a stop
+    /// came first and the agent program never gets the turn.
+    pub(super) fn retire_turn(&self) -> bool {
+        let mut state = self.owner.state.lock().expect("session lifecycle");
+        let work = state.work.get_mut(&self.id).expect("owned work permit");
+        work.execution = None;
+        work.stopped_before_handoff()
+    }
+    /// The first stop that reached the turn, or else the one that the agent program
+    /// accepted first, or else the first it has not answered. No later stop finds the turn. Whether that stop ended
+    /// the turn is for the turn's outcome to say.
+    pub(super) fn end_turn(&self) -> Option<InvocationCancellationEvent> {
+        let mut state = self.owner.state.lock().expect("session lifecycle");
+        let work = state.work.get_mut(&self.id).expect("owned work permit");
+        work.execution = None;
+        let first = work.cancellation.borrow().clone();
+        let asked = || work.asks.first().cloned();
+        first.or_else(|| asked().map(|actor| turn_stopped(Some(actor))))
     }
     pub(super) fn stop_notice(&self) -> watch::Receiver<Option<InvocationCancellationEvent>> {
         self.cancellation.clone()
@@ -1250,10 +1336,18 @@ impl SessionLifecycle {
     ) -> Result<WorkPermit, AgentError> {
         let _tree = self.hold_tree_admission()?;
         let mut state = self.state.lock().expect("session lifecycle");
+        self.accept_work_locked(&mut state, phase, purpose)
+    }
+    fn accept_work_locked(
+        self: &Arc<Self>,
+        state: &mut State,
+        phase: WorkPhase,
+        purpose: Purpose,
+    ) -> Result<WorkPermit, AgentError> {
         if matches!(phase, WorkPhase::Waiting)
             && matches!(state.attachment, AttachmentState::Failed { .. })
         {
-            return Err(AgentError::AttachmentUnavailable(Self::phase(&state)));
+            return Err(AgentError::AttachmentUnavailable(Self::phase(state)));
         }
         if state.draining.is_some() && matches!(purpose, Purpose::NewTurn | Purpose::Setting) {
             return Err(AgentError::Closed);
@@ -1262,7 +1356,7 @@ impl SessionLifecycle {
         // negations joined: an open session takes work, and a closing one still
         // takes the waiting kind for as long as it accepts it.
         let accepted = matches!(state.work_status, WorkStatus::Open)
-            || (matches!(phase, WorkPhase::Waiting) && self.accepts_waiting(&state));
+            || (matches!(phase, WorkPhase::Waiting) && self.accepts_waiting(state));
         if !accepted {
             if let Some(error) = state
                 .cleanup
@@ -1300,7 +1394,7 @@ impl SessionLifecycle {
             return Err(AgentError::AttachmentUnavailable(phase));
         }
         if matches!(purpose, Purpose::Control | Purpose::Setting) && !state.provider_ready {
-            return Err(AgentError::AttachmentUnavailable(Self::phase(&state)));
+            return Err(AgentError::AttachmentUnavailable(Self::phase(state)));
         }
         let id = state.next_work;
         state.next_work += 1;
@@ -1311,6 +1405,8 @@ impl SessionLifecycle {
             OwnedWork {
                 work_generation,
                 phase,
+                execution: None,
+                asks: StopAsks::default(),
                 cancellation,
             },
         );
@@ -1322,7 +1418,11 @@ impl SessionLifecycle {
             cancellation: cancellation_notice,
         })
     }
-    fn activate_waiting(&self, permit: &WorkPermit) -> Result<(), AgentError> {
+    fn activate_waiting(
+        &self,
+        permit: &WorkPermit,
+        execution: Option<ExecutionId>,
+    ) -> Result<(), AgentError> {
         let mut state = self.state.lock().expect("session lifecycle");
         if !matches!(state.work_status, WorkStatus::Open)
             || !state.provider_ready
@@ -1349,6 +1449,7 @@ impl SessionLifecycle {
         }
         work.work_generation = work_generation;
         work.phase = WorkPhase::Active;
+        work.execution = execution;
         *permit.binding.lock().expect("work binding") = (work_generation, provider_generation);
         Ok(())
     }
@@ -1440,35 +1541,75 @@ impl SessionLifecycle {
             return Err(AgentError::Closed);
         }
         let work_generation = state.work_generation;
+        if let Some(owned) = state.work.get_mut(&work.id) {
+            owned.execution = Some(id.clone());
+        }
         state.active = Some(ActiveExecution {
-            work: work.id,
             work_generation,
             id,
             configured,
         });
         Ok(work_generation)
     }
-    /// The work owner arbitrates Stop against native_handoff under one lock.
-    pub(super) fn cancel_preparing_turn(&self, id: &ExecutionId) -> bool {
+    /// Stop the turn `id`, or say what has it. One look decides, under the lock that
+    /// native_handoff, a close and the ending of the turn take too. Linear in the
+    /// turns that wait or run. `actor` is recorded with the stop.
+    pub(super) fn stop_turn(
+        self: &Arc<Self>,
+        id: &ExecutionId,
+        actor: Option<&ActionContext>,
+    ) -> TurnStop {
+        let tree = self.hold_tree_admission();
         let mut state = self.state.lock().expect("session lifecycle");
-        let Some(active) = state.active.as_ref().filter(|active| &active.id == id) else {
-            return false;
+        let open = tree.is_ok() && matches!(state.work_status, WorkStatus::Open);
+        let session = match &state.attachment {
+            AttachmentState::Attached { provider, .. } if open && state.provider_ready => {
+                Some(provider.session.clone())
+            }
+            _ => None,
         };
-        let work_id = active.work;
-        let Some(work) = state.work.get_mut(&work_id) else {
-            return false;
+        let known = |(_, work): &(&u64, &mut OwnedWork)| work.execution.as_ref() == Some(id);
+        let Some((key, work)) = state.work.iter_mut().find(known) else {
+            return TurnStop::Absent;
         };
-        if !matches!(work.phase, WorkPhase::Active) {
-            return false;
+        if let Some(first) = work.cancellation.borrow().as_ref() {
+            return match first.cause {
+                SchedulingCause::TurnStopped => TurnStop::Stopped,
+                _ => TurnStop::Closing,
+            };
         }
-        if work.cancellation.borrow().is_none() {
-            work.cancellation
-                .send_replace(Some(InvocationCancellationEvent {
-                    cause: SchedulingCause::TurnStopped,
-                    actor: None,
-                }));
+        if !matches!(work.phase, WorkPhase::Executing) {
+            let stop = turn_stopped(actor.cloned());
+            work.cancellation.send_replace(Some(stop));
+            return TurnStop::Stopped;
         }
-        true
+        let Some(session) = session else {
+            return TurnStop::Closing;
+        };
+        if !session.supports_turn_cancel() {
+            return TurnStop::Unsupported;
+        }
+        let turn = *key;
+        let accepted = self.accept_work_locked(&mut state, WorkPhase::Active, Purpose::Control);
+        let Ok(permit) = accepted else {
+            return TurnStop::Closing;
+        };
+        if let (Some(actor), Some(work)) = (actor, state.work.get_mut(&turn)) {
+            work.asks.unanswered.push((permit.id, actor.clone()));
+        }
+        TurnStop::Ask {
+            session,
+            permit,
+            turn,
+        }
+    }
+    /// The agent program answered the stop that `ask` carried, or its answer got lost.
+    /// A refused one leaves nothing behind.
+    pub(super) fn turn_stop_answered(&self, turn: u64, ask: &WorkPermit, refused: bool) {
+        let mut state = self.state.lock().expect("session lifecycle");
+        if let Some(work) = state.work.get_mut(&turn) {
+            work.asks.answered(ask.id, refused);
+        }
     }
     pub(super) fn finish_execution(&self, work_generation: WorkGeneration) {
         let mut state = self.state.lock().expect("session lifecycle");
@@ -1755,7 +1896,8 @@ impl SessionLifecycle {
             false
         }
     }
-    // Save each admitted owner's first causal stop before waking any operation.
+    /// Save each admitted owner's first causal stop before waking any operation. A
+    /// person who asked the agent program to stop the turn came first.
     fn notify_stop(&self, state: &mut State, request: &SessionCloseRequest, include_waiting: bool) {
         let actor = match request {
             SessionCloseRequest::Explicit(actor) => Some(actor.clone()),
@@ -1778,7 +1920,10 @@ impl SessionLifecycle {
                 && (include_waiting || !matches!(work.phase, WorkPhase::Waiting))
                 && work.cancellation.borrow().is_none()
             {
-                work.cancellation.send_replace(Some(cancellation.clone()));
+                let asked = work.asks.first().cloned();
+                let first = asked.map(|actor| turn_stopped(Some(actor)));
+                let first = first.unwrap_or_else(|| cancellation.clone());
+                work.cancellation.send_replace(Some(first));
             }
         }
         self.stop.send_replace(());

@@ -13,6 +13,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { fillNewProject, openNewProject } from "../../desktop/pages/new-project.ts"
 import { chat, chooseRowAction } from "../pages/chat.ts"
 import { STEP_MS, replyText, waitForTurn } from "../turns.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -100,7 +101,7 @@ export default story(
         }
 
         await flow.waitFor({ state: "detached", timeout: STEP_MS })
-        const { channels } = await client.channels.list()
+        const { channels } = await everyProject(client)
         const listed = channels.find((each) => each.name === options.name)
         assert.ok(listed, `gateway must list channel ${options.name}`)
         assert.equal(listed.coordinatorOn, true)
@@ -182,20 +183,20 @@ export default story(
       const childMatch = /child=([0-9a-f-]{36})/.exec(madeReply)
       assert.ok(childMatch, `expected child thread id in ${madeReply}`)
       const childId = childMatch[1]
-      const listedChild = (await client.conversation.list({})).conversations.find(
+      const listedChild = (await client.calls.sessions.list()).conversations.find(
         (each) => each.conversationId === childId,
       )
       assert.equal(listedChild?.channelId, made.channelId)
 
       const beforeFork = new Set(
-        (await client.conversation.list({})).conversations.map(
+        (await client.calls.sessions.list()).conversations.map(
           (each) => each.conversationId,
         ),
       )
       await chooseRowAction(window.page, made.coordinatorConversationId, "Fork", abort)
       const fork = await waitFor(
         async () => {
-          const { conversations } = await client.conversation.list({})
+          const { conversations } = await client.calls.sessions.list()
           return conversations.find((each) => !beforeFork.has(each.conversationId))
         },
         (found) => found !== undefined,

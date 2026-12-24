@@ -1,5 +1,7 @@
 use std::{ffi::OsString, path::Path, sync::Arc};
 
+#[cfg(unix)]
+use nessa_compute::infrastructure::{BoatConfig, BoatProvider};
 use nessa_compute::{
     application::{Compute, ComputeProvider},
     domain::ComputeCloud,
@@ -8,11 +10,18 @@ use nessa_compute::{
         SystemPrograms,
     },
 };
+#[cfg(unix)]
+use nessa_gateway_machines::compute::infrastructure::SavedBoat;
+#[cfg(unix)]
+use nessa_gateway_machines::workspaces::application::Settings;
 use nessa_gateway_machines::{
     agents::application::{launch_search_path, HostEnvironment},
     compute::{
-        application::{AccountMaker, ComputeAccount, ComputeDesk},
-        infrastructure::{DurableComputeAudit, LambdaMaker, ModalMaker, SavedLambda, SavedModal},
+        application::{AccountKey, AccountMaker, ComputeAccount, ComputeDesk},
+        infrastructure::{
+            DownloadedPrices, DurableComputeAudit, LambdaMaker, ModalMaker, SavedLambda,
+            SavedModal, PUBLISHED_PRICES,
+        },
     },
 };
 use nessa_lambda_client::{Pace, LAMBDA_API};
@@ -23,6 +32,7 @@ use nessa_vault::{
 
 use super::local_auth::{conversation_root, SystemClock};
 
+const PRICES_OVERRIDE: &str = "NESSA_COMPUTE_PRICES_URL";
 const LAMBDA_API_OVERRIDE: &str = "NESSA_COMPUTE_LAMBDA_API";
 const KEPT_VARIABLES: [&str; 7] = [
     "HOME",
@@ -47,10 +57,17 @@ fn program_env(host: Arc<dyn HostEnvironment>) -> ProgramEnv {
     })
 }
 
+#[cfg(unix)]
+pub(super) struct BoatAccount {
+    pub(super) settings: Arc<dyn Settings>,
+    pub(super) api: String,
+}
+
 pub(super) fn compose(
     namespace: &Path,
     vault: &Arc<Vault>,
     host: Arc<dyn HostEnvironment>,
+    #[cfg(unix)] boat: BoatAccount,
 ) -> Arc<ComputeDesk> {
     let folder = namespace.join("compute");
     let env = program_env(host);
@@ -63,13 +80,24 @@ pub(super) fn compose(
         let name = EntryName::new(name).expect("static vault entry");
         Arc::new(VaultSecret::new(vault.clone(), name))
     };
-    let account = |cloud, entry, provider: Arc<dyn ComputeProvider>, maker| ComputeAccount {
+    let account = |cloud, provider: Arc<dyn ComputeProvider>, key| ComputeAccount {
         cloud,
-        ends_machines_itself: cloud == ComputeCloud::Modal,
+        ends_machines_itself: cloud != ComputeCloud::Lambda,
         compute: Compute::new(provider, audit.clone()),
-        entry,
-        maker,
+        key,
     };
+    let mut accounts = Vec::new();
+
+    #[cfg(unix)]
+    {
+        let sign_in = Arc::new(SavedBoat(boat.settings));
+        let provider = BoatProvider::new(BoatConfig { api: boat.api }, sign_in.clone());
+        accounts.push(account(
+            ComputeCloud::Boat,
+            Arc::new(provider),
+            AccountKey::SignedIn(sign_in),
+        ));
+    }
 
     let modal_entry = entry("compute-modal");
     let modal = ModalConfig {
@@ -83,19 +111,18 @@ pub(super) fn compose(
     });
     let modal_keys = Arc::new(SavedModal(modal_entry.clone()));
     let modal_provider = Arc::new(ModalProvider::new(modal, modal_keys, programs.clone()));
-    let mut accounts = vec![account(
-        ComputeCloud::Modal,
-        modal_entry,
-        modal_provider,
-        modal_maker,
-    )];
+    let modal_key = AccountKey::Saved {
+        entry: modal_entry,
+        maker: modal_maker,
+    };
+    accounts.push(account(ComputeCloud::Modal, modal_provider, modal_key));
 
     let lambda_entry = entry("compute-lambda");
     let lambda = LambdaConfig {
         api: std::env::var(LAMBDA_API_OVERRIDE).unwrap_or_else(|_| LAMBDA_API.to_owned()),
         ssh: "ssh".into(),
         env,
-        folder,
+        folder: folder.clone(),
         pace: Pace::default(),
     };
     let lambda_keys = Arc::new(SavedLambda(lambda_entry.clone()));
@@ -103,9 +130,15 @@ pub(super) fn compose(
         Ok(provider) => {
             let provider = Arc::new(provider);
             let maker = Arc::new(LambdaMaker(provider.clone()));
-            accounts.push(account(ComputeCloud::Lambda, lambda_entry, provider, maker));
+            let key = AccountKey::Saved {
+                entry: lambda_entry,
+                maker,
+            };
+            accounts.push(account(ComputeCloud::Lambda, provider, key));
         }
         Err(error) => tracing::error!(%error, "Lambda is off this run"),
     }
-    Arc::new(ComputeDesk::new(accounts, audit))
+    let url = std::env::var(PRICES_OVERRIDE).unwrap_or_else(|_| PUBLISHED_PRICES.to_owned());
+    let prices = Arc::new(DownloadedPrices::new(url, folder.join("prices.json")));
+    Arc::new(ComputeDesk::new(accounts, audit).with_prices(prices))
 }

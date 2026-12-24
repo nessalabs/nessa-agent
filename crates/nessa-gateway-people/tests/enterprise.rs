@@ -1,29 +1,26 @@
-#[path = "support/asking.rs"]
-mod asking;
 #[path = "support/world.rs"]
 mod world;
 
-use asking::{ask, Happened, Said};
 use nessa_auth::application::org_publication::RuleChangeError;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{MembershipRole, PersonName};
-use nessa_enterprise::application::{
-    AdminChange, AdminPeopleAnswer, AdminPeoplePage, AdminPerson, AdminRelayAnswer, ApplyAnswer,
-    JoinAnswer,
-};
-use nessa_enterprise::domain::{EnterpriseId, OrgEntry, OrgName, Refusal, Revision, Standing};
-use nessa_gateway_frame::testing::SignedIn;
-use nessa_gateway_frame::Handle;
-use nessa_gateway_people::EnterpriseArea;
-use nessa_product_values::Method;
-use nessa_protocol::product::generated::ProductMethod;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     EnterpriseAdminsSet, EnterpriseInspectInvite, EnterpriseInvite, EnterpriseInvites,
     EnterpriseJoin, EnterpriseLeave, EnterprisePeople, EnterprisePersonRemove,
     EnterprisePersonRename, EnterprisePersonRestore, EnterprisePersonSuspend,
     EnterprisePrepareAdmin, EnterpriseRemoveOrg, EnterpriseRepin, EnterpriseSetIdentity,
     EnterpriseSetPolicy, EnterpriseStatus, EnterpriseWithdrawInvite,
 };
+use nessa_enterprise::application::{
+    AdminChange, AdminPeopleAnswer, AdminPeoplePage, AdminPerson, AdminRelayAnswer, ApplyAnswer,
+    JoinAnswer,
+};
+use nessa_enterprise::domain::{EnterpriseId, OrgEntry, OrgName, Refusal, Revision, Standing};
+use nessa_gateway_frame::testing::SignedIn;
+use nessa_gateway_frame::testing::{ask, Happened, Said};
+use nessa_gateway_frame::Handle;
+use nessa_gateway_people::EnterpriseArea;
+use nessa_product_values::Method;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use serde_json::{json, Value};
 use world::{caller, person, token, view, World, GOOD_TOKEN, NOW_MS};
@@ -55,13 +52,12 @@ where
 #[test]
 fn every_enterprise_and_directory_method_has_its_handler() {
     let routes = of_one().area().routes();
-    for method in ProductMethod::ALL {
-        let name = method.as_str();
+    for name in nessa_contract_people::methods::names::ALL {
         let ours = name.starts_with("enterprise.") || name.starts_with("directory.");
         let shared = ["directory.share", "directory.revoke", "directory.grants"];
         assert_eq!(
             routes.answers(name),
-            ours && !shared.contains(&name),
+            ours && !shared.contains(name),
             "{name}"
         );
     }

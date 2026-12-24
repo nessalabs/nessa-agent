@@ -63,8 +63,8 @@ export default story(
       "composer model chip to be enabled",
     )
 
-    const before = await client.conversation.read(chatId)
-    const { agents } = await client.agents.list()
+    const before = await client.calls.sessions.get({ conversationId: chatId })
+    const { agents } = await client.calls.agents.list()
     const runs = agents.find(
       (entry) =>
         entry.agent === before.runtime?.agent &&
@@ -97,7 +97,8 @@ export default story(
         .getByRole("menuitemradio", { name: ACCESS_LABEL[startMode], exact: true })
         .click()
       await waitFor(
-        async () => (await client.conversation.read(chatId)).approvalMode,
+        async () =>
+          (await client.calls.sessions.get({ conversationId: chatId })).approvalMode,
         (mode) => mode === startMode,
         abort,
         `chat access mode to switch to ${startMode}`,
@@ -209,7 +210,7 @@ export default story(
       `Fast availability matches ${target.displayName}`,
     )
 
-    const preSendView = await client.conversation.read(chatId)
+    const preSendView = await client.calls.sessions.get({ conversationId: chatId })
     const seen = new Set(preSendView.messages.map((message) => message.executionId))
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["model=${configuration.model}"] }, { do: "end" }],
@@ -222,7 +223,7 @@ export default story(
 
     await waitFor(
       async () => {
-        const view = await client.conversation.read(chatId)
+        const view = await client.calls.sessions.get({ conversationId: chatId })
         return (
           view.runtime?.model === target.modelId &&
           !view.modelChange &&
@@ -242,7 +243,7 @@ export default story(
       `reply confirming ${target.modelId} to appear in window`,
     )
 
-    const afterView = await client.conversation.read(chatId)
+    const afterView = await client.calls.sessions.get({ conversationId: chatId })
     assert.equal(afterView.approvalMode, endMode)
 
     const stepped = endMode !== startMode ? "This chat uses Ask for approval." : undefined

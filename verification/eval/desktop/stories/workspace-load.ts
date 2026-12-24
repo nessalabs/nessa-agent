@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const WORKSPACE = "[data-workspace]"
 const LIST_SEARCH_INPUT = ".workspace-list .workspace-search input"
@@ -33,18 +34,17 @@ export default story(
     }
     await Promise.all(
       ids.map(async (conversationId, index) => {
-        await client.conversation.create({ conversationId, agent: agent.kind })
-        await client.conversation.submit(
-          client.conversation.prepare(
-            conversationId,
-            `workspace load seeded session ${index + 1}`,
-          ),
+        await newChat(client, { conversationId, agent: agent.kind })
+        await sendText(
+          client,
+          conversationId,
+          `workspace load seeded session ${index + 1}`,
         )
       }),
     )
     await waitFor(
       async () => {
-        const listed = await client.conversation.list({})
+        const listed = await client.calls.sessions.list()
         return ids.every((id) =>
           listed.conversations.some((each) => each.conversationId === id),
         )

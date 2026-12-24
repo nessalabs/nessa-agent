@@ -16,7 +16,7 @@ sources:
   - crates/nessa-conversation/src/application/service/moving/channels.rs
   - crates/nessa-conversation/src/application/service/moving/folder_copies.rs
   - crates/nessa-conversation-stores/src/infrastructure/folder_copies.rs
-  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/mod.rs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ProjectPlace.tla

@@ -5,10 +5,11 @@ use futures_util::future::BoxFuture;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{
-    AdmittedAs, Allowed, End, Ends, Gate, How, NotAdmitted, Refusal, Routes, WayIn, Wire,
+    AdmittedAs, Allowed, AskAgain, Connected, End, Ends, Gate, How, NotAdmitted, Refusal, Routes,
+    WayIn, Wire,
 };
 use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::product::methods;
+
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_telemetry::Run;
 use serde_json::Value;
@@ -25,11 +26,19 @@ use super::socket::{
 };
 use super::state::{note_limit, ProductRouteState};
 
+mod methods {
+    pub use nessa_contract_desk::methods::*;
+    pub use nessa_contract_machines::methods::*;
+    pub use nessa_contract_people::methods::*;
+    pub use nessa_contract_sessions::methods::*;
+    pub use nessa_contract_work::methods::*;
+}
+
 macro_rules! answered_by_areas {
     ($($method:ident)*) => {
         macro_rules! answered_by_an_area {
             () => {
-                $(nessa_protocol::product::generated::ProductMethod::$method)|*
+                $(crate::product::method_list::ProductMethod::$method)|*
             };
         }
 
@@ -52,10 +61,52 @@ answered_by_areas! {
     ConversationArchive
     ConversationUnarchive
     ConversationDelete
+    ConversationShare
+    ConversationUnshare
+    ConversationShares
+    ProfileList
+    ProfileSave
+    ProfileRemove
+    ProfileAttachConnector
+    ProfileDetachConnector
+    ConnectorList
+    ConnectorCreate
+    ConnectorRemove
+    ConnectorAuthorize
+    ConnectorRevoke
+    GithubAppRead
+    GithubAppRegister
     ConversationPermissionRules
     ConversationRevokePermissionRule
+    ConversationSetApprovalMode
+    ConversationSetModel
+    ConversationSwitchAgent
+    ConversationStartFresh
+    ConversationResetSandbox
+    ConversationReorder
+    ConversationRemove
+    ConversationClose
+    ConversationDecisions
+    ConversationPauseAutoPick
+    DecisionExplain
+    DecisionLog
+    DecisionOverview
+    DecisionHelperSettings
+    DecisionSetHelper
+    DecisionHelperQueue
+    DecisionShowAnyway
+    DecisionForgetNote
+    ProjectRules
+    RuleChange
     ReplyStyleRead
     ReplyStyleSet
+    VoiceStatus
+    VoiceSaveKey
+    VoiceForgetKey
+    VoiceStartCall
+    VoiceRead
+    VoiceRenewCall
+    VoiceEndCall
     FolderList
     FolderCreate
     FolderRename
@@ -80,6 +131,7 @@ answered_by_areas! {
     McpServersRevoke
     OwnerChoices
     OwnerPeople
+    OwnerTransfer
     PersonRename
     PersonMembership
     PersonInvite
@@ -88,6 +140,33 @@ answered_by_areas! {
     PersonRemove
     PersonRestore
     PersonSetRole
+    ConversationSetUsageLimitAutoContinue
+    PreviewOpen
+    ServerHealth
+    ReferenceOpen
+    WorkspacePublish
+    WorkspaceAnswer
+    WorkspaceArrange
+    WorkspaceClosePane
+    WorkspaceRead
+    ServerReach
+    ServerActivity
+    ServerDrain
+    ServerReopen
+    TerminalOpen
+    TerminalList
+    TerminalAttach
+    TerminalFocus
+    TerminalFit
+    TerminalDetach
+    TerminalInput
+    TerminalHistory
+    TerminalRead
+    TerminalClose
+    TerminalRename
+    TerminalResumeSettings
+    TerminalSetResumeSettings
+    TerminalForgetSaved
     EnterpriseStatus
     EnterpriseLeave
     EnterpriseInspectInvite
@@ -123,15 +202,109 @@ answered_by_areas! {
     GuestKey
     GuestDial
     GuestHangUp
+    GuestRefresh
+    VisitorStatement
     CredentialIssue
     CredentialIssueWindow
     CredentialList
     CredentialRevoke
     BrowserLoginCode
+    ShareGrant
+    ShareRevoke
+    ShareList
+    ShareReceived
+    ShareChats
+    ShareCandidates
+    DirectoryShare
+    DirectoryRevoke
+    DirectoryGrants
+    BoatStatus
+    BoatSave
+    BoatSignIn
+    BoatCancelSignIn
+    BoatDisconnect
+    Agent37Status
+    Agent37Save
+    Agent37Disconnect
+    CloudRead
+    CloudChoose
+    CloudAwsProfiles
+    CloudAwsBegin
+    CloudAwsRead
+    CloudAwsPlan
+    CloudAwsBack
+    CloudAwsApprove
+    CloudAwsRemove
+    CloudAwsAgain
+    CloudAwsClose
+    CloudAwsGateway
+    ComputeAccounts
+    ComputeConnect
+    ComputeDisconnect
+    ComputeOffers
+    ComputePrices
+    ComputeGroups
+    ComputeGroup
+    ComputeAddresses
+    ComputeStart
+    ComputeStop
+    ComputeRun
+    ComputeStartJob
+    ComputeReadJob
+    ComputeStopJob
     RecordList
     RecordRead
     RecordWrite
     RecordDelete
+    ArtifactSave
+    McpCallTool
+    McpReadResource
+    McpSendMessage
+    McpUpdateModelContext
+    McpReleaseApp
+    ArtifactGet
+    ArtifactVersions
+    ArtifactComments
+    ArtifactReplies
+    ArtifactComment
+    ArtifactReply
+    ArtifactResolve
+    ArtifactRevise
+    ArtifactLibrary
+    ArtifactOpened
+    ArtifactChats
+    ArtifactCreate
+    ArtifactRename
+    ArtifactMove
+    ArtifactDelete
+    ArtifactLink
+    ArtifactUnlink
+    IssueReadText
+    IssueChildren
+    IssueReadGithub
+    IssueUpdate
+    IssueSetStatus
+    IssueHandOff
+    IssueSetHelper
+    IssueComment
+    IssueLinkExternal
+    DevicesList
+    AgentsList
+    AgentsDescribe
+    AgentsRuntimeStatus
+    AgentsRecheckRuntimes
+    AgentsSetExecutablePath
+    AgentsSetEnabled
+    AgentsSetNativeHooks
+    AgentsSetLaunchSource
+    AgentsApplyLaunchSources
+    AgentAccountList
+    AgentAccountAdd
+    AgentAccountRename
+    AgentAccountSetDefault
+    AgentAccountSetKey
+    AgentAccountRemove
+    AgentAccountSignInCommand
 }
 
 pub(super) use answered_by_an_area;
@@ -149,7 +322,7 @@ pub(super) fn set_up(areas: &Areas, routes: Routes) -> Areas {
 
 pub(super) async fn answer(
     state: &ProductRouteState,
-    session: &AuthenticatedSession,
+    connected: Connected,
     admitted: Admitted,
     journal: Option<Arc<SocketJournal>>,
     run: Run,
@@ -168,7 +341,7 @@ pub(super) async fn answer(
         id, method, params, ..
     } = frame;
     let areas = &state.areas;
-    let Some(request) = areas.request(&method, id.clone(), params, session.clone(), ends) else {
+    let Some(request) = areas.request(&method, id.clone(), params, connected, ends) else {
         return nothing_done(&id, "unknown_method");
     };
     request_runs::carried(&run, areas.answer(request.holding(place), &gate)).await
@@ -189,6 +362,9 @@ pub(super) async fn answer_in_a_lane(
     let RequestFrame {
         id, method, params, ..
     } = frame;
+    let connected = state
+        .connection_work
+        .connected(&connected, None, None, standing_of(state));
     let areas = &state.areas;
     let Some(request) = areas.request(&method, id.clone(), params, connected, ends) else {
         return nothing_done(&id, "unknown_method");
@@ -253,6 +429,21 @@ impl Wire for SocketWire {
             other => other,
         }
     }
+}
+
+struct AsTheyStandNow(ProductRouteState);
+
+#[async_trait]
+impl AskAgain for AsTheyStandNow {
+    async fn may_call(&self, session: &AuthenticatedSession, method: &'static str) -> bool {
+        super::socket::admit_now(&self.0, session, method)
+            .await
+            .is_ok()
+    }
+}
+
+pub(super) fn standing_of(state: &ProductRouteState) -> Arc<dyn AskAgain> {
+    Arc::new(AsTheyStandNow(state.clone()))
 }
 
 struct SocketGate<'a> {

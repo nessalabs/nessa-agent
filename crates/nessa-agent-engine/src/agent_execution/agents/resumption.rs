@@ -243,7 +243,7 @@ impl Agent {
     }
 
     /// Write down what is missing of every turn the agent had finished when the
-    /// process ended ([`finished_turn_ids`]), and answer how many there were.
+    /// process ended ([`finished_turn_ids`](nessa_agent_ports::agent_execution::agents::saved_resumption::finished_turn_ids)), and answer how many there were.
     /// Nothing is sent and nothing is decided, so this needs no attached
     /// provider, permission or approval mode, and it comes before any question
     /// about resuming or stopping the turns that are left.

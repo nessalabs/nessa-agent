@@ -354,6 +354,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::PlanWrite
             | AccessAction::AppRecordsRead
             | AccessAction::AppRecordsChange
+            | AccessAction::AppMachinesRead
+            | AccessAction::AppMachinesUse
             | AccessAction::ProjectRulesRead
             | AccessAction::DecisionScreen
             | AccessAction::HelperContextRead
@@ -1237,6 +1239,58 @@ fn spec_plugrec_006_a_turn_reaches_records_only_in_its_apps_live_chat_while_they
             )),
             action == AccessAction::AppRecordsRead
         );
+    }
+}
+
+#[test]
+fn spec_appright_019_a_turn_uses_machines_only_in_its_apps_live_chat_while_it_may_rent() {
+    let policy = policy();
+    let (org, owner, app, guest) = (
+        organization("org"),
+        principal("owner"),
+        principal("app-lab"),
+        principal("guest"),
+    );
+    let made =
+        |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
+    let reads = [AppRight::ComputeReadEverywhere];
+    let rents = [AppRight::ComputeChangeEverywhere];
+    let other = [AppRight::RecordsChange, AppRight::ChatsChangeEverywhere];
+    for action in [AccessAction::AppMachinesRead, AccessAction::AppMachinesUse] {
+        let ask = |chat: &Conversation, principal: &PrincipalId, app_holds| {
+            allowed(&policy.evaluate(&AccessAsk {
+                subject: AccessSubject::AgentTurn {
+                    organization: &org,
+                    principal,
+                    owner_initiated: true,
+                    conversation: "source",
+                    is_helper: false,
+                },
+                action,
+                resource: AccessResource::of(chat),
+                held: None,
+                request: RequestShape {
+                    app_holds,
+                    ..RequestShape::default()
+                },
+                target: None,
+            }))
+        };
+        assert!(ask(&made(false), &app, Some(&rents[..])));
+        assert!(ask(&made(false), &owner, Some(&rents[..])));
+        assert_eq!(
+            ask(&made(false), &owner, Some(&reads[..])),
+            action == AccessAction::AppMachinesRead
+        );
+        assert!(!ask(&made(false), &guest, Some(&rents[..])));
+        assert!(!ask(&made(true), &owner, Some(&rents[..])));
+        assert!(!ask(&made(false), &owner, Some(&other[..])));
+        assert!(!ask(&made(false), &owner, None));
+        assert!(!ask(
+            &conversation("org", "owner", false),
+            &owner,
+            Some(&rents[..])
+        ));
     }
 }
 
@@ -3705,6 +3759,8 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
         AccessAction::RequestAccess,
         AccessAction::AppRecordsRead,
         AccessAction::AppRecordsChange,
+        AccessAction::AppMachinesRead,
+        AccessAction::AppMachinesUse,
     ] {
         assert!(
             !calls(&shared(ShareRole::Use, true), action, false),

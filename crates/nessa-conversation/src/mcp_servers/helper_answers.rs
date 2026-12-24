@@ -1,6 +1,6 @@
+use nessa_contract_sessions::shapes::TranscriptTurn;
 use nessa_projection::transcript::fit_within;
 use nessa_projection_core::slice::clipped_encoded;
-use nessa_protocol::product::generated::TranscriptTurn;
 use serde_json::{json, Value};
 
 use super::conversation_tools::{fits, most_that_fits};

@@ -16,6 +16,7 @@ import {
 } from "../src/sandbox.ts"
 import { startEgressProcess, type EgressProcessHandle } from "./egress-process.ts"
 import { withModelProvider, type ModelProviderHandle } from "./fake-model-probe.ts"
+import { newChat } from "../src/client-steps.ts"
 
 function readClaudeAgent(namespace: string): {
   readonly agent: SandboxAgent
@@ -140,51 +141,61 @@ export async function createClaudeTeamChat(
   },
 ): Promise<string> {
   const { provider, name, model } = options
-  const listed = await client.groups.list()
+  const listed = await client.calls.organization.listGroups()
   const root = listed.groups.find((each) => each.parentId === null)
   assert.ok(root, "root group exists")
-  const team = await client.groups.create(listed.revision, root.id, `${name} team`)
-  const session = await client.auth.session()
+  const team = await client.calls.organization.createGroup({
+    revision: listed.revision,
+    parentId: root.id,
+    name: `${name} team`,
+  })
+  const session = await client.calls.connection.get()
   assert.ok(session.membershipId)
-  await client.groups.addMember(
-    (await client.groups.list()).revision,
-    team.groupId,
-    session.membershipId,
-  )
-  const profiles = await client.team.profiles(team.groupId)
-  const profile = await client.team.saveProfile(profiles.revision, {
+  await client.calls.organization.addGroupMember({
+    revision: (await client.calls.organization.listGroups()).revision,
+    groupId: team.groupId,
+    membershipId: session.membershipId,
+  })
+  const profiles = await client.calls.organization.listAgentProfiles({
+    ownerId: team.groupId,
+  })
+  const profile = await client.calls.organization.saveAgentProfile({
+    revision: profiles.revision,
     ownerId: team.groupId,
     name: `${name} profile`,
     agent: "claude",
     model,
   })
-  const account = await client.modelAccounts.get(team.groupId)
-  await client.modelAccounts.setKey(
-    name,
-    account.revision,
-    team.groupId,
-    "anthropic",
-    provider.key(name),
+  const account = await client.calls.account.listModelKeys({ groupId: team.groupId })
+  await client.calls.account.setModelKey(
+    {
+      revision: account.revision,
+      groupId: team.groupId,
+      provider: "anthropic",
+      apiKey: provider.key(name),
+    },
+    { requestId: name },
   )
-  const channel = await client.channels.create({
-    requestId: `${name}-channel`,
-    name: `${name} project`,
-    agent: "claude",
-    model,
-    coordinator: false,
-  })
-  await client.channels.transfer({
-    requestId: `${name}-transfer`,
-    channelId: channel.channelId,
-    to: { kind: "group", id: team.groupId },
-    profileId: profile.profileId,
-  })
+  const channel = (
+    await client.calls.projects.create(
+      { name: `${name} project`, agent: "claude", model, coordinator: false },
+      { requestId: `${name}-channel` },
+    )
+  ).channel
+  await client.calls.organization.setOwner(
+    {
+      channelId: channel.channelId,
+      to: { kind: "group", id: team.groupId },
+      profileId: profile.profileId,
+    },
+    { requestId: `${name}-transfer` },
+  )
   const conversationId = randomUUID()
-  await client.conversation.create({
+  await newChat(client, {
     conversationId,
     agent: "claude",
     channelId: channel.channelId,
   })
-  await client.team.setProfile(conversationId, profile.profileId)
+  await client.calls.sessions.setProfile({ conversationId, profileId: profile.profileId })
   return conversationId
 }

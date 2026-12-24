@@ -62,12 +62,10 @@ export default story(
 
     const resource = { kind: "conversation" as const, id: shared }
     const subject = { kind: "person" as const, id: people.reader.principalId }
-    const granted = await owner.shares.grant({
-      requestId: `${shared}-library`,
-      resource,
-      subject,
-      access: "read",
-    })
+    const granted = await owner.calls.sharing.setShare(
+      { resource, subject, access: "read" },
+      { requestId: `${shared}-library` },
+    )
     assert.equal(granted.applied, true)
     const { rows } = await libraryRows(reader)
     assert.deepEqual(
@@ -86,12 +84,10 @@ export default story(
       "the name query is case folded",
     )
 
-    await owner.shares.revoke({
-      requestId: `${shared}-library-stop`,
-      resource,
-      subject,
-      expectedRevision: granted.revision,
-    })
+    await owner.calls.sharing.revokeShare(
+      { resource, subject, expectedRevision: granted.revision },
+      { requestId: `${shared}-library-stop` },
+    )
     assert.deepEqual(
       (await libraryRows(reader)).rows,
       [],

@@ -2,7 +2,6 @@
 //! errors, and the signals and commands that move between the hub and views.
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tokio::sync::mpsc;
 
 /// Terminals one person may hold at once, running or ended.
 pub const MAX_TERMINALS_PER_OWNER: usize = 32;
@@ -188,6 +187,7 @@ pub enum TerminalError {
     Invalid,
     /// The program could not be started.
     Spawn(String),
+    StartUnsure(String),
     /// A kept program's file could not be changed.
     Storage(String),
     /// The helper refused the change, or the wait ended while it was still there.
@@ -222,7 +222,7 @@ pub enum EngineCommand {
     /// Start showing this view: a checkpoint, then live frames, on `out`.
     Attach {
         key: ViewKey,
-        out: mpsc::Sender<TerminalSignal>,
+        out: super::ViewSender,
     },
     Detach {
         key: ViewKey,

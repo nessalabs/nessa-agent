@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
 import { AGENT, appWorld } from "../apps.ts"
+import { sentPackage } from "../../src/client-steps.ts"
 
 const APP = "lab-notes"
 
@@ -99,9 +100,17 @@ export default story(
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()
     const pkg = labNotes()
-    const review = await owner.apps.review(pkg)
-    await owner.apps.install(pkg, review.digest, randomUUID())
-    await owner.apps.setMounted(APP, true, randomUUID())
+    const review = await owner.calls.plugins.review({
+      transfer: await sentPackage(owner, pkg),
+    })
+    await owner.calls.plugins.install(
+      { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+      { requestId: randomUUID() },
+    )
+    await owner.calls.plugins.setPinned(
+      { appId: APP, sidebar: true },
+      { requestId: randomUUID() },
+    )
     await world.agent(AGENT).queueTurn({
       steps: [
         {

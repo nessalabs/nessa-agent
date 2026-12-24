@@ -2,12 +2,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
-use nessa_gateway_frame::{Refused, Routes};
-use nessa_github_access::{GithubAccess, GithubConnections};
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     GithubAddComment, GithubCancel, GithubComments, GithubConnect, GithubDisconnect, GithubFeed,
     GithubLiveEvents, GithubReactComment, GithubRepositories, GithubStatus, GithubUnreactComment,
 };
+use nessa_gateway_frame::{Refused, Routes};
+use nessa_github_access::{GithubAccess, GithubConnections};
 use tokio::sync::Mutex;
 
 use super::refusals::Everywhere;

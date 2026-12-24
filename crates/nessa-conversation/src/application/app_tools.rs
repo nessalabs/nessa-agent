@@ -1,0 +1,26 @@
+use nessa_auth::domain::PrincipalId;
+use nessa_types::app_rights::AppRight;
+
+use super::ConversationFuture;
+
+pub const LIST_RECORDS_TOOL: &str = "records.list";
+pub const READ_RECORD_TOOL: &str = "records.read";
+pub const WRITE_RECORD_TOOL: &str = "records.write";
+
+pub const READ_MACHINES_TOOL: &str = "machines.read";
+pub const USE_MACHINES_TOOL: &str = "machines.use";
+
+pub(crate) fn is_app_tool(tool: &str) -> bool {
+    [
+        LIST_RECORDS_TOOL,
+        READ_RECORD_TOOL,
+        WRITE_RECORD_TOOL,
+        READ_MACHINES_TOOL,
+        USE_MACHINES_TOOL,
+    ]
+    .contains(&tool)
+}
+
+pub trait AppHoldings: Send + Sync {
+    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppRight>>;
+}

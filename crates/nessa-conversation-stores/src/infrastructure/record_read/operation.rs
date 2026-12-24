@@ -3,8 +3,7 @@ use super::source::ReadSelection;
 use crate::application::{RecordHead, RecordReadError, RecordReadOperation, RecordReadValue};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
-use nessa_session_records::{RecordReadStatus, RecordStreamIdentity};
-use nessa_session_store::RecordStorage;
+use nessa_session_records::{RecordReadStatus, RecordStreamIdentity, RecordStreams};
 use nessa_session_view::read_scope::ReadRefusal;
 use nessa_sync::replication::{application::SourceError, domain::Scope};
 use std::sync::Arc;
@@ -25,7 +24,7 @@ pub(super) struct ReadWork {
 }
 
 pub(super) fn execute(
-    storage: Arc<RecordStorage>,
+    storage: Arc<dyn RecordStreams>,
     runtime: Handle,
     session: SessionId,
     identity: RecordStreamIdentity,
@@ -34,10 +33,10 @@ pub(super) fn execute(
     work: ReadWork,
 ) -> Result<RecordReadValue, RecordReadError> {
     let mut source = runtime
-        .block_on(storage.record_source_expected(&session, &identity))
+        .block_on(storage.open_expected(&session, &identity))
         .map_err(storage_error)?;
     admitted
-        .check_opened(&source, &observed)
+        .check_opened(&*source, &observed)
         .map_err(RecordReadError::Admission)?;
     let ReadWork {
         operation,
@@ -52,8 +51,8 @@ pub(super) fn execute(
             steps,
             &*stopped,
             &*budget_elapsed,
-            || source.bounded_head(&observed),
-            || wait_storage.wait_for_discovery_release(&identity, &*wait_budget),
+            || source.head(&observed),
+            || wait_storage.wait_for_release(&identity, &*wait_budget),
         )
         .map(|head| {
             RecordReadValue::Head(RecordHead {
@@ -68,8 +67,8 @@ pub(super) fn execute(
                 steps,
                 &*stopped,
                 &*budget_elapsed,
-                || source.bounded_page(&page),
-                || wait_storage.wait_for_discovery_release(&identity, &*wait_budget),
+                || source.page(&page),
+                || wait_storage.wait_for_release(&identity, &*wait_budget),
             )
             .map(RecordReadValue::Page)
         }

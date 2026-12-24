@@ -37,7 +37,7 @@ export default story(
     try {
       const { page } = await people.owner.window("chromium")
       await openAgentsTab(page, abort)
-      const listed = await owner.agents.runtimeStatus()
+      const listed = await owner.calls.agents.listRuntimes()
       for (const status of listed.agents) {
         await settled(page, status.agent, abort)
         const shown = await waitFor(

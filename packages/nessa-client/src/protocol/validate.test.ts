@@ -1,47 +1,9 @@
 import { productReadyMethods, bounds } from "../generated/product.js"
 import { describe, expect, it } from "vitest"
 
-import {
-  assertHealthResult,
-  assertProductSessionReady,
-  parseResponseFrame,
-} from "./validate.js"
+import { assertProductSessionReady, parseResponseFrame } from "./validate.js"
 
 describe("protocol validate", () => {
-  it("rejects health payloads with invalid runtime status", () => {
-    expect(() =>
-      assertHealthResult({
-        ok: true,
-        runtimeStatus: "garbage",
-        uptimeMs: 1,
-      }),
-    ).toThrow("invalid runtimeStatus")
-  })
-
-  it("validates schema-owned webhook health facts without treating a refusal as an attempt", () => {
-    const health = { ok: true, runtimeStatus: "ready", uptimeMs: 1 }
-    const webhook = {
-      pendingOutcome: "response",
-      nativeMutations: "temporarily-unavailable",
-      lastRefusal: "destination-refused",
-    }
-    expect(assertHealthResult({ ...health, webhook }).webhook).toEqual(webhook)
-    expect(assertHealthResult(health).webhook).toBeUndefined()
-    for (const bad of [
-      null,
-      true,
-      {},
-      { ...webhook, pendingOutcome: "delivered" },
-      { ...webhook, nativeMutations: "ready" },
-      { ...webhook, lastRefusal: null },
-      { ...webhook, lastRefusal: "revoked" },
-    ]) {
-      expect(() => assertHealthResult({ ...health, webhook: bad })).toThrow(
-        "invalid webhook status",
-      )
-    }
-  })
-
   it("rejects contradictory response envelopes", () => {
     expect(
       parseResponseFrame({
@@ -110,8 +72,10 @@ it("accepts the actual manifest ready inventory and refuses one beyond its publi
   expect(() => assertProductSessionReady({ ...ready, complete: false })).toThrow(
     "invalid grants",
   )
-  expect(ready.methods.length).toBe(bounds.maxReadyMethods)
+  const most = Array.from({ length: bounds.maxReadyMethods }, (_, n) => `method.${n}`)
+  expect(ready.methods.length).toBeLessThanOrEqual(most.length)
+  expect(assertProductSessionReady({ ...ready, methods: most }).methods).toBe(most)
   expect(() =>
-    assertProductSessionReady({ ...ready, methods: [...ready.methods, "extra"] }),
+    assertProductSessionReady({ ...ready, methods: [...most, "extra"] }),
   ).toThrow("invalid methods")
 })

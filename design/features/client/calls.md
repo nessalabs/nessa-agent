@@ -75,7 +75,7 @@ Sources:
 - **CALL-004** [property]: The client's own step keeps those rules from every state it can reach, agrees with the model on replayed runs, always ends at its time limit, and can be answered on a repeat.
 - **CALL-005**: A call repeats, ends and reports as the step decides: the same request ID on every send, the caller's own ID when given, one time limit for the whole call, and nothing left behind when it ends.
   Required scenarios: no-contract-entry, repeats-with-the-same-id, uses-the-callers-id, once-is-not-repeated, cancel-before-sending, cancel-while-sent, cancel-while-waiting, time-limit-covers-repeats, another-gateway, closed-for-good, not-connected, leaves-nothing-behind
-- **CALL-006**: A caller sees two kinds of error. `Refusal` carries the gateway's code, `applied`, details and run ID. `CallFailed` carries a reason, `applied` and the run ID when there is one. `isRefusal` tells them apart and accepts only the codes of the method named.
+- **CALL-006**: A caller sees two kinds of error. `Refusal` carries the gateway's code, `applied`, details and run ID, and says when what was refused was a repeat after a lost connection. `CallFailed` carries a reason, `applied` and the run ID when there is one. `isRefusal` tells them apart and accepts only the codes of the method named.
   Required scenarios: refusal-carries-its-facts, failure-says-why, is-refusal-narrows, unknown-code, unreadable-answer, too-large
 - **CALL-007**: A wrong method, field or refusal code does not compile.
   Required scenarios: wrong-method, wrong-field, wrong-code

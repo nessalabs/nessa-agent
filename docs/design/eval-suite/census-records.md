@@ -16,7 +16,7 @@ Common stores (named once, then used by name below):
 - **EXEC-AUDIT**: one JSON file per record at `<agent dir>/audit/<recordId>.json` (`nessa-server/src/composition/agent.rs:1613`, `nessa-conversation-stores/src/infrastructure/audit.rs:192-240`). The variants are listed at `nessa-agent-ports/src/agent_execution/executions/audit.rs:623-663`.
   - **Order key:** `(writerId, sequence)`. `writerId` is a fresh UUID for each process (`audit.rs:182-184`), and `sequence` is an `AtomicU64` that starts at 0 (`audit.rs:230`). So the order holds only inside one process lifetime.
 - **FILE-AUDIT(x)**: files written once, at `conversations/audit/<x>/<id>.json` (`nessa-server/src/composition/local_auth.rs:1916-2270`). They carry `observedAtMs` and **no sequence number**.
-- **Read today**: `client.conversation.read` (`nessa-gateway/src/product/conversation.rs:332`) returns `ConversationView` (`nessa-protocol/src/product/generated.rs:1570`). `subscribeEvents` returns `ConversationEvent {cursor, kind, executionId, status, outcome}` (`generated.rs:4958`, event kinds at `:4932`). The CLI equivalent is `nessa call <method> --params` (`nessa-gateway/src/cli/entrypoint/arguments.rs:76`).
+- **Read today**: `client.conversation.read` (`nessa-gateway/src/product/conversation.rs:332`) returns `ConversationView` (`nessa-contract-sessions/src/shapes.rs`). `subscribeEvents` returns `ConversationEvent {cursor, kind, executionId, status, outcome}` (`shapes.rs`, event kinds at `:4932`). The CLI equivalent is `nessa call <method> --params` (`nessa-gateway/src/cli/entrypoint/arguments.rs:76`).
 
 ## Turns
 
@@ -57,7 +57,7 @@ Common stores (named once, then used by name below):
 
 | fact | owning record | store | ordering key | visible when | read today |
 |---|---|---|---|---|---|
-| thread created (parent → child) | `OwnershipSnapshot.spawns` / `lifetimes` `nessa-agent-domain/src/agent_execution/subagents/values.rs:641-652` | `ownership.sqlite3`, **single-row snapshot body** (`nessa-session-store/src/ownership.rs:47`; path from local_auth.rs:2177) | **none**: the whole body is replaced | snapshot write | view `parentId` fields (generated.rs:306/6866, unverified which view); agent tool result |
+| thread created (parent → child) | `OwnershipSnapshot.spawns` / `lifetimes` `nessa-agent-domain/src/agent_execution/subagents/values.rs:641-652` | `ownership.sqlite3`, **single-row snapshot body** (`nessa-session-store/src/ownership.rs:47`; path from local_auth.rs:2177) | **none**: the whole body is replaced | snapshot write | view `parentId` fields (shapes.rs/6866, unverified which view); agent tool result |
 | source decision on agent tool | agent-tool audit `nessa-conversation-stores/src/infrastructure/agent_tool_audit.rs:24-35`, record `application/agent_tools.rs:55-70` | FILE-AUDIT(agent-tools) (local_auth.rs:2096) | none; id = sha(source, call, tool), so it joins recorder frames by call id | before effects | files only |
 | thread limit / later refusals | tool result text `THREAD_LIMIT` `nessa-conversation/src/mcp_servers/conversation_tools.rs:755` | recorder frames only | frame order | — | `mcp.jsonl` |
 | report waiting for delivery | `waiting_reports` `nessa-conversation-stores/src/infrastructure/thread_reports.sql:4` (row removed once delivered) | `thread-reports.sqlite3` | none | before send is submitted | none (row is deleted) |
@@ -87,7 +87,7 @@ Common stores (named once, then used by name below):
 | fact | owning record | store | ordering key | visible when | read today |
 |---|---|---|---|---|---|
 | people, memberships, credentials, groups, group members, offers, guest admissions | `Registry` JSON `nessa-auth/src/adapters/local/registry.rs:300-337`; persisted whole at `persist` :1481 | registry JSON file (local); Postgres `registry_documents(scope, revision)` + `registry_fence.epoch` (`nessa-postgres/src/registry.rs:24-31`) when hosted | document `revision` (:304); `transitions` (:314), `group_transitions` (:322, last `KEPT_GROUP_TRANSITIONS = 512`, `registry/groups.rs:35`), `offer_transitions` (:331) in append order | whole-file replace | `group.list` / `group.members`, `person.membership`, `share.offers`, `credential.list` |
-| team profiles / connectors / model accounts | `documents(organization, kind, revision, body)` `nessa-conversation-stores/src/infrastructure/agent_profiles/mod.rs:30-35` | `team-profiles.sqlite3` (leader.rs:55) or Postgres | `revision` per (org, kind) | commit | `profile.list` (`team_profiles.rs:300`), `connector.list`, `modelAccount.get` (`model_accounts.rs:243-250`) |
+| team profiles / connectors / model accounts | `documents(organization, kind, revision, body)` `nessa-conversation-stores/src/infrastructure/agent_profiles/mod.rs:30-35` | `team-profiles.sqlite3` (leader.rs:55) or Postgres | `revision` per (org, kind) | commit | `profile.list` (`nessa-gateway-people/src/team/profiles.rs`), `connector.list`, `modelAccount.get` (`model_accounts.rs:243-250`) |
 | change requests for those | `requests` agent_profiles/mod.rs:36, keeps the last `KEPT_REQUESTS = 1024` (:71) | same | `revision` | commit | none |
 | profile bound to a chat | `bindings(conversation → profile)` agent_profiles/mod.rs:44 | same | **none** | commit | `profile.list` `conversationProfileId` |
 | connector credential | `credentials(revision)`; `revocations(version, due_ms)` `nessa-mcp-authorization/src/infrastructure/connector_credentials.rs:36,42` | sqlite / Postgres | `revision` | commit | `connector.list` |
@@ -145,7 +145,7 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 | placement | `placement_sequence.epoch`, `cells.epoch`, `deployments.epoch` `nessa-postgres/src/placement.rs:18-42` | Postgres | `epoch` | commit | — |
 | org tenancy | `org_tenancy` `nessa-postgres/src/tenancy.rs:12`; `nessa-sql/src/tenancy.rs:16` | Postgres / sqlite | (unverified) | — | `nessa cell tenancy` |
 | Postgres operator audit | `audit_events.sequence bigserial` `nessa-postgres/src/audit.rs:10` | Postgres | `sequence` | commit | SQL |
-| cloud boxes | `FileCloudBoxStore` `cloud-boxes/` + `cloud-boxes-audit` (local_auth.rs:307,385) | files | (unverified) | — | `cloud.boxes.list` |
+| cloud boxes | `FileCloudBoxStore` `cloud-box-records/` + `cloud-boxes-audit` (local_auth.rs:307,385) | files | (unverified) | — | `cloud.boxes.list` |
 
 ## Apps / MCP
 
@@ -161,7 +161,7 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 
 | fact | owning record | store | ordering key | visible when | read today |
 |---|---|---|---|---|---|
-| terminal saved record / resume | one file per terminal with `generation` (helper revision) `nessa-gateway-desk/src/terminal/resume_store.rs:1-20`, `record.rs:23` | private folder | `generation` | file write | `terminal.list`, `terminal.resumeSettings`, `terminal.history` (`product/terminal.rs:277-294`) |
+| terminal saved record / resume | one file per terminal with `generation` (helper revision) `nessa-gateway-desk/src/terminal/resume_store.rs:1-20`, `record.rs:23` | private folder | `generation` | file write | `terminal.list`, `terminal.resumeSettings`, `terminal.history` (`nessa-gateway-desk/src/terminal_methods/shapes.rs`) |
 | live terminal output | socket events `terminal.output` | memory | per-socket event sequence (`product/event_sequence.rs:1-6`) | on send | subscription frames |
 
 ## GitHub / webhooks
@@ -198,9 +198,9 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 
 | fact | owning record | ordering key | visible when | read today |
 |---|---|---|---|---|
-| conversation view | projection `nessa-projection/src/projection.rs`; `view.revision = "{epoch}:{counter}"` (`bump` :1407-1410; epoch is a transient UUID, :811-817) | `ConversationViewed.cursor {incarnation, position}` (generated.rs:4508, 4537) | subscription frame | `conversation.subscribe`; the window drops frames behind the applied cursor (`src/desktop/workspace/adapters/gateway/gateway-source.ts:30-35`) |
+| conversation view | projection `nessa-projection/src/projection.rs`; `view.revision = "{epoch}:{counter}"` (`bump` :1407-1410; epoch is a transient UUID, :811-817) | `ConversationViewed.cursor {incarnation, position}` (shapes.rs, 4537) | subscription frame | `conversation.subscribe`; the window drops frames behind the applied cursor (`src/desktop/workspace/adapters/gateway/gateway-source.ts:30-35`) |
 | conversation list rows | `summaries` schema.sql:149 + live `running` | **none**: "its list rows carry none, so this adapter counts" (gateway-source.ts:30-33); rows carry `updated_at_ms` | `conversation.listed` frame | `conversation.subscribeList`; `conversation.list` |
-| waiting-review notices to host | `permission.reviewWaiting` event (generated.rs:4928) on the socket sequence | per-socket sequence (`event_sequence.rs`) | on write | `hostNotices` stress-shared.mjs:1712 |
+| waiting-review notices to host | `permission.reviewWaiting` event (shapes.rs) on the socket sequence | per-socket sequence (`event_sequence.rs`) | on write | `hostNotices` stress-shared.mjs:1712 |
 | grants / issues / agents | `FollowsChanged.place` of the grants and the issues, `FollowsChanged` of the agents (no place) | as named | frame | subscriptions |
 
 ## Process / at-rest state (the checks that exist today)

@@ -59,12 +59,12 @@ async function answerFromAnotherClient(
   review: string,
 ): Promise<void> {
   const { permissionTargets } = await import("@nessa/client/internal")
-  const detail = await client.conversation.permissionReview(conversationId, review)
+  const detail = await client.chat.readReview({ conversationId, review })
   const [target] = permissionTargets({ conversationId, permissions: [detail] })
   assert.ok(target, "the waiting review must have a target")
   const allow = detail.options.find((option) => option.effect === "allow")
   assert.ok(allow, "the review must offer an allow option")
-  await client.conversation.answer(target, allow.id)
+  await client.chat.answerReview(target, allow.id)
 }
 
 async function waitingReview(
@@ -73,7 +73,7 @@ async function waitingReview(
   abort: AbortSignal,
 ): Promise<string> {
   const view = await waitFor(
-    () => client.conversation.read(conversationId),
+    () => client.calls.sessions.get({ conversationId }),
     (read) => (read.permissions?.length ?? 0) > 0,
     abort,
     "the agent to ask for a review",
@@ -91,7 +91,7 @@ async function settled(
 ): Promise<void> {
   await waitFor(
     async () => {
-      const view = await client.conversation.read(conversationId)
+      const view = await client.calls.sessions.get({ conversationId })
       return !(view.permissions ?? []).some((each) => each.review === review)
     },
     (cleared) => cleared,

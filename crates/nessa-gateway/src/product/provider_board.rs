@@ -1,4 +1,4 @@
-use super::issues::requested_owner;
+use super::issue_access::requested_owner;
 use super::provider_probe::{guarded, project_admission, Purpose};
 use super::refusals::from_handler;
 use super::socket::{admit_now, bounded_success, failure};
@@ -11,11 +11,11 @@ use crate::providers::{
 use nessa_auth::application::{
     owner_moves::OwnersSteady, ports::AccessHold, session::AuthenticatedSession,
 };
-use nessa_issues::application::{provider::Binding, Making, MirrorBinding};
-use nessa_protocol::product::generated::{
-    product_method, IssueSyncStatus, ProviderBoard, ProviderBoardCard, ProviderCloseOutcome,
-    ProviderCloseParams, ProviderCloseResult, ProviderIssueDiscussion,
+use nessa_contract_work::shapes::{
+    IssueSyncStatus, ProviderBoard, ProviderBoardCard, ProviderCloseOutcome, ProviderCloseParams,
+    ProviderCloseResult, ProviderIssueDiscussion,
 };
+use nessa_issues::application::{provider::Binding, Making, MirrorBinding};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -56,7 +56,7 @@ async fn execute(
         params["providerReviewsFor"].as_str(),
         params["providerDiscussionFor"].as_str(),
     ) {
-        _ if method != product_method::ISSUE_LIST => None,
+        _ if method != nessa_contract_work::methods::names::ISSUE_LIST => None,
         (Some(issue), None) => {
             expected["providerReviewsFor"] = json!(issue);
             Some(Open::Reviews(issue.to_owned()))
@@ -67,7 +67,7 @@ async fn execute(
         }
         _ => None,
     };
-    let close = if method == product_method::PROVIDERS_CLOSE_ISSUE {
+    let close = if method == nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE {
         let request = serde_json::from_value::<ProviderCloseParams>(params.clone())
             .map_err(|_| "invalid_request")?;
         expected["issueId"] = json!(request.issue_id);
@@ -89,7 +89,7 @@ async fn execute(
         version,
         binding.registration,
         if matches!(open, Some(Open::Reviews(_))) {
-            product_method::CHANGES_READ
+            nessa_contract_sessions::methods::names::CHANGES_READ
         } else {
             method
         },
@@ -123,7 +123,7 @@ async fn execute(
         .map_err(|_| UNAVAILABLE)?;
     let mut job = if let Some(request) = &close {
         Job::close(probe, &before, request).map_err(|_| UNAVAILABLE)?
-    } else if method == product_method::ISSUE_SYNC {
+    } else if method == nessa_contract_work::methods::names::ISSUE_SYNC {
         Job::Poll {
             cursor: before.cursor.clone(),
             credential: session.context().credential_id().as_str().to_owned(),
@@ -188,9 +188,13 @@ async fn execute(
             state.clock.as_ref(),
             authorize(),
             async {
-                admit_now(state, session, product_method::PROVIDERS_PROBE)
-                    .await
-                    .ok()
+                admit_now(
+                    state,
+                    session,
+                    nessa_contract_work::methods::names::PROVIDERS_PROBE,
+                )
+                .await
+                .ok()
             },
             &mut job,
             Some(Scope {
@@ -290,8 +294,8 @@ impl McpRun<'_> {
             Some(Open::Discussion(issue)) => Some(issue),
             Some(Open::Reviews(_)) => return Err(UNAVAILABLE),
         };
-        let listing = method == product_method::ISSUE_LIST;
-        if !listing && method != product_method::ISSUE_SYNC {
+        let listing = method == nessa_contract_work::methods::names::ISSUE_LIST;
+        if !listing && method != nessa_contract_work::methods::names::ISSUE_SYNC {
             return Err(UNAVAILABLE);
         }
         let discuss = match &opened {
@@ -379,7 +383,7 @@ impl McpRun<'_> {
                     },
                     issue_id: card.issue.id.as_str().to_owned(),
                     title: card.issue.title.as_str().to_owned(),
-                    status: super::issues::wire_status(card.issue.status),
+                    status: nessa_issues_wire::wire_status(card.issue.status),
                     native: card
                         .state
                         .unwrap_or_else(|| card.issue.status.as_str().to_owned()),
@@ -474,9 +478,13 @@ impl McpRun<'_> {
                 self.state.clock.as_ref(),
                 authorize(),
                 async {
-                    admit_now(self.state, self.session, product_method::PROVIDERS_PROBE)
-                        .await
-                        .ok()
+                    admit_now(
+                        self.state,
+                        self.session,
+                        nessa_contract_work::methods::names::PROVIDERS_PROBE,
+                    )
+                    .await
+                    .ok()
                 },
                 &mut job,
                 Some(Scope {
@@ -534,7 +542,7 @@ pub(super) async fn sync(
             &session,
             &id,
             &params,
-            product_method::ISSUE_SYNC,
+            nessa_contract_work::methods::names::ISSUE_SYNC,
             operation,
             None,
         )
@@ -573,8 +581,8 @@ impl Ticket {
         } = self;
         let id = response.id.clone();
         let method = match close {
-            Some(_) => product_method::PROVIDERS_CLOSE_ISSUE,
-            None => product_method::ISSUE_LIST,
+            Some(_) => nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
+            None => nessa_contract_work::methods::names::ISSUE_LIST,
         };
         let result = tokio::spawn(async move {
             if let Some(snapshot) = close {
@@ -591,7 +599,7 @@ impl Ticket {
                 let purpose = Purpose::Board(
                     binding.version,
                     binding.registration,
-                    product_method::PROVIDERS_CLOSE_ISSUE,
+                    nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
                 );
                 let (access, steady) = guarded(
                     &state,
@@ -621,7 +629,7 @@ impl Ticket {
                 &session,
                 &response.id,
                 &params,
-                product_method::ISSUE_LIST,
+                nessa_contract_work::methods::names::ISSUE_LIST,
                 Uuid::new_v4(),
                 None,
             )
@@ -670,7 +678,7 @@ pub(super) async fn close(
             &session,
             &frame.id,
             &frame.params,
-            product_method::PROVIDERS_CLOSE_ISSUE,
+            nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
             operation,
             Some((&connected, revision)),
         )

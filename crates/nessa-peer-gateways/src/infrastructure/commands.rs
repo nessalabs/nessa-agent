@@ -8,11 +8,6 @@
 //! forget: audit intent --> PeerRecords (before) --> remove --> audit outcome
 //! list:   PeerRecords
 //! ```
-//! Arrows are calls, in order. The product socket has already asked Cedar for
-//! `credential.manage`; nothing here decides who may ask. Every call of
-//! enroll and forget runs through one audited wrapper: its intent before
-//! anything, its outcome on every way it ends, and success answered only when
-//! both are kept.
 //!
 //! Each peer has its own turn, held by the cycle reading that peer or by the
 //! owner command that names it (`peer.forget`, `peer.relay`, `peer.follow`).
@@ -53,10 +48,10 @@ use nessa_auth::{
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_client_core::retained::{FollowRule, ReadStop, HANDSHAKE};
+use nessa_contract_machines::shapes::PeerErrorCode;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::{DeadlineStream, WAKE_TICK};
 use nessa_protocol::pairing::EnrollmentChannel;
-use nessa_protocol::product::generated::PeerErrorCode;
 use nessa_protocol::relay::{RelayAddress, DIRECT_HEAD_START};
 use nessa_timer::clock;
 use std::collections::HashMap;

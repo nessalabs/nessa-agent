@@ -21,11 +21,8 @@ use nessa_types::agents::AgentId;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, ConversationSummary};
 use nessa_session_view::read_scope::ReadRefusal;
-use nessa_protocol::product::catalogue_read;
-use nessa_protocol::product::generated::{
-    CatalogueDescriptor, ConversationCatalogueHeadResult, ConversationCatalogueManifestResult,
-    ConversationCatalogueResolveResult,
-};
+use nessa_product_codecs::catalogue_read;
+use nessa_contract_sessions::shapes::{CatalogueDescriptor, ConversationCatalogueHeadResult, ConversationCatalogueManifestResult, ConversationCatalogueResolveResult};
 use nessa_protocol::product::passive_read;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_agent_ports::agent_execution::providers::{ExecutionReport, ProviderExecutionReply, ProviderSessionState};
@@ -346,6 +343,7 @@ async fn gateway_child() {
         )
         .with_catalogue_source(source)
         .with_conversations(Arc::new(service));
+    state = crate::product::chat_access::tests::with_sessions_area(&state);
     let capacity = state.admission.record_reads().clone();
     let (commands, mut received) = tokio::sync::mpsc::channel::<Value>(8);
     std::thread::spawn(move || {

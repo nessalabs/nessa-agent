@@ -6,7 +6,7 @@ use nessa_builders::{
     application::{Caller, Handed, KeyTurn, Locked, PageKeys},
     domain::{BuildersProblem, PagesProblem},
 };
-use nessa_cloud_contract::{KeyRef, Page};
+use nessa_cloud_contract::{KeyRef, PageRecord as Page};
 
 pub struct PageKeysNotReady;
 

@@ -27,7 +27,7 @@ impl PolicyEvaluator for ElapsedAfterAdmission {
         snapshot: &AccessSnapshot,
     ) -> Result<Decision, AccessError> {
         let result = self.canonical.evaluate(context, action, resource, snapshot);
-        if action.as_str() == "credential.manage"
+        if action.as_str() == "machines.manage"
             && self.management_calls.fetch_add(1, Ordering::SeqCst) + 1 == self.elapse_at
         {
             self.clock.0.fetch_add(86_400_000, Ordering::SeqCst);

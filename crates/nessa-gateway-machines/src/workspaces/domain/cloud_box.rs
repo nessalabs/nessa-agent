@@ -1,20 +1,13 @@
-//! Persistent cloud gateway VM domain types and durable receipt history
-//! (ADR 1417, #1420).
-//!
-//! A cloud box is a long-lived remote VM hosting a full headless gateway
-//! (`nessa-server`) with persistent workspace storage, channels, threads, and
-//! native terminals. Its lifecycle follows ADR 1160: intent is persisted before
-//! provider creation, every state transition is append-only and validated, and
-//! secret enrollment credentials are never written to receipt history.
-
-use super::{Admitted, Cloud};
+use super::{AccountName, Cloud, MadeFrom};
+pub use nessa_cloud_box_core::RefusedFor;
+use nessa_cloud_box_core::{Event, Found, Life, Phase, Refusal, Why};
 use std::fmt;
+use workspace_sdk::domain::machines::{MachineError, MachineKey, MachineRef, Proven};
 use zeroize::Zeroizing;
 
 /// Maximum character length of a cloud box display name.
 pub const MAX_CLOUD_BOX_NAME_CHARS: usize = 64;
 
-/// Typed failures for persistent cloud box orchestration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CloudBoxError {
     InvalidName,
@@ -23,25 +16,92 @@ pub enum CloudBoxError {
     AlreadyExists,
     NotFound,
     NotActive,
-    BoxRefused,
+    BeingRemoved,
     ActiveWorkInFlight,
-    /// The box was asked to stop and its cloud does not yet say whether the
-    /// stop took effect: nothing was changed, and asking again settles it.
     StopUnsettled,
+    StillRunning,
     InUse,
     AccountDisconnected,
+    OnAnotherAccount,
+    OnThisAccount,
     VaultLocked,
-    AdmissionRefused(String),
-    ProviderFailed(String),
-    BootstrapFailed(String),
-    ReceiptUnavailable(String),
-    CleanupUncertain(String),
-    /// Both a lifecycle operation (or refusal/cleanup) and its required audit
-    /// delivery failed; preserves both typed causes without silent audit loss.
+    ImageMissing,
+    MachineGone,
+    AnotherMachine,
+    LostItsLabel,
+    Machine(MachineError),
+    SetupFailed(String),
+    RecordUnavailable(String),
     AuditDeliveryFailed {
-        operation: Box<CloudBoxError>,
+        operation: Option<Box<CloudBoxError>>,
         audit: String,
     },
+}
+
+impl CloudBoxError {
+    pub fn changed_nothing(&self) -> bool {
+        matches!(
+            self,
+            Self::InvalidName
+                | Self::InvalidId
+                | Self::AlreadyExists
+                | Self::NotFound
+                | Self::InUse
+                | Self::AccountDisconnected
+                | Self::OnAnotherAccount
+                | Self::OnThisAccount
+                | Self::VaultLocked
+                | Self::Machine(MachineError::InvalidInput | MachineError::NotOffered(_))
+        )
+    }
+
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::InvalidName => "invalid_name",
+            Self::InvalidId => "invalid_id",
+            Self::InvalidUrl => "invalid_url",
+            Self::AlreadyExists => "already_exists",
+            Self::NotFound => "not_found",
+            Self::NotActive => "not_active",
+            Self::BeingRemoved => "being_removed",
+            Self::ActiveWorkInFlight => "active_work",
+            Self::StopUnsettled => "stop_unsettled",
+            Self::StillRunning => "still_running",
+            Self::InUse => "in_use",
+            Self::AccountDisconnected => "account_disconnected",
+            Self::OnAnotherAccount => "on_another_account",
+            Self::OnThisAccount => "on_this_account",
+            Self::VaultLocked => "vault_locked",
+            Self::ImageMissing => "image_missing",
+            Self::MachineGone => "machine_gone",
+            Self::AnotherMachine => "another_machine",
+            Self::LostItsLabel => "lost_its_label",
+            Self::Machine(error) => machine_word(error),
+            Self::SetupFailed(_) => "setup_failed",
+            Self::RecordUnavailable(_) => "record_unavailable",
+            Self::AuditDeliveryFailed { .. } => "audit_unavailable",
+        }
+    }
+}
+
+fn machine_word(error: &MachineError) -> &'static str {
+    match error {
+        MachineError::InvalidInput => "invalid_input",
+        MachineError::NotOffered(_) => "not_offered",
+        MachineError::KeyRetired => "key_given_up",
+        MachineError::Held => "held",
+        MachineError::NotRunning => "not_running",
+        MachineError::Records => "records",
+        MachineError::Missing => "missing",
+        MachineError::Unauthorized => "unauthorized",
+        MachineError::Funds => "funds",
+        MachineError::EnvironmentUnavailable => "environment_unavailable",
+        MachineError::AdmissionRejected(refused) => refused.detail,
+        MachineError::ProvisioningUncertain => "uncertain",
+        MachineError::Ambiguous => "several",
+        MachineError::Timeout => "timeout",
+        _ => "cloud_failed",
+    }
 }
 
 impl fmt::Display for CloudBoxError {
@@ -53,29 +113,43 @@ impl fmt::Display for CloudBoxError {
             Self::AlreadyExists => f.write_str("cloud box already exists"),
             Self::NotFound => f.write_str("cloud box was not found"),
             Self::NotActive => f.write_str("cloud box is not active"),
-            Self::BoxRefused => f.write_str("cloud box was previously refused and cannot reopen"),
+            Self::BeingRemoved => f.write_str("cloud box is being removed"),
             Self::ActiveWorkInFlight => {
                 f.write_str("cloud box has active conversations or terminals and cannot sleep")
             }
-            Self::StopUnsettled => {
-                f.write_str("cloud box was asked to stop and has not settled yet")
-            }
+            Self::StopUnsettled => f.write_str("cloud box machine is still starting or stopping"),
+            Self::StillRunning => f.write_str("the cloud did not stop the box"),
             Self::InUse => f.write_str("a project's new sessions start on this cloud box"),
             Self::AccountDisconnected => f.write_str("cloud provider account is not connected"),
-            Self::VaultLocked => f.write_str("vault is locked; unlock before managing cloud boxes"),
-            Self::AdmissionRefused(detail) => write!(f, "cloud box admission refused: {detail}"),
-            Self::ProviderFailed(detail) => write!(f, "cloud provider failed: {detail}"),
-            Self::BootstrapFailed(detail) => write!(f, "gateway bootstrap failed: {detail}"),
-            Self::ReceiptUnavailable(detail) => write!(f, "cloud box receipt error: {detail}"),
-            Self::CleanupUncertain(detail) => write!(f, "cloud box cleanup uncertain: {detail}"),
-            Self::AuditDeliveryFailed { operation, audit } => {
-                write!(f, "{operation}; audit delivery failed: {audit}")
+            Self::OnAnotherAccount => f.write_str("cloud box is on another cloud account"),
+            Self::OnThisAccount => {
+                f.write_str("cloud box is on the connected account and can be removed there")
             }
+            Self::VaultLocked => f.write_str("vault is locked; unlock before managing cloud boxes"),
+            Self::ImageMissing => f.write_str("the cloud does not have the box's image"),
+            Self::MachineGone => f.write_str("the cloud does not have the box's machine"),
+            Self::AnotherMachine => {
+                f.write_str("the box's machine is gone and another one carries its key")
+            }
+            Self::LostItsLabel => f.write_str("the box's machine no longer carries its key"),
+            Self::Machine(error) => write!(f, "cloud machine: {error}"),
+            Self::SetupFailed(detail) => write!(f, "gateway setup failed: {detail}"),
+            Self::RecordUnavailable(detail) => write!(f, "cloud box record error: {detail}"),
+            Self::AuditDeliveryFailed { operation, audit } => match operation {
+                Some(operation) => write!(f, "{operation}; audit delivery failed: {audit}"),
+                None => write!(f, "audit delivery failed: {audit}"),
+            },
         }
     }
 }
 
 impl std::error::Error for CloudBoxError {}
+
+impl From<Refusal> for CloudBoxError {
+    fn from(_: Refusal) -> Self {
+        Self::NotActive
+    }
+}
 
 /// Validated UUID identifying a persistent cloud gateway VM.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -164,32 +238,156 @@ impl fmt::Display for CloudBoxUrl {
     }
 }
 
-/// Observed lifecycle state of a persistent cloud gateway VM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloudBoxState {
-    Provisioning,
+    Asking,
+    SettingUp,
     Running,
-    /// Its gateway was drained and its VM asked to stop, and the stop has
-    /// not settled: whatever next sleeps or wakes it reads the VM first
-    /// (docs/state/services/gateway/cloud-box-sleep.md).
     Stopping,
     Sleeping,
     Refused,
-    Deleted,
+    Removing,
+    Failed,
+    Removed,
 }
 
-/// Whether a box's VM is at rest, as its cloud reads it now.
+impl CloudBoxState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Asking => "asking",
+            Self::SettingUp => "setting_up",
+            Self::Running => "running",
+            Self::Stopping => "stopping",
+            Self::Sleeping => "sleeping",
+            Self::Refused => "refused",
+            Self::Removing => "removing",
+            Self::Failed => "failed",
+            Self::Removed => "removed",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BoxRest {
-    /// Not at rest: running, starting, or in a state the cloud may still
-    /// move on from.
-    Running,
-    /// On its way to rest.
+pub enum Power {
+    MayRun,
     Stopping,
-    /// Stopped or asleep: nothing runs on it.
-    Resting,
-    /// Deleted, or unknown to its cloud: nothing runs on it.
-    Gone,
+    Rests,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoxMachine {
+    pub id: String,
+    pub proven: Proven,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudBoxRecord {
+    pub box_id: CloudBoxId,
+    pub name: CloudBoxName,
+    pub cloud: Cloud,
+    pub account: AccountName,
+    pub made_from: MadeFrom,
+    pub life: Life<BoxMachine>,
+    pub url: Option<CloudBoxUrl>,
+    pub power: Power,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+}
+
+impl CloudBoxRecord {
+    pub fn key(&self) -> Result<MachineKey, CloudBoxError> {
+        MachineKey::new(format!("box-{}-{}", self.box_id, self.life.attempt()))
+            .map_err(CloudBoxError::Machine)
+    }
+
+    pub fn machine(&self) -> Result<MachineRef, CloudBoxError> {
+        let named = MachineRef::new(self.key()?);
+        Ok(match self.life.machine() {
+            Some(machine) => named.with_id(&machine.id),
+            None => named,
+        })
+    }
+
+    pub fn owned(&self) -> Result<(&BoxMachine, MachineRef), CloudBoxError> {
+        let machine = self.life.machine().ok_or(CloudBoxError::NotActive)?;
+        Ok((machine, MachineRef::new(self.key()?).with_id(&machine.id)))
+    }
+
+    pub fn state(&self) -> CloudBoxState {
+        match (self.life.phase(), self.power) {
+            (Phase::Asking, _) => CloudBoxState::Asking,
+            (Phase::SettingUp(_), _) => CloudBoxState::SettingUp,
+            (Phase::Ready(_), Power::MayRun) => CloudBoxState::Running,
+            (Phase::Ready(_), Power::Stopping) => CloudBoxState::Stopping,
+            (Phase::Ready(_), Power::Rests) => CloudBoxState::Sleeping,
+            (Phase::Refused(..), _) => CloudBoxState::Refused,
+            (Phase::Removing { .. }, _) => CloudBoxState::Removing,
+            (Phase::Failed, _) => CloudBoxState::Failed,
+            (Phase::Removed, _) => CloudBoxState::Removed,
+        }
+    }
+
+    pub fn listed(&self) -> bool {
+        !matches!(self.life.phase(), Phase::Removed)
+    }
+
+    pub fn stays(&self) -> bool {
+        !matches!(
+            self.life.phase(),
+            Phase::Removed
+                | Phase::Removing {
+                    why: Why::PersonAsked,
+                    ..
+                }
+        )
+    }
+
+    pub fn may_have_a_machine(&self) -> bool {
+        !matches!(self.life.phase(), Phase::Failed | Phase::Removed)
+    }
+
+    pub fn refused_for(&self) -> Option<RefusedFor> {
+        match self.life.phase() {
+            Phase::Refused(_, why) => Some(*why),
+            _ => None,
+        }
+    }
+
+    pub fn refused(&self, why: RefusedFor) -> Result<Self, CloudBoxError> {
+        Ok(Self {
+            life: self.life.after(Event::Woke(Found::Refused(why)))?,
+            power: match why {
+                RefusedFor::Gone => Power::Rests,
+                RefusedFor::NotAsAgreed | RefusedFor::AnotherMachine | RefusedFor::LostItsLabel => {
+                    Power::MayRun
+                }
+            },
+            ..self.clone()
+        })
+    }
+
+    pub fn seen_again(&self, power: Power) -> Result<Self, CloudBoxError> {
+        let set_up = self.url.is_some();
+        Ok(Self {
+            life: match self.refused_for() {
+                Some(RefusedFor::NotAsAgreed) => self.life.clone(),
+                _ => self.life.after(Event::SeenAgain { set_up })?,
+            },
+            power,
+            ..self.clone()
+        })
+    }
+
+    pub fn ready_at(&self, url: CloudBoxUrl) -> Result<Self, CloudBoxError> {
+        let machine = self.life.machine().ok_or(CloudBoxError::NotActive)?;
+        let woke = Event::Woke(Found::Machine(machine.clone()));
+        Ok(Self {
+            life: self.life.after(woke)?,
+            url: Some(url),
+            power: Power::MayRun,
+            ..self.clone()
+        })
+    }
 }
 
 /// Where the gateway inside a cloud box can be reached, as the VM's own
@@ -200,248 +398,46 @@ pub struct CloudBoxEndpoint {
     pub url: CloudBoxUrl,
 }
 
-/// Non-secret summary of a persistent cloud gateway VM exposed to clients.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloudBoxSummary {
     pub box_id: CloudBoxId,
     pub name: CloudBoxName,
     pub cloud: Cloud,
-    pub vm: String,
-    pub url: CloudBoxUrl,
+    pub machine: Option<String>,
+    pub url: Option<CloudBoxUrl>,
     pub state: CloudBoxState,
+    pub may_run: bool,
+    pub refused_for: Option<RefusedFor>,
+    pub extra_machines: Vec<String>,
+    pub lost_its_label: bool,
+    pub on_another_account: bool,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
 }
 
-/// Returned once when creating a cloud box so the caller can enroll it into
-/// `GatewayRegistry` without persisting the credential in plain receipt files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherMachine {
+    pub cloud: Cloud,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudBoxList {
+    pub boxes: Vec<CloudBoxSummary>,
+    pub others: Vec<OtherMachine>,
+    pub unread: Vec<Cloud>,
+}
+
 #[derive(Debug)]
 pub struct CloudBoxEnrollment {
     pub summary: CloudBoxSummary,
+    pub url: CloudBoxUrl,
     pub credential: Zeroizing<String>,
-}
-
-/// Append-only durable receipt history record for one cloud box (ADR 1160).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CloudBoxRecord {
-    /// Durable intent persisted before any provider VM creation call.
-    Provisioning {
-        box_id: CloudBoxId,
-        name: CloudBoxName,
-        cloud: Cloud,
-        created_at_ms: u64,
-    },
-    /// Active (running or sleeping) cloud box with verified admission and endpoint.
-    Active {
-        box_id: CloudBoxId,
-        name: CloudBoxName,
-        cloud: Cloud,
-        vm: String,
-        image: String,
-        admission: Admitted,
-        url: CloudBoxUrl,
-        state: CloudBoxState,
-        created_at_ms: u64,
-        updated_at_ms: u64,
-    },
-    /// Terminal refusal recorded when provisioning or admission failed.
-    Refused {
-        box_id: CloudBoxId,
-        name: CloudBoxName,
-        cloud: Cloud,
-        reason: String,
-        updated_at_ms: u64,
-    },
-    /// Terminal deletion recorded after explicit VM destruction.
-    Deleted {
-        box_id: CloudBoxId,
-        vm: Option<String>,
-        updated_at_ms: u64,
-    },
-}
-
-impl CloudBoxRecord {
-    /// This active record in `state` as of `at_ms`; `None` for any other.
-    pub fn moved_to(&self, state: CloudBoxState, at_ms: u64) -> Option<Self> {
-        let Self::Active {
-            box_id,
-            name,
-            cloud,
-            vm,
-            image,
-            admission,
-            url,
-            created_at_ms,
-            ..
-        } = self
-        else {
-            return None;
-        };
-        Some(Self::Active {
-            box_id: box_id.clone(),
-            name: name.clone(),
-            cloud: *cloud,
-            vm: vm.clone(),
-            image: image.clone(),
-            admission: admission.clone(),
-            url: url.clone(),
-            state,
-            created_at_ms: *created_at_ms,
-            updated_at_ms: at_ms,
-        })
-    }
-
-    pub fn box_id(&self) -> &CloudBoxId {
-        match self {
-            Self::Provisioning { box_id, .. }
-            | Self::Active { box_id, .. }
-            | Self::Refused { box_id, .. }
-            | Self::Deleted { box_id, .. } => box_id,
-        }
-    }
-
-    pub fn state(&self) -> CloudBoxState {
-        match self {
-            Self::Provisioning { .. } => CloudBoxState::Provisioning,
-            Self::Active { state, .. } => *state,
-            Self::Refused { .. } => CloudBoxState::Refused,
-            Self::Deleted { .. } => CloudBoxState::Deleted,
-        }
-    }
-
-    /// Validate an append-only receipt history for one cloud box:
-    /// - Must be non-empty and start with `Provisioning`.
-    /// - Every record must share the same `box_id` and `cloud`.
-    /// - Once `Active`, `vm` cannot silently relocate.
-    /// - `Refused` and `Deleted` are terminal (no records may follow them).
-    pub fn validate_history(history: &[Self]) -> Result<(), CloudBoxError> {
-        let Some(Self::Provisioning {
-            box_id: expected_id,
-            cloud: expected_cloud,
-            ..
-        }) = history.first()
-        else {
-            return Err(CloudBoxError::ReceiptUnavailable(
-                "history must begin with a provisioning intent".into(),
-            ));
-        };
-
-        let mut pinned_vm: Option<&str> = None;
-        let mut terminal = false;
-
-        for record in history.iter().skip(1) {
-            if terminal {
-                return Err(CloudBoxError::ReceiptUnavailable(
-                    "no record may follow a terminal refused or deleted receipt".into(),
-                ));
-            }
-            if record.box_id() != expected_id {
-                return Err(CloudBoxError::ReceiptUnavailable(
-                    "receipt history mixes distinct box_ids".into(),
-                ));
-            }
-            match record {
-                Self::Provisioning { .. } => {
-                    return Err(CloudBoxError::ReceiptUnavailable(
-                        "duplicate provisioning intent in history".into(),
-                    ));
-                }
-                Self::Active {
-                    cloud,
-                    vm,
-                    admission,
-                    state,
-                    ..
-                } => {
-                    if cloud != expected_cloud {
-                        return Err(CloudBoxError::ReceiptUnavailable(
-                            "cloud box cannot silently relocate across clouds".into(),
-                        ));
-                    }
-                    let admission_matches = matches!(
-                        (cloud, admission),
-                        (Cloud::Boat, Admitted::Boat(_)) | (Cloud::Agent37, Admitted::Agent37(_))
-                    );
-                    if !admission_matches {
-                        return Err(CloudBoxError::ReceiptUnavailable(
-                            "cloud box admission proof does not match its cloud provider".into(),
-                        ));
-                    }
-                    if vm.trim().is_empty() {
-                        return Err(CloudBoxError::ReceiptUnavailable(
-                            "active receipt requires a non-empty vm".into(),
-                        ));
-                    }
-                    if !matches!(
-                        state,
-                        CloudBoxState::Running | CloudBoxState::Stopping | CloudBoxState::Sleeping
-                    ) {
-                        return Err(CloudBoxError::ReceiptUnavailable(
-                            "active receipt must have running, stopping or sleeping state".into(),
-                        ));
-                    }
-                    if let Some(prev_vm) = pinned_vm {
-                        if prev_vm != vm.as_str() {
-                            return Err(CloudBoxError::ReceiptUnavailable(
-                                "cloud box VM identifier cannot change after admission".into(),
-                            ));
-                        }
-                    } else {
-                        pinned_vm = Some(vm.as_str());
-                    }
-                }
-                Self::Refused { cloud, .. } => {
-                    if cloud != expected_cloud {
-                        return Err(CloudBoxError::ReceiptUnavailable(
-                            "refused receipt cloud disagrees with intent".into(),
-                        ));
-                    }
-                    terminal = true;
-                }
-                Self::Deleted { .. } => {
-                    terminal = true;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Project the latest summary if the box is currently `Active`.
-    pub fn as_summary(&self) -> Option<CloudBoxSummary> {
-        match self {
-            Self::Active {
-                box_id,
-                name,
-                cloud,
-                vm,
-                url,
-                state,
-                created_at_ms,
-                updated_at_ms,
-                ..
-            } => Some(CloudBoxSummary {
-                box_id: box_id.clone(),
-                name: name.clone(),
-                cloud: *cloud,
-                vm: vm.clone(),
-                url: url.clone(),
-                state: *state,
-                created_at_ms: *created_at_ms,
-                updated_at_ms: *updated_at_ms,
-            }),
-            _ => None,
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspaces::domain::TemplateRelease;
-
-    fn sample_id() -> CloudBoxId {
-        CloudBoxId::parse("11111111-2222-3333-4444-555555555555").unwrap()
-    }
 
     #[test]
     fn validates_name_id_and_url_boundaries() {
@@ -472,82 +468,6 @@ mod tests {
         assert_eq!(
             CloudBoxUrl::new("wss://user:pass@box.example.com"),
             Err(CloudBoxError::InvalidUrl)
-        );
-    }
-
-    #[test]
-    fn receipt_history_forbids_vm_relocation_and_reopening_after_terminal() {
-        let id = sample_id();
-        let name = CloudBoxName::new("Cloud Box").unwrap();
-        let url1 = CloudBoxUrl::new("wss://box-1.example.com").unwrap();
-        let url2 = CloudBoxUrl::new("wss://box-2.example.com").unwrap();
-        let admission =
-            Admitted::Agent37(TemplateRelease::new("v1".into(), Some(1), None).unwrap());
-
-        let intent = CloudBoxRecord::Provisioning {
-            box_id: id.clone(),
-            name: name.clone(),
-            cloud: Cloud::Agent37,
-            created_at_ms: 10,
-        };
-        let active1 = CloudBoxRecord::Active {
-            box_id: id.clone(),
-            name: name.clone(),
-            cloud: Cloud::Agent37,
-            vm: "vm-1".into(),
-            image: "img-1".into(),
-            admission: admission.clone(),
-            url: url1,
-            state: CloudBoxState::Running,
-            created_at_ms: 10,
-            updated_at_ms: 20,
-        };
-        let active2_rotated_url = CloudBoxRecord::Active {
-            box_id: id.clone(),
-            name: name.clone(),
-            cloud: Cloud::Agent37,
-            vm: "vm-1".into(),
-            image: "img-1".into(),
-            admission: admission.clone(),
-            url: url2.clone(),
-            state: CloudBoxState::Sleeping,
-            created_at_ms: 10,
-            updated_at_ms: 30,
-        };
-        assert!(CloudBoxRecord::validate_history(&[
-            intent.clone(),
-            active1.clone(),
-            active2_rotated_url.clone()
-        ])
-        .is_ok());
-
-        // Silent VM relocation is refused.
-        let relocated = CloudBoxRecord::Active {
-            box_id: id.clone(),
-            name,
-            cloud: Cloud::Agent37,
-            vm: "vm-2".into(),
-            image: "img-1".into(),
-            admission,
-            url: url2,
-            state: CloudBoxState::Sleeping,
-            created_at_ms: 10,
-            updated_at_ms: 30,
-        };
-        assert!(
-            CloudBoxRecord::validate_history(&[intent.clone(), active1.clone(), relocated])
-                .is_err()
-        );
-
-        // Reopening after Deleted is refused.
-        let deleted = CloudBoxRecord::Deleted {
-            box_id: id,
-            vm: Some("vm-1".into()),
-            updated_at_ms: 40,
-        };
-        assert!(
-            CloudBoxRecord::validate_history(&[intent, active1, deleted, active2_rotated_url])
-                .is_err()
         );
     }
 }

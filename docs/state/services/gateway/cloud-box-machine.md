@@ -2,14 +2,19 @@
 id: gateway-cloud-box-machine
 title: The machine of a Cloud Box
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: A box asks its cloud for a machine under a key it saved first. A
   machine that may cost money is on the list until it is gone, and one that may
   hold work goes only when a person removes it.
 sources:
-  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/mod.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/bring_up.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/remove.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes/sweep.rs
   - crates/nessa-gateway-machines/src/workspaces/domain/cloud_box.rs
+  - crates/nessa-cloud-box-core/src/life.rs
+  - crates/nessa-cloud-box-core/src/whose.rs
   - crates/nessa-machine-keys/src/lib.rs
 diagramLinks: {}
 model:
@@ -17,9 +22,9 @@ model:
   config: tla/services/gateway/CloudBoxMachine.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T13:38:11.135Z
+  date: 2026-12-23T18:02:36.845Z
   config: tla/services/gateway/CloudBoxMachine.cfg
-  modelDigest: d3353b2c11ff23b6f786c60497be0a39d45ca404d9308018cd50feff08d17310
+  modelDigest: 5426b7378923f42c0388acde4117ca3427a9087ea1e10a00818cbe6415e0e729
   states: 639
   held:
     - TypeOK
@@ -60,12 +65,13 @@ stateDiagram-v2
     SettingUp --> Ready: the gateway answers
     SettingUp --> Refused: the machine isn't what was agreed
     Ready --> Refused: a wake is refused
-    Refused --> Ready: tried again, and it passes
+    Refused --> Ready: tried again and it passes, or seen again
+    Refused --> SettingUp: seen again, before it was set up
     Ready --> Removing: the person removes it
     Refused --> Removing: the person removes it
     SettingUp --> Removing: the person removes it
     Asking --> Removing: the person removes it
-    Removing --> Removing: not gone yet
+    Removing --> Removing: not gone yet, or the person removes it too
     Removing --> Failed: gone, and nobody asked for that
     Removing --> Removed: gone, the person asked
     Failed --> Asking: tried again, with a new key
@@ -78,8 +84,8 @@ stateDiagram-v2
 | Asking | Maybe | Try again, remove |
 | SettingUp | Yes | Try again, remove |
 | Ready | Yes, unless it sleeps | Open, put to sleep, remove |
-| Refused | Yes, until it is stopped, and it may hold work. No, if the cloud no longer has it | Try again, remove |
-| Removing | Maybe, until the cloud says it is gone | Wait |
+| Refused, with the reason | Yes, until it is stopped, and it may hold work. No, if the cloud no longer has it | Try again, remove |
+| Removing | Maybe, until the cloud says it is gone | Wait: the sweep goes on with it, and the screen offers no button until then. The service itself accepts a try again if nobody asked for the removal: it goes on with it and then gets a new key |
 | Failed | No. One that still turns up is removed | Try again, remove the entry |
 | Removed | No. One that still turns up is removed | |
 
@@ -113,11 +119,8 @@ that fits:
 | Its key was given up | It is deleted |
 | Its id is saved with a box, or it has the key of a box that saved no id yet | It is that box's |
 | It has a box's key, and another id | The box shows it as an extra machine that may cost money |
-| Its id or its key is saved with a chat on this computer | It is that chat's, and isn't shown here |
 | It has another key | Shown as a machine Nessa doesn't know. Another computer of the person may use it |
 | It has no key | The same. The person made it, or a Nessa from before the keys |
-
-A chat's machine on Boat has no key today, so its saved id is what counts.
 
 Nessa deletes only those of the first row. An extra machine goes with its box,
 since removing deletes everything under the key. To delete only the extra one,
@@ -128,6 +131,12 @@ has the key. That one is empty, and must not pass for the box. So the box
 compares the id before each wake, and a box that was ready also compares which
 gateway answers. It is never set up a second time. If they differ, it says that
 its machine is gone and that another one exists.
+
+"Nothing has the key" isn't yet "gone". A machine can lose its label, or get
+another one, and still cost money. So before a box says that its machine is gone,
+it looks for the saved id among all machines of the account. If it is there, the
+box says that the machine lost its label. Nessa can neither use nor delete it, and
+the person does that on the cloud's site. When the label is back, so is the box.
 
 The listing also goes on with every box at Removing. It holds the box's lock
 while it does, and also while it deletes a machine whose key a box still names,
@@ -150,8 +159,7 @@ is shown as one that Nessa doesn't know, and is never swept.
 
 One gap stays. A box is removed while its first request was never answered, the
 account is then disconnected, and the machine arrives. Nobody sees it until the
-account is connected again. So disconnecting an account says so when a request of
-the last day was never answered.
+account is connected again. Then it is swept.
 
 ## Model coverage
 
@@ -164,6 +172,9 @@ Not in the model:
 
 - Which account is connected. An account that isn't there only means that a step
   waits. Believing another account is one of the controls.
+- Taking an entry off the list while its account isn't connected. The machine may
+  stay, and is shown as one that Nessa doesn't know once the account is back. That
+  is the one way out of `NothingCostsUnseen`, and only a person takes it.
 - Putting to sleep, and stopping a refused machine. Both are on the
   [sleep page](cloud-box-sleep.md) or in the feature's rules.
 - What happens when the store of keys can't answer. The SDK then does nothing

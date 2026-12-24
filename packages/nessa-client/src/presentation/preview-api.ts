@@ -1,5 +1,5 @@
 import type { RpcRequester } from "../ports/session-port.js"
-import { ProductMethod } from "../generated/product.js"
+import { ProductMethod, type PreviewOpenResult } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 
 /** One short-lived ticket for a native preview control connection to this gateway. */
@@ -10,7 +10,7 @@ export function createPreviewApi(port: RpcRequester) {
       const { ticket } = (await session.request(ProductMethod.PreviewOpen, {
         conversationId,
         port,
-      })) as { ticket: string }
+      })) as PreviewOpenResult
       return ticket
     },
   }

@@ -191,6 +191,7 @@ describe("the two-changes box", () => {
     const gateway = pageGateway(publish, [trip], testNow)
     const source = gatewayPublish({
       clientOf: async () => gateway.client,
+      library: gateway.library,
       chats: gateway.chats,
       now: () => testNow,
       changes: [publish.follow],
@@ -867,7 +868,7 @@ describe("what a press says when it does not go through", () => {
       { kind: "copies_off" },
       { kind: "wrong_code" },
       { kind: "recovery_code_missing" },
-      { kind: "limit_reached", limit: "published_pages" },
+      { kind: "limit_reached", limit: "pages" },
       { kind: "limit_reached", limit: "library" },
     ]
     const words = refusals.map(refusalWords)

@@ -1,10 +1,5 @@
 //! Owner peer methods on the authenticated socket: parse, ask this gateway's
 //! peer commands, and project the record they return.
-//!
-//! The socket has already asked Cedar for `credential.manage`. Peers are the
-//! gateway's, not one owner's: the gateway enrolls with its own key, so a peer
-//! knows it as one principal whichever owner enrolled it. Design:
-//! `docs/design/auth/peer-gateways.md` ("The dialing side").
 use super::{
     socket::{failure, success},
     state::ProductRouteState,
@@ -14,12 +9,12 @@ use nessa_auth::{
     domain::pairing::DeviceKey,
 };
 use nessa_client_core::retained::FollowRule;
-use nessa_peer_gateways::infrastructure::{PeerEntry, PeerPhase, PeerSync, SyncState};
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     PeerEnrollParams, PeerErrorCode, PeerFollowParams, PeerFollowResult, PeerForgetParams,
     PeerGateway, PeerListResult, PeerPhase as WirePhase, PeerRelayParams, PeerSync as WireSync,
     PeerSyncState,
 };
+use nessa_peer_gateways::infrastructure::{PeerEntry, PeerPhase, PeerSync, SyncState};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_protocol::relay::RelayAddress;
 use serde_json::json;

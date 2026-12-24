@@ -35,7 +35,7 @@ export default story(
       abort,
     )
 
-    const listed = await client.terminals.list()
+    const listed = (await client.calls.window.listTerminals()).terminals
     const word = "eval-terminal-shell-output"
 
     await page.keyboard.press("ControlOrMeta+KeyJ")
@@ -50,7 +50,7 @@ export default story(
 
     const opened = await waitFor(
       async () =>
-        (await client.terminals.list()).find(
+        (await client.calls.window.listTerminals()).terminals.find(
           (each) =>
             each.kind === "shell" &&
             !listed.some((old) => old.terminalId === each.terminalId),
@@ -119,7 +119,7 @@ export default story(
     await page.keyboard.press("ControlOrMeta+KeyJ")
     const second = await waitFor(
       async () =>
-        (await client.terminals.list()).find(
+        (await client.calls.window.listTerminals()).terminals.find(
           (each) =>
             each.kind === "shell" &&
             each.terminalId !== opened.terminalId &&
@@ -143,7 +143,9 @@ export default story(
       abort,
       "clicking first terminal row to restore its output",
     )
-    await client.terminals.close(second.terminalId).catch(() => undefined)
+    await client.calls.window
+      .closeTerminal({ terminalId: second.terminalId })
+      .catch(() => undefined)
 
     await pane.getByRole("button", { name: "Terminal Details" }).click()
     const details = page.locator(".workspace-terminal-details")
@@ -167,7 +169,7 @@ export default story(
     await renameField.press("Enter")
     await waitFor(
       async () =>
-        (await client.terminals.list()).find(
+        (await client.calls.window.listTerminals()).terminals.find(
           (each) => each.terminalId === opened.terminalId,
         )?.title,
       (title) => title === newName,
@@ -223,7 +225,7 @@ export default story(
 
     await waitFor(
       async () =>
-        (await client.terminals.list()).some(
+        (await client.calls.window.listTerminals()).terminals.some(
           (each) =>
             each.kind === "shell" &&
             each.terminalId !== opened.terminalId &&
@@ -256,7 +258,7 @@ export default story(
     await pane.getByRole("button", { name: "End Terminal" }).click()
     await waitFor(
       async () =>
-        (await client.terminals.list()).some(
+        (await client.calls.window.listTerminals()).terminals.some(
           (each) => each.terminalId === opened.terminalId,
         ),
       (present) => !present,

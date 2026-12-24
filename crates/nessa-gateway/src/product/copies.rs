@@ -1,32 +1,35 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::product::method_list::{action_for_method, ProductMethod};
 use base64::Engine as _;
 use nessa_account_key::application::{Holding, Over};
 use nessa_account_key::domain::has_hex;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_cloud_sealing::DEVICE_PREFIX;
+use nessa_contract_cloud::limits::MAX_CLOUD_REQUEST_ID_BYTES;
+use nessa_contract_cloud::shapes::{
+    ArtifactCopy, ArtifactCopyState, CopiesChangeResult, CopiesComputersResult, CopiesErrorCode,
+    CopiesFindParams, CopiesFindResult, CopiesListParams, CopiesListResult, CopiesReadParams,
+    CopiesReadResult, CopiesState, CopiesStatus, CopyComputer, CopyRow,
+};
 use nessa_conversation::application::artifact_kind;
+use nessa_conversation::library_wire::kind_told;
 use nessa_copies::application::{
     ArtifactCopyState as CopyState, ChangeProblem, Copies, CopiesState as State,
     CopiesStatus as Status, ReadProblem, StatusProblem,
 };
 use nessa_copies::domain::{ByPerson, MOST_FILE_BYTES};
-use nessa_protocol::product::generated::{
-    action_for_method, ArtifactCopy, ArtifactCopyState, CopiesChangeResult, CopiesComputersResult,
-    CopiesErrorCode, CopiesFindParams, CopiesFindResult, CopiesListParams, CopiesListResult,
-    CopiesReadParams, CopiesReadResult, CopiesState, CopiesStatus, CopyComputer, CopyRow,
-    ProductMethod, ProductParams, MAX_RUNTIME_REQUEST_ID_BYTES,
-};
+use nessa_product_values::NoParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_telemetry::Run;
 use serde::Serialize;
 
 use super::{
     account_key::{a_token, MOST_CURSOR_BYTES},
-    artifact_library::wire_kind,
     cloud_account::{admits_its_person, NotAdmitted, Refusal, Refused},
+    cloud_params::cloud_params,
     socket::{failure, success},
     state::ProductRouteState,
 };
@@ -88,10 +91,8 @@ async fn answer(
     let RequestFrame {
         id, method, params, ..
     } = frame;
+    let params = CopiesParams::read(&method, params).ok_or(CopiesErrorCode::InvalidRequest)?;
     let method = ProductMethod::parse(&method).ok_or(CopiesErrorCode::InvalidRequest)?;
-    let params = method
-        .decode_params(params)
-        .map_err(|_| CopiesErrorCode::InvalidRequest)?;
     let asked = asked(params)?;
     let accounts = &state.accounts;
     let keeper = accounts.copies.as_ref().ok_or(match accounts.nessa_cloud {
@@ -128,6 +129,17 @@ async fn answer(
     }
 }
 
+cloud_params! {
+    CopiesParams:
+    Status = CopiesStatus,
+    Set = CopiesSet,
+    SetArtifact = CopiesSetArtifact,
+    Computers = CopiesComputers,
+    List = CopiesList,
+    Find = CopiesFind,
+    Read = CopiesRead,
+}
+
 enum Change {
     Turn { on: bool },
     Include { artifact: String, copy: bool },
@@ -142,14 +154,14 @@ enum Asked {
     Read(CopiesReadParams),
 }
 
-fn asked(params: ProductParams) -> Result<Asked, CopiesErrorCode> {
+fn asked(params: CopiesParams) -> Result<Asked, CopiesErrorCode> {
     let asked = match params {
-        ProductParams::CopiesStatus => Some(Asked::Status),
-        ProductParams::CopiesSet(asked) => {
+        CopiesParams::Status(NoParams {}) => Some(Asked::Status),
+        CopiesParams::Set(asked) => {
             let change = Change::Turn { on: asked.on };
             fits(&asked.request_id).then_some(Asked::Change(asked.request_id, change))
         }
-        ProductParams::CopiesSetArtifact(asked) => {
+        CopiesParams::SetArtifact(asked) => {
             let is_right = fits(&asked.request_id) && is_artifact(&asked.artifact_id);
             let change = Change::Include {
                 artifact: asked.artifact_id,
@@ -157,29 +169,28 @@ fn asked(params: ProductParams) -> Result<Asked, CopiesErrorCode> {
             };
             is_right.then_some(Asked::Change(asked.request_id, change))
         }
-        ProductParams::CopiesComputers(asked) => {
+        CopiesParams::Computers(asked) => {
             is_cursor(asked.cursor.as_ref()).then_some(Asked::Computers(asked.cursor))
         }
-        ProductParams::CopiesList(asked) => (is_computer(&asked.computer_id)
+        CopiesParams::List(asked) => (is_computer(&asked.computer_id)
             && is_cursor(asked.cursor.as_ref()))
         .then_some(Asked::List(asked)),
-        ProductParams::CopiesFind(CopiesFindParams { artifact_ids }) => ((1..=MAX_FOUND_COPIES)
+        CopiesParams::Find(CopiesFindParams { artifact_ids }) => ((1..=MAX_FOUND_COPIES)
             .contains(&artifact_ids.len())
             && artifact_ids.iter().collect::<HashSet<_>>().len() == artifact_ids.len()
             && artifact_ids.iter().all(|one| is_artifact(one)))
         .then_some(Asked::Find(artifact_ids)),
-        ProductParams::CopiesRead(asked) => (is_computer(&asked.computer_id)
+        CopiesParams::Read(asked) => (is_computer(&asked.computer_id)
             && is_artifact(&asked.artifact_id)
             && asked.version > 0
             && asked.offset < MOST_FILE_BYTES)
             .then_some(Asked::Read(asked)),
-        _ => None,
     };
     asked.ok_or(CopiesErrorCode::InvalidRequest)
 }
 
 fn fits(request: &str) -> bool {
-    !request.is_empty() && request.len() <= MAX_RUNTIME_REQUEST_ID_BYTES
+    !request.is_empty() && request.len() <= MAX_CLOUD_REQUEST_ID_BYTES
 }
 
 fn is_artifact(id: &str) -> bool {
@@ -293,7 +304,7 @@ async fn list(keeper: &CopyKeeper, asked: CopiesListParams, id: &str) -> Answere
         .map(|one| CopyRow {
             artifact_id: one.artifact,
             name: one.name,
-            kind: wire_kind(artifact_kind(&one.mime_type)),
+            kind: kind_told(artifact_kind(&one.mime_type)),
             mime_type: one.mime_type,
             size: one.bytes,
             version: one.version.into(),

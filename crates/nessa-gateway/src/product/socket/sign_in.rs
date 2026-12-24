@@ -4,10 +4,11 @@ use nessa_auth::application::session::GuestEntry;
 use nessa_auth::application::session::GuestRefusal;
 use std::sync::Arc;
 
+use super::super::credential_shapes::product_grant;
+use crate::product::method_list::PRODUCT_READY_METHODS;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream, StreamExt};
-use nessa_auth::application::dto::{CredentialGrantDto, ResourceDto};
 use nessa_auth::application::ports::{
     CredentialEvidence, CredentialVerifier, PortFuture, SessionEvidence, VerifiedCredential,
 };
@@ -16,27 +17,29 @@ use nessa_auth::application::session::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::AudienceId;
-use nessa_protocol::product::generated::{
-    ProductSessionReady, SessionAuthenticateParams, SessionChallenge,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    PRODUCT_HANDSHAKE_METHOD, PRODUCT_READY_METHODS, PRODUCT_VERSION,
+use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::{
+    limits::{
+        MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
+        PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
+    },
+    shapes::{ProductSessionReady, SessionAuthenticateParams, SessionChallenge},
 };
 use nessa_protocol::product::handshake::{authentication_close_reason, supports_product_version};
-use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::{timeout_at, Instant};
 use uuid::Uuid;
 
 use super::standing::{admission_code, close_reason, current_identity, guest_admits, Standing};
 use super::writer::{close_session, send, send_error};
-use crate::browser_session::application::{
-    invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
-};
 use crate::product::app_session::SignInRefused;
 use crate::product::session_journal::SocketJournal;
 use crate::product::state::{note_limit, ProductRouteState};
 use crate::product::wire::ready_frame;
 use crate::timer::clock;
+use nessa_browser_sessions::application::{
+    invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
+};
 
 pub trait SessionProof<S>: Send + Sync {
     fn verifier<'a>(
@@ -468,13 +471,7 @@ pub(in crate::product) fn session_ready(
         .credential
         .grants()
         .iter()
-        .map(|grant| CredentialGrantDto {
-            action: grant.action().as_str().to_owned(),
-            resource: ResourceDto {
-                organization_id: grant.resource().organization_id().as_str().to_owned(),
-                id: grant.resource().id().as_str().to_owned(),
-            },
-        })
+        .map(product_grant)
         .collect();
     let areas = state.areas.routes();
     ready_frame(

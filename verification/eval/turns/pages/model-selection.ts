@@ -30,10 +30,10 @@ export async function seedSelection(
     mode,
   )
   assert.equal(firstTurn.status, "completed")
-  const before = await client.conversation.read(conversationId)
+  const before = await client.calls.sessions.get({ conversationId })
   assert.equal(before.approvalMode, mode)
   assert.equal(before.runtime?.agent, from)
-  const { agents } = await client.agents.list()
+  const { agents } = await client.calls.agents.list()
   const current = agents
     .find((entry) => entry.agent === from)
     ?.models.find((model) => model.modelId === before.model)

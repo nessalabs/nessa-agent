@@ -1,20 +1,9 @@
 //! `apps.trusted` and `apps.untrust`: the apps the person always allows
 //! ("Always allow this app"), listed and revoked from Settings.
-//!
-//! ```text
-//! apps.trusted ──▶ admitted as credential.manage ──▶ ConversationService::trusted_apps
-//!   ──▶ { servers }
-//! apps.untrust ──▶ admitted as credential.manage ──▶ ConversationService::untrust_app
-//!   ──▶ written to trusted-apps.json before it answers ──▶ { requestId, applied }
-//! ```
-//!
-//! Trust is kept gateway-wide by server, so only a caller trusted to manage
-//! the gateway's credentials (the owner's own surfaces) may read or change
-//! it; a paired device's session holds no `credential.manage` grant.
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{AppsTrustedResult, AppsUntrustParams, AppsUntrustResult};
+use nessa_contract_work::shapes::{AppsTrustedResult, AppsUntrustParams, AppsUntrustResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde_json::json;
 

@@ -1,15 +1,16 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::product::method_list::ProductMethod;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::{GrantInitiator, SharedInitiator};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::{Applied, NoParams, ProductLane, SharedRefusal};
-use nessa_protocol::product::generated::{
-    GroupChangeResult, GroupDeleteParams, GroupListResult, GroupView, ProductMethod,
-    MAX_PAYLOAD_BYTES,
+use nessa_contract_people::methods::{GroupDelete, GroupDeleteError, GroupList, GroupListError};
+use nessa_contract_people::shapes::{
+    GroupChangeResult, GroupDeleteParams, GroupListResult, GroupView,
 };
-use nessa_protocol::product::methods::{GroupDelete, GroupDeleteError, GroupList, GroupListError};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
+use nessa_product_values::{Applied, NoParams, ProductLane, SharedRefusal};
 use nessa_telemetry::{Event, Failure, Runs, Shape, Sink, StartedBy, Telemetry};
 use serde_json::{json, Value};
 use tokio::sync::Semaphore;
@@ -256,7 +257,18 @@ async fn spec_gwcall_009_the_sockets_place_stays_with_the_work() {
         .state
         .runs
         .begin(None, StartedBy::Request("group.list"));
-    let answering = answer(&world.state, &world.session, admitted, None, run);
+    let answering = answer(
+        &world.state,
+        world.state.connection_work.connected(
+            &world.session,
+            None,
+            None,
+            standing_of(&world.state),
+        ),
+        admitted,
+        None,
+        run,
+    );
     assert!(
         nessa_timer::clock::timeout(Duration::from_millis(200), answering)
             .await

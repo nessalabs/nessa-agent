@@ -134,13 +134,17 @@ export async function makeChannel(
   client: NessaClient,
   requestId: string,
 ): Promise<string> {
-  const made = await client.channels.create({
-    requestId,
-    name: `Channel ${requestId.slice(0, 8)}`,
-    agent: "codex",
-    model: "gpt-6-astra",
-    coordinator: false,
-  })
+  const made = (
+    await client.calls.projects.create(
+      {
+        name: `Channel ${requestId.slice(0, 8)}`,
+        agent: "codex",
+        model: "gpt-6-astra",
+        coordinator: false,
+      },
+      { requestId },
+    )
+  ).channel
   return made.channelId
 }
 

@@ -1,19 +1,21 @@
 use async_trait::async_trait;
+use nessa_contract_work::methods::{
+    McpServersInspect, McpServersList, McpServersRemove, McpServersSave,
+};
+use nessa_contract_work::methods::{
+    McpServersInspectError, McpServersListError, McpServersRemoveError, McpServersSaveError,
+};
+use nessa_contract_work::shapes::{
+    McpServerInput, McpServerKind, McpServersConfigTooLargeDetails, McpServersInspectParams,
+    McpServersInspectResult, McpServersListResult, McpServersRemoveParams, McpServersSaveParams,
+    McpServersWriteResult,
+};
 use nessa_conversation::mcp_servers::application::{Edited, LiveSetOutcome};
 use nessa_conversation::mcp_servers::domain::{
     RemoteServerSave, ServerEdit, ServerSave, StdioServer,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    McpServerInput, McpServerKind, McpServersConfigTooLargeDetails, McpServersInspectParams,
-    McpServersInspectResult, McpServersListResult, McpServersRemoveParams, McpServersSaveParams,
-    McpServersWriteResult,
-};
-use nessa_protocol::product::methods::{
-    McpServersInspect, McpServersInspectError, McpServersList, McpServersListError,
-    McpServersRemove, McpServersRemoveError, McpServersSave, McpServersSaveError,
-};
 use uuid::Uuid;
 
 use super::refusals::refused;

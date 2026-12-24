@@ -1,14 +1,12 @@
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::GroupsView;
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
+use nessa_contract_people::methods::{GroupList, GroupListError, GroupMembers, GroupMembersError};
+use nessa_contract_people::shapes::{
     GroupListResult, GroupMemberView, GroupMembersParams, GroupMembersResult, GroupView,
 };
-use nessa_protocol::product::methods::{
-    GroupList, GroupListError, GroupMembers, GroupMembersError,
-};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::{NoParams, SharedRefusal};
 
 use super::refusals::unread;
 use super::GroupsArea;

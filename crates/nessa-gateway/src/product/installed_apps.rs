@@ -1,6 +1,3 @@
-//! The installed-app methods (Cedar has admitted `credential.manage`, so the
-//! caller is the owner), translated into [`InstalledApps`]:
-//!
 //! ```text
 //! apps.starter {appId, packageVersion} ──▶ { package, review }   nothing kept
 //! apps.review {package}                ──▶ AppReview             nothing kept
@@ -35,16 +32,8 @@ use nessa_app_package::{
     ServerRuntime, ViewOpens, ViewPlace,
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_installed_apps::application::{
-    admits_use, caller_of, AppActivity, AppConversations, ApprovalChange, AppsError,
-    CatalogueEntry, Checked, Installed, IssuedAppCredential, Review, SetupChoice, UpdateApproval,
-    UpdateOutcome,
-};
-use nessa_installed_apps::source::AppSource;
-use nessa_installed_apps::transfer::{
-    TransferError, Transfers, MAX_TRANSFER_BYTES, MAX_TRANSFER_PART_BYTES,
-};
-use nessa_protocol::product::generated::{
+use nessa_contract_work::limits::{MAX_APP_TRANSFER_BYTES, MAX_APP_TRANSFER_PART_BYTES};
+use nessa_contract_work::shapes::{
     AppCatalogueEntry, AppCatalogueTrust, AppCommand as WireAppCommand, AppDesktopRequest,
     AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime, AppSetupView, AppTransfer,
     AppTrust, AppView as WireAppView, AppViewOpens, AppViewPlace, AppsApproveVersionParams,
@@ -57,9 +46,18 @@ use nessa_protocol::product::generated::{
     AppsStarterParams, AppsStopParams, AppsStopResult, AppsTransferBeginParams,
     AppsTransferBeginResult, AppsTransferReadParams, AppsTransferReadResult,
     AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult,
-    AppsUpdateParams, AppsUpdateResult, InstalledApp, ReferenceKind,
+    AppsUpdateParams, AppsUpdateResult, InstalledApp,
 };
-use nessa_protocol::product::generated::{MAX_APP_TRANSFER_BYTES, MAX_APP_TRANSFER_PART_BYTES};
+use nessa_installed_apps::application::{
+    admits_use, caller_of, AppActivity, AppConversations, ApprovalChange, AppsError,
+    CatalogueEntry, Checked, Installed, IssuedAppCredential, Review, SetupChoice, UpdateApproval,
+    UpdateOutcome,
+};
+use nessa_installed_apps::source::AppSource;
+use nessa_installed_apps::transfer::{
+    TransferError, Transfers, MAX_TRANSFER_BYTES, MAX_TRANSFER_PART_BYTES,
+};
+use nessa_product_values::shapes::ReferenceKind;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
 use nessa_types::app_identity::ExtensionAppId;
@@ -162,11 +160,7 @@ pub(super) async fn dispatch(
             let choice = SetupChoice {
                 turned_off: params
                     .turned_off
-                    .iter()
-                    .flatten()
-                    .copied()
-                    .map(Into::into)
-                    .collect(),
+                    .map(|off| off.into_iter().map(Into::into).collect()),
                 sidebar: params.mounted_sidebar.unwrap_or(false),
             };
             let (installed, install_id) = match apps
@@ -219,12 +213,7 @@ pub(super) async fn dispatch(
             let approval = match (params.reviewed_digest, params.turned_off) {
                 (Some(reviewed_digest), turned_off) => Some(UpdateApproval {
                     reviewed_digest,
-                    turned_off: turned_off
-                        .iter()
-                        .flatten()
-                        .copied()
-                        .map(Into::into)
-                        .collect(),
+                    turned_off: turned_off.map(|off| off.into_iter().map(Into::into).collect()),
                 }),
                 (None, None) => None,
                 (None, Some(_)) => return failure(&id, "invalid_request"),

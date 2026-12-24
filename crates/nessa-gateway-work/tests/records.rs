@@ -7,7 +7,7 @@ use nessa_app_package::{
 };
 use nessa_apps_core::record::{MAX_RECORDS, MAX_RECORD_BYTES};
 use nessa_auth::domain::PrincipalId;
-use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
+use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, SqliteAppStore};
@@ -123,7 +123,7 @@ async fn asked(area: &WayIn<StandInWire>, admits: AdmittedAs, method: &str, para
     let ends = Arc::new(KeptEnds::default());
     let session = person("lab-sign-in", "org");
     let request = area
-        .request(method, "frame".into(), params, session, ends)
+        .request(method, "frame".into(), params, connected(session), ends)
         .expect("the area has the method");
     let lanes = Lanes::new(LaneSizes {
         requests: 1,

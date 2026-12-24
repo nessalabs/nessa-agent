@@ -43,8 +43,6 @@ Sources:
 - A plugin's page has the groups at `nessa.client`, the name in
   [the names](../gateway/product-names.md), made from the table of the methods a
   plugin may ask for. The page has no other client.
-- Four methods declare no result in the manifest, `server.health` among them, so
-  their answers are `unknown` here. Naming the results is the contract's part.
 - How long a method may take comes from the contract's table
   ([CONTRACT-022](../gateway/method-contract.md)), read in
   `domain/method-waits.ts`. The class of today and the groups both read it, and so
@@ -101,8 +99,8 @@ Sources:
   Required scenarios: as-the-real-one, answers-the-contract
 - **GROUPS-009**: `files` hands a file or an app's page over only when it is the one named, by size and SHA-256. An upload and a page are asked for once, on the gateway the client is connected to now, and end at their time limit or when the caller leaves. A range of a held file that is refused as busy is asked again after 250, 500 and 1000 ms, and any other end of a range ends the read. Every end is an answer, a `Refusal` or a `CallFailed`. Bad arguments are refused before anything is sent.
   Required scenarios: upload-ends-once, refused-before-sending, app-page-as-described, held-file-as-named, busy-range-asked-again, on-the-gateway-of-now
-- **GROUPS-010**: `chat` sends a message exactly as it was prepared, under the IDs it was prepared with, and takes no copy of one. It hands over a review or a question only when all of it was read and it is the one asked for. An answer names the review or question it was captured from and a choice that was offered, or nothing is sent. Whether a refused answer was taken is what the gateway says of the review, and nothing else. Every end is an answer, a `Refusal` or a `CallFailed`; a prepared message, a captured target, an offered choice or a key that is not one is a `TypeError`. What else a call is given is the gateway's to refuse. A send waits the long time only when a workspace has to start, and otherwise the connection's own.
-  Required scenarios: message-as-prepared, shown-whole, answer-as-captured, review-still-waiting
+- **GROUPS-010**: `chat` sends a message exactly as it was prepared, under the IDs it was prepared with, and takes no copy of one. It hands over a review or a question only when all of it was read and it is the one asked for. An answer names the review or question it was captured from and a choice that was offered, or nothing is sent. Whether a refused answer was taken is what the gateway says of the review, and nothing else. Every end is an answer, a `Refusal` or a `CallFailed`; a prepared message, a captured target, an offered choice or a key that is not one is a `TypeError`. What else a call is given is the gateway's to refuse. A send waits the long time only when a workspace has to start, and otherwise the connection's own. A call whose caller left is not sent again.
+  Required scenarios: message-as-prepared, shown-whole, answer-as-captured, review-still-waiting, lets-go-with-the-caller
 
 ## How a screen uses the calls
 
@@ -136,8 +134,8 @@ Sources:
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
   shares, devices, installed apps, settings (webhooks go with their folder's rewrite),
   the workspace's channels, artifacts, outputs, changes, terminals and decisions, issues,
-  installed apps' windows, and the conversation panel, whose following stays on the
-  class until that moves.
+  installed apps' windows, the conversation panel and the check that opens a session. Outside
+  `src/desktop`, only connecting and following are still on the class.
 
 ## Verification
 

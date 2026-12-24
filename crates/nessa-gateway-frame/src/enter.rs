@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use futures_util::FutureExt;
-use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame_core::{happened, Does, Failed, Happened};
 use nessa_product_values::{ErrorCode, ProductLane, SharedRefusal};
 use nessa_timer::clock;
@@ -12,7 +11,7 @@ use serde_json::Value;
 use tokio::sync::oneshot::{self, Receiver};
 use tokio::task::AbortHandle;
 
-use crate::caller::Caller;
+use crate::caller::{Caller, Connected};
 use crate::end::{How, Record};
 use crate::lanes::{LaneFull, Lanes, Place};
 use crate::ports::{Ends, Gate, Refusal, Wire};
@@ -23,7 +22,7 @@ const REQUEST_ID_BYTES: usize = 256;
 
 pub struct Request {
     route: Route,
-    session: AuthenticatedSession,
+    connected: Connected,
     params: Value,
     waiting: Waiting,
 }
@@ -65,7 +64,7 @@ impl<W: Wire> WayIn<W> {
         method: &str,
         frame: String,
         params: Value,
-        session: AuthenticatedSession,
+        connected: Connected,
         ends: Arc<dyn Ends>,
     ) -> Option<Request> {
         let route = self.routes.find(method)?.clone();
@@ -74,11 +73,11 @@ impl<W: Wire> WayIn<W> {
             .and_then(Value::as_str)
             .filter(|id| id.len() <= REQUEST_ID_BYTES)
             .map(str::to_owned);
-        let record = Record::new(route.name, frame, named, session.clone(), ends);
+        let record = Record::new(route.name, frame, named, connected.session.clone(), ends);
         Some(Request {
             waiting: Waiting::new(&route, record),
             route,
-            session,
+            connected,
             params,
         })
     }
@@ -103,13 +102,13 @@ impl<W: Wire> WayIn<W> {
         let Admitted { request, place } = admitted;
         let Request {
             route,
-            session,
+            connected,
             params,
             mut waiting,
         } = request;
         let frame = waiting.record.frame().to_owned();
         let deadline = route.answered_within.of(&params);
-        let readied = AssertUnwindSafe(ready(&route, &frame, &session, params, gate))
+        let readied = AssertUnwindSafe(ready(&route, &frame, connected, params, gate))
             .catch_unwind()
             .await;
         let finished = match readied {
@@ -124,20 +123,24 @@ impl<W: Wire> WayIn<W> {
 async fn ready(
     route: &Route,
     frame: &str,
-    session: &AuthenticatedSession,
+    connected: Connected,
     params: Value,
     gate: &dyn Gate,
 ) -> Result<BoxFuture<'static, Worked>, Finished> {
     let allowed = gate
-        .admit(session, route.name, frame, &params)
+        .admit(&connected.session, route.name, frame, &params)
         .await
         .map_err(|refused| Finished::not_admitted(refused.code))?;
     let Some(start) = route.start.as_ref() else {
         return Err(Finished::not_admitted(SharedRefusal::NotSupported.code()));
     };
+    let now = Connected {
+        session: allowed.session,
+        ..connected
+    };
     start
         .start(
-            Caller::new(allowed.session, allowed.admitted_as, frame.to_owned()),
+            Caller::new(now, allowed.admitted_as, frame.to_owned()),
             params,
         )
         .map_err(|Unreadable| Finished::not_admitted(SharedRefusal::InvalidRequest.code()))

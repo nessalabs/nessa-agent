@@ -4,7 +4,7 @@ use crate::conversation::application::{
     AgentPages, AgentPublish, ConversationCaller, NotPublished, PageAccessAsk, ReviewAnswerer,
 };
 use crate::nessa_cloud::publish::{Approvers, PagesForAgents};
-use nessa_cloud_contract::KeyRef;
+use nessa_cloud_contract::{KeyRef, LimitedUse, Refusal, ServiceFeature};
 use nessa_session_view::view::ConversationPublishAccess;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
@@ -96,6 +96,27 @@ impl PageKeys for OneKey {
     ) -> Result<KeySecret, KeyProblem> {
         self.key_for_room(caller, account, room).await
     }
+
+    async fn key_for_link(
+        &self,
+        caller: &Caller,
+        account: &str,
+        page: &str,
+        _revision: u64,
+    ) -> Result<KeySecret, KeyProblem> {
+        self.key_for_room(caller, account, page).await
+    }
+
+    async fn key_in_link(
+        &self,
+        caller: &Caller,
+        account: &str,
+        _owner: &str,
+        page: &str,
+        _key: &KeyRef,
+    ) -> Result<KeySecret, KeyProblem> {
+        self.key_for_room(caller, account, page).await
+    }
 }
 
 #[derive(Default)]
@@ -167,7 +188,7 @@ impl Publishing {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["credential.manage"],
+            &nessa_types::permissions::MANAGE,
         );
         let state = state.with_pages(pages.clone());
         let session = authenticate(&state).await;
@@ -328,6 +349,69 @@ async fn the_same_request_after_a_lost_answer_publishes_once() {
     assert_eq!(publishing.cloud.switches().len(), 1);
 }
 
+fn over(limit: LimitedUse, resets_at_ms: Option<u64>) -> Fault {
+    Fault::Refused(Refusal::OverLimit {
+        message: String::new(),
+        limit,
+        allowed: 50,
+        used: 50,
+        asked: 1,
+        tier_helps: true,
+        while_new: false,
+        resets_at_ms,
+    })
+}
+
+#[tokio::test]
+async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_said_it() {
+    let publishing = Publishing::new().await;
+    let tomorrow = 86_400_000;
+    publishing
+        .cloud
+        .next(Operation::Start, over(LimitedUse::PublishesPerDay, Some(tomorrow)));
+    let refused = publishing.answer("page.publish", first("one", APP)).await;
+    assert_eq!(refused["error"]["code"], "page_limit_reached");
+    assert_eq!(
+        refused["error"]["details"],
+        json!({
+            "limit": "publishes_per_day",
+            "allowed": 50,
+            "used": 50,
+            "tierHelps": true,
+            "whileNew": false,
+            "resetsAt": tomorrow,
+        })
+    );
+    let paused = Refusal::FeaturePaused {
+        message: String::new(),
+        feature: ServiceFeature::Publishing,
+        for_everyone: true,
+    };
+    publishing
+        .cloud
+        .next(Operation::Start, Fault::Refused(paused));
+    let refused = publishing.answer("page.publish", first("two", APP)).await;
+    assert_eq!(refused["error"]["code"], "publishing_paused");
+    assert_eq!(refused["error"]["details"], json!({"forEveryone": true}));
+
+    let agents = publishing.for_agents();
+    let asked = AgentPublish {
+        name: Some("plan".into()),
+        ..wants(DOC)
+    };
+    let ready = agents.prepare(&turn(), asked, 1).await.unwrap();
+    publishing
+        .cloud
+        .next(Operation::Start, over(LimitedUse::Pages, None));
+    let person = answered_by("principal", "credential");
+    assert_eq!(
+        agents
+            .publish(&turn(), "chat/turn", &ready, &person, going())
+            .await,
+        Err("page_limit_reached: pages, a higher plan allows more".to_owned())
+    );
+}
+
 #[tokio::test]
 async fn a_change_made_from_an_old_look_is_told_what_is_there_now() {
     let publishing = Publishing::new().await;
@@ -383,6 +467,40 @@ async fn access_and_live_settings_are_changed_on_the_page() {
     );
 }
 
+fn link_of(page: &Value) -> &str {
+    page["summary"]["link"].as_str().unwrap()
+}
+
+#[tokio::test]
+async fn a_link_only_page_shows_its_link_and_gets_a_new_one() {
+    let publishing = Publishing::new().await;
+    let open = publishing.published().await;
+    assert_eq!(open["summary"].get("link"), None);
+    let by_link = with(on(&open, "request-2"), json!({"access": "link"}));
+    let page = publishing.told("page.setAccess", by_link).await["page"].clone();
+    assert_eq!(page["summary"]["access"], "link");
+    assert_eq!(page["options"], json!({"copies": true, "searchable": false}));
+    assert_eq!(page.get("serverUnlock"), None);
+    let (_, key) = link_of(&page).split_once("#key=").unwrap();
+
+    let ask = on(&page, "request-3");
+    let renewed = publishing.told("page.replaceLink", ask.clone()).await["page"].clone();
+    assert_ne!(link_of(&renewed), link_of(&page));
+    assert!(link_of(&renewed).ends_with(key));
+    let again = publishing.told("page.replaceLink", ask).await["page"].clone();
+    assert_eq!(link_of(&again), link_of(&renewed));
+    assert_eq!(publishing.refused("page.replaceLink", on(&page, "request-4")).await, "stale_change");
+
+    let private = with(on(&renewed, "request-5"), json!({"access": "private"}));
+    let private = publishing.told("page.setAccess", private).await["page"].clone();
+    assert_eq!(private["summary"].get("link"), None);
+    let none = publishing.refused("page.replaceLink", on(&private, "request-6")).await;
+    assert_eq!(none, "invalid_request");
+    let records = publishing.audit.0.lock().unwrap();
+    assert!(records.iter().any(|record| record.act == PageAct::ReplaceLink));
+    assert!(!format!("{records:?}").contains(key));
+}
+
 #[tokio::test]
 async fn a_malformed_request_is_refused_before_anything_is_asked() {
     let publishing = Publishing::new().await;
@@ -390,6 +508,8 @@ async fn a_malformed_request_is_refused_before_anything_is_asked() {
     let publish = first("request-1", APP);
     let mut named_private = publish.clone();
     named_private["first"]["access"] = json!("private");
+    let mut named_link = publish.clone();
+    named_link["first"]["access"] = json!("link");
     let mut unnamed = publish.clone();
     unnamed["first"].as_object_mut().unwrap().remove("name");
     let mut bad_name = publish.clone();
@@ -404,6 +524,9 @@ async fn a_malformed_request_is_refused_before_anything_is_asked() {
         ("page.publish", with(publish.clone(), json!({"artifactId": "1"}))),
         ("page.publish", with(publish.clone(), json!({"pageId": NO_PAGE}))),
         ("page.publish", named_private),
+        ("page.publish", named_link),
+        ("page.setAccess", with(on(&page, "request-1"), json!({"access": "link", "name": "trip"}))),
+        ("page.replaceLink", with(on(&page, "request-1"), json!({"expectedChange": 0}))),
         ("page.publish", unnamed),
         ("page.publish", bad_name),
         ("page.read", json!({"pageId": "page_1"})),
@@ -657,9 +780,10 @@ async fn spec_pagepub_015_only_someone_who_may_publish_can_allow_it() {
             refused
         );
     }
+    let without_publish = owner_without("pages.publish");
     for (role, grants) in [
-        (MembershipRole::Member, &["credential.manage"][..]),
-        (MembershipRole::Admin, &nessa_types::permissions::work_and(&[])[..]),
+        (MembershipRole::Member, &nessa_types::permissions::MANAGE[..]),
+        (MembershipRole::Admin, &without_publish[..]),
     ] {
         *publishing.authority.snapshot.lock().unwrap() =
             snapshot_with(role, MembershipStatus::Active, grants);

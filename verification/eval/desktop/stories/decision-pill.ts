@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../../turns/pages/chat.ts"
 import { STEP_MS, seedConversation, waitForTurn } from "../../turns/turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const ASK = {
   question: "Retry failed webhooks in place, or through a queue?",
@@ -81,14 +82,12 @@ export default story(
         ],
       })
       const before = new Set(
-        (await client.conversation.read(conversationId)).messages.map(
+        (await client.calls.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
       const prompt = "ask how to retry webhooks"
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, prompt),
-      )
+      await sendText(client, conversationId, prompt)
       const { view: asked } = await waitForTurn(
         client,
         conversationId,
@@ -98,7 +97,7 @@ export default story(
         "ask_owner turn to complete",
       )
       const rowAsk = async () =>
-        (await client.conversation.list({})).conversations.find(
+        (await client.calls.sessions.list()).conversations.find(
           (each) => each.conversationId === conversationId,
         )?.ask
       const ask = await waitFor(

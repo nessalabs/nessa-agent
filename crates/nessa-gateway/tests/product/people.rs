@@ -87,8 +87,8 @@ async fn a_member_is_forbidden_to_rename_anyone_themselves_included() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Member, registry(&directory)).await;
     assert_eq!(
-        nessa_protocol::product::generated::action_for_method("person.rename"),
-        Some("person.manage")
+        crate::product::method_list::action_for_method("person.rename"),
+        Some("organization.manage")
     );
     for person in ["principal", "reader"] {
         assert_eq!(
@@ -105,34 +105,6 @@ async fn a_member_is_forbidden_to_rename_anyone_themselves_included() {
             "{person}"
         );
     }
-}
-
-#[tokio::test]
-async fn share_candidates_carry_names_and_match_a_query_by_name() {
-    let directory = tempfile::tempdir().unwrap();
-    let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
-    let everyone = call(&state, &session, "share.candidates", json!({}))
-        .await
-        .unwrap();
-    assert_eq!(
-        everyone["people"],
-        json!([
-            {"principalId": "principal", "displayName": "Ada", "you": true},
-            {"principalId": "reader", "displayName": "Grace", "you": false},
-        ])
-    );
-    let found = call(
-        &state,
-        &session,
-        "share.candidates",
-        json!({"query": "GRA"}),
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-        found["people"],
-        json!([{"principalId": "reader", "displayName": "Grace", "you": false}])
-    );
 }
 
 mod hosted {
@@ -159,7 +131,7 @@ mod hosted {
     use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
     use nessa_auth::domain::MembershipRole;
     use nessa_gateway_people::Roster;
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
+    use nessa_product_values::shapes::SessionCloseReason;
     use serde_json::{json, Value};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
@@ -683,8 +655,8 @@ mod hosted {
         .await;
         for method in ["person.membership"].into_iter().chain(ROSTER_METHODS) {
             assert_eq!(
-                nessa_protocol::product::generated::action_for_method(method),
-                Some("person.manage"),
+                crate::product::method_list::action_for_method(method),
+                Some("organization.manage"),
                 "{method}"
             );
             assert_eq!(

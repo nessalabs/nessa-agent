@@ -1,6 +1,7 @@
 import type { BrowserContext, Page, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { gatewayHost } from "../../src/desktop-host.mjs"
+import { managePermissions } from "../../src/permissions.ts"
 import { loadProductShapes } from "../../src/person.ts"
 import { tellList } from "./list-follow.ts"
 import { vaultStatus } from "./vault.ts"
@@ -9,7 +10,11 @@ export type RpcResponse =
   | { readonly ok: true; readonly payload: unknown }
   | {
       readonly ok: false
-      readonly error: { readonly code: string; readonly message: string }
+      readonly error: {
+        readonly code: string
+        readonly message: string
+        readonly applied?: "no" | "unknown"
+      }
     }
 
 export type ScriptedGatewayHandler = (
@@ -118,7 +123,7 @@ export function makeSessionReady(
     credentialId: "owner-credential",
     audienceId: "gateway",
     expiresAt: 2_000_000_000,
-    grants: [grant("sessions.history"), grant("credential.manage")],
+    grants: [grant("sessions.history"), ...managePermissions.map(grant)],
     complete: true,
     methods: [...methods],
   }

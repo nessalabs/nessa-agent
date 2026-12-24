@@ -61,10 +61,6 @@ impl VisitorClaim {
             issued_at_ms: self.issued_at_ms,
         }
     }
-
-    pub const fn window_order(&self) -> (u64, u64) {
-        (self.registry_revision, self.issued_at_ms)
-    }
 }
 
 impl HeldStatement {

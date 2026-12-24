@@ -9,8 +9,10 @@ export interface KeyRequest {
 export interface KeyDevice {
   readonly deviceId: string
   readonly name: string
-  readonly kind: "computer" | "server"
+  readonly kind: "computer" | "phone" | "browser"
   readonly here: boolean
+  readonly opens?: boolean
+  readonly signedIn: boolean
 }
 
 export type ServerAccess = "only_me" | "servers" | "changing"
@@ -46,5 +48,6 @@ export type AccountKeyChange =
   | { readonly kind: "approve"; readonly requestId: string; readonly number: string }
   | { readonly kind: "turn_away"; readonly requestId: string }
   | { readonly kind: "remove_device"; readonly deviceId: string; readonly code: string }
+  | { readonly kind: "sign_out_device"; readonly deviceId: string }
   | { readonly kind: "let_servers_unlock"; readonly understood: true }
   | { readonly kind: "stop_servers" }

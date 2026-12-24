@@ -6,9 +6,10 @@ use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
-use crate::conversation::application::{RecordReadLease, WindowSlot};
+use crate::conversation::application::RecordReadLease;
 #[cfg(any(test, feature = "test-support"))]
 use crate::conversation_test_support as conversation_support;
+use crate::product::method_list::ProductMethod;
 use crate::timer::clock;
 use axum::extract::ws::Message;
 use axum::Error;
@@ -18,19 +19,14 @@ use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(test)]
 use nessa_auth::application::session::SessionKind;
+use nessa_gateway_frame::ConnectionId;
+use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
 #[cfg(test)]
-use nessa_protocol::product::generated::wire_shape_product_session_ready;
-use nessa_protocol::product::generated::{
-    ProductMethod, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
-    MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS,
-    PRODUCT_HANDSHAKE_METHOD,
-};
-use nessa_protocol::product_contract::generated::SessionCloseReason;
+use nessa_product_values::shapes::wire_shape_product_session_ready;
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_protocol::protocol::{
-    health_check_message, unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame,
-    MAX_PAYLOAD_BYTES,
+    unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES,
 };
-use nessa_telemetry::Run;
 use nessa_timer::clock::interval;
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
@@ -42,6 +38,7 @@ use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
 mod app_mounts;
+pub(in crate::product) mod connection_work;
 mod forwarding;
 mod passive_reads;
 mod sign_in;
@@ -51,7 +48,7 @@ mod writer;
 use self::app_mounts::{reserve_app_mount, MountCap};
 use self::forwarding::{
     forward_browser_agent, forward_doc_signals, forward_pairing_waiting, forward_review_notices,
-    forward_rule_changes, forward_terminal_signals, forward_window_commands,
+    forward_rule_changes,
 };
 use self::passive_reads::dispatch_passive_read;
 use self::sign_in::record_authenticated_surface;
@@ -147,13 +144,10 @@ pub const REFUSAL_LANE: usize = 1;
 /// `a_release_is_admitted_while_an_app_refusal_waits`.
 const HELD_INPUT_WHILE_APP_REFUSAL: usize = 16;
 
-/// What a request on one connection may act through: its window's place
-/// and its place among the person's terminals, and the client it says it is.
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
     close: Option<(&'a std::sync::Weak<()>, u64)>,
-    window: Option<&'a WindowSlot>,
-    terminals: Option<&'a crate::terminal::TerminalLink>,
+    connection: Option<ConnectionId>,
     docs: Option<&'a crate::live_docs::DocDesk>,
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
     /// claimed, never proof, and kept with each send it makes.
@@ -222,18 +216,14 @@ async fn serve_authenticated<S>(
     // The socket's one event numbering, continued by its subscription frames
     // and its review notices in the order the writer sends them.
     let sequence = Arc::new(EventSequence::default());
-    let (window, window_commands) = match state.conversation.service.as_ref() {
-        Some(conversations) => {
-            let (slot, commands) = conversations.workspace_windows().open(
-                session.context().organization_id().clone(),
-                session.context().principal_id().clone(),
-            );
-            (Some(slot), Some(commands))
-        }
-        None => (None, None),
-    };
-    let window = Arc::new(window);
-    let focus = window.as_ref().as_ref().map(WindowSlot::focus);
+    let connection_id = state.connection_work.next();
+    let focus = state.conversation.service.as_ref().map(|conversations| {
+        conversations.workspace_windows().focus(
+            session.context().organization_id().clone(),
+            session.context().principal_id().clone(),
+            connection_id.number(),
+        )
+    });
     let mut live = LiveReads::new(state.follow_name.clone(), sequence.clone(), focus);
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
@@ -283,15 +273,6 @@ async fn serve_authenticated<S>(
                 authority_updates,
             ))
         });
-    // Changes asked of this connection's window (`workspace.command`), sent
-    // on the ordinary lane like a review notice, and aborted with it.
-    let command_task = window_commands.map(|commands| {
-        tokio::spawn(forward_window_commands(
-            commands,
-            ordinary_send.clone(),
-            Arc::clone(&ordinary_slots),
-        ))
-    });
     let agent_tab_task = state.conversation.service.as_ref().and_then(|service| {
         service.subscribe_browser_agent().map(|feed| {
             tokio::spawn(forward_browser_agent(
@@ -331,28 +312,12 @@ async fn serve_authenticated<S>(
                 session.clone(),
             ))
         });
-    // This connection's place among the person's terminals (`terminal.*`),
-    // and what its views are sent. Dropped with the socket, it takes every
-    // view of this connection with it.
-    let (terminals, terminal_task) = match state.terminals.hub.as_ref() {
-        Some(hub) => {
-            let owner = crate::terminal::TerminalOwner {
-                organization: session.context().organization_id().as_str().to_owned(),
-                principal: session.context().principal_id().as_str().to_owned(),
-            };
-            let (link, signals) = hub.connect(owner.clone());
-            let task = tokio::spawn(forward_terminal_signals(
-                signals,
-                Arc::clone(hub),
-                owner,
-                ordinary_send.clone(),
-                Arc::clone(&ordinary_slots),
-            ));
-            (Some(link), Some(task))
-        }
-        None => (None, None),
-    };
-    let terminals = Arc::new(terminals);
+    let area_work = state.connection_work.open(
+        connection_id,
+        &session,
+        ordinary_send.downgrade(),
+        Arc::clone(&ordinary_slots),
+    );
     let docs = state.live_docs.as_ref().filter(|_| !is_guest(&session));
     let docs = docs.map(|hub| {
         let (desk, signals) = hub.connect(super::docs::owner(&session));
@@ -752,8 +717,6 @@ async fn serve_authenticated<S>(
         let request_state = state.clone();
         let request_session = session.clone();
         let request_connected = Arc::downgrade(&connected);
-        let request_window = std::sync::Arc::downgrade(&window);
-        let request_terminals = std::sync::Arc::downgrade(&terminals);
         let request_docs = docs.clone();
         let request_client = client.clone();
         let request_journal = journal.clone();
@@ -775,29 +738,24 @@ async fn serve_authenticated<S>(
                 .await;
                 Ok((message, class, slot, record_work, mount_guard))
             } else {
-                // Weak: a request still running when the socket goes does not
-                // keep its window published.
-                let window = request_window.upgrade();
-                let terminals = request_terminals.upgrade();
                 let frame = admitted.request().frame();
-                let close = if frame.method
-                    == nessa_protocol::product::generated::product_method::PROVIDERS_CLOSE_ISSUE
-                {
-                    let Ok((_, Standing::Registry(snapshot))) =
-                        current_identity(&request_state, &request_session).await
-                    else {
-                        return Ok((
-                            WireResponse::ordinary(nothing_done(&frame.id, "forbidden")),
-                            class,
-                            slot,
-                            None,
-                            mount_guard,
-                        ));
+                let close =
+                    if frame.method == nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE {
+                        let Ok((_, Standing::Registry(snapshot))) =
+                            current_identity(&request_state, &request_session).await
+                        else {
+                            return Ok((
+                                WireResponse::ordinary(nothing_done(&frame.id, "forbidden")),
+                                class,
+                                slot,
+                                None,
+                                mount_guard,
+                            ));
+                        };
+                        Some(snapshot)
+                    } else {
+                        None
                     };
-                    Some(snapshot)
-                } else {
-                    None
-                };
                 let board = (close.is_some()
                     || frame.method == "issue.list"
                         && (frame.params.get("providerSourceVersion").is_some()
@@ -811,8 +769,7 @@ async fn serve_authenticated<S>(
                     admitted,
                     Places {
                         close: close.as_ref().map(|s| (&request_connected, s.revision)),
-                        window: window.as_deref().and_then(Option::as_ref),
-                        terminals: terminals.as_deref().and_then(Option::as_ref),
+                        connection: Some(connection_id),
                         docs: request_docs.as_deref(),
                         client: Some(&request_client),
                         journal: Some(&request_journal),
@@ -865,10 +822,6 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
-    if let Some(task) = command_task {
-        task.abort();
-        let _ = task.await;
-    }
     if let Some(task) = agent_tab_task {
         task.abort();
         let _ = task.await;
@@ -881,11 +834,7 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
-    if let Some(task) = terminal_task {
-        task.abort();
-        let _ = task.await;
-    }
-    drop(terminals);
+    drop(area_work);
     if let Some(task) = docs_task {
         task.abort();
         let _ = task.await;
@@ -931,8 +880,6 @@ pub(super) async fn dispatch(
     .await
 }
 
-/// [`dispatch`] of an admitted request on a connection that holds `window`,
-/// its place to publish its window in.
 async fn dispatch_on(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -943,7 +890,13 @@ async fn dispatch_on(
     let journal = places.journal;
     let run = super::request_runs::begin(&state.runs, admitted.request().frame());
     if state.areas.routes().answers(&method) {
-        return super::areas::answer(state, session, admitted, journal.cloned(), run).await;
+        let connected = state.connection_work.connected(
+            session,
+            places.connection,
+            places.client,
+            super::areas::standing_of(state),
+        );
+        return super::areas::answer(state, connected, admitted, journal.cloned(), run).await;
     }
     let answering = answer_request(state, session, admitted, places);
     let answered =
@@ -1006,450 +959,6 @@ async fn answer_request(
     }
 }
 
-async fn set_launch_source(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    use nessa_gateway_machines::agents::application::{LaunchSourceChange, LaunchSourceChoice};
-    use nessa_gateway_machines::agents::infrastructure::LaunchSourceError;
-    use nessa_protocol::product::generated::{
-        AgentsSetLaunchSourceParams, AgentsSetLaunchSourceResult,
-    };
-    let Some(sources) = state.agents.launch_sources.clone() else {
-        return failure(&frame.id, "conversations_not_configured");
-    };
-    let Ok(params) = serde_json::from_value::<AgentsSetLaunchSourceParams>(frame.params) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    if !launch_source_request_id(&params.request_id) {
-        return failure(&frame.id, "invalid_request");
-    }
-    let agent = nessa_types::agents::AgentId::parse(&params.agent);
-    let choice = serde_json::to_value(params.source)
-        .ok()
-        .and_then(|name| LaunchSourceChoice::named(name.as_str()?));
-    let (Some(agent), Some(choice)) = (agent, choice) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    let caller = LaunchSourceCaller::of(state, session);
-    let change = LaunchSourceChange {
-        agent,
-        setting: choice.into(),
-        asked: None,
-        request_id: params.request_id,
-        organization_id: caller.organization_id,
-        principal_id: caller.principal_id,
-        surface_id: caller.surface_id,
-        caller_kind: caller.caller_kind,
-    };
-    match nessa_telemetry::blocking(move || sources.set(change)).await {
-        Ok(Ok(applied)) => success(&frame.id, &AgentsSetLaunchSourceResult { applied }),
-        Ok(Err(LaunchSourceError::NotOffered | LaunchSourceError::RequestReused)) => {
-            failure(&frame.id, "invalid_request")
-        }
-        Ok(Err(LaunchSourceError::Storage)) | Err(_) => {
-            failure(&frame.id, "temporarily_unavailable")
-        }
-        Ok(Err(LaunchSourceError::Audit)) => failure(&frame.id, "audit_unavailable"),
-    }
-}
-
-/// Who asked for a launch source change or restart, for the audit.
-pub(super) struct LaunchSourceCaller {
-    pub(super) organization_id: String,
-    pub(super) principal_id: String,
-    pub(super) surface_id: String,
-    pub(super) caller_kind: String,
-}
-
-impl LaunchSourceCaller {
-    pub(super) fn of(state: &ProductRouteState, session: &AuthenticatedSession) -> Self {
-        let context = session.context();
-        let caller_kind = state
-            .agents
-            .caller_kinds
-            .as_ref()
-            .map(|source| {
-                source
-                    .caller_kind(context.principal_id().as_str())
-                    .to_owned()
-            })
-            .unwrap_or_else(|| "unknown".to_owned());
-        Self {
-            organization_id: context.organization_id().as_str().to_owned(),
-            principal_id: context.principal_id().as_str().to_owned(),
-            surface_id: context.credential_id().as_str().to_owned(),
-            caller_kind,
-        }
-    }
-}
-
-/// Whether a launch source command's request id is within the schema's
-/// bounds: it names the command's audit records and the restart it holds.
-fn launch_source_request_id(request_id: &str) -> bool {
-    request_id.chars().count() >= MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS
-        && request_id.len() <= MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES
-}
-
-/// The name the restart owner knows a launch sources restart command by.
-fn launch_sources_command(principal_id: &str, request_id: &str) -> String {
-    json!(["launch_sources", principal_id, request_id]).to_string()
-}
-
-/// How long the answer has to reach the caller before the restart closes
-/// its connection.
-const RESTART_ANSWER_GRACE: std::time::Duration = std::time::Duration::from_millis(250);
-
-async fn apply_launch_sources(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    use crate::core::self_restart::{RestartEnd, Scheduled};
-    use nessa_gateway_machines::agents::application::{
-        LaunchSourceRestart, LaunchSourceRestartPhase, StartedSource,
-    };
-    use nessa_protocol::product::generated::{
-        AgentStartedSource, AgentsApplyLaunchSourcesParams, AgentsApplyLaunchSourcesResult,
-    };
-    let (Some(sources), Some(catalog)) =
-        (state.agents.launch_sources.clone(), state.agents_listing())
-    else {
-        return failure(&frame.id, "conversations_not_configured");
-    };
-    let Ok(params) = serde_json::from_value::<AgentsApplyLaunchSourcesParams>(frame.params) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    if !launch_source_request_id(&params.request_id) {
-        return failure(&frame.id, "invalid_request");
-    }
-    let caller = LaunchSourceCaller::of(state, session);
-    let command = launch_sources_command(&caller.principal_id, &params.request_id);
-    let _one_at_a_time = state.agents.restart_commands.lock().await;
-    if state
-        .agents
-        .restart
-        .as_ref()
-        .is_some_and(|restart| restart.holds(&command))
-    {
-        return success(
-            &frame.id,
-            &AgentsApplyLaunchSourcesResult { restarting: true },
-        );
-    }
-    let started = catalog.agents.iter().filter_map(|row| {
-        let agent = nessa_types::agents::AgentId::parse(&row.agent)?;
-        let source = match row.launch_source {
-            AgentStartedSource::Default => StartedSource::Default,
-            AgentStartedSource::Mock => StartedSource::Mock,
-            AgentStartedSource::MockMissing => StartedSource::MockMissing,
-        };
-        Some((agent, source))
-    });
-    let owed = sources.selection().owed(started);
-    if owed.is_empty() {
-        return success(
-            &frame.id,
-            &AgentsApplyLaunchSourcesResult { restarting: false },
-        );
-    }
-    let Some(restart) = state.agents.restart.clone() else {
-        return failure(&frame.id, "unsupported");
-    };
-    let record = Arc::new(LaunchSourceRestart {
-        request_id: params.request_id,
-        organization_id: caller.organization_id,
-        principal_id: caller.principal_id,
-        surface_id: caller.surface_id,
-        caller_kind: caller.caller_kind,
-        owed,
-    });
-    let requested = {
-        let sources = sources.clone();
-        let record = record.clone();
-        nessa_telemetry::blocking(move || {
-            sources.record_restart(&record, LaunchSourceRestartPhase::Requested)
-        })
-        .await
-    };
-    if !matches!(requested, Ok(Ok(()))) {
-        return failure(&frame.id, "audit_unavailable");
-    }
-    let report: crate::core::self_restart::RestartReport = {
-        let sources = sources.clone();
-        let record = record.clone();
-        let run = Run::here();
-        Box::new(move |end| {
-            let phase = match end {
-                RestartEnd::Exec => LaunchSourceRestartPhase::Exec,
-                RestartEnd::ExecFailed => LaunchSourceRestartPhase::ExecFailed,
-                RestartEnd::Cancelled => LaunchSourceRestartPhase::Cancelled,
-            };
-            run.within(|| {
-                if sources.record_restart(&record, phase).is_err() {
-                    tracing::error!(
-                        phase = phase.name(),
-                        "the launch sources restart outcome was not audited"
-                    );
-                }
-            });
-        })
-    };
-    match restart.schedule_for(&command, report) {
-        Scheduled::Held => {}
-        Scheduled::AlreadyHeld => {
-            return success(
-                &frame.id,
-                &AgentsApplyLaunchSourcesResult { restarting: true },
-            );
-        }
-        Scheduled::Refused => {
-            let ended = nessa_telemetry::blocking(move || {
-                sources.record_restart(&record, LaunchSourceRestartPhase::Cancelled)
-            })
-            .await;
-            if !matches!(ended, Ok(Ok(()))) {
-                tracing::error!("the refused launch sources restart was not audited");
-            }
-            return failure(&frame.id, "temporarily_unavailable");
-        }
-    }
-    tokio::spawn(async move {
-        nessa_timer::clock::sleep(RESTART_ANSWER_GRACE).await;
-        restart.request();
-    });
-    success(
-        &frame.id,
-        &AgentsApplyLaunchSourcesResult { restarting: true },
-    )
-}
-
-async fn set_native_hooks(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    use nessa_gateway_machines::agents::application::{
-        NativeHooksAgent as Choice, NativeHooksChange, NativeHooksError,
-    };
-    use nessa_protocol::product::generated::{
-        AgentsSetNativeHooksParams, AgentsSetNativeHooksResult,
-    };
-    let Some(hooks) = state.agents.native_hooks.as_ref() else {
-        return failure(&frame.id, "conversations_not_configured");
-    };
-    let params: AgentsSetNativeHooksParams = match serde_json::from_value(frame.params) {
-        Ok(params) => params,
-        Err(_) => return failure(&frame.id, "invalid_request"),
-    };
-    if params.request_id.chars().count() < MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS
-        || params.request_id.len() > MAX_NATIVE_HOOKS_REQUEST_ID_BYTES
-    {
-        return failure(&frame.id, "invalid_request");
-    }
-    let Some(agent) = serde_json::to_value(params.agent)
-        .ok()
-        .and_then(|name| Choice::named(name.as_str()?))
-    else {
-        return failure(&frame.id, "invalid_request");
-    };
-    let context = session.context();
-    let enabled = params.enabled;
-    let request_id = params.request_id.clone();
-    let caller_kind = state
-        .agents
-        .caller_kinds
-        .as_ref()
-        .map(|source| {
-            source
-                .caller_kind(context.principal_id().as_str())
-                .to_owned()
-        })
-        .unwrap_or_else(|| "unknown".to_owned());
-    let change = NativeHooksChange {
-        agent,
-        enabled,
-        request_id: params.request_id,
-        organization_id: context.organization_id().as_str().to_owned(),
-        principal_id: context.principal_id().as_str().to_owned(),
-        surface_id: context.credential_id().as_str().to_owned(),
-        caller_kind,
-    };
-    match hooks.set(change).await {
-        Ok(selection) => success(
-            &frame.id,
-            &AgentsSetNativeHooksResult {
-                request_id,
-                agent: params.agent,
-                enabled: selection.get(agent),
-            },
-        ),
-        Err(NativeHooksError::Audit) => failure(&frame.id, "audit_unavailable"),
-        // A crashed save is not a new wire code. The command can be retried.
-        Err(NativeHooksError::Storage | NativeHooksError::Interrupted) => {
-            failure(&frame.id, "temporarily_unavailable")
-        }
-    }
-}
-
-pub(super) async fn server_facts(
-    state: &ProductRouteState,
-    method: ProductMethod,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    if frame.params != json!({}) {
-        return failure(&frame.id, "invalid_request");
-    }
-    match method {
-        ProductMethod::ServerHealth => health_check_message(
-            &frame.id,
-            state.uptime_clock.elapsed_ms(),
-            state
-                .accounts
-                .webhooks
-                .as_ref()
-                .map(|runtime| runtime.status()),
-        )
-        .unwrap_or_else(|_| failure(&frame.id, "internal_error")),
-        ProductMethod::ServerReach => {
-            let tunnel = state
-                .linking
-                .tunnel
-                .as_ref()
-                .and_then(|tunnel| tunnel.address());
-            success(
-                &frame.id,
-                &nessa_protocol::product::generated::ServerReachResult {
-                    tunnel: tunnel.map(String::from),
-                    relay: served_relay(state),
-                },
-            )
-        }
-        ProductMethod::ServerActivity => success(&frame.id, &server_activity(state).await),
-        ProductMethod::DevicesList => {
-            let Some(devices) = state.machines.devices.as_ref() else {
-                return failure(&frame.id, "devices_unavailable");
-            };
-            success(&frame.id, &device_list(devices.list().await))
-        }
-        _ => failure(&frame.id, "unknown_method"),
-    }
-}
-
-/// What runs on this gateway now, whoever started it (`server.activity`).
-/// A gateway that keeps no conversations, or serves no terminals, has none
-/// of them running.
-async fn server_activity(
-    state: &ProductRouteState,
-) -> nessa_protocol::product::generated::ServerActivityResult {
-    let conversations = match state.conversation.service.as_ref() {
-        Some(service) => service.activity().await,
-        None => crate::conversation::application::GatewayActivity {
-            running_conversations: 0,
-            background_commands: 0,
-            app_calls: 0,
-        },
-    };
-    let open_terminals = state
-        .terminals
-        .hub
-        .as_ref()
-        .map_or(0, |hub| hub.open_count());
-    nessa_protocol::product::generated::ServerActivityResult {
-        busy: conversations.busy() || open_terminals > 0,
-        running_conversations: conversations.running_conversations as u64,
-        background_commands: conversations.background_commands as u64,
-        app_calls: conversations.app_calls as u64,
-        open_terminals: open_terminals as u64,
-    }
-}
-
-/// How long a drain waits for admitted commands to finish before it
-/// answers busy.
-const DRAIN_ADMISSION_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
-
-/// Close the whole gateway to new work if nothing runs (`server.drain`), so
-/// a cloud box can be stopped under nothing
-/// (docs/state/services/gateway/cloud-box-sleep.md). Conversations close
-/// first and terminals second, each in the same step that counts it; a
-/// terminal open after conversations closed reopens them.
-async fn server_drain(
-    state: &ProductRouteState,
-) -> nessa_protocol::product::generated::ServerDrainResult {
-    use crate::conversation::application::Drain;
-    let _drains = state.drains.lock().await;
-    let service = state.conversation.service.as_ref();
-    let conversations = match service {
-        Some(service) => service.drain(DRAIN_ADMISSION_WAIT).await,
-        None => Drain::Drained,
-    };
-    let terminals_closed = matches!(conversations, Drain::Drained)
-        && state
-            .terminals
-            .hub
-            .as_ref()
-            .is_none_or(|hub| hub.close_if_idle());
-    if matches!(conversations, Drain::Drained) && !terminals_closed {
-        if let Some(service) = service {
-            service.reopen();
-        }
-    }
-    nessa_protocol::product::generated::ServerDrainResult {
-        drained: terminals_closed,
-        activity: server_activity(state).await,
-    }
-}
-
-/// Admit work again after a drain (`server.reopen`). Open already, it
-/// changes nothing. A drain still under way finishes first, then is undone.
-async fn server_reopen(state: &ProductRouteState) {
-    let _drains = state.drains.lock().await;
-    if let Some(hub) = state.terminals.hub.as_ref() {
-        hub.reopen();
-    }
-    if let Some(service) = state.conversation.service.as_ref() {
-        service.reopen();
-    }
-}
-
-pub(super) async fn agents(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    method: ProductMethod,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    match method {
-        ProductMethod::AgentsList | ProductMethod::AgentsDescribe if frame.params != json!({}) => {
-            failure(&frame.id, "invalid_request")
-        }
-        ProductMethod::AgentsList => match state.agents_catalog_now() {
-            Some(catalog) => success(&frame.id, &catalog),
-            None => failure(&frame.id, "conversations_not_configured"),
-        },
-        ProductMethod::AgentsDescribe => success(
-            &frame.id,
-            &super::agents_describe::describe(&state.agents.gateway_catalog),
-        ),
-        ProductMethod::AgentsRuntimeStatus => super::agent_runtime::runtime_status(state, frame),
-        ProductMethod::AgentsRecheckRuntimes => {
-            super::agent_runtime::recheck_runtimes(state, session, frame).await
-        }
-        ProductMethod::AgentsSetExecutablePath => {
-            super::agent_runtime::set_executable_path(state, session, frame).await
-        }
-        ProductMethod::AgentsSetEnabled => {
-            super::agent_runtime::set_enabled(state, session, frame).await
-        }
-        ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
-        ProductMethod::AgentsApplyLaunchSources => {
-            apply_launch_sources(state, session, frame).await
-        }
-        ProductMethod::AgentsSetLaunchSource => set_launch_source(state, session, frame).await,
-        _ => failure(&frame.id, "unknown_method"),
-    }
-}
-
 fn dispatch_authorized<'a>(
     state: &'a ProductRouteState,
     session: &'a AuthenticatedSession,
@@ -1458,73 +967,9 @@ fn dispatch_authorized<'a>(
 ) -> Pin<Box<dyn Future<Output = OutgoingMessage> + Send + 'a>> {
     let method = authorized.method();
     let (frame, initiation) = authorized.into_parts();
-    let window = places.window;
     match method {
-        ProductMethod::PreviewOpen => {
-            Box::pin(async move { super::preview::open(state, session, frame).await })
-        }
-        ProductMethod::TerminalOpen
-        | ProductMethod::TerminalList
-        | ProductMethod::TerminalAttach
-        | ProductMethod::TerminalFocus
-        | ProductMethod::TerminalFit
-        | ProductMethod::TerminalDetach
-        | ProductMethod::TerminalInput
-        | ProductMethod::TerminalHistory
-        | ProductMethod::TerminalClose
-        | ProductMethod::TerminalRename
-        | ProductMethod::TerminalResumeSettings
-        | ProductMethod::TerminalSetResumeSettings
-        | ProductMethod::TerminalForgetSaved => {
-            let terminals = places.terminals;
-            Box::pin(
-                async move { super::terminal::dispatch(state, session, frame, terminals).await },
-            )
-        }
-        ProductMethod::WorkspacePublish => {
-            Box::pin(std::future::ready(super::workspace::publish(window, frame)))
-        }
-        ProductMethod::WorkspaceAnswer => {
-            Box::pin(std::future::ready(super::workspace::answer(window, frame)))
-        }
-        ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane => {
-            Box::pin(async move { super::workspace::control(state, session, None, frame).await })
-        }
-        ProductMethod::WorkspaceRead => {
-            Box::pin(async move { super::workspace::read(state, session, None, frame).await })
-        }
-        ProductMethod::AgentsList
-        | ProductMethod::AgentsDescribe
-        | ProductMethod::AgentsRuntimeStatus
-        | ProductMethod::AgentsRecheckRuntimes
-        | ProductMethod::AgentsSetExecutablePath
-        | ProductMethod::AgentsSetEnabled
-        | ProductMethod::AgentsSetNativeHooks
-        | ProductMethod::AgentsApplyLaunchSources
-        | ProductMethod::AgentsSetLaunchSource => {
-            Box::pin(async move { agents(state, session, method, frame).await })
-        }
-        ProductMethod::AgentAccountList
-        | ProductMethod::AgentAccountAdd
-        | ProductMethod::AgentAccountRename
-        | ProductMethod::AgentAccountSetDefault
-        | ProductMethod::AgentAccountSetKey
-        | ProductMethod::AgentAccountSignInCommand
-        | ProductMethod::AgentAccountRemove => {
-            Box::pin(async move { super::agent_accounts::dispatch(state, session, frame).await })
-        }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ConversationShare
-        | ProductMethod::ConversationUnshare
-        | ProductMethod::ConversationShares => {
-            Box::pin(async move { super::read_access::dispatch_share(state, session, frame).await })
-        }
-        ProductMethod::DirectoryShare
-        | ProductMethod::DirectoryRevoke
-        | ProductMethod::DirectoryGrants => {
-            Box::pin(async move { super::directory::dispatch(state, session, frame).await })
         }
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
@@ -1534,25 +979,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ChannelFolderPack
         | ProductMethod::ChannelFolderRead
         | ProductMethod::ChannelFolderSeed
-        | ProductMethod::ChannelIcon
-        | ProductMethod::OwnerTransfer => {
+        | ProductMethod::ChannelIcon => {
             Box::pin(async move { super::channel::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ProfileList
-        | ProductMethod::ProfileSave
-        | ProductMethod::ProfileRemove
-        | ProductMethod::ProfileAttachConnector
-        | ProductMethod::ProfileDetachConnector
-        | ProductMethod::ConnectorList
-        | ProductMethod::ConnectorCreate
-        | ProductMethod::ConnectorRemove
-        | ProductMethod::ConnectorAuthorize
-        | ProductMethod::ConnectorRevoke
-        | ProductMethod::GithubAppRead
-        | ProductMethod::GithubAppRegister => {
-            Box::pin(
-                async move { super::team_profiles::dispatch(state, session, method, frame).await },
-            )
         }
         super::areas::answered_by_an_area!() => {
             Box::pin(async move { failure(&frame.id, "unknown_method") })
@@ -1572,20 +1000,6 @@ fn dispatch_authorized<'a>(
             Box::pin(
                 async move { super::model_accounts::dispatch(state, session, method, frame).await },
             )
-        }
-        ProductMethod::ShareGrant
-        | ProductMethod::ShareRevoke
-        | ProductMethod::ShareList
-        | ProductMethod::ShareReceived
-        | ProductMethod::ShareCandidates
-        | ProductMethod::ShareChats => {
-            Box::pin(async move { super::shares::dispatch(state, session, frame).await })
-        }
-        ProductMethod::GuestRefresh => {
-            Box::pin(async move { super::guest::refresh(state, session, &frame).await })
-        }
-        ProductMethod::VisitorStatement => {
-            Box::pin(async move { super::visitor::handle_vouch(state, session, true, frame).await })
         }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             Box::pin(async move { super::trusted_apps::dispatch(state, session, frame).await })
@@ -1622,7 +1036,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationObserve
         | ProductMethod::ConversationSend
         | ProductMethod::ConversationSteer
-        | ProductMethod::ConversationRemove
         | ProductMethod::ConversationSetProfile
         | ProductMethod::ConversationStop
         | ProductMethod::ConversationReceipt
@@ -1633,23 +1046,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationQuestionReview
         | ProductMethod::ConversationAnswerQuestion
         | ProductMethod::ConversationCancel
-        | ProductMethod::ConversationClose
-        | ProductMethod::ConversationDecisions
-        | ProductMethod::DecisionHelperSettings
-        | ProductMethod::ConversationPauseAutoPick
-        | ProductMethod::DecisionExplain
-        | ProductMethod::DecisionLog
-        | ProductMethod::DecisionOverview
-        | ProductMethod::DecisionSetHelper
-        | ProductMethod::DecisionHelperQueue
-        | ProductMethod::DecisionShowAnyway
-        | ProductMethod::DecisionForgetNote
-        | ProductMethod::ProjectRules
-        | ProductMethod::RuleChange
-        | ProductMethod::ConversationReorder
-        | ProductMethod::ConversationSetApprovalMode
-        | ProductMethod::ConversationSetUsageLimitAutoContinue
-        | ProductMethod::ConversationResetSandbox
         | ProductMethod::ConversationCatalogueHead
         | ProductMethod::ConversationCatalogueManifest
         | ProductMethod::ConversationCatalogueResolve
@@ -1662,34 +1058,13 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationSearchTranscript
         | ProductMethod::ConversationReadAttachment
         | ProductMethod::ConversationPeek
-        | ProductMethod::ConversationSetModel
-        | ProductMethod::ConversationSwitchAgent
-        | ProductMethod::ConversationStartFresh
-        | ProductMethod::ConversationFork
-        | ProductMethod::ArtifactRevise => {
+        | ProductMethod::ConversationFork => {
             let client = places.client;
             Box::pin(async move {
                 super::conversation::dispatch_from(state, session, frame, initiation, client).await
             })
         }
-        ProductMethod::ArtifactGet
-        | ProductMethod::ArtifactVersions
-        | ProductMethod::ArtifactComments
-        | ProductMethod::ArtifactReplies
-        | ProductMethod::ArtifactComment
-        | ProductMethod::ArtifactReply
-        | ProductMethod::ArtifactResolve => {
-            let client = places.client;
-            Box::pin(async move {
-                if super::artifacts::names_no_chat(&frame) {
-                    return super::artifacts::dispatch_without_chat(state, session, frame).await;
-                }
-                super::conversation::dispatch_from(state, session, frame, initiation, client).await
-            })
-        }
-        ProductMethod::ArtifactSave | ProductMethod::TabOpen | ProductMethod::ReferenceOpen => {
-            Box::pin(async move { nothing_done(&frame.id, "forbidden") })
-        }
+        ProductMethod::TabOpen => Box::pin(async move { nothing_done(&frame.id, "forbidden") }),
         ProductMethod::AttachmentWrite => {
             Box::pin(async move { super::attachment::dispatch_write(state, frame).await })
         }
@@ -1699,44 +1074,11 @@ fn dispatch_authorized<'a>(
         ProductMethod::ArtifactRead => {
             Box::pin(async move { super::attachment::dispatch_read(state, session, frame).await })
         }
-        ProductMethod::ArtifactLibrary => {
-            Box::pin(async move { super::artifact_library::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ArtifactOpened => {
-            Box::pin(async move { super::artifact_opened::dispatch(state, session, frame).await })
-        }
         ProductMethod::ChangesRead
         | ProductMethod::ChangesFile
         | ProductMethod::ChangesGuideRead
         | ProductMethod::ChangesGuideSet => {
             Box::pin(async move { super::changes::dispatch(state, session, frame).await })
-        }
-        ProductMethod::McpCallTool
-        | ProductMethod::McpReadResource
-        | ProductMethod::McpReleaseApp
-        | ProductMethod::McpSendMessage
-        | ProductMethod::McpUpdateModelContext => {
-            Box::pin(async move { super::mcp_apps::dispatch(state, session, frame).await })
-        }
-        ProductMethod::Agent37Status
-        | ProductMethod::Agent37Save
-        | ProductMethod::Agent37Disconnect => {
-            Box::pin(async move { super::agent37::dispatch(state, session, frame).await })
-        }
-        ProductMethod::CloudRead | ProductMethod::CloudChoose => {
-            Box::pin(async move { super::cloud::dispatch(state, session, frame).await })
-        }
-        ProductMethod::CloudAwsProfiles
-        | ProductMethod::CloudAwsBegin
-        | ProductMethod::CloudAwsRead
-        | ProductMethod::CloudAwsPlan
-        | ProductMethod::CloudAwsBack
-        | ProductMethod::CloudAwsApprove
-        | ProductMethod::CloudAwsRemove
-        | ProductMethod::CloudAwsAgain
-        | ProductMethod::CloudAwsClose
-        | ProductMethod::CloudAwsGateway => {
-            Box::pin(async move { super::cloud_aws::dispatch(state, session, frame).await })
         }
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
@@ -1744,30 +1086,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::CloudBoxesWake
         | ProductMethod::CloudBoxesSleep
         | ProductMethod::CloudBoxesRename
-        | ProductMethod::CloudBoxesDelete => {
+        | ProductMethod::CloudBoxesDelete
+        | ProductMethod::CloudBoxesRemove => {
             Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ComputeAccounts
-        | ProductMethod::ComputeConnect
-        | ProductMethod::ComputeDisconnect
-        | ProductMethod::ComputeOffers
-        | ProductMethod::ComputeGroups
-        | ProductMethod::ComputeGroup
-        | ProductMethod::ComputeStart
-        | ProductMethod::ComputeStop
-        | ProductMethod::ComputeAddresses
-        | ProductMethod::ComputeRun
-        | ProductMethod::ComputeStartJob
-        | ProductMethod::ComputeReadJob
-        | ProductMethod::ComputeStopJob => {
-            Box::pin(async move { super::compute::dispatch(state, session, frame).await })
-        }
-        ProductMethod::BoatStatus
-        | ProductMethod::BoatSave
-        | ProductMethod::BoatSignIn
-        | ProductMethod::BoatCancelSignIn
-        | ProductMethod::BoatDisconnect => {
-            Box::pin(async move { super::boat::dispatch(state, session, frame).await })
         }
         ProductMethod::VaultStatus
         | ProductMethod::VaultSetup
@@ -1779,15 +1100,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::VaultLock => {
             Box::pin(async move { super::vault::dispatch(state, frame).await })
         }
-        ProductMethod::VoiceStatus
-        | ProductMethod::VoiceSaveKey
-        | ProductMethod::VoiceForgetKey
-        | ProductMethod::VoiceStartCall
-        | ProductMethod::VoiceRead
-        | ProductMethod::VoiceRenewCall
-        | ProductMethod::VoiceEndCall => {
-            Box::pin(async move { super::voice::dispatch(state, session, frame).await })
-        }
         ProductMethod::NessaCloudStatus
         | ProductMethod::NessaCloudSignIn
         | ProductMethod::NessaCloudCancelSignIn
@@ -1796,20 +1108,11 @@ fn dispatch_authorized<'a>(
         }
         ProductMethod::NessaCloudHooksList
         | ProductMethod::NessaCloudHooksCreate
+        | ProductMethod::NessaCloudHooksSetSigningSecret
         | ProductMethod::NessaCloudHooksRevoke
-        | ProductMethod::NessaCloudHooksQuota
         | ProductMethod::NessaCloudHooksDeadLetters
         | ProductMethod::NessaCloudHooksDismissDeadLetter => {
             Box::pin(async move { super::nessa_cloud_hooks::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ArtifactCreate
-        | ProductMethod::ArtifactRename
-        | ProductMethod::ArtifactMove
-        | ProductMethod::ArtifactDelete
-        | ProductMethod::ArtifactChats
-        | ProductMethod::ArtifactLink
-        | ProductMethod::ArtifactUnlink => {
-            Box::pin(async move { super::artifacts::dispatch(state, session, frame).await })
         }
         ProductMethod::DocJoin
         | ProductMethod::DocPart
@@ -1831,6 +1134,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::PageSetLive
         | ProductMethod::PageSetServerUnlock
         | ProductMethod::PageSetAccess
+        | ProductMethod::PageReplaceLink
         | ProductMethod::PageSetOptions
         | ProductMethod::PageTakeDown
         | ProductMethod::PageDelete => {
@@ -1871,6 +1175,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AccountKeyRecover
         | ProductMethod::AccountKeyDevices
         | ProductMethod::AccountKeyRemoveDevice
+        | ProductMethod::AccountKeySignOutDevice
         | ProductMethod::AccountKeyReplaceCode
         | ProductMethod::AccountKeyAcceptReplaced
         | ProductMethod::AccountKeySetServerAccess
@@ -1928,43 +1233,15 @@ fn dispatch_authorized<'a>(
         ProductMethod::ProvidersProbe => {
             Box::pin(async move { super::provider_probe::dispatch(state, session, frame).await })
         }
-        method @ (ProductMethod::ServerHealth
-        | ProductMethod::ServerReach
-        | ProductMethod::ServerActivity
-        | ProductMethod::DevicesList) => {
-            Box::pin(async move { server_facts(state, method, frame).await })
-        }
-        ProductMethod::ServerDrain => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            success(&frame.id, &server_drain(state).await)
-        }),
-        ProductMethod::ServerReopen => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            server_reopen(state).await;
-            success(&frame.id, &json!({}))
-        }),
         ProductMethod::IssueCreate
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
-        | ProductMethod::IssueReadText
-        | ProductMethod::IssueChildren
         | ProductMethod::IssueSlot
         | ProductMethod::IssueSlotCall
         | ProductMethod::IssueSlotClose
-        | ProductMethod::IssueUpdate
-        | ProductMethod::IssueSetStatus
-        | ProductMethod::IssueHandOff
-        | ProductMethod::IssueSetHelper
-        | ProductMethod::IssueComment
-        | ProductMethod::IssueLinkExternal
         | ProductMethod::IssueReadSource
         | ProductMethod::IssueSetSource
-        | ProductMethod::IssueSync
-        | ProductMethod::IssueReadGithub => {
+        | ProductMethod::IssueSync => {
             Box::pin(async move { super::issues::dispatch(state, session, frame).await })
         }
         ProductMethod::SessionAuthenticate
@@ -2059,48 +1336,10 @@ pub mod route_fixture {
     include!("../../tests/product/socket/route_fixture.rs");
     include!("../../tests/product/socket/host_fixture.rs");
 }
+
 #[cfg(any(test, feature = "test-support"))]
 pub use route_fixture::HostProductFixture;
 
-/// `list` answered for `request_id` in one frame of at most
-/// [`MAX_PAYLOAD_BYTES`]. A page whose machines report many disks can run
-/// past it, so workers are dropped from its end until it fits, and `next`
-/// names the last one kept: the next page starts right after it. A page
-/// keeps at least one worker, since every report's text is bounded so that
-/// one always fits (`a_page_of_the_largest_reports_fits_one_frame`).
-/// `devices.list`'s answer, in the protocol's words.
-fn device_list(
-    list: nessa_gateway_machines::devices::application::DeviceList,
-) -> nessa_protocol::product::generated::DevicesListResult {
-    use nessa_protocol::product::generated::{DeviceDisk, DeviceMachine, DevicesListResult};
-    let machine = |report: nessa_protocol::lease::MachineReport| DeviceMachine {
-        hostname: report.hostname,
-        os: report.os,
-        os_version: report.os_version,
-        arch: report.arch,
-        cpus: u64::from(report.cpus),
-        cpu_permille: u64::from(report.cpu_permille),
-        memory_total_bytes: report.memory_total_bytes,
-        memory_used_bytes: report.memory_used_bytes,
-        disk_total_bytes: report.disk_total_bytes,
-        disk_used_bytes: report.disk_used_bytes,
-        disks: Some(
-            report
-                .disks
-                .into_iter()
-                .map(|disk| DeviceDisk {
-                    mount: disk.mount,
-                    total_bytes: disk.total_bytes,
-                    used_bytes: disk.used_bytes,
-                })
-                .collect(),
-        ),
-    };
-    DevicesListResult {
-        hub: list.hub.map(machine),
-        listening: list.listening.map(|address| address.to_string()),
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::super::state::SessionSettings;
@@ -2112,10 +1351,10 @@ mod tests {
     use super::standing::current_session_now;
     use super::writer::{send_queued, send_record_queued};
     use super::*;
-    use crate::browser_session::domain::value_objects::RemovalReason;
     use crate::conversation::application::ReviewBoard;
     use crate::conversation::application::ReviewNoticeAuditFailure;
     use crate::conversation::domain::Creation;
+    use crate::product::method_list::{action_for_method, PRODUCT_READY_METHODS};
     use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
     use crate::product::subscription::SubscriptionDeliveries;
     use futures_util::SinkExt;
@@ -2123,19 +1362,20 @@ mod tests {
         CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
         ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
     };
-    use nessa_auth::application::dto::{CredentialGrantDto, MembershipStateDto, ResourceDto};
+    use nessa_auth::application::dto::{CredentialGrantDto, ResourceDto};
     use nessa_auth::application::ports::{CredentialEvidence, Decision};
     use nessa_auth::application::session::{AuthenticateSession, ResumeSession};
     use nessa_auth::domain::Action;
+    use nessa_browser_sessions::domain::value_objects::RemovalReason;
+    use nessa_contract_sessions::shapes::{PermissionReviewNotice, PermissionReviewWaiting};
     use nessa_gateway_people::{
         BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, Withdrawn,
     };
     use nessa_product_values::Applied;
     use nessa_product_values::ProductLane;
-    use nessa_protocol::product::generated::{
-        action_for_method, product_event, PermissionReviewNotice, PermissionReviewWaiting,
-        SessionTermination, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
-        PRODUCT_READY_METHODS,
+    use nessa_product_values::{
+        limits::{MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES},
+        shapes::SessionTermination,
     };
     use nessa_timer::clock::{timeout, timeout_at, Instant};
     use std::task::Poll;
@@ -2147,10 +1387,6 @@ mod tests {
         oneshot::channel().1
     }
 
-    use crate::browser_session::application::SessionStore;
-    use crate::browser_session::domain::value_objects::{
-        BrowserSessionOrigin, BrowserSessionState,
-    };
     use crate::conversation::application::{
         AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessSubject, CatalogueReadFuture,
         CatalogueReadOperation, CatalogueReadSource, ConversationAccessPolicyEvaluator,
@@ -2161,6 +1397,10 @@ mod tests {
         ShareGrantReceipt, ShareGrants,
     };
     use crate::conversation::domain::{Capabilities, Conversation, ToolPolicy};
+    use nessa_browser_sessions::application::SessionStore;
+    use nessa_browser_sessions::domain::value_objects::{
+        BrowserSessionOrigin, BrowserSessionState,
+    };
     use nessa_conversation_stores::infrastructure::{
         LocalConversationStore, MonotonicReviewNoticeClock, NessaRecordReadSource,
     };
@@ -2190,11 +1430,12 @@ mod tests {
         AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
         MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
     };
-    use nessa_protocol::clock::Clock as UptimeClock;
-    use nessa_protocol::product::generated::{
-        ConversationRecordsPageResult, RecordPageRequest, RecordScope, RecordWireRecord,
-        MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+    use nessa_contract_sessions::shapes::{
+        ConversationRecordsPageResult, RecordPageRequest, RecordWireRecord,
     };
+    use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+    use nessa_product_values::shapes::RecordScope;
+    use nessa_protocol::clock::Clock as UptimeClock;
     use nessa_protocol::product::passive_read::encode_response;
     use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as SDK_MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
     use nessa_session_view::domain::ConversationId;
@@ -2342,6 +1583,9 @@ mod tests {
     mod review_notice_audit {
         include!("../../tests/product/socket/review_notice_audit.rs");
     }
+    mod connection_work_tests {
+        include!("../../tests/product/socket/connection_work.rs");
+    }
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
     }
@@ -2397,9 +1641,6 @@ mod tests {
     mod voice_tests {
         include!("../../tests/product/socket/voice.rs");
     }
-    mod runtime_commands {
-        include!("../../tests/product/socket/runtime_commands.rs");
-    }
     mod subscriptions {
         include!("../../tests/product/socket/subscriptions.rs");
     }
@@ -2410,10 +1651,7 @@ mod tests {
         include!("../../tests/product/socket/rule_changes.rs");
     }
     mod browser_sessions {
-        include!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/src/browser_session/tests.rs"
-        ));
+        include!("../../tests/browser_session/infrastructure/entrypoint.rs");
     }
 
     #[test]
@@ -2636,7 +1874,7 @@ mod tests {
         board: Arc<dyn ReviewBoard>,
         state: ProductRouteState,
         session: AuthenticatedSession,
-    ) -> nessa_protocol::product::generated::PermissionReviewWaiting {
+    ) -> nessa_contract_sessions::shapes::PermissionReviewWaiting {
         let (send, mut recv) = mpsc::channel(1);
         let slots = Arc::new(Semaphore::new(1));
         let (_authority, authority_updates) = watch::channel(session.auth_revision());
@@ -2809,7 +2047,7 @@ mod tests {
         );
 
         let owner_surface = member_sees(
-            &["machines.read", "agents.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
             Arc::new(UnpairedBinding),
             foreign.clone(),
             Arc::new(GrantedConversation(id_a.into())),
@@ -2837,7 +2075,7 @@ mod tests {
         assert_eq!(one_grant.reviews[0].tool, "Bash");
 
         let paired_admin = member_sees(
-            &["sessions.history", "artifacts.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["sessions.history", "artifacts.read"]),
             Arc::new(DeviceBinding),
             foreign,
             Arc::new(GrantedConversation(id_a.into())),
@@ -2909,7 +2147,10 @@ mod tests {
                 let OutgoingMessage::Event(event) = serde_json::from_str(&text).unwrap() else {
                     panic!("review event expected")
                 };
-                assert_eq!(event.event, product_event::PERMISSION_REVIEW_WAITING);
+                assert_eq!(
+                    event.event,
+                    nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING
+                );
                 let payload: PermissionReviewWaiting =
                     serde_json::from_value(event.payload).unwrap();
                 (event.state_version, event.seq, payload.reviews)
@@ -3027,7 +2268,10 @@ mod tests {
             let OutgoingMessage::Event(event) = serde_json::from_str(&text).unwrap() else {
                 panic!("review event expected")
             };
-            assert_eq!(event.event, product_event::PERMISSION_REVIEW_WAITING);
+            assert_eq!(
+                event.event,
+                nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING
+            );
             let payload: PermissionReviewWaiting = serde_json::from_value(event.payload).unwrap();
             (event.state_version, payload.reviews.len())
         };
@@ -3757,10 +3001,6 @@ mod tests {
         }
     }
 
-    /// Design row O7: ending an enrollment takes the control lane and its
-    /// capacity, so ordinary requests cannot crowd it out; the other pairing
-    /// methods are ordinary requests, and every one asks Cedar for
-    /// `credential.manage` before it is dispatched.
     #[test]
     fn pairing_deny_and_cancel_are_controls() {
         for method in PRODUCT_READY_METHODS
@@ -3781,7 +3021,7 @@ mod tests {
             }
             assert_eq!(
                 action_for_method(method),
-                Some("credential.manage"),
+                Some("machines.manage"),
                 "{method}"
             );
         }
@@ -4181,83 +3421,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reach_names_the_tunnel_only_while_it_is_ready() {
-        use nessa_device_pairing::tunnel::application::TunnelView;
-        use nessa_device_pairing::tunnel::application::{TunnelFailure, TunnelStatus};
-        let (state, _authority) = fixture(MembershipRole::Member);
-        let session = authenticate(&state).await;
-        let reach = |state: &ProductRouteState| {
-            let state = state.clone();
-            let session = session.clone();
-            async move {
-                let OutgoingMessage::Response(answer) =
-                    dispatch(&state, &session, request("1", "server.reach")).await
-                else {
-                    panic!("response expected")
-                };
-                assert!(answer.ok);
-                answer.payload.unwrap()
-            }
-        };
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-        let (status, watching) = watch::channel(TunnelStatus::Starting);
-        let state = state.with_tunnel(TunnelView { status: watching });
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-        let address = nessa_protocol::tunnel::TunnelAddress::try_from(
-            "https://a-b.trycloudflare.com".to_owned(),
-        )
-        .unwrap();
-        status.send_replace(TunnelStatus::Ready(address));
-        assert_eq!(
-            reach(&state).await,
-            json!({ "tunnel": "https://a-b.trycloudflare.com" })
-        );
-        status.send_replace(TunnelStatus::Failed(TunnelFailure::NotReady));
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-    }
-
-    #[tokio::test]
-    async fn reach_names_the_served_relay_only_when_the_run_serves_one() {
-        let (state, _authority) = fixture(MembershipRole::Member);
-        let session = authenticate(&state).await;
-        let reach = |state: &ProductRouteState| {
-            let state = state.clone();
-            let session = session.clone();
-            async move {
-                let OutgoingMessage::Response(answer) =
-                    dispatch(&state, &session, request("1", "server.reach")).await
-                else {
-                    panic!("response expected")
-                };
-                assert!(answer.ok);
-                answer.payload.unwrap()
-            }
-        };
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-        let relay = |address: &str| {
-            nessa_protocol::relay::RelayAddress::try_from(address.to_owned()).unwrap()
-        };
-        let hosted = state
-            .clone()
-            .with_served_relay(Some(relay(nessa_protocol::relay::DEFAULT_NATIVE_RELAY)));
-        assert_eq!(
-            reach(&hosted).await,
-            json!({ "tunnel": null, "relay": nessa_protocol::relay::DEFAULT_NATIVE_RELAY })
-        );
-        let custom = state.with_served_relay(Some(relay("relay.example:7444")));
-        assert_eq!(
-            reach(&custom).await,
-            json!({ "tunnel": null, "relay": "relay.example:7444" })
-        );
-    }
-
-    /// `server.drain` and `server.reopen` close and open the whole gateway,
-    /// so they are the administrator's alone. A gateway with nothing running
-    /// drains, drains again the same, and reopens.
-    #[tokio::test]
-    async fn drain_and_reopen_are_the_administrators_and_close_an_idle_gateway() {
+    async fn drain_and_reopen_are_the_administrators_alone() {
         for method in ["server.drain", "server.reopen"] {
-            assert_eq!(action_for_method(method), Some("credential.manage"));
+            assert_eq!(action_for_method(method), Some("machines.manage"));
         }
         let (state, authority) = fixture(MembershipRole::Member);
         *authority
@@ -4266,7 +3432,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["machines.read", "agents.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
         for method in ["server.drain", "server.reopen"] {
@@ -4282,7 +3448,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["machines.read", "agents.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
         let idle = json!({
@@ -4303,18 +3469,6 @@ mod tests {
         let (ok, answer) = mcp_servers_call(&state, &session, "server.reopen", json!({})).await;
         assert!(ok, "{answer}");
         assert_eq!(answer, json!({}));
-        // A reopen sent while a drain is still under way waits for it, so
-        // that drain can never close admission after the reopen.
-        let under_way = state.drains.clone().lock_owned().await;
-        let reopen = mcp_servers_call(&state, &session, "server.reopen", json!({}));
-        tokio::pin!(reopen);
-        assert!(
-            nessa_timer::clock::timeout(std::time::Duration::from_millis(50), &mut reopen)
-                .await
-                .is_err()
-        );
-        drop(under_way);
-        assert!(reopen.await.0);
         let (ok, answer) =
             mcp_servers_call(&state, &session, "server.drain", json!({"all": true})).await;
         assert!(!ok);
@@ -4335,7 +3489,7 @@ mod tests {
             ),
         ];
         for (method, _) in &commands {
-            assert_eq!(action_for_method(method), Some("runtime.manage"));
+            assert_eq!(action_for_method(method), Some("agents.manage"));
         }
         assert_eq!(
             action_for_method("agents.runtimeStatus"),
@@ -4352,8 +3506,9 @@ mod tests {
                 .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
                 role,
                 MembershipStatus::Active,
-                &["machines.read", "agents.read", "credential.manage"],
+                &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
             );
+            let state = answering_agents(state, Arc::new(APerson));
             let session = authenticate(&state).await;
             for (method, params) in &commands {
                 let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
@@ -4410,15 +3565,11 @@ mod tests {
         }
     }
 
-    /// `server.activity` answers for the whole gateway, so it is the owner's
-    /// alone: a member holding `credential.manage` is refused by Cedar, and
-    /// an administrator on a gateway that keeps no conversations and serves
-    /// no terminals hears that nothing runs.
     #[tokio::test]
-    async fn activity_is_the_administrators_and_counts_the_whole_gateway() {
+    async fn activity_is_the_administrators_alone() {
         assert_eq!(
             action_for_method("server.activity"),
-            Some("credential.manage")
+            Some("machines.manage")
         );
         let (state, authority) = fixture(MembershipRole::Member);
         *authority
@@ -4427,7 +3578,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &["machines.read", "agents.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
         let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
@@ -4441,7 +3592,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["machines.read", "agents.read", "credential.manage"],
+            &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
         let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
@@ -4460,83 +3611,6 @@ mod tests {
             mcp_servers_call(&state, &session, "server.activity", json!({"all": true})).await;
         assert!(!ok);
         assert_eq!(answer["code"], "invalid_request");
-    }
-
-    #[tokio::test]
-    async fn devices_list_names_the_hub() {
-        use nessa_gateway_machines::devices::application::{Devices, MachineProbe};
-        use nessa_protocol::lease::MachineReport;
-        struct Hub;
-        impl MachineProbe for Hub {
-            fn read(&self) -> Option<MachineReport> {
-                Some(MachineReport {
-                    hostname: "studio".into(),
-                    os: "macos".into(),
-                    os_version: "26.1".into(),
-                    arch: "aarch64".into(),
-                    cpus: 12,
-                    cpu_permille: 230,
-                    memory_total_bytes: 48,
-                    memory_used_bytes: 14,
-                    disk_total_bytes: 1000,
-                    disk_used_bytes: 400,
-                    disks: vec![nessa_protocol::lease::MachineDisk {
-                        mount: "/".into(),
-                        total_bytes: 1000,
-                        used_bytes: 400,
-                    }],
-                })
-            }
-        }
-        let (state, _authority) = fixture(MembershipRole::Member);
-        let session = authenticate(&state).await;
-        let OutgoingMessage::Response(refused) =
-            dispatch(&state, &session, request("1", "devices.list")).await
-        else {
-            panic!("response expected")
-        };
-        assert_eq!(refused.error.unwrap().code, "devices_unavailable");
-
-        let state = state.with_devices(Arc::new(Devices::new(Arc::new(Hub))));
-        let OutgoingMessage::Response(answer) =
-            dispatch(&state, &session, request("2", "devices.list")).await
-        else {
-            panic!("response expected")
-        };
-        assert!(answer.ok);
-        assert_eq!(
-            answer.payload.unwrap(),
-            json!({
-                "hub": {
-                    "hostname": "studio", "os": "macos", "osVersion": "26.1",
-                    "arch": "aarch64", "cpus": 12, "cpuPermille": 230,
-                    "memoryTotalBytes": 48, "memoryUsedBytes": 14,
-                    "diskTotalBytes": 1000, "diskUsedBytes": 400,
-                    "disks": [{"mount": "/", "totalBytes": 1000, "usedBytes": 400}],
-                },
-            })
-        );
-
-        // A page asked for, as the paired workers were listed, is refused.
-        let mut paged = request("3", "devices.list");
-        paged.params = json!({"after": format!("peer:{}", "ff".repeat(32))});
-        let OutgoingMessage::Response(refused) = dispatch(&state, &session, paged).await else {
-            panic!("response expected")
-        };
-        assert_eq!(refused.error.unwrap().code, "invalid_request");
-    }
-
-    async fn refusal_of(
-        state: &ProductRouteState,
-        session: &AuthenticatedSession,
-        method: &str,
-    ) -> Option<(String, Applied)> {
-        let mut frame = request("1", method);
-        frame.params = json!({ "nonsense": true });
-        let OutgoingMessage::Response(response) = dispatch(state, session, frame).await else {
-            panic!("response expected")
-        };
-        response.error.map(|error| (error.code, error.applied))
     }
 
     #[tokio::test]
@@ -4562,6 +3636,19 @@ mod tests {
         assert!(reads > 10, "{reads}");
     }
 
+    async fn refusal_of(
+        state: &ProductRouteState,
+        session: &AuthenticatedSession,
+        method: &str,
+    ) -> Option<(String, Applied)> {
+        let mut frame = request("1", method);
+        frame.params = json!({ "nonsense": true });
+        let OutgoingMessage::Response(response) = dispatch(state, session, frame).await else {
+            panic!("response expected")
+        };
+        response.error.map(|error| (error.code, error.applied))
+    }
+
     #[tokio::test]
     async fn spec_contract_020_a_change_that_reached_its_handler_may_have_happened() {
         let (state, authority) = fixture(MembershipRole::Admin);
@@ -4577,16 +3664,17 @@ mod tests {
                 "not_available_yet",
             ];
             let perhaps_not_built = code == "invalid_request"
-                && ["page.", "doc.", "accountKey."]
+                && ["page.", "doc."]
                     .iter()
-                    .any(|area| method.as_str().starts_with(area));
+                    .any(|kind| method.as_str().starts_with(kind));
+            let refused_by_its_area = code == "invalid_request"
+                && matches!(method, crate::product::areas::answered_by_an_area!());
             let only_for_apps = matches!(
                 method,
                 ProductMethod::ArtifactSave
                     | ProductMethod::TabOpen
                     | ProductMethod::RecordWrite
                     | ProductMethod::RecordDelete
-                    | ProductMethod::ReferenceOpen
                     | ProductMethod::ProvidersCloseIssue
             );
             let no_chats_here = code == "conversations_not_configured"
@@ -4596,6 +3684,7 @@ mod tests {
             if !method.changes()
                 || only_for_apps
                 || no_chats_here
+                || refused_by_its_area
                 || stopped_before.contains(&code.as_str())
             {
                 reads += 1;
@@ -4606,7 +3695,7 @@ mod tests {
             }
         }
         assert!(
-            reads > 100 && changes > 90,
+            reads > 100 && changes > 50,
             "{reads} reads, {changes} changes"
         );
 
@@ -4723,18 +3812,20 @@ mod tests {
         }
     }
 
-    /// #391 S1: a caller without `credential.manage` is refused `forbidden`
-    /// by every MCP server method before its params are read, and nothing is
-    /// audited, read or written.
     #[tokio::test]
-    async fn s1_mcp_servers_are_forbidden_without_credential_manage_before_params() {
+    async fn s1_mcp_servers_are_forbidden_without_plugins_manage_before_params() {
         use crate::mcp_servers::infrastructure::settings_test_support::{
             config, settings_for, MemoryFiles, RecordingAudit,
         };
         let files = MemoryFiles::holding(config(vec![]));
         let audit = Arc::new(RecordingAudit::default());
         let (settings, _) = settings_for(files.clone(), audit.clone());
-        let (state, _) = fixture(MembershipRole::Member);
+        let (state, authority) = fixture(MembershipRole::Admin);
+        *authority.snapshot.lock().unwrap() = snapshot_with(
+            MembershipRole::Admin,
+            MembershipStatus::Active,
+            &owner_without("plugins.manage"),
+        );
         let state = state.with_mcp_server_settings(Arc::new(settings));
         let session = authenticate(&state).await;
         for method in [
@@ -4745,7 +3836,7 @@ mod tests {
             "mcpServers.authorize",
             "mcpServers.revoke",
         ] {
-            assert_eq!(action_for_method(method), Some("credential.manage"));
+            assert_eq!(action_for_method(method), Some("plugins.manage"));
             let (ok, answer) =
                 mcp_servers_call(&state, &session, method, json!({"not": "params"})).await;
             assert!(!ok);
@@ -4763,10 +3854,25 @@ mod tests {
         }
     }
 
-    struct AgentCaller;
-    impl nessa_gateway_machines::agents::application::CallerKindSource for AgentCaller {
+    fn answering_agents(
+        state: ProductRouteState,
+        caller_kinds: Arc<dyn nessa_gateway_machines::agents::application::CallerKindSource>,
+    ) -> ProductRouteState {
+        let parts = nessa_gateway_machines::AgentProgramsParts {
+            shown: state.agents.clone(),
+            readiness: state.agent_readiness.clone(),
+            standard_sign_ins: None,
+            enablements: None,
+            restart: None,
+            caller_kinds,
+        };
+        state.with_areas(nessa_gateway_machines::AgentProgramsArea::new(parts).routes())
+    }
+
+    struct APerson;
+    impl nessa_gateway_machines::agents::application::CallerKindSource for APerson {
         fn caller_kind(&self, _: &str) -> &'static str {
-            "agent"
+            "person"
         }
     }
 
@@ -4787,17 +3893,13 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
             MembershipRole::Member,
             MembershipStatus::Active,
-            &nessa_types::permissions::work_and(&[
-                "machines.read",
-                "agents.read",
-                "credential.manage",
-            ]),
+            &nessa_types::permissions::owner(),
         );
-        let state = state.with_native_hooks(preferences);
+        let state = answering_agents(state.with_native_hooks(preferences), Arc::new(APerson));
         let session = authenticate(&state).await;
         assert_eq!(
             action_for_method("agents.setNativeHooks"),
-            Some("credential.manage")
+            Some("agents.manage")
         );
         let (ok, answer) = mcp_servers_call(
             &state,
@@ -4821,38 +3923,6 @@ mod tests {
             })
             .count();
         assert_eq!(records, 0);
-    }
-
-    #[tokio::test]
-    async fn an_agent_caller_is_recorded_as_an_agent() {
-        let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
-        let preferences =
-            nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences::open(
-                directory.clone(),
-                Arc::new(HooksClock),
-            )
-            .unwrap();
-        let (state, _) = fixture(MembershipRole::Admin);
-        let state = state
-            .with_native_hooks(preferences)
-            .with_caller_kinds(Arc::new(AgentCaller));
-        let session = authenticate(&state).await;
-        let (ok, _) = mcp_servers_call(
-            &state,
-            &session,
-            "agents.setNativeHooks",
-            json!({"requestId": "turn", "agent": "claude", "enabled": true}),
-        )
-        .await;
-        assert!(ok);
-        let recorded = std::fs::read_dir(directory.join("audit").join("native-hooks"))
-            .unwrap()
-            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
-            .find(|text| text.contains("\"phase\":\"requested\""))
-            .unwrap();
-        let value: Value = serde_json::from_str(&recorded).unwrap();
-        assert_eq!(value["initiator"]["kind"], "agent");
     }
 
     struct RecordingGrantPolicy {
@@ -5371,7 +4441,7 @@ mod tests {
         ] {
             let (mut state, authority) = fixture(MembershipRole::Member);
             let session = authenticate(&state).await;
-            state.uptime_clock = Arc::new(MustNotRun);
+            state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
             match attack {
                 "revoked" => authority
                     .snapshot
@@ -5419,7 +4489,7 @@ mod tests {
     async fn health_rejects_caller_supplied_identity_and_invalid_envelopes() {
         let (mut state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
-        state.uptime_clock = Arc::new(MustNotRun);
+        state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
         let mut forged = request("forged", "server.health");
         forged.params = json!({"principalId": "owner", "role": "admin"});
         for frame in [
@@ -5569,7 +4639,8 @@ mod tests {
             "producer readiness must satisfy its published schema: {} methods",
             value["methods"].as_array().unwrap().len()
         );
-        assert_eq!(value["grants"].as_array().unwrap().len(), 3);
+        let held = nessa_types::permissions::MANAGE.len() + 2;
+        assert_eq!(value["grants"].as_array().unwrap().len(), held);
         assert!(value["methods"]
             .as_array()
             .unwrap()
@@ -5583,11 +4654,7 @@ mod tests {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &nessa_types::permissions::work_and(&[
-                "machines.read",
-                "agents.read",
-                "credential.manage",
-            ]),
+            &nessa_types::permissions::owner(),
         );
         let session = authenticate(&state).await;
         let snapshot = current_snapshot(&state, &session).await.unwrap();
@@ -5699,7 +4766,10 @@ mod tests {
         assert!(wire_shape_product_session_ready(&payload));
         assert_eq!(payload["complete"], true);
         assert_eq!(payload["grants"].as_array().unwrap().len(), 17);
-        ready.grants.resize(2048, ready.grants[0].clone());
+        let first = payload["grants"][0].clone();
+        ready
+            .grants
+            .resize_with(2048, || serde_json::from_value(first.clone()).unwrap());
         let OutgoingMessage::Response(frame) = bounded_success("r", &ready) else {
             panic!("response expected")
         };
@@ -6638,8 +5708,8 @@ mod tests {
     async fn the_store_refuses_an_unsupported_issue_as_a_credential_conflict() {
         use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
         use nessa_auth::application::dto::{
-            MembershipInputDto, MembershipRoleDto, OrganizationInputDto, PrincipalInputDto,
-            PrincipalKindDto,
+            MembershipInputDto, MembershipRoleDto, MembershipStateDto, OrganizationInputDto,
+            PrincipalInputDto, PrincipalKindDto,
         };
         let directory = tempfile::tempdir().unwrap();
         let auth = directory.path().join("auth");
@@ -6672,7 +5742,7 @@ mod tests {
                 issued_at: 50,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "credential.manage".into(),
+                    action: "machines.manage".into(),
                     resource: ResourceDto {
                         organization_id: "organization".into(),
                         id: "gateway".into(),
@@ -6777,7 +5847,7 @@ mod tests {
                 id: "gateway".into(),
             },
         };
-        let owner = nessa_types::permissions::person_and(&["credential.manage"]);
+        let owner = nessa_types::permissions::owner();
         let owner_grants: Vec<_> = owner.iter().map(|action| grant(action)).collect();
         store
             .bootstrap(BootstrapRequest {
@@ -7235,7 +6305,7 @@ mod tests {
             present,
             policy: CedarPolicyEvaluator::new().unwrap(),
         });
-        state.uptime_clock = Arc::new(MustNotRun);
+        state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
 
         let OutgoingMessage::Response(response) =
             dispatch(&state, &session, request("logout-race", "server.health")).await
@@ -7243,6 +6313,30 @@ mod tests {
             panic!("response expected")
         };
         assert_eq!(response.error.unwrap().code, "unauthorized");
+    }
+
+    #[tokio::test]
+    async fn spec_deskarea_008_a_person_who_signed_out_in_the_browser_stands_no_more() {
+        let (mut state, _) = fixture(MembershipRole::Admin);
+        let session = authenticate(&state).await;
+        let present = Arc::new(AtomicBool::new(true));
+        let origin = "https://127.0.0.1:1443".to_owned();
+        let store = Arc::new(PresenceStore {
+            present: present.clone(),
+            session: BrowserSessionState::new(
+                session.context().credential_id().clone(),
+                BrowserSessionOrigin::new(origin.clone()).unwrap(),
+                100,
+            )
+            .unwrap(),
+        });
+        state = state.with_browser_sessions(store);
+        state.browser.session_id = Some("a".repeat(64));
+        state.browser.session_origin = Some(origin);
+        let standing = crate::product::areas::standing_of(&state);
+        assert!(standing.may_call(&session, "server.drain").await);
+        present.store(false, Ordering::SeqCst);
+        assert!(!standing.may_call(&session, "server.drain").await);
     }
 
     #[tokio::test]
@@ -7747,711 +6841,6 @@ mod tests {
     }
     include!("../../tests/attachments/gateway.rs");
     include!("../../tests/mcp_servers/gateway.rs");
-
-    mod apply_launch_sources {
-        use super::*;
-        use crate::core::self_restart::{Scheduled, SelfRestart};
-        use nessa_gateway_machines::agents::application::{
-            LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceChoice,
-            LaunchSourceEvidence, LaunchSourceRestart, LaunchSourceRestartPhase,
-        };
-        use nessa_gateway_machines::agents::infrastructure::LaunchSourcePreferences;
-        use nessa_telemetry::RunId;
-        use nessa_types::agents::AgentId;
-
-        #[derive(Default)]
-        struct Restarts {
-            phases: Mutex<Vec<(String, LaunchSourceRestartPhase)>>,
-            runs: Mutex<Vec<RunId>>,
-            refuse: AtomicBool,
-        }
-
-        impl LaunchSourceAudit for Restarts {
-            fn requested(
-                &self,
-                _: &LaunchSourceChange,
-            ) -> Result<Option<LaunchSourceEvidence>, LaunchSourceAuditFailed> {
-                Ok(None)
-            }
-            fn finished(&self, _: &LaunchSourceChange) -> Result<bool, LaunchSourceAuditFailed> {
-                Ok(false)
-            }
-            fn record(&self, _: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed> {
-                Ok(())
-            }
-            fn record_restart(
-                &self,
-                restart: &LaunchSourceRestart,
-                phase: LaunchSourceRestartPhase,
-            ) -> Result<(), LaunchSourceAuditFailed> {
-                if self.refuse.load(Ordering::SeqCst) {
-                    return Err(LaunchSourceAuditFailed);
-                }
-                self.runs.lock().unwrap().push(Run::here().id());
-                self.phases
-                    .lock()
-                    .unwrap()
-                    .push((restart.request_id.clone(), phase));
-                Ok(())
-            }
-        }
-
-        struct Setup {
-            state: ProductRouteState,
-            audit: Arc<Restarts>,
-            _directory: tempfile::TempDir,
-        }
-
-        fn setup(stored_mock: bool, restart: Option<Arc<SelfRestart>>) -> Setup {
-            let directory = tempfile::tempdir().unwrap();
-            let audit = Arc::new(Restarts::default());
-            let preferences =
-                LaunchSourcePreferences::open(directory.path().join("agents"), &[], audit.clone())
-                    .unwrap();
-            if stored_mock {
-                preferences
-                    .set(LaunchSourceChange {
-                        agent: AgentId::CODEX,
-                        setting: LaunchSourceChoice::Mock.into(),
-                        asked: None,
-                        request_id: "set-1".into(),
-                        organization_id: "org".into(),
-                        principal_id: "principal".into(),
-                        surface_id: "surface".into(),
-                        caller_kind: "person".into(),
-                    })
-                    .unwrap();
-            }
-            let catalog = serde_json::from_value(json!({
-                "agents": [{
-                    "agent": "codex", "defaultModel": "m", "models": [],
-                    "launchSource": "default"
-                }],
-                "defaultAgent": "codex",
-                "nativeHooks": { "claude": "off", "codex": "off" }, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
-                "launchSources": [{ "agent": "codex", "source": "default" }],
-                "runtimes": []
-            }))
-            .unwrap();
-            let (state, _) = fixture(MembershipRole::Admin);
-            let mut state = state
-                .with_agents_catalog(catalog)
-                .with_launch_sources(preferences);
-            if let Some(restart) = restart {
-                state = state.with_self_restart(restart);
-            }
-            Setup {
-                state,
-                audit,
-                _directory: directory,
-            }
-        }
-
-        async fn apply(setup: &Setup, request_id: &str) -> Result<bool, String> {
-            let session = authenticate(&setup.state).await;
-            let mut frame = request("apply", "agents.applyLaunchSources");
-            frame.params = json!({ "requestId": request_id });
-            let OutgoingMessage::Response(response) = dispatch(&setup.state, &session, frame).await
-            else {
-                panic!("response expected")
-            };
-            match response.error {
-                Some(error) => Err(error.code),
-                None => Ok(response.payload.unwrap()["restarting"].as_bool().unwrap()),
-            }
-        }
-
-        fn phases(setup: &Setup) -> Vec<(String, LaunchSourceRestartPhase)> {
-            setup.audit.phases.lock().unwrap().clone()
-        }
-
-        #[tokio::test]
-        async fn nothing_owed_answers_no_restart_and_records_nothing() {
-            let setup = setup(false, Some(Arc::new(SelfRestart::default())));
-            assert_eq!(apply(&setup, "r1").await, Ok(false));
-            assert!(phases(&setup).is_empty());
-        }
-
-        #[tokio::test]
-        async fn a_request_id_outside_the_schema_bounds_is_refused() {
-            let setup = setup(true, Some(Arc::new(SelfRestart::default())));
-            assert_eq!(apply(&setup, "").await, Err("invalid_request".into()));
-            let long = "x".repeat(MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES + 1);
-            assert_eq!(apply(&setup, &long).await, Err("invalid_request".into()));
-            assert!(phases(&setup).is_empty());
-        }
-
-        #[tokio::test]
-        async fn a_set_with_a_request_id_outside_the_schema_bounds_is_refused() {
-            let setup = setup(false, None);
-            let session = authenticate(&setup.state).await;
-            for request_id in [
-                String::new(),
-                "x".repeat(MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES + 1),
-            ] {
-                let mut frame = request("set", "agents.setLaunchSource");
-                frame.params =
-                    json!({ "requestId": request_id, "agent": "codex", "source": "mock" });
-                assert_eq!(
-                    code_of(dispatch(&setup.state, &session, frame).await),
-                    "invalid_request"
-                );
-            }
-        }
-
-        #[tokio::test]
-        async fn a_gateway_that_cannot_restart_says_so() {
-            let setup = setup(true, None);
-            assert_eq!(apply(&setup, "r1").await, Err("unsupported".into()));
-            assert!(phases(&setup).is_empty());
-        }
-
-        #[tokio::test]
-        async fn an_unrecorded_restart_does_not_happen() {
-            let restart = Arc::new(SelfRestart::default());
-            let setup = setup(true, Some(restart.clone()));
-            setup.audit.refuse.store(true, Ordering::SeqCst);
-            assert_eq!(apply(&setup, "r1").await, Err("audit_unavailable".into()));
-            assert!(restart.serving());
-        }
-
-        #[tokio::test]
-        async fn the_restart_is_recorded_held_and_a_retry_is_told_it_holds_it() {
-            let restart = Arc::new(SelfRestart::default());
-            let setup = setup(true, Some(restart.clone()));
-            assert_eq!(apply(&setup, "r1").await, Ok(true));
-            setup
-                .state
-                .agents
-                .launch_sources
-                .as_ref()
-                .unwrap()
-                .set(LaunchSourceChange {
-                    agent: AgentId::CODEX,
-                    setting: LaunchSourceChoice::Default.into(),
-                    asked: None,
-                    request_id: "set-2".into(),
-                    organization_id: "org".into(),
-                    principal_id: "principal".into(),
-                    surface_id: "surface".into(),
-                    caller_kind: "person".into(),
-                })
-                .unwrap();
-            assert_eq!(apply(&setup, "r1").await, Ok(true));
-            assert_eq!(
-                phases(&setup),
-                vec![("r1".to_owned(), LaunchSourceRestartPhase::Requested)]
-            );
-            assert!(!restart.serving());
-            restart.finish(crate::core::self_restart::RestartEnd::Exec);
-            assert_eq!(
-                phases(&setup).last(),
-                Some(&("r1".to_owned(), LaunchSourceRestartPhase::Exec))
-            );
-            let runs = setup.audit.runs.lock().unwrap();
-            assert_eq!(runs.len(), 2);
-            assert_eq!(runs[0], runs[1]);
-        }
-
-        #[tokio::test]
-        async fn another_command_while_one_is_held_is_refused_and_recorded_cancelled() {
-            let restart = Arc::new(SelfRestart::default());
-            assert_eq!(
-                restart.schedule_for("someone else", Box::new(|_| {})),
-                Scheduled::Held
-            );
-            let setup = setup(true, Some(restart));
-            assert_eq!(
-                apply(&setup, "r2").await,
-                Err("temporarily_unavailable".into())
-            );
-            assert_eq!(
-                phases(&setup),
-                vec![
-                    ("r2".to_owned(), LaunchSourceRestartPhase::Requested),
-                    ("r2".to_owned(), LaunchSourceRestartPhase::Cancelled)
-                ]
-            );
-        }
-    }
-
-    mod agent_account_routes {
-        use super::*;
-        use nessa_gateway_machines::agents::application::AgentAccounts;
-        use nessa_gateway_machines::agents::infrastructure::accounts::{
-            agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, RandomAccountIds,
-            SqliteAgentAccounts,
-        };
-
-        fn state(directory: &std::path::Path) -> ProductRouteState {
-            state_as(directory, MembershipRole::Admin)
-        }
-
-        fn state_as(directory: &std::path::Path, role: MembershipRole) -> ProductRouteState {
-            state_with(
-                directory,
-                role,
-                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
-                Arc::new(nessa_gateway_machines::agents::application::NoAccountKeys),
-            )
-        }
-
-        #[derive(Default)]
-        struct Keys(std::sync::Mutex<std::collections::BTreeMap<String, Vec<u8>>>);
-
-        impl nessa_gateway_machines::agents::application::AccountKeys for Keys {
-            fn read(
-                &self,
-                _: AgentId,
-                id: &nessa_types::agents::accounts::AgentAccountId,
-            ) -> Result<
-                Option<zeroize::Zeroizing<Vec<u8>>>,
-                nessa_gateway_machines::agents::application::KeyFailed,
-            > {
-                Ok(self
-                    .0
-                    .lock()
-                    .unwrap()
-                    .get(id.as_str())
-                    .cloned()
-                    .map(zeroize::Zeroizing::new))
-            }
-            fn write(
-                &self,
-                _: AgentId,
-                id: &nessa_types::agents::accounts::AgentAccountId,
-                key: &[u8],
-            ) -> Result<(), nessa_gateway_machines::agents::application::KeyFailed> {
-                self.0
-                    .lock()
-                    .unwrap()
-                    .insert(id.as_str().to_owned(), key.to_vec());
-                Ok(())
-            }
-            fn delete(
-                &self,
-                _: AgentId,
-                id: &nessa_types::agents::accounts::AgentAccountId,
-            ) -> Result<(), nessa_gateway_machines::agents::application::KeyFailed> {
-                self.0.lock().unwrap().remove(id.as_str());
-                Ok(())
-            }
-        }
-
-        struct CodexOnly;
-
-        impl nessa_gateway_machines::agents::application::AgentPrograms for CodexOnly {
-            fn program(
-                &self,
-                agent: AgentId,
-            ) -> Result<
-                Option<std::path::PathBuf>,
-                nessa_gateway_machines::agents::application::ProgramUnknown,
-            > {
-                Ok((agent == AgentId::CODEX).then(|| "/agents/codex/bin/codex".into()))
-            }
-
-            fn account_sign_in(
-                &self,
-                account: &nessa_gateway_machines::agents::application::AccountLaunch,
-            ) -> nessa_gateway_machines::agents::application::AccountSignIn {
-                nessa_gateway_machines::agents::application::AccountSignIn {
-                    provider: nessa_gateway_machines::agents::application::SignInProvider::Own,
-                    home: account.home.clone(),
-                }
-            }
-        }
-
-        fn state_with(
-            directory: &std::path::Path,
-            role: MembershipRole,
-            grants: &[&str],
-            keys: Arc<dyn nessa_gateway_machines::agents::application::AccountKeys>,
-        ) -> ProductRouteState {
-            let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).unwrap();
-            let accounts = AgentAccounts::new(
-                Box::new(store.clone()),
-                Box::new(CedarAgentAccountPolicy::new().unwrap()),
-                Box::new(DiskAccountFolders::new(directory)),
-                Box::new(RandomAccountIds),
-                std::sync::Arc::new(
-                    nessa_catalog::infrastructure::baseline_listing(
-                        nessa_types::agents::AgentRegistry::of_compiled(&[
-                            AgentId::CLAUDE,
-                            AgentId::CODEX,
-                        ])
-                        .expect("registry"),
-                    )
-                    .expect("catalog"),
-                ),
-                nessa_gateway_machines::agents::application::AdmissionParts {
-                    records: Box::new(store),
-                    groups: Box::new(nessa_gateway_machines::agents::infrastructure::accounts::SystemProcessGroups),
-                    gateway_run: "run".to_owned(),
-                    now_ms: || 0,
-                },
-            )
-            .with_keys(keys)
-            .with_programs(Arc::new(CodexOnly));
-            accounts.start().unwrap();
-            let (state, authority) = fixture(role);
-            *authority.snapshot.lock().unwrap() =
-                snapshot_with(role, MembershipStatus::Active, grants);
-            state.with_agent_accounts(Arc::new(accounts))
-        }
-
-        async fn call(
-            state: &ProductRouteState,
-            method: &str,
-            params: Value,
-        ) -> Result<Value, String> {
-            let session = authenticate(state).await;
-            let mut frame = request("accounts", method);
-            frame.params = params;
-            let OutgoingMessage::Response(response) = dispatch(state, &session, frame).await else {
-                panic!("response expected")
-            };
-            match response.error {
-                Some(error) => Err(error.code),
-                None => Ok(response.payload.unwrap()),
-            }
-        }
-
-        #[tokio::test]
-        async fn a_person_adds_renames_and_picks_a_default_account() {
-            let directory = tempfile::tempdir().unwrap();
-            let state = state(directory.path());
-            let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
-            assert_eq!(listed["accounts"].as_array().unwrap().len(), 2);
-            let add = json!({
-                "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder"
-            });
-            let work = call(&state, "agentAccount.add", add.clone()).await.unwrap();
-            assert_eq!(work["state"], "active");
-            assert_eq!(work["signIn"], "unknown");
-            assert_eq!(call(&state, "agentAccount.add", add).await.unwrap(), work);
-            let id = work["id"].as_str().unwrap().to_owned();
-            assert!(directory.path().join("accounts/codex").join(&id).is_dir());
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.add",
-                    json!({ "requestId": "r2", "agent": "codex", "label": "Work", "kind": "folder" })
-                )
-                .await,
-                Err("label_taken".into())
-            );
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.add",
-                    json!({ "requestId": "r3", "agent": "codex", "label": "Key", "kind": "apiKey" })
-                )
-                .await,
-                Err("invalid_request".into())
-            );
-            let renamed = call(
-                &state,
-                "agentAccount.rename",
-                json!({ "agent": "codex", "id": id, "label": "Job", "expectedRevision": 1 }),
-            )
-            .await
-            .unwrap();
-            assert_eq!(renamed["revision"], 2);
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.rename",
-                    json!({ "agent": "codex", "id": id, "label": "Old", "expectedRevision": 1 })
-                )
-                .await,
-                Err("revision_conflict".into())
-            );
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.setDefault",
-                    json!({ "agent": "codex", "id": id })
-                )
-                .await,
-                Ok(json!({}))
-            );
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.setDefault",
-                    json!({ "agent": "codex", "id": "acct_zzzzzzzzzz" })
-                )
-                .await,
-                Err("account_not_found".into())
-            );
-            let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
-            let accounts = listed["accounts"].as_array().unwrap();
-            assert_eq!(accounts.len(), 3);
-            assert_eq!(accounts[2]["label"], "Job");
-            assert_eq!(accounts[2]["isDefault"], true);
-            let retried = call(
-                &state,
-                "agentAccount.add",
-                json!({ "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder" }),
-            )
-            .await
-            .unwrap();
-            assert_eq!(retried, accounts[2].clone());
-        }
-
-        #[tokio::test]
-        async fn a_member_adds_their_own_account_but_does_not_rename_the_shared_default() {
-            let directory = tempfile::tempdir().unwrap();
-            let state = state_as(directory.path(), MembershipRole::Member);
-            let work = call(
-                &state,
-                "agentAccount.add",
-                json!({ "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder" }),
-            )
-            .await
-            .unwrap();
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.rename",
-                    json!({ "agent": "codex", "id": "default", "label": "Mine", "expectedRevision": 0 })
-                )
-                .await,
-                Err("forbidden".into())
-            );
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.setDefault",
-                    json!({ "agent": "codex", "id": work["id"] })
-                )
-                .await,
-                Ok(json!({}))
-            );
-        }
-
-        #[tokio::test]
-        async fn a_member_sets_their_own_key_accounts_key_and_it_is_never_answered_back() {
-            let directory = tempfile::tempdir().unwrap();
-            let keys = Arc::new(Keys::default());
-            let state = state_with(
-                directory.path(),
-                MembershipRole::Member,
-                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
-                keys.clone(),
-            );
-            let made = call(
-                &state,
-                "agentAccount.add",
-                json!({ "requestId": "r1", "agent": "claude", "label": "Key", "kind": "apiKey" }),
-            )
-            .await
-            .unwrap();
-            assert_eq!(made["keySet"], false);
-            let id = made["id"].as_str().unwrap().to_owned();
-            let set = json!({
-                "requestId": "k1", "agent": "claude", "id": id, "key": "sk-secret-1",
-                "expectedRevision": made["revision"]
-            });
-            let keyed = call(&state, "agentAccount.setKey", set.clone())
-                .await
-                .unwrap();
-            assert_eq!(keyed["keySet"], true);
-            assert_eq!(keyed["revision"], made["revision"].as_u64().unwrap() + 1);
-            assert!(!keyed.to_string().contains("sk-secret"), "{keyed}");
-            assert_eq!(
-                call(&state, "agentAccount.setKey", set).await.unwrap(),
-                keyed
-            );
-            assert_eq!(
-                keys.0.lock().unwrap().get(&id).map(Vec::as_slice),
-                Some(&b"sk-secret-1"[..])
-            );
-            let refused = [
-                (
-                    json!({ "requestId": "k2", "agent": "claude", "id": id, "key": "sk-secret-2", "expectedRevision": made["revision"] }),
-                    "revision_conflict",
-                ),
-                (
-                    json!({ "requestId": "k1", "agent": "claude", "id": id, "key": "sk-secret-2", "expectedRevision": keyed["revision"] }),
-                    "invalid_request",
-                ),
-                (
-                    json!({ "requestId": "k3", "agent": "claude", "id": id, "key": "has space", "expectedRevision": keyed["revision"] }),
-                    "invalid_request",
-                ),
-                (
-                    json!({ "requestId": "k4", "agent": "claude", "id": "default", "key": "sk-secret-2", "expectedRevision": 0 }),
-                    "forbidden",
-                ),
-                (
-                    json!({ "requestId": "k5", "agent": "claude", "id": "acct_zzzzzzzzzz", "key": "sk-secret-2", "expectedRevision": 1 }),
-                    "account_not_found",
-                ),
-            ];
-            for (params, code) in refused {
-                assert_eq!(
-                    call(&state, "agentAccount.setKey", params.clone()).await,
-                    Err(code.into()),
-                    "{params}"
-                );
-            }
-            let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
-            let row = listed["accounts"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|account| account["id"] == id.as_str())
-                .unwrap()
-                .clone();
-            assert_eq!(row, keyed);
-        }
-
-        #[tokio::test]
-        async fn a_member_gets_the_sign_in_for_their_own_folder_account_on_its_folder() {
-            let directory = tempfile::tempdir().unwrap();
-            let state = state_with(
-                directory.path(),
-                MembershipRole::Member,
-                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
-                Arc::new(Keys::default()),
-            );
-            let mut made = std::collections::BTreeMap::new();
-            for (agent, kind) in [
-                ("codex", "folder"),
-                ("claude", "folder"),
-                ("claude", "apiKey"),
-            ] {
-                let account = call(
-                    &state,
-                    "agentAccount.add",
-                    json!({ "requestId": format!("{agent}-{kind}"), "agent": agent, "label": kind, "kind": kind }),
-                )
-                .await
-                .unwrap();
-                made.insert((agent, kind), account["id"].as_str().unwrap().to_owned());
-            }
-            let codex = &made[&("codex", "folder")];
-            let command = call(
-                &state,
-                "agentAccount.signInCommand",
-                json!({ "agent": "codex", "id": codex }),
-            )
-            .await
-            .unwrap();
-            let folder = nessa_gateway_machines::agents::application::AccountFolders::path(
-                &DiskAccountFolders::new(directory.path()),
-                AgentId::CODEX,
-                &nessa_types::agents::accounts::AgentAccountId::parse(codex).unwrap(),
-            );
-            assert_eq!(
-                command,
-                json!({
-                    "program": "/agents/codex/bin/codex",
-                    "args": ["login"],
-                    "environment": [{ "name": "CODEX_HOME", "value": folder.to_str().unwrap() }]
-                })
-            );
-            let refused = [
-                (
-                    json!({ "agent": "claude", "id": made[&("claude", "folder")] }),
-                    "agent_not_installed",
-                ),
-                (
-                    json!({ "agent": "claude", "id": made[&("claude", "apiKey")] }),
-                    "invalid_request",
-                ),
-                (json!({ "agent": "codex", "id": "default" }), "forbidden"),
-                (
-                    json!({ "agent": "codex", "id": "acct_zzzzzzzzzz" }),
-                    "account_not_found",
-                ),
-                (
-                    json!({ "agent": "codex", "id": codex, "extra": 1 }),
-                    "invalid_request",
-                ),
-            ];
-            for (params, code) in refused {
-                assert_eq!(
-                    call(&state, "agentAccount.signInCommand", params.clone()).await,
-                    Err(code.into()),
-                    "{params}"
-                );
-            }
-        }
-
-        #[tokio::test]
-        async fn a_member_removes_their_own_account_answered_removing_then_gone() {
-            let directory = tempfile::tempdir().unwrap();
-            let state = state_with(
-                directory.path(),
-                MembershipRole::Member,
-                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
-                Arc::new(Keys::default()),
-            );
-            let made = call(
-                &state,
-                "agentAccount.add",
-                json!({ "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder" }),
-            )
-            .await
-            .unwrap();
-            let id = made["id"].as_str().unwrap().to_owned();
-            let refused = [
-                (
-                    json!({ "agent": "codex", "id": id, "expectedRevision": 99 }),
-                    "revision_conflict",
-                ),
-                (
-                    json!({ "agent": "codex", "id": "default", "expectedRevision": 0 }),
-                    "forbidden",
-                ),
-                (
-                    json!({ "agent": "codex", "id": "acct_zzzzzzzzzz", "expectedRevision": 1 }),
-                    "account_not_found",
-                ),
-            ];
-            for (params, code) in refused {
-                assert_eq!(
-                    call(&state, "agentAccount.remove", params.clone()).await,
-                    Err(code.into()),
-                    "{params}"
-                );
-            }
-            let removing = call(
-                &state,
-                "agentAccount.remove",
-                json!({ "agent": "codex", "id": id, "expectedRevision": made["revision"] }),
-            )
-            .await
-            .unwrap();
-            assert_eq!(removing["state"], "removing");
-            assert_eq!(removing["revision"], made["revision"].as_u64().unwrap() + 1);
-            for _ in 0..200 {
-                let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
-                if listed["accounts"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|account| account["id"] != id.as_str())
-                {
-                    return;
-                }
-                nessa_timer::clock::sleep(std::time::Duration::from_millis(10)).await;
-            }
-            panic!("the removed account is still listed");
-        }
-
-        #[tokio::test]
-        async fn a_gateway_without_the_registry_says_so() {
-            let state = fixture(MembershipRole::Admin).0;
-            assert_eq!(
-                call(&state, "agentAccount.list", json!({})).await,
-                Err("account_store_unavailable".into())
-            );
-        }
-    }
 
     struct FailingAccess(AccessError);
     impl AccessReader for FailingAccess {

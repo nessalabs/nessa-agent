@@ -1,5 +1,6 @@
 import {
   ComputeRefusalCode,
+  computeReason,
   refusalAmong,
   type ClientGroups,
   type ComputeAccounts,
@@ -27,8 +28,7 @@ const refusalOf = refusalAmong(ComputeRefusalCode)
 
 function refusedBy(cause: unknown): Refused {
   const refusal = refusalOf(cause)
-  if (refusal === undefined) return {}
-  return { refusal, reason: cause instanceof Error ? cause.message : undefined }
+  return refusal === undefined ? {} : { refusal, reason: computeReason(cause) }
 }
 
 export function rentedMachinesGateway(
