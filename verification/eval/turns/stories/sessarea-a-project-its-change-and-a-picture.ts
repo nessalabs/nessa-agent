@@ -27,7 +27,7 @@ const GUIDE: ChangeGuide = {
   overview: {
     title: "One more line",
     summary: "a.txt grows.",
-    points: ["a.txt grows"],
+    points: ["a.txt grows", "one line is new", "nothing else moves"],
     flow: { before: READS, after: READS },
   },
   parts: [
@@ -201,11 +201,11 @@ export default story(
       await sessions.writeAttachmentUpload(pieceAt(broken, 0))
       await assert.rejects(
         sessions.writeAttachmentUpload(pieceAt(broken, 2 * PIECE)),
-        refused("upload_failed", "no"),
+        refused("upload_failed", "unknown"),
       )
       await assert.rejects(
         sessions.writeAttachmentUpload(pieceAt(broken, PIECE)),
-        refused("upload_ticket_invalid", "no"),
+        refused("upload_failed", "unknown"),
       )
 
       const ticket = await begin()

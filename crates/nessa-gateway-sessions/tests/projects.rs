@@ -14,11 +14,13 @@ use nessa_conversation::domain::{Channel, ChannelId, ChannelPlace, ChannelReques
 use nessa_gateway_frame::testing::{admitted, owner, person, SignedIn};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{
-    BookFault, KeptIssueOrigins, StandInProjects, OFFERED_MODEL, REPOSITORY_ID,
+    offered_agent, BookFault, KeptIssueOrigins, StandInProjects, OFFERED_MODEL, REPOSITORY_ID,
 };
-use nessa_gateway_sessions::{MadeProjects, NoConversations, NotDone, ProjectsArea};
+use nessa_gateway_sessions::{IssueOrigins, MadeProjects, NoConversations, NotDone, ProjectsArea};
 use nessa_issues::application::{SourceError, SourceRefused, SourceState};
+use nessa_issues::domain::GithubRepo;
 use nessa_product_values::{Applied, ErrorCode, Method};
+use nessa_types::agents::{AgentId, AgentRegistry};
 use serde_json::{json, Value};
 
 const BOX: &str = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
@@ -370,26 +372,33 @@ impl AccessAdmission for StillMembers {
     }
 }
 
-struct SeesTheHold {
+struct SeesWhatIsHeld {
     projects: Arc<StandInProjects>,
+    issues: Arc<KeptIssueOrigins>,
     members: Arc<()>,
-    holds: Mutex<Vec<(&'static str, usize)>>,
+    seen: Mutex<Vec<(&'static str, usize, bool)>>,
 }
 
-impl SeesTheHold {
+impl SeesWhatIsHeld {
     fn look(&self, during: &'static str) {
         let holds = Arc::strong_count(&self.members) - 3;
-        self.holds.lock().unwrap().push((during, holds));
+        let turn = !self.issues.turn_is_free();
+        self.seen.lock().unwrap().push((during, holds, turn));
     }
 }
 
 #[async_trait]
-impl MadeProjects for SeesTheHold {
+impl MadeProjects for SeesWhatIsHeld {
     fn id(&self, owner: &Owner, request_id: &str) -> ChannelId {
         self.projects.id(owner, request_id)
     }
 
+    fn offers(&self, agent: AgentId) -> bool {
+        self.projects.offers(agent)
+    }
+
     async fn made_before(&self, owner: &Owner, request_id: &str) -> Result<bool, NotDone> {
+        self.look("asked");
         self.projects.made_before(owner, request_id).await
     }
 
@@ -407,27 +416,31 @@ impl MadeProjects for SeesTheHold {
     }
 
     async fn place_of(&self, project: &Channel) -> Result<ChannelPlace, NotDone> {
+        self.look("placed");
         self.projects.place_of(project).await
     }
 }
 
 #[tokio::test]
-async fn spec_sessarea_062_a_group_stands_still_until_its_project_is_made() {
+async fn spec_sessarea_062_members_and_the_turn_are_held_until_a_project_is_made() {
     for (kind, holds) in [("group", 1), ("person", 0)] {
         let mut setup = setup();
         let members = Arc::new(());
-        let sees = Arc::new(SeesTheHold {
+        let sees = Arc::new(SeesWhatIsHeld {
             projects: setup.kept.clone(),
+            issues: setup.issues.clone(),
             members: members.clone(),
-            holds: Mutex::default(),
+            seen: Mutex::default(),
         });
         setup.area.made = sees.clone();
         setup.area.teams = Some(Arc::new(StillMembers(Some(members.clone()))));
         let owner = json!({ "owner": { "kind": kind, "id": "person" } });
         let told = create(&setup, with(a_create("first"), owner.clone())).await;
         assert_eq!(told.unwrap()["channel"]["owner"], owner["owner"]);
-        let seen = sees.holds.lock().unwrap().clone();
-        assert_eq!(seen, [("before", holds), ("after", holds)], "{kind}");
+        let seen = sees.seen.lock().unwrap().clone();
+        let all = ["asked", "before", "after", "placed"];
+        assert_eq!(seen, all.map(|during| (during, holds, true)), "{kind}");
+        assert!(setup.issues.turn_is_free());
         drop(setup);
         assert_eq!(Arc::strong_count(&members), 2, "{kind}: let go when done");
     }
@@ -456,9 +469,30 @@ async fn spec_sessarea_062_an_app_cannot_choose_where_issues_come_from() {
     let issues = with(a_create("first"), json!({ "issues": { "kind": "nessa" } }));
     let told = by::<ChannelCreate>(&setup.area, &app, issues).await;
     assert_eq!(told, Err(("forbidden", Applied::No)));
-    assert!(by::<ChannelCreate>(&setup.area, &app, a_create("first"))
-        .await
-        .is_ok());
+    let made = by::<ChannelCreate>(&setup.area, &app, a_create("first")).await;
+    let id = made.unwrap()["channel"]["channelId"].clone();
+    let id = ChannelId::new(id.as_str().unwrap()).unwrap();
+    let owner = setup.kept.projects()[0].owner().clone();
+    let repository = GithubRepo::parse("acme/app").unwrap();
+    let kind = setup.issues.set_aside(&owner, &id, &repository).await;
+    setup.issues.arm(&owner, &id, kind.unwrap()).await;
+    let again = by::<ChannelCreate>(&setup.area, &app, a_create("first")).await;
+    assert_eq!(again.unwrap()["issues"], Value::Null);
+}
+
+#[tokio::test]
+async fn spec_sessarea_062_an_agent_that_is_not_offered_is_refused_before_github_is_asked() {
+    let setup = setup();
+    setup
+        .issues
+        .refuse(SourceRefused::Source(SourceError::NotFound));
+    let agents = AgentRegistry::compiled();
+    let other = agents.ids().find(|agent| *agent != offered_agent());
+    let other = other.unwrap();
+    let issues = json!({ "issues": { "kind": "github", "repository": "acme/app" },
+        "agent": other.name() });
+    let told = create(&setup, with(a_create("first"), issues)).await;
+    assert_eq!(told, Err(("invalid_request", Applied::No)));
 }
 
 #[tokio::test]

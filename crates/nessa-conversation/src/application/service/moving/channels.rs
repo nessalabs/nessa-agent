@@ -427,6 +427,10 @@ impl ConversationService {
         channel_id_for(owner, request_id)
     }
 
+    pub fn offers_agent(&self, agent: nessa_types::agents::AgentId) -> bool {
+        self.inner.agents.offers(agent)
+    }
+
     /// The channel made in `owner`'s catalogue under `request_id`, if any.
     ///
     /// # Errors

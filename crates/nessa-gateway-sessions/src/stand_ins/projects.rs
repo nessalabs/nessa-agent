@@ -58,6 +58,14 @@ struct Kept {
 #[derive(Debug, Default)]
 pub struct StandInProjects(Mutex<Kept>);
 
+fn is_a_digest(text: &str) -> bool {
+    let hex = text.strip_prefix("sha256:").unwrap_or_default();
+    hex.len() == 64
+        && hex
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
 fn digest(bytes: &[u8]) -> String {
     let mut hasher = DefaultHasher::new();
     bytes.hash(&mut hasher);
@@ -124,8 +132,9 @@ impl Kept {
     }
 
     fn receive(&mut self, id: &ChannelId, part: SeedChunk) -> Result<SeedState, ChannelError> {
-        if part.size == 0 || part.data.len() > COPY_CHUNK_BYTES {
-            return Err(ChannelError::InvalidInput);
+        let fits = part.size > 0 && part.data.len() <= COPY_CHUNK_BYTES;
+        if !fits || !is_a_digest(&part.digest) {
+            return Err(ChannelError::Copy(CopyRefusal::Invalid));
         }
         if self.seeded.contains(id) {
             return Ok(SeedState::Seeded);
@@ -326,6 +335,10 @@ impl MadeProjects for StandInProjects {
         ConversationService::channel_id(owner, request_id)
     }
 
+    fn offers(&self, agent: AgentId) -> bool {
+        agent == offered_agent()
+    }
+
     async fn made_before(&self, owner: &Owner, request_id: &str) -> Result<bool, NotDone> {
         let id = ConversationService::channel_id(owner, request_id);
         let kept = self.kept();
@@ -421,6 +434,9 @@ impl FolderCopies for StandInProjects {
         let mut kept = self.kept();
         kept.fails()?;
         kept.copied(by, project)?;
+        if !is_a_digest(&digest) {
+            return Err(ChannelError::Copy(CopyRefusal::Invalid).into());
+        }
         let pack = kept.packs.get(project);
         let pack = pack.filter(|(packed, _)| packed == &digest);
         let (_, bytes) = pack.ok_or(ChannelError::Copy(CopyRefusal::Gone))?;
@@ -508,6 +524,9 @@ impl IssueOrigins for KeptIssueOrigins {
             repo_id: REPOSITORY_ID,
             name: repository.clone(),
         });
+        if let Some((armed, SourceState::Armed)) = origins.kept.get(project) {
+            return Ok(armed.clone());
+        }
         let pending = (kind.clone(), SourceState::Pending);
         origins.kept.insert(project.clone(), pending);
         Ok(kind)
@@ -518,7 +537,14 @@ impl IssueOrigins for KeptIssueOrigins {
         if origins.holds_on {
             return Err(SourceRefused::Unavailable);
         }
-        origins.kept.remove(project);
+        let pending = |state| state == SourceState::Pending;
+        if origins
+            .kept
+            .get(project)
+            .is_some_and(|kept| pending(kept.1))
+        {
+            origins.kept.remove(project);
+        }
         Ok(())
     }
 
@@ -528,14 +554,21 @@ impl IssueOrigins for KeptIssueOrigins {
         project: &ChannelId,
         kind: SourceKind,
     ) -> Option<SourceView> {
-        let armed = (kind, SourceState::Armed);
-        self.origins().kept.insert(project.clone(), armed);
+        {
+            let mut origins = self.origins();
+            let kept = origins.kept.get(project).map(|kept| kept.1);
+            if kept != Some(SourceState::Armed) {
+                let armed = (kind, SourceState::Armed);
+                origins.kept.insert(project.clone(), armed);
+            }
+        }
         self.view(owner, project).await
     }
 
     async fn view(&self, _: &Owner, project: &ChannelId) -> Option<SourceView> {
         let origins = self.origins();
-        let (kind, state) = origins.kept.get(project)?.clone();
+        let none = (SourceKind::Nessa, SourceState::Armed);
+        let (kind, state) = origins.kept.get(project).cloned().unwrap_or(none);
         Some(SourceView {
             kind,
             state,

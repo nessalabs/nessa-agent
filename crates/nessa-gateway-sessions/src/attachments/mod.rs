@@ -20,7 +20,7 @@ pub trait UploadDoor: Send + Sync {
     async fn may_upload(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut>;
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Piece {
     pub ticket: String,
     pub offset: u64,

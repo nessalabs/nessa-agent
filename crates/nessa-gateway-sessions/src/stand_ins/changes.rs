@@ -319,7 +319,13 @@ impl ChatChanges for KeptChanges {
         let set = self
             .service
             .set_guide(Path::new(FOLDER), &writer, version, guide);
-        let set = set.await.map_err(no)?;
+        let set = set.await.map_err(|why| ChangesRefused {
+            applied: match why {
+                ChangesError::StoreUnavailable => Applied::Unknown,
+                _ => Applied::No,
+            },
+            why: why.into(),
+        })?;
         match fault {
             Some(_) => Err(LOST),
             None => Ok(set),

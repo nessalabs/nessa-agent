@@ -361,6 +361,10 @@ impl MadeProjects for NoConversations {
         ConversationService::channel_id(owner, request_id)
     }
 
+    fn offers(&self, _: AgentId) -> bool {
+        false
+    }
+
     async fn made_before(&self, _: &Owner, _: &str) -> Result<bool, NotDone> {
         Err(NOT_DONE)
     }

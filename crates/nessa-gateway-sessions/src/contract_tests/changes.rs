@@ -117,4 +117,12 @@ pub async fn changes_contract(harness: &dyn ChangesHarness) {
     let set = changes.set_guide(&stranger, &chat, &version, guide).await;
     let set = set.expect_err("not theirs");
     assert_eq!((set.why, set.applied), (not_theirs, Applied::Unknown));
+
+    harness.repository().fail_guides();
+    let lost = ChangesFailure::Changes(ChangesError::StoreUnavailable);
+    let kept = changes.guide(&owner, &chat).await;
+    assert_eq!(kept, refused(lost.clone()));
+    let set = changes.set_guide(&owner, &chat, &version, a_guide(NOTE));
+    let set = set.await.expect_err("the store does not answer");
+    assert_eq!((set.why, set.applied), (lost, Applied::Unknown));
 }

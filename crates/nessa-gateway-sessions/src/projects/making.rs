@@ -79,6 +79,9 @@ impl ProjectsArea {
         };
         let made_before = self.made.made_before(&owner, &request_id).await;
         let made_before = made_before.map_err(NotDone::before_the_work)?;
+        if !made_before && !self.made.offers(project.defaults.agent) {
+            return Err(ChannelError::InvalidInput.into());
+        }
         let set_aside = match repository.filter(|_| !made_before) {
             Some(repository) => Some(self.set_aside(&owner, &id, &repository).await?),
             None => None,

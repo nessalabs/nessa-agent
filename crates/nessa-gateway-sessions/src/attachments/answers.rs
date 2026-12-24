@@ -81,8 +81,8 @@ pub(super) fn not_written(error: PieceError) -> (Code, Applied) {
             UploadRejection::SizeMismatch
             | UploadRejection::DigestMismatch
             | UploadRejection::UploadInterrupted
-            | UploadRejection::UploadTimeout
-            | UploadRejection::Unresolved => (Code::UploadFailed, recorded(evidence)),
+            | UploadRejection::UploadTimeout => (Code::UploadFailed, recorded(evidence)),
+            UploadRejection::Unresolved => (Code::UploadFailed, Applied::Unknown),
             UploadRejection::ImageInputUnsupported => {
                 (Code::ImageInputUnsupported, recorded(evidence))
             }

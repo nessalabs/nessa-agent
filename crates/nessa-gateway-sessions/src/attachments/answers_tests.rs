@@ -88,6 +88,7 @@ fn spec_sessarea_069_a_refused_piece_kept_nothing_unless_its_record_is_missing()
     for (reason, code) in [
         (UploadRejection::SizeMismatch, Code::UploadFailed),
         (UploadRejection::DigestMismatch, Code::UploadFailed),
+        (UploadRejection::UploadInterrupted, Code::UploadFailed),
         (UploadRejection::UploadTimeout, Code::UploadFailed),
         (
             UploadRejection::ImageInputUnsupported,
@@ -110,6 +111,13 @@ fn spec_sessarea_069_a_refused_piece_kept_nothing_unless_its_record_is_missing()
     let storage = rejected(UploadRejection::StorageUnavailable, AuditDelivery::Recorded);
     let unknown = Applied::Unknown;
     assert_eq!(storage, (Code::AttachmentStorageUnavailable, unknown));
+    let unresolved = rejected(UploadRejection::Unresolved, AuditDelivery::Recorded);
+    assert_eq!(unresolved, (Code::UploadFailed, unknown));
+    let expired =
+        |evidence| not_written(PieceError::Upload(UploadError::TicketExpired { evidence }));
+    let invalid = Code::UploadTicketInvalid;
+    assert_eq!(expired(AuditDelivery::Recorded), (invalid, Applied::No));
+    assert_eq!(expired(AuditDelivery::Unavailable), (invalid, unknown));
     for (error, told) in [
         (
             PieceError::TicketInvalid,

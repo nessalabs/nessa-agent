@@ -264,6 +264,8 @@ async fn a_folder_is_copied_into_a_twin(harness: &dyn ProjectsHarness) {
     assert_eq!(past, refused(Code::InvalidRequest));
     let gone = format!("sha256:{}", "0".repeat(64));
     assert_eq!(read(&gone, 0).await, refused(Code::ChannelCopyGone));
+    let no_digest = Code::InvalidRequest;
+    assert_eq!(read("sha256:0", 0).await, refused(no_digest));
     let theirs = copies.read(&stranger.who, source.id(), pack.digest.clone(), 0);
     assert_eq!(theirs.await, refused(forbidden));
 
@@ -287,6 +289,12 @@ async fn a_folder_is_copied_into_a_twin(harness: &dyn ProjectsHarness) {
     };
     let no_twin = into(source.id(), part(0, &bytes)).await;
     assert_eq!(no_twin, refused(Code::InvalidRequest));
+    let no_digest = SeedChunk {
+        digest: "sha256:0".to_owned(),
+        ..part(0, &bytes)
+    };
+    let no_digest = into(twin.id(), no_digest).await;
+    assert_eq!(no_digest, refused(Code::InvalidRequest));
     let theirs = copies.seed(&stranger.who, twin.id(), part(0, &bytes)).await;
     assert_eq!(theirs, refused(forbidden));
     let received = half as u64;
