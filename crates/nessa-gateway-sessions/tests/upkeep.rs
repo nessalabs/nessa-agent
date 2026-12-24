@@ -16,12 +16,11 @@ use nessa_gateway_sessions::{NoConversations, Shut, UpkeepArea};
 use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::shapes::ConversationMutationResult;
 use nessa_product_values::SharedRefusal;
-use nessa_product_values::UnlistedCode;
 use nessa_session_view::domain::ConversationId;
 
 const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 
-type Changed = Result<ConversationMutationResult, Refused<UnlistedCode>>;
+type Changed = Result<ConversationMutationResult, Refused<ConversationErrorCode>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Method {
@@ -111,10 +110,6 @@ async fn call(area: &UpkeepArea, method: Method, principal: &str, id: &str) -> C
             Handle::<ConversationDelete>::handle(area, &caller, params).await
         }
     }
-}
-
-fn code(code: ConversationErrorCode) -> UnlistedCode {
-    UnlistedCode(code.as_str())
 }
 
 #[tokio::test]
@@ -214,10 +209,7 @@ async fn spec_sessarea_001_shut() {
             Shut::Unavailable,
             Refused::Shared(SharedRefusal::Unavailable),
         ),
-        (
-            Shut::Because(because.as_str()),
-            Refused::Because(code(because)),
-        ),
+        (Shut::Because(because.as_str()), Refused::Because(because)),
     ] {
         for method in ALL {
             let setup = setup(StandInDoor::shut(shut));
@@ -284,7 +276,7 @@ async fn a_chat_of_someone_else_is_not_found_and_stays_as_it_was() {
             .unwrap();
         assert_eq!(
             refused,
-            Refused::Because(code(ConversationErrorCode::ConversationNotFound))
+            Refused::Because(ConversationErrorCode::ConversationNotFound)
         );
         assert_eq!(setup.upkeep.chat(&chat()), before);
     }
@@ -303,7 +295,7 @@ async fn spec_sessarea_003_lost_answer() {
                 .unwrap();
             assert_eq!(
                 refused,
-                Refused::Unknown(code(ConversationErrorCode::ConversationStorageUnavailable)),
+                Refused::Unknown(ConversationErrorCode::ConversationStorageUnavailable),
                 "{method:?} {fault:?}"
             );
             assert_eq!(setup.upkeep.chat(&chat()) != before, happened);
@@ -345,7 +337,7 @@ async fn spec_sessarea_012_no_chats() {
     for method in ALL {
         assert_eq!(
             call(&area, method, "person", CHAT).await.err().unwrap(),
-            Refused::Because(code(ConversationErrorCode::ConversationsNotConfigured)),
+            Refused::Because(ConversationErrorCode::ConversationsNotConfigured),
             "{method:?}"
         );
     }

@@ -1,996 +1,34 @@
-//! Authenticated wire commands translate into the server-owned conversation service.
-//! The socket has already checked current access and the conversation action grant.
-use super::refusals::{chat_refused, nothing_done};
-use super::{
-    acting::ActsAs,
-    read_access::CatalogueReader,
-    socket::{failure, failure_with_details, success},
-    state::ProductRouteState,
-};
+use super::{read_access::CatalogueReader, socket::success, state::ProductRouteState};
 use crate::conversation::application::{
-    agent_exit, error_code, rule_principal, trace_refusal_causes, CatalogueHead,
-    ConversationCaller, ConversationError, ConversationService, FailureRetry,
-    GrantedConversationRead, ObservationPage, QuestionChoiceInput, ReadOpening, Reader,
-    RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom,
-    SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage,
-    SubmittedUpload,
+    error_code, CatalogueHead, ConversationCaller, ConversationError, ConversationService,
+    FailureRetry, GrantedConversationRead, ObservationPage, ReadOpening, Reader, RequestedAgent,
 };
-use base64::Engine as _;
-use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
-use nessa_agent_ports::agent_execution::{
-    agents::AgentError,
-    commands::{
-        CreationReceipt, CreationStage, CreationStorageError, MutationFailure, MutationOutcome,
-        MutationReceipt, MutationStage,
-    },
-    executions::AdmissionNotice,
-    permissions::{is_remember_option, PermissionCaller, PermissionSelectionState},
-    sessions::{NoteDelivery, NoteRetirementReason, NoteState},
-};
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, OwnerRef, PrincipalId};
 use nessa_contract_sessions::shapes::{
-    ConversationLive, ConversationMessageDelivery, ConversationMessageParams,
-    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
-    ConversationMessageStatusParams, ConversationMessageStatusResult, ConversationRow,
-};
-use nessa_contract_sessions::{
-    limits::MAX_REVIEW_RANGE_BYTES,
-    shapes::{
-        ConversationAnswerParams, ConversationAnswerQuestionParams, ConversationCancelParams,
-        ConversationCommandOperation, ConversationCommandOutcome, ConversationCommandReceipt,
-        ConversationCommandStage, ConversationCreateParams, ConversationCreateResult,
-        ConversationForkParams, ConversationListParams, ConversationListResult,
-        ConversationObserveCursor, ConversationObserveParams, ConversationObserveResult,
-        ConversationPermissionAnswerErrorDetails, ConversationPermissionReviewParams,
-        ConversationPermissionReviewResult, ConversationPermissionSelectionState,
-        ConversationQuestionReviewParams, ConversationQuestionReviewResult,
-        ConversationReadAttachmentParams, ConversationReadEarlierParams, ConversationReadParams,
-        ConversationReadTranscriptParams, ConversationReceiptParams, ConversationReceiptResult,
-        ConversationSearchTranscriptParams, ConversationSelectionErrorDetails,
-        ConversationSelectionOutcome, ConversationSendParams, ConversationSetProfileParams,
-        ConversationStopParams, ConversationView as WireConversationView,
-    },
+    ConversationListResult, ConversationLive, ConversationObserveCursor, ConversationObserveResult,
+    ConversationRow, ConversationView as WireConversationView,
 };
 use nessa_conversation::artifact_wire::{artifact_people, name_artifacts};
 use nessa_conversation::asks_wire::told_ask;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
-use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::shapes::{
-    ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationMutationResult,
-    ConversationPlanProgress, ConversationSummary,
+    ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationPlanProgress,
+    ConversationSummary,
 };
 use nessa_projection::CommittedCursor;
 use nessa_protocol::product::passive_read::decimal_u64;
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
+use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
+use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::domain::ConversationId;
-use nessa_session_view::domain::{
-    ConversationApprovalMode, ConversationModelId, ConversationTitle,
-};
 use nessa_session_view::view::{
-    ConversationBound, ConversationList, ConversationObservation, ConversationObservationCursor,
-    ConversationPartPosition, ConversationPoint, ConversationView as ApplicationConversationView,
+    ConversationList, ConversationObservation, ConversationObservationCursor,
+    ConversationView as ApplicationConversationView,
 };
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
-use std::sync::Arc;
-
-/// [`dispatch_from`] a connection whose client is not said: its tests.
-#[cfg(test)]
-pub async fn dispatch(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-    initiation: Initiation,
-) -> OutgoingMessage {
-    dispatch_from(state, session, frame, initiation, None).await
-}
-
-/// Answer one conversation request from a connection whose handshake named
-/// `client`, which a send keeps on its turn's origin record. `initiation` is
-/// who a turn this request starts is saved as started by, as the request was
-/// admitted (`read_access::admit_request`).
-pub async fn dispatch_from(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-    initiation: Initiation,
-    client: Option<&str>,
-) -> OutgoingMessage {
-    let method = frame.method.clone();
-    let request_id = frame.id.clone();
-    match Box::pin(answer(state, session, frame, initiation, client)).await {
-        Ok(response) => response,
-        Err(error) => {
-            trace_refusal_causes(&method, &error);
-            chat_refused(
-                &method,
-                &error,
-                conversation_failure(&request_id, error.clone()),
-            )
-        }
-    }
-}
-
-pub(super) fn conversation_failure(request_id: &str, error: ConversationError) -> OutgoingMessage {
-    match error.cause().clone() {
-        ConversationError::SelectionNotApplied { code } => failure_with_details(
-            request_id,
-            code.as_str(),
-            serde_json::to_value(ConversationSelectionErrorDetails {
-                selection_outcome: ConversationSelectionOutcome::NotApplied,
-            })
-            .expect("generated error details serialize"),
-        ),
-        ConversationError::PermissionAnswer { error, selection } => {
-            permission_answer_failure(request_id, error, selection)
-        }
-        error => match agent_exit(&error) {
-            Some(exit) => {
-                failure_with_details(request_id, error_code(&error).as_str(), json!(exit))
-            }
-            None => failure(request_id, error_code(&error).as_str()),
-        },
-    }
-}
-
-/// The command's answer, or the refusal `dispatch` answers and logs. A
-/// check that answers its own code returns it as a response.
-async fn answer(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-    initiation: Initiation,
-    client: Option<&str>,
-) -> Result<OutgoingMessage, ConversationError> {
-    // Catalogue refusal precedes service availability (row L12). Retain the
-    // admitted scope for the read rather than resolving the binding again.
-    let list_scope = if matches!(
-        frame.method.as_str(),
-        "conversation.list" | "conversation.observe"
-    ) {
-        match super::read_access::admit_list(state, session).await {
-            Ok(scope) => Some(scope),
-            Err(code) => return Ok(nothing_done(&frame.id, code)),
-        }
-    } else {
-        None
-    };
-    // This build runs no conversations at all, which is not the same fact as a
-    // caller naming an agent this one is not configured for. Sharing a code
-    // between them made the panel tell someone with a working Claude that the
-    // gateway has no agent configured.
-    let Some(service) = state.conversation.service.as_ref() else {
-        // Not `agent_not_configured`: this gateway runs no conversations at
-        // all, and telling a user with a working agent to go configure one
-        // sends them to change something that was never the problem.
-        return Ok(nothing_done(
-            &frame.id,
-            ConversationErrorCode::ConversationsNotConfigured.as_str(),
-        ));
-    };
-    if ["expectedAskId", "returnsAsk", "followUpOf"]
-        .iter()
-        .any(|key| frame.params.get(*key).is_some_and(Value::is_null))
-    {
-        return Err(ConversationError::InvalidInput);
-    }
-    macro_rules! params {
-        ($kind:ty) => {
-            match serde_json::from_value::<$kind>(frame.params) {
-                Ok(value) => value,
-                Err(_) => return Err(ConversationError::InvalidInput),
-            }
-        };
-    }
-    macro_rules! target_params {
-        ($kind:ty) => {
-            target_params!($kind, crate::conversation::application::AccessAction::Act)
-        };
-        ($kind:ty, $when_deleted:expr) => {{
-            let value = params!($kind);
-            let id = conversation_id(&value.conversation_id)?;
-            target_params!(@admit id, $when_deleted);
-            value
-        }};
-        (@admit $id:ident, $when_deleted:expr) => {{
-            if let Err(code) =
-                super::read_access::admit_command_target(state, session, &$id, $when_deleted).await
-            {
-                return Ok(nothing_done(&frame.id, code));
-            }
-            // A granted chat is read from the peer cache. A command that
-            // would change it is refused here and is not sent to the grantor.
-            if !matches!(
-                frame.method.as_str(),
-                "conversation.read"
-                    | "conversation.readEarlier"
-                    | "conversation.peek"
-                    | "conversation.permissionReview"
-                    | "conversation.questionReview"
-                    | "conversation.receipt"
-                    | "conversation.messageStatus"
-            ) {
-                super::shared_chat::refuse_write(state, session, &$id).await?;
-            }
-        }};
-    }
-    // A device signs in as the binding owner, so its session already names
-    // the conversation's owner. A peer signs in as itself. The grant admitted
-    // the command; the conversation is still the grantor's, so opening it
-    // asks `owner.act` of that owner. A note records the session principal.
-    // A send or a stop is stored under that same principal and request. The
-    // session store and the command history each key by principal and
-    // request, so two peers that reuse one request id each keep their own. The
-    // saved initiation stays the grant. The admission audit names the gateway
-    // principal.
-    // A person a share admitted opens the chat as its owner, as a grant's
-    // peer does, and the turn is saved as theirs.
-    let acts_as = match initiation.initiator() {
-        Initiator::Grant(_) => ActsAs::through_a_grant(state, session).await,
-        Initiator::Shared(person) => {
-            let id = frame
-                .params
-                .get("conversationId")
-                .and_then(serde_json::Value::as_str)
-                .ok_or(ConversationError::InvalidInput)
-                .and_then(conversation_id)?;
-            ActsAs::through_a_share(service, &id, person.clone()).await?
-        }
-        Initiator::Owner | Initiator::Agent(_) => ActsAs::Themselves,
-    };
-    let session_caller = |request_id: String| caller(session, request_id);
-    let caller = |request_id: String| acts_as.opens(session_caller(request_id));
-    let result: Result<OutgoingMessage, ConversationError> = async {
-        match frame.method.as_str() {
-            "conversation.create" => {
-                let params = target_params!(ConversationCreateParams);
-                // The phone check judges the preset the conversation starts
-                // in, which a channel's defaults can set.
-                let default_mode = service
-                    .creation_default_mode(
-                        &caller(params.request_id.clone()),
-                        requested_channel(params.channel_id.as_deref())?.as_ref(),
-                    )
-                    .await?;
-                if let Err(code) = super::owner_phone::admit_creation(
-                    state,
-                    session,
-                    params
-                        .approval_mode
-                        .map(approval_mode)
-                        .map(|mode| mode.as_str()),
-                    default_mode.as_str(),
-                )
-                .await
-                {
-                    return Ok(nothing_done(&frame.id, code));
-                }
-                let store = service.commands().ok_or(ConversationError::Unavailable)?;
-                service
-                    .create_command(
-                        store,
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        requested_conversation(&params)?,
-                    )
-                    .await
-                    .map_err(ConversationError::from)?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationCreateResult {
-                        conversation_id: params.conversation_id,
-                    },
-                ))
-            }
-            "conversation.whoami" => {
-                let params = params!(nessa_contract_sessions::shapes::ConversationWhoamiParams);
-                let id = conversation_id(&params.conversation_id)?;
-                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
-                {
-                    return Ok(nothing_done(&frame.id, code));
-                }
-                let mut identity = service
-                    .whoami(&id, &session_caller(frame.id.clone()))
-                    .await?;
-                let visible = |raw: String| async move {
-                    let Ok(target) = conversation_id(&raw) else {
-                        return false;
-                    };
-                    super::read_access::admit_conversation(state, session, &target)
-                        .await
-                        .is_ok()
-                };
-                if let Some(parent) = identity.delegated_by.as_ref() {
-                    if !visible(parent.clone()).await {
-                        identity.delegated_by = None;
-                    }
-                }
-                for child in std::mem::take(&mut identity.subagents) {
-                    if visible(child.conversation_id.clone()).await {
-                        identity.subagents.push(child);
-                    }
-                }
-                Ok(success(&frame.id, &identity))
-            }
-            "conversation.readTranscript" | "conversation.searchTranscript" => {
-                let (raw, before, limit, tools, query) =
-                    if frame.method == "conversation.readTranscript" {
-                        let params = params!(ConversationReadTranscriptParams);
-                        (
-                            params.conversation_id,
-                            params.before,
-                            params.limit,
-                            params.include_tools.unwrap_or(false),
-                            None,
-                        )
-                    } else {
-                        let params = params!(ConversationSearchTranscriptParams);
-                        (
-                            params.conversation_id,
-                            params.before,
-                            params.limit,
-                            true,
-                            Some(params.query),
-                        )
-                    };
-                let id = conversation_id(&raw)?;
-                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
-                {
-                    return Ok(nothing_done(&frame.id, code));
-                }
-                let page = service
-                    .read_transcript(
-                        &id,
-                        &session_caller(frame.id.clone()),
-                        before,
-                        limit,
-                        tools,
-                        query.as_deref(),
-                    )
-                    .await?;
-                Ok(success(&frame.id, &page))
-            }
-            "conversation.readAttachment" => {
-                let params = params!(ConversationReadAttachmentParams);
-                let id = conversation_id(&params.conversation_id)?;
-                if let Err(code) = super::read_access::peer_artifact_read(state, session, &id).await
-                {
-                    return Ok(nothing_done(&frame.id, code));
-                }
-                let bytes = service
-                    .read_attachment(
-                        &id,
-                        &session_caller(frame.id.clone()),
-                        &params.attachment_id,
-                        params.offset.unwrap_or_default(),
-                    )
-                    .await?;
-                Ok(success(&frame.id, &bytes))
-            }
-            "conversation.peek" => {
-                let params = target_params!(ConversationReadParams);
-                let id = conversation_id(&params.conversation_id)?;
-                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
-                {
-                    return Ok(nothing_done(&frame.id, code));
-                }
-                let execution = service
-                    .active_execution(id, caller(frame.id.clone()))
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &json!({
-                        "conversationId": params.conversation_id,
-                        "executionId": execution,
-                    }),
-                ))
-            }
-            "conversation.readEarlier" => {
-                let params = target_params!(ConversationReadEarlierParams);
-                let id = conversation_id(&params.conversation_id)?;
-                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
-                {
-                    return Ok(nothing_done(&frame.id, code));
-                }
-                let (before, after) = earlier_bounds(params)?;
-                if let Some(page) =
-                    super::shared_chat::read_earlier(state, session, &id, &before, after.as_ref())
-                        .await?
-                {
-                    return Ok(success(&frame.id, &page));
-                }
-                let page = service
-                    .read_earlier(&id, &caller(frame.id.clone()), &before, after.as_ref())
-                    .await?;
-                Ok(success(&frame.id, &page))
-            }
-            "conversation.read" => {
-                let params = target_params!(ConversationReadParams);
-                let id = conversation_id(&params.conversation_id)?;
-                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
-                {
-                    return Ok(nothing_done(&frame.id, code));
-                }
-                // Deferred history is fetched inside the service, after this
-                // caller is admitted. The route grant is not that check.
-                let read = read_view(
-                    state,
-                    service,
-                    session,
-                    &id,
-                    &frame.id,
-                    ReadOpening::Open,
-                    None,
-                )
-                .await?;
-                let view = read.view;
-                Ok(success(&frame.id, &view))
-            }
-            "conversation.fork" => {
-                let params = target_params!(ConversationForkParams);
-                // The copy reads the source, so its read admission comes
-                // first; the service then admits only the source's owner.
-                let source = conversation_id(&params.source_conversation_id)?;
-                if let Err(code) =
-                    super::read_access::admit_conversation(state, session, &source).await
-                {
-                    return Ok(nothing_done(&frame.id, code));
-                }
-                let title = params
-                    .title
-                    .as_deref()
-                    .map(ConversationTitle::new)
-                    .transpose()
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                let store = service.commands().ok_or(ConversationError::Unavailable)?;
-                service
-                    .fork(
-                        store,
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        source,
-                        title,
-                        params.side.unwrap_or(false),
-                    )
-                    .await
-                    .map_err(ConversationError::from)?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationCreateResult {
-                        conversation_id: params.conversation_id,
-                    },
-                ))
-            }
-            "conversation.list" => {
-                let ConversationListParams { archived } = params!(ConversationListParams);
-                let scope = list_scope.as_ref().ok_or(ConversationError::Metadata)?;
-                let (listed, _) = read_list(
-                    state,
-                    service,
-                    session,
-                    archived.unwrap_or(false),
-                    &frame.id,
-                    scope,
-                )
-                .await?;
-                Ok(success(&frame.id, &fitted_list(listed, &frame.id)))
-            }
-            "conversation.observe" => {
-                let params = params!(ConversationObserveParams);
-                let scope = list_scope.as_ref().ok_or(ConversationError::Metadata)?;
-                let archived = params.archived.unwrap_or(false);
-                // A cursor this gateway minted names the replicas the previous
-                // page could not hold. The local catalogue is already
-                // finished, so this page is those replicas.
-                let shared_mark = params
-                    .cursor
-                    .as_ref()
-                    .and_then(super::shared_chat::shared_page_mark);
-                let shared_skip = shared_mark.as_ref().map(|mark| mark.offset).unwrap_or(0);
-                let shared_expected = shared_mark.as_ref().map(|mark| mark.fingerprint);
-                let mut room = nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES;
-                loop {
-                    let mut observed = if shared_mark.is_some() {
-                        ConversationObserveResult {
-                            conversations: Vec::new(),
-                            complete: true,
-                            cursor: None,
-                        }
-                    } else {
-                        let cursor = match params.cursor.as_ref() {
-                            Some(cursor) => Some(observation_cursor(clone_observe_cursor(cursor))?),
-                            None => None,
-                        };
-                        let observed = service
-                            .observe_for(
-                                caller(frame.id.clone()),
-                                archived,
-                                ObservationPage {
-                                    cursor,
-                                    max_entries: room,
-                                },
-                                &scope.reader,
-                                &scope.owner,
-                                scope.policy.as_deref(),
-                            )
-                            .await;
-                        trace_conversation_observe(observed.as_ref().err());
-                        observe_result(observed?)
-                    };
-                    super::read_access::admit_index_rows(
-                        state,
-                        session,
-                        row_ids(&observed.conversations),
-                    )
-                    .await?;
-                    if let Some(appended) = append_shared(
-                        state,
-                        session,
-                        &scope.reader,
-                        archived,
-                        &mut SharedPage {
-                            rows: &mut observed.conversations,
-                            complete: &mut observed.complete,
-                            limit: room,
-                            skip: shared_skip,
-                            expected: shared_expected,
-                        },
-                    )
-                    .await?
-                    {
-                        if let Some(next) = appended.next {
-                            if observed.cursor.is_none() {
-                                observed.cursor = Some(super::shared_chat::shared_page_cursor(
-                                    params.cursor.as_ref(),
-                                    next,
-                                    appended.fingerprint,
-                                ));
-                            }
-                        }
-                    }
-                    let fitting = rows_within_frame(
-                        &frame.id,
-                        &ConversationObserveResult {
-                            conversations: Vec::new(),
-                            complete: false,
-                            cursor: observed.cursor.as_ref().map(clone_observe_cursor),
-                        },
-                        &observed.conversations,
-                    );
-                    match observe_room(room, observed.conversations.len(), fitting) {
-                        ObserveRoom::Send => return Ok(success(&frame.id, &observed)),
-                        ObserveRoom::Retry(fewer) => room = fewer,
-                        ObserveRoom::Unfinished => {
-                            super::state::note_limit("product.max_payload_bytes");
-                            return Ok(success(
-                                &frame.id,
-                                &ConversationObserveResult {
-                                    conversations: Vec::new(),
-                                    complete: false,
-                                    cursor: None,
-                                },
-                            ));
-                        }
-                    }
-                }
-            }
-            "conversation.send" | "conversation.steer" => {
-                let params = target_params!(ConversationSendParams);
-                if let Err(code) =
-                    super::owner_phone::admit_submission_input(state, session, params.files.len())
-                        .await
-                {
-                    return Ok(nothing_done(&frame.id, code));
-                }
-                let mode = if frame.method == "conversation.steer" {
-                    SubmissionMode::Steer
-                } else {
-                    SubmissionMode::Queue
-                };
-                let id = conversation_id(&params.conversation_id)?;
-                let access = caller(params.request_id.clone());
-                let command = session_caller(params.request_id.clone());
-                let execution_id = params.execution_id.clone();
-                let started_ms = state.clock.unix_milliseconds();
-                let on_admission = (frame.method == "conversation.send").then(|| {
-                    Arc::new(FirstTokenNotice {
-                        timings: Arc::clone(&state.local_timings),
-                        conversation_id: id.to_string(),
-                        execution_id: execution_id.clone(),
-                        started_ms,
-                    }) as Arc<dyn AdmissionNotice>
-                });
-                let store = service.commands().ok_or(ConversationError::Unavailable)?;
-                // Admission still starts an unpaired session as an owner turn.
-                // Whether that turn may offer a remember choice is this
-                // membership, and a membership that cannot be read offers none.
-                // An owner phone asks `conversation.remember` for the same
-                // choice; that purpose forbids it, so the turn offers none.
-                let offers_remember = authenticated_rule_principal(state, session)
-                    .await
-                    .is_ok_and(|principal| principal == RulePrincipal::Owner)
-                    && super::owner_phone::admit_remember(state, session)
-                        .await
-                        .is_ok();
-                let submitted = service
-                    .submit_command_for(
-                        store,
-                        id.clone(),
-                        access.clone(),
-                        command,
-                        initiation,
-                        offers_remember,
-                        execution_id.clone(),
-                        submitted_message(&params, client)?,
-                        mode,
-                        on_admission,
-                    )
-                    .await
-                    .map_err(mutation_failure)?;
-                // `delivery` is present only for the call that enqueued the
-                // turn. A retry of an accepted send leaves it empty. The
-                // clock was registered at that enqueue, or not at all.
-                let receipt = match submitted.delivery {
-                    Some(receipt) => receipt,
-                    None => {
-                        match service
-                            .current_submission(id.clone(), access, execution_id)
-                            .await
-                        {
-                            Ok(receipt) => receipt,
-                            Err(error) => {
-                                return Err(ConversationError::AfterItBegan(Box::new(error)))
-                            }
-                        }
-                    }
-                };
-                Ok(success(&frame.id, &receipt))
-            }
-            "conversation.stop" => {
-                let params = target_params!(ConversationStopParams);
-                let store = service.commands().ok_or(ConversationError::Unavailable)?;
-                let receipt = service
-                    .stop_command_as(
-                        store,
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        session_caller(params.request_id.clone()),
-                        params.execution_id,
-                    )
-                    .await
-                    .map_err(mutation_failure)?;
-                Ok(success(
-                    &frame.id,
-                    &command_receipt(&params.request_id, &receipt),
-                ))
-            }
-            "conversation.receipt" => {
-                let params = target_params!(ConversationReceiptParams);
-                let store = service.commands().ok_or(ConversationError::Unavailable)?;
-                let id = conversation_id(&params.conversation_id)?;
-                let access = caller(params.request_id.clone());
-                let command = session_caller(params.request_id.clone());
-                let result = match params.operation {
-                    ConversationCommandOperation::Create => service
-                        .lookup_creation(
-                            store,
-                            id,
-                            access,
-                            requested_conversation_from_receipt(&params)?,
-                        )
-                        .await
-                        .map_err(ConversationError::from)?
-                        .map(|receipt| command_receipt_from_creation(&params.request_id, &receipt)),
-                    ConversationCommandOperation::Submit | ConversationCommandOperation::Steer => {
-                        let message = submitted_message_from_receipt(&params)?;
-                        let mode = if params.operation == ConversationCommandOperation::Steer {
-                            SubmissionMode::Steer
-                        } else {
-                            SubmissionMode::Queue
-                        };
-                        let execution_id = params
-                            .execution_id
-                            .clone()
-                            .ok_or(ConversationError::InvalidInput)?;
-                        let binding =
-                            crate::conversation::application::ConversationService::submit_lookup(
-                                &id,
-                                &command,
-                                &execution_id,
-                                &message,
-                                mode,
-                            )?;
-                        service
-                            .lookup_command(store, id, access, binding)
-                            .await
-                            .map_err(mutation_failure)?
-                            .map(|receipt| command_receipt(&params.request_id, &receipt))
-                    }
-                    ConversationCommandOperation::Stop => {
-                        if has_creation_hints(&params)
-                            || params.expected_ask_id.is_some()
-                            || params.returns_ask.is_some()
-                            || params.follow_up_of.is_some()
-                            || params.text.is_some()
-                            || params.attachments.is_some()
-                            || params.files.is_some()
-                            || params.uploads.is_some()
-                        {
-                            return Err(ConversationError::InvalidInput);
-                        }
-                        let execution_id = params
-                            .execution_id
-                            .clone()
-                            .ok_or(ConversationError::InvalidInput)?;
-                        let binding =
-                            crate::conversation::application::ConversationService::stop_lookup(
-                                &id,
-                                &command,
-                                &execution_id,
-                            )?;
-                        service
-                            .lookup_command(store, id, access.clone(), binding)
-                            .await
-                            .map_err(mutation_failure)?
-                            .map(|receipt| command_receipt(&params.request_id, &receipt))
-                    }
-                };
-                Ok(success(
-                    &frame.id,
-                    &ConversationReceiptResult {
-                        found: result.is_some(),
-                        request_id: params.request_id,
-                        stage: result.as_ref().map(|receipt| receipt.stage),
-                        outcome: result.and_then(|receipt| receipt.outcome),
-                    },
-                ))
-            }
-            "conversation.message" => {
-                let params = target_params!(ConversationMessageParams);
-                let sender = session_caller(params.request_id.clone());
-                let actor = sender.actor()?;
-                let (note, state) = service
-                    .leave_attributed_note(
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        actor,
-                        initiation.initiator().clone(),
-                        params.text,
-                        match params.delivery {
-                            ConversationMessageDelivery::NextTurn => NoteDelivery::NextTurn,
-                            ConversationMessageDelivery::RecordOnly => NoteDelivery::RecordOnly,
-                        },
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMessageReceipt {
-                        request_id: params.request_id,
-                        message_id: note.id.as_str().to_owned(),
-                        accepted_at_ms: note.accepted_at_ms,
-                        delivery_state: note_state(&state),
-                        execution_id: assigned_turn(&state),
-                        retired_reason: retired_reason(&state),
-                    },
-                ))
-            }
-            "conversation.messageStatus" => {
-                let params = target_params!(ConversationMessageStatusParams);
-                let sender = session_caller(params.request_id.clone());
-                let found = service
-                    .note_status_of(
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        &sender.principal_id,
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMessageStatusResult {
-                        found: found.is_some(),
-                        request_id: params.request_id,
-                        message_id: found.as_ref().map(|(note, _)| note.id.as_str().to_owned()),
-                        accepted_at_ms: found.as_ref().map(|(note, _)| note.accepted_at_ms),
-                        delivery_state: found.as_ref().map(|(_, state)| note_state(state)),
-                        execution_id: found.as_ref().and_then(|(_, state)| assigned_turn(state)),
-                        retired_reason: found.as_ref().and_then(|(_, state)| retired_reason(state)),
-                    },
-                ))
-            }
-            "conversation.setProfile" => {
-                let params = target_params!(ConversationSetProfileParams);
-                let profile = crate::conversation::domain::ProfileId::new(params.profile_id)
-                    .ok_or(ConversationError::InvalidInput)?;
-                let _held = state
-                    .admission_hold(session.context().credential_id())
-                    .await
-                    .map_err(|_| ConversationError::Unavailable)?;
-                let applied = service
-                    .set_profile(
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        profile,
-                        params.if_unbound.unwrap_or(false),
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied,
-                    },
-                ))
-            }
-            "conversation.answerQuestion" => {
-                let params = target_params!(ConversationAnswerQuestionParams);
-                interaction_key(&params.question)?;
-                service
-                    .answer_question_as(
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        session_caller(params.request_id.clone()).actor()?,
-                        params.execution_id,
-                        params.question_id,
-                        params.question,
-                        params.choices.map(|choices| {
-                            choices
-                                .into_iter()
-                                .map(|choice| QuestionChoiceInput {
-                                    key: choice.key,
-                                    values: choice.values,
-                                    own_words: choice.own_words,
-                                })
-                                .collect()
-                        }),
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied: true,
-                    },
-                ))
-            }
-            "conversation.answer" => {
-                let params = target_params!(ConversationAnswerParams);
-                interaction_key(&params.review)?;
-                // A remember choice is its own purpose decision, asked before
-                // the permission-rule catalog. An ordinary once answer does
-                // not ask it, so a failed membership read still answers once.
-                if is_remember_option(&params.option_id) {
-                    if let Err(code) = super::owner_phone::admit_remember(state, session).await {
-                        return Ok(nothing_done(&frame.id, code));
-                    }
-                }
-                // Only a remember choice reads the membership. An ordinary
-                // once answer does not fail when that read is unavailable.
-                let permission_caller = match permission_caller_for_option(
-                    &params.option_id,
-                    if is_remember_option(&params.option_id) {
-                        authenticated_rule_principal(state, session).await
-                    } else {
-                        Ok(RulePrincipal::Grant)
-                    },
-                ) {
-                    Ok(caller) => caller,
-                    Err(code) => return Ok(nothing_done(&frame.id, code)),
-                };
-                // Cedar admits or refuses the caller who is answering. A grant
-                // is not rewritten as the owner, and a refusal writes nothing.
-                if is_remember_option(&params.option_id) {
-                    if let Some(rules) = state.conversation.permission_rules.as_deref() {
-                        if let Err(error) =
-                            rules.authorize(rule_principal(permission_caller), RuleChange::Grant)
-                        {
-                            return Ok(nothing_done(&frame.id, catalog_code(error)));
-                        }
-                    }
-                }
-                service
-                    .answer_as(
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        session_caller(params.request_id.clone()).actor()?,
-                        params.execution_id,
-                        params.permission_id,
-                        params.review,
-                        params.option_id,
-                        permission_caller,
-                        initiation.clone(),
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied: true,
-                    },
-                ))
-            }
-            "conversation.permissionReview" => {
-                let params = target_params!(ConversationPermissionReviewParams);
-                let max_bytes = usize::try_from(params.max_bytes)
-                    .ok()
-                    .filter(|bytes| (1..=MAX_REVIEW_RANGE_BYTES).contains(bytes))
-                    .ok_or(ConversationError::InvalidInput)?;
-                interaction_key(&params.review)?;
-                let (data, total_bytes) = service
-                    .permission_review(
-                        conversation_id(&params.conversation_id)?,
-                        caller(frame.id.clone()),
-                        params.review,
-                        params.offset,
-                        max_bytes,
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationPermissionReviewResult {
-                        offset: params.offset,
-                        total_bytes,
-                        data: base64::engine::general_purpose::STANDARD.encode(data),
-                    },
-                ))
-            }
-            "conversation.questionReview" => {
-                let params = target_params!(ConversationQuestionReviewParams);
-                let max_bytes = usize::try_from(params.max_bytes)
-                    .ok()
-                    .filter(|bytes| (1..=MAX_REVIEW_RANGE_BYTES).contains(bytes))
-                    .ok_or(ConversationError::InvalidInput)?;
-                interaction_key(&params.question)?;
-                let (data, total_bytes) = service
-                    .question_review(
-                        conversation_id(&params.conversation_id)?,
-                        caller(frame.id.clone()),
-                        params.question,
-                        params.offset,
-                        max_bytes,
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationQuestionReviewResult {
-                        offset: params.offset,
-                        total_bytes,
-                        data: base64::engine::general_purpose::STANDARD.encode(data),
-                    },
-                ))
-            }
-            "conversation.cancel" => {
-                let params = target_params!(ConversationCancelParams);
-                interaction_key(&params.review)?;
-                service
-                    .cancel_permission_as(
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        session_caller(params.request_id.clone()).actor()?,
-                        params.execution_id,
-                        params.permission_id,
-                        params.review,
-                        params.reason,
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied: true,
-                    },
-                ))
-            }
-            _ => Ok(failure(
-                &frame.id,
-                ConversationErrorCode::UnknownMethod.as_str(),
-            )),
-        }
-    }
-    .await;
-    result
-}
 
 /// A refused conversation command — any method, reads included — as one
 /// warning in the gateway log, at the socket's answer to every request,
@@ -1018,76 +56,6 @@ pub(super) fn trace_refused(method: &str, code: &str) {
         return;
     }
     tracing::warn!(method, code, "conversation command refused");
-}
-
-/// Refuse a review's or a question's key that is not 32 lowercase hex
-/// digits, as the view lists it.
-fn interaction_key(key: &str) -> Result<(), ConversationError> {
-    if nessa_session_view::view::is_interaction_key(key) {
-        Ok(())
-    } else {
-        Err(ConversationError::InvalidInput)
-    }
-}
-
-/// The membership Cedar's rule policy is asked about.
-///
-/// An admin is the local owner or one of that owner's surfaces. A member is
-/// a grant, which the rule policy refuses. Admission maps every unpaired
-/// session to an owner turn; that category is not this decision.
-async fn authenticated_rule_principal(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-) -> Result<RulePrincipal, &'static str> {
-    RulePrincipal::current(state.access.as_ref(), state.clock.as_ref(), session)
-        .await
-        .map_err(super::socket::admission_code)
-}
-
-/// Who an answer is recorded as.
-///
-/// A remember choice needs the authenticated membership. Any other option
-/// does not: a failed membership read must not refuse an ordinary once answer.
-fn permission_caller_for_option(
-    option_id: &str,
-    principal: Result<RulePrincipal, &'static str>,
-) -> Result<PermissionCaller, &'static str> {
-    if !is_remember_option(option_id) {
-        return Ok(PermissionCaller::Grant);
-    }
-    principal.map(noted_permission_caller)
-}
-
-fn noted_permission_caller(principal: RulePrincipal) -> PermissionCaller {
-    match principal {
-        RulePrincipal::Owner => PermissionCaller::Owner,
-        RulePrincipal::Grant => PermissionCaller::Grant,
-    }
-}
-
-fn catalog_code(error: RuleCatalogError) -> &'static str {
-    match error {
-        RuleCatalogError::Refused => "forbidden",
-        RuleCatalogError::Unavailable => "temporarily_unavailable",
-    }
-}
-
-/// Registers the first-token clock for one freshly queued send.
-///
-/// `admitted` runs on the admission task, before the runner starts. The
-/// clock is the time the send began, not the time the runner was started.
-struct FirstTokenNotice {
-    timings: Arc<super::turn_timing::TurnTimings>,
-    conversation_id: String,
-    execution_id: String,
-    started_ms: u64,
-}
-
-impl AdmissionNotice for FirstTokenNotice {
-    fn admitted(&self) {
-        self.timings
-            .sent(&self.conversation_id, &self.execution_id, self.started_ms);
-    }
 }
 
 pub(super) struct ReadView {
@@ -1230,6 +198,98 @@ fn name_notes(
     }
 }
 
+pub(super) async fn observe_list(
+    state: &ProductRouteState,
+    service: &ConversationService,
+    session: &AuthenticatedSession,
+    archived: bool,
+    from: Option<ConversationObserveCursor>,
+    request_id: &str,
+    scope: &CatalogueReader,
+) -> Result<ConversationObserveResult, ConversationError> {
+    let shared_mark = from.as_ref().and_then(super::shared_chat::shared_page_mark);
+    let shared_skip = shared_mark.as_ref().map_or(0, |mark| mark.offset);
+    let shared_expected = shared_mark.as_ref().map(|mark| mark.fingerprint);
+    let mut room = nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES;
+    loop {
+        let mut observed = if shared_mark.is_some() {
+            ConversationObserveResult {
+                conversations: Vec::new(),
+                complete: true,
+                cursor: None,
+            }
+        } else {
+            let cursor = match from.as_ref() {
+                Some(cursor) => Some(observation_cursor(clone_observe_cursor(cursor))?),
+                None => None,
+            };
+            let observed = service
+                .observe_for(
+                    caller(session, request_id.to_owned()),
+                    archived,
+                    ObservationPage {
+                        cursor,
+                        max_entries: room,
+                    },
+                    &scope.reader,
+                    &scope.owner,
+                    scope.policy.as_deref(),
+                )
+                .await;
+            trace_conversation_observe(observed.as_ref().err());
+            observe_result(observed?)
+        };
+        super::read_access::admit_index_rows(state, session, row_ids(&observed.conversations))
+            .await?;
+        let appended = append_shared(
+            state,
+            session,
+            &scope.reader,
+            archived,
+            &mut SharedPage {
+                rows: &mut observed.conversations,
+                complete: &mut observed.complete,
+                limit: room,
+                skip: shared_skip,
+                expected: shared_expected,
+            },
+        )
+        .await?;
+        if let Some((next, fingerprint)) =
+            appended.and_then(|appended| Some((appended.next?, appended.fingerprint)))
+        {
+            if observed.cursor.is_none() {
+                observed.cursor = Some(super::shared_chat::shared_page_cursor(
+                    from.as_ref(),
+                    next,
+                    fingerprint,
+                ));
+            }
+        }
+        let fitting = rows_within_frame(
+            request_id,
+            &ConversationObserveResult {
+                conversations: Vec::new(),
+                complete: false,
+                cursor: observed.cursor.as_ref().map(clone_observe_cursor),
+            },
+            &observed.conversations,
+        );
+        match observe_room(room, observed.conversations.len(), fitting) {
+            ObserveRoom::Send => return Ok(observed),
+            ObserveRoom::Retry(fewer) => room = fewer,
+            ObserveRoom::Unfinished => {
+                super::state::note_limit("product.max_payload_bytes");
+                return Ok(ConversationObserveResult {
+                    conversations: Vec::new(),
+                    complete: false,
+                    cursor: None,
+                });
+            }
+        }
+    }
+}
+
 pub(super) async fn read_list(
     state: &ProductRouteState,
     service: &ConversationService,
@@ -1367,329 +427,8 @@ pub(super) fn caller(session: &AuthenticatedSession, request_id: String) -> Conv
     ConversationCaller::signed_in(session, request_id)
 }
 
-fn permission_answer_failure(
-    request_id: &str,
-    error: AgentError,
-    selection: PermissionSelectionState,
-) -> OutgoingMessage {
-    let selection_state = match selection {
-        PermissionSelectionState::Pending => ConversationPermissionSelectionState::Pending,
-        PermissionSelectionState::Consumed => ConversationPermissionSelectionState::Consumed,
-        PermissionSelectionState::Unknown => ConversationPermissionSelectionState::Unknown,
-    };
-    let details = ConversationPermissionAnswerErrorDetails { selection_state };
-    failure_with_details(
-        request_id,
-        error_code(&ConversationError::Agent(error)).as_str(),
-        serde_json::to_value(details).expect("generated error details serialize"),
-    )
-}
-
-fn requested_conversation(
-    params: &ConversationCreateParams,
-) -> Result<RequestedConversation, ConversationError> {
-    Ok(RequestedConversation {
-        agent: requested_agent(params.agent.as_deref()),
-        model: params.model.clone(),
-        approval_mode: params.approval_mode.map(approval_mode),
-        environment: params.environment.clone(),
-        channel: requested_channel(params.channel_id.as_deref())?,
-        fork: false,
-    })
-}
-/// A channel id as asked: one that is not an id is an invalid request.
-fn requested_channel(
-    channel: Option<&str>,
-) -> Result<Option<crate::conversation::domain::ChannelId>, ConversationError> {
-    channel
-        .map(crate::conversation::domain::ChannelId::new)
-        .transpose()
-        .map_err(|_| ConversationError::InvalidInput)
-}
-fn requested_conversation_from_receipt(
-    params: &ConversationReceiptParams,
-) -> Result<RequestedConversation, ConversationError> {
-    if params.execution_id.is_some()
-        || params.expected_ask_id.is_some()
-        || params.returns_ask.is_some()
-        || params.follow_up_of.is_some()
-        || params.text.is_some()
-        || params.attachments.is_some()
-        || params.files.is_some()
-        || params.uploads.is_some()
-    {
-        return Err(ConversationError::InvalidInput);
-    }
-    Ok(RequestedConversation {
-        agent: requested_agent(params.agent.as_deref()),
-        model: params.model.clone(),
-        approval_mode: params.approval_mode.map(approval_mode),
-        environment: params.environment.clone(),
-        channel: requested_channel(params.channel_id.as_deref())?,
-        fork: false,
-    })
-}
-fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
-    match mode {
-        WireApprovalMode::Ask => ConversationApprovalMode::Ask,
-        WireApprovalMode::Auto => ConversationApprovalMode::Auto,
-        WireApprovalMode::Full => ConversationApprovalMode::Full,
-    }
-}
-fn submitted_artifact(
-    artifact: Option<&nessa_contract_sessions::shapes::ConversationArtifactReference>,
-) -> Option<SubmittedArtifact> {
-    artifact.map(|artifact| SubmittedArtifact {
-        artifact: artifact.artifact_id.clone(),
-        version: u32::try_from(artifact.version).unwrap_or(u32::MAX),
-        quote: artifact.quote.clone(),
-        comment: artifact.comment_id.clone(),
-    })
-}
-
-/// What `params` asks to send, with where it says it came from: `client`,
-/// the connection's handshake client id, and whether it was spoken.
-fn submitted_message(
-    params: &ConversationSendParams,
-    client: Option<&str>,
-) -> Result<SubmittedMessage, ConversationError> {
-    Ok(SubmittedMessage {
-        expected_ask_id: params.expected_ask_id.clone(),
-        returns_ask: params.returns_ask.unwrap_or(false),
-        follow_up_of: params.follow_up_of.clone(),
-        voice_grant_id: params.voice_grant_id.clone(),
-        expected_selection: params
-            .expected_selection
-            .as_ref()
-            .map(|selection| {
-                Ok::<_, ConversationError>((
-                    AgentId::parse(&selection.agent).ok_or(ConversationError::InvalidInput)?,
-                    ConversationModelId::new(selection.model.clone())
-                        .map_err(|_| ConversationError::InvalidInput)?,
-                ))
-            })
-            .transpose()?,
-        sent_from: client.map(|client| SentFrom {
-            client: client.to_owned(),
-            spoken: params.spoken.unwrap_or(false),
-        }),
-        uploads: params
-            .uploads
-            .as_deref()
-            .unwrap_or_default()
-            .iter()
-            .map(|file| SubmittedUpload {
-                digest: file.digest.clone(),
-                media_type: file.mime_type.clone(),
-                size: file.size,
-                name: file.name.clone(),
-            })
-            .collect(),
-        text: params.text.clone(),
-        images: params
-            .attachments
-            .iter()
-            .map(|image| SubmittedImage {
-                digest: image.digest.clone(),
-                media_type: image.mime_type.clone(),
-                size: image.size,
-            })
-            .collect(),
-        files: params
-            .files
-            .iter()
-            .map(|file| SubmittedFile {
-                path: file.path.clone(),
-            })
-            .collect(),
-        artifact: submitted_artifact(params.artifact.as_ref()),
-    })
-}
-/// A creation's hints, its environment among them, name a creation; a receipt
-/// for any other operation that carries one is malformed, not a lookup.
-fn has_creation_hints(params: &ConversationReceiptParams) -> bool {
-    params.agent.is_some()
-        || params.model.is_some()
-        || params.approval_mode.is_some()
-        || params.environment.is_some()
-}
-fn submitted_message_from_receipt(
-    params: &ConversationReceiptParams,
-) -> Result<SubmittedMessage, ConversationError> {
-    if has_creation_hints(params) {
-        return Err(ConversationError::InvalidInput);
-    }
-    Ok(SubmittedMessage {
-        expected_ask_id: params.expected_ask_id.clone(),
-        returns_ask: params.returns_ask.unwrap_or(false),
-        follow_up_of: params.follow_up_of.clone(),
-        voice_grant_id: None,
-        expected_selection: None,
-        sent_from: None,
-        uploads: params
-            .uploads
-            .as_deref()
-            .unwrap_or_default()
-            .iter()
-            .map(|file| SubmittedUpload {
-                digest: file.digest.clone(),
-                media_type: file.mime_type.clone(),
-                size: file.size,
-                name: file.name.clone(),
-            })
-            .collect(),
-        text: params.text.clone().ok_or(ConversationError::InvalidInput)?,
-        images: params
-            .attachments
-            .as_deref()
-            .unwrap_or_default()
-            .iter()
-            .map(|image| SubmittedImage {
-                digest: image.digest.clone(),
-                media_type: image.mime_type.clone(),
-                size: image.size,
-            })
-            .collect(),
-        files: params
-            .files
-            .as_deref()
-            .unwrap_or_default()
-            .iter()
-            .map(|file| SubmittedFile {
-                path: file.path.clone(),
-            })
-            .collect(),
-        artifact: submitted_artifact(params.artifact.as_ref()),
-    })
-}
-/// Where a note stands, as the wire names it.
-pub(super) fn note_state(state: &NoteState) -> ConversationMessageState {
-    match state {
-        NoteState::Recorded => ConversationMessageState::Recorded,
-        NoteState::Pending => ConversationMessageState::Pending,
-        NoteState::Assigned(_) => ConversationMessageState::Assigned,
-        NoteState::Retired(_) => ConversationMessageState::Retired,
-    }
-}
-/// The turn that took an assigned note.
-pub(super) fn assigned_turn(state: &NoteState) -> Option<String> {
-    match state {
-        NoteState::Assigned(turn) => Some(turn.as_str().to_owned()),
-        _ => None,
-    }
-}
-/// Why a retired note was retired, as the wire names it.
-pub(super) fn retired_reason(state: &NoteState) -> Option<ConversationMessageRetiredReason> {
-    match state {
-        NoteState::Retired(retirement) => Some(match retirement.reason {
-            NoteRetirementReason::Expired => ConversationMessageRetiredReason::Expired,
-            NoteRetirementReason::PermissionLost => {
-                ConversationMessageRetiredReason::PermissionLost
-            }
-            NoteRetirementReason::Withdrawn => ConversationMessageRetiredReason::Withdrawn,
-        }),
-        _ => None,
-    }
-}
-
-fn command_receipt(request_id: &str, receipt: &MutationReceipt) -> ConversationCommandReceipt {
-    ConversationCommandReceipt {
-        request_id: request_id.to_owned(),
-        stage: match receipt.stage() {
-            MutationStage::Accepted => ConversationCommandStage::Accepted,
-            MutationStage::Attempted => ConversationCommandStage::Attempted,
-            MutationStage::Settled => ConversationCommandStage::Settled,
-        },
-        outcome: receipt.outcome().map(|outcome| match outcome {
-            MutationOutcome::Dispatched => ConversationCommandOutcome::Dispatched,
-            MutationOutcome::Withdrawn => ConversationCommandOutcome::Withdrawn,
-            MutationOutcome::Cancelled => ConversationCommandOutcome::Cancelled,
-            MutationOutcome::AlreadyFinal => ConversationCommandOutcome::AlreadyFinal,
-            MutationOutcome::NoEffect
-            | MutationOutcome::RefusedBeforeAttempt
-            | MutationOutcome::ModelChangedBeforeAttempt
-            | MutationOutcome::AskChanged
-            | MutationOutcome::AgentChangedBeforeAttempt => ConversationCommandOutcome::NoEffect,
-            MutationOutcome::RefusedAfterSave => ConversationCommandOutcome::RefusedAfterSave,
-            MutationOutcome::UnavailableAfterSave => {
-                ConversationCommandOutcome::UnavailableAfterSave
-            }
-        }),
-    }
-}
-fn command_receipt_from_creation(
-    request_id: &str,
-    receipt: &CreationReceipt,
-) -> ConversationCommandReceipt {
-    ConversationCommandReceipt {
-        request_id: request_id.to_owned(),
-        stage: match receipt.stage() {
-            CreationStage::Accepted => ConversationCommandStage::Accepted,
-            CreationStage::Attempted => ConversationCommandStage::Attempted,
-            CreationStage::Ready => ConversationCommandStage::Ready,
-        },
-        outcome: None,
-    }
-}
-fn mutation_failure(failure: MutationFailure<ConversationError>) -> ConversationError {
-    match failure {
-        MutationFailure::Target(error) => error,
-        MutationFailure::Conflict => ConversationError::Agent(AgentError::SubmissionConflict),
-        MutationFailure::Interrupted(_) => {
-            ConversationError::Agent(AgentError::SubmissionUnresolved)
-        }
-        MutationFailure::Storage(CreationStorageError::Storage(error)) => {
-            ConversationError::Storage(error)
-        }
-        MutationFailure::Storage(_) | MutationFailure::TaskFault(_) => {
-            ConversationError::Unavailable
-        }
-    }
-}
-
 pub(super) fn conversation_id(value: &str) -> Result<ConversationId, ConversationError> {
     ConversationId::new(value).map_err(|_| ConversationError::InvalidInput)
-}
-
-fn earlier_bounds(
-    params: ConversationReadEarlierParams,
-) -> Result<(ConversationBound, Option<ConversationBound>), ConversationError> {
-    let turn = |value: u64| {
-        usize::try_from(value)
-            .map(ConversationBound::Turn)
-            .map_err(|_| ConversationError::InvalidInput)
-    };
-    let before = match (params.before, params.before_turn) {
-        (Some(before), None) => ConversationBound::Point(point(before)?),
-        (None, Some(before)) => turn(before)?,
-        _ => return Err(ConversationError::InvalidInput),
-    };
-    let after = match (params.after, params.from_turn) {
-        (Some(after), None) => Some(ConversationBound::Point(point(after)?)),
-        (None, Some(from)) => Some(turn(from)?),
-        (None, None) => None,
-        _ => return Err(ConversationError::InvalidInput),
-    };
-    Ok((before, after))
-}
-
-/// A point in a conversation's history, as a reader names it.
-fn point(
-    value: nessa_contract_sessions::shapes::ConversationPoint,
-) -> Result<ConversationPoint, ConversationError> {
-    let place = |value: u64| usize::try_from(value).map_err(|_| ConversationError::InvalidInput);
-    Ok(ConversationPoint {
-        execution_id: value.execution_id,
-        at: value
-            .at
-            .map(|at| {
-                Ok::<_, ConversationError>(ConversationPartPosition {
-                    part: place(at.part)?,
-                    byte: place(at.byte)?,
-                })
-            })
-            .transpose()?,
-    })
 }
 
 #[derive(Clone, Copy)]
@@ -1918,7 +657,17 @@ pub(super) fn requested_agent(value: Option<&str>) -> Option<RequestedAgent> {
     value.map(|name| AgentId::parse(name).map_or(RequestedAgent::Unknown, RequestedAgent::Known))
 }
 
-fn fitted_list(mut list: ConversationListResult, request_id: &str) -> ConversationListResult {
+/// The list cut, newest first, to what fits one response frame, and marked
+/// incomplete when anything was cut: the caller walks `conversation.observe`
+/// for the rest, as for any incomplete list. Five hundred rows are more than
+/// one frame holds, and a response past the frame closes the socket, so an
+/// uncut list of a few hundred conversations would take the caller's socket
+/// with it (`a_list_longer_than_a_frame_is_cut_and_says_so`). A
+/// Compact JSON is the sum of its parts, so each row is measured once.
+pub(super) fn fitted_list(
+    mut list: ConversationListResult,
+    request_id: &str,
+) -> ConversationListResult {
     let empty = ConversationListResult {
         conversations: Vec::new(),
         complete: false,
@@ -2226,41 +975,8 @@ fn agent_read_hint(error: &AgentError) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod permission_caller {
-    use super::{permission_caller_for_option, RulePrincipal};
-    use nessa_agent_ports::agent_execution::permissions::{PermissionCaller, REMEMBER_ALLOW};
-
-    #[test]
-    fn an_ordinary_answer_does_not_need_the_membership_read() {
-        assert_eq!(
-            permission_caller_for_option("allow", Err("temporarily_unavailable")),
-            Ok(PermissionCaller::Grant)
-        );
-    }
-
-    #[test]
-    fn a_remember_answer_still_needs_the_membership_read() {
-        assert_eq!(
-            permission_caller_for_option(REMEMBER_ALLOW, Err("temporarily_unavailable")),
-            Err("temporarily_unavailable")
-        );
-        assert_eq!(
-            permission_caller_for_option(REMEMBER_ALLOW, Ok(RulePrincipal::Owner)),
-            Ok(PermissionCaller::Owner)
-        );
-        assert_eq!(
-            permission_caller_for_option(REMEMBER_ALLOW, Ok(RulePrincipal::Grant)),
-            Ok(PermissionCaller::Grant)
-        );
-    }
-}
-
-#[cfg(test)]
 #[path = "../../tests/conversation/read_trace.rs"]
 mod read_trace;
-#[cfg(test)]
-#[path = "../../tests/conversation/wire_errors.rs"]
-mod tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/wire_list.rs"]
 mod wire_list;
@@ -2270,73 +986,6 @@ mod wire_model_changes;
 #[cfg(test)]
 #[path = "../../tests/conversation/wire_observe_room.rs"]
 mod wire_observe_room;
-#[cfg(test)]
-mod sent_from {
-    use super::submitted_message;
-    use nessa_contract_sessions::shapes::ConversationSendParams;
-
-    fn params(spoken: Option<bool>) -> ConversationSendParams {
-        serde_json::from_value(serde_json::json!({
-            "conversationId": "00000000-0000-4000-8000-000000000001",
-            "requestId": "r",
-            "executionId": "e",
-            "text": "hello",
-            "attachments": [],
-            "files": [],
-            "spoken": spoken,
-        }))
-        .unwrap()
-    }
-
-    #[test]
-    fn a_send_naming_an_artifact_keeps_it_on_the_submitted_message() {
-        assert_eq!(
-            submitted_message(&params(None), None).unwrap().artifact,
-            None
-        );
-        let mut asked = params(None);
-        asked.artifact = Some(
-            serde_json::from_value(serde_json::json!({
-                "artifactId": "0123456789abcdef0123456789abcdef",
-                "version": 2,
-                "quote": "One.",
-            }))
-            .unwrap(),
-        );
-        assert_eq!(
-            submitted_message(&asked, None).unwrap().artifact,
-            Some(nessa_conversation::application::SubmittedArtifact {
-                artifact: "0123456789abcdef0123456789abcdef".into(),
-                version: 2,
-                quote: Some("One.".into()),
-                comment: None,
-            })
-        );
-    }
-
-    /// A send keeps the client its connection named and whether it was
-    /// spoken; a send with no connection's client keeps neither.
-    #[test]
-    fn a_send_keeps_its_client_and_whether_it_was_spoken() {
-        let spoken = submitted_message(&params(Some(true)), Some("nessa-browser"))
-            .unwrap()
-            .sent_from
-            .unwrap();
-        assert_eq!(spoken.client, "nessa-browser");
-        assert!(spoken.spoken);
-        let typed = submitted_message(&params(None), Some("nessa-cli"))
-            .unwrap()
-            .sent_from
-            .unwrap();
-        assert_eq!(typed.client, "nessa-cli");
-        assert!(!typed.spoken);
-        assert!(submitted_message(&params(Some(true)), None)
-            .unwrap()
-            .sent_from
-            .is_none());
-    }
-}
-
 #[cfg(test)]
 mod note_names {
     use super::{artifact_people, name_artifacts, name_notes};

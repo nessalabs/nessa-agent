@@ -5,8 +5,9 @@ use crate::conversation::application::{
     ConversationLimits,
 };
 use crate::conversation_test_support::{self, EveryConversationGranted};
+use crate::product::chat_access::tests::dispatch;
 use crate::product::chat_access::tests::{close_chat, delete_chat, set_model};
-use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
+use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
@@ -14,7 +15,7 @@ use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
 use nessa_contract_sessions::methods::{ConversationCloseError, ConversationSetModelError};
 use nessa_gateway_frame::Refused;
 use nessa_gateway_machines::agents_test_support::StubAgentProbe;
-use nessa_product_values::UnlistedCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::{Reason, WithDetails};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
@@ -57,7 +58,7 @@ async fn call(
     params: Value,
 ) -> ResponseFrame {
     response(
-        dispatch_conversation(
+        dispatch(
             state,
             session,
             RequestFrame::new(id, method, &params).unwrap(),
@@ -150,7 +151,7 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
     let shut = delete_chat(&restricted, &phone.session, id, "refused").await;
     assert_eq!(
         shut.err().unwrap(),
-        Refused::Because(UnlistedCode("conversation_not_found")),
+        Refused::Because(ConversationErrorCode::ConversationNotFound),
         "a live chat is asked for as Act, also to delete it"
     );
     for (request, applied, why) in [

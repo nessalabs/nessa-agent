@@ -1,16 +1,15 @@
 use super::issue_access::{board_access, project_allowed, requested_owner, BoardAccess};
-use super::socket::{admit_action, admit_now, current_identity, failure, success, Standing};
+use super::provider_board::NotDone;
+use super::socket::{admit_action, admit_now, current_identity, Standing};
 use super::state::ProductRouteState;
 use crate::providers::{Probe, ProbeError};
 use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::application::ports::{AccessHold, AccessSnapshot};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_contract_work::shapes::{ProviderProbeParams, ProviderProbeResult};
 use nessa_issues::application::provider::ProviderAction;
 use nessa_issues::application::{SourceKind, SourceState};
 use nessa_issues::domain::ProjectId;
 use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 async fn admitted(
     state: &ProductRouteState,
@@ -209,31 +208,13 @@ pub(super) async fn available(
     }
 }
 
-pub(super) async fn dispatch(
+pub(super) async fn standing(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    let unavailable = || failure(&frame.id, "temporarily_unavailable");
-    let Ok(params) = serde_json::from_value::<ProviderProbeParams>(frame.params.clone()) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    if serde_json::to_value(&params).ok().as_ref() != Some(&frame.params) {
-        return failure(&frame.id, "invalid_request");
-    }
-    let Some(probe) = state.probe_for(session).cloned() else {
-        return unavailable();
-    };
-    match (&probe.binding, params.binding) {
-        (None, None) => {}
-        (Some(bound), Some(named))
-            if bound.project.as_str() == named.project_id
-                && bound.provider_id == named.provider_id => {}
-        _ => return unavailable(),
-    }
-    match check(state, session, &frame.id, probe, None).await {
-        Ok(_) => success(&frame.id, &ProviderProbeResult { readable: true }),
-        Err(code) => failure(&frame.id, code),
+) -> Option<Box<AccessSnapshot>> {
+    match current_identity(state, session).await {
+        Ok((_, Standing::Registry(snapshot))) => Some(snapshot),
+        _ => None,
     }
 }
 
@@ -243,7 +224,7 @@ pub(super) async fn check(
     request: &str,
     probe: std::sync::Arc<Probe>,
     expected: Option<u64>,
-) -> Result<Option<(AccessHold, OwnersSteady)>, &'static str> {
+) -> Result<Option<(AccessHold, OwnersSteady)>, NotDone> {
     let attempt = {
         let probe = probe.clone();
         let state = state.clone();
@@ -251,6 +232,7 @@ pub(super) async fn check(
         let id = request.to_owned();
         tokio::spawn(async move {
             let mut launch = None;
+            let mut asked = false;
             let outcome = probe
                 .attempt(
                     &session,
@@ -261,6 +243,7 @@ pub(super) async fn check(
                             .await
                             .ok()?;
                         launch = snapshot;
+                        asked = true;
                         Some(caller)
                     },
                     async {
@@ -274,18 +257,24 @@ pub(super) async fn check(
                     },
                 )
                 .await;
-            (outcome, launch)
+            (outcome, launch, asked)
         })
     };
-    let (outcome, launch) = attempt.await.map_err(|_| "temporarily_unavailable")?;
+    let (outcome, launch, may_have_happened) = attempt
+        .await
+        .map_err(|_| NotDone::during("temporarily_unavailable"))?;
+    let not_done = |code| NotDone {
+        code,
+        may_have_happened,
+    };
     let readable = match outcome {
         Ok(readable) => readable,
-        Err(ProbeError::Audit) => return Err("audit_unavailable"),
-        Err(ProbeError::Busy) => return Err("temporarily_unavailable"),
+        Err(ProbeError::Audit) => return Err(not_done("audit_unavailable")),
+        Err(ProbeError::Busy) => return Err(not_done("temporarily_unavailable")),
     };
     if let Some(version) = expected.filter(|_| readable) {
-        let binding = probe.binding.as_ref().ok_or("forbidden")?;
-        let launch = launch.ok_or("forbidden")?;
+        let binding = probe.binding.as_ref().ok_or(not_done("forbidden"))?;
+        let launch = launch.ok_or(not_done("forbidden"))?;
         return guarded(
             state,
             session,
@@ -295,13 +284,15 @@ pub(super) async fn check(
             Some(&launch),
         )
         .await
-        .map(Some);
+        .map(Some)
+        .map_err(not_done);
     }
-    let (caller, _) = admitted(state, &probe, session, request, expected).await?;
+    let caller = admitted(state, &probe, session, request, expected).await;
+    let (caller, _) = caller.map_err(not_done)?;
     if readable && probe.matches(&caller) {
         Ok(None)
     } else {
-        Err("temporarily_unavailable")
+        Err(not_done("temporarily_unavailable"))
     }
 }
 

@@ -4,7 +4,7 @@ mod https;
 mod message;
 mod outbox;
 mod signature;
-pub use outbox::{DeliveryAttempt, ResetCommand, ResetReceipt, SqlOutbox};
+pub use outbox::{DeliveryAttempt, ResetCommand, ResetReceipt, ResetSnapshot, SqlOutbox};
 
 pub use https::{HttpsWebhook, SystemResolver, MAX_IN_FLIGHT};
 pub use message::record_message;

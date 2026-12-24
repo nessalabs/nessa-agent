@@ -1,47 +1,18 @@
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::names;
 use nessa_conversation::application::{
-    agent_exit, ConversationError, ConversationModelSelection, ConversationService,
+    ConversationError, ConversationModelSelection, ConversationService,
 };
-use nessa_conversation::refused_command::{applied, ChatCommand};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::{ConversationReorderOutcome, ConversationSandboxView};
 use nessa_types::agents::AgentId;
 
-use super::told;
+use super::not_run;
 use crate::door::Opened;
-use crate::running::{Beside, HowItRuns, NotRun, WaitingTurns};
+use crate::refusals::NotRun;
+use crate::running::{HowItRuns, WaitingTurns};
 
 pub struct ServiceRunning(pub ConversationService);
-
-fn beside(error: &ConversationError) -> Option<Beside> {
-    match error.cause() {
-        ConversationError::SelectionNotApplied { .. } => Some(Beside::SelectionNotApplied),
-        ConversationError::PermissionAnswer { selection, .. } => {
-            Some(Beside::Permission(*selection))
-        }
-        error => agent_exit(error).map(Beside::AgentExit),
-    }
-}
-
-fn command(method: &str) -> ChatCommand {
-    match method {
-        names::CONVERSATION_SET_MODEL | names::CONVERSATION_SWITCH_AGENT => {
-            ChatCommand::ChooseAgentOrModel
-        }
-        names::CONVERSATION_RESET_SANDBOX => ChatCommand::ResetSandbox,
-        names::CONVERSATION_CLOSE => ChatCommand::Close,
-        _ => ChatCommand::Other,
-    }
-}
-
-fn not_run(method: &'static str) -> impl FnOnce(ConversationError) -> NotRun {
-    move |error| NotRun {
-        code: told(method, &error),
-        applied: applied(command(method), &error),
-        beside: beside(&error),
-    }
-}
 
 #[async_trait]
 impl HowItRuns for ServiceRunning {
@@ -125,50 +96,5 @@ impl WaitingTurns for ServiceRunning {
             .close(chat.chat, chat.acting)
             .await
             .map_err(not_run(names::CONVERSATION_CLOSE))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use nessa_agent_ports::agent_execution::agents::AgentError;
-    use nessa_product_values::shapes::ConversationErrorCode;
-    use nessa_product_values::Applied;
-
-    use super::*;
-
-    fn certain(error: fn() -> ConversationError) -> Vec<&'static str> {
-        [
-            names::CONVERSATION_SET_MODEL,
-            names::CONVERSATION_SWITCH_AGENT,
-            names::CONVERSATION_SET_APPROVAL_MODE,
-            names::CONVERSATION_START_FRESH,
-            names::CONVERSATION_RESET_SANDBOX,
-            names::CONVERSATION_REORDER,
-            names::CONVERSATION_REMOVE,
-            names::CONVERSATION_CLOSE,
-        ]
-        .into_iter()
-        .filter(|method| not_run(method)(error()).applied == Applied::No)
-        .collect()
-    }
-
-    #[test]
-    fn spec_sessarea_016_each_way_to_run_a_chat_knows_what_it_refused() {
-        assert_eq!(
-            certain(|| ConversationError::SelectionNotApplied {
-                code: ConversationErrorCode::TemporarilyUnavailable,
-            }),
-            [
-                names::CONVERSATION_SET_MODEL,
-                names::CONVERSATION_SWITCH_AGENT
-            ]
-        );
-        assert_eq!(
-            certain(|| ConversationError::RevisionChanged),
-            [names::CONVERSATION_RESET_SANDBOX]
-        );
-        let gone = certain(|| ConversationError::Agent(AgentError::AgentUnavailable));
-        assert_eq!(gone.len(), 7);
-        assert!(!gone.contains(&names::CONVERSATION_CLOSE));
     }
 }

@@ -14,7 +14,7 @@ sources:
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar
   - crates/nessa-installed-apps/src/application.rs
   - crates/nessa-conversation/src/application/service/sharing/principals.rs
-  - crates/nessa-gateway/src/product/issues.rs
+  - crates/nessa-gateway-work/src/issues/listing.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppProjectChats.tla

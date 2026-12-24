@@ -35,8 +35,10 @@ precedes macOS recovery and shared writes, separate from registration locking.
 
 ## Issue provider discovery
 
-[Product dispatch](../crates/nessa-gateway/src/product/provider_probe.rs)
-owns admission and delivery of the [provider probe](../protocol/providers/README.md#gateway-probe).
+The [work area](../crates/nessa-gateway-work/src/issues/trackers.rs) answers the
+[provider probe](../protocol/providers/README.md#gateway-probe). The gateway's
+[check](../crates/nessa-gateway/src/product/provider_probe.rs) admits it again before
+the provider's program runs and before its answer goes out.
 The [provider host](../crates/nessa-gateway/src/providers/mod.rs) validates the
 handshake. Its local adapter and the local team host start their programs
 through one port, [local programs](../crates/nessa-gateway/src/core/local_programs.rs),
@@ -145,6 +147,11 @@ in [docs/design/eval-suite.md](design/eval-suite.md), and how to run it is in
 [its README](../verification/eval/README.md). The rule for when a UI change
 needs a browser check is
 [browser verification for UI](../CODING_STANDARDS.md#browser-verification-for-ui).
+
+`verification/eval/outside/` is every service outside Nessa as one local
+program: rented machines, GitHub, voice, prices and mock agents. `pnpm local` in
+nessa-pages starts it
+([feature](../design/features/tooling/outside-world.md)).
 
 The Tauri command layer is an **adapter**, not a home for logic. A
 `#[tauri::command]` function should read like: deserialise, call one use case,
@@ -1245,7 +1252,7 @@ calls of one connection.
 | `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
 | `crates/nessa-gateway-people` | Handlers for groups, people, owners, organizations (`enterprise`, `org_policy`), statements and share offers (`attest`), links and guest visits (`linking`), credentials and browser login codes (`credentials`), shared work and what an enterprise is offered of it (`sharing`), folders shared with a paired device (`folders`), the grants a paired device or a webhook holds on a chat (`chat_grants`), giving work to another owner (`transfer`), a guest's session (`guest_session`), vouching for a member who visits another organization (`vouching`) and a team's profiles, connectors and GitHub App (`team`) |
 | `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts) and `agent_warm_up` (an agent's first launch). `cloud_accounts` answers the requests about Boat, Agent37 and the choice of cloud, `team_setup` those that set up a team gateway in AWS, `rented_machines` those about rented computers, `agent_accounts` those about a person's accounts for an agent, and `this_computer` `devices.list`. The other handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with model keys, budgets and usage |
-| `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` and `product/call_access.rs` in the gateway answer; `voice` keeps the voice key and the calls; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
+| `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, answers, reads, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat and `standings.rs` what a phone may do, which `product/chat_access.rs`, `product/send_access.rs` and `product/call_access.rs` in the gateway answer; `reading` asks `product/chat_views.rs` for a person's view and list, and `webhook_places` asks `product/webhook_places.rs`; `voice` keeps the voice key and the calls; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's artifacts and folders, for MCP servers, for what a plugin's window asks, for GitHub and for a plugin's records, and the store and the audit of plugins. Its handlers for what is inside an artifact, for issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
@@ -1385,7 +1392,7 @@ credential. An existing live slot keeps the generation and executable-use
 authority it already owns. `ConversationAgentSource` is the application port
 between those decisions and the service. Yesterday's
 conversations still reopen on their recorded agent even when it is not today's
-default. `product/conversation.rs` maps the canonical product wire contract;
+default. `product/conversation.rs` builds a person's view and list;
 composition supplies the agents, storage and audit.
 Passive physical record reads follow a separate path in this conversation
 context: `application/record_read/` invokes fresh receiver admission before
@@ -2347,6 +2354,8 @@ the SDK's `UserImageSource` on top of this context. `entrypoint/http.rs` is
 ticket the authenticated socket issued, streams the body, and answers with the
 stored reference. `crates/nessa-gateway-sessions/src/attachments` answers
 `attachment.begin` and `attachment.write`.
+`product/file_access.rs` reads a held file for `artifact.read`, which
+`nessa-gateway-work/src/artifacts/files.rs` answers.
 Composition builds the store once in `composition/attachments.rs` and hands out
 the service (shared by the socket and the route through a narrow `FromRef`), the
 conversation port, and the image source; it is composed only when an agent is.
@@ -3638,10 +3647,10 @@ assignment.
 issue tools of an agent use it too.
 
 The rest of the gateway reaches issues in a few places:
-`crates/nessa-gateway-work/src/issues` (what a person does with one issue),
-`nessa-gateway`'s `product/issues.rs` (making, listing and reading, which a plugin
-does as well, and a tracker's own pages), `product/issue_access.rs` (whose issues a
-caller reaches) and `nessa-server`'s
+`crates/nessa-gateway-work/src/issues` (every `issue.*` method except
+`issue.follow`), `nessa-gateway`'s `product/issue_access.rs` (whose issues a caller
+reaches), `product/tracker_access.rs` (a tracker's program: its pages, its board and
+closing its items) and `nessa-server`'s
 `composition/issues.rs`, which opens the store and leaves the methods
 answering `issues_unavailable` when it cannot. Removing the feature is removing
 those, the crate, and the `issue.*` entries in `protocol/product/`.

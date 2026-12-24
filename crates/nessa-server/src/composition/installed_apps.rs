@@ -4,7 +4,9 @@
 use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};
-use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, DurableAppsAudit, SqliteAppStore};
+use nessa_gateway_work::installed_apps::{
+    catalogue_fits, listing_fits, CedarAppVersionPolicy, DurableAppsAudit, SqliteAppStore,
+};
 use nessa_installed_apps::application::InstalledApps;
 
 /// The installed apps kept under `namespace`, or `None` — logged — when the
@@ -40,8 +42,8 @@ pub(super) fn compose(namespace: &Path) -> Option<InstalledApps> {
             Arc::new(SystemClock),
         )),
         Arc::new(versions),
-        crate::product::listing_fits,
-        crate::product::catalogue_fits,
+        listing_fits,
+        catalogue_fits,
     );
     if let Err(error) = apps.settle_unrecorded() {
         tracing::error!(

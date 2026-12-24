@@ -314,7 +314,7 @@ fn only_authority_refusals_ask_status_again() {
         GatewayError::Record(RecordReadErrorCode::WrongOwner),
         GatewayError::Record(RecordReadErrorCode::Unverifiable),
         GatewayError::Record(RecordReadErrorCode::SourcePreparing),
-        GatewayError::Catalogue(CatalogueReadErrorCode::ServerBusy),
+        GatewayError::Catalogue(CatalogueReadErrorCode::TemporarilyUnavailable),
         GatewayError::HeldFile(HeldFileRefusal::Conversation(
             ConversationErrorCode::ConversationNotFound,
         )),

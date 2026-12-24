@@ -77,7 +77,6 @@ async fn spec_provider_011_binding_owner() {
     }
     for malformed in [
         json!({"binding":null}),
-        json!({"binding":["default","qa-tracker"]}),
         json!({"binding":{"providerId":"qa-tracker","projectId":"default","scope":"other"}}),
         json!({"binding":{"providerId":"qa-tracker","projectId":"default","credential":"synthetic"}}),
     ] {

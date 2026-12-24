@@ -9,7 +9,8 @@ use nessa_types::agents::AgentId;
 use crate::stand_ins::offered_agent;
 
 use crate::door::Opened;
-use crate::running::{HowItRuns, NotRun, WaitingTurns};
+use crate::refusals::NotRun;
+use crate::running::{HowItRuns, WaitingTurns};
 
 #[async_trait]
 pub trait RunningHarness: Sync {

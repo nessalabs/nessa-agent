@@ -13,7 +13,7 @@ sources:
   - "src/conversation/application/usecases/send-draft.ts"
   - "src/conversation/adapters/gateway/effects.ts"
   - "packages/nessa-client/src/application/client-chat.ts"
-  - "crates/nessa-gateway/src/product/conversation.rs"
+  - "crates/nessa-gateway-sessions/src/sending/handlers.rs"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation/src/application/service/creating/create.rs"
   - "crates/nessa-conversation/src/application/service/sending/submit.rs"

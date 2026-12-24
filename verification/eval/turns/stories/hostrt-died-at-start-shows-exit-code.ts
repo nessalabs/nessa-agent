@@ -42,13 +42,13 @@ export default story(
     const client = await people.owner.connect({ app: true })
     const refused = await newChat(client, { agent: "opencode" }).then(
       () => undefined,
-      (error: { code?: string; message?: string }) => error,
+      (error: { code?: string; message?: string; details?: unknown }) => error,
     )
     assert.ok(refused, "an agent that exits at start opened a session")
     assert.equal(refused.code, "agent_exited", JSON.stringify(refused))
-    assert.equal(refused.message, "Agent stopped at start (exit code 3)")
+    assert.deepEqual(refused.details, { code: 3 })
     assert.ok(
-      !String(refused.message).includes("sandbox"),
+      !JSON.stringify([refused.message, refused]).includes("sandbox"),
       "what the agent printed reached the client",
     )
   },

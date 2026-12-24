@@ -302,7 +302,7 @@ authorizes by, so it is never handed to that one.
 - APPRIGHT-003: `spec_appright_003_*` in
   `crates/nessa-conversation/tests/conversation/app_chats.rs`.
 - APPRIGHT-004: `setup-sheet.test.ts`, `plugins-tab.test.tsx`,
-  `spec_appright_004_*` in `crates/nessa-gateway/tests/installed_apps/mod.rs` (an
+  `spec_appright_004_*` in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` (an
   install and an update that name no choice), and in
   `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
   (the gateway's answer and its audit, whatever the window sends), and eval story
@@ -313,7 +313,7 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`.
 - APPRIGHT-006: `spec_appright_006_*` in
   `crates/nessa-app-package/tests/installed_store.rs`, from a stored version 8
-  database, and in `crates/nessa-gateway/tests/installed_apps/mod.rs`
+  database, and in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs`
   (rewrite-audited, update-asks-for-the-rest).
 - APPRIGHT-007: `scripts/product-protocol/protocol-generation.test.mjs`
   (no-own-part), `spec_appright_007_*` in

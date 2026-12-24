@@ -335,7 +335,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         phone.purpose.owner().clone(),
     );
     let mine = "00000000-0000-4000-8000-0000000000b1";
-    let made = match crate::product::dispatch_conversation(
+    let made = match crate::product::chat_access::tests::dispatch(
         &state,
         session,
         RequestFrame::new(

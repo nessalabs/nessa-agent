@@ -279,9 +279,10 @@ impl CommittedEventReader for Told {
     }
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn spec_follow_039_a_full_store_is_asked_again_and_a_gap_ends_the_follow() {
     let fixture = SubscriptionFixture::new().await;
+    tokio::time::pause();
     let caller = caller(&fixture.session, "events".into());
     let asked = |answers| {
         let reads = Arc::new(AtomicUsize::new(0));

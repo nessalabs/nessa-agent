@@ -67,6 +67,12 @@ impl RealtimeEndpoint {
             call_url,
         })
     }
+
+    pub fn call_origin(&self) -> Option<String> {
+        url::Url::parse(&self.call_url)
+            .ok()
+            .map(|url| url.origin().ascii_serialization())
+    }
 }
 
 fn allowed(address: &str) -> bool {
@@ -270,6 +276,10 @@ mod tests {
         let endpoint = RealtimeEndpoint::parse(local).unwrap();
         assert_eq!(endpoint.api_base, "http://127.0.0.1:4100");
         assert_eq!(endpoint.transport, CallTransport::Scripted);
+        assert_eq!(
+            endpoint.call_origin().as_deref(),
+            Some("ws://127.0.0.1:4100")
+        );
         let remote = br#"{"apiBase":"http://example.com","transport":"scripted","callUrl":"ws://127.0.0.1:1/r"}"#;
         assert_eq!(
             RealtimeEndpoint::parse(remote),

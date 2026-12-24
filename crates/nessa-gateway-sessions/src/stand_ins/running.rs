@@ -12,7 +12,8 @@ use nessa_session_view::view::{
 use nessa_types::agents::AgentId;
 
 use crate::door::Opened;
-use crate::running::{HowItRuns, NotRun, WaitingTurns};
+use crate::refusals::NotRun;
+use crate::running::{HowItRuns, WaitingTurns};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunningChat {

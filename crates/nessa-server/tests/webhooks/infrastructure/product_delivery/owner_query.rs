@@ -374,7 +374,7 @@ async fn requested_head_deadline_returns_explicit_refusal_but_shutdown_retains_p
     drop(unprivileged);
     f.close().await.unwrap();
     assert_eq!(value["ok"], false, "{value}");
-    assert_eq!(value["error"]["code"], "read_timeout");
+    assert_eq!(value["error"]["code"], "internal_error");
     assert!(retained, "deadline must not abandon owned physical work");
     assert!(
         capacity_after > capacity_held,

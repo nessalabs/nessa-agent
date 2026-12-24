@@ -67,7 +67,7 @@ async fn named_page(
 
 fn serve_page(app: &WebApp, page: &Page, host: &str) -> Response {
     let socket = app.served().socket_source(host);
-    let Ok(policy) = HeaderValue::from_str(&page.content_policy(&socket, app.providers())) else {
+    let Ok(policy) = HeaderValue::from_str(&page.content_policy(&socket, app.reached())) else {
         return StatusCode::FORBIDDEN.into_response();
     };
     let mut response = page.html().to_vec().into_response();

@@ -56,7 +56,6 @@ nessa-conversation-stores = { path = "../nessa-conversation-stores", optional = 
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-copies = { path = "../nessa-copies" }
 nessa-changes = { path = "../nessa-changes" }
-# Issues (nessa-agent#1540): only product/issues.rs and the IssueTools server use it.
 nessa-issues = { path = "../nessa-issues" }
 nessa-issues-wire = { path = "../nessa-issues-wire" }
 base64 = "0.22"

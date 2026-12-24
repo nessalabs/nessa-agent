@@ -18,22 +18,22 @@ use nessa_conversation::application::{
 };
 use nessa_conversation::asks_wire::told_ask;
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::SharedRefusal;
-use nessa_product_values::UnlistedCode;
 use nessa_session_view::domain::ConversationId;
 
 use super::{answers, fit, DecisionsArea, Explanation, LogPage};
 use crate::door::{open, this_request};
 
-const INVALID: Refused<UnlistedCode> = Refused::Shared(SharedRefusal::InvalidRequest);
+const INVALID: Refused<ConversationErrorCode> = Refused::Shared(SharedRefusal::InvalidRequest);
 
-fn chat_id(id: &str) -> Result<ConversationId, Refused<UnlistedCode>> {
+fn chat_id(id: &str) -> Result<ConversationId, Refused<ConversationErrorCode>> {
     ConversationId::new(id).map_err(|_| INVALID)
 }
 
 fn helper_change(
     change: DecisionHelperChange,
-) -> Result<HelperSettingsChange, Refused<UnlistedCode>> {
+) -> Result<HelperSettingsChange, Refused<ConversationErrorCode>> {
     let DecisionHelperChange {
         kind,
         key,
@@ -83,7 +83,7 @@ impl Handle<ConversationDecisions> for DecisionsArea {
         &self,
         caller: &Caller,
         params: ConversationDecisionsParams,
-    ) -> Result<ConversationDecisionsResult, Refused<UnlistedCode>> {
+    ) -> Result<ConversationDecisionsResult, Refused<ConversationErrorCode>> {
         let chat = open::<ConversationDecisions>(
             self.door.as_ref(),
             caller,
@@ -106,7 +106,7 @@ impl Handle<ConversationPauseAutoPick> for DecisionsArea {
         &self,
         caller: &Caller,
         params: ConversationPauseAutoPickParams,
-    ) -> Result<ConversationPauseAutoPickResult, Refused<UnlistedCode>> {
+    ) -> Result<ConversationPauseAutoPickResult, Refused<ConversationErrorCode>> {
         let chat = open::<ConversationPauseAutoPick>(
             self.door.as_ref(),
             caller,
@@ -128,7 +128,7 @@ impl Handle<DecisionLog> for DecisionsArea {
         &self,
         caller: &Caller,
         params: DecisionLogParams,
-    ) -> Result<DecisionLogResult, Refused<UnlistedCode>> {
+    ) -> Result<DecisionLogResult, Refused<ConversationErrorCode>> {
         let limit = params.limit.map(usize::try_from).transpose();
         let page = LogPage {
             project: params.project_id,
@@ -146,7 +146,7 @@ impl Handle<DecisionOverview> for DecisionsArea {
         &self,
         caller: &Caller,
         params: DecisionOverviewParams,
-    ) -> Result<DecisionOverviewResult, Refused<UnlistedCode>> {
+    ) -> Result<DecisionOverviewResult, Refused<ConversationErrorCode>> {
         let read = self
             .history
             .overview(this_request(caller), params.project_id);
@@ -160,7 +160,7 @@ impl Handle<DecisionExplain> for DecisionsArea {
         &self,
         caller: &Caller,
         params: DecisionExplainParams,
-    ) -> Result<DecisionExplainResult, Refused<UnlistedCode>> {
+    ) -> Result<DecisionExplainResult, Refused<ConversationErrorCode>> {
         let why = Explanation {
             chat: params.conversation_id.as_deref().map(chat_id).transpose()?,
             ask: params.ask_id,
@@ -181,7 +181,7 @@ impl Handle<DecisionHelperSettings> for DecisionsArea {
         &self,
         caller: &Caller,
         params: DecisionHelperSettingsParams,
-    ) -> Result<DecisionHelperSettingsState, Refused<UnlistedCode>> {
+    ) -> Result<DecisionHelperSettingsState, Refused<ConversationErrorCode>> {
         let read = self
             .helper
             .settings(this_request(caller), params.project_id);
@@ -195,7 +195,7 @@ impl Handle<DecisionSetHelper> for DecisionsArea {
         &self,
         caller: &Caller,
         params: DecisionSetHelperParams,
-    ) -> Result<DecisionSetHelperResult, Refused<UnlistedCode>> {
+    ) -> Result<DecisionSetHelperResult, Refused<ConversationErrorCode>> {
         let change = helper_change(params.change)?;
         let by = this_request(caller);
         let set = self
@@ -213,7 +213,7 @@ impl Handle<DecisionHelperQueue> for DecisionsArea {
         &self,
         caller: &Caller,
         params: DecisionHelperQueueParams,
-    ) -> Result<DecisionHelperQueueResult, Refused<UnlistedCode>> {
+    ) -> Result<DecisionHelperQueueResult, Refused<ConversationErrorCode>> {
         let read = self.helper.queue(this_request(caller), params.project_id);
         let queue = read.await?;
         let answer = DecisionHelperQueueResult {
@@ -240,7 +240,7 @@ impl Handle<DecisionShowAnyway> for DecisionsArea {
         &self,
         caller: &Caller,
         params: DecisionShowAnywayParams,
-    ) -> Result<DecisionShowAnywayResult, Refused<UnlistedCode>> {
+    ) -> Result<DecisionShowAnywayResult, Refused<ConversationErrorCode>> {
         let chat = chat_id(&params.conversation_id)?;
         let by = this_request(caller);
         let shown = self.helper.show_anyway(by, chat, params.ask_id).await?;
@@ -256,7 +256,7 @@ impl Handle<DecisionForgetNote> for DecisionsArea {
         &self,
         caller: &Caller,
         params: DecisionForgetNoteParams,
-    ) -> Result<DecisionForgetNoteResult, Refused<UnlistedCode>> {
+    ) -> Result<DecisionForgetNoteResult, Refused<ConversationErrorCode>> {
         let forgot = self
             .helper
             .forget_note(this_request(caller), params.note_id);

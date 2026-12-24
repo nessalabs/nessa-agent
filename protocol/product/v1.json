@@ -9566,6 +9566,7 @@
           "description": "The person said this message aloud and it was transcribed, rather than typed. Kept on the turn's origin audit record as the client's claim; it changes nothing about how the message is handled. Omitted means typed."
         },
         "expectedAskId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -9573,11 +9574,13 @@
           "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
         },
         "returnsAsk": {
+          "x-refuses-null": true,
           "type": "boolean",
           "const": true,
           "description": "With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup."
         },
         "followUpOf": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -9740,6 +9743,7 @@
           "description": "Required for submit, steer, and stop. The captured turn."
         },
         "expectedAskId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -9747,11 +9751,13 @@
           "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
         },
         "returnsAsk": {
+          "x-refuses-null": true,
           "type": "boolean",
           "const": true,
           "description": "With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup."
         },
         "followUpOf": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
@@ -16232,7 +16238,7 @@
         "oversized_entry",
         "read_timeout",
         "response_too_large",
-        "server_busy"
+        "temporarily_unavailable"
       ],
       "description": "Typed catalogue admission, source, capacity, and transport refusals."
     },
@@ -17245,6 +17251,7 @@
       "required": [],
       "properties": {
         "binding": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/ProviderProjectBinding",
           "description": "Required for a project-bound registration. Omit for an unbound registration."
         }
@@ -24201,16 +24208,13 @@
         "issue_too_many_helpers",
         "issue_mirror_field",
         "issue_source_stale",
-        "issue_source_changed",
-        "issue_link_taken",
-        "issue_link_from_source",
         "issue_source_pending",
         "issue_source_rate_limited",
         "issue_thread_not_started",
         "issue_slot_closed",
         "issue_slot_capacity"
       ],
-      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_capacity: this connection already holds 16 open slot pages; end one with issue.slotClose."
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_capacity: this connection already holds 16 open slot pages; end one with issue.slotClose."
     },
     "IssueCreateParams": {
       "type": "object",
@@ -24218,6 +24222,7 @@
       "required": ["projectId", "title"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -24236,6 +24241,7 @@
           "description": "What the issue is called. Trimmed; may not be empty."
         },
         "description": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 0,
           "maxLength": 16384,
@@ -24243,10 +24249,12 @@
           "description": "What should be true when it is done, in Markdown."
         },
         "priority": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssuePriority",
           "description": "How soon it matters; none when absent."
         },
         "labels": {
+          "x-refuses-null": true,
           "type": "array",
           "maxItems": 16,
           "items": {
@@ -24259,6 +24267,7 @@
           "description": "Its labels."
         },
         "parent": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 36,
@@ -24266,6 +24275,7 @@
           "description": "The issue this is part of."
         },
         "external": {
+          "x-refuses-null": true,
           "type": "array",
           "maxItems": 16,
           "items": {
@@ -24274,6 +24284,7 @@
           "description": "Outside issues to link."
         },
         "leadThreadId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
@@ -24281,6 +24292,7 @@
           "description": "Hand the lead to this existing conversation as the issue opens; it is sent the issue and the issue starts in working. Not with startLead."
         },
         "startLead": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueStartLead",
           "description": "Start a new lead thread for the issue as it opens. Not with leadThreadId."
         }
@@ -24321,10 +24333,12 @@
           "description": "Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page."
         },
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
         "projectId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 7,
           "maxLength": 13,
@@ -24332,14 +24346,17 @@
           "description": "Only this project's issues."
         },
         "status": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueStatus",
           "description": "Only issues in this status."
         },
         "includeClosed": {
+          "x-refuses-null": true,
           "type": "boolean",
           "description": "Also list done and canceled issues. Implied by status."
         },
         "before": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueCursor",
           "description": "Continue below this cursor: the before of the page before. One from another incarnation starts again from the newest."
         }
@@ -24600,6 +24617,7 @@
       "required": ["issue"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -24878,6 +24896,7 @@
       "required": ["issue", "slot"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -24970,6 +24989,7 @@
       "required": ["page", "call"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -24993,6 +25013,7 @@
       "required": ["page"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -25017,6 +25038,7 @@
           "description": "provider_comment: post a comment, with body and nothing else. provider_react: set a reaction on or off, with target, reaction and on and nothing else. Anything else is refused invalid_request."
         },
         "body": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 16384,
@@ -25024,10 +25046,12 @@
           "description": "For provider_comment: what the comment says."
         },
         "target": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/IssueSlotReactionTarget",
           "description": "For provider_react: the issue, or one of its comments."
         },
         "reaction": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 32,
@@ -25036,6 +25060,7 @@
           "description": "For provider_react: the reaction's name."
         },
         "on": {
+          "x-refuses-null": true,
           "type": "boolean",
           "description": "For provider_react: set it on, or off."
         }
@@ -25053,6 +25078,7 @@
           "description": "issue: the issue itself. comment: one of its comments."
         },
         "comment": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 512,
@@ -25199,12 +25225,14 @@
           "description": "nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. provider: a configured read-only registration without automatic sync."
         },
         "providerId": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 1,
           "maxLength": 2048,
           "description": "Required only for provider selection. Names the configured registration on this personal project."
         },
         "repository": {
+          "x-refuses-null": true,
           "type": "string",
           "minLength": 3,
           "maxLength": 140,
@@ -25296,6 +25324,7 @@
       "required": ["projectId"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -25315,6 +25344,7 @@
       "required": ["projectId", "source"],
       "properties": {
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -25330,6 +25360,7 @@
           "description": "The new source. A repository is resolved to GitHub's numeric id first. A new setting starts unread; issues already in the project stay, and mirrors of an earlier repository are no longer followed."
         },
         "sourceVersion": {
+          "x-refuses-null": true,
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
@@ -25373,12 +25404,14 @@
       "required": ["projectId"],
       "properties": {
         "providerSourceVersion": {
+          "x-refuses-null": true,
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
           "description": "Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page."
         },
         "owner": {
+          "x-refuses-null": true,
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now."
         },
@@ -33512,6 +33545,11 @@
         }
       },
       "required": ["opens"]
+    },
+    "ProviderProbeErrorCode": {
+      "type": "string",
+      "enum": ["audit_unavailable"],
+      "description": "Why a provider check was refused. audit_unavailable: the check could not be recorded, so its result is not told."
     },
     "TabErrorCode": {
       "type": "string",

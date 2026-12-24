@@ -6,7 +6,8 @@ use crate::conversation::application::{
     OwnerPhonePolicyFacts, PermissionRuleCatalog, RulePrincipal,
 };
 use crate::conversation_test_support::{self, EveryConversationGranted};
-use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
+use crate::product::chat_access::tests::dispatch;
+use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation};
 use nessa_agent_ports::agent_execution::permissions::PermissionRules;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
@@ -76,7 +77,7 @@ async fn call(
     params: Value,
 ) -> ResponseFrame {
     response(
-        dispatch_conversation(
+        dispatch(
             state,
             session,
             RequestFrame::new(id, method, &params).unwrap(),

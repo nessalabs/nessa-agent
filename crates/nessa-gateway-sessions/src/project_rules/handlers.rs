@@ -6,8 +6,8 @@ use nessa_contract_sessions::shapes::{
 };
 use nessa_conversation::application::{RuleChangeOp, RuleChangeRequest, StoredRuleSource};
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::SharedRefusal;
-use nessa_product_values::UnlistedCode;
 
 use super::{answers, fit, ProjectRulesArea, RulesAsked};
 use crate::door::this_request;
@@ -24,7 +24,7 @@ fn op(action: RuleChangeAction) -> RuleChangeOp {
     }
 }
 
-fn source(told: ProjectRuleSource) -> Result<StoredRuleSource, Refused<UnlistedCode>> {
+fn source(told: ProjectRuleSource) -> Result<StoredRuleSource, Refused<ConversationErrorCode>> {
     let assumption = told.assumption.map(u8::try_from).transpose();
     Ok(StoredRuleSource {
         kind: told.kind,
@@ -42,7 +42,7 @@ impl Handle<ProjectRules> for ProjectRulesArea {
         &self,
         caller: &Caller,
         params: ProjectRulesParams,
-    ) -> Result<ProjectRulesResult, Refused<UnlistedCode>> {
+    ) -> Result<ProjectRulesResult, Refused<ConversationErrorCode>> {
         let asked = RulesAsked {
             project: params.project_id,
             rule: params.rule_id,
@@ -66,7 +66,7 @@ impl Handle<RuleChange> for ProjectRulesArea {
         &self,
         caller: &Caller,
         params: RuleChangeParams,
-    ) -> Result<RuleChangeResult, Refused<UnlistedCode>> {
+    ) -> Result<RuleChangeResult, Refused<ConversationErrorCode>> {
         let change = RuleChangeRequest {
             project_id: params.project_id,
             op: op(params.action),
