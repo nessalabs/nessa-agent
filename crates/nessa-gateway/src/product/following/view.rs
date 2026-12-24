@@ -148,12 +148,13 @@ impl ChatView {
         let now = admit_conversation(&self.state, session, &self.conversation)
             .await
             .map_err(not_admitted)?;
-        if now.is_some_and(|now| granted.same_grant(&now)) {
-            return Ok(());
+        match now {
+            Some(now) if granted.same_grant(&now) => Ok(()),
+            Some(_) => Err(NotRead::Again(None)),
+            None => Err(not_admitted(
+                ConversationErrorCode::ConversationNotFound.as_str(),
+            )),
         }
-        Err(not_admitted(
-            ConversationErrorCode::ConversationNotFound.as_str(),
-        ))
     }
 }
 

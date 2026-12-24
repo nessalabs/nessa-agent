@@ -411,7 +411,12 @@ describe("places", () => {
     const cut = connected(lost(receiving(following("a"), { ...wholeOf(1), more: true })))
     expect(opensAfter(cut)).toBe("1")
     const whole = receiving(open(cut), placed(2))
-    expect(take(whole)?.taken).toEqual({ start: true, changes: [1, 2], more: false })
+    expect(take(whole)?.taken).toEqual({
+      start: true,
+      changes: [1, 2],
+      more: false,
+      place: "2",
+    })
   })
 
   it("asks for a new start when a cut start has no place", () => {
@@ -430,6 +435,7 @@ describe("places", () => {
       start: true,
       changes: [1],
       more: true,
+      place: "1",
     })
     const later = receiving(following("a"), part)
     expect(take(later)).toBeUndefined()
@@ -437,6 +443,7 @@ describe("places", () => {
       start: true,
       changes: [1, 2],
       more: false,
+      place: "2",
     })
   })
 })
@@ -446,22 +453,23 @@ describe("[FOLLOW-007|test|says-more] what one read tells", () => {
 
   it("says with each step whether more of the same read is coming", () => {
     const half = receiving(following("a"), { ...placed(1), more: true })
-    expect(step(half)).toEqual({ start: false, changes: [1], more: true })
+    expect(step(half)).toEqual({ start: false, changes: [1], more: true, place: "1" })
     const rest = receiving(taking(half), placed(2))
-    expect(step(rest)).toEqual({ start: false, changes: [2], more: false })
+    expect(step(rest)).toEqual({ start: false, changes: [2], more: false, place: "2" })
     expect(step(receiving(half, placed(2)))).toEqual({
       start: false,
       changes: [1, 2],
       more: false,
+      place: "2",
     })
   })
 
   it("tells the end also when the last part changes nothing, and after a cut", () => {
     const half = taking(receiving(following("a"), { ...placed(1), more: true }))
     const end = { start: false, changes: [], more: false }
-    expect(step(receiving(half, { place: "2" }))).toEqual(end)
+    expect(step(receiving(half, { place: "2" }))).toEqual({ ...end, place: "2" })
     const again = open(connected(lost(half)))
-    expect(step(receiving(again, {}))).toEqual(end)
+    expect(step(receiving(again, {}))).toEqual({ ...end, place: "1" })
     expect(step(receiving(taking(receiving(again, {})), {}))).toBeUndefined()
   })
 })
@@ -498,6 +506,7 @@ describe("the state it tells", () => {
       start: true,
       changes: [3],
       more: false,
+      place: "3",
     })
   })
 
@@ -506,7 +515,12 @@ describe("the state it tells", () => {
     let follow = receiving(following("a"), { whole: true, more: true })
     for (const change of numbers) follow = receiving(follow, { change, more: true })
     const last = receiving(follow, { place: "b" })
-    expect(take(last)?.taken).toEqual({ start: true, changes: numbers, more: false })
+    expect(take(last)?.taken).toEqual({
+      start: true,
+      changes: numbers,
+      more: false,
+      place: "b",
+    })
   })
 
   it("holds back a later start after a first start that ended empty", () => {

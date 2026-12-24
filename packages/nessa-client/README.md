@@ -127,7 +127,9 @@ the loop runs, and opens no agent. It begins with the events saved from now on, 
 with the session's first one with `from: "first"`. `kinds` tells only those kinds. A lost
 connection, a restarted gateway and a slow loop are handled below the loop: it goes on after
 the last event it took. `start` says that the events begin afresh, which happens once at
-first and again only when the gateway no longer has that place. A `break`, or an aborted
+first and again only when the gateway no longer has that place. Each step has the
+`place` after it: keep it once the step is handled, and give it as `after` to go on in
+another process. A `break`, or an aborted
 `signal`, stops the follow. What cannot be followed is thrown as a `Refusal` with a
 `code`, such as `conversation_not_found` or `events_unsupported`. `onState` tells
 `opening`, `live`, `catching up` or `waiting`.

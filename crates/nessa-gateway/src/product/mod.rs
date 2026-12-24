@@ -57,7 +57,7 @@ pub mod wire;
 pub use artifact_access::ArtifactAccess;
 pub use chat_access::ChatAccess;
 pub use conversation::wire_summary;
-pub(crate) use following::MOST_ANSWERS_WAITING;
+pub(crate) use following::{MOST_ANSWERS_WAITING, MOST_EVENT_READERS};
 pub use guest::follow_guests;
 pub use guest_bridge_route::{bridge_path, serve_bridge};
 pub use issue_access::{IssueAccess, IssueBoard, LeadRefused};

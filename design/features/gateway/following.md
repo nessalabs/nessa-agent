@@ -381,7 +381,7 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-034**: A view that differs only in what no person sees, its revision and the time it was read, is not told again.
   Required scenarios: the-same-view-is-told-once
   Tier: pr
-- **FOLLOW-035**: A chat's events are told in the order they were saved, each once and each with its place, from the first one when the caller asks for that. A follow that was cut goes on after the last one taken. The client checks each event as the contract describes it.
+- **FOLLOW-035**: A chat's events are told in the order they were saved, each once and each with its place, from the first one when the caller asks for that. A follow that was cut goes on after the last one taken, and each step says its place, so a caller that keeps it can go on in another process. The client checks each event as the contract describes it.
   Required scenarios: a-chats-events-keep-what-every-source-promises, events-are-told-from-the-first-and-go-on-after-a-cut, read-in-the-client
   Tier: pr
 - **FOLLOW-036**: Without `from`, only events saved from then on are told, and with `kinds` only those. What is saved between two of them moves the place and tells nothing. An open with an empty, repeated or unknown kind, or an unknown `from`, is turned down before anything is read.
@@ -393,8 +393,8 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-038**: Events are told only while the caller may read the chat. A grant that is taken away ends the follow for good before the next event.
   Required scenarios: events-are-told-only-while-the-chat-may-be-read
   Tier: pr
-- **FOLLOW-039**: A store that is full is asked again a few times and then ends the follow with `again`. A store without events, trimmed first events, a hole in the history and an event too large to tell each end it for good with their own code.
-  Required scenarios: a-full-store-is-asked-again-and-a-gap-ends-the-follow
+- **FOLLOW-039**: A store that is full is asked again a few times and then ends the follow with `again`. One connection keeps the read-up history of only a few followed chats, however many it follows; the rest read theirs again at the next event. A store without events, trimmed first events, a hole in the history and an event too large to tell each end it for good with their own code.
+  Required scenarios: a-full-store-is-asked-again-and-a-gap-ends-the-follow, many-event-follows-hold-only-a-few-histories
   Tier: pr
 - **FOLLOW-040**: While the gateway is killed and started again and connections are cut or stall, with turns running in several chats, every follower ends with exactly the saved messages and events, no event is told twice, and events never start over.
   Required scenarios: chats-across-cuts-and-restarts

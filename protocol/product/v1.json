@@ -6733,7 +6733,7 @@
         },
         "sandbox": {
           "$ref": "#/$defs/ConversationSandbox",
-          "description": "The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox."
+          "description": "The org sandbox this conversation runs in, carried by its view. Absent for a conversation that does not run in an org sandbox."
         }
       },
       "required": [

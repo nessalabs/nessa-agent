@@ -356,7 +356,7 @@ impl SetupSteps {
     }
 
     #[cfg(test)]
-    fn running(&self, id: &ConversationId) -> bool {
+    pub(crate) fn running(&self, id: &ConversationId) -> bool {
         let now = self.clock.unix_milliseconds();
         self.with(|state| {
             state

@@ -1509,7 +1509,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     noteReadAsked(trace)
     let asked = false
     try {
-      const { sessions } = await client(who)
+      const held = await client(who)
+      const { sessions } = held
       asked = true
       const last = reads.get(sessionId)
       const steps = sessions.followView(sessionId, {
@@ -1518,7 +1519,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         onState: (state, code) => {
           if (!current() || state !== "waiting") return
           follow.applied = false
-          if (code === undefined) return
+          if (code === undefined) {
+            if (held.connectionState.status !== "connected")
+              settle(follow, { error: new WorkspaceSourceError("unavailable") })
+            return
+          }
           gap = true
           const error = refusedWith(code)
           noteTraced(trace, error, new NessaRpcError(code, code))
@@ -1534,8 +1539,10 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     } catch (error) {
       if (!current()) return
       letGo(follow)
-      if (error instanceof CallFailed && error.reason === "not_connected")
+      if (error instanceof CallFailed && error.reason === "not_connected") {
+        settle(follow, { error: new WorkspaceSourceError("unavailable") })
         return scheduleRetry()
+      }
       const said = followRefusal(error)
       const unreadable = asked && !(said instanceof WorkspaceSourceError)
       const refusal = unreadable ? new WorkspaceSourceError("not-supported") : said

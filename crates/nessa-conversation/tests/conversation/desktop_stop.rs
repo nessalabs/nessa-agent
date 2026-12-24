@@ -1161,7 +1161,7 @@ async fn a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history(
 }
 
 #[tokio::test]
-async fn a_follower_does_not_wait_for_an_agent_that_is_still_opening() {
+async fn spec_follow_033_an_opening_agent_is_not_waited_for() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
     fixture.live().await;
     fixture.stop().await.unwrap().unwrap();

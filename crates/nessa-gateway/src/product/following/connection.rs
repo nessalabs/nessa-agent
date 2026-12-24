@@ -3,7 +3,7 @@ use super::{
     agents::Agents,
     artifact::OneArtifact,
     delivery::Deliveries,
-    events::{ChatEvents, EventsAccess},
+    events::{ChatEvents, EventsAccess, MOST_EVENT_READERS},
     grants::Grants,
     issues::Issues,
     list::ConversationList,
@@ -38,6 +38,7 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
 use serde::de::DeserializeOwned;
 use std::{sync::Arc, time::Duration};
+use tokio::sync::Semaphore;
 
 pub(crate) const MOST_ANSWERS_WAITING: usize = 4 * MAX_CONNECTION_FOLLOWS;
 
@@ -55,6 +56,7 @@ pub(in crate::product) struct ConnectionFollows {
     follows: Follows<SocketWriter>,
     deliveries: Arc<Deliveries>,
     focus: Option<WindowFocus>,
+    event_readers: Arc<Semaphore>,
 }
 
 impl ConnectionFollows {
@@ -68,6 +70,7 @@ impl ConnectionFollows {
             follows: Follows::new(SocketWriter::new(deliveries.clone()), name, LIMITS),
             deliveries,
             focus,
+            event_readers: Arc::new(Semaphore::new(MOST_EVENT_READERS)),
         }
     }
 
@@ -173,7 +176,7 @@ impl ConnectionFollows {
             let follow: ConversationFollowEventsParams = params(frame)?;
             let conversation = conversation_id(&follow.conversation_id)
                 .map_err(|_| SharedRefusal::InvalidRequest.code())?;
-            let source = ChatEvents::new(state, conversation.clone(), &follow)
+            let source = ChatEvents::new(state, conversation.clone(), &follow, &self.event_readers)
                 .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
             let access = EventsAccess {
                 state: state.clone(),

@@ -3370,9 +3370,10 @@ async fn a_follower_behind_a_send_reads_at_once_and_is_woken_by_the_first_setup_
     assert!(!steps.running(&id));
     let mut changes = harness.service.live_changes(&id);
     let read = || {
-        let read = harness
-            .service
-            .read_at(id.clone(), caller("read"), super::ReadOpening::LiveOnly);
+        let read =
+            harness
+                .service
+                .read_at(id.clone(), caller("read"), super::ReadOpening::LiveOnly);
         tokio::time::timeout(Duration::from_secs(5), read)
     };
     let (view, _) = read().await.expect("not held by the send").unwrap();

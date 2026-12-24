@@ -1525,7 +1525,7 @@ describe("conversations", () => {
     warn.mockRestore()
   })
 
-  it("R3, D15: a view that could not be read now is said so, followed on, and the next list frame resyncs", async () => {
+  it("R3, D3: a view that could not be read now is said so, followed on, and the next list frame resyncs", async () => {
     const { gateway, source, updates, follow } = started()
     gateway.rows.set(conversationA, row(conversationA, { running: true }))
     gateway.views.set(conversationA, view(conversationA))
@@ -1544,6 +1544,25 @@ describe("conversations", () => {
     gateway.publishList()
     await flush()
     expect(kinds(updates)).toContain("resync")
+  })
+
+  it("D5: a chat opened while the connection is lost is said unavailable at once, and shown once it is back", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.views.set(conversationA, view(conversationA))
+    follow()
+    await source.index()
+    gateway.setState({
+      status: "reconnecting",
+      attempt: 1,
+      error: new NessaConnectionClosedError(1006, ""),
+    })
+    await expect(source.transcript(conversationA)).rejects.toMatchObject({
+      reason: "unavailable",
+    })
+    gateway.setState({ status: "connected" })
+    await flush()
+    expect(transcriptsOf(updates, conversationA)).toHaveLength(1)
+    expect(gateway.live(conversationA)).toBe(1)
   })
 
   it("D17: what is followed is let go with the last listener, and followed again with the next", async () => {

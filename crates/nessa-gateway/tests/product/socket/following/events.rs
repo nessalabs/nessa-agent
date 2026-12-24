@@ -1,6 +1,6 @@
 use super::*;
 use crate::conversation::application::{conversation_session, ConversationCaller};
-use crate::product::following::ChatEvents;
+use crate::product::following::{ChatEvents, MOST_EVENT_READERS};
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::MessageChunk;
 use nessa_agent_ports::agent_execution::{
@@ -14,16 +14,24 @@ use nessa_contract_sessions::{
     limits::MAX_FOLLOWED_EVENT_KINDS, shapes::ConversationFollowEventsParams,
 };
 use nessa_gateway_follows::contract_tests::{log_contract, LogHarness, SourceHarness};
-use nessa_gateway_follows::{Followed, NotRead, Then};
+use nessa_gateway_follows::{Followed, NotRead, Place, Then};
 use std::sync::atomic::AtomicUsize;
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 
 fn source(fixture: &SubscriptionFixture, options: Value) -> ChatEvents {
+    source_among(fixture, options, &Arc::new(Semaphore::new(1 + MOST_EVENT_READERS)))
+}
+
+fn source_among(
+    fixture: &SubscriptionFixture,
+    options: Value,
+    readers: &Arc<Semaphore>,
+) -> ChatEvents {
     let mut asked = options;
     asked["followId"] = json!("events");
     asked["conversationId"] = json!(fixture.id.to_string());
     let asked: ConversationFollowEventsParams = serde_json::from_value(asked).unwrap();
-    ChatEvents::new(&fixture.state, fixture.id.clone(), &asked).unwrap()
+    ChatEvents::new(&fixture.state, fixture.id.clone(), &asked, readers).unwrap()
 }
 
 struct Log {
@@ -316,4 +324,49 @@ async fn spec_follow_039_a_full_store_is_asked_again_and_a_gap_ends_the_follow()
     }
     let (mut events, _) = asked(|_| Err(EventReadError::Closed));
     assert!(matches!(events.read(&caller, None).await, Err(NotRead::Again(_))));
+}
+
+#[tokio::test]
+async fn spec_follow_039_many_event_follows_hold_only_a_few_histories() {
+    let fixture = SubscriptionFixture::new().await;
+    let caller = caller(&fixture.session, "events".into());
+    let readers = Arc::new(Semaphore::new(MOST_EVENT_READERS));
+    let mut follows = Vec::new();
+    for _ in 0..2 * MOST_EVENT_READERS {
+        let mut events = source_among(&fixture, json!({"kinds": ["turn.ended"]}), &readers);
+        let place = rested(&mut events, &caller, None).await.1;
+        assert!(readers.available_permits() > 0, "one is left for the next");
+        follows.push((events, place));
+    }
+    fixture.turn("turn").await;
+    fixture.turn_settled("turn").await;
+    for (events, place) in &mut follows {
+        let (told, _) = rested(events, &caller, place.take()).await;
+        assert_eq!(told, 1, "each still tells what was saved, once");
+        assert!(readers.available_permits() > 0);
+    }
+
+    let taken = readers.clone().acquire_many_owned(readers.available_permits() as u32);
+    let taken = taken.await.unwrap();
+    let mut late = source_among(&fixture, json!({}), &readers);
+    let full = late.read(&caller, None).await;
+    assert!(matches!(full, Err(NotRead::Again(Some(_)))));
+    drop(taken);
+    rested(&mut late, &caller, None).await;
+}
+
+async fn rested(
+    events: &mut ChatEvents,
+    caller: &ConversationCaller,
+    mut place: Option<Place>,
+) -> (usize, Option<Place>) {
+    let mut told = 0;
+    loop {
+        let read = events.read(caller, place.as_ref()).await.unwrap();
+        told += read.changes.len();
+        match read.then {
+            Then::ReadOn(at) => place = at,
+            Then::Rest { place, .. } => return (told, place),
+        }
+    }
 }

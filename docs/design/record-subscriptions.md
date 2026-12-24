@@ -163,7 +163,7 @@ asks of the client does not offer them.
 | D2 | A followed conversation's frames | A frame a person would see differently is the next transcript, whatever its revision (a title, a permission ask, an app's review change without it); one that differs only in its revision or `serverNowMs` is the same transcript |
 | D3 | The gateway ends a view, or the list, for now | The client opens it again by itself after a pause. No gap, and no step back: a view of part of the history waits for the whole one |
 | D4 | A view refused as not found or deleted | The session is taken out; a deletion is also forgotten by the window's MCP Apps. It is not followed again |
-| D5 | The connection is lost, then back | The client follows on by itself; back, one resync |
+| D5 | The connection is lost, then back | The client follows on by itself; back, one resync. A chat opened meanwhile is said unavailable at once |
 | D6 | News of the list | `@nessa/client` holds the rows and hands over the whole list, so every list applied is the membership; a later start is given in one piece, so the list held stays until then; nothing walks `conversation.observe` |
 | D7 | Opening past the 8 chats the window keeps followed | The least recently opened (by `transcript`, `send` or `appCall`; a frame does not count) is let go, its last frame dropped, its summary said from its row; opened again it is followed again. The one the window holds off screen (`keepFollowing`, a voice call's chat) is passed over, and followed again at once if it had been let go |
 | D9 | The follow of the list waits or is refused | A gap. The client comes back from a wait by itself, a refusal is followed again on the retry clock; the first whole list resyncs once |
@@ -188,7 +188,7 @@ is followed.
 
 | Row | State and input | Result |
 |---|---|---|
-| P1 | The gateway ends the view for now | The client follows on by itself; nothing said |
+| P1 | The gateway ends the view for now | The client follows on by itself; said only when the gateway gave a reason or there is no view yet |
 | P3 | Refused | The tab keeps its view and shows the read failure; followed again after `FOLLOW_RETRY_MS`, except for a deleted conversation |
 | P4 | A view that comes after its follow was stopped or replaced | Applies nothing (`readRequest`) |
 | P5 | A command answered (send, control, stop) | A followed tab is followed again, so its next view is read after the answer; a tab not on screen is read once and left unfollowed |

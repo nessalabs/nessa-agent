@@ -1455,7 +1455,7 @@ for (const [path, contents] of outputs) {
 }
 
 function endsAFollow(method) {
-  return ["follows.stop", "conversation.unsubscribe"].includes(method)
+  return method === "follows.stop"
 }
 
 function methodCatalog(methods) {

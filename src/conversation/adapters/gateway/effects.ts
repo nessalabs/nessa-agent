@@ -683,7 +683,8 @@ export function gatewayEffects(
       }
       const follow = async (signal: AbortSignal) => {
         const onState = (state: FollowState, code?: string) => {
-          if (state === "waiting") failed(notFollowedNow("conversation", code))
+          const quiet = code === undefined && last !== undefined && reachable()
+          if (state === "waiting" && !quiet) failed(notFollowedNow("conversation", code))
         }
         const options = { shown: whole, signal, onState }
         const steps = connected().sessions.followView(conversationId, options)

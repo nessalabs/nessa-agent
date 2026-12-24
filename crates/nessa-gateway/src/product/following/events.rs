@@ -29,7 +29,9 @@ use nessa_session_view::domain::ConversationId;
 use nessa_timer::clock;
 use serde::{de::IntoDeserializer, Deserialize};
 use std::sync::Arc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+pub(crate) const MOST_EVENT_READERS: usize = 8;
 const EVENTS_AT_ONCE: usize = 16;
 const SAVED_BYTES_AT_ONCE: usize = 256 * 1024 * 1024;
 
@@ -68,6 +70,7 @@ pub(in crate::product) enum Fresh {
 }
 
 struct Reading {
+    _place: OwnedSemaphorePermit,
     reader: Box<dyn CommittedEventReader>,
     progress: EventProgress,
     at: Option<Place>,
@@ -79,6 +82,7 @@ pub(in crate::product) struct ChatEvents {
     fresh: Fresh,
     kinds: Vec<ConversationEventKind>,
     records: Result<CommittedChangeWatch, NotRead>,
+    readers: Arc<Semaphore>,
     reading: Option<Reading>,
 }
 
@@ -87,6 +91,7 @@ impl ChatEvents {
         state: &ProductRouteState,
         conversation: ConversationId,
         asked: &ConversationFollowEventsParams,
+        readers: &Arc<Semaphore>,
     ) -> Option<Self> {
         let fresh = match asked.from.as_deref() {
             None => Fresh::Now,
@@ -102,6 +107,7 @@ impl ChatEvents {
             fresh,
             kinds,
             records: watched(state, &conversation),
+            readers: readers.clone(),
             reading: None,
             conversation,
         })
@@ -111,6 +117,7 @@ impl ChatEvents {
     pub(in crate::product) fn reading_from(self, reader: Box<dyn CommittedEventReader>) -> Self {
         Self {
             reading: Some(Reading {
+                _place: self.readers.clone().try_acquire_owned().unwrap(),
                 reader,
                 progress: EventProgress::new(&EventStart::Now),
                 at: None,
@@ -139,12 +146,15 @@ impl ChatEvents {
                 return Ok(reading);
             }
         }
+        let place = self.readers.clone().try_acquire_owned();
+        let place = place.map_err(|_| ConversationEventError::Events(EventReadError::Capacity))?;
         let start = self.begins(after);
         let resumes = matches!(start, EventStart::After(_));
         let progress = EventProgress::new(&start);
         let service = self.state.conversation.service.as_ref();
         let service = service.expect("access is asked of the service before each read");
         Ok(Reading {
+            _place: place,
             reader: service
                 .open_events(self.conversation.clone(), caller.clone(), start)
                 .await?,
@@ -188,7 +198,10 @@ impl ChatEvents {
         };
         let (Then::ReadOn(at) | Then::Rest { place: at, .. }) = &read.then;
         reading.at.clone_from(at);
-        self.reading = Some(reading);
+        let rests = matches!(read.then, Then::Rest { .. });
+        if !rests || self.readers.available_permits() > 0 {
+            self.reading = Some(reading);
+        }
         Ok(read)
     }
 

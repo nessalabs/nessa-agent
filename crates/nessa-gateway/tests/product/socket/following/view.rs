@@ -1,7 +1,9 @@
 use super::*;
 use crate::product::following::{ChatView, Viewer};
+use crate::product::read_access::admit_conversation;
 use async_trait::async_trait;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
+use nessa_gateway_follows::{Followed, NotRead};
 use std::sync::atomic::AtomicUsize;
 
 struct Chat {
@@ -739,4 +741,34 @@ async fn spec_follow_033_a_restored_chat_is_another_one() {
     }
     assert_eq!(seen[0], seen[1]);
     assert_ne!(seen[0], seen[2]);
+}
+
+#[tokio::test]
+async fn a_grant_that_changed_during_a_read_is_asked_for_again() {
+    use crate::conversation::application::ShareGrantTransition;
+    use crate::conversation::domain::{Capabilities, ShareAccess};
+    let share = |to: Capabilities| ShareGrantTransition::Grant(ShareAccess::new(to, None).unwrap());
+    let fixture = SubscriptionFixture::new().await;
+    fixture.turn("turn-1").await;
+    let fixture = fixture.with_devices(this_device(true));
+    fixture.grant_to(share(Capabilities::read())).await;
+    grants(
+        &fixture.authority,
+        &["sessions.history", "machines.read", "agents.read"],
+    );
+    let viewer = || async {
+        let session = fixture.session.clone();
+        let granted = admit_conversation(&fixture.state, &session, &fixture.id);
+        let granted = granted.await.unwrap();
+        assert!(granted.is_some());
+        Viewer { session, granted }
+    };
+    let mut view = ChatView::new(&fixture.state, fixture.id.clone(), None);
+    let before = viewer().await;
+    fixture.grant_to(share(Capabilities::comment())).await;
+    assert!(matches!(
+        view.read(&before, None).await,
+        Err(NotRead::Again(_))
+    ));
+    assert!(view.read(&viewer().await, None).await.is_ok());
 }

@@ -26,6 +26,7 @@ pub(in crate::product) use delivery::{Deadline, Outgoing};
 pub(super) use delivery::{Deliveries, FollowFrame};
 #[cfg(test)]
 pub(in crate::product) use events::ChatEvents;
+pub(crate) use events::MOST_EVENT_READERS;
 #[cfg(test)]
 pub(in crate::product) use grants::Grants;
 #[cfg(test)]

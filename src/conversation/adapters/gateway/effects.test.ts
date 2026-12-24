@@ -502,6 +502,27 @@ function told() {
   }
 }
 
+it("P1: says nothing of a slow follow that comes back by itself, and keeps a waiting preference", async () => {
+  const gateway = followedGateway()
+  gateway.answer(storingThePreference)
+  const effects = effectsOf(() => gateway.client)
+  const { said, follower } = told()
+  const stop = effects.follow(gatewayView().conversationId, follower)
+  await settle()
+  await gateway.tell(0, gatewayView())
+  const stored = effects.setUsageLimitAutoContinue(true)
+  await settle()
+  gateway.follows[1]!.link.end({ again: true })
+  await settle()
+  expect(said).toHaveLength(1)
+  gateway.timing.pass(60_000)
+  await settle()
+  await gateway.tell(1, { ...gatewayView(), usageLimitAutoContinue: true })
+  await expect(stored).resolves.toBe(true)
+  expect(said).toHaveLength(2)
+  stop()
+})
+
 it("P1: tells the follower each view, and one the gateway ends for now follows on by itself", async () => {
   const gateway = followedGateway()
   const effects = effectsOf(() => gateway.client)

@@ -2367,7 +2367,7 @@ export interface ConversationView {
   model: string
   /** The conversation this one is a side chat of (conversation.fork with `side`). Its agent was given that conversation's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other conversation. */
   sideOf?: string
-  /** The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox. */
+  /** The org sandbox this conversation runs in, carried by its view. Absent for a conversation that does not run in an org sandbox. */
   sandbox?: ConversationSandbox
 }
 /** One version of an artifact its conversation records: a file read, verified by its digest, held, and recorded with its source as its cause. The record outlives the hold. The bytes are never in the view. */

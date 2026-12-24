@@ -20,8 +20,8 @@ use crate::live_docs::{DOC_EVENT_SLOTS, MAX_JOINED, MAX_UNREAD_BYTES};
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{
-    OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, RECORD_LANE, RECORD_SLOT,
-    REFUSAL_LANE,
+    OperationalLimits, SessionSettings, MOST_ANSWERS_WAITING, MOST_EVENT_READERS, RECORD_LANE,
+    RECORD_SLOT, REFUSAL_LANE,
 };
 use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
@@ -237,6 +237,12 @@ fn catalogue() -> &'static [Limit] {
             tier: "fixed",
             owner: "MOST_ANSWERS_WAITING in crates/nessa-gateway/src/product/following/connection.rs",
             meaning: "a socket that asks to follow or stop while this many answers wait to be written is closed",
+        },
+        Limit {
+            id: "socket.event_readers",
+            tier: "fixed",
+            owner: "MOST_EVENT_READERS in crates/nessa-gateway/src/product/following/events.rs",
+            meaning: "how many follows of a chat's events one socket keeps read up at once; one past this lets its reader go when it rests and reads up again at the next event, and one that finds no room is ended with again",
         },
         Limit {
             id: "grant.log_retained",
@@ -746,6 +752,7 @@ pub fn effective_json(
     put("socket.follow_write_deadline", FOLLOW_WRITE_MS);
     put("socket.follows", count(MAX_CONNECTION_FOLLOWS));
     put("socket.follow_answers", count(MOST_ANSWERS_WAITING));
+    put("socket.event_readers", count(MOST_EVENT_READERS));
     put(
         "grant.log_retained",
         crate::conversation::application::GRANT_LOG_RETAINED,

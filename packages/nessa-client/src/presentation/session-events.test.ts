@@ -39,6 +39,7 @@ describe("following a chat's events", () => {
     )
     const given = [(await first).value, (await events.next()).value]
     expect(given.flatMap((step) => step?.changes ?? [])).toEqual(changes)
+    expect(given.map((step) => step?.place)).toEqual(["p0", "p2"])
     await events.return()
   })
 
