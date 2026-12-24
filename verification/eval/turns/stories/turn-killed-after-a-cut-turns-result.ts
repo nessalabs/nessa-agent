@@ -7,7 +7,7 @@ const PROMPT = "Go on after the gateway dies while it shuts down."
 
 export default story(
   {
-    rule: "TURN-018",
+    rule: "TURN-020",
     scenario: "killed-after-a-cut-turns-result",
     needs: ["world.local", "agent.mock", "fault.kill"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
