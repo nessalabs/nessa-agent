@@ -5,7 +5,7 @@ use nessa_away::{
     application::{AwayRecords, Place, ThreadStands, Turn},
     domain::AwayError,
 };
-use nessa_away_core::{Machine, Stands, Work};
+use nessa_away_core::{Machine, Site, Stands, Work};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
 
@@ -425,11 +425,12 @@ async fn spec_away_012_a_turn_whose_machine_goes_before_its_files_are_home_says_
     let told = heard.text();
     assert!(told.starts_with("made it"), "{told}");
     assert!(told.contains("The other machine is gone"), "{told}");
-    assert_eq!(world.record().unsaid, None);
+    assert!(world.record().notices.is_empty());
 }
 
 #[tokio::test]
-async fn spec_away_007_a_place_without_a_thread_is_taken_back_later() {
+async fn spec_away_016_a_place_that_no_thread_came_to_is_taken_back_and_refuses_one_that_comes_late(
+) {
     let world = placed(World::without_moves()).await;
     let home = world.home();
     *world.threads.0.lock().unwrap() = ThreadStands::NeverMade;
@@ -441,7 +442,20 @@ async fn spec_away_007_a_place_without_a_thread_is_taken_back_later() {
     world.aways.look().await;
     assert!(!home.exists());
     assert_eq!(git(&world.project, &["branch", "--list", "nessa/*"]), "");
-    assert_eq!(world.records().read(THREAD).unwrap(), None);
+    assert_eq!(world.record().site, Site::Gone);
+    assert!(!world.record().counts());
+    assert_eq!(world.aways.placed(THREAD), Err(AwayError::TakenBack));
+    assert_eq!(world.turn("late").await.0, Err(AwayError::TakenBack));
+
+    let world = placed(world).await;
+    assert_eq!(world.record().site, Site::Ready);
+    assert!(home.exists());
+    let mut old = world.record();
+    old.made_at_ms = 0;
+    world.records().save(&old).unwrap();
+    let world = placed(world).await;
+    world.aways.look().await;
+    assert_eq!(world.record().site, Site::Ready);
 }
 
 #[tokio::test]
@@ -605,7 +619,7 @@ async fn spec_away_007_a_place_left_half_made_is_made_again() {
         .await
         .unwrap();
     let mut half = world.record();
-    half.folder_made = false;
+    half.site = Site::Making;
     world.records().save(&half).unwrap();
     let worktree = world.project.join(".git/worktrees").join(THREAD);
     std::fs::write(worktree.join("locked"), "initializing").unwrap();
@@ -616,7 +630,7 @@ async fn spec_away_007_a_place_left_half_made_is_made_again() {
         .await
         .unwrap();
     assert_eq!(again.folder, place.folder);
-    assert!(world.record().folder_made);
+    assert_eq!(world.record().site, Site::Ready);
     assert!(world.home().join("a.txt").exists() || world.home().join("app/a.txt").exists());
 }
 
@@ -799,10 +813,11 @@ async fn spec_away_012_a_file_of_this_machine_outlives_its_folder() {
         std::fs::rename(there.join("app"), there.join("web")).unwrap();
         std::os::unix::fs::symlink("web", there.join("app")).unwrap();
     };
-    let (ended, heard) = stopped_after(&world, renames).await;
+    let (ended, _) = stopped_after(&world, renames).await;
     ended.unwrap();
     assert!(!mine.exists());
     assert!(world.home().join("app/a.txt").exists());
+    let (_, heard) = world.turn("two").await;
     let told = heard.text();
     assert!(told.contains("but kept in"), "{told}");
     let kept = world.home().with_file_name(format!("{THREAD}-kept"));
@@ -852,7 +867,7 @@ async fn spec_away_012_what_a_given_up_move_kept_is_never_deleted() {
 }
 
 #[tokio::test]
-async fn spec_away_007_a_place_whose_thread_was_not_made_is_taken_back() {
+async fn spec_away_016_a_place_whose_thread_was_refused_is_taken_back() {
     let world = placed(World::without_moves()).await;
     let home = world.home();
     world.aways.withdraw(THREAD).await.unwrap();
@@ -860,7 +875,7 @@ async fn spec_away_007_a_place_whose_thread_was_not_made_is_taken_back() {
     assert_eq!(git(&world.project, &["branch", "--list", "nessa/*"]), "");
     assert_eq!(world.records().read(THREAD).unwrap(), None);
     let last = world.notes.0.lock().unwrap().last().unwrap().action;
-    assert_eq!(last, "withdrawn");
+    assert_eq!(last, "place_gone");
 
     let world = placed(World::new()).await;
     world.turn("one").await.0.unwrap();
@@ -881,4 +896,43 @@ async fn spec_away_012_a_folder_there_that_is_in_the_way_is_left_for_a_new_one()
     world.turn("two").await.0.unwrap();
     assert_ne!(world.there(), first);
     assert_eq!(std::fs::read(first.join("ignored")).unwrap(), b"there");
+}
+
+#[tokio::test]
+async fn spec_away_016_a_place_that_cannot_be_cleared_leaves_room_for_others() {
+    let mut world = World::without_moves();
+    world.again(|settings| settings.most = 1);
+    let world = placed(world).await;
+    let mut record = world.record();
+    record.made_at_ms = 0;
+    record.project = world.dir.path().join("gone");
+    world.records().save(&record).unwrap();
+    *world.threads.0.lock().unwrap() = ThreadStands::NeverMade;
+    world.aways.look().await;
+    assert!(!world.record().counts());
+    let other = world.ask("22222222-2222", Place::New);
+    world.aways.admit(other).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_away_012_every_notice_waits_until_a_turn_says_it() {
+    let world = placed(World::without_moves()).await;
+    world.turn("one").await.0.unwrap();
+    let mut record = world.record();
+    record.notices = vec!["The first.".into()];
+    world.records().save(&record).unwrap();
+    let gone = || world.cloud.boxes.lock().unwrap().clear();
+    let (ended, heard) = stopped_after(&world, gone).await;
+    ended.unwrap();
+    assert!(!heard.text().contains("The first."));
+    world.aways.look().await;
+    let waiting = world.record().notices;
+    assert_eq!(waiting.len(), 2, "{waiting:?}");
+    let (_, heard) = world.turn("two").await;
+    let told = heard.text();
+    assert!(
+        told.contains("The first.") && told.contains("The other machine is gone"),
+        "{told}"
+    );
+    assert!(world.record().notices.is_empty());
 }

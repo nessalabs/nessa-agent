@@ -1,4 +1,4 @@
-use nessa_away_core::{Away, Machine};
+use nessa_away_core::{Away, Machine, Site};
 use std::{fmt, path::PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,17 +30,21 @@ pub struct AwayRecord {
     pub far: Option<FarSession>,
     pub far_folder: u32,
     pub arrived: u32,
-    pub unsaid: Option<String>,
+    pub notices: Vec<String>,
     pub running: Option<String>,
     pub trouble: Option<String>,
     pub failures: u32,
     pub waits_until_ms: u64,
-    pub folder_made: bool,
+    pub site: Site,
 }
 
 impl AwayRecord {
     pub fn counts(&self) -> bool {
-        self.away.machine() == Machine::Held
+        self.site.is_kept() && self.away.machine() == Machine::Held
+    }
+
+    pub fn is_unused(&self) -> bool {
+        self.away.trips() == 0 && !self.machine.made
     }
 
     pub fn move_key(&self) -> String {
@@ -58,15 +62,18 @@ impl AwayRecord {
         }
     }
 
-    pub fn placed(&self) -> Placed {
-        Placed {
+    pub fn placed(&self) -> Result<Placed, AwayError> {
+        if self.site != Site::Ready {
+            return Err(AwayError::TakenBack);
+        }
+        Ok(Placed {
             machine: match self.away.machine() {
                 Machine::Theirs => self.machine.id.clone(),
                 Machine::NotHeld | Machine::Held => "new".into(),
             },
             branch: self.branch.clone(),
             folder: self.folder.join(&self.within),
-        }
+        })
     }
 }
 
@@ -101,6 +108,7 @@ pub enum AwayError {
     NoCloud(String),
     TooMany(usize),
     NotPlaced,
+    TakenBack,
     MachineGone,
     Machine(String),
     Lost(String),
@@ -123,6 +131,7 @@ impl AwayError {
             Self::NoCloud(_) => "no_cloud",
             Self::TooMany(_) => "too_many",
             Self::NotPlaced => "not_placed",
+            Self::TakenBack => "taken_back",
             Self::MachineGone => "machine_gone",
             Self::Machine(_) => "machine",
             Self::Lost(_) => "lost",
@@ -165,6 +174,9 @@ impl fmt::Display for AwayError {
                 "there are {most} machines for threads already, which is the maximum (subagents.maxMachines). Close a thread that is done and try again"
             ),
             Self::NotPlaced => f.write_str("this thread has no place on another machine"),
+            Self::TakenBack => f.write_str(
+                "the place of this thread was taken back before the thread was made. Close it and start a new one",
+            ),
             Self::MachineGone => f.write_str("the machine of this thread was deleted"),
             Self::Machine(why) => write!(f, "the machine isn't ready: {why}"),
             Self::Lost(why) => write!(f, "the connection to the machine was lost: {why}"),

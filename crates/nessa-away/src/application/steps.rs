@@ -11,6 +11,8 @@ use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away_core::{Event, Machine, Stands, Step, Work};
 use std::sync::Arc;
 
+const GONE: &str =
+    "The other machine is gone, and with it what was changed there since the files last came home.";
 const TROUBLE: usize = 500;
 
 pub(super) struct Hand {
@@ -80,6 +82,17 @@ impl Aways {
         action: &'static str,
         cause: &str,
     ) -> Result<(), AwayError> {
+        self.happens_and_tells(hand, event, action, cause, Vec::new())
+    }
+
+    fn happens_and_tells(
+        &self,
+        hand: &mut Hand,
+        event: Event,
+        action: &'static str,
+        cause: &str,
+        told: Vec<String>,
+    ) -> Result<(), AwayError> {
         let before = hand.record.clone();
         hand.record.away = before
             .away
@@ -90,7 +103,11 @@ impl Aways {
             hand.record.failures = 0;
             hand.record.waits_until_ms = 0;
         }
-        self.saved(hand, &before, action, cause)
+        let cause = told
+            .iter()
+            .fold(cause.to_owned(), |cause, told| format!("{cause}. {told}"));
+        hand.record.notices.extend(told);
+        self.saved(hand, &before, action, &cause)
     }
 
     pub(super) async fn perform(
@@ -133,24 +150,19 @@ impl Aways {
             Step::SendFiles => return self.send(hand).await,
             Step::BringFiles => return self.bring(hand).await,
             Step::GiveUpFiles => {
-                let told = self
+                let was = hand.record.away.work();
+                let opened = self
                     .files
-                    .open_again(
-                        &hand.record.move_key(),
-                        hand.record.away.work(),
-                        &hand.record.folder,
-                    )
+                    .open_again(&hand.record.move_key(), was, &hand.record.folder)
                     .await?;
                 hand.record.running = None;
                 hand.record.far = None;
-                if hand.record.away.work() != Work::Going {
-                    let gone = "The other machine is gone, and with it what was changed there since the files last came home".to_owned();
-                    hand.record.unsaid = Some([vec![gone], told.clone()].concat().join(". "));
+                let mut told = opened.told;
+                if was != Work::Going && !opened.came_home {
+                    told.insert(0, GONE.into());
                 }
-                let cause = [vec!["the machine is gone".to_owned()], told]
-                    .concat()
-                    .join(". ");
-                self.happens(hand, Event::GaveUp, "files_given_up", &cause)?;
+                let (event, cause) = (Event::GaveUp, "the machine is gone");
+                self.happens_and_tells(hand, event, "files_given_up", cause, told)?;
             }
             Step::StopMachine => {
                 if self
@@ -277,14 +289,10 @@ impl Aways {
             .files
             .carry_home(&key, &arrived, folder.as_ref(), &home);
         match carried.await {
-            Ok(stayed) => {
+            Ok(told) => {
                 hand.record.used_at_ms = now_ms();
-                let cause = match stayed.is_empty() {
-                    true => "carried".to_owned(),
-                    false => format!("carried. {}", stayed.join(". ")),
-                };
-                self.happens(hand, Event::CameHome, "files_home", &cause)?;
-                Ok(stayed)
+                self.happens_and_tells(hand, Event::CameHome, "files_home", "carried", told)?;
+                Ok(Vec::new())
             }
             Err(MoveFailure::AskAgain(why)) => Err(AwayError::Lost(why)),
             Err(MoveFailure::Stuck(why) | MoveFailure::Occupied(why)) => Err(AwayError::Files(why)),
@@ -293,11 +301,10 @@ impl Aways {
                     .files
                     .give_up_home(&key, folder.as_ref(), &home)
                     .await?;
-                let why = match kept {
-                    Some(at) => format!("{why}. What was changed is kept in {}", at.display()),
-                    None => why,
-                };
-                self.happens(hand, Event::StaysThere, "files_stay_there", &why)?;
+                let told = kept.map(|at| format!("What was changed is kept in {}", at.display()));
+                let told = told.into_iter().collect();
+                let action = "files_stay_there";
+                self.happens_and_tells(hand, Event::StaysThere, action, &why, told)?;
                 Err(AwayError::Files(why))
             }
         }
@@ -375,7 +382,6 @@ impl<'a> Steps<'a> {
                     .then(|| format!("Stayed on this machine: {}", said.join(", ")));
                 self.sending(ToolStatus::Completed, stayed);
             }
-            Step::BringFiles if !said.is_empty() => self.adds(&said.join("\n")),
             _ => {}
         }
     }

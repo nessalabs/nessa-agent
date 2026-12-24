@@ -4,7 +4,7 @@ use super::{
 };
 use crate::domain::{branch_of, AwayError, AwayMachine, AwayRecord, KnownMachine, Placed};
 use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
-use nessa_away_core::{has_room, Away, Quiet, Seen, Step, Work};
+use nessa_away_core::{has_room, Away, Quiet, Seen, Site, SiteEvent, Step, Work};
 use nessa_timer::clock;
 use std::{
     collections::HashMap,
@@ -124,7 +124,10 @@ impl Aways {
     }
 
     pub fn placed(&self, thread: &str) -> Result<Option<Placed>, AwayError> {
-        Ok(self.records.read(thread)?.map(|record| record.placed()))
+        self.records
+            .read(thread)?
+            .map(|record| record.placed())
+            .transpose()
     }
 
     pub async fn known(&self) -> Result<Vec<KnownMachine>, AwayError> {
@@ -148,11 +151,14 @@ impl Aways {
     pub async fn admit(&self, ask: Ask) -> Result<Placed, AwayError> {
         let lock = self.lock_of(&ask.thread);
         let _held = lock.lock().await;
-        if let Some(record) = self.records.read(&ask.thread)? {
-            if record.folder_made {
-                return Ok(record.placed());
+        if let Some(mut record) = self.records.read(&ask.thread)? {
+            if record.site == Site::Ready {
+                record.made_at_ms = now_ms();
+                self.records.save(&record)?;
+                return record.placed();
             }
-            self.withdrawn(&record).await?;
+            let cause = "it was only half made";
+            self.take_back(&mut record, cause, &ask.who).await?;
         }
         let (away, id) = match &ask.place {
             Place::New => (
@@ -189,12 +195,12 @@ impl Aways {
             far: None,
             far_folder: 0,
             arrived: 0,
-            unsaid: None,
+            notices: Vec::new(),
             running: None,
             trouble: None,
             failures: 0,
             waits_until_ms: 0,
-            folder_made: false,
+            site: Site::Making,
         };
         let free = self
             .worktrees
@@ -212,56 +218,75 @@ impl Aways {
             .worktrees
             .make(&record.project, &record.folder, &record.branch)
             .await;
-        record.folder_made = made.is_ok();
         record.made_at_ms = now_ms();
-        let placed = made
-            .and_then(|()| self.records.save(&record))
-            .and_then(|()| self.note(None, &record, "placed", "asked", None, &ask.who));
+        let placed = made.and_then(|()| {
+            self.moves_on(&mut record, SiteEvent::Made, "placed", "asked", &ask.who)
+        });
         if let Err(error) = placed {
-            if let Err(kept) = self.withdrawn(&record).await {
+            let cause = error.to_string();
+            if let Err(kept) = self.take_back(&mut record, &cause, &ask.who).await {
                 tracing::warn!(%kept, thread = record.thread, "a thread's place was not cleaned up");
             }
             return Err(error);
         }
-        Ok(record.placed())
+        record.placed()
     }
 
-    async fn withdrawn(&self, record: &AwayRecord) -> Result<(), AwayError> {
-        self.worktrees
-            .undo(&record.project, &record.folder, &record.branch)
-            .await?;
-        self.records.remove(&record.thread)
+    fn moves_on(
+        &self,
+        record: &mut AwayRecord,
+        event: SiteEvent,
+        action: &'static str,
+        cause: &str,
+        who: &str,
+    ) -> Result<(), AwayError> {
+        let before = record.clone();
+        record.site = before
+            .site
+            .after(event)
+            .map_err(|_| AwayError::Record(format!("{action} can't follow {:?}", before.site)))?;
+        self.records.save(record)?;
+        self.note(Some(&before), record, action, cause, None, who)
+    }
+
+    pub(super) async fn take_back(
+        &self,
+        record: &mut AwayRecord,
+        cause: &str,
+        who: &str,
+    ) -> Result<(), AwayError> {
+        if record.site.is_kept() {
+            self.moves_on(record, SiteEvent::TakenBack, "place_leaves", cause, who)?;
+        }
+        if record.site == Site::Leaving {
+            self.worktrees
+                .undo(&record.project, &record.folder, &record.branch)
+                .await?;
+            self.moves_on(record, SiteEvent::Cleared, "place_gone", cause, who)?;
+        }
+        Ok(())
     }
 
     pub async fn withdraw(&self, thread: &str) -> Result<(), AwayError> {
         let lock = self.lock_of(thread);
         let _held = lock.lock().await;
-        let Some(record) = self.records.read(thread)? else {
+        let Some(mut record) = self.records.read(thread)? else {
             return Ok(());
         };
-        self.take_back(&record).await
-    }
-
-    pub(super) async fn take_back(&self, record: &AwayRecord) -> Result<(), AwayError> {
-        if record.away.trips() > 0 || record.machine.made {
+        if !record.is_unused() {
             return Ok(());
         }
-        self.withdrawn(record).await?;
-        let cause = "the thread was not made";
-        self.note(
-            Some(record),
-            record,
-            "withdrawn",
-            cause,
-            None,
-            &record.made_by,
-        )
+        let who = record.made_by.clone();
+        self.take_back(&mut record, "the thread was refused", &who)
+            .await?;
+        self.records.remove(thread)
     }
 
     pub async fn files_home(&self, thread: &str) -> Result<bool, AwayError> {
         let lock = self.lock_of(thread);
         let _held = lock.lock().await;
         let record = self.records.read(thread)?.ok_or(AwayError::NotPlaced)?;
+        record.placed()?;
         let who = record.made_by.clone();
         let mut hand = Hand::new(record, &who);
         let mut tries = 0;
@@ -302,6 +327,7 @@ impl Aways {
             .records
             .read(&turn.thread)?
             .ok_or(AwayError::NotPlaced)?;
+        record.placed()?;
         record.used_at_ms = now_ms();
         self.records.save(&record)?;
         let who = record.made_by.clone();
@@ -358,8 +384,9 @@ impl Aways {
             }
         }
         if !*stop.borrow() {
-            if let Some(unsaid) = hand.record.unsaid.take() {
-                steps.adds(&unsaid);
+            let notices = std::mem::take(&mut hand.record.notices);
+            if !notices.is_empty() {
+                steps.adds(&notices.join("\n"));
             }
         }
         hand.record.used_at_ms = now_ms();
@@ -396,7 +423,8 @@ impl Aways {
 
 fn standing(record: &AwayRecord) -> String {
     format!(
-        "files={:?}; machine={:?}; trips={}",
+        "place={:?}; files={:?}; machine={:?}; trips={}",
+        record.site,
         record.away.work(),
         record.away.machine(),
         record.away.trips()

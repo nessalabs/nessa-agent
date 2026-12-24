@@ -10,6 +10,7 @@ use nessa_timer::clock;
 use std::{sync::Arc, time::Duration};
 
 const JUST_MADE: Duration = Duration::from_secs(2 * 60);
+const NO_THREAD: &str = "no thread came to it";
 const STEPS: usize = 8;
 const AT_ONCE: usize = 4;
 const PATIENT: u32 = 3;
@@ -76,17 +77,20 @@ impl Aways {
         let Ok(_held) = lock.try_lock() else {
             return Ok(());
         };
-        let Some(record) = self.records.read(thread)? else {
+        let Some(mut record) = self.records.read(thread)? else {
             return Ok(());
         };
+        if !record.site.is_kept() {
+            return self.take_back(&mut record, NO_THREAD, NESSA).await;
+        }
         let Some(threads) = self.threads.get() else {
             return Ok(());
         };
         let age = Duration::from_millis(now_ms().saturating_sub(record.made_at_ms));
         let stands = match threads.stands(thread).await? {
             ThreadStands::NeverMade if age < JUST_MADE => return Ok(()),
-            ThreadStands::NeverMade if record.away.trips() == 0 && !record.machine.made => {
-                return self.take_back(&record).await;
+            ThreadStands::NeverMade if record.is_unused() => {
+                return self.take_back(&mut record, NO_THREAD, NESSA).await;
             }
             ThreadStands::NeverMade => ThreadStands::Deleted,
             stands => stands,

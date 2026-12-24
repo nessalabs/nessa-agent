@@ -174,12 +174,14 @@ impl Worktrees for GitWorktrees {
         if folder.exists() {
             std::fs::remove_dir_all(folder).map_err(git_failed)?;
         }
-        if !self.has_branch(project, branch).await? {
+        if !project.is_dir() || !self.has_branch(project, branch).await? {
             return Ok(());
         }
-        self.run(project, None, words(["branch", "--quiet", "-D", branch]))
-            .await
-            .map(|_| ())
+        let gone = words(["branch", "--quiet", "-D", branch]);
+        if let Err(error) = self.run(project, None, gone).await {
+            tracing::warn!(%error, branch, "the branch of a place that goes stays");
+        }
+        Ok(())
     }
 
     async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<bool, AwayError> {

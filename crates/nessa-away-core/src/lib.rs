@@ -78,6 +78,36 @@ pub struct Away {
     trips: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Site {
+    Making,
+    Ready,
+    Leaving,
+    Gone,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SiteEvent {
+    Made,
+    TakenBack,
+    Cleared,
+}
+
+impl Site {
+    pub const fn is_kept(&self) -> bool {
+        matches!(self, Self::Making | Self::Ready)
+    }
+
+    pub const fn after(&self, event: SiteEvent) -> Result<Self, NotNow> {
+        match (event, self) {
+            (SiteEvent::Made, Self::Making) => Ok(Self::Ready),
+            (SiteEvent::TakenBack, Self::Making | Self::Ready) => Ok(Self::Leaving),
+            (SiteEvent::Cleared, Self::Leaving) => Ok(Self::Gone),
+            _ => Err(NotNow),
+        }
+    }
+}
+
 pub const fn has_room(held: usize, most: usize) -> bool {
     held < most
 }

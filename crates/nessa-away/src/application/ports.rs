@@ -35,6 +35,12 @@ pub enum MoveFailure {
     GiveUp(String),
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Opened {
+    pub came_home: bool,
+    pub told: Vec<String>,
+}
+
 #[async_trait]
 pub trait Files: Send + Sync {
     async fn carry_out(
@@ -58,8 +64,7 @@ pub trait Files: Send + Sync {
         far: &dyn IFolder,
         home: &Path,
     ) -> Result<Option<PathBuf>, AwayError>;
-    async fn open_again(&self, key: &str, was: Work, home: &Path)
-        -> Result<Vec<String>, AwayError>;
+    async fn open_again(&self, key: &str, was: Work, home: &Path) -> Result<Opened, AwayError>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

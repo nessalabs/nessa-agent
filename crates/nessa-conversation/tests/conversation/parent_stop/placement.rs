@@ -649,7 +649,7 @@ impl OtherMachines for Places {
 }
 
 #[tokio::test]
-async fn spec_away_007_a_thread_that_is_refused_gives_its_place_back() {
+async fn spec_away_016_a_thread_that_is_refused_gives_its_place_back() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());

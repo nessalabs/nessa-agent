@@ -4,7 +4,7 @@ use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
         Ask, AwayAudit, AwayEvent, AwayRecords, AwaySettings, Aways, FarMachine, Files, Machines,
-        MoveFailure, Place, ThreadStands, Threads, Told, Turn, Worktrees,
+        MoveFailure, Opened, Place, ThreadStands, Threads, Told, Turn, Worktrees,
     },
     domain::{AwayError, AwayMachine, AwayRecord, KnownMachine},
     infrastructure::{Carrier, FileAwayRecords, GitWorktrees},
@@ -429,8 +429,8 @@ impl Files for Unmoved {
     ) -> Result<Option<PathBuf>, AwayError> {
         Ok(None)
     }
-    async fn open_again(&self, _: &str, _: Work, _: &Path) -> Result<Vec<String>, AwayError> {
-        Ok(Vec::new())
+    async fn open_again(&self, _: &str, _: Work, _: &Path) -> Result<Opened, AwayError> {
+        Ok(Opened::default())
     }
 }
 

@@ -1,4 +1,4 @@
-use crate::{has_room, Away, Event, Machine, Quiet, Seen, Stands, Step, Work};
+use crate::{has_room, Away, Event, Machine, Quiet, Seen, Site, SiteEvent, Stands, Step, Work};
 
 fn away() -> Away {
     let work = match kani::any::<u8>() {
@@ -130,5 +130,28 @@ fn proof_away_006() {
     if has_room(held, most) {
         assert!(held + 1 <= most);
         kani::cover!();
+    }
+}
+
+#[kani::proof]
+fn proof_away_016() {
+    let site = match kani::any::<u8>() {
+        0 => Site::Making,
+        1 => Site::Ready,
+        2 => Site::Leaving,
+        _ => Site::Gone,
+    };
+    let event = match kani::any::<u8>() {
+        0 => SiteEvent::Made,
+        1 => SiteEvent::TakenBack,
+        _ => SiteEvent::Cleared,
+    };
+    if let Ok(after) = site.after(event) {
+        assert!(after != site);
+        assert!(site.is_kept() || !after.is_kept());
+        assert!(after != Site::Gone || site == Site::Leaving);
+        assert!(after != Site::Ready || site == Site::Making);
+        kani::cover!(after == Site::Gone);
+        kani::cover!(after == Site::Ready);
     }
 }

@@ -1,6 +1,6 @@
 use super::leftovers::{self, Leftovers};
 use crate::{
-    application::{Files, MoveFailure},
+    application::{Files, MoveFailure, Opened},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -11,7 +11,10 @@ use std::{
 };
 use workspace_sdk::{
     domain::machines::MoveKey,
-    moving::{Carried, FileMoveRecords, Folder, IFolder, MoveError, Mover, Refusal, Standing, Why},
+    moving::{
+        Carried, Decision, FileMoveRecords, Folder, IFolder, MoveError, Mover, Refusal, Standing,
+        Why,
+    },
 };
 
 pub struct Carrier {
@@ -158,12 +161,7 @@ impl Files for Carrier {
         Leftovers::of(home).given_up(key).map_err(files)
     }
 
-    async fn open_again(
-        &self,
-        key: &str,
-        was: Work,
-        home: &Path,
-    ) -> Result<Vec<String>, AwayError> {
+    async fn open_again(&self, key: &str, was: Work, home: &Path) -> Result<Opened, AwayError> {
         let folder = at(home)?;
         let moving = named(key)?;
         let ended = match was {
@@ -171,6 +169,8 @@ impl Files for Carrier {
             Work::Returning => self.mover.give_up(&moving, None, Some(&folder)).await,
             Work::Home | Work::There => Ok(()),
         };
+        let decided = MoveError::Decided(Decision::Moved);
+        let came_home = was == Work::Returning && ended == Err(decided);
         match ended {
             Ok(()) | Err(MoveError::Lost | MoveError::Decided(_)) => {}
             Err(error) => return Err(files(error)),
@@ -184,7 +184,7 @@ impl Files for Carrier {
             }
         }
         match standing {
-            Standing::Free => return Ok(told),
+            Standing::Free => return Ok(Opened { came_home, told }),
             Standing::Away => {}
             standing => {
                 return Err(files(format!(
@@ -196,7 +196,7 @@ impl Files for Carrier {
         drop(folder);
         leftovers.clear_ledger(key).map_err(files)?;
         match at(home)?.standing().await.map_err(files)? {
-            Standing::Free => Ok(told),
+            Standing::Free => Ok(Opened { came_home, told }),
             standing => Err(files(format!("the folder here stays held: {standing:?}"))),
         }
     }

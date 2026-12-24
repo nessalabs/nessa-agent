@@ -42,8 +42,8 @@ other machine. It is a client of the gateway there, as the desktop is.
 - **AWAY-006** [provable]: From every state, the next step is one the rules above allow: files leave only during a turn, come home whenever no turn runs, and only then may the machine go. It rests when it is idle or waits for the next try. A machine that wasn't made for the thread is never stopped or deleted by it. A machine made for a thread is no person's: it is never handed out as the account's own box, and no project lives on it.
   Required scenarios: a-machine-a-person-made-is-never-stopped-or-deleted
   Proof: `proof_away_006`
-- **AWAY-007**: `create_thread` takes `where`: `here`, `new`, or a machine's id. Left out is `here`. A name Nessa doesn't know is refused, and the refusal lists the machines there are. So is a project that isn't a git repository, and `new` without a connected cloud. Nothing was made then, and when the thread itself can't be made after its place was, the place is taken back. A place that was only half made is made again. A folder or a branch that has the thread's name already is refused and left alone.
-  Required scenarios: an-unknown-place-names-the-known-ones, a-folder-without-git-is-refused, no-cloud-is-refused, past-the-maximum-is-refused, a-place-left-half-made-is-made-again, a-place-whose-thread-was-not-made-is-taken-back, a-place-without-a-thread-is-taken-back-later, a-thread-that-is-refused-gives-its-place-back, a-branch-of-that-name-is-left-alone
+- **AWAY-007**: `create_thread` takes `where`: `here`, `new`, or a machine's id. Left out is `here`. A name Nessa doesn't know is refused, and the refusal lists the machines there are. So is a project that isn't a git repository, and `new` without a connected cloud. Nothing was made then. A place that was only half made is made again. A folder or a branch that has the thread's name already is refused and left alone.
+  Required scenarios: an-unknown-place-names-the-known-ones, a-folder-without-git-is-refused, no-cloud-is-refused, past-the-maximum-is-refused, a-place-left-half-made-is-made-again, a-branch-of-that-name-is-left-alone
 - **AWAY-008**: Whether a thread may start elsewhere is Cedar's decision. It needs `auto` or `full` access, since nobody sits at the other machine to answer, and never more than the calling chat has. An installed app's chat may not.
   Required scenarios: only-a-chat-that-may-act-alone-starts-a-thread-elsewhere
 - **AWAY-009**: The thread starts from the project as it is: the commit checked out, what isn't committed and new files that git doesn't ignore. The project's own folder, branch and staged changes stay as they are. Files named like secrets stay here. A file attached to a message is put into the thread's folder first, so it travels with the rest. Pictures are refused.
@@ -52,14 +52,18 @@ other machine. It is a client of the gateway there, as the desktop is.
   Required scenarios: a-turn-arrives-once, stop-reaches-the-other-machine, a-failure-there-is-told, a-changed-mode-or-model-is-passed-on, wider-access-there-never-outlives-a-refused-change, a-session-that-was-refused-or-is-gone-is-made-anew
 - **AWAY-011**: A review or a question that still comes up there is declined there, and the thread says what was declined.
   Required scenarios: a-review-is-declined-and-said
-- **AWAY-012**: When the files can't come home at the end of a turn, the turn keeps its own outcome and says so, and Nessa tries again until they are. After Stop nothing more is written into the turn, so the next message says it. When the machine goes before the files are home, that turn or else the next one says that the work there is lost. Files made there that are named like secrets are left there, and the turn names them. A file that is gone from the folder here after a turn, such as one that never travels and whose folder was renamed there, is kept beside the folder in `<thread>-kept`, and the turn says so. What a move that was given up had put aside here is kept there too, and never deleted. When something there can't travel, the next message goes on where the files are, so the agent there can put it right; such a message takes no attached files. When the folder there has something in the way of the files, the turn takes a new folder there. What somebody changed in the thread's folder here meanwhile is never written over: the turn names the file, and the work comes home once it is moved away.
-  Required scenarios: files-that-stay-are-told-and-come-later, a-change-made-here-meanwhile-is-never-written-over, a-secret-made-there-is-named-and-stays-there, an-ended-turn-keeps-its-end-when-the-cloud-is-silent, a-file-left-in-the-folder-there-later-stops-no-turn, files-that-cannot-travel-are-worked-on-where-they-are, a-file-of-this-machine-outlives-its-folder, what-a-given-up-move-kept-is-never-deleted, a-folder-there-that-is-in-the-way-is-left-for-a-new-one, a-turn-whose-machine-goes-before-its-files-are-home-says-so
+- **AWAY-012**: When the files can't come home at the end of a turn, the turn keeps its own outcome and says so, and Nessa tries again until they are. After Stop nothing more is written into the turn, so the next message says it. When the machine goes before the files are home, that turn or else the next one says that the work there is lost. Everything that a turn has to say about its files waits in the thread's record until a turn says it, also what happened while no turn ran. Files made there that are named like secrets are left there, and the turn names them. A file that is gone from the folder here after a turn, such as one that never travels and whose folder was renamed there, is kept beside the folder in `<thread>-kept`, and the turn says so. What a move that was given up had put aside here is kept there too, and never deleted. When something there can't travel, the next message goes on where the files are, so the agent there can put it right; such a message takes no attached files. When the folder there has something in the way of the files, the turn takes a new folder there. What somebody changed in the thread's folder here meanwhile is never written over: the turn names the file, and the work comes home once it is moved away.
+  Required scenarios: files-that-stay-are-told-and-come-later, a-change-made-here-meanwhile-is-never-written-over, a-secret-made-there-is-named-and-stays-there, an-ended-turn-keeps-its-end-when-the-cloud-is-silent, a-file-left-in-the-folder-there-later-stops-no-turn, files-that-cannot-travel-are-worked-on-where-they-are, a-file-of-this-machine-outlives-its-folder, what-a-given-up-move-kept-is-never-deleted, a-folder-there-that-is-in-the-way-is-left-for-a-new-one, a-turn-whose-machine-goes-before-its-files-are-home-says-so, every-notice-waits-until-a-turn-says-it
 - **AWAY-013**: After a restart Nessa goes on from the saved record: a turn that still runs there is stopped, its files come home, and the machine gets its rest.
   Required scenarios: a-restart-brings-the-files-home, only-the-gateways-own-answer-says-that-a-session-is-gone
 - **AWAY-014**: Every change of a thread's machine or files is recorded with what it was, what it is, why, and who began it, also when it fails.
   Required scenarios: each-step-is-recorded, a-failed-step-is-recorded
 - **AWAY-015**: A main agent starts a thread on a new machine, gets its report, finds its work on the thread's branch, and closing the thread leaves no machine behind.
   Required scenarios: a-thread-on-a-new-machine
+- **AWAY-016** [model]: A place is made before its thread. When the thread is refused right after, the place is taken back at once. One that no thread came to is taken back after two minutes. The record says that it goes before anything is deleted, and it stops counting against the maximum then. What is left of it is cleared later if it can't be now. A thread that still comes to a place that is gone is refused and never runs on this computer.
+  Model rules: gateway-away-place#NeverHere, gateway-away-place#OnlyWholePlaces, gateway-away-place#UnusedPlaceGoes
+  Required scenarios: a-thread-that-is-refused-gives-its-place-back, a-place-whose-thread-was-refused-is-taken-back, a-place-that-no-thread-came-to-is-taken-back-and-refuses-one-that-comes-late, a-place-that-cannot-be-cleared-leaves-room-for-others
+  Proof: `proof_away_016`
 
 ## How long a machine stays
 
@@ -71,8 +75,6 @@ other machine. It is a client of the gateway there, as the desktop is.
 | The thread is closed or deleted, files home | It is deleted |
 | No turn for a day, files home | It is deleted, as agents forget to close threads |
 | A new message after that | A new machine is made. The files are the thread's own; the agent starts a new session |
-
-A place whose thread was never made is taken back after two minutes.
 
 `subagents.maxMachines` is 4 unless the person sets another number. 0 lets no
 agent make a machine. `subagents.machineIdleSeconds` is 300 unless they set
@@ -99,6 +101,8 @@ speaks of work that isn't here, and a machine at rest holds nothing.
 | Fact | Owner |
 |---|---|
 | Where a thread runs, where its files are, and whether its machine is held | the thread's away record, one file per thread |
+| Whether its place is being made, ready, going or gone | the same record |
+| What a turn still has to say about the files | the same record |
 | What happens next | `nessa-away-core` |
 | Which of the two folders may be worked in | the folder move's own ledger |
 | Whether a machine exists and runs | `CloudBoxes` |
@@ -114,7 +118,7 @@ speaks of work that isn't here, and a machine at rest holds nothing.
 - [x] `machines` A box made for a thread: the maximum, the rest, the end.
 - [x] `turns` The turn on the other gateway, as a provider of the agent port.
 - [x] `place` `where` in `create_thread`, Cedar, the setting and the words.
-- [ ] `story` The evaluation story with the stand-in cloud.
+- [x] `story` The evaluation story with the stand-in cloud.
 
 One step for one thread is O(1), and a look at all of them is O(threads with a
 place elsewhere). A turn is read every second; a read costs O(what is new).
@@ -139,5 +143,6 @@ place elsewhere). A turn is read every second; a read costs O(what is new).
 
 - `spec_away_<number>_<scenario>` in `nessa-away`, `nessa-conversation-stores` and `nessa-server`, and the proof in `nessa-away-core`.
 - Evaluation story `away-thread` with the stand-in cloud.
-- State and model: [a thread on another machine](../../../docs/state/services/gateway/away-thread.md),
-  with controls in `scripts/state-docs/probes/away-thread.mjs`.
+- States and models: [a thread on another machine](../../../docs/state/services/gateway/away-thread.md)
+  and [its place](../../../docs/state/services/gateway/away-place.md), with controls in
+  `scripts/state-docs/probes/away-thread.mjs` and `away-place.mjs`.

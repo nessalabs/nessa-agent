@@ -2,7 +2,7 @@ use crate::{
     application::{AwayList, AwayRecords},
     domain::{AwayError, AwayMachine, AwayRecord, FarSession},
 };
-use nessa_away_core::{Away, Machine, Work};
+use nessa_away_core::{Away, Machine, Site, Work};
 use nessa_local_storage::{create_directory, OpenMode, PrivateDirectory};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -29,6 +29,15 @@ enum StoredMachine {
     NotHeld,
     Held,
     Theirs,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredSite {
+    Making,
+    Ready,
+    Leaving,
+    Gone,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -62,9 +71,9 @@ struct Stored {
     failures: u32,
     far_folder: u32,
     arrived: u32,
-    unsaid: Option<String>,
+    notices: Vec<String>,
     waits_until_ms: u64,
-    folder_made: bool,
+    site: StoredSite,
 }
 
 impl From<&AwayRecord> for Stored {
@@ -103,9 +112,14 @@ impl From<&AwayRecord> for Stored {
             failures: record.failures,
             far_folder: record.far_folder,
             arrived: record.arrived,
-            unsaid: record.unsaid.clone(),
+            notices: record.notices.clone(),
             waits_until_ms: record.waits_until_ms,
-            folder_made: record.folder_made,
+            site: match record.site {
+                Site::Making => StoredSite::Making,
+                Site::Ready => StoredSite::Ready,
+                Site::Leaving => StoredSite::Leaving,
+                Site::Gone => StoredSite::Gone,
+            },
         }
     }
 }
@@ -151,9 +165,14 @@ impl TryFrom<Stored> for AwayRecord {
             failures: stored.failures,
             far_folder: stored.far_folder,
             arrived: stored.arrived,
-            unsaid: stored.unsaid,
+            notices: stored.notices,
             waits_until_ms: stored.waits_until_ms,
-            folder_made: stored.folder_made,
+            site: match stored.site {
+                StoredSite::Making => Site::Making,
+                StoredSite::Ready => Site::Ready,
+                StoredSite::Leaving => Site::Leaving,
+                StoredSite::Gone => Site::Gone,
+            },
         })
     }
 }
