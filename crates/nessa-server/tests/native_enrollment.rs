@@ -29,6 +29,8 @@ mod peer_enroll;
 mod product_client;
 #[path = "device_pairing/infrastructure/protected.rs"]
 mod protected;
+#[path = "../src/composition/sessions_area.rs"]
+mod sessions_area;
 #[path = "device_pairing/infrastructure/support.rs"]
 mod support;
 
