@@ -144,7 +144,7 @@ async fn step(
             Some(ended(gave).map(|ended| (link.way, ended)))
         });
         let before = before.collect::<Result<Vec<_>, _>>()?;
-        if turn(before.into_iter()) == Turn::PassBy {
+        if turn(before) == Turn::PassBy {
             return passed_by();
         }
     }

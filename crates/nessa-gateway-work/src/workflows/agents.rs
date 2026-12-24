@@ -80,7 +80,11 @@ fn shortened(value: &Value, most: usize) -> Value {
     if whole.len() <= most {
         return value.clone();
     }
-    let shown = &whole[..whole.floor_char_boundary(most)];
+    let mut at = most;
+    while !whole.is_char_boundary(at) {
+        at -= 1;
+    }
+    let shown = &whole[..at];
     let left = whole.len() - shown.len();
     Value::String(format!("{shown}… (cut here, {left} more bytes)"))
 }
@@ -236,7 +240,7 @@ impl Agents for ServiceAgents {
             Ok(()) => self.ended(&session).await,
             Err(problem) => Err(problem),
         };
-        if ended.is_err() && self.service.retirement_cause().is_some() {
+        if ended.is_err() && self.service.is_retiring() {
             return std::future::pending().await;
         }
         if ended.is_ok() {
