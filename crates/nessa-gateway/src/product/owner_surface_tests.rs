@@ -239,6 +239,7 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
     let paired_shares = shares::dispatch(
         &state,
         &paired,
+        None,
         frame("share.received", serde_json::json!({})),
     )
     .await;
@@ -246,6 +247,7 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
     let owner_shares = shares::dispatch(
         &state,
         &owner,
+        None,
         frame("share.received", serde_json::json!({})),
     )
     .await;
@@ -360,6 +362,7 @@ async fn guest_and_visitor_sessions_bypass_owner_surface_check_on_shares_dispatc
         let answer = shares::dispatch(
             &state,
             &session,
+            None,
             frame("share.received", serde_json::json!({})),
         )
         .await;

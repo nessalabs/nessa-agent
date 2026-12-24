@@ -490,7 +490,7 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                         }
                     }
                     "share.received" | "share.chats" => {
-                        let resp = super::shares::dispatch(&state, &session.identity, frame).await;
+                        let resp = super::shares::dispatch(&state, &session.identity, None, frame).await;
                         if send_response(&mut socket, &resp).await.is_err() {
                             break;
                         }

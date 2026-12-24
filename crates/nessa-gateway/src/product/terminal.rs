@@ -12,7 +12,7 @@ use crate::conversation::application::{ConversationError, TerminalOrigin, Termin
 use crate::conversation::domain::ChannelId;
 use crate::terminal::{
     GridSize, OpenRequest, ResumeRule, ResumeSettings, ResumeSettingsError, RuleAction, RuleError,
-    SavedProgram, TerminalEntry, TerminalError, TerminalKind, TerminalLink,
+    SavedProgram, TerminalEntry, TerminalError, TerminalKind, TerminalLink, MAX_READ_LINES,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::session::AuthenticatedSession;
@@ -20,9 +20,9 @@ use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     TerminalCloseParams, TerminalDetachParams, TerminalForgetSavedParams, TerminalHistoryParams,
     TerminalInputParams, TerminalListResult, TerminalOpenParams, TerminalOpenResult,
-    TerminalProgramStatus, TerminalRenameParams, TerminalResumeRule, TerminalResumeSettings,
-    TerminalResumeState, TerminalSavedProgram, TerminalSummary, TerminalViewParams,
-    MAX_SAVED_TERMINAL_PROGRAMS,
+    TerminalProgramStatus, TerminalReadParams, TerminalReadResult, TerminalRenameParams,
+    TerminalResumeRule, TerminalResumeSettings, TerminalResumeState, TerminalSavedProgram,
+    TerminalSummary, TerminalViewParams, MAX_SAVED_TERMINAL_PROGRAMS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
@@ -50,6 +50,31 @@ pub(super) async fn dispatch(
                 ),
                 Err(error) => refused(&id, &error),
             }
+        }
+        "terminal.read" => {
+            let Some(params) = decode::<TerminalReadParams>(&frame) else {
+                return failure(&id, "invalid_request");
+            };
+            let count = usize::try_from(params.count).unwrap_or(MAX_READ_LINES);
+            let read = match link.hub() {
+                Ok(hub) => {
+                    let owner = link.owner().clone();
+                    crate::terminal::read(&hub, owner, &params.terminal_id, params.start, count)
+                        .await
+                }
+                Err(error) => Err(error),
+            };
+            return match read {
+                Ok(text) => success(
+                    &id,
+                    &TerminalReadResult {
+                        start: text.start,
+                        lines: text.lines,
+                        total: text.total,
+                    },
+                ),
+                Err(error) => refused(&id, &error),
+            };
         }
         "terminal.attach" | "terminal.focus" | "terminal.fit" => {
             let Some(params) = decode::<TerminalViewParams>(&frame) else {
@@ -96,6 +121,7 @@ pub(super) async fn dispatch(
                     target: "nessa::terminal",
                     terminal = %params.terminal_id,
                     principal = %link.owner().principal,
+                    by = session.context().principal_id().as_str(),
                     "terminal closed"
                 );
             }
@@ -221,6 +247,7 @@ async fn open(
                 tracing::warn!(
                     target: "nessa::terminal",
                     principal = %link.owner().principal,
+                    by = session.context().principal_id().as_str(),
                     channel_id = ?params.channel_id,
                     conversation_id = ?params.conversation_id,
                     reason = "terminal_folder_missing",
@@ -248,6 +275,7 @@ async fn open(
                 target: "nessa::terminal",
                 terminal = %entry.id,
                 principal = %link.owner().principal,
+                by = session.context().principal_id().as_str(),
                 runs_on = %entry.runs_on,
                 folder = %entry.folder,
                 run = matches!(entry.kind, TerminalKind::Run { .. }),

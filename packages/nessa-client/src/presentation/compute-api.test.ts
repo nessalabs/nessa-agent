@@ -12,11 +12,17 @@ it("[COMPUTE-017|test|every-call-carries-its-params] names each method and reads
     accounts: [{ cloud: "modal", connected: true, endsMachinesItself: true }],
     complete: true,
   }
+  const prices = {
+    checkedOn: "2026-12-23",
+    complete: true,
+    prices: [{ cloud: "boat", shape: "small", gpus: 0, microsPerHour: 18_000 }],
+  }
   const answers: Record<string, unknown> = {
     "compute.accounts": accounts,
     "compute.connect": accounts,
     "compute.disconnect": accounts,
     "compute.offers": { offers: [{ shape: "cpu", gpus: 0 }], complete: true },
+    "compute.prices": prices,
     "compute.groups": { groups: [], complete: true },
     "compute.group": group,
     "compute.start": group,
@@ -46,6 +52,7 @@ it("[COMPUTE-017|test|every-call-carries-its-params] names each method and reads
   await api.connect(key)
   await api.disconnect(cloud)
   await api.offers(cloud)
+  expect(await api.prices()).toEqual(prices)
   await api.groups(cloud)
   await api.group(named)
   expect(await api.start(start)).toEqual(group)
@@ -60,6 +67,7 @@ it("[COMPUTE-017|test|every-call-carries-its-params] names each method and reads
     ["compute.connect", key],
     ["compute.disconnect", cloud],
     ["compute.offers", cloud],
+    ["compute.prices", {}],
     ["compute.groups", cloud],
     ["compute.group", named],
     ["compute.start", start],

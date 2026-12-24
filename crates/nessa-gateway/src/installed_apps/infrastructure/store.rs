@@ -16,7 +16,7 @@ use nessa_apps_core::update::VersionTrust;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::AppRight;
 
-use crate::installed_apps::application::{AppStore, Installed, SetupChoice, StoreRefusal};
+use crate::installed_apps::application::{AppStore, Installed, KeptChoice, StoreRefusal};
 use crate::installed_apps::records::{AppRecords, RecordsRefusal};
 
 pub struct SqliteAppStore {
@@ -106,7 +106,7 @@ impl AppStore for SqliteAppStore {
         package: &VerifiedPackage,
         trust: VersionTrust,
         install_id: &str,
-        choice: &SetupChoice,
+        choice: &KeptChoice,
     ) -> Result<(), StoreRefusal> {
         let names: Vec<&str> = choice.turned_off.iter().map(|each| each.as_str()).collect();
         self.store

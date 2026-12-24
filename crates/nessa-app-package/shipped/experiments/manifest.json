@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
   "appId": "experiments",
-  "packageVersion": "0.4.2",
+  "packageVersion": "0.5.2",
   "entrypoint": "index.html",
   "icon": null,
   "requestedCapabilities": [
     "records.change",
     "chats.change",
-    "workspace.change"
+    "workspace.change",
+    "compute.change.everywhere"
   ],
   "views": [
     {
@@ -22,8 +23,8 @@
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 555159,
-      "sha256": "7bade9be2f45e137c0f84d9e2d7b36b476102a894b56ae09d6544e3eb83e043d"
+      "sizeBytes": 580804,
+      "sha256": "8c3421bc41347a8e74ca7b99c55be9e6acaf89eaf57e29e7d75583d1e84df7c6"
     }
   ]
 }

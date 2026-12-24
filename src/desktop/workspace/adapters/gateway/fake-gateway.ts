@@ -1681,6 +1681,18 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
       return Promise.resolve()
     },
     history: () => Promise.resolve(),
+    read: ({ terminalId, start, count }) => {
+      const screen = screens.get(terminalId)
+      if (!screen)
+        return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
+      const all = [...screen.lines, `$ ${screen.typed}`]
+      const from = Math.min(start ?? Math.max(0, all.length - count), all.length)
+      return Promise.resolve({
+        start: from,
+        lines: all.slice(from, from + count),
+        total: all.length,
+      })
+    },
     close: (terminalId) => {
       const at = terminals.findIndex((terminal) => terminal.terminalId === terminalId)
       if (at < 0)

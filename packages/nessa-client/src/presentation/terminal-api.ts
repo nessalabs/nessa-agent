@@ -2,6 +2,8 @@ import type { RpcRequester } from "../application/session-port.js"
 import { bounds, ProductMethod } from "../generated/product.js"
 import type {
   TerminalOpenParams,
+  TerminalReadParams,
+  TerminalReadResult,
   TerminalResumeSettings,
   TerminalResumeState,
   TerminalSummary,
@@ -13,10 +15,6 @@ import { checkedRequests } from "./checked-requests.js"
  * The person's terminals (`terminal.*`): real shells on the gateway's machine,
  * shown in views. The gateway lays the screen out and sends each view its
  * rows as `terminal.output` events; a view paints them and sends keys back.
- *
- * Only the owner's own window may call these. An agent never reaches a
- * terminal, and a request never names a folder: a shell starts in its
- * channel's folder, a Run where its conversation's agent works.
  *
  * Several views may show one terminal. The view the person is typing in sets
  * the size (`focus`); the others report their fit (`fit`) and scale.
@@ -38,6 +36,7 @@ export type TerminalApi = {
   input(terminalId: string, bytes: Uint8Array): Promise<void>
   /** Retained rows for one view, answered as a `history` message on that view. */
   history(terminalId: string, viewId: string, start: number, count: number): Promise<void>
+  read(params: TerminalReadParams): Promise<TerminalReadResult>
   /** End a terminal: hung up, then killed after 5 s, and gone from the list. */
   close(terminalId: string): Promise<void>
   /** Give a terminal the person's own name (1 to 80 characters); every list shows it. */
@@ -95,6 +94,8 @@ export function createTerminalApi(port: RpcRequester): TerminalApi {
     },
     history: (terminalId, viewId, start, count) =>
       done(ProductMethod.TerminalHistory, { terminalId, viewId, start, count }),
+    read: async (params) =>
+      (await session.request(ProductMethod.TerminalRead, params)) as TerminalReadResult,
     close: (terminalId) => done(ProductMethod.TerminalClose, { terminalId }),
     rename: (terminalId, title) =>
       done(ProductMethod.TerminalRename, { terminalId, title }),

@@ -1,5 +1,6 @@
 import {
   appRightsIncluded,
+  appRightsStartOff,
   type AppDesktopRequest,
   type AppRight,
   type AppSetupView,
@@ -315,9 +316,7 @@ describe("an update that asks again", () => {
     expect(
       offBeforeUpdate(
         {
-          requested: ["chats.change", "issues.change"],
           turnedOff: ["chats.change"],
-          added: ["issues.change"],
         },
         { requested: ["notifications", "tray", "localCode"], granted: ["tray"] },
       ),
@@ -368,7 +367,7 @@ describe("full chat access", () => {
     })
     expect(setupAnswer(allowed)?.turnedOff).toEqual([])
 
-    const update = (added: readonly GatewayAsk[]) =>
+    const update = (turnedOff: readonly GatewayAsk[]) =>
       setupAnswer(
         sheetReducer(closedSheet, {
           type: "openUpdate",
@@ -377,16 +376,11 @@ describe("full chat access", () => {
           digest: "e",
           capabilities: ["chats.read", "chats.change.everywhere", "chats.change"],
           desktop: [],
-          off: offBeforeUpdate(
-            { requested: added, turnedOff: [], added },
-            { requested: [], granted: [] },
-          ),
+          off: offBeforeUpdate({ turnedOff }, { requested: [], granted: [] }),
           trust: "local",
         }),
       )?.turnedOff
-    expect(update(["chats.change.everywhere", "chats.change"])).toEqual([
-      "chats.change.everywhere",
-    ])
+    expect(update(["chats.change.everywhere"])).toEqual(["chats.change.everywhere"])
     expect(update([])).toEqual([])
   })
 })
@@ -445,7 +439,7 @@ describe("rights by group", () => {
 
   it("[APPRIGHT-004|unit|everywhere-critical] makes every right that reaches everywhere critical and off at first, and no other", () => {
     for (const name of Object.keys(appRightsIncluded) as AppRight[]) {
-      const everywhere = name.endsWith(".everywhere") || name === "everything"
+      const everywhere = appRightsStartOff.includes(name)
       const facts = askFacts(name)
       expect([name, facts.critical, facts.startsOff === true]).toEqual([
         name,
@@ -478,27 +472,6 @@ describe("rights by group", () => {
       on: true,
     })
     expect(setupAnswer(changing)?.turnedOff).toEqual(["chats.change.everywhere"])
-  })
-
-  it("[APPRIGHT-004|unit|switches-agree] keeps a wider right on when an update adds one it already gives", () => {
-    const requested = ["chats.read.everywhere", "chats.change.everywhere"] as const
-    const computer = { requested: [], granted: [] }
-    expect(
-      offBeforeUpdate(
-        { requested, turnedOff: [], added: ["chats.read.everywhere"] },
-        computer,
-      ),
-    ).toEqual([])
-    expect(
-      offBeforeUpdate(
-        {
-          requested,
-          turnedOff: ["chats.change.everywhere"],
-          added: ["chats.read.everywhere"],
-        },
-        computer,
-      ),
-    ).toEqual(["chats.change.everywhere", "chats.read.everywhere"])
   })
 
   it("[APPRIGHT-004|unit|switches-agree] draws a group whose rights disagree as their own rows, and leaves them so", () => {

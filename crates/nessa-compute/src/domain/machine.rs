@@ -11,13 +11,21 @@ const LONGEST_SCRIPT: usize = 32 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ComputeCloud {
+    Boat,
     Modal,
     Lambda,
 }
 
 impl ComputeCloud {
+    pub const ALL: [Self; 3] = [Self::Boat, Self::Modal, Self::Lambda];
+
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|cloud| cloud.as_str() == name)
+    }
+
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Boat => "boat",
             Self::Modal => "modal",
             Self::Lambda => "lambda",
         }

@@ -1395,6 +1395,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "compute.prices": {
+    "readOnly": true,
+    "destructive": false
+  },
   "compute.groups": {
     "readOnly": true,
     "destructive": false
