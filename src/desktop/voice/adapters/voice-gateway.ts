@@ -12,6 +12,7 @@ import {
   type VoiceRefusalCode as VoiceRefusal,
 } from "@nessa/client"
 import {
+  VoiceCallUnknown,
   VoiceStartRefused,
   type VoiceFix,
   type VoiceGateway,
@@ -97,8 +98,15 @@ export function voiceGateway(connected: () => Promise<VoiceClient>): VoiceGatewa
       }
     },
     async renewCall(grantId): Promise<number> {
-      const answer = await (await connected()).voice.renewCall(grantId)
-      return answer.expiresAt
+      try {
+        const answer = await (await connected()).voice.renewCall(grantId)
+        return answer.expiresAt
+      } catch (error) {
+        throw error instanceof NessaVoiceError &&
+          error.refusal === VoiceRefusalCode.VoiceGrantUnknown
+          ? new VoiceCallUnknown()
+          : error
+      }
     },
     async endCall(grantId): Promise<void> {
       await (await connected()).voice.endCall(grantId)
