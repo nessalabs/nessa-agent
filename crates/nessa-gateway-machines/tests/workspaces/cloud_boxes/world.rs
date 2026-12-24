@@ -69,7 +69,7 @@ pub(crate) struct Audit {
 
 impl CloudBoxAudit for Audit {
     fn record(&self, event: &CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
-        if *self.refuses.lock().unwrap() == Some(event.action) {
+        if *self.refuses.lock().unwrap() == Some(event.action.as_str()) {
             return Err(CloudBoxError::RecordUnavailable("audit full".into()));
         }
         self.events.lock().unwrap().push(event.clone());
@@ -437,14 +437,14 @@ impl World {
 
     pub(crate) fn actions(&self) -> Vec<&'static str> {
         let events = self.audit.events.lock().unwrap();
-        events.iter().map(|event| event.action).collect()
+        events.iter().map(|event| event.action.as_str()).collect()
     }
 
     pub(crate) fn event(&self, action: &str) -> CloudBoxAuditEvent {
         let events = self.audit.events.lock().unwrap();
         events
             .iter()
-            .rfind(|event| event.action == action)
+            .rfind(|event| event.action.as_str() == action)
             .cloned()
             .unwrap_or_else(|| panic!("nothing said {action}"))
     }

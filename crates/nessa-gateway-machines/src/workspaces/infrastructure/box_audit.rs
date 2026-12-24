@@ -79,7 +79,7 @@ impl CloudBoxAudit for FileCloudBoxAudit {
             machine: event.machine.as_deref(),
             before: event.before.map(CloudBoxState::as_str),
             after: event.after.map(CloudBoxState::as_str),
-            action: event.action,
+            action: event.action.as_str(),
             cause: &event.cause,
             failure: event.failure,
             initiator: &event.initiator,

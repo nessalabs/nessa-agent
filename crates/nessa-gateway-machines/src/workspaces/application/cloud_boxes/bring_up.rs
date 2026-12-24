@@ -1,4 +1,6 @@
-use super::{meets, now_ms, request, seen::Seen, CloudBoxes, Placed, ENSURED_BOX_NAME, NESSA};
+use super::{
+    meets, now_ms, request, seen::Seen, CloudBoxAction, CloudBoxes, Placed, ENSURED_BOX_NAME, NESSA,
+};
 use crate::workspaces::domain::{
     BoxMachine, Cloud, CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId,
     CloudBoxName, CloudBoxRecord, MadeFor, Power, RefusedFor,
@@ -167,7 +169,7 @@ impl CloudBoxes {
         self.record(super::event(
             Some(&placed.record),
             &placed.record,
-            "wake_requested",
+            CloudBoxAction::WakeRequested,
             cause.into(),
             who,
         ))?;
@@ -177,7 +179,7 @@ impl CloudBoxes {
             Err(error) => {
                 return Err(self.failed(
                     &placed.record,
-                    "wake_failed",
+                    CloudBoxAction::WakeFailed,
                     error.to_string(),
                     error,
                     who,
@@ -187,7 +189,7 @@ impl CloudBoxes {
         let (own, _) = placed.record.owned()?;
         let url = self.address(&placed, &own.id, started).await;
         let ready = placed.record.ready_at(url.clone())?;
-        self.change(&placed.record, ready, "woken", cause, who)?;
+        self.change(&placed.record, ready, CloudBoxAction::Woken, cause, who)?;
         Ok((CloudBoxEndpoint { url }, connection))
     }
 
@@ -221,7 +223,7 @@ impl CloudBoxes {
         self.record(super::event(
             None,
             &placed.record,
-            "create_requested",
+            CloudBoxAction::CreateRequested,
             match made_for {
                 MadeFor::Person => "user_request".into(),
                 MadeFor::Thread => "thread_needs_it".into(),
@@ -250,7 +252,7 @@ impl CloudBoxes {
         placed.record = self.change(
             &failed,
             placed.record,
-            "create_requested",
+            CloudBoxAction::CreateRequested,
             "tried_again",
             who,
         )?;
@@ -290,8 +292,13 @@ impl CloudBoxes {
                         .after(Event::Answered(Answer::Good(machine)))?,
                     ..placed.record.clone()
                 };
-                placed.record =
-                    self.change(&placed.record, good, "machine_saved", "admitted", who)?;
+                placed.record = self.change(
+                    &placed.record,
+                    good,
+                    CloudBoxAction::MachineSaved,
+                    "admitted",
+                    who,
+                )?;
                 return Ok(placed);
             }
             Ok(made) => {
@@ -321,7 +328,7 @@ impl CloudBoxes {
         };
         let told = self.failed(
             &placed.record,
-            "machine_not_answered",
+            CloudBoxAction::MachineNotAnswered,
             error.to_string(),
             told,
             who,
@@ -376,7 +383,7 @@ impl CloudBoxes {
             Err(error) => {
                 return Err(self.failed(
                     &placed.record,
-                    "setup_failed",
+                    CloudBoxAction::SetupFailed,
                     error.to_string(),
                     error,
                     who,
@@ -387,9 +394,9 @@ impl CloudBoxes {
         let url = self.address(&placed, &own.id, set_up.url).await;
         let ready = placed.record.ready_at(url.clone())?;
         let (action, cause) = if new {
-            ("set_up", "gateway_answered")
+            (CloudBoxAction::SetUp, "gateway_answered")
         } else {
-            ("enrolled_again", "enrollment_reissued")
+            (CloudBoxAction::EnrolledAgain, "enrollment_reissued")
         };
         let ready = self.change(&placed.record, ready, action, cause, who)?;
         Ok(CloudBoxEnrollment {
@@ -406,8 +413,13 @@ impl CloudBoxes {
     ) -> Result<(Placed<'a>, Arc<dyn IConnection>), CloudBoxError> {
         let starts = self.own_machine(&placed, who).await? != MachineState::Running;
         if starts || placed.record.power == Power::Rests {
-            placed.record =
-                self.powered(&placed.record, Power::MayRun, "starting", "asked", who)?;
+            placed.record = self.powered(
+                &placed.record,
+                Power::MayRun,
+                CloudBoxAction::Starting,
+                "asked",
+                who,
+            )?;
         }
         let (own, machine) = placed.record.owned()?;
         let asked = request(&placed.record)?;
@@ -423,7 +435,7 @@ impl CloudBoxes {
             Ok(connection) => Ok((placed, connection)),
             Err(error) => Err(self.failed(
                 &placed.record,
-                "not_reached",
+                CloudBoxAction::NotReached,
                 error.to_string(),
                 about_the_box(error),
                 who,
@@ -440,7 +452,13 @@ impl CloudBoxes {
             Ok(seen) => seen,
             Err(error) => {
                 let cause = error.to_string();
-                return Err(self.failed(&placed.record, "not_read", cause, error, who));
+                return Err(self.failed(
+                    &placed.record,
+                    CloudBoxAction::NotRead,
+                    cause,
+                    error,
+                    who,
+                ));
             }
         };
         let why = match seen {
@@ -475,7 +493,7 @@ impl CloudBoxes {
         }
         self.failed(
             &placed.record,
-            "not_ready",
+            CloudBoxAction::NotReady,
             error.to_string(),
             about_the_box(error),
             who,
@@ -502,7 +520,7 @@ impl CloudBoxes {
         let refused = placed
             .record
             .refused(why)
-            .and_then(|refused| self.save(&placed.record, refused, "refused", who));
+            .and_then(|refused| self.save(&placed.record, refused, CloudBoxAction::Refused, who));
         match refused {
             Err(error) => error,
             Ok(refused) => {
@@ -511,7 +529,7 @@ impl CloudBoxes {
                     ..super::event(
                         Some(&placed.record),
                         &refused,
-                        "refused",
+                        CloudBoxAction::Refused,
                         told.to_string(),
                         who,
                     )
@@ -545,19 +563,25 @@ impl CloudBoxes {
             super::event(Some(&placed.record), &placed.record, action, cause, NESSA)
         };
         let stopped = async {
-            self.record(told("stop_refused_requested", about("not_admitted")))?;
+            self.record(told(
+                CloudBoxAction::StopRefusedRequested,
+                about("not_admitted"),
+            ))?;
             if let Err(error) = placed.machines.stop(machine, StopReason::NotAdmitted).await {
                 let cause = about(&error.to_string());
                 let error = CloudBoxError::Machine(error);
                 return Err(self.failed(
                     &placed.record,
-                    "stop_refused_failed",
+                    CloudBoxAction::StopRefusedFailed,
                     cause,
                     error,
                     NESSA,
                 ));
             }
-            self.record(told("stop_refused_taken", about("cloud_answered")))
+            self.record(told(
+                CloudBoxAction::StopRefusedTaken,
+                about("cloud_answered"),
+            ))
         };
         if let Err(error) = stopped.await {
             tracing::warn!(%error, box_id = %placed.record.box_id, "a machine that is not used may still run; it may cost money");

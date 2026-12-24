@@ -8,8 +8,8 @@ pub use boat_sign_in::{
     RENEW_MARGIN_MS, SIGN_IN_DEADLINE,
 };
 pub use cloud_boxes::{
-    BoxFuture, BoxHomes, BoxSetup, BoxTiming, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxBackend,
-    CloudBoxStore, CloudBoxes, GatewayProbe, SetUp, ENSURED_BOX_NAME,
+    BoxFuture, BoxHomes, BoxSetup, BoxTiming, CloudBoxAction, CloudBoxAudit, CloudBoxAuditEvent,
+    CloudBoxBackend, CloudBoxStore, CloudBoxes, GatewayProbe, SetUp, ENSURED_BOX_NAME,
 };
 pub use workspaces::{
     Agent37Enrollment, BoxCloud, ChoiceCause, CloudChoice, RecoveryAudit, RecoveryEvent, Settings,
