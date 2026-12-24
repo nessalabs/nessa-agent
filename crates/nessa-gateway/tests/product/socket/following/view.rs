@@ -328,7 +328,7 @@ async fn a_revoked_grant_ends_the_follow_before_the_next_read() {
         .await;
     assert_eq!(frames.len(), 1, "no frame read after the revocation");
     let ended = &frames[0];
-    assert_eq!(refusal(&ended), "forbidden");
+    assert_eq!(refusal(ended), "forbidden");
     client.close().await;
 }
 
@@ -421,7 +421,7 @@ async fn deleting_the_conversation_ends_its_follow() {
         .until(&id, has_ended)
         .await;
     let ended = frames.last().unwrap();
-    assert_eq!(refusal(&ended), "conversation_deleted");
+    assert_eq!(refusal(ended), "conversation_deleted");
     client.close().await;
 }
 
