@@ -507,6 +507,15 @@ impl InvocationRecord {
             .flatten()
     }
 
+    /// Whether the ending the domain gives this turn is that it finished,
+    /// even when its own result is a failure.
+    #[doc(hidden)]
+    pub fn settles_as_finished(&self) -> bool {
+        invocation_history(self).is_ok_and(|history| {
+            history.settlement_cause() == Some(SchedulingCause::ExecutionSettled)
+        })
+    }
+
     /// Whether a policy refused a tool and stopped this turn for it: the
     /// refusal saved with the turn says so, or the provider's report does.
     #[doc(hidden)]

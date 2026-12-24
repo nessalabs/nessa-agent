@@ -169,7 +169,11 @@ fn capture_stop(snapshot: &mut SessionSnapshot, id: &str, cause: SchedulingCause
     assert!(record.result.is_none());
     record.local_cancellation = Some(InvocationCancellationEvent {
         cause,
-        actor: matches!(cause, SchedulingCause::SessionClosed).then(actor),
+        actor: matches!(
+            cause,
+            SchedulingCause::SessionClosed | SchedulingCause::Suspended
+        )
+        .then(actor),
     });
     record.provider_report = Some(ExecutionReport::cancelled_locally(
         CleanupReport::confirmed(CloseOutcome { forced: false }),
@@ -2531,6 +2535,37 @@ async fn a_failure_after_the_agent_said_cancelled_ends_the_turn_once_it_is_the_r
             (SchedulingCause::Interrupted, 1)
         };
         assert_eq!((ending.cause, continued), (cause, successors));
+    }
+}
+
+#[tokio::test]
+async fn a_saved_failure_of_a_cancelled_turn_gets_one_ending_for_each_stop() {
+    for (cause, ending) in [
+        (
+            SchedulingCause::RunnerStopped,
+            SchedulingCause::ExecutionSettled,
+        ),
+        (
+            SchedulingCause::Suspended,
+            SchedulingCause::ExecutionSettled,
+        ),
+        (SchedulingCause::TurnStopped, SchedulingCause::TurnStopped),
+        (
+            SchedulingCause::SessionClosed,
+            SchedulingCause::SessionClosed,
+        ),
+    ] {
+        let mut snapshot = cut_off_while_running("ended").await.snapshot();
+        capture_stop(&mut snapshot, "ended", cause);
+        let turn = &mut snapshot.invocations[0];
+        turn.events.push(ExecutionEvent::new(
+            request("ended").execution_id,
+            ExecutionUpdate::Finished(ExecutionOutcome::Cancelled),
+        ));
+        turn.result = Some(Err(AgentError::Storage(StorageError::Io("full".into()))));
+        let (turn, continued) = recovered(snapshot).await;
+        assert_eq!(continued, 0, "{cause:?}");
+        assert_eq!(turn.ending().map(|edge| edge.cause), Some(ending));
     }
 }
 

@@ -101,13 +101,14 @@ fn believed_result(record: &InvocationRecord) -> Option<Outcome> {
     if whole || left == Some(Outcome::Finished) {
         return left;
     }
+    let failed = matches!(left, Some(Outcome::Failed(_)));
+    if failed && record.settles_as_finished() && !stopped_for_good(record) {
+        return Some(Outcome::Finished);
+    }
     match record.agent_outcome() {
         Some(ExecutionOutcome::Cancelled) if said_finished(record) => Some(Outcome::Finished),
         None => left.or_else(|| reported_failure(record).map(|error| outcome(&Err(error)))),
-        Some(ExecutionOutcome::Cancelled) => match left {
-            Some(Outcome::Failed(_)) if !stopped_for_good(record) => Some(Outcome::Finished),
-            left => left,
-        },
+        Some(ExecutionOutcome::Cancelled) => left,
         Some(_) => Some(Outcome::Finished),
     }
 }
