@@ -16,7 +16,6 @@ import type {
   AgentsSetExecutablePathResult,
   ApprovalModeChoice,
 } from "../generated/product.js"
-import { wellFormedText } from "./unicode.js"
 
 const utf8 = new TextEncoder()
 const modes = new Set(["ask", "auto", "full"])
@@ -256,17 +255,4 @@ export function agentsSetExecutablePath(
   if (runtimeStatus(result.status).agent !== sent.agent)
     throw new Error("Executable path result answers a different agent")
   return result as unknown as AgentsSetExecutablePathResult
-}
-
-export function executablePath(value: string | null): string | null {
-  if (value === null) return null
-  if (
-    typeof value !== "string" ||
-    !wellFormedText(value) ||
-    !value.startsWith("/") ||
-    value.includes("\0") ||
-    utf8.encode(value).byteLength > bounds.maxExecutablePathBytes
-  )
-    throw new Error("Invalid executable path")
-  return value
 }

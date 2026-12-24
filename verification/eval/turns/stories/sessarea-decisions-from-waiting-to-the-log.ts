@@ -82,12 +82,12 @@ export default story(
       (await chats.listDecisions({ conversationId })).decisions[0]?.autoPickPaused ===
       true
     assert.equal(
-      await chats.setDecisionAutoPick({ conversationId, askId, paused: true }),
+      (await chats.setDecisionAutoPick({ conversationId, askId, paused: true })).applied,
       true,
     )
     assert.equal(await paused(), true)
     assert.equal(
-      await chats.setDecisionAutoPick({ conversationId, askId, paused: false }),
+      (await chats.setDecisionAutoPick({ conversationId, askId, paused: false })).applied,
       true,
     )
     assert.equal(await paused(), false)
@@ -96,7 +96,7 @@ export default story(
       steps: [{ do: "text", chunks: ["Switching."] }, { do: "end" }],
     })
     assert.equal(
-      await chats.setDecisionAutoPick({ conversationId, askId, paused: true }),
+      (await chats.setDecisionAutoPick({ conversationId, askId, paused: true })).applied,
       false,
     )
     const { rows } = await waitFor(

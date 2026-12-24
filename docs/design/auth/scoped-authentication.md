@@ -487,8 +487,9 @@ explicit URLs must identify the product endpoint and are not silently rewritten.
 Old calls retain the existing spike behavior and `client.session` HelloOk view.
 Use typed overloads/facades so the product connection exposes `SessionReady` and
 product APIs without pretending its response is HelloOk. Both modes share the
-Nessa client SDK implementation. Add `client.auth.session()` and owner-only
-`client.credentials.issue/list/revoke()` on the product connection.
+Nessa client SDK implementation. Add `client.connection.get()` and owner-only
+`client.organization.issueCredential`, `listCredentials` and `revokeCredential`
+on the product connection.
 
 There is no automatic downgrade or shared-token fallback on `/session`. Scoped
 credentials are never turned into spike identities, and the spike router has no

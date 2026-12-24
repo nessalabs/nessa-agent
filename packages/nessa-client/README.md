@@ -146,13 +146,6 @@ reached the socket, not what your application processed. A `for await` break,
 `close()`, or abort signal releases the subscription. Save checkpoints outside
 this client if they must survive process exit.
 
-`stopThread(threadId)` captures the live SDK lifecycle's active execution through
-`conversation.peek`, without opening a provider or scanning a bounded display view. If none runs it returns `{ outcome: "no_active_turn" }` and targets
-no queued work. Pass `executionId` to stop one known queued or running execution
-directly. A newer turn never replaces that captured target; the agent attachment
-stays open. The existing control error reports uncertain acknowledgements: inspect
-current state before another deliberate stop.
-
 ### Event ordering contracts
 
 These are event-batch contracts, separate from replacement-view subscriptions.

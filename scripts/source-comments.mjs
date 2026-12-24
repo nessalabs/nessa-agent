@@ -109,8 +109,6 @@ export const cleanScripts = [
   "src/desktop/settings/ui/setup-tab.tsx",
   "src/desktop/settings/ui/workspace-tab.tsx",
   "src/desktop/workspace/application/usecases/navigation.test.ts",
-  "packages/nessa-client/src/application/issue-error.ts",
-  "packages/nessa-client/src/presentation/issue-api.ts",
   "packages/nessa-client/src/protocol/issue-validate.ts",
   "scripts/architecture/logical-gateway.mjs",
   "scripts/architecture/phase-table.mjs",

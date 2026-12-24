@@ -3,11 +3,9 @@ import test from "node:test"
 
 import { streamOwnerViolations } from "./stream-owners.mjs"
 
-const importLine = [
-  "import type { ConversationApi }",
-  "fr" + "om",
-  '"@nessa/client"',
-].join(" ")
+const importLine = ["import type { ClientGroups }", "fr" + "om", '"@nessa/client"'].join(
+  " ",
+)
 
 const secondChatClient = `
 let subscription: ThreadSubscription | undefined
@@ -131,6 +129,33 @@ test("the issue feed and the agent catalogue have one owner per window", () => {
   )
 })
 
+test("Nessa Cloud's webhooks have one owner", () => {
+  const refused = (line) =>
+    streamOwnerViolations("src/desktop/home/adapters/hooks.ts", line).filter(
+      (violation) => violation.includes("Nessa Cloud webhooks"),
+    )
+  for (const action of [
+    "listWebhooks",
+    "createWebhook",
+    "setWebhookSigningSecret",
+    "revokeWebhook",
+    "listWebhookDeadLetters",
+    "removeWebhookDeadLetter",
+  ]) {
+    const line = `(await connected()).cloud.${action}(params)`
+    assert.equal(refused(line).length, 1, line)
+    assert.deepEqual(
+      streamOwnerViolations(
+        "src/desktop/settings/adapters/nessa-cloud-webhooks-gateway.ts",
+        line,
+      ),
+      [],
+      line,
+    )
+  }
+  assert.deepEqual(refused("(await connected()).cloud.getUsage()"), [])
+})
+
 test("reaching the subscriptions API another way is refused too", () => {
   for (const line of [
     "const { view } = c.subscriptions",
@@ -140,13 +165,8 @@ test("reaching the subscriptions API another way is refused too", () => {
     "const { read } = c.conversation",
     "(await connected()).subscribe(conversationId)",
     "createConversationReadTools({ conversation })",
-    'readonly conversation: Pick<ConversationApi, "shares" | "read">',
-    "connected: () => Promise<{ conversation: ConversationApi }>",
+    'readonly sessions: Pick<ClientGroups["sessions"], "rename" | "get">',
     "const c = (await connected()).subscriptions\n",
-    "interface Api extends ConversationApi {}",
-    "const byId: Record<string, ConversationApi> = {}",
-    "const api = value as ConversationApi",
-    "const api = value satisfies ConversationApi",
     'import "./a.css"\nconst x = await gw.conversation.read(id)\n' + importLine,
     'const ui = import("./ui")\nconst x = await gw.conversation.read(id)\n' + importLine,
   ])
@@ -163,10 +183,9 @@ test("store subscriptions and code outside src are not gateway streams", () => {
     ["src/desktop/installed-apps/model/outside-keys.ts", 'chats: ["conversation.read"]'],
     [
       "src/desktop/settings/adapters/rules.ts",
-      'conversation: Pick<ConversationApi, "permissionRules">',
+      'sessions: Pick<ClientGroups["sessions"], "rename">',
     ],
     ["src/desktop/settings/adapters/rules.ts", importLine],
-    ["src/desktop/settings/adapters/rules.ts", 'type A = ConversationApi["answer"]'],
     ["src/desktop/voice/adapters/calls.ts", "this.subscriptions.clear()"],
     ["src/desktop/voice/adapters/calls.ts", "for (const s of this.subscriptions) s()"],
     ["src/desktop/voice/adapters/calls.ts", "return this.subscriptions\n"],

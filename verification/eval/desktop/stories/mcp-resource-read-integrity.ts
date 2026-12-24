@@ -136,8 +136,8 @@ async function readFixtureInBrowser(input: {
                     },
                   }
                 },
-                (error: { reason?: string }) => {
-                  errorKind = error.reason ?? "other"
+                (error: { reason?: string; cause?: { name?: string } }) => {
+                  errorKind = error.cause?.name ?? error.reason ?? "other"
                   return { kind: "failed" as const }
                 },
               )
@@ -302,7 +302,7 @@ export default story(
         }
         if (control === "corrupt" || control === "truncated") {
           assert.equal(outcome.apiAccepted, false)
-          assert.equal(outcome.errorKind, "unreadable")
+          assert.equal(outcome.errorKind, "FileMismatch")
         }
         if (control.startsWith("remove-")) {
           assert.equal(outcome.canceled, true)
@@ -319,7 +319,7 @@ export default story(
           if (control === "later-concurrent") assert.equal(outcome.acceptances, 3)
           if (control === "later-corrupt" || control === "later-truncated") {
             assert.equal(outcome.acceptances, 1)
-            assert.equal(outcome.errorKind, "unreadable")
+            assert.equal(outcome.errorKind, "FileMismatch")
           }
           if (control === "later-replaced") assert.equal(outcome.secondState, "live")
         }

@@ -3,6 +3,7 @@ import { isRetryableConnectionError } from "./connect-retry.js"
 import { CallFailed } from "./call-errors.js"
 import { refusalCode } from "./refusal-code.js"
 import {
+  ConversationErrorCode,
   GuestDialErrorCode,
   OrgErrorCode,
   SessionCloseReason,
@@ -53,6 +54,7 @@ const endedOrg = new Set<string>([OrgErrorCode.NoOffer, OrgErrorCode.NotAMember]
 const busy = new Set<string>([
   OrgErrorCode.OrgUnavailable,
   GuestDialErrorCode.GuestUnavailable,
+  ConversationErrorCode.TemporarilyUnavailable,
 ])
 const signAgain = new Set<string>([
   GuestDialErrorCode.StatementExpired,
