@@ -12,20 +12,22 @@ use std::{
 use workspace_sdk::{
     domain::machines::MoveKey,
     moving::{
-        Carried, Decision, FileMoveRecords, Folder, IFolder, MoveError, Mover, Refusal, Standing,
-        Why,
+        Carried, Decision, FileMoveRecords, Folder, IFolder, IMoveRecords, MoveError, Mover,
+        Refusal, Standing, Why,
     },
 };
 
 pub struct Carrier {
     mover: Mover,
+    records: Arc<FileMoveRecords>,
 }
 
 impl Carrier {
     pub fn new(records: PathBuf) -> Result<Self, AwayError> {
-        let records = FileMoveRecords::new(records).map_err(files)?;
+        let records = Arc::new(FileMoveRecords::new(records).map_err(files)?);
         Ok(Self {
-            mover: Mover::new(Arc::new(records)),
+            mover: Mover::new(records.clone()),
+            records,
         })
     }
 }
@@ -126,7 +128,7 @@ impl Files for Carrier {
         if !there.is_empty() {
             told.push(format!(
                 "Stayed on the other machine, and goes with it: {}",
-                there.join(", ")
+                leftovers::some_of(&there)
             ));
         }
         told.extend(Leftovers::of(root).let_go(&home).await);
@@ -169,8 +171,10 @@ impl Files for Carrier {
             Work::Returning => self.mover.give_up(&moving, None, Some(&folder)).await,
             Work::Home | Work::There => Ok(()),
         };
-        let decided = MoveError::Decided(Decision::Moved);
-        let came_home = was == Work::Returning && ended == Err(decided);
+        let came_home = was == Work::Returning && {
+            let stands = self.records.decide(&moving, Decision::Returned).await;
+            stands.map_err(files)? == Decision::Moved
+        };
         match ended {
             Ok(()) | Err(MoveError::Lost | MoveError::Decided(_)) => {}
             Err(error) => return Err(files(error)),

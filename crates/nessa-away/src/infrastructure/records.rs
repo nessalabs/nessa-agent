@@ -12,7 +12,7 @@ use std::{
     path::PathBuf,
 };
 
-const MAX_BYTES: u64 = 64 * 1024;
+const MAX_BYTES: u64 = 256 * 1024;
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -254,6 +254,9 @@ impl AwayRecords for FileAwayRecords {
     fn save(&self, away: &AwayRecord) -> Result<(), AwayError> {
         let name = file_name(&away.thread)?;
         let bytes = serde_json::to_vec_pretty(&Stored::from(away)).map_err(record)?;
+        if bytes.len() as u64 > MAX_BYTES {
+            return Err(record("it is too long to be read again"));
+        }
         create_directory(&self.root).map_err(record)?;
         let directory = PrivateDirectory::open_root(&self.root).map_err(record)?;
         let next = directory.reserve_temp().map_err(record)?;

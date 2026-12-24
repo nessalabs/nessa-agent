@@ -5,7 +5,7 @@ use nessa_away::{
     application::{AwayRecords, Place, ThreadStands, Turn},
     domain::AwayError,
 };
-use nessa_away_core::{Machine, Site, Stands, Work};
+use nessa_away_core::{Away, Machine, Site, Stands, Work};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
 
@@ -86,7 +86,7 @@ async fn spec_away_009_a_turn_works_on_the_project_as_it_is_and_brings_its_work_
     assert_eq!(git(&world.project, &["status", "--porcelain"]), before);
     assert_eq!(git(&world.project, &["branch", "--show-current"]), "main");
 
-    *world.cloud.far.writes.lock().unwrap() = Some(("made.txt", "there"));
+    *world.cloud.far.writes.lock().unwrap() = vec![("made.txt".into(), "there")];
     let (ended, heard) = world.turn("one").await;
     assert_eq!(ended, Ok("Completed".into()));
     let there = world.cloud.root.join(&world.record().machine.id);
@@ -208,7 +208,7 @@ async fn spec_away_012_files_that_stay_are_told_and_come_later() {
         .await
         .unwrap();
     world.cloud.far.does([Does::Runs]);
-    *world.cloud.far.writes.lock().unwrap() = Some(("made.txt", "there"));
+    *world.cloud.far.writes.lock().unwrap() = vec![("made.txt".into(), "there")];
     let heard = Heard::default();
     let (stop, stopped) = watch::channel(false);
     let asked = turn("one");
@@ -244,7 +244,7 @@ async fn spec_away_012_a_change_made_here_meanwhile_is_never_written_over() {
         .await
         .unwrap();
     world.cloud.far.does([Does::Runs]);
-    *world.cloud.far.writes.lock().unwrap() = Some(("made.txt", "there"));
+    *world.cloud.far.writes.lock().unwrap() = vec![("made.txt".into(), "there")];
     let heard = Heard::default();
     let (stop, stopped) = watch::channel(false);
     let asked = turn("one");
@@ -279,7 +279,7 @@ async fn spec_away_013_a_restart_brings_the_files_home() {
         .await
         .unwrap();
     world.cloud.far.does([Does::Runs]);
-    *world.cloud.far.writes.lock().unwrap() = Some(("made.txt", "there"));
+    *world.cloud.far.writes.lock().unwrap() = vec![("made.txt".into(), "there")];
     let aways = world.aways.clone();
     let heard = Arc::new(Heard::default());
     let told = heard.clone();
@@ -380,7 +380,7 @@ async fn spec_away_003_a_machine_a_person_deleted_leaves_the_files_as_they_were_
         .await
         .unwrap();
     world.cloud.far.does([Does::Runs]);
-    *world.cloud.far.writes.lock().unwrap() = Some(("made.txt", "there"));
+    *world.cloud.far.writes.lock().unwrap() = vec![("made.txt".into(), "there")];
     let heard = Heard::default();
     let (stop, stopped) = watch::channel(false);
     let asked = turn("one");
@@ -667,7 +667,7 @@ async fn spec_away_012_a_secret_made_there_is_named_and_stays_there() {
         .admit(world.ask(THREAD, Place::New))
         .await
         .unwrap();
-    *world.cloud.far.writes.lock().unwrap() = Some((".env", "KEY=value"));
+    *world.cloud.far.writes.lock().unwrap() = vec![(".env".into(), "KEY=value")];
     let (ended, heard) = world.turn("one").await;
     ended.unwrap();
     let told = heard.text();
@@ -935,4 +935,48 @@ async fn spec_away_012_every_notice_waits_until_a_turn_says_it() {
         "{told}"
     );
     assert!(world.record().notices.is_empty());
+}
+
+#[tokio::test]
+async fn spec_away_012_work_that_came_home_before_its_machine_went_is_not_called_lost() {
+    let world = placed(World::new()).await;
+    world.turn("one").await.0.unwrap();
+    let mut record = world.record();
+    let away = record.away;
+    record.away = Away::restored(Work::Returning, away.machine(), away.trips()).unwrap();
+    world.records().save(&record).unwrap();
+    world.cloud.boxes.lock().unwrap().clear();
+    world.aways.look().await;
+    let record = world.record();
+    assert_eq!(record.away.work(), Work::Home);
+    assert!(record.notices.is_empty(), "{:?}", record.notices);
+}
+
+#[tokio::test]
+async fn spec_away_012_what_waits_to_be_said_stays_short_and_is_said_once() {
+    let world = placed(World::without_moves()).await;
+    let mut record = world.record();
+    record.will_say(vec!["Again.".into(), "Again.".into()]);
+    record.will_say(vec!["Again.".into()]);
+    assert_eq!(record.notices, ["Again."]);
+    record.will_say((0..100).map(|n| format!("Number {n}.")).collect());
+    assert_eq!(record.notices.len(), 20);
+    assert_eq!(record.notices.last().unwrap(), "Number 99.");
+    world.records().save(&record).unwrap();
+    assert_eq!(world.record().notices, record.notices);
+    record.notices = vec!["x".repeat(300 * 1024)];
+    assert!(world.records().save(&record).is_err());
+    assert_eq!(world.record().notices.len(), 20);
+}
+
+#[tokio::test]
+async fn spec_away_012_many_secrets_made_there_are_told_in_short() {
+    let world = placed(World::new()).await;
+    let many = (0..1000).map(|n| (format!("{n:0>240}.pem"), "key"));
+    *world.cloud.far.writes.lock().unwrap() = many.collect();
+    let (ended, heard) = world.turn("one").await;
+    ended.unwrap();
+    let told = heard.text();
+    assert!(told.contains("more"), "{told}");
+    assert!(told.len() < 4000, "{}", told.len());
 }

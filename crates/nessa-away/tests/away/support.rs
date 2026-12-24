@@ -46,7 +46,7 @@ pub struct Far {
     pub lost: Mutex<u32>,
     pub refuses: Mutex<BTreeMap<&'static str, AwayError>>,
     pub folders_lost: Mutex<bool>,
-    pub writes: Mutex<Option<(&'static str, &'static str)>>,
+    pub writes: Mutex<Vec<(String, &'static str)>>,
     root: Mutex<PathBuf>,
     text: Mutex<String>,
     turn: Mutex<Option<(String, Does, &'static str)>>,
@@ -90,7 +90,7 @@ impl Far {
                     does.remove(0)
                 };
                 *self.text.lock().unwrap() = params["text"].as_str().unwrap().into();
-                if let Some((name, text)) = self.writes.lock().unwrap().take() {
+                for (name, text) in self.writes.lock().unwrap().drain(..) {
                     std::fs::write(self.root.lock().unwrap().join(name), text).unwrap();
                 }
                 let id = params["executionId"].as_str().unwrap().to_owned();

@@ -106,7 +106,7 @@ impl Aways {
         let cause = told
             .iter()
             .fold(cause.to_owned(), |cause, told| format!("{cause}. {told}"));
-        hand.record.notices.extend(told);
+        hand.record.will_say(told);
         self.saved(hand, &before, action, &cause)
     }
 
@@ -376,13 +376,10 @@ impl<'a> Steps<'a> {
     }
 
     pub fn done(&self, step: Step, said: Vec<String>) {
-        match step {
-            Step::SendFiles => {
-                let stayed = (!said.is_empty())
-                    .then(|| format!("Stayed on this machine: {}", said.join(", ")));
-                self.sending(ToolStatus::Completed, stayed);
-            }
-            _ => {}
+        if step == Step::SendFiles {
+            let stayed =
+                (!said.is_empty()).then(|| format!("Stayed on this machine: {}", said.join(", ")));
+            self.sending(ToolStatus::Completed, stayed);
         }
     }
 

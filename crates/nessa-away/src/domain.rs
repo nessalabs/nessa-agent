@@ -1,6 +1,8 @@
 use nessa_away_core::{Away, Machine, Site};
 use std::{fmt, path::PathBuf};
 
+const MOST_NOTICES: usize = 20;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AwayMachine {
     pub id: String,
@@ -49,6 +51,16 @@ impl AwayRecord {
 
     pub fn move_key(&self) -> String {
         format!("{}-{}", self.thread, self.away.trips())
+    }
+
+    pub fn will_say(&mut self, told: Vec<String>) {
+        for told in told {
+            if !self.notices.contains(&told) {
+                self.notices.push(told);
+            }
+        }
+        let over = self.notices.len().saturating_sub(MOST_NOTICES);
+        self.notices.drain(..over);
     }
 
     pub fn arrived_by(&self) -> String {

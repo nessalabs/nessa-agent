@@ -13,6 +13,7 @@ const MOVES: &str = "moves";
 const REPLACED: &str = "old";
 const GIVEN_UP: &str = "given-up";
 const NAMED: usize = 5;
+const LONGEST: usize = 200;
 
 pub(super) struct Leftovers {
     home: PathBuf,
@@ -114,8 +115,15 @@ pub(super) async fn let_go_there(folder: &dyn IFolder, done: &[&MoveKey]) {
     }
 }
 
-fn some_of(names: &[String]) -> String {
-    let said = names[..names.len().min(NAMED)].join(", ");
+pub(super) fn some_of(names: &[String]) -> String {
+    let named = names.iter().take(NAMED);
+    let said = named
+        .map(|name| match name.char_indices().nth(LONGEST) {
+            Some((end, _)) => format!("{}…", &name[..end]),
+            None => name.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
     match names.len().saturating_sub(NAMED) {
         0 => said,
         more => format!("{said} and {more} more"),
