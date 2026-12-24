@@ -606,10 +606,10 @@ async fn dispatch(
     };
     let app = session.app_identity();
     match right.group {
-        AppRightGroup::Agents => nothing_done(&frame.id, "unknown_method"),
-        AppRightGroup::Artifacts => match method {
-            _ => nothing_done(&frame.id, "unknown_method"),
-        },
+        AppRightGroup::Agents
+        | AppRightGroup::Artifacts
+        | AppRightGroup::Chats
+        | AppRightGroup::Projects => nothing_done(&frame.id, "unknown_method"),
         AppRightGroup::Devices => match method {
             ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
                 super::remote::dispatch(state, app, frame)
@@ -626,7 +626,6 @@ async fn dispatch(
         | AppRightGroup::Records
         | AppRightGroup::Sharing
         | AppRightGroup::Voice => nothing_done(&frame.id, "forbidden"),
-        AppRightGroup::Chats | AppRightGroup::Projects => nothing_done(&frame.id, "unknown_method"),
         AppRightGroup::Usage if method == ProductMethod::UsageSummary => {
             super::usage::dispatch(state, app, frame).await
         }

@@ -172,8 +172,8 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `conversation.delete` | `conversation` | Ordinary | Deletions | Request(CatalogueWrite) |
 | `conversation.reorder` | `conversation` | Control | Controls | Request(CatalogueWrite) |
 | `artifact.read` | `nessa-gateway-work` `artifacts/files.rs` | Ordinary | ArtifactReads | ManifestThenArtifactRead |
-| `attachment.begin` | `attachment` | Ordinary | UploadBegins | Request(CatalogueWrite) |
-| `attachment.write` | `attachment::dispatch_write` | Ordinary | Requests | Manifest |
+| `attachment.begin` | `nessa-gateway-sessions` `attachments` | Ordinary | UploadBegins | Request(CatalogueWrite) |
+| `attachment.write` | `nessa-gateway-sessions` `attachments` | Ordinary | Requests | Manifest |
 | `agents.list` | `socket` | Ordinary | Requests | Manifest |
 | `agents.setNativeHooks` | `socket` | Ordinary | Requests | Manifest |
 | `agents.follow` | `following` | Ordinary | ConnectionOwned | FollowAgents |
