@@ -27,7 +27,6 @@
 
 mod acting;
 mod admission;
-mod app_conversations;
 mod app_session;
 mod app_tabs;
 mod areas;
@@ -84,18 +83,16 @@ mod credential_shapes;
 #[path = "../../tests/product/groups.rs"]
 mod groups;
 mod id_page;
-mod installed_apps;
+mod issue_access;
+mod issue_source;
+mod issues;
+mod model_accounts;
 #[cfg(test)]
 #[path = "../../tests/product/owners.rs"]
 mod owners;
 #[cfg(test)]
 #[path = "../../tests/product/people.rs"]
 mod people;
-pub use installed_apps::{catalogue_fits, listing_fits};
-mod issue_access;
-mod issue_source;
-mod issues;
-mod model_accounts;
 pub use budgets::BudgetRoutes;
 pub use model_accounts::ModelAccountRoutes;
 mod guest;
@@ -126,7 +123,6 @@ pub use conversation::dispatch as dispatch_conversation;
 #[cfg(any(test, feature = "test-support"))]
 pub use socket::HostProductFixture;
 
-mod trusted_apps;
 mod usage;
 pub use usage::UsageRoutes;
 mod account_key;

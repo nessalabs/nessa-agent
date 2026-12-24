@@ -3,7 +3,7 @@
 \* apps.install and apps.read past one socket frame
 \* (crates/nessa-installed-apps/src/transfer.rs,
 \* crates/nessa-installed-apps/src/application.rs,
-\* crates/nessa-gateway/src/product/installed_apps.rs).
+\* crates/nessa-gateway-work/src/installed_apps/packages.rs).
 \* A transfer belongs to the socket connection that made it. Two
 \* connections, two transfer ids, room for one transfer at a time across the
 \* gateway, a package of two parts. A client sends either the package the

@@ -164,13 +164,11 @@ async fn with_slots() -> (IssueFixture, Arc<FakeSlots>) {
         Box::new(nessa_gateway_work::installed_apps::SqliteAppStore::open(&folder.join("apps.sqlite3")).unwrap()),
         Arc::new(NoAudit),
         Arc::new(nessa_gateway_work::installed_apps::CedarAppVersionPolicy::new().unwrap()),
-        crate::product::listing_fits,
-        crate::product::catalogue_fits,
+        nessa_gateway_work::installed_apps::listing_fits,
+        nessa_gateway_work::installed_apps::catalogue_fits,
     );
-    fixture.state = fixture
-        .state
-        .clone()
-        .with_apps(Arc::new(apps))
+    let state = fixture.state.clone().with_apps(Arc::new(apps));
+    fixture.state = super::super::installed_apps_tests::with_apps_area(state)
         .with_provider_slots(slots.clone());
     (fixture, slots)
 }

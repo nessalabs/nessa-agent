@@ -5146,6 +5146,10 @@ impl ProductMethod {
             ProductMethod::McpServersRevoke => {
                 within::<nessa_contract_work::methods::McpServersRevoke>()
             }
+            ProductMethod::AppsUninstall => within::<nessa_contract_work::methods::AppsUninstall>(),
+            ProductMethod::AppsBlockSource => {
+                within::<nessa_contract_work::methods::AppsBlockSource>()
+            }
             ProductMethod::GithubLiveEvents => {
                 within::<nessa_contract_work::methods::GithubLiveEvents>()
             }

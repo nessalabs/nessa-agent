@@ -210,7 +210,6 @@ async fn serve_authenticated<S>(
 {
     // This guard belongs to the connection loop, never a cloned request state.
     let mut vault_session = super::vault::ConnectionVault::attach(&mut state, &session);
-    super::installed_apps::attach_transfers(&mut state);
     super::issues::attach_slot_pages(&mut state);
     let (sink, mut incoming) = socket.split();
     // The socket's one event numbering, continued by its subscription frames
@@ -318,6 +317,7 @@ async fn serve_authenticated<S>(
         ordinary_send.downgrade(),
         Arc::clone(&ordinary_slots),
     );
+    state.accounts.app_transfers = state.accounts.held_transfers.find(connection_id);
     let docs = state.live_docs.as_ref().filter(|_| !is_guest(&session));
     let docs = docs.map(|hub| {
         let (desk, signals) = hub.connect(super::docs::owner(&session));
@@ -1000,31 +1000,6 @@ fn dispatch_authorized<'a>(
             Box::pin(
                 async move { super::model_accounts::dispatch(state, session, method, frame).await },
             )
-        }
-        ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
-            Box::pin(async move { super::trusted_apps::dispatch(state, session, frame).await })
-        }
-        ProductMethod::AppsStarter
-        | ProductMethod::AppsReview
-        | ProductMethod::AppsInstall
-        | ProductMethod::AppsUpdate
-        | ProductMethod::AppsInstalled
-        | ProductMethod::AppsRead
-        | ProductMethod::AppsCatalogue
-        | ProductMethod::AppsCatalogueRead
-        | ProductMethod::AppsUninstall
-        | ProductMethod::AppsApproveVersion
-        | ProductMethod::AppsBlockSource
-        | ProductMethod::AppsSetMounted
-        | ProductMethod::AppsPermissions
-        | ProductMethod::AppsSetPermission
-        | ProductMethod::AppsIssueCredential
-        | ProductMethod::AppsRevokeCredentials
-        | ProductMethod::AppsStop
-        | ProductMethod::AppsTransferBegin
-        | ProductMethod::AppsTransferWrite
-        | ProductMethod::AppsTransferRead => {
-            Box::pin(async move { super::installed_apps::dispatch(state, session, frame).await })
         }
         // Every other `conversation.` method. On a socket the record reads and
         // the subscriptions are served before this stage and never reach it.

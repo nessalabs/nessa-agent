@@ -11,7 +11,9 @@ use nessa_auth::application::app_credential::{AppCredentialSnapshot, AppCredenti
 use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, CredentialId};
-use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, SqliteAppStore};
+use nessa_gateway_work::installed_apps::{
+    catalogue_fits, listing_fits, CedarAppVersionPolicy, SqliteAppStore,
+};
 use nessa_installed_apps::application::{
     AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppProjects, ApprovalChange,
     AppsAudit, AppsCaller, AppsCause, AppsError, AppsEvent, AppsRecord, AuditUnavailable,
@@ -57,13 +59,13 @@ fn owner() -> AppsCaller {
 }
 
 fn apps() -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
-    apps_fitting(crate::product::listing_fits)
+    apps_fitting(listing_fits)
 }
 
 fn apps_fitting(
     fits: nessa_installed_apps::application::ListingFits,
 ) -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
-    apps_with(fits, crate::product::catalogue_fits)
+    apps_with(fits, catalogue_fits)
 }
 
 fn apps_with(
@@ -1609,7 +1611,7 @@ async fn spec_plugin_006_team_approves_version() {
 
 #[tokio::test]
 async fn spec_plugin_006_approvals_past_the_bound_are_refused_and_recorded() {
-    let (_folder, apps, audit) = apps_with(crate::product::listing_fits, |_| true);
+    let (_folder, apps, audit) = apps_with(listing_fits, |_| true);
     for index in 0..nessa_app_package::MAX_APPROVED_VERSIONS {
         let (package, _) = version_of(
             &apps,
@@ -2113,7 +2115,7 @@ async fn spec_plugin_006_no_app_installs_past_what_one_listing_frame_holds() {
     assert!(installed < nessa_installed_apps::application::MAX_INSTALLED_APPS);
     let listed = apps.installed().await.unwrap();
     assert_eq!(listed.len(), installed);
-    assert!(crate::product::listing_fits(&listed));
+    assert!(listing_fits(&listed));
 }
 
 #[tokio::test]
@@ -3112,7 +3114,7 @@ async fn spec_plugin_018_an_app_another_window_added_is_not_added_again() {
 #[tokio::test]
 async fn spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship() {
     use nessa_apps_core::shipped::MAX_SHIPPED_VERSIONS;
-    let (_folder, tight, _) = apps_with(crate::product::listing_fits, |entries| {
+    let (_folder, tight, _) = apps_with(listing_fits, |entries| {
         entries.len() <= MAX_SHIPPED_VERSIONS
     });
     let (package, _) = version_of(&tight, "1.0.0", &[], &[], Some("apps.example.com")).await;
@@ -3120,7 +3122,7 @@ async fn spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship()
         approve(&tight, "a1".into(), &package).await,
         Err(AppsError::TeamRulesFull)
     );
-    let (_folder, roomy, _) = apps_with(crate::product::listing_fits, |entries| {
+    let (_folder, roomy, _) = apps_with(listing_fits, |entries| {
         entries.len() <= MAX_SHIPPED_VERSIONS + 1
     });
     assert_eq!(approve(&roomy, "a1".into(), &package).await, Ok(true));
@@ -3131,10 +3133,10 @@ fn older_store(folder: &std::path::Path, digest: &str) -> std::path::PathBuf {
     nessa_local_storage::create_directory(&root).unwrap();
     let path = root.join("apps.sqlite3");
     drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
-    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let connection = rusqlite::Connection::open(&path).unwrap();
     connection
         .execute_batch(include_str!(
-            "../../../nessa-app-package/tests/fixtures/installed_store_v4.sql"
+            "../../nessa-app-package/tests/fixtures/installed_store_v4.sql"
         ))
         .unwrap();
     connection
@@ -3158,8 +3160,8 @@ async fn spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped() {
             Box::new(SqliteAppStore::open(&path).unwrap()),
             audit.clone(),
             versions(),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         )
     };
     assert_eq!(open().settle_unrecorded(), Err(AppsError::AuditUnavailable));
@@ -3202,8 +3204,8 @@ async fn spec_plugin_018_approving_a_dropped_version_again_records_the_drop_firs
         Box::new(SqliteAppStore::open(&path).unwrap()),
         audit.clone(),
         versions(),
-        crate::product::listing_fits,
-        crate::product::catalogue_fits,
+        listing_fits,
+        catalogue_fits,
     );
     *audit.refuse_from.lock().unwrap() = Some(0);
     assert_eq!(
@@ -3253,8 +3255,8 @@ async fn spec_plugin_018_a_drop_recorded_twice_is_one_record() {
                 Arc::new(Noon),
             )),
             versions(),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         );
         assert_eq!(apps.settle_unrecorded(), Ok(1));
     }
@@ -3308,8 +3310,8 @@ fn reopened(folder: &tempfile::TempDir, audit: &Arc<Kept>) -> InstalledApps {
         ),
         audit.clone(),
         versions(),
-        crate::product::listing_fits,
-        crate::product::catalogue_fits,
+        listing_fits,
+        catalogue_fits,
     )
     .with_credentials(Arc::new(Principals))
 }
@@ -3713,10 +3715,10 @@ fn version_5_store(folder: &std::path::Path) -> std::path::PathBuf {
     nessa_local_storage::create_directory(&root).unwrap();
     let path = root.join("apps.sqlite3");
     drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
-    nessa_local_database::rusqlite::Connection::open(&path)
+    rusqlite::Connection::open(&path)
         .unwrap()
         .execute_batch(include_str!(
-            "../../../nessa-app-package/tests/fixtures/installed_store_v5.sql"
+            "../../nessa-app-package/tests/fixtures/installed_store_v5.sql"
         ))
         .unwrap();
     path
@@ -3733,7 +3735,7 @@ fn stored_manifest(package: &InlinePackage) -> Vec<u8> {
 fn older_team_install(folder: &std::path::Path, package: &InlinePackage) {
     let path = version_5_store(folder);
     let verified = nessa_app_package::admit_inline_package(package).unwrap();
-    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let connection = rusqlite::Connection::open(&path).unwrap();
     connection
         .execute(
             "INSERT INTO installed_apps (app_id, manifest) VALUES ('notes', ?1)",
@@ -3744,7 +3746,7 @@ fn older_team_install(folder: &std::path::Path, package: &InlinePackage) {
         connection
             .execute(
                 "INSERT INTO installed_app_assets (app_id, path, bytes) VALUES ('notes', ?1, ?2)",
-                nessa_local_database::rusqlite::params![name, bytes],
+                rusqlite::params![name, bytes],
             )
             .unwrap();
     }
@@ -3788,10 +3790,8 @@ async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_u
 }
 
 fn asked_before_rights(folder: &std::path::Path, asked: &str, off: &str) {
-    let connection = nessa_local_database::rusqlite::Connection::open(
-        folder.join("private").join("apps.sqlite3"),
-    )
-    .unwrap();
+    let connection =
+        rusqlite::Connection::open(folder.join("private").join("apps.sqlite3")).unwrap();
     connection
         .execute(
             "UPDATE installed_apps SET manifest = CAST(json_set(CAST(manifest AS TEXT),
@@ -3931,8 +3931,8 @@ async fn spec_plugin_005_an_older_stores_lowered_trust_is_recorded_once() {
                 Arc::new(Noon),
             )),
             versions(),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         );
         assert_eq!(apps.settle_unrecorded(), Ok(1));
     }
@@ -4092,20 +4092,20 @@ async fn spec_plugin_018_two_drops_of_one_version_are_two_records() {
                 Arc::new(Noon),
             )),
             versions(),
-            crate::product::listing_fits,
-            crate::product::catalogue_fits,
+            listing_fits,
+            catalogue_fits,
         )
         .settle_unrecorded()
     };
     let approved_again = |folder: &std::path::Path| {
         nessa_local_storage::create_directory(folder).unwrap();
         let path = version_5_store(folder);
-        nessa_local_database::rusqlite::Connection::open(&path)
+        rusqlite::Connection::open(&path)
             .unwrap()
             .execute(
                 "INSERT INTO team_approved_packages (app_id, digest, manifest)
                  VALUES ('notes', ?1, ?2)",
-                nessa_local_database::rusqlite::params![digest, stored_manifest(&package)],
+                rusqlite::params![digest, stored_manifest(&package)],
             )
             .unwrap();
         path
@@ -4131,7 +4131,7 @@ async fn spec_plugin_018_two_drops_of_one_version_are_two_records() {
 async fn spec_plugin_006_an_outcome_that_cannot_be_recorded_holds_up_no_other() {
     let (folder, audit, _) = removed_unrecorded(false).await;
     let database = folder.path().join("private").join("apps.sqlite3");
-    let connection = nessa_local_database::rusqlite::Connection::open(&database).unwrap();
+    let connection = rusqlite::Connection::open(&database).unwrap();
     for app in ["calendar", "tasks"] {
         connection
             .execute(

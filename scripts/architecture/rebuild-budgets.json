@@ -2,7 +2,7 @@
   {
     "edit": "an agent program",
     "crate": "nessa-acp",
-    "most": 68000,
+    "most": 68100,
     "goal": {
       "crate": "nessa-acp",
       "most": 70000,
@@ -162,7 +162,7 @@
   {
     "edit": "a work handler",
     "crate": "nessa-gateway-work",
-    "most": 53100,
+    "most": 54900,
     "goal": {
       "crate": "nessa-gateway-work",
       "most": 70000,
@@ -192,7 +192,7 @@
   {
     "edit": "a desk handler",
     "crate": "nessa-gateway-desk",
-    "most": 70700,
+    "most": 70800,
     "goal": {
       "crate": "nessa-gateway-desk",
       "most": 70000,

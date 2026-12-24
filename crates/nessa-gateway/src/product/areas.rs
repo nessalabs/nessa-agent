@@ -288,6 +288,28 @@ answered_by_areas! {
     IssueSetHelper
     IssueComment
     IssueLinkExternal
+    AppsTrusted
+    AppsUntrust
+    AppsStarter
+    AppsReview
+    AppsInstall
+    AppsUpdate
+    AppsInstalled
+    AppsRead
+    AppsCatalogue
+    AppsCatalogueRead
+    AppsUninstall
+    AppsApproveVersion
+    AppsBlockSource
+    AppsSetMounted
+    AppsPermissions
+    AppsSetPermission
+    AppsIssueCredential
+    AppsRevokeCredentials
+    AppsStop
+    AppsTransferBegin
+    AppsTransferWrite
+    AppsTransferRead
     DevicesList
     AgentsList
     AgentsDescribe

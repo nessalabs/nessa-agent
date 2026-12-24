@@ -13,7 +13,8 @@ summary: An app package or page larger than one socket frame goes to the gateway
 sources:
   - crates/nessa-installed-apps/src/transfer.rs
   - crates/nessa-installed-apps/src/application.rs
-  - crates/nessa-gateway/src/product/installed_apps.rs
+  - crates/nessa-gateway-work/src/installed_apps/packages.rs
+  - crates/nessa-gateway-work/src/installed_apps/held.rs
   - crates/nessa-app-package/src/infrastructure/inline.rs
   - packages/nessa-client/src/presentation/apps-api.ts
 diagramLinks: {}

@@ -13,6 +13,10 @@ use nessa_gateway_work::artifacts::{
 };
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
 use nessa_gateway_work::github::{Github, GithubArea, GithubVaultAccess};
+use nessa_gateway_work::installed_apps::{
+    AppChats, HeldTransfers, InstalledAppsArea, ProjectDefaults, ServiceAppConversations,
+    ServiceProjects, ServiceTrustedApps, StartsWith, TrustedApps, TrustedAppsArea,
+};
 use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea, LeadRefused as NoLead};
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
@@ -21,9 +25,15 @@ use nessa_github_access::GithubAccess;
 use nessa_issues::domain::{Issue, ProjectId, ThreadId};
 use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::SharedRefusal;
-use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationId, ConversationModelId};
+use nessa_types::agents::AgentId;
 
-pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Routes {
+pub(super) struct Work {
+    pub(super) routes: Routes,
+    pub(super) transfers: Arc<HeldTransfers>,
+}
+
+pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Work {
     let door = Arc::new(OwnLibrary(WhoseLibrary::new(product.clone())));
     let artifacts = ArtifactsArea {
         door: door.clone(),
@@ -91,7 +101,33 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Route
         issues: product.issues.clone(),
         moves: product.owner_moves(),
     };
-    folders
+    let transfers = HeldTransfers::new(
+        product.accounts.apps.clone(),
+        product.accounts.held_transfers.clone(),
+    );
+    let apps = InstalledAppsArea {
+        apps: product.accounts.apps.clone(),
+        chats: product
+            .conversation
+            .service
+            .clone()
+            .map(|service| AppChats {
+                conversations: Arc::new(ServiceAppConversations(service.clone())),
+                projects: Arc::new(ServiceProjects {
+                    service,
+                    defaults: Arc::new(DefaultAgent(product.clone())),
+                }),
+            }),
+        transfers: transfers.clone(),
+    };
+    let trusted = TrustedAppsArea {
+        trusted: product
+            .conversation
+            .service
+            .clone()
+            .map(|service| Arc::new(ServiceTrustedApps(service)) as Arc<dyn TrustedApps>),
+    };
+    let routes = folders
         .routes()
         .join(artifacts.routes())
         .join(contents.routes())
@@ -101,6 +137,38 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Route
         .join(github.routes())
         .join(records.routes())
         .join(issues.routes())
+        .join(apps.routes())
+        .join(trusted.routes());
+    Work {
+        routes,
+        transfers: Arc::new(transfers),
+    }
+}
+
+struct DefaultAgent(ProductRouteState);
+
+impl ProjectDefaults for DefaultAgent {
+    fn now(&self) -> Option<StartsWith> {
+        let listing = self.0.agents_listing()?;
+        let listed = listing
+            .agents
+            .iter()
+            .find(|entry| entry.agent == listing.default_agent)?;
+        let model = std::iter::once(&listed.default_model)
+            .chain(listed.models.iter().map(|model| &model.model_id))
+            .find(|id| listed.models.iter().any(|model| &model.model_id == *id))?;
+        let agent = AgentId::parse(&listed.agent)?;
+        self.0
+            .agents
+            .gateway_catalog
+            .current()
+            .agents()
+            .get(agent)?;
+        Some(StartsWith {
+            agent,
+            model: ConversationModelId::new(model.clone()).ok()?,
+        })
+    }
 }
 
 struct OwnLibrary(WhoseLibrary);
