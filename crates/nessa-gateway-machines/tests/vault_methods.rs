@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -287,7 +287,7 @@ async fn a_window_that_goes_locks_only_the_vault_it_opened() {
 }
 
 #[tokio::test]
-async fn spec_vaultshort_012_a_short_password_needs_a_code_that_was_typed_back() {
+async fn spec_vaultshort_012_wire_lifecycle() {
     let root = tempfile::tempdir().unwrap();
     let keys = Arc::new(StandInDeviceKeys::default());
     let world = World::with_key_store(root.path(), &keys);
@@ -335,6 +335,22 @@ async fn spec_vaultshort_012_a_short_password_needs_a_code_that_was_typed_back()
         window.make_code(none()).await,
         nothing("vault_password_change_needed")
     );
+    let kept = every_file(root.path());
+    assert!(!kept.is_empty());
+    for (path, bytes) in kept {
+        let text = String::from_utf8_lossy(&bytes).to_uppercase();
+        assert!(!text.contains(&code), "{path:?} holds the code");
+    }
+}
+
+fn every_file(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let entries = std::fs::read_dir(folder).unwrap();
+    let paths = entries.map(|entry| entry.unwrap().path());
+    let files = paths.map(|path| match path.is_dir() {
+        true => every_file(&path),
+        false => vec![(path.clone(), std::fs::read(&path).unwrap())],
+    });
+    files.flatten().collect()
 }
 
 #[tokio::test]

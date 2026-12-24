@@ -620,7 +620,9 @@ async fn dispatch(
     };
     let app = session.app_identity();
     match right.group {
-        AppRightGroup::Agents => nothing_done(&frame.id, "unknown_method"),
+        AppRightGroup::Agents | AppRightGroup::Devices | AppRightGroup::Usage => {
+            nothing_done(&frame.id, "unknown_method")
+        }
         AppRightGroup::Artifacts => match method {
             ProductMethod::ArtifactRead => {
                 super::attachment::dispatch_read(state, app, frame).await
@@ -635,10 +637,8 @@ async fn dispatch(
         AppRightGroup::Terminals
         | AppRightGroup::Workspace
         | AppRightGroup::Compute
-        | AppRightGroup::Devices
         | AppRightGroup::Records
         | AppRightGroup::Sharing
-        | AppRightGroup::Usage
         | AppRightGroup::Voice => nothing_done(&frame.id, "forbidden"),
         AppRightGroup::Issues => match own_project {
             Some(project) => {

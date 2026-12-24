@@ -3490,6 +3490,20 @@ mod admission {
         }
     }
 
+    #[tokio::test]
+    async fn an_app_that_may_is_told_when_its_gateway_has_no_such_method() {
+        for (may, method) in [
+            (AppRight::DevicesReadEverywhere, "cloud.boxes.list"),
+            (AppRight::UsageReadEverywhere, "budget.list"),
+        ] {
+            let gateway = with_an_app_that(may).await;
+            let state = gateway.started_unchecked();
+            let (mut peer, _) = gateway.sign_in_to(state).await;
+            let answer = asked_of(&mut peer, "none", method, json!({})).await;
+            assert_eq!(answer["error"]["code"], "unknown_method", "{answer}");
+        }
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_a_box_change_is_kept_under_the_apps_name() {

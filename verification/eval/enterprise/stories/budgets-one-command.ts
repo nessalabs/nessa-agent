@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, nessaClient, story } from "../../src/index.ts"
-import { refused } from "../refusal.ts"
+import { gateway, story } from "../../src/index.ts"
+import { refusalCode } from "../group-turns.ts"
 
 export default story(
   {
@@ -10,7 +10,6 @@ export default story(
     world: { gateway: gateway.local() },
   },
   async ({ people }) => {
-    const { budgetRefusal } = await nessaClient()
     const admin = await people.owner.client()
     const scope = {
       kind: "person" as const,
@@ -27,14 +26,13 @@ export default story(
     )
     assert.equal(retried.revision, set.revision, "a retry answers its first result")
     assert.equal(
-      await refused(
+      await refusalCode(
         admin.calls.account.setBudget(
           { revision: set.revision, scope, period: "day", limitMicros: 1 },
           { requestId: "set" },
         ),
-        budgetRefusal,
       ),
-      "invalid_request",
+      "request_reused",
       "a request id reused for another change is refused",
     )
     const nothing = await admin.calls.account.deleteBudget(
