@@ -2,7 +2,7 @@
 //! cause when it kept nothing.
 use super::*;
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::ConversationId;
 
 fn file() -> HeldFile {
@@ -45,8 +45,8 @@ fn a_kept_file_reports_where_it_began_and_what_it_read() {
         value,
         json!({
             "operation":"fetch","successful":true,"connectionCheck":"performed",
-            "file":{"conversationId":"00000000-0000-4000-8000-000000000001",
-                "digest":format!("sha256:{}", "01".repeat(32)),"mimeType":"text/plain","size":"70000"},
+            "file":{"sessionId":"00000000-0000-4000-8000-000000000001",
+                "digest":format!("sha256:{}", "01".repeat(32)),"mediaType":"text/plain","size":"70000"},
             "resumedFrom":"32768","reached":"70000","ranges":"2","busyRetries":"2",
             "fetchFailure":null,"enrollment":{"phase":"active"},"recheck":null,
         })
@@ -61,19 +61,19 @@ fn each_failure_keeps_its_typed_cause() {
     for (cause, expected, exit) in [
         (
             FetchCause::Gateway(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-                ConversationErrorCode::AttachmentNotFound,
+                SessionErrorCode::AttachmentNotFound,
             ))),
             json!({"code":"gateway","transportFailure":{"code":"heldFile","productCode":"attachment_not_found"}}),
             online as fn(&Result<(), CommandError>) -> bool,
         ),
         (
             FetchCause::Gateway(GatewayError::HeldFile(HeldFileRefusal::Forbidden)),
-            json!({"code":"gateway","transportFailure":{"code":"heldFile","productCode":"forbidden"}}),
+            json!({"code":"gateway","transportFailure":{"code":"heldFile","productCode":"not_allowed"}}),
             online,
         ),
         (
             FetchCause::Gateway(GatewayError::HeldFile(HeldFileRefusal::UnknownMethod)),
-            json!({"code":"unsupported","transportFailure":{"code":"heldFile","productCode":"unknown_method"}}),
+            json!({"code":"unsupported","transportFailure":{"code":"heldFile","productCode":"not_supported"}}),
             online,
         ),
         (

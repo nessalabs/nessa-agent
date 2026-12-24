@@ -8,8 +8,8 @@ use nessa_auth::application::group_admin::{GroupAdmin, OwnerWorkStores};
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::application::ports::Clock;
 use nessa_contract_people::methods::{
-    GroupAddMember, GroupCreate, GroupDelete, GroupList, GroupMembers, GroupMove,
-    GroupRemoveMember, GroupRename,
+    GroupsAddMember, GroupsCreate, GroupsDelete, GroupsList, GroupsListMembers, GroupsMove,
+    GroupsRemoveMember, GroupsRename,
 };
 use nessa_gateway_frame::Routes;
 
@@ -29,13 +29,13 @@ impl GroupsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<GroupList, _>(&area)
-            .on::<GroupMembers, _>(&area)
-            .on::<GroupCreate, _>(&area)
-            .on::<GroupRename, _>(&area)
-            .on::<GroupMove, _>(&area)
-            .on::<GroupDelete, _>(&area)
-            .on::<GroupAddMember, _>(&area)
-            .on::<GroupRemoveMember, _>(&area)
+            .on::<GroupsList, _>(&area)
+            .on::<GroupsListMembers, _>(&area)
+            .on::<GroupsCreate, _>(&area)
+            .on::<GroupsRename, _>(&area)
+            .on::<GroupsMove, _>(&area)
+            .on::<GroupsDelete, _>(&area)
+            .on::<GroupsAddMember, _>(&area)
+            .on::<GroupsRemoveMember, _>(&area)
     }
 }

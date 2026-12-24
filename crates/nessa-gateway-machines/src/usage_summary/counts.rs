@@ -148,8 +148,8 @@ pub(super) fn wire(subject: BudgetScopeRef, counts: &Counts) -> Option<UsageRow>
         cost_micros: fits(counts.cost)?,
         requests: fits(counts.requests)?,
         turns: fits(counts.turns)?,
-        chats_active: fits(counts.chats_active)?,
-        chats_created: fits(counts.chats_created)?,
+        sessions_active: fits(counts.chats_active)?,
+        sessions_created: fits(counts.chats_created)?,
         issues_created: fits(counts.issues_created)?,
         issues_closed: fits(counts.issues_closed)?,
     })

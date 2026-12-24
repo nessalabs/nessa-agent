@@ -3,8 +3,8 @@ import test from "node:test"
 import { heldPermissions, pairedPermissions } from "./permissions.mjs"
 
 const methods = {
-  "issue.read": { grant: "issues.read" },
-  "conversation.whoami": { grant: "sessions.history" },
+  "issues.get": { grant: "issues.read" },
+  "sessions.getIdentity": { grant: "sessions.history" },
   "usage.setLimit": { grant: "usage.manage" },
 }
 

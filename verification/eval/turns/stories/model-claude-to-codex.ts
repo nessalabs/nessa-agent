@@ -33,16 +33,16 @@ export default story(
       try {
         let releaseSwitch: (() => void) | undefined
         let releaseSend: (() => void) | undefined
-        await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
+        await page.routeWebSocket(/\/connection(?:\?|$)/, (socket) => {
           const server = socket.connectToServer()
           socket.onMessage((raw) => {
             const frame = JSON.parse(String(raw))
-            if (frame.params?.conversationId === selection.conversationId) {
-              if (frame.method === "conversation.switchAgent") {
+            if (frame.params?.sessionId === selection.conversationId) {
+              if (frame.method === "sessions.setAgent") {
                 releaseSwitch = () => server.send(raw)
                 return
               }
-              if (frame.method === "conversation.send") {
+              if (frame.method === "sessions.send") {
                 releaseSend = () => server.send(raw)
                 return
               }
@@ -64,7 +64,7 @@ export default story(
           0,
         )
         const before = await selection.client.sessions.get({
-          conversationId: selection.conversationId,
+          sessionId: selection.conversationId,
         })
         assert.equal(before.model, selection.current.modelId)
         assert.equal(before.handoffs.length, 0)

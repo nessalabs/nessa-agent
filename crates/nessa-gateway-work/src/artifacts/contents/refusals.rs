@@ -1,6 +1,7 @@
 use nessa_contract_work::methods::{
-    ArtifactCommentError, ArtifactCommentsError, ArtifactGetError, ArtifactRepliesError,
-    ArtifactReplyError, ArtifactResolveError, ArtifactReviseError, ArtifactVersionsError,
+    ArtifactsAddCommentError, ArtifactsAddReplyError, ArtifactsAddVersionError, ArtifactsGetError,
+    ArtifactsListCommentsError, ArtifactsListRepliesError, ArtifactsListVersionsError,
+    ArtifactsResolveCommentError,
 };
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
@@ -62,58 +63,58 @@ macro_rules! told {
 }
 
 told! {
-    ArtifactGetError {
+    ArtifactsGetError {
     } never {
         OthersChat CommentGone Full TooOften RequestReused Stale
         ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactVersionsError {
+    ArtifactsListVersionsError {
     } never {
         OthersChat CommentGone Full TooOften RequestReused Stale
         ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactCommentsError {
+    ArtifactsListCommentsError {
     } never {
         OthersChat CommentGone Full TooOften RequestReused Stale
         ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactRepliesError {
+    ArtifactsListRepliesError {
         CommentGone => CommentTargetGone,
     } never {
         OthersChat Full TooOften RequestReused Stale ReplaceRequired
         NotADocument VersionCap UploadNotHeld
     }
-    ArtifactCommentError {
+    ArtifactsAddCommentError {
         OthersChat => CapabilitiesRefused,
         CommentGone => CommentTargetGone,
         Full => Quota,
         TooOften => RateLimited,
-        RequestReused => IdempotencyConflict,
+        RequestReused => RequestReused,
     } never {
         Stale ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactReplyError {
+    ArtifactsAddReplyError {
         OthersChat => CapabilitiesRefused,
         CommentGone => CommentTargetGone,
         Full => Quota,
         TooOften => RateLimited,
-        RequestReused => IdempotencyConflict,
+        RequestReused => RequestReused,
     } never {
         Stale ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactResolveError {
+    ArtifactsResolveCommentError {
         OthersChat => CapabilitiesRefused,
         CommentGone => CommentTargetGone,
         TooOften => RateLimited,
-        RequestReused => IdempotencyConflict,
+        RequestReused => RequestReused,
     } never {
         Full Stale ReplaceRequired NotADocument VersionCap UploadNotHeld
     }
-    ArtifactReviseError {
+    ArtifactsAddVersionError {
         OthersChat => CapabilitiesRefused,
         Full => Quota,
-        RequestReused => IdempotencyConflict,
-        Stale => StaleVersion,
+        RequestReused => RequestReused,
+        Stale => RevisionMoved,
         ReplaceRequired => ReplaceRequired,
         NotADocument => NotADocument,
         VersionCap => VersionCap,

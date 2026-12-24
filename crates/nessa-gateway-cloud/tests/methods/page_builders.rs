@@ -41,8 +41,8 @@ impl PageViews for Views {
                 role: PageRole::Owner,
                 release: None,
                 artifact_version: None,
-                published_at: None,
-                change: read.revision,
+                published_at_ms: None,
+                revision: read.revision,
                 seen: read.revision,
             },
             options: PageOptions {
@@ -52,7 +52,7 @@ impl PageViews for Views {
             live: PageLive {
                 together: false,
                 anyone: None,
-                change: 1,
+                revision: 1,
             },
             access_fixed: None,
             badge: false,
@@ -63,7 +63,7 @@ impl PageViews for Views {
                 artifact_id: None,
                 artifact_version: None,
                 by: Some(draft.by),
-                at: draft.at_ms,
+                at_ms: draft.at_ms,
                 has_live: true,
             }),
         })
@@ -225,7 +225,7 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
     let (service, page, dana) = owned_page().await;
     let invited = dana
         .ask(
-            "page.invite",
+            "pages.invite",
             json!({"requestId": "invite", "pageId": page, "email": "maya@example.com", "role": "build"}),
         )
         .await
@@ -236,7 +236,7 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
     let maya = Gateway::of(&service, "user_maya").await;
     let taken = maya
         .ask(
-            "page.checkOut",
+            "pages.createArtifact",
             json!({"requestId": "take", "pageId": page, "access": "public"}),
         )
         .await
@@ -251,7 +251,7 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
         Err("behind".to_owned())
     );
     let standing = dana
-        .ask("page.standing", json!({"pageId": page}))
+        .ask("pages.getStanding", json!({"pageId": page}))
         .await
         .unwrap();
     assert_eq!(standing["hasLive"], false);
@@ -262,7 +262,7 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
     let newest = standing["newest"].clone();
     assert_eq!(
         dana.ask(
-            "page.checkOut",
+            "pages.createArtifact",
             json!({"requestId": "plain", "pageId": page, "access": "public"})
         )
         .await
@@ -271,23 +271,23 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
     );
     assert_eq!(
         dana.ask(
-            "page.checkOut",
+            "pages.createArtifact",
             json!({"requestId": "old", "pageId": page, "access": "public", "over": 1})
         )
         .await
         .unwrap_err(),
-        "stale_change"
+        "page_changed"
     );
     let merged = dana
         .ask(
-            "page.checkOut",
+            "pages.createArtifact",
             json!({"requestId": "merge", "pageId": page, "access": "public", "over": newest}),
         )
         .await
         .unwrap();
     assert_eq!(merged["artifactId"], "app");
     let standing = dana
-        .ask("page.standing", json!({"pageId": page}))
+        .ask("pages.getStanding", json!({"pageId": page}))
         .await
         .unwrap();
     assert_eq!(standing["merging"], newest);
@@ -343,7 +343,7 @@ async fn people_are_listed_changed_and_removed() {
     let (service, page, dana) = owned_page().await;
     service.join(&page, "user_maya", "Maya", CloudPageRole::Build);
     let listed = dana
-        .ask("page.people", json!({"pageId": page}))
+        .ask("pages.listPeople", json!({"pageId": page}))
         .await
         .unwrap();
     let maya = listed["people"]
@@ -355,23 +355,23 @@ async fn people_are_listed_changed_and_removed() {
         .clone();
     let changed = dana
         .ask(
-            "page.setRole",
-            json!({"requestId": "role", "pageId": page, "personId": maya["personId"], "expectedPersonChange": maya["change"], "role": "view"}),
+            "pages.setRole",
+            json!({"requestId": "role", "pageId": page, "personId": maya["personId"], "ifPersonRevision": maya["change"], "role": "view"}),
         )
         .await
         .unwrap();
     assert_eq!(changed["person"]["role"], "view");
     let old = dana
         .ask(
-            "page.removePerson",
-            json!({"requestId": "old", "pageId": page, "personId": maya["personId"], "expectedPersonChange": maya["change"]}),
+            "pages.removePerson",
+            json!({"requestId": "old", "pageId": page, "personId": maya["personId"], "ifPersonRevision": maya["change"]}),
         )
         .await;
-    assert_eq!(old.unwrap_err(), "stale_change");
+    assert_eq!(old.unwrap_err(), "page_changed");
     let removed = dana
         .ask(
-            "page.removePerson",
-            json!({"requestId": "gone", "pageId": page, "personId": maya["personId"], "expectedPersonChange": changed["person"]["change"]}),
+            "pages.removePerson",
+            json!({"requestId": "gone", "pageId": page, "personId": maya["personId"], "ifPersonRevision": changed["person"]["change"]}),
         )
         .await
         .unwrap();
@@ -391,7 +391,7 @@ async fn an_address_that_is_no_email_is_refused_before_it_is_sent() {
     ] {
         let refused = dana
             .ask(
-                "page.invite",
+                "pages.invite",
                 json!({"requestId": "invite", "pageId": page, "email": email, "role": "build"}),
             )
             .await;
@@ -407,7 +407,7 @@ async fn a_copy_keeps_the_name_in_the_link_on_this_computer() {
     let reader = Gateway::of(&service, "user_someone").await;
     let copied = reader
         .ask(
-            "page.copy",
+            "pages.copy",
             json!({"requestId": "copy", "url": "https://trip-planner-dana.nessa.page/#secret-name", "place": {}}),
         )
         .await
@@ -428,7 +428,7 @@ async fn a_draft_opens_and_closes() {
     dana.shelf.edit("app", b"second");
     let opened = dana
         .ask(
-            "page.publishDraft",
+            "pages.publishDraft",
             json!({"requestId": "draft", "pageId": page, "artifactId": "app", "version": 2}),
         )
         .await
@@ -437,7 +437,7 @@ async fn a_draft_opens_and_closes() {
     assert!(release.is_string());
     let closed = dana
         .ask(
-            "page.closeDraft",
+            "pages.closeDraft",
             json!({"requestId": "close", "pageId": page, "release": release}),
         )
         .await
@@ -450,15 +450,15 @@ async fn an_earlier_save_is_listed_and_put_back() {
     let (service, page, dana) = owned_page().await;
     let save = service.add_save(&page);
     let listed = dana
-        .ask("page.saves", json!({"pageId": page}))
+        .ask("pages.listSaves", json!({"pageId": page}))
         .await
         .unwrap();
     assert_eq!(listed["saves"][0]["saveId"], save.as_str());
     let live = Pages::live_page(dana.pages.as_ref(), &page).await.unwrap();
     let put = dana
         .ask(
-            "page.restoreSave",
-            json!({"requestId": "back", "pageId": page, "saveId": save, "expectedLiveChange": live.revision}),
+            "pages.restoreSave",
+            json!({"requestId": "back", "pageId": page, "saveId": save, "ifLiveRevision": live.revision}),
         )
         .await
         .unwrap();
@@ -471,14 +471,14 @@ async fn an_answer_that_got_lost_is_unconfirmed_and_a_read_is_unavailable() {
     dana.pages.fail_next("invite", [Fault::AnswerLost]);
     let lost = dana
         .ask(
-            "page.invite",
+            "pages.invite",
             json!({"requestId": "invite", "pageId": page, "email": "maya@example.com", "role": "build"}),
         )
         .await;
     assert_eq!(lost.unwrap_err(), "publish_unconfirmed");
     dana.pages.fail_next("members", [Fault::Offline]);
-    let unread = dana.ask("page.people", json!({"pageId": page})).await;
-    assert_eq!(unread.unwrap_err(), "nessa_cloud_upstream_unavailable");
+    let unread = dana.ask("pages.listPeople", json!({"pageId": page})).await;
+    assert_eq!(unread.unwrap_err(), "cloud_unreachable");
 }
 
 #[tokio::test]
@@ -487,7 +487,7 @@ async fn a_long_name_still_fits_the_answer() {
     let name = "名".repeat(200);
     service.join(&page, "user_maya", &name, CloudPageRole::Build);
     let listed = dana
-        .ask("page.people", json!({"pageId": page}))
+        .ask("pages.listPeople", json!({"pageId": page}))
         .await
         .unwrap();
     let shown = listed["people"]
@@ -507,15 +507,15 @@ async fn an_id_that_is_none_is_refused_before_it_is_recorded() {
     let (_, _, dana) = owned_page().await;
     for (method, params) in [
         (
-            "page.checkOut",
+            "pages.createArtifact",
             json!({"requestId": "one", "pageId": "maya@example.com", "access": "public"}),
         ),
         (
-            "page.removePerson",
-            json!({"requestId": "one", "pageId": "page_1", "personId": "maya@example.com", "expectedPersonChange": 1}),
+            "pages.removePerson",
+            json!({"requestId": "one", "pageId": "page_1", "personId": "maya@example.com", "ifPersonRevision": 1}),
         ),
         (
-            "page.copy",
+            "pages.copy",
             json!({"requestId": "one", "url": "https://trip-planner-dana.nessa.page", "place": {"folderId": "maya@example.com"}}),
         ),
     ] {
@@ -532,7 +532,7 @@ async fn a_page_whose_artifact_is_gone_is_not_opened_to_more_people() {
     let (service, page, dana) = owned_page().await;
     let save = service.add_save(&page);
     service.join(&page, "user_maya", "Maya", CloudPageRole::View);
-    let listed = dana.ask("page.people", json!({"pageId": page})).await;
+    let listed = dana.ask("pages.listPeople", json!({"pageId": page})).await;
     let listed = listed.unwrap()["people"].take();
     let mut people = listed.as_array().unwrap().iter();
     let maya = people.find(|person| person["name"] == "Maya").unwrap();
@@ -540,16 +540,16 @@ async fn a_page_whose_artifact_is_gone_is_not_opened_to_more_people() {
     dana.shelf.close_to_everyone();
     for (method, params) in [
         (
-            "page.invite",
+            "pages.invite",
             json!({"requestId": "invite", "pageId": page, "email": "ben@example.com", "role": "view"}),
         ),
         (
-            "page.setRole",
-            json!({"requestId": "role", "pageId": page, "personId": maya["personId"], "expectedPersonChange": maya["change"], "role": "build"}),
+            "pages.setRole",
+            json!({"requestId": "role", "pageId": page, "personId": maya["personId"], "ifPersonRevision": maya["change"], "role": "build"}),
         ),
         (
-            "page.restoreSave",
-            json!({"requestId": "back", "pageId": page, "saveId": save, "expectedLiveChange": live.revision}),
+            "pages.restoreSave",
+            json!({"requestId": "back", "pageId": page, "saveId": save, "ifLiveRevision": live.revision}),
         ),
     ] {
         let refused = dana.ask(method, params).await.unwrap_err();

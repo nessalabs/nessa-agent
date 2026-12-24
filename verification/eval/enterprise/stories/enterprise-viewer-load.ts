@@ -20,7 +20,7 @@ export default story(
     try {
       const codex = world.agent("codex")
       const created = await newChat(client, { agent: "codex" })
-      const conversationId = created.conversationId
+      const conversationId = created.sessionId
       const opener = `viewer-load-open-${seed}`
       await codex.queueTurn({
         steps: [{ do: "text", chunks: [opener] }, { do: "end" }],
@@ -28,7 +28,7 @@ export default story(
       await sendText(client, conversationId, opener)
       await waitFor(
         async () =>
-          (await client.sessions.get({ conversationId })).messages.some(
+          (await client.sessions.get({ sessionId: conversationId })).messages.some(
             (each) => each.status === "completed",
           ),
         (done) => done,

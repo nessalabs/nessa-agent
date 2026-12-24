@@ -29,7 +29,7 @@ import type { AppSessions } from "../adapters/app-sessions"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { unownedAppChanges } from "./use-app-changes-owner"
 import { MountedAppPage } from "./mounted-app-page"
-import type { InstalledApp } from "@nessa/client/internal"
+import type { InstalledPlugin } from "@nessa/client/internal"
 import { wholeAppView } from "../model/app-views"
 
 const hostMocks = vi.hoisted(() => ({
@@ -113,7 +113,7 @@ async function buildStaticPackage(
       })),
     },
     review: {
-      appId,
+      pluginId: appId,
       packageVersion: "1.0.0",
       entrypoint,
       assetCount: manifestAssets.length,
@@ -345,7 +345,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
 
   type Listing =
     | { readonly kind: "reading" }
-    | { readonly kind: "ready"; readonly apps: readonly InstalledApp[] }
+    | { readonly kind: "ready"; readonly apps: readonly InstalledPlugin[] }
 
   type Shown = Partial<Parameters<typeof MountedAppPage>[0]>
 
@@ -461,13 +461,13 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       kind: "ready",
       apps: [
         {
-          appId: "open-notes",
+          pluginId: "open-notes",
           packageVersion: "1.0.0",
           digest: pkg.review.digest,
           views: [wholeAppView],
           commands: [],
           mountedSidebar: true,
-          setup: { projectId: own } as InstalledApp["setup"],
+          setup: { projectId: own } as InstalledPlugin["setup"],
         },
       ],
     })
@@ -486,7 +486,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       id: 2,
       error: { message: "not_found" },
     })
-    expect(admitted).toHaveBeenCalledWith("open-notes", "reference.open", {
+    expect(admitted).toHaveBeenCalledWith("open-notes", "window.show", {
       kind: "chat",
       conversationId: "b",
     })
@@ -531,7 +531,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       kind: "ready",
       apps: [
         {
-          appId: "aside-notes",
+          pluginId: "aside-notes",
           packageVersion: "1.0.0",
           digest: pkg.review.digest,
           views: [wholeAppView],
@@ -571,7 +571,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       error: { message: "invalid_request" },
     })
     expect(await ask(4, here)).toEqual({ jsonrpc: "2.0", id: 4, result: {} })
-    expect(admitted).toHaveBeenLastCalledWith("aside-notes", "reference.open", {
+    expect(admitted).toHaveBeenLastCalledWith("aside-notes", "window.show", {
       kind: "chat",
       conversationId: second,
     })
@@ -593,7 +593,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       kind: "ready",
       apps: [
         {
-          appId: "update-notes",
+          pluginId: "update-notes",
           packageVersion: "1.0.0",
           digest,
           views: [wholeAppView],
@@ -633,11 +633,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
   it("[APPPANE-004|unit|app-gone-in-pane] says in the pane that the app or its page is gone", async () => {
     const pkg = await buildStaticPackage("pane-notes", { "index.html": "<h1>notes</h1>" })
     const gateway = { read: vi.fn().mockResolvedValue(pkg) }
-    const listed = (views: InstalledApp["views"]): Listing => ({
+    const listed = (views: InstalledPlugin["views"]): Listing => ({
       kind: "ready",
       apps: [
         {
-          appId: "pane-notes",
+          pluginId: "pane-notes",
           packageVersion: "1.0.0",
           digest: pkg.review.digest,
           views,
@@ -698,7 +698,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
         kind: "ready",
         apps: [
           {
-            appId: "dynamic-app",
+            pluginId: "dynamic-app",
             packageVersion: "1.0.0",
             digest: "0".repeat(64),
             views: [wholeAppView],
@@ -743,13 +743,13 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     )
   })
 
-  it("distinguishes app_not_installed from transient unavailable errors", async () => {
+  it("distinguishes plugin_not_installed from transient unavailable errors", async () => {
     const first = await mountPage(
       "gone-app",
       {
         read: vi
           .fn()
-          .mockRejectedValue(new NessaRpcError("app_not_installed", "missing")),
+          .mockRejectedValue(new NessaRpcError("plugin_not_installed", "missing")),
       },
       { kind: "reading" },
     )

@@ -1,6 +1,6 @@
 /**
  * Who views a chat or an issue: the person who owns it, or someone it is
- * shared with, at the access the newest `share.received` answer gives them.
+ * shared with, at the access the newest `shares.listReceived` answer gives them.
  * The one chat view and the one issue view offer their controls only through
  * `offers`, so a control only the owner has is never offered to a share.
  */

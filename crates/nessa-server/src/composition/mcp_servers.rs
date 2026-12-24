@@ -8,7 +8,7 @@
 //!                                 │             ──▶ every agent's session/new (AcpConfig.mcp_servers)
 //!                                 ├──▶ Relay: admits a stand-in against the digests now
 //!                                 ├◀── McpServerSettings::edit replaces it after each publish (`settings`)
-//!                                 └──▶ McpServerInspector: open_once for mcpServers.inspect (`settings`)
+//!                                 └──▶ McpServerInspector: open_once for mcpServers.check (`settings`)
 //! ```
 //!
 //! Arrows are what each is built from. The digest is keyed with a secret

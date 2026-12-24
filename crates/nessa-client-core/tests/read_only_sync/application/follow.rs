@@ -2,7 +2,7 @@
 use super::*;
 use crate::read_only_sync::application::FollowRefusal;
 use nessa_contract_sessions::shapes::RecordReadErrorCode;
-use nessa_product_values::shapes::{ConversationErrorCode, SessionCloseReason};
+use nessa_product_values::shapes::{ConnectionCloseReason, SessionErrorCode};
 use std::collections::VecDeque;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -123,7 +123,7 @@ fn view(position: u64, during_pass: bool) -> Result<Wait, GatewayError> {
 fn a_refused_follow_ends_before_any_pass() {
     for refusal in [
         FollowRefusal::LimitReached,
-        FollowRefusal::Conversation(ConversationErrorCode::ConversationNotFound),
+        FollowRefusal::Conversation(SessionErrorCode::SessionNotFound),
         FollowRefusal::Forbidden,
     ] {
         let cause = GatewayError::Follow(refusal);
@@ -363,7 +363,7 @@ fn the_follows_end_stops_after_the_running_pass() {
 #[test]
 fn connection_close_stays_connection_closed() {
     let plain = GatewayError::Closed(None);
-    let revoked = GatewayError::Closed(Some(SessionCloseReason::AuthorizationLost));
+    let revoked = GatewayError::Closed(Some(ConnectionCloseReason::AuthorizationLost));
     for cause in [plain, revoked] {
         let mut waiting = Script::new([PassResult::Complete], [Err(cause)]);
         let mut passing = Script::new([PassResult::Failed(Some(cause))], []);

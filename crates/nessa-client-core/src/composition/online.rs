@@ -6,10 +6,10 @@
 //!                     --> Terminal: purge the saved receiver, with receipt
 //!   --> an authority refusal during the run --> pinned status again
 //! ```
-//! `follow` holds the same session for its bounded loop: `conversation.followView`,
+//! `follow` holds the same session for its bounded loop: `sessions.followView`,
 //! then one finite records pass per operation, each from the durable
 //! checkpoint, whenever a view's cursor moves.
-//! `fetch` holds it for one held file, one `artifact.read` range per
+//! `fetch` holds it for one held file, one `artifacts.read` range per
 //! operation, into the part beside its output; it opens no cache, and an
 //! output already there is answered before the profile is opened (`fetch`).
 //! Arrows are calls in order (design rows PC1–PC6). No read happens without a
@@ -271,7 +271,7 @@ pub(super) fn execute(
         Command::Comment {
             conversation, text, ..
         } => run.post(
-            nessa_contract_sessions::methods::names::CONVERSATION_MESSAGE,
+            nessa_contract_sessions::methods::names::SESSIONS_ADD_NOTE,
             conversation,
             text,
             output,
@@ -279,7 +279,7 @@ pub(super) fn execute(
         Command::Drive {
             conversation, text, ..
         } => run.post(
-            nessa_contract_sessions::methods::names::CONVERSATION_SEND,
+            nessa_contract_sessions::methods::names::SESSIONS_SEND,
             conversation,
             text,
             output,
@@ -416,8 +416,8 @@ struct Run<'a> {
     enrollment: Value,
 }
 impl Run<'_> {
-    /// Leave a note (`conversation.message`, recorded only) or send one text
-    /// turn (`conversation.send`). The session is the enrolled principal; this
+    /// Leave a note (`sessions.addNote`, recorded only) or send one text
+    /// turn (`sessions.send`). The session is the enrolled principal; this
     /// does not decide whether that principal may comment or drive.
     fn post(
         self,
@@ -428,19 +428,19 @@ impl Run<'_> {
     ) -> Result<(), CommandError> {
         let request_id = Uuid::new_v4().to_string();
         let conversation_id = conversation.to_string();
-        let note = method == nessa_contract_sessions::methods::names::CONVERSATION_MESSAGE;
+        let note = method == nessa_contract_sessions::methods::names::SESSIONS_ADD_NOTE;
         let params = if note {
             json!({
-                "conversationId": conversation_id,
+                "sessionId": conversation_id,
                 "requestId": request_id,
                 "text": text,
                 "delivery": "record_only",
             })
         } else {
             json!({
-                "conversationId": conversation_id,
+                "sessionId": conversation_id,
                 "requestId": request_id,
-                "executionId": Uuid::new_v4().to_string(),
+                "turnId": Uuid::new_v4().to_string(),
                 "text": text,
                 "attachments": [],
                 "files": [],

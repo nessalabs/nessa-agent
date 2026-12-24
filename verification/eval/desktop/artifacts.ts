@@ -11,7 +11,7 @@ import { newChat, sendText } from "../src/client-steps.ts"
 export const ARTIFACT_ID = /^[0-9a-f]{32}$/
 
 export async function openChat(owner: PersonClient): Promise<string> {
-  return (await newChat(owner, { agent: "codex" })).conversationId
+  return (await newChat(owner, { agent: "codex" })).sessionId
 }
 
 export async function runTurn(
@@ -26,7 +26,7 @@ export async function runTurn(
   await agent.queueTurn({ steps: [...steps, say(answer), end] })
   await sendText(owner, conversationId, prompt)
   assert.equal(await settled(owner, conversationId, prompt, abort), "completed")
-  const turn = (await owner.sessions.get({ conversationId })).messages.find(
+  const turn = (await owner.sessions.get({ sessionId: conversationId })).messages.find(
     (each) => each.userText === prompt,
   )
   return (turn?.parts ?? []).map((part) => part.text ?? "").join("")
@@ -37,9 +37,9 @@ export async function artifactsNamed(
   conversationId: string,
   name: string,
 ) {
-  return ((await owner.sessions.get({ conversationId })).artifacts ?? []).filter(
-    (each) => each.name === name,
-  )
+  return (
+    (await owner.sessions.get({ sessionId: conversationId })).artifacts ?? []
+  ).filter((each) => each.name === name)
 }
 
 export async function deleteArtifact(
@@ -60,9 +60,9 @@ export async function uploadText(
   mimeType = "text/markdown",
 ): Promise<{ readonly digest: string; readonly size: number }> {
   const bytes = Buffer.from(text)
-  const file = { digest: sha256(text), mimeType, size: bytes.length }
+  const file = { digest: sha256(text), mediaType, size: bytes.length }
   const { ticket } = await owner.sessions.beginAttachmentUpload({
-    conversationId,
+    sessionId: conversationId,
     ...file,
   })
   if (ticket !== null) {
@@ -82,9 +82,9 @@ export async function revise(
 ) {
   return owner.artifacts.addVersion(
     {
-      conversationId,
+      sessionId: conversationId,
       artifactId,
-      baseVersion,
+      ifVersion: baseVersion,
       upload: await uploadText(owner, conversationId, text, mimeType),
       replace: false,
     },
@@ -99,8 +99,13 @@ export async function readText(
 ): Promise<string> {
   const [newest] = await artifactsNamed(owner, conversationId, name)
   assert.ok(newest, `${name} is listed`)
-  const { digest, mimeType, size } = newest
-  const bytes = await owner.files.read({ conversationId, digest, mimeType, size })
+  const { digest, mediaType: mimeType, size } = newest
+  const bytes = await owner.files.read({
+    sessionId: conversationId,
+    digest,
+    mediaType: mimeType,
+    size,
+  })
   return Buffer.from(await bytes.arrayBuffer()).toString("utf8")
 }
 
@@ -111,13 +116,13 @@ export async function openArtifactWithoutLiveText(
   abort: AbortSignal,
 ): Promise<void> {
   let refused = 0
-  await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
+  await page.routeWebSocket(/\/connection(?:\?|$)/, (socket) => {
     const server = socket.connectToServer()
     socket.onMessage((raw) => {
       const { id, method } = JSON.parse(String(raw))
-      if (method !== "doc.join") return server.send(raw)
+      if (method !== "docs.join") return server.send(raw)
       refused += 1
-      const error = { code: "unknown_method", message: "unknown_method" }
+      const error = { code: "not_supported", message: "not_supported" }
       socket.send(JSON.stringify({ type: "res", id, ok: false, error }))
     })
   })

@@ -36,17 +36,11 @@ const shaped =
   ) =>
   (value: unknown, ...rest: A): R =>
     read(checkedShape(shape, value, shape), ...rest)
-const conversationId = shaped("ConversationCreateResult", readConversationId)
-const conversationView = shaped("ConversationView", readConversationView)
-const conversationPermission = shaped(
-  "ConversationPermission",
-  readConversationPermission,
-)
-const conversationQuestion = shaped("ConversationQuestion", readConversationQuestion)
-const permissionReviewRange = shaped(
-  "ConversationPermissionReviewResult",
-  readPermissionReviewRange,
-)
+const conversationId = shaped("SessionCreateResult", readConversationId)
+const conversationView = shaped("SessionView", readConversationView)
+const conversationPermission = shaped("SessionPermission", readConversationPermission)
+const conversationQuestion = shaped("SessionQuestion", readConversationQuestion)
+const permissionReviewRange = shaped("ReviewsReadResult", readPermissionReviewRange)
 import { bounds } from "../generated/product.js"
 import upgradeUrls from "../../../../protocol/product/samples/upgrade-urls.json"
 
@@ -55,7 +49,7 @@ function entry(index = 0, origin = "harness", toolName = "write_file") {
   return { review: index.toString(16).padStart(32, "0"), origin, toolName }
 }
 function image(change: { size?: number } = {}) {
-  return { digest: DIGEST, mimeType: "image/png", size: 3, ...change }
+  return { digest: DIGEST, mediaType: "image/png", size: 3, ...change }
 }
 
 function messageParts(value: ReturnType<typeof view>) {
@@ -71,7 +65,7 @@ function messageParts(value: ReturnType<typeof view>) {
 
 function view() {
   return {
-    conversationId: CONVERSATION,
+    sessionId: CONVERSATION,
     title: null,
     revision: "1",
     serverNowMs: 1_700_000_000_000,
@@ -96,7 +90,7 @@ function view() {
     handoffs: [],
     messages: [
       {
-        executionId: "queued",
+        turnId: "queued",
         turn: 0,
         userText: "hello",
         attachments: [],
@@ -105,7 +99,7 @@ function view() {
         parts: [],
       },
       {
-        executionId: "running",
+        turnId: "running",
         turn: 0,
         userText: "run",
         attachments: [],
@@ -116,7 +110,7 @@ function view() {
     ],
     pending: [
       {
-        executionId: "queued",
+        turnId: "queued",
         text: "hello",
         attachments: [],
         files: [],
@@ -127,7 +121,7 @@ function view() {
     questions: [],
     tools: [
       {
-        executionId: "running",
+        turnId: "running",
         toolId: "tool",
         title: "Tool",
         kind: "execute",
@@ -153,7 +147,7 @@ function view() {
         elicitationForwarding: "unknown",
         preToolPolicy: "unsupported_not_implemented",
         policyEndTurn: "unsupported",
-        policyCloseSession: "unsupported",
+        policyCloseAgentSession: "unsupported",
         incomingElicitation: "unsupported",
       },
     },
@@ -277,7 +271,7 @@ describe("conversation view agreement", () => {
       handoffId: "h-switch",
       kind: "switch",
       atMs: 10,
-      afterExecutionId: "run-1",
+      afterTurnId: "run-1",
       from: { agent: "claude", model: "opus" },
       to: { agent: "codex", model: "gpt" },
     }
@@ -290,8 +284,8 @@ describe("conversation view agreement", () => {
           said: "Plan a trip",
           reply: "Lisbon",
           agent: {
-            conversationId: "8b547a4b-6974-49a4-b878-d13a9c031f16",
-            executionId: "source-turn",
+            sessionId: "8b547a4b-6974-49a4-b878-d13a9c031f16",
+            turnId: "source-turn",
           },
         },
         { said: "Sum it up", plugin: "notes" },
@@ -329,16 +323,14 @@ describe("conversation view agreement", () => {
       { ...forked, turns: [{ ...forked.turns[0], plugin: "notes" }] },
       {
         ...forked,
-        turns: [
-          { said: "agent", agent: { conversationId: "not-a-uuid", executionId: "e" } },
-        ],
+        turns: [{ said: "agent", agent: { sessionId: "not-a-uuid", turnId: "e" } }],
       },
       {
         ...forked,
         turns: [
           {
             said: "agent",
-            agent: { conversationId: "8b547a4b-6974-49a4-b878-d13a9c031f16" },
+            agent: { sessionId: "8b547a4b-6974-49a4-b878-d13a9c031f16" },
           },
         ],
       },
@@ -363,7 +355,7 @@ describe("conversation view agreement", () => {
       pending: [],
       tools: [],
       transcriptState: "complete_empty",
-      unreadable: [{ id: "4" }, { id: "12", afterExecutionId: "run-1" }],
+      unreadable: [{ id: "4" }, { id: "12", afterTurnId: "run-1" }],
     }
     expect(conversationView(empty, CONVERSATION).unreadable).toEqual([
       { id: "4" },
@@ -406,8 +398,8 @@ describe("conversation view agreement", () => {
       ),
     )
     const sample = fixtures.ConversationView
-    const parsed = conversationView(sample, sample.conversationId)
-    expect(parsed.questions[0]?.question).toMatch(/^[0-9a-f]{32}$/)
+    const parsed = conversationView(sample, sample.sessionId)
+    expect(parsed.questions[0]?.questionSetId).toMatch(/^[0-9a-f]{32}$/)
     expect(parsed.capabilities.agentFeatures.incomingElicitation).toBe(
       "supported_with_correlated_round_trip",
     )
@@ -770,7 +762,7 @@ describe("conversation view agreement", () => {
 
   it("K10: reads who wrote a turn, and holds the waiting input to the same author", () => {
     const written = {
-      executionId: "running",
+      turnId: "running",
       toolId: "tool",
       server: "charts",
       tool: "show",
@@ -781,7 +773,7 @@ describe("conversation view agreement", () => {
     }
     value.messages[0]!.app = written
     value.pending[0]!.app = written
-    expect(conversationView(value, CONVERSATION).messages[0]!.app).toEqual(written)
+    expect(conversationView(value, CONVERSATION).messages[0]!.mcpApp).toEqual(written)
 
     // One submission seen twice: an app's turn waiting as the person's is
     // as contradictory as different text.
@@ -797,7 +789,7 @@ describe("conversation view agreement", () => {
     )
     for (const app of [
       { ...written, extra: 1 },
-      { ...written, executionId: "" },
+      { ...written, turnId: "" },
       { ...written, toolId: "x".repeat(257) },
       { ...written, server: "x".repeat(bounds.maxMcpNameBytes + 1) },
       { ...written, tool: "" },
@@ -812,8 +804,8 @@ describe("conversation view agreement", () => {
 
   it("correlates an agent's waiting input with its saved turn and note origin", () => {
     const origin = {
-      conversationId: "00000000-0000-4000-8000-000000000001",
-      executionId: "source-turn",
+      sessionId: "00000000-0000-4000-8000-000000000001",
+      turnId: "source-turn",
     }
     const value = view() as Omit<
       ReturnType<typeof view>,
@@ -836,14 +828,14 @@ describe("conversation view agreement", () => {
     expect(conversationView(value, CONVERSATION).messages[0]!.agent).toEqual(origin)
     for (const change of [
       (copy: typeof value) => {
-        copy.pending[0]!.agent = { ...origin, executionId: "other" }
+        copy.pending[0]!.agent = { ...origin, turnId: "other" }
       },
       (copy: typeof value) => {
         delete copy.pending[0]!.agent
       },
       (copy: typeof value) => {
         copy.messages[0]!.app = {
-          executionId: "running",
+          turnId: "running",
           toolId: "tool",
           server: "s",
           tool: "t",
@@ -890,7 +882,7 @@ describe("conversation view agreement", () => {
     const withOrigin = (origin: unknown) => {
       return {
         review: "0".repeat(32),
-        executionId: "running",
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Review",
@@ -924,7 +916,7 @@ describe("conversation view agreement", () => {
   it("reads a review's whole input, whatever its size, as the agent gave it", () => {
     const withInput = (argumentsJson: string) => ({
       review: "0".repeat(32),
-      executionId: "running",
+      turnId: "running",
       permissionId: "permission",
       toolId: "tool",
       title: "Write",
@@ -969,12 +961,12 @@ describe("conversation view agreement", () => {
       refusedFor("question key"),
     )
     expect(listing([{ ...entry(1), message: "x".repeat(49) }])).toThrow()
-    expect(listing([{ ...entry(1), executionId: "running" }])).toThrow(
+    expect(listing([{ ...entry(1), turnId: "running" }])).toThrow(
       refusedFor("unknown fields"),
     )
     const asked = {
       question: "0".repeat(32),
-      executionId: "running",
+      turnId: "running",
       questionId: "ask",
       message: "Which?",
       questions: [
@@ -1003,7 +995,7 @@ describe("conversation view agreement", () => {
   it("refuses a review shown without the key it is listed under", () => {
     const shown = {
       review: "0".repeat(32),
-      executionId: "running",
+      turnId: "running",
       permissionId: "permission",
       toolId: "tool",
       title: "Write",
@@ -1013,7 +1005,7 @@ describe("conversation view agreement", () => {
       ask: "tool",
       options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
     }
-    expect(conversationPermission(shown).review).toBe(shown.review)
+    expect(conversationPermission(shown).reviewId).toBe(shown.review)
     const { review: _key, ...unkeyed } = shown
     expect(() => conversationPermission(unkeyed)).toThrow()
     expect(() => conversationPermission({ ...shown, review: "permission" })).toThrow(
@@ -1050,7 +1042,7 @@ describe("conversation view agreement", () => {
     const withDeadline = (deadline: unknown) => {
       return {
         review: "0".repeat(32),
-        executionId: "running",
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Review",
@@ -1142,7 +1134,7 @@ describe("conversation view agreement", () => {
     const withTools = (tool: string, toolName: string) => {
       return {
         review: "0".repeat(32),
-        executionId: "running",
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Review",
@@ -1169,7 +1161,7 @@ describe("conversation view agreement", () => {
     const withAsk = (ask: unknown, keep = true) => {
       return {
         review: "0".repeat(32),
-        executionId: "running",
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "The show app on charts asks to send a message as you",
@@ -1191,7 +1183,7 @@ describe("conversation view agreement", () => {
     const withOrigin = (ask: string) => {
       return {
         review: "0".repeat(32),
-        executionId: "running",
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Run write_file",
@@ -1212,7 +1204,7 @@ describe("conversation view agreement", () => {
     const withOptions = (options: unknown[]) => {
       return {
         review: "0".repeat(32),
-        executionId: "running",
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Review",
@@ -1268,7 +1260,7 @@ describe("conversation view agreement", () => {
     expect(() =>
       conversationPermission({
         review: "0".repeat(32),
-        executionId: "running",
+        turnId: "running",
         permissionId: "permission",
         toolId: "tool",
         title: "Review",
@@ -1441,23 +1433,23 @@ describe("conversation view agreement", () => {
   })
 
   it("rejects unknown fields in receipts and control results", () => {
-    expect(() => conversationId({ conversationId: "c", extra: true }, "c")).toThrow()
+    expect(() => conversationId({ sessionId: "c", extra: true }, "c")).toThrow()
     expect(() =>
-      fittingAnswer("conversation.send", {
-        executionId: "e",
+      fittingAnswer("sessions.send", {
+        turnId: "e",
         disposition: "queued",
         extra: true,
       }),
     ).toThrow()
     expect(() =>
-      fittingAnswer("conversation.archive", {
+      fittingAnswer("sessions.archive", {
         requestId: "r",
         applied: true,
         extra: true,
       }),
     ).toThrow()
     expect(() =>
-      fittingAnswer("conversation.reorder", {
+      fittingAnswer("sessions.reorderTurns", {
         requestId: "r",
         outcome: "applied",
         extra: true,
@@ -1953,10 +1945,10 @@ describe("the view's lease", () => {
   })
 
   it("accepts the view a real gateway serves for a leased conversation", () => {
-    // The gateway's own conversation.read answer, written by its test
+    // The gateway's own sessions.get answer, written by its test
     // (`read_joins_the_fixed_selection_to_the_authenticated_catalog`), never by hand.
     const served = protocolFile("samples/conversation-read.json")
-    const parsed = conversationView(served, served.conversationId)
+    const parsed = conversationView(served, served.sessionId)
     expect(parsed.lease?.state).toBe("live")
   })
 })
@@ -1966,13 +1958,13 @@ describe("the view's artifacts", () => {
     artifactId: "0f".repeat(16),
     version: 1,
     source: { kind: "lease", lease: "lease-1" },
-    actor: { kind: "agent", person: "owner", surface: "panel", executionId: "running" },
-    recordedAt: 1_700_000_000_000,
-    executionId: "running",
+    actor: { kind: "agent", person: "owner", surface: "panel", turnId: "running" },
+    recordedAtMs: 1_700_000_000_000,
+    turnId: "running",
     name: "report.pdf",
     title: "The report",
     digest: `sha256:${"0f".repeat(32)}`,
-    mimeType: "application/pdf",
+    mediaType: "application/pdf",
     size: 2048,
     commentId: "0e".repeat(16),
   }
@@ -2005,7 +1997,7 @@ describe("the view's artifacts", () => {
       artifact,
       {
         ...artifact,
-        executionId: undefined,
+        turnId: undefined,
         actor: { kind: "agent", person: "owner", surface: "panel" },
       },
       { ...artifact, name: "😀".repeat(63) + "abc", size: 64 * 1024 * 1024 },
@@ -2014,13 +2006,13 @@ describe("the view's artifacts", () => {
         version: 2,
         source: { kind: "person" },
         actor: { kind: "person", person: "owner", surface: "panel", personName: "Owner" },
-        executionId: undefined,
+        turnId: undefined,
       },
       {
         ...artifact,
         source: { kind: "app", app: "student-workspace" },
         actor: { kind: "person", person: "owner", surface: "app" },
-        executionId: undefined,
+        turnId: undefined,
       },
     ]
     expect(conversationView(withArtifacts(listed), CONVERSATION).artifacts).toEqual(
@@ -2044,12 +2036,12 @@ describe("the view's artifacts", () => {
     const refused: [unknown, RegExp][] = [
       ["report.pdf", /Invalid conversation response/],
       [{ ...artifact, path: "/outbox/1" }, /unknown fields/],
-      [{ ...artifact, executionId: "" }, /executionId/],
+      [{ ...artifact, turnId: "" }, /turnId/],
       [{ ...artifact, artifactId: "0F".repeat(16) }, /artifactId/],
       [{ ...artifact, artifactId: undefined }, /artifactId/],
       [{ ...artifact, version: 0 }, /version/],
       [{ ...artifact, version: bounds.maxArtifactVersions + 1 }, /version/],
-      [{ ...artifact, executionId: "other" }, /actor/],
+      [{ ...artifact, turnId: "other" }, /actor/],
       [
         {
           ...artifact,
@@ -2058,7 +2050,7 @@ describe("the view's artifacts", () => {
             kind: "person",
             person: "owner",
             surface: "panel",
-            executionId: "running",
+            turnId: "running",
           },
         },
         /actor/,
@@ -2083,7 +2075,7 @@ describe("the view's artifacts", () => {
           ...artifact,
           source: { kind: "app" },
           actor: { kind: "person", person: "owner", surface: "app" },
-          executionId: undefined,
+          turnId: undefined,
         },
         /app/,
       ],
@@ -2092,16 +2084,16 @@ describe("the view's artifacts", () => {
           ...artifact,
           source: { kind: "app", app: "a".repeat(65) },
           actor: { kind: "person", person: "owner", surface: "app" },
-          executionId: undefined,
+          turnId: undefined,
         },
         /app/,
       ],
       [{ ...artifact, actor: { ...artifact.actor, kind: "person" } }, /actor/],
-      [{ ...artifact, recordedAt: -1 }, /recordedAt/],
+      [{ ...artifact, recordedAtMs: -1 }, /recordedAtMs/],
       [{ ...artifact, name: "" }, /name/],
       [{ ...artifact, name: "😀".repeat(63) + "abcd" }, /name/],
       [{ ...artifact, digest: `sha256:${"0F".repeat(32)}` }, /artifact digest/],
-      [{ ...artifact, mimeType: "Application/PDF" }, /artifact mimeType/],
+      [{ ...artifact, mediaType: "Application/PDF" }, /artifact mediaType/],
       [{ ...artifact, size: 0 }, /artifact size/],
       [{ ...artifact, size: 64 * 1024 * 1024 + 1 }, /artifact size/],
       [{ ...artifact, size: 1.5 }, /artifact size/],
@@ -2126,19 +2118,17 @@ describe("a share's policy revision", () => {
   it("starts where the schema says", () => {
     const defs = protocolFile("v1.json").$defs
     // A share answers, and a grant is listed at, a revision the journal gave, never 0.
-    expect(defs.ConversationShareResult.properties.policyRevision.minimum).toBe(
+    expect(defs.ConversationShareResult.properties.revision.minimum).toBe(
       minPolicyRevision,
     )
-    expect(defs.ConversationShare.properties.policyRevision.minimum).toBe(
-      minPolicyRevision,
-    )
+    expect(defs.ConversationShare.properties.revision.minimum).toBe(minPolicyRevision)
   })
 })
 
 it("correlates pending uploaded input across every original fact and ignores JSON key order", () => {
   const file = {
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "application/pdf",
+    mediaType: "application/pdf",
     size: 12,
     name: "report.pdf",
   }
@@ -2154,7 +2144,7 @@ it("correlates pending uploaded input across every original fact and ignores JSO
   for (const replacement of [
     { name: "other.pdf" },
     { size: 13 },
-    { mimeType: "text/plain" },
+    { mediaType: "text/plain" },
     { digest: `sha256:${"b".repeat(64)}` },
   ]) {
     const changed = structuredClone(value)
@@ -2185,7 +2175,7 @@ describe("the view's machine setup", () => {
   const withSetup = (setup: unknown) => ({ ...view(), setup })
   const running = {
     state: "running",
-    executionId: "turn-1",
+    turnId: "turn-1",
     steps: [
       { step: "waking", startedAtMs: 1, endedAtMs: 2 },
       { step: "connecting", startedAtMs: 2 },
@@ -2442,7 +2432,7 @@ describe("decision schema string validation", () => {
       decisionLog({
         rows: [],
         cursor: "語".repeat(80),
-      }).cursor,
+      }).next,
     ).toBe("語".repeat(80))
     expect(() =>
       decisionLog({
@@ -2468,7 +2458,7 @@ describe("decision schema string validation", () => {
       decisions: [{ ask: { ...baseAsk, kind: "rule", autoPick: "never" } }],
       complete: true,
     })
-    expect(ruleQuestion.decisions[0]?.ask.kind).toBe("rule")
+    expect(ruleQuestion.items[0]?.ask.kind).toBe("rule")
 
     expect(() =>
       conversationDecisions({
@@ -2502,7 +2492,7 @@ describe("decision schema string validation", () => {
       ],
       complete: true,
     })
-    expect(withRuleBasis.decisions[0]?.ask.assumptions?.[0]).toEqual({
+    expect(withRuleBasis.items[0]?.ask.assumptions?.[0]).toEqual({
       text: "語".repeat(66),
       basis: "rule",
       rule: { id: "rul_payments_order", rev: 2 },
@@ -2610,7 +2600,7 @@ describe("decision schema string validation", () => {
       proposals: [proposal],
       truncated: true,
     })
-    expect(rulesRes.rules).toHaveLength(1)
+    expect(rulesRes.items).toHaveLength(1)
     expect(rulesRes.proposals[0]?.stale).toBe(true)
     expect(rulesRes.truncated).toBe(true)
 
@@ -2650,7 +2640,7 @@ describe("decision schema string validation", () => {
     ).toThrow("Invalid project rule rev")
 
     expect(
-      fittingAnswer("rule.change", {
+      fittingAnswer("projects.changeRule", {
         projectId: "payments",
         rule,
         proposal,
@@ -2666,7 +2656,7 @@ describe("decision schema string validation", () => {
     })
 
     expect(
-      fittingAnswer("rule.change", {
+      fittingAnswer("projects.changeRule", {
         projectId: "payments",
         rule,
         truncated: true,
@@ -2678,26 +2668,26 @@ describe("decision schema string validation", () => {
     })
 
     expect(() =>
-      fittingAnswer("rule.change", {
+      fittingAnswer("projects.changeRule", {
         projectId: "payments",
         rule,
       }),
     ).toThrow()
 
     expect(() =>
-      fittingAnswer("rule.change", {
+      fittingAnswer("projects.changeRule", {
         projectId: "payments",
         truncated: "true",
       }),
     ).toThrow()
 
     expect(() =>
-      fittingAnswer("rule.change", {
+      fittingAnswer("projects.changeRule", {
         projectId: "payments",
         askId: "bad-ask-id",
         truncated: false,
       }),
-    ).toThrow("Invalid rule.change answer")
+    ).toThrow("Invalid projects.changeRule answer")
 
     const baseFlags = {
       screen: true,
@@ -2712,7 +2702,7 @@ describe("decision schema string validation", () => {
         proposals: [proposal],
         guesses: [{ text: "Refund delay", count: 3 }],
         nextQuestion: {
-          conversationId: CONVERSATION,
+          sessionId: CONVERSATION,
           askId,
           question: "Make refund delay a rule?",
         },
@@ -2738,11 +2728,11 @@ describe("decision schema string validation", () => {
     expect(extended.notes).toHaveLength(1)
 
     expect(
-      fittingAnswer("decision.helperQueue", {
+      fittingAnswer("decisions.getHelperQueue", {
         screening: 1,
         returned: [
           {
-            conversationId: CONVERSATION,
+            sessionId: CONVERSATION,
             askId,
             question: "Use Redis?",
             why: "Already answered in rules.",

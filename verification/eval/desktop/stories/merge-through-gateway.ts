@@ -16,7 +16,7 @@ export default story(
       "world.window.chromium",
       "agent.mock",
       "artifact.window",
-      "artifact.versions",
+      "artifacts.listVersions",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -120,7 +120,7 @@ export default story(
       await mergeAfterMaya("Maya's", "mine", 4_000)
       await mergeAfterMaya("Maya's second", "my second", 0)
 
-      const { messages } = await owner.sessions.get({ conversationId: chat })
+      const { messages } = await owner.sessions.get({ sessionId: chat })
       const asked = messages.filter(({ userText }) =>
         userText?.includes("Please put both changes together"),
       )

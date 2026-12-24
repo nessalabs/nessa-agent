@@ -3,32 +3,32 @@ use super::*;
 fn arranging() -> Vec<(&'static str, Value)> {
     vec![
         (
-            "artifact.create",
+            "artifacts.createBlank",
             json!({"requestId": "request-1", "name": "notes.md", "place": {}}),
         ),
         (
-            "artifact.rename",
-            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "expectedName": "seen", "name": "notes.md"}),
+            "artifacts.rename",
+            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "ifName": "seen", "name": "notes.md"}),
         ),
         (
-            "artifact.move",
+            "artifacts.move",
             json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "place": {}}),
         ),
-        ("folder.list", json!({})),
+        ("folders.list", json!({})),
         (
-            "folder.create",
+            "folders.create",
             json!({"requestId": "request-1", "name": "notes.md", "place": {}}),
         ),
         (
-            "folder.rename",
-            json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001", "expectedName": "seen", "name": "notes.md"}),
+            "folders.rename",
+            json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001", "ifName": "seen", "name": "notes.md"}),
         ),
         (
-            "folder.move",
+            "folders.move",
             json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001", "place": {}}),
         ),
         (
-            "folder.delete",
+            "folders.delete",
             json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001"}),
         ),
     ]
@@ -39,13 +39,22 @@ fn docs() -> Vec<&'static str> {
 }
 
 fn nessa_cloud() -> Vec<&'static str> {
-    methods_of(&["nessaCloud", "nessaCloudHooks", "page", "copies", "accountKey"])
+    methods_of(&[
+        "nessaCloud",
+        "nessaCloudHooks",
+        "page",
+        "copies",
+        "accountKey",
+    ])
 }
 
 fn methods_of(areas: &[&str]) -> Vec<&'static str> {
     let names = ProductMethod::ALL.iter().map(|method| method.as_str());
     names
-        .filter(|name| name.split_once('.').is_some_and(|(area, _)| areas.contains(&area)))
+        .filter(|name| {
+            name.split_once('.')
+                .is_some_and(|(area, _)| areas.contains(&area))
+        })
         .collect()
 }
 
@@ -87,12 +96,12 @@ async fn a_cloud_or_library_method_is_refused_without_its_grant_before_its_param
     let (ungranted, ungranted_session) = signed_in(MembershipRole::Admin, &little).await;
     for method in nessa_cloud() {
         let answer = answers(&member, &member_session, method, json!("params")).await;
-        assert_eq!(answer, "forbidden", "{method}");
+        assert_eq!(answer, "not_allowed", "{method}");
     }
     let arranging = arranging().into_iter().map(|(method, _)| method);
     for method in nessa_cloud().into_iter().chain(docs()).chain(arranging) {
         let answer = answers(&ungranted, &ungranted_session, method, json!("params")).await;
-        assert_eq!(answer, "forbidden", "{method}");
+        assert_eq!(answer, "not_allowed", "{method}");
     }
 }
 
@@ -100,15 +109,22 @@ async fn a_cloud_or_library_method_is_refused_without_its_grant_before_its_param
 async fn a_page_that_becomes_an_artifact_also_needs_the_right_to_change_artifacts() {
     let manages = nessa_types::permissions::MANAGE;
     let (state, session) = signed_in(MembershipRole::Admin, &manages).await;
-    for method in ["page.copy", "page.checkOut"] {
+    for method in ["pages.copy", "pages.createArtifact"] {
         let answer = answers(&state, &session, method, json!({})).await;
-        assert_eq!(answer, "forbidden", "{method}");
+        assert_eq!(answer, "not_allowed", "{method}");
     }
-    assert_ne!(answers(&state, &session, "page.people", json!({})).await, "forbidden");
+    assert_ne!(
+        answers(&state, &session, "pages.listPeople", json!({})).await,
+        "not_allowed"
+    );
     let (state, session) =
         signed_in(MembershipRole::Admin, &nessa_types::permissions::owner()).await;
-    for method in ["page.copy", "page.checkOut"] {
-        assert_ne!(answers(&state, &session, method, json!({})).await, "forbidden", "{method}");
+    for method in ["pages.copy", "pages.createArtifact"] {
+        assert_ne!(
+            answers(&state, &session, method, json!({})).await,
+            "not_allowed",
+            "{method}"
+        );
     }
 }
 
@@ -125,7 +141,7 @@ async fn a_paired_device_cannot_arrange_the_library() {
     for (method, params) in arranging() {
         assert_eq!(
             answers(&state, &session, method, params).await,
-            "forbidden",
+            "not_allowed",
             "{method}"
         );
     }

@@ -57,12 +57,12 @@ This page covers the person's side: linking the Mac, and keeping those offers.
 
 | Fact | Owner | How the window learns it |
 | --- | --- | --- |
-| Whether the Mac is linked, and to which organization | the Mac (`org.linkStatus`) | read on each keeper run and when Devices opens |
-| Which of the organization's people and teams hold a live share on the Mac | the Mac (`org.linkStatus` `sharedWith`, read with the link) | read on each keeper run |
-| The Mac's key, which offers name | the Mac (`org.linkStatus` `gatewayKey`) | read on each keeper run |
+| Whether the Mac is linked, and to which organization | the Mac (`organization.getLink`) | read on each keeper run and when Devices opens |
+| Which of the organization's people and teams hold a live share on the Mac | the Mac (`organization.getLink` `sharedWith`, read with the link) | read on each keeper run |
+| The Mac's key, which offers name | the Mac (`organization.getLink` `gatewayKey`) | read on each keeper run |
 | Which organizations the window is signed in to | the gateway registry (`organizations()`: remote entries whose credential is a hosted sign-in) | asked on each run |
-| The organization's name, keys and relay | the organization's gateway (`org.keys`) | read on each run and when Devices opens, only when the gateway advertises `org.keys` and `org.attestGateway` in `ProductSessionReady.methods` |
-| The person's offers | the organization's gateway (`share.offers {sent: true}`) | read on each keeper run, only when the gateway advertises `share.offers`, `share.offer` and `share.offerRevoke` in `ProductSessionReady.methods` |
+| The organization's name, keys and relay | the organization's gateway (`organization.listKeys`) | read on each run and when Devices opens, only when the gateway advertises `organization.listKeys` and `organization.attestGateway` in `ConnectionReady.methods` |
+| The person's offers | the organization's gateway (`shareOffers.list {sent: true}`) | read on each keeper run, only when the gateway advertises `shareOffers.list`, `shareOffers.create` and `shareOffers.revoke` in `ConnectionReady.methods` |
 
 The window keeps none of these between runs.
 
@@ -73,9 +73,9 @@ signed in to an organization (Add device › Organization) or the Mac holds a
 link. Not linked, it offers "Link to *name*…", which asks first, showing the
 organization's name, the first 16 hex digits of its key and its relay. Link
 asks the Mac for a fresh possession proof for the person the window is on
-the organization's gateway (`org.gatewayProof`), has the organization register
-the Mac to them (`org.attestGateway`), and gives the Mac that registration
-(`org.link`). Unlink (`org.unlink`) asks first, since it ends every share
+the organization's gateway (`organization.proveGateway`), has the organization register
+the Mac to them (`organization.attestGateway`), and gives the Mac that registration
+(`organization.link`). Unlink (`organization.unlink`) asks first, since it ends every share
 with the organization's people and teams. After either, the section reads the
 Mac again, whatever the answer, and asks the keeper to run.
 
@@ -87,7 +87,7 @@ keeps the offers in step. The renewal names the link it renews
 (`renews`, that link's `registeredUntilMs`), and the Mac takes it only while
 that same link is held, deciding under the same lock as every other link
 change. A person who unlinks while a renewal is on its way stays unlinked:
-the renewal is refused `org_link_changed` and the run carries on from a
+the renewal is refused `revision_moved` and the run carries on from a
 fresh read of the Mac.
 
 ## The keeper
@@ -96,8 +96,8 @@ fresh read of the Mac.
 stateDiagram-v2
     [*] --> Idle
     Idle --> ReadMac: asked (open, focus, 30 s, organizations change, link, unlink, a share change)
-    ReadMac --> ReadOffers: org.linkStatus, then org.keys per organization
-    ReadOffers --> Change: share.offers {sent}
+    ReadMac --> ReadOffers: organization.getLink, then organization.listKeys per organization
+    ReadOffers --> Change: shareOffers.list {sent}
     Change --> Change: post one missing offer, or withdraw one extra
     Change --> ReadMac: asked meanwhile, or this run changed something
     Change --> Idle: nothing changed and nothing asked

@@ -34,7 +34,7 @@ fn spec_contract_024_a_credential_crosses_unchanged() {
     for (expires, revoked) in [(json!(9), json!(null)), (json!(null), json!(7))] {
         let metadata = json!({
             "id": "c", "principalId": "p", "organizationId": "o", "audienceId": "g",
-            "issuedAt": 3, "expiresAt": expires, "revokedAt": revoked, "grants": [grant],
+            "issuedAtSeconds": 3, "expiresAt": expires, "revokedAtSeconds": revoked, "grants": [grant],
         });
         assert_eq!(said(credential_metadata(read(&metadata))), metadata);
     }

@@ -22,14 +22,14 @@ function makeConversationView(
   },
 ) {
   return {
-    conversationId: CONVERSATION_ID,
+    sessionId: CONVERSATION_ID,
     revision: String(revision),
     serverNowMs: nowMs,
     messages: options.messages,
     pending: [],
     tools: [
       {
-        executionId: "run-1",
+        turnId: "run-1",
         toolId: "call-1",
         title: APP_TOOL,
         kind: "other",
@@ -68,7 +68,7 @@ function makeConversationView(
         elicitationForwarding: "unknown",
         preToolPolicy: "unknown",
         policyEndTurn: "unknown",
-        policyCloseSession: "unknown",
+        policyCloseAgentSession: "unknown",
         incomingElicitation: "unknown",
       },
     },
@@ -96,7 +96,7 @@ export default story(
     const now = () => world.clock.wallNow()
 
     const initialMessage = {
-      executionId: "run-1",
+      turnId: "run-1",
       turn: 0,
       userText: "Show me the stale rows.",
       attachments: [],
@@ -113,7 +113,7 @@ export default story(
     const reviews: Record<string, Record<string, unknown>> = {
       [toolReviewKey]: {
         review: toolReviewKey,
-        executionId: "run-1",
+        turnId: "run-1",
         permissionId: "perm-tool-1",
         toolId: "call-1",
         title: `An app asks to run ${DESTRUCTIVE_TOOL} on ${SERVER_NAME}`,
@@ -128,7 +128,7 @@ export default story(
       },
       [messageReviewKey]: {
         review: messageReviewKey,
-        executionId: "run-1",
+        turnId: "run-1",
         permissionId: "perm-msg-1",
         toolId: "call-1",
         title: `The ${APP_TOOL} app on ${SERVER_NAME} asks to send a message as you`,
@@ -166,14 +166,14 @@ export default story(
         messages: [
           initialMessage,
           {
-            executionId: "run-2",
+            turnId: "run-2",
             turn: 1,
             userText: "Archive rows older than 30 days.",
             attachments: [],
             files: [],
             status: "completed",
             app: {
-              executionId: "run-1",
+              turnId: "run-1",
               toolId: "call-1",
               server: SERVER_NAME,
               tool: APP_TOOL,
@@ -197,30 +197,30 @@ export default story(
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
         "follows.stop",
-        "conversation.read",
-        "conversation.followView",
-        "conversation.permissionReview",
-        "conversation.answer",
-        "channel.list",
+        "sessions.get",
+        "sessions.followView",
+        "reviews.read",
+        "reviews.answer",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       conversations: [
         {
-          conversationId: CONVERSATION_ID,
+          sessionId: CONVERSATION_ID,
           title: "Clean up the stale rows",
           preview: "Here they are.",
           createdAtMs: now() - 10_000,
@@ -230,15 +230,15 @@ export default story(
         },
       ],
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.read") {
+        if (method === "sessions.get") {
           return { ok: true, payload: currentView() }
         }
-        if (method === "conversation.followView") {
+        if (method === "sessions.followView") {
           followId = params.followId
           queueMicrotask(() => tellView(emitEvent, followId, currentView(), revision))
           return { ok: true, payload: {} }
         }
-        if (method === "conversation.permissionReview") {
+        if (method === "reviews.read") {
           const key = String(params.review ?? "")
           const found = Object.hasOwn(reviews, key) ? reviews[key] : undefined
           if (!found)
@@ -255,7 +255,7 @@ export default story(
             },
           }
         }
-        if (method === "conversation.answer") {
+        if (method === "reviews.answer") {
           const permissionId = String(params.permissionId ?? "")
           const optionId = String(params.optionId ?? "")
           answers.push({ permissionId, optionId })

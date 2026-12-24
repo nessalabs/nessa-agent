@@ -98,7 +98,7 @@ const typeKey = async (value: string) => {
 
 it("[MACC-006|test|no-key-says-where-to-add-one] a member the gateway refuses is told only an admin manages teams", async () => {
   const forbidden = async (): Promise<never> => {
-    throw new NessaRpcError("forbidden", "admins only")
+    throw new NessaRpcError("not_allowed", "admins only")
   }
   const member = { ...teamsWith(forbidden), list: forbidden } as unknown as TeamsGateway
   await act(async () =>

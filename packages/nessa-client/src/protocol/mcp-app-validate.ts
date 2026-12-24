@@ -1,7 +1,7 @@
 import {
   bounds,
-  type McpCallToolResult,
-  type McpReadResourceResult,
+  type McpAppsCallToolResult,
+  type McpAppsGetResourceResult,
   type McpRemoteErrorDetails,
 } from "../generated/product.js"
 import { fitsProductShape } from "./product-shape.js"
@@ -11,14 +11,14 @@ import { wellFormedText } from "./unicode.js"
  * Bounds the protocol schema puts on an MCP App's calls, named here for what
  * they mean and generated from the schema, so no number is copied.
  */
-/** `McpCallToolParams.argumentsJson` maximum, in UTF-8 bytes: the most a review shows. */
+/** `McpAppsCallToolParams.argumentsJson` maximum, in UTF-8 bytes: the most a review shows. */
 export const MAX_MCP_ARGUMENTS_BYTES = bounds.maxMcpArgumentsBytes
-/** `McpReadResourceResult.size` maximum: the most one app resource holds. */
+/** `McpAppsGetResourceResult.size` maximum: the most one app resource holds. */
 export const MAX_MCP_RESOURCE_BYTES = bounds.maxMcpResourceBytes
-/** `McpSendMessageParams.text` maximum, in UTF-8 bytes: the most a message an app sends may take. */
+/** `McpAppsSendMessageParams.text` maximum, in UTF-8 bytes: the most a message an app sends may take. */
 export const MAX_MCP_MESSAGE_BYTES = bounds.maxMcpMessageBytes
 /**
- * `McpUpdateModelContextParams.text` and `.structuredContentJson` maximum,
+ * `McpAppsSetModelContextParams.text` and `.structuredContentJson` maximum,
  * each, in UTF-8 bytes. Whether the two fit together is the gateway's to judge
  * (`mcp_request_too_large`).
  */
@@ -161,14 +161,14 @@ export function validResourceSize(value: unknown): value is number {
 }
 
 /**
- * The answer to `mcp.callTool`: the server's `CallToolResult`, encoded as one
+ * The answer to `mcpApps.callTool`: the server's `CallToolResult`, encoded as one
  * JSON object within the schema's byte bound (its two-character minimum is the
  * shortest object, so being one is the whole check). A result that is not one is no
  * answer this gateway could have given, and is refused rather than handed to
  * the app.
  */
-export function mcpCallToolResult(value: unknown): McpCallToolResult {
-  const { resultJson } = value as McpCallToolResult
+export function mcpCallToolResult(value: unknown): McpAppsCallToolResult {
+  const { resultJson } = value as McpAppsCallToolResult
   let result: unknown
   try {
     result = JSON.parse(resultJson)
@@ -181,7 +181,7 @@ export function mcpCallToolResult(value: unknown): McpCallToolResult {
 }
 
 /**
- * The answer to `mcp.readResource`. Its shape, constants included, is checked
+ * The answer to `mcpApps.getResource`. Its shape, constants included, is checked
  * against the product schema where it arrives; it must also name the resource
  * that was asked for, since the gateway answers the URI as it was given.
  * Messages here never include the ticket.
@@ -189,8 +189,8 @@ export function mcpCallToolResult(value: unknown): McpCallToolResult {
 export function mcpReadResourceResult(
   value: unknown,
   uri: string,
-): McpReadResourceResult {
-  const resource = value as McpReadResourceResult
+): McpAppsGetResourceResult {
+  const resource = value as McpAppsGetResourceResult
   if (resource.uri !== uri) throw new Error("Resource answer names another resource")
   return resource
 }

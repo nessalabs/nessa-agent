@@ -6,8 +6,8 @@
 //! same (`docs/design/mcp-app-calls.md`, "A conversation's apps").
 //!
 //! The reviews are gateway-owned, shown in the conversation's `permissions`
-//! beside the agent's, answered through the same `conversation.answer` and
-//! `conversation.cancel`, and each ended exactly once — allowed, denied,
+//! beside the agent's, answered through the same `reviews.answer` and
+//! `reviews.cancel`, and each ended exactly once — allowed, denied,
 //! expired, or withdrawn.
 //!
 //! Under the same lock (#390): the context each mount last gave the model,
@@ -149,7 +149,7 @@ pub enum ReviewAsk {
 }
 
 impl ReviewAsk {
-    /// What the review says it asks, in the view (`ConversationPermission.ask`):
+    /// What the review says it asks, in the view (`SessionPermission.ask`):
     /// the one place an app's review is told apart from a tool's there.
     fn shown(self) -> ConversationPermissionAsk {
         match self {

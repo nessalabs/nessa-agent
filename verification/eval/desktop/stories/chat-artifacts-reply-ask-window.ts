@@ -13,7 +13,7 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.comments",
+      "artifacts.listComments",
       "artifact.agent",
       "artifact.window",
     ],
@@ -36,7 +36,7 @@ export default story(
     assert.ok(plan)
     const { comment } = await owner.artifacts.addComment(
       {
-        conversationId: chat,
+        sessionId: chat,
         artifactId: plan.artifactId,
         version: 1,
         text: "Is this right?",
@@ -68,13 +68,13 @@ export default story(
 
     await row.getByText("is working…").waitFor()
     const { executionTargets } = await nessaClient()
-    const view = await owner.sessions.get({ conversationId: chat })
+    const view = await owner.sessions.get({ sessionId: chat })
     const asked = view.messages.find((message) =>
       message.userText?.includes("@agent check this"),
     )
     assert.equal(asked?.artifact?.commentId, thread, "the reply's ask names the thread")
     const target = executionTargets(view).find(
-      (each) => each.executionId === asked?.executionId,
+      (each) => each.executionId === asked?.turnId,
     )
     assert.ok(target, "the ask's turn can be stopped")
     await stopTurnOf(owner, target)

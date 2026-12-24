@@ -48,12 +48,12 @@ export async function bindProvider(
   const env = providerEnv(session, binding, randomUUID())
   await world.server.restart({ env })
   const version = async (client: PersonClient) =>
-    (await client.issues.getSource({ projectId: "default" })).sync.sourceVersion
+    (await client.issues.getSource({ projectId: "default" })).sync.sourceRevision
   await asOwner(people, async (client) =>
     client.issues.setSource({
       projectId: "default",
       source: { kind: "provider", providerId: binding.providerId },
-      sourceVersion: await version(client),
+      ifSourceRevision: await version(client),
     }),
   )
   return {
@@ -66,14 +66,14 @@ export async function bindProvider(
     async sync(client) {
       await client.issues.syncSource({
         projectId: "default",
-        providerSourceVersion: await version(client),
+        ifSourceRevision: await version(client),
       })
     },
     async board(client) {
       const providerSourceVersion = await version(client)
       const { providerBoard } = await client.issues.list({
         projectId: "default",
-        providerSourceVersion,
+        ifSourceRevision: providerSourceVersion,
       })
       if (providerBoard === undefined) throw new Error("no provider board was answered")
       return providerBoard.issues.map((card) => ({
@@ -86,7 +86,7 @@ export async function bindProvider(
       const providerSourceVersion = await version(client)
       const { providerBoard } = await client.issues.list({
         projectId: "default",
-        providerSourceVersion,
+        ifSourceRevision: providerSourceVersion,
         providerDiscussionFor: issueId,
       })
       const card = providerBoard?.issues.find((each) => each.issueId === issueId)

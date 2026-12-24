@@ -16,7 +16,7 @@ export interface SourceSync {
     | "complete"
     | "paging"
     | "not_connected"
-    | "unauthorized"
+    | "not_signed_in"
     | "not_found"
     | "unreachable"
     | "rate_limited"

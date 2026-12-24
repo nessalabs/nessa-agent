@@ -88,7 +88,7 @@ const sameApp = same("appId")
 const created = (answer: unknown, sent: { conversationId: string }): void =>
   void conversationId(answer, sent.conversationId)
 const received = (answer: { executionId: string }, sent: { executionId: string }): void =>
-  same("executionId")(answer, sent)
+  same("turnId")(answer, sent)
 const createdBox = (answer: CloudBoxCreateResult): void => {
   cloudBox(answer.cloudBox)
   if (answer.cloudBox.state !== "running")
@@ -101,7 +101,7 @@ const transcribed = (
   answer: { conversationId: string; next?: number },
   sent: { conversationId: string; before?: number },
 ): void => {
-  same("conversationId")(answer, sent)
+  same("sessionId")(answer, sent)
   if (
     sent.before !== undefined &&
     answer.next !== undefined &&
@@ -111,155 +111,155 @@ const transcribed = (
 }
 
 export const answerRules: AnswerRules = {
-  "auth.session": assertProductSessionReady,
-  "session.refresh": assertProductSessionReady,
+  "connection.get": assertProductSessionReady,
+  "connection.refresh": assertProductSessionReady,
 
-  "credential.issue": (answer) => credential(answer.credential),
-  "credential.list": (answer, sent) => credentialPage(answer, sent.after),
-  "credential.revoke": same("credentialId"),
+  "credentials.issue": (answer) => credential(answer.credential),
+  "credentials.list": (answer, sent) => credentialPage(answer, sent.after),
+  "credentials.revoke": same("credentialId"),
 
-  "devices.list": devicesList,
-  "boat.status": boatStatus,
-  "boat.save": boatStatus,
+  "machines.getOverview": devicesList,
+  "boat.getStatus": boatStatus,
+  "boat.connect": boatStatus,
   "boat.signIn": boatStatus,
   "boat.cancelSignIn": boatStatus,
   "boat.disconnect": boatStatus,
-  "agent37.status": agent37Status,
-  "agent37.save": agent37Status,
+  "agent37.getStatus": agent37Status,
+  "agent37.connect": agent37Status,
   "agent37.disconnect": agent37Status,
-  "cloud.boxes.list": ({ boxes }) => boxes.forEach(cloudBox),
-  "cloud.boxes.create": createdBox,
-  "cloud.boxes.ensure": createdBox,
-  "cloud.boxes.wake": (answer) => namedFields(answer, ["boxId", "url"]),
-  "cloud.boxes.sleep": (answer) => cloudBox(answer.cloudBox),
-  "cloud.boxes.rename": (answer) => cloudBox(answer.cloudBox),
-  "cloud.boxes.delete": same("boxId"),
-  "cloud.boxes.remove": (answer, sent) => {
+  "boxes.list": ({ items: boxes }) => boxes.forEach(cloudBox),
+  "boxes.create": createdBox,
+  "boxes.ensure": createdBox,
+  "boxes.wake": (answer) => namedFields(answer, ["boxId", "url"]),
+  "boxes.sleep": (answer) => cloudBox(answer.cloudBox),
+  "boxes.rename": (answer) => cloudBox(answer.cloudBox),
+  "boxes.delete": same("boxId"),
+  "boxes.remove": (answer, sent) => {
     same("requestId")(answer, sent)
     same("boxId")(answer, sent)
   },
-  "nessaCloud.status": nessaCloudStatus,
-  "nessaCloud.signIn": nessaCloudStatus,
-  "nessaCloud.cancelSignIn": nessaCloudStatus,
-  "nessaCloud.disconnect": nessaCloudStatus,
-  "nessaCloudHooks.list": nessaCloudHooks,
-  "nessaCloudHooks.setSigningSecret": nessaCloudHooks,
-  "nessaCloudHooks.revoke": nessaCloudHooks,
-  "nessaCloudHooks.create": ({ hook }) => {
+  "cloud.getStatus": nessaCloudStatus,
+  "cloud.signIn": nessaCloudStatus,
+  "cloud.cancelSignIn": nessaCloudStatus,
+  "cloud.disconnect": nessaCloudStatus,
+  "webhooks.list": nessaCloudHooks,
+  "webhooks.setSigningSecret": nessaCloudHooks,
+  "webhooks.revoke": nessaCloudHooks,
+  "webhooks.create": ({ hook }) => {
     if (!webAddress(hook.url)) throw new TypeError("Invalid Nessa Cloud webhook URL")
   },
-  "pairing.create": pairingCreateResult,
-  "pairing.pending": pairingPendingResult,
-  "pairing.status": pairingOwnerStatus,
-  "pairing.approve": pairingApproveResult,
-  "pairing.deny": pairingOwnerStatus,
-  "pairing.cancel": pairingOwnerStatus,
-  "pairing.tunnel": pairingTunnelResult,
-  "remote.credential": same("id"),
-  "remote.remove": same("id"),
+  "pairings.create": pairingCreateResult,
+  "pairings.list": pairingPendingResult,
+  "pairings.get": pairingOwnerStatus,
+  "pairings.approve": pairingApproveResult,
+  "pairings.deny": pairingOwnerStatus,
+  "pairings.cancel": pairingOwnerStatus,
+  "pairings.getTunnel": pairingTunnelResult,
+  "remoteGateways.getCredential": same("id"),
+  "remoteGateways.remove": same("id"),
 
   "agents.list": agentsList,
-  "agents.describe": agentsDescribe,
-  "agents.runtimeStatus": agentsRuntimeStatus,
-  "agents.recheckRuntimes": agentsRecheckRuntimes,
+  "agents.listDetails": agentsDescribe,
+  "agents.listRuntimes": agentsRuntimeStatus,
+  "agents.checkRuntimes": agentsRecheckRuntimes,
   "agents.setExecutablePath": agentsSetExecutablePath,
   "agents.setEnabled": same("agent"),
   "agents.setNativeHooks": same("agent"),
 
-  "channel.create": (answer) => channel(answer.channel),
-  "channel.setCoordinator": (answer) => channel(answer.channel),
-  "channel.setDefaults": (answer) => channel(answer.channel),
-  "channel.setHome": (answer) => channel(answer.channel),
-  "channel.list": (answer, sent) => channelPage(answer, sent.after),
-  "channel.folderRead": folderPiece,
-  "channel.folderSeed": (answer, sent) => {
+  "projects.create": (answer) => channel(answer.project),
+  "projects.setCoordinator": (answer) => channel(answer.project),
+  "projects.setDefaults": (answer) => channel(answer.project),
+  "projects.setHome": (answer) => channel(answer.project),
+  "projects.list": (answer, sent) => channelPage(answer, sent.after),
+  "projects.readFolderPack": folderPiece,
+  "projects.writeFolderPack": (answer, sent) => {
     if (answer.received > sent.size) throw new Error("Invalid channel seed response")
   },
-  "project.rules": projectRules,
-  "replyStyle.read": replyStyles,
-  "replyStyle.set": replyStyles,
+  "projects.listRules": projectRules,
+  "replyStyles.get": replyStyles,
+  "replyStyles.set": replyStyles,
 
-  "apps.starter": appPackage,
-  "apps.read": appPackage,
-  "apps.catalogueRead": appPackage,
-  "apps.installed": ({ apps }) => apps.forEach(installedApp),
-  "apps.install": ({ app }) => installedApp(app),
-  "apps.update": updatedApp,
-  "apps.setMounted": mountedApp,
-  "apps.uninstall": sameApp,
-  "apps.issueCredential": sameApp,
-  "apps.revokeCredentials": sameApp,
-  "apps.stop": sameApp,
-  "apps.transferWrite": appTransferWritten,
-  "apps.transferRead": same("offset"),
-  "changes.read": changesPage,
-  "github.status": githubConnection,
+  "plugins.createStarter": appPackage,
+  "plugins.getPackage": appPackage,
+  "plugins.getCatalogPackage": appPackage,
+  "plugins.list": ({ items: apps }) => apps.forEach(installedApp),
+  "plugins.install": ({ plugin: app }) => installedApp(app),
+  "plugins.update": updatedApp,
+  "plugins.setPinned": mountedApp,
+  "plugins.uninstall": sameApp,
+  "plugins.issueCredential": sameApp,
+  "plugins.revokeCredentials": sameApp,
+  "plugins.stopSessions": sameApp,
+  "plugins.writeTransfer": appTransferWritten,
+  "plugins.readTransfer": same("offset"),
+  "changes.list": changesPage,
+  "github.getStatus": githubConnection,
   "github.connect": githubConnection,
-  "github.cancel": githubConnection,
+  "github.cancelConnect": githubConnection,
   "github.disconnect": githubConnection,
-  "github.liveEvents": githubConnection,
-  "issue.children": issueChildren,
-  "issue.list": issueList,
-  "issue.readSource": checkIssueSource,
-  "issue.setSource": checkIssueSource,
-  "issue.slot": issueSlot,
+  "github.setLiveEvents": githubConnection,
+  "issues.listChildren": issueChildren,
+  "issues.list": issueList,
+  "issues.getSource": checkIssueSource,
+  "issues.setSource": checkIssueSource,
+  "issues.openSlot": issueSlot,
   "mcpServers.list": mcpServersListResult,
-  "mcpServers.inspect": mcpServersInspectResult,
-  "mcp.callTool": mcpCallToolResult,
-  "mcp.readResource": (answer, sent) => void mcpReadResourceResult(answer, sent.uri),
-  "mcp.updateModelContext": ({ applied }) => {
+  "mcpServers.check": mcpServersInspectResult,
+  "mcpApps.callTool": mcpCallToolResult,
+  "mcpApps.getResource": (answer, sent) => void mcpReadResourceResult(answer, sent.uri),
+  "mcpApps.setModelContext": ({ applied }) => {
     if (!applied) throw new Error("Context update answered as not applied")
   },
 
-  "terminal.open": (answer) => terminal(answer.terminal),
-  "terminal.list": (answer) => answer.terminals.forEach(terminal),
-  "terminal.resumeSettings": terminalResumeState,
-  "terminal.setResumeSettings": terminalResumeState,
-  "terminal.forgetSaved": terminalResumeState,
-  "preview.open": previewTicket,
+  "terminals.open": (answer) => terminal(answer.terminal),
+  "terminals.list": (answer) => answer.items.forEach(terminal),
+  "terminals.getResumeSettings": terminalResumeState,
+  "terminals.setResumeSettings": terminalResumeState,
+  "terminals.deleteSaved": terminalResumeState,
+  "previews.open": previewTicket,
 
-  "attachment.begin": (answer, sent) => void attachmentBegin(answer, sent.requestId),
-  "artifact.read": (answer, sent) =>
+  "attachments.beginUpload": (answer, sent) =>
+    void attachmentBegin(answer, sent.requestId),
+  "artifacts.read": (answer, sent) =>
     void artifactReadRange(
       answer,
       sent.offset,
       Math.min(sent.maxBytes, sent.size - sent.offset),
     ),
 
-  "conversation.create": created,
-  "conversation.fork": created,
-  "conversation.read": (answer, sent) =>
-    void conversationView(answer, sent.conversationId),
-  "conversation.readEarlier": (answer, sent) =>
-    void conversationEarlier(answer, sent.conversationId),
-  "conversation.list": (answer, sent) =>
+  "sessions.create": created,
+  "sessions.fork": created,
+  "sessions.get": (answer, sent) => void conversationView(answer, sent.sessionId),
+  "sessions.getEarlier": (answer, sent) =>
+    void conversationEarlier(answer, sent.sessionId),
+  "sessions.list": (answer, sent) =>
     void conversationList(answer, sent.archived ?? false),
-  "conversation.observe": (answer, sent) =>
+  "sessions.listAll": (answer, sent) =>
     void conversationObserve(answer, sent.archived ?? false),
-  "conversation.send": received,
-  "conversation.steer": received,
-  "conversation.peek": (answer, sent) =>
-    void conversationPeek(answer, sent.conversationId),
-  "conversation.message": conversationMessageReceipt,
-  "conversation.messageStatus": conversationMessageStatus,
-  "conversation.setModel": same("model"),
-  "conversation.setApprovalMode": same("mode"),
-  "conversation.setUsageLimitAutoContinue": same("enabled"),
-  "conversation.permissionReview": reviewed,
-  "conversation.questionReview": reviewed,
-  "conversation.decisions": conversationDecisions,
-  "decision.log": decisionLog,
-  "decision.overview": decisionOverview,
-  "decision.showAnyway": decisionShowAnyway,
-  "conversation.shares": (answer, sent) => {
+  "sessions.send": received,
+  "sessions.steer": received,
+  "sessions.getActiveTurn": (answer, sent) =>
+    void conversationPeek(answer, sent.sessionId),
+  "sessions.addNote": conversationMessageReceipt,
+  "sessions.getNote": conversationMessageStatus,
+  "sessions.setModel": same("model"),
+  "sessions.setApprovalMode": same("mode"),
+  "gateway.setAutoContinue": same("enabled"),
+  "reviews.read": reviewed,
+  "questions.read": reviewed,
+  "sessions.listDecisions": conversationDecisions,
+  "decisions.listSettled": decisionLog,
+  "decisions.getOverview": decisionOverview,
+  "decisions.showAnyway": decisionShowAnyway,
+  "grants.list": (answer, sent) => {
     conversationShares(answer)
-    if (answer.items.length > sent.pageSize)
+    if (answer.items.length > sent.limit)
       throw new Error("Invalid conversation shares page")
   },
-  "conversation.whoami": same("conversationId"),
-  "conversation.readTranscript": transcribed,
-  "conversation.searchTranscript": transcribed,
-  "conversation.readAttachment": (answer, sent) => {
+  "sessions.getIdentity": same("sessionId"),
+  "sessions.getTranscript": transcribed,
+  "sessions.searchTranscript": transcribed,
+  "attachments.read": (answer, sent) => {
     same("attachmentId")(answer, sent)
     if (
       answer.offset !== (sent.offset ?? 0) ||
@@ -268,8 +268,8 @@ export const answerRules: AnswerRules = {
     )
       throw new Error("Mismatched attachment range")
   },
-  "conversation.webhook.cursor": webhookCursor,
-  "conversation.webhook.reset": webhookReset,
+  "sessions.getWebhookCursor": webhookCursor,
+  "sessions.resetWebhookCursor": webhookReset,
 }
 
 type AnyRule = (answer: unknown, sent: unknown) => void

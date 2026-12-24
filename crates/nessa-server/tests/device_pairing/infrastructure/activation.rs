@@ -321,7 +321,7 @@ fn transitions(fixture: &Fixture, credential: &CredentialId) -> Option<ReceiverB
 /// status delivers the credential with its receiver and current epoch, again
 /// on a repeat and to no other key; the client replaces its pending record
 /// with it; and the gateway authenticates that key as that credential, scoped
-/// to `conversation.read`.
+/// to `sessions.get`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn approval_stages_pairs_and_publishes_a_device_credential() {
     let (fixture, receivers) = fixture().await;

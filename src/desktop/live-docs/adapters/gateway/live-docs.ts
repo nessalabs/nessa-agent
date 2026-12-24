@@ -110,7 +110,7 @@ export function gatewayLiveDocs({
       const lock = await lockAt(place.scope)
       if (lock === undefined || keeping === undefined) return
       const plain = new TextEncoder().encode(
-        JSON.stringify({ ...about, openedAt: now() }),
+        JSON.stringify({ ...about, openedAtMs: now() }),
       )
       const name = await lock.seal(plain, place, NAME_ID)
       await keeping.docs.add({ ...place, key: lock.key }, { name })

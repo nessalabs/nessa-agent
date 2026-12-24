@@ -30,7 +30,7 @@ export default story(
     const ownName = modelDisplayName(listed, CODEX_MODEL)
     const targetName = modelDisplayName(listed, CLAUDE_MODEL)
     const created = await newChat(client, { agent: "codex" })
-    const conversationId = created.conversationId
+    const conversationId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["first codex answer"] }, { do: "end" }],
@@ -54,7 +54,7 @@ export default story(
     const switchLine = page.locator(`${chat.handoffLine}[data-handoff="switch"]`)
 
     const assertUnswitched = async () => {
-      const view = await client.sessions.get({ conversationId })
+      const view = await client.sessions.get({ sessionId: conversationId })
       assert.equal(view.model, CODEX_MODEL)
       assert.equal(view.handoffs.length, 0)
       assert.equal(await switchLine.count(), 0)
@@ -82,7 +82,7 @@ export default story(
 
     await waitFor(
       async () => {
-        const view = await client.sessions.get({ conversationId })
+        const view = await client.sessions.get({ sessionId: conversationId })
         return (
           view.model === CLAUDE_MODEL &&
           view.handoffs.filter((each) => each.kind === "switch").length === 1 &&

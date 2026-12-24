@@ -32,7 +32,7 @@ modelCheck:
 ---
 # Follow one chat's view
 
-A chat on screen is followed with `conversation.followView`. It is a picture, one of
+A chat on screen is followed with `sessions.followView`. It is a picture, one of
 the [followed things](../../../../design/features/gateway/following.md): each time it
 differs, all of it is told again, and it has no place. What a view holds is in
 [what a chat's view shows](../../../design/record-subscriptions.md).

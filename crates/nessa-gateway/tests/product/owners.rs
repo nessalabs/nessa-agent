@@ -1,4 +1,4 @@
-//! `owner.choices` and `owner.people` against a real registry: the caller
+//! `owners.list` and `owners.listPeople` against a real registry: the caller
 //! first, then each group their closure reaches, and people only for an
 //! owner listed.
 use super::groups::{call, code, registry, with_people_area};
@@ -47,7 +47,7 @@ async fn session(
 async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(registry(&directory)).await;
-    let listed = call(&state, &session, "group.list", json!({}))
+    let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
     let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
@@ -55,7 +55,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     let design = call(
         &state,
         &session,
-        "group.create",
+        "groups.create",
         json!({"revision": revision, "parentId": root, "name": "Design"}),
     )
     .await
@@ -63,7 +63,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     let added = call(
         &state,
         &session,
-        "group.addMember",
+        "groups.addMember",
         json!({
             "revision": design["revision"],
             "groupId": design["groupId"],
@@ -73,7 +73,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     .await
     .unwrap();
 
-    let choices = call(&state, &session, "owner.choices", Value::Null)
+    let choices = call(&state, &session, "owners.list", Value::Null)
         .await
         .unwrap();
     assert_eq!(choices["revision"], added["revision"]);
@@ -89,7 +89,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     let everyone = call(
         &state,
         &session,
-        "owner.people",
+        "owners.listPeople",
         json!({"owner": {"kind": "group", "id": root}}),
     )
     .await
@@ -107,7 +107,7 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
     let yours = call(
         &state,
         &session,
-        "owner.people",
+        "owners.listPeople",
         json!({"owner": {"kind": "person", "id": "principal"}}),
     )
     .await
@@ -122,17 +122,25 @@ async fn the_caller_is_offered_themself_and_the_groups_they_reach() {
         json!({"kind": "person", "id": "reader"}),
     ] {
         assert_eq!(
-            code(call(&state, &session, "owner.people", json!({ "owner": owner })).await),
-            "forbidden",
+            code(
+                call(
+                    &state,
+                    &session,
+                    "owners.listPeople",
+                    json!({ "owner": owner })
+                )
+                .await
+            ),
+            "not_allowed",
             "{owner} is not an owner the caller is in"
         );
     }
     assert_eq!(
-        code(call(&state, &session, "owner.choices", json!({"extra": 1})).await),
+        code(call(&state, &session, "owners.list", json!({"extra": 1})).await),
         "invalid_request"
     );
     assert_eq!(
-        code(call(&state, &session, "owner.people", json!({})).await),
+        code(call(&state, &session, "owners.listPeople", json!({})).await),
         "invalid_request"
     );
 }
@@ -154,7 +162,7 @@ impl crate::conversation::application::ConversationAccessPolicyEvaluator for Ref
 async fn who_reaches_an_owner_is_the_access_policys_to_show() {
     let directory = tempfile::tempdir().unwrap();
     let (mut state, session) = session(registry(&directory)).await;
-    let root = call(&state, &session, "group.list", json!({}))
+    let root = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap()["groups"][0]["id"]
         .as_str()
@@ -166,8 +174,16 @@ async fn who_reaches_an_owner_is_the_access_policys_to_show() {
         json!({"kind": "person", "id": "principal"}),
     ] {
         assert_eq!(
-            code(call(&state, &session, "owner.people", json!({ "owner": owner })).await),
-            "forbidden",
+            code(
+                call(
+                    &state,
+                    &session,
+                    "owners.listPeople",
+                    json!({ "owner": owner })
+                )
+                .await
+            ),
+            "not_allowed",
             "{owner} is reached through the closure, but the policy refuses it"
         );
     }
@@ -177,11 +193,11 @@ async fn who_reaches_an_owner_is_the_access_policys_to_show() {
             call(
                 &state,
                 &session,
-                "owner.people",
+                "owners.listPeople",
                 json!({"owner": {"kind": "group", "id": root}})
             )
             .await
         ),
-        "temporarily_unavailable"
+        "busy"
     );
 }

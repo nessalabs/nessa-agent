@@ -1,4 +1,4 @@
-//! What runs on this gateway now, whoever started it (`server.activity`).
+//! What runs on this gateway now, whoever started it (`gateway.getActivity`).
 //!
 //! Every other read is scoped to its caller's own conversations, so a list
 //! asked with one credential misses work started with another. This one
@@ -15,7 +15,7 @@
 //! ```
 //!
 //! A cloud box goes to sleep only once its gateway is drained
-//! (`server.drain`, docs/state/services/gateway/cloud-box-sleep.md):
+//! (`gateway.drain`, docs/state/services/gateway/cloud-box-sleep.md):
 //!
 //! ```text
 //! open ──drain, idle──▶ drained (admission held; nothing new is admitted)
@@ -99,7 +99,7 @@ impl ConversationService {
     /// joined first, for at most `wait`, and the count is taken while
     /// nothing new can be admitted. Drained again, it answers drained.
     /// A caller serializes it with [`Self::reopen`], as the gateway's
-    /// `server.drain` and `server.reopen` do, so a reopen never runs while
+    /// `gateway.drain` and `gateway.reopen` do, so a reopen never runs while
     /// a drain is still taking admission.
     pub async fn drain(&self, wait: Duration) -> Drain {
         if self.inner.retirement.get().is_some() {

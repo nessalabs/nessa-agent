@@ -77,8 +77,8 @@ method is in neither place.
 
 ## One call
 
-`nessa call conversation.list --params '{}'` reads `auth/surfaces/nessa-cli.token`
-and opens `/session`. `nessa mcp` reads `auth/surfaces/nessa-mcp.token` and serves
+`nessa call sessions.list --params '{}'` reads `auth/surfaces/nessa-cli.token`
+and opens `/connection`. `nessa mcp` reads `auth/surfaces/nessa-mcp.token` and serves
 one MCP tool per exposed method. Both go through `invoke`, which checks the
 params against the method's schema and then sends the method on that socket.
 
@@ -101,8 +101,8 @@ stateDiagram-v2
     Lost --> [*]
 ```
 
-The same read path serves `conversation.whoami`, `conversation.readTranscript`,
-`conversation.searchTranscript` and `conversation.readAttachment`. The caller
+The same read path serves `sessions.getIdentity`, `sessions.getTranscript`,
+`sessions.searchTranscript` and `attachments.read`. The caller
 supplies a Nessa conversation ID. A returned parent or root ID grants no
 access to that conversation. See [transcript access](../../../design/conversation-handoffs.md#transcript-access).
 
@@ -110,7 +110,7 @@ access to that conversation. See [transcript access](../../../design/conversatio
 
 Checking happens in this process, before a socket write, when the method is
 unknown, excluded, or the params do not match the schema in
-`protocol/product/v1.json`. Those stops use `unknown_method` or
+`protocol/product/v1.json`. Those stops use `not_supported` or
 `invalid_request`. Nothing is sent, so the handler does not run.
 
 A method the catalog accepts is sent as it was given. This step does not look
@@ -121,12 +121,12 @@ at the caller's grants.
 The signed-in session hits the same admission as the app. For methods with a
 grant, the manifest names it and Cedar permits it only when the credential
 holds that grant on this gateway and the membership is active. The gateway
-answers `auth.session` based on the current session. An admitted call continues
+answers `connection.get` based on the current session. An admitted call continues
 into the method's existing handler. The handler's JSON is the successful result.
 
 ## A missing grant is the gateway's code
 
-A deny comes back as the gateway's `forbidden` (or another code the handler
+A deny comes back as the gateway's `not_allowed` (or another code the handler
 itself returns). `nessa call` prints `{"ok":false,"code":"..."}` and exits
 nonzero. An MCP tool call returns that same JSON as its text and marks the tool
 result an error. The process keeps serving. The refusal text from the gateway
@@ -137,8 +137,8 @@ Each tool's input schema is the method's parameter object, with `type` set to
 be working, including an agent install's archive transfer. If the answer does
 not arrive in that time, or the reply cannot be tied to the request, the
 connection is closed. The next call signs in again, so it cannot read the late
-reply. Both surfaces report `vault_change_not_confirmed` if a
-`vault.changePassphrase` exchange ends without a usable status or a recognized
+reply. Both surfaces report `vault_change_unconfirmed` if a
+`vault.setPassphrase` exchange ends without a usable status or a recognized
 refusal, because the change may already have taken effect.
 
 What this page does not cover: subscriptions stay excluded because one reply

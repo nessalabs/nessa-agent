@@ -35,8 +35,8 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
             "/onboarding/described",
             get(agents_handler::handle_http_described),
         )
-        .route("/session", get(product_upgrade))
-        .route("/guest/{key}/session", get(guest_upgrade))
+        .route("/connection", get(product_upgrade))
+        .route("/guest/{key}/connection", get(guest_upgrade))
         .route(
             "/visitor/session",
             get(crate::product::visitor::visitor_session_upgrade),

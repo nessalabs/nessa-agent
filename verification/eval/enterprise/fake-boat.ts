@@ -272,7 +272,7 @@ export async function startFakeBoat(options: {
       }
 
       if (url.pathname.startsWith("/api/v1/") && !access.has(bearer)) {
-        json(response, 401, { ok: false, error: { code: "unauthorized" } })
+        json(response, 401, { ok: false, error: { code: "not_signed_in" } })
         return
       }
 

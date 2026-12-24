@@ -150,7 +150,7 @@ to be signed in, since finding that out is its job. Each account is asked with
 its own environment, never the gateway's:
 
 - Claude: `claude auth status` with `CLAUDE_CONFIG_DIR` set to the account's
-  folder. It gives only yes or no and `loginExpiresAt`. Phase 1 first checks
+  folder. It gives only yes or no and `loginExpiresAtMs`. Phase 1 first checks
   that the CLI the harness ships has it.
 - Codex: `codex login status` with `CODEX_HOME` set to the account's folder.
 - An API key account: its own key exists in the Nessa keychain.
@@ -184,7 +184,7 @@ The status answer is never the version. A digest of it moves on every token
 refresh, and it does not move when the same account signs in again with no
 credentials file, so the card would never clear.
 
-**Nessa's stored credential.** Today `CredentialedClaudeProvider` injects
+**Nessa's stored credentials.** Today `CredentialedClaudeProvider` injects
 Nessa's stored key or token at every open, read by agent, and the probe counts
 it as a sign-in. Keyed by agent, the default account's credential would reach
 every Work open and outrank Work's own login, and Work would look signed in

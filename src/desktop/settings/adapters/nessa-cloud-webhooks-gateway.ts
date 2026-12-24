@@ -5,8 +5,8 @@ import {
   NessaCloudHooksStreamState,
   type NessaCloudDeadLetter,
   type NessaCloudDeadLettersResult,
-  type NessaCloudHookCreateParams,
-  type NessaCloudHookCreateResult,
+  type WebhooksCreateParams,
+  type WebhooksCreateResult,
   type ClientGroups,
   type NessaCloudHooksListResult,
   failedRun,
@@ -115,7 +115,7 @@ const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
     "This webhook had already sent 10 messages in 15 minutes.",
   [NessaCloudDeadLetterReason.UnauthorizedCreator]:
     "The person who made this webhook no longer has access.",
-  [NessaCloudDeadLetterReason.ConversationUnavailable]:
+  [NessaCloudDeadLetterReason.SessionUnavailable]:
     "Its chat was deleted or can’t be written to.",
   [NessaCloudDeadLetterReason.TurnRefused]: "The chat didn’t take it.",
   [NessaCloudDeadLetterReason.TurnUnconfirmed]: mayHaveReached(undefined),
@@ -125,9 +125,9 @@ const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
 
 const refusals: Record<NessaCloudHooksErrorCode, string> = {
   [NessaCloudHooksErrorCode.VaultLocked]: "Unlock Nessa to manage incoming webhooks.",
-  [NessaCloudHooksErrorCode.NessaCloudNotConfigured]:
+  [NessaCloudHooksErrorCode.CloudNotSetUp]:
     "Nessa Cloud webhooks are not configured on this gateway.",
-  [NessaCloudHooksErrorCode.NessaCloudNotConnected]:
+  [NessaCloudHooksErrorCode.CloudNotConnected]:
     "Sign in to Nessa Cloud before creating webhooks.",
   [NessaCloudHooksErrorCode.HookLimitReached]:
     "You have as many webhooks as you can have. Remove one first.",
@@ -135,17 +135,16 @@ const refusals: Record<NessaCloudHooksErrorCode, string> = {
     "That webhook was already removed from this gateway.",
   [NessaCloudHooksErrorCode.DeadLetterNotFound]:
     "This list has changed since you opened it. This is the newest one.",
-  [NessaCloudHooksErrorCode.ConversationNotFound]:
-    "The selected chat could not be found.",
-  [NessaCloudHooksErrorCode.ConversationForbidden]:
+  [NessaCloudHooksErrorCode.SessionNotFound]: "The selected chat could not be found.",
+  [NessaCloudHooksErrorCode.NotAllowed]:
     "You do not have permission to deliver turns into that chat.",
   [NessaCloudHooksErrorCode.WebhooksPaused]:
     "Nessa Cloud isn’t making new webhooks right now. Try again later.",
-  [NessaCloudHooksErrorCode.NessaCloudUpstreamUnavailable]:
+  [NessaCloudHooksErrorCode.CloudUnreachable]:
     "Nessa Cloud could not be reached. Try again.",
-  [NessaCloudHooksErrorCode.NessaCloudStorageUnavailable]:
+  [NessaCloudHooksErrorCode.Unavailable]:
     "Nessa could not save webhook state in your encrypted vault.",
-  [NessaCloudHooksErrorCode.NessaCloudAuditUnavailable]:
+  [NessaCloudHooksErrorCode.AuditUnavailable]:
     "Nessa could not record the webhook audit entry.",
 }
 
@@ -223,9 +222,7 @@ curl -X POST '${url}' \\
 
 export interface NessaCloudWebhooksGateway {
   readonly list: () => Promise<NessaCloudHooksListResult>
-  readonly create: (
-    params: NessaCloudHookCreateParams,
-  ) => Promise<NessaCloudHookCreateResult>
+  readonly create: (params: WebhooksCreateParams) => Promise<WebhooksCreateResult>
   readonly setSigningSecret: (
     hookId: string,
     signingSecret: string,
@@ -246,6 +243,6 @@ export function nessaCloudWebhooksGateway(
     revoke: async (hookId) => (await connected()).cloud.revokeWebhook({ hookId }),
     deadLetters: async () => (await connected()).cloud.listWebhookDeadLetters(),
     dismissDeadLetter: async (id) =>
-      (await connected()).cloud.removeWebhookDeadLetter({ id }),
+      (await connected()).cloud.removeWebhookDeadLetter({ deadLetterId: id }),
   }
 }

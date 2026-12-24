@@ -10,9 +10,9 @@ const share = {
 
 it("[GROUPS-008|test|as-the-real-one] sends, reads and refuses as the real client does", async () => {
   const { calls, asked } = answeringClient({
-    "share.list": () => ({ shares: [], serverNowMs: 1 }),
-    "share.grant": () => {
-      throw refusing("share_changed")
+    "shares.list": () => ({ items: [], serverNowMs: 1 }),
+    "shares.set": () => {
+      throw refusing("revision_moved")
     },
   })
   await expect(calls.sharing.listShares({ resource: share.resource })).resolves.toEqual({
@@ -21,10 +21,10 @@ it("[GROUPS-008|test|as-the-real-one] sends, reads and refuses as the real clien
   })
   const refused = await calls.sharing.setShare(share).catch((error: unknown) => error)
   expect(refused).toBeInstanceOf(Refusal)
-  expect(refused).toMatchObject({ method: "share.grant", code: "share_changed" })
+  expect(refused).toMatchObject({ method: "shares.set", code: "revision_moved" })
   expect(asked).toEqual([
-    { method: "share.list", params: { resource: share.resource } },
-    { method: "share.grant", params: { ...share, requestId: "request-1" } },
+    { method: "shares.list", params: { resource: share.resource } },
+    { method: "shares.set", params: { ...share, requestId: "request-1" } },
   ])
 })
 
@@ -32,8 +32,8 @@ it("[GROUPS-008|test|answers-the-contract] does not take an answer the gateway c
   const report = vi.fn()
   const { calls } = answeringClient(
     {
-      "share.list": () => ({ shares: [], serverNowMs: "now" }) as never,
-      "share.revoke": () => {
+      "shares.list": () => ({ shares: [], serverNowMs: "now" }) as never,
+      "shares.revoke": () => {
         throw losing()
       },
     },
@@ -47,10 +47,10 @@ it("[GROUPS-008|test|answers-the-contract] does not take an answer the gateway c
   expect(lost).toBeInstanceOf(CallFailed)
   expect(lost).toMatchObject({ applied: "unknown" })
   await expect(calls.sharing.listShareOffers()).rejects.toThrow(
-    "The test answers no share.offers",
+    "The test answers no shareOffers.list",
   )
   expect(report).toHaveBeenCalledExactlyOnceWith(
-    new Error("The test answers no share.offers"),
+    new Error("The test answers no shareOffers.list"),
   )
 })
 
@@ -60,13 +60,13 @@ it("[GROUPS-008|test|answers-the-contract] ends a call whose answer failed, and 
   const report = vi.fn()
   const { calls, asked } = answeringClient(
     {
-      "share.offers": () => {
+      "shareOffers.list": () => {
         throw mistake
       },
-      "share.list": () => {
+      "shares.list": () => {
         reads += 1
         if (reads === 1) throw losing()
-        return { shares: [], serverNowMs: 1 }
+        return { items: [], serverNowMs: 1 }
       },
     },
     report,
@@ -77,15 +77,15 @@ it("[GROUPS-008|test|answers-the-contract] ends a call whose answer failed, and 
   expect(report).toHaveBeenCalledExactlyOnceWith(mistake)
   await calls.sharing.listShares({ resource: share.resource })
   expect(asked.map(({ method }) => method)).toEqual([
-    "share.offers",
-    "share.list",
-    "share.list",
+    "shareOffers.list",
+    "shares.list",
+    "shares.list",
   ])
 })
 
 it("[GROUPS-008|test|as-the-real-one] a call made while the connection is down was certainly not done", async () => {
   const { calls } = answeringClient({
-    "share.grant": () => {
+    "shares.set": () => {
       throw offline()
     },
   })

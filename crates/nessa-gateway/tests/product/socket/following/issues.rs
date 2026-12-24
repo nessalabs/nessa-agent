@@ -11,6 +11,10 @@ use nessa_auth::application::{
     resource_shares::{ShareRole, ShareRow, ShareRows, SharedKind, SharedResource},
 };
 use nessa_auth::domain::{Owner, OwnerRef, PrincipalId};
+use nessa_contract_work::{
+    limits::MAX_ISSUE_COUNTS_PROJECTS,
+    shapes::{IssueCounts, IssueProjectCount, IssuesFollowParams, IssuesFollowed},
+};
 use nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_gateway_follows::contract_tests::{log_contract, LogHarness, SourceHarness};
 use nessa_gateway_follows::{Followed, Then};
@@ -20,12 +24,11 @@ use nessa_issues::domain::{
     Title,
 };
 use nessa_issues::infrastructure::cedar::CedarIssuePolicyEvaluator;
-use nessa_contract_work::{limits::MAX_ISSUE_COUNTS_PROJECTS, shapes::{IssueCounts, IssueFollowParams, IssueFollowed, IssueProjectCount}};
 use std::sync::atomic::AtomicUsize;
 
 const HIDDEN: &str = "ch_aaaaaaaaaa";
 
-fn ask(value: Value) -> IssueFollowParams {
+fn ask(value: Value) -> IssuesFollowParams {
     let mut ask = json!({"followId": "tasks"});
     ask.as_object_mut()
         .unwrap()
@@ -143,7 +146,7 @@ impl Client {
             .as_object_mut()
             .unwrap()
             .extend(what.as_object().unwrap().clone());
-        self.ask("issue.follow", params).await
+        self.ask("issues.follow", params).await
     }
 
     async fn shown_until(
@@ -163,7 +166,9 @@ impl Client {
             let change = &payload["change"];
             if !change["issue"].is_null() {
                 let issue = change["issue"].clone();
-                shown.titles.push(issue["title"].as_str().unwrap().to_owned());
+                shown
+                    .titles
+                    .push(issue["title"].as_str().unwrap().to_owned());
                 shown.issues.push(issue);
             } else if !change.is_null() {
                 shown.facts.push(change.clone());
@@ -180,8 +185,10 @@ impl Client {
     }
 
     async fn shown_with(&mut self, follow: &str, title: &str) -> Shown {
-        self.shown_until(follow, |shown, _| shown.titles.iter().any(|told| told == title))
-            .await
+        self.shown_until(follow, |shown, _| {
+            shown.titles.iter().any(|told| told == title)
+        })
+        .await
     }
 }
 
@@ -242,7 +249,10 @@ async fn spec_follow_025_tasks_go_on_after_a_restart_and_start_over_in_a_new_sto
     let mut client = fixture.connect();
     client.follow_issues("tasks", after(&shown)).await;
     let shown = client.all_now("tasks").await;
-    assert_eq!((shown.whole, shown.titles.as_slice()), (false, ["first, renamed".to_owned()].as_slice()));
+    assert_eq!(
+        (shown.whole, shown.titles.as_slice()),
+        (false, ["first, renamed".to_owned()].as_slice())
+    );
     fixture.retitle(&second, "second, renamed").await;
     let shown = client.shown_with("tasks", "second, renamed").await;
     client.close().await;
@@ -292,40 +302,45 @@ async fn spec_follow_025_a_task_moves_with_its_comments_and_its_sub_tasks() {
     let entries = standing.unwrap()["entryCount"].as_u64();
     let body = "x".repeat(CommentBody::MAX_BYTES);
     let comment = json!({"issue": parent.id.as_str(), "body": body, "intent": "note"});
-    client.send("say", "issue.comment", comment);
+    client.send("say", "issues.addComment", comment);
     let commented = client
         .shown_until("tasks", |shown, _| {
-            shown.issues.iter().any(|issue| issue["title"] == "parent" && issue["entryCount"].as_u64() > entries)
+            shown
+                .issues
+                .iter()
+                .any(|issue| issue["title"] == "parent" && issue["entryCount"].as_u64() > entries)
         })
         .await;
     assert!(!json!(commented.issues).to_string().contains("xxx"));
     fixture.close(&child).await;
     client
         .shown_until("tasks", |shown, _| {
-            shown.issues.iter().any(|issue| issue["title"] == "parent" && issue["doneChildren"] == 1)
+            shown
+                .issues
+                .iter()
+                .any(|issue| issue["title"] == "parent" && issue["doneChildren"] == 1)
         })
         .await;
     client.close().await;
 }
 
 #[tokio::test]
-async fn spec_follow_025_a_follow_of_every_project_counts_and_shows_only_what_the_person_may_read() {
+async fn spec_follow_025_a_follow_of_every_project_counts_and_shows_only_what_the_person_may_read()
+{
     let fixture = IssueFixture::new().await;
     let kept = fixture.open("Mine").await;
     fixture.open("Also mine").await;
     let hidden = fixture.open_in(HIDDEN, "Not a project of theirs").await;
-    let counted = |open: u64| json!({"counts": {"projects": [{"projectId": "default", "open": open}]}});
+    let counted =
+        |open: u64| json!({"counts": {"projects": [{"projectId": "default", "open": open}]}});
     let mut client = fixture.connect();
     client.follow_issues("tasks", json!({})).await;
     let shown = client.all_now("tasks").await;
     assert_eq!(shown.titles, ["Mine", "Also mine"]);
     assert_eq!(shown.facts, [counted(2)]);
     let children = json!({"issue": hidden.id.as_str()});
-    let children = client.ask("issue.children", children).await;
-    assert_eq!(
-        children["error"]["code"], "issue_not_permitted",
-        "{children}"
-    );
+    let children = client.ask("issues.listChildren", children).await;
+    assert_eq!(children["error"]["code"], "not_allowed", "{children}");
 
     fixture.close(&kept).await;
     fixture.open_in(HIDDEN, "Hidden again").await;
@@ -335,7 +350,10 @@ async fn spec_follow_025_a_follow_of_every_project_counts_and_shows_only_what_th
                 && shown.issues.iter().any(|issue| issue["status"] == "done")
         })
         .await;
-    assert!(shown.issues.iter().all(|issue| issue["projectId"] == "default"));
+    assert!(shown
+        .issues
+        .iter()
+        .all(|issue| issue["projectId"] == "default"));
     client.nothing_told("tasks").await;
     client.close().await;
 }
@@ -346,7 +364,10 @@ async fn spec_follow_025_a_null_is_no_answer_to_what_to_follow() {
     let mut client = fixture.connect();
     for field in ["projectId", "owner", "closedSince"] {
         let reply = client.follow_issues("tasks", json!({field: null})).await;
-        assert_eq!(reply["error"]["code"], "invalid_request", "{field}: {reply}");
+        assert_eq!(
+            reply["error"]["code"], "invalid_request",
+            "{field}: {reply}"
+        );
     }
     client.close().await;
 }
@@ -357,7 +378,7 @@ async fn spec_follow_025_counts_of_as_many_projects_as_there_can_be_fit_one_fram
         project_id: "ch_aaaaaaaaaa".to_owned(),
         open: 9_007_199_254_740_991,
     });
-    let counts = IssueFollowed {
+    let counts = IssuesFollowed {
         issue: None,
         source: None,
         source_unreadable: None,
@@ -372,7 +393,10 @@ async fn spec_follow_025_counts_of_as_many_projects_as_there_can_be_fit_one_fram
 
 #[tokio::test]
 async fn spec_follow_025_what_nobody_announces_is_looked_at_each_minute() {
-    for (what, looks) in [(json!({}), Some(Duration::from_secs(60))), (default_project(), None)] {
+    for (what, looks) in [
+        (json!({}), Some(Duration::from_secs(60))),
+        (default_project(), None),
+    ] {
         let log = Log::new(what).await;
         let read = log.follow().await.read(&log.caller(), None).await;
         let Then::Rest { look_again, .. } = read.ok().unwrap().then else {
@@ -389,7 +413,7 @@ async fn spec_follow_026_a_gateway_without_tasks_says_so_for_good() {
     let session = authenticate(&state).await;
     let mut client = connect(state, &session);
     client.follow_issues("tasks", json!({})).await;
-    assert_eq!(refusal(&client.told("tasks").await), "unknown_method");
+    assert_eq!(refusal(&client.told("tasks").await), "not_supported");
     client.close().await;
 }
 
@@ -398,7 +422,9 @@ async fn spec_follow_025_a_task_s_sub_tasks_are_read_in_pages() {
     let fixture = IssueFixture::new().await;
     let parent = fixture.open("parent").await;
     for n in 0..300 {
-        fixture.open_under(&format!("child {n}"), Some(&parent)).await;
+        fixture
+            .open_under(&format!("child {n}"), Some(&parent))
+            .await;
     }
     fixture.open("not a child").await;
     let mut client = fixture.connect();
@@ -409,7 +435,7 @@ async fn spec_follow_025_a_task_s_sub_tasks_are_read_in_pages() {
         if let Some(cursor) = cursor.take() {
             params["cursor"] = cursor;
         }
-        let reply = client.ask("issue.children", params).await;
+        let reply = client.ask("issues.listChildren", params).await;
         assert_eq!(reply["ok"], true, "{reply}");
         let page = &reply["payload"];
         for issue in page["issues"].as_array().unwrap() {
@@ -424,7 +450,9 @@ async fn spec_follow_025_a_task_s_sub_tasks_are_read_in_pages() {
     let expected: Vec<_> = (0..300).map(|n| format!("child {n}")).collect();
     assert_eq!(titles, expected);
     let stranger = IssueId::mint();
-    let gone = client.ask("issue.children", json!({"issue": stranger.as_str()})).await;
+    let gone = client
+        .ask("issues.listChildren", json!({"issue": stranger.as_str()}))
+        .await;
     assert_eq!(gone["error"]["code"], "issue_not_found", "{gone}");
     client.close().await;
 }
@@ -450,9 +478,12 @@ async fn github_moves(
     linked_issue
 }
 
-
 fn facts_named<'a>(shown: &'a Shown, name: &str) -> Vec<&'a Value> {
-    shown.facts.iter().filter(|fact| !fact[name].is_null()).collect()
+    shown
+        .facts
+        .iter()
+        .filter(|fact| !fact[name].is_null())
+        .collect()
 }
 
 #[tokio::test]
@@ -465,8 +496,14 @@ async fn spec_follow_025_the_owner_is_told_the_projects_source_and_its_github_wo
     let mut client = fixture.connect();
     client.follow_issues("tasks", default_project()).await;
     let shown = client.all_now("tasks").await;
-    assert_eq!(facts_named(&shown, "source")[0]["source"]["source"]["kind"], "nessa");
-    assert_eq!(facts_named(&shown, "github")[0]["github"]["reads"], json!([]));
+    assert_eq!(
+        facts_named(&shown, "source")[0]["source"]["source"]["kind"],
+        "nessa"
+    );
+    assert_eq!(
+        facts_named(&shown, "github")[0]["github"]["reads"],
+        json!([])
+    );
     let (owner, author) = (fixture.owner(), fixture.author());
     let moved = github_moves(&fixture.service, &linked, &owner, &author, "Linked").await;
     fixture.open("Wake").await;
@@ -503,12 +540,9 @@ impl OwnerPhonePolicyEvaluator for UnsureOfSources {
     fn evaluate(
         &self,
         facts: OwnerPhonePolicyFacts<'_>,
-    ) -> Result<
-        OwnerPhoneDecision,
-        AccessError,
-    > {
+    ) -> Result<OwnerPhoneDecision, AccessError> {
         if let OwnerPhoneOperation::ProductMethod {
-            method: "issue.readSource",
+            method: "issues.getSource",
             ..
         } = facts.operation
         {
@@ -518,12 +552,12 @@ impl OwnerPhonePolicyEvaluator for UnsureOfSources {
     }
 }
 
-pub(super) async fn phone_feed(
-    policy: Arc<dyn OwnerPhonePolicyEvaluator>,
-) -> PhoneFeed {
+pub(super) async fn phone_feed(policy: Arc<dyn OwnerPhonePolicyEvaluator>) -> PhoneFeed {
     use crate::conversation::application::ConversationLimits;
     use crate::conversation_test_support::{self, EveryConversationGranted};
-    use nessa_conversation_stores::owner_phone_test_support::{fixture as paired_phone, ActualHolding};
+    use nessa_conversation_stores::owner_phone_test_support::{
+        fixture as paired_phone, ActualHolding,
+    };
 
     let phone = paired_phone().await;
     let directory = tempfile::tempdir().unwrap();
@@ -576,21 +610,16 @@ impl OwnerPhonePolicyEvaluator for NoLongerFollowed {
     fn evaluate(
         &self,
         facts: OwnerPhonePolicyFacts<'_>,
-    ) -> Result<
-        OwnerPhoneDecision,
-        AccessError,
-    > {
+    ) -> Result<OwnerPhoneDecision, AccessError> {
         let follows = matches!(
             facts.operation,
             OwnerPhoneOperation::ProductMethod {
-                method: "issue.follow",
+                method: "issues.follow",
                 ..
             }
         );
         if follows && self.ended.load(std::sync::atomic::Ordering::SeqCst) {
-            return Ok(OwnerPhoneDecision::Deny {
-                rules: Vec::new(),
-            });
+            return Ok(OwnerPhoneDecision::Deny { rules: Vec::new() });
         }
         self.policy.evaluate(facts)
     }
@@ -606,10 +635,7 @@ impl ShareRows for DefaultSharedWith {
         &self,
         _: &nessa_auth::domain::OrganizationId,
         resource: SharedResource<'_>,
-    ) -> Result<
-        Vec<ShareRow>,
-        AccessError,
-    > {
+    ) -> Result<Vec<ShareRow>, AccessError> {
         let project = resource.kind == SharedKind::Channel && resource.id == "default";
         let shared = project && !self.ended.load(Ordering::SeqCst);
         Ok(shared
@@ -623,8 +649,9 @@ impl ShareRows for DefaultSharedWith {
     }
 }
 
-
-fn phone_owner(phone: &nessa_conversation_stores::owner_phone_test_support::Fixture) -> (Owner, Actor) {
+fn phone_owner(
+    phone: &nessa_conversation_stores::owner_phone_test_support::Fixture,
+) -> (Owner, Actor) {
     let owner = phone.purpose.owner().clone();
     let board = Owner::person(phone.purpose.organization().clone(), owner.clone());
     (board, Actor::Person(owner))
@@ -647,9 +674,9 @@ async fn spec_follow_026_an_owner_phone_follows_the_tasks_without_their_source_o
     let shown = client.shown_with("tasks", "Wake").await;
     assert_eq!(shown.facts, Vec::<Value>::new());
     client.nothing_told("tasks").await;
-    for method in ["issue.readSource", "issue.readGithub"] {
+    for method in ["issues.getSource", "issues.getGithub"] {
         let refused = client.ask(method, default_project()).await;
-        assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+        assert_eq!(refused["error"]["code"], "not_allowed", "{refused}");
     }
     client.close().await;
 }
@@ -668,7 +695,7 @@ async fn spec_follow_026_a_follow_that_can_not_learn_what_it_may_tell_is_asked_f
     let told = client.told("tasks").await;
     assert_eq!(told["event"], "follows.ended", "{told}");
     assert_eq!(told["payload"]["again"], true, "{told}");
-    assert_eq!(told["payload"]["refusal"]["code"], "temporarily_unavailable", "{told}");
+    assert_eq!(told["payload"]["refusal"]["code"], "busy", "{told}");
     client.close().await;
 }
 
@@ -693,7 +720,7 @@ async fn spec_follow_026_an_owner_phones_follow_ends_once_its_tasks_are_no_longe
     client.shown_with("tasks", "Before").await;
     ended.store(true, Ordering::SeqCst);
     create(&issues, &board, &author, "default", "After").await;
-    assert_eq!(refusal(&client.told("tasks").await), "forbidden");
+    assert_eq!(refusal(&client.told("tasks").await), "not_allowed");
     client.close().await;
 }
 
@@ -729,12 +756,12 @@ async fn spec_follow_026_a_shared_project_tells_its_tasks_but_not_its_source_or_
     ] {
         client.follow_issues("other", what.clone()).await;
         let told = client.told("other").await;
-        assert_eq!(refusal(&told), "issue_not_permitted", "{what}");
+        assert_eq!(refusal(&told), "not_allowed", "{what}");
     }
     ended.store(true, Ordering::SeqCst);
     client.nothing_told("tasks").await;
     a_minute_later().await;
-    assert_eq!(refusal(&client.told("tasks").await), "issue_not_permitted");
+    assert_eq!(refusal(&client.told("tasks").await), "not_allowed");
     client.close().await;
 }
 
@@ -775,7 +802,10 @@ async fn spec_follow_025_a_source_that_can_not_be_read_keeps_nothing_else_back()
     let shown = client
         .shown_until("tasks", |shown, _| !facts_named(shown, "source").is_empty())
         .await;
-    assert_eq!(facts_named(&shown, "source")[0]["source"]["source"]["kind"], "nessa");
+    assert_eq!(
+        facts_named(&shown, "source")[0]["source"]["source"]["kind"],
+        "nessa"
+    );
     assert!(shown.titles.is_empty());
     client.close().await;
 }

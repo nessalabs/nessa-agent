@@ -5,7 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_contract_sessions::methods::{
-    ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
+    SessionsArchive, SessionsDelete, SessionsRename, SessionsUnarchive,
 };
 use nessa_gateway_frame::Routes;
 use nessa_session_view::domain::ConversationTitle;
@@ -31,9 +31,9 @@ impl UpkeepArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ConversationRename, _>(&area)
-            .on::<ConversationArchive, _>(&area)
-            .on::<ConversationUnarchive, _>(&area)
-            .on::<ConversationDelete, _>(&area)
+            .on::<SessionsRename, _>(&area)
+            .on::<SessionsArchive, _>(&area)
+            .on::<SessionsUnarchive, _>(&area)
+            .on::<SessionsDelete, _>(&area)
     }
 }

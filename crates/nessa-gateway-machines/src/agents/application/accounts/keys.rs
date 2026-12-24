@@ -2,7 +2,7 @@
 //! docs/state/services/gateway/agent-account-keys.md).
 //!
 //! ```text
-//! agentAccount.setKey ──▶ AgentAccounts::set_key ──▶ change lock
+//! agentAccounts.setKey ──▶ AgentAccounts::set_key ──▶ change lock
 //!   ──▶ retry? answer its first result
 //!   ──▶ active, at the revision read? ──▶ key written ──▶ change recorded
 //!                                       (not recorded: the key found is put back)

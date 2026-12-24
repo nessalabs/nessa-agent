@@ -14,7 +14,7 @@ export default story(
   {
     rule: "ENTORG-015",
     scenario: "settings-window-of-one",
-    needs: ["world.local", "world.window.chromium", "enterprise.status"],
+    needs: ["world.local", "world.window.chromium", "enterprise.get"],
     world: {
       gateway: gateway.local({ native: true }),
       people: { owner: person({ role: "owner" }) },

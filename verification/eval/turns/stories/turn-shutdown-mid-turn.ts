@@ -34,10 +34,10 @@ export default story(
       await window.page.getByText("Pausing.").first().waitFor({ timeout: STEP_MS })
       await waitFor(
         async () => {
-          const view = await client.sessions.get({ conversationId })
+          const view = await client.sessions.get({ sessionId: conversationId })
           return view.messages.find(
             (each) =>
-              !seen.has(each.executionId) &&
+              !seen.has(each.turnId) &&
               each.userText === prompt &&
               each.status === "running",
           )
@@ -55,10 +55,10 @@ export default story(
     const restarted = await people.owner.app()
     const resumed = await waitFor(
       async () => {
-        const view = await restarted.sessions.get({ conversationId })
+        const view = await restarted.sessions.get({ sessionId: conversationId })
         return view.messages.find(
           (each) =>
-            !seen.has(each.executionId) &&
+            !seen.has(each.turnId) &&
             each.retried === true &&
             each.userText === prompt &&
             each.status === "completed",

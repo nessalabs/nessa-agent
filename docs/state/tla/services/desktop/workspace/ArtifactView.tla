@@ -5,7 +5,7 @@
 \* commits and owns no request numbers (commits are ArtifactDraft.tla's).
 \*
 \* The view shows two parts, each from its own read: the newest version
-\* (artifact.get) and the comment list (artifact.comments). Each answer
+\* (artifacts.get) and the comment list (artifacts.listComments). Each answer
 \* carries the artifact's change number when it was served: the gateway
 \* counts every change of the artifact (a version, a comment change, the
 \* deletion). The view keeps one change number per part and applies an

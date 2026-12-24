@@ -47,7 +47,7 @@ async function publishGateway(): Promise<string> {
     JSON.stringify({ webSocketUrl, endpointInstance: instance, processId: process.pid }),
     { mode: 0o600 },
   )
-  return `${webSocketUrl}/session`
+  return `${webSocketUrl}/connection`
 }
 
 beforeEach(async () => {

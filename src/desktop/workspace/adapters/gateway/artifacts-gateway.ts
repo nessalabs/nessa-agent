@@ -50,18 +50,18 @@ export type ArtifactsClient = UploadingClient & { readonly artifacts: ArtifactCa
 
 const refusals: Readonly<Record<string, ArtifactRefusal>> = {
   artifact_not_found: "not-found",
-  conversation_not_found: "not-found",
-  conversation_deleted: "not-found",
-  stale_version: "stale-version",
+  session_not_found: "not-found",
+  session_deleted: "not-found",
+  revision_moved: "stale-version",
   replace_required: "replace-required",
   not_a_document: "not-a-document",
-  version_cap: "version-cap",
+  version_limit_reached: "version-cap",
   quota: "quota",
-  outputs_full: "outputs-full",
+  output_limit_reached: "outputs-full",
   comment_target_gone: "comment-target-gone",
   rate_limited: "rate-limited",
-  method_unavailable: "unavailable",
-  unknown_method: "unavailable",
+  not_supported: "unavailable",
+  not_supported: "unavailable",
 }
 
 function refusalOf(error: unknown): ArtifactRefusal | undefined {
@@ -83,10 +83,10 @@ const stagingRefusals: Readonly<
 }
 
 const libraryRefusals: Readonly<Record<string, LibraryRefusal>> = {
-  forbidden: "forbidden",
-  temporarily_unavailable: "unavailable",
-  method_unavailable: "unavailable",
-  unknown_method: "unavailable",
+  not_allowed: "not_allowed",
+  busy: "unavailable",
+  not_supported: "unavailable",
+  not_supported: "unavailable",
 }
 
 function libraryRefusalOf(error: unknown, ask: LibraryAsk): LibraryRefusal {
@@ -115,7 +115,7 @@ function authorOf(actor: ArtifactActor): ArtifactAuthor {
     kind: actor.kind,
     person: actor.person,
     ...(actor.personName ? { personName: actor.personName } : {}),
-    ...(actor.executionId ? { executionId: actor.executionId } : {}),
+    ...(actor.turnId ? { executionId: actor.turnId } : {}),
     ...(actor.app ? { app: actor.app } : {}),
   }
 }
@@ -127,13 +127,13 @@ export function artifactVersionOf(record: ConversationArtifact): ArtifactVersion
     name: record.name,
     ...(record.title === undefined ? {} : { title: record.title }),
     digest: record.digest,
-    mimeType: record.mimeType,
+    mimeType: record.mediaType,
     size: record.size,
     author:
-      record.source.kind === "app" && record.source.app !== undefined
-        ? { ...authorOf(record.actor), app: record.source.app }
+      record.source.kind === "app" && record.source.plugin !== undefined
+        ? { ...authorOf(record.actor), app: record.source.plugin }
         : authorOf(record.actor),
-    recordedAt: record.recordedAt,
+    recordedAt: record.recordedAtMs,
     ...(record.commentId ? { commentId: record.commentId } : {}),
   }
 }
@@ -146,12 +146,12 @@ function commentOf(comment: WireComment): ArtifactComment {
     outdated: comment.outdated,
     author: authorOf(comment.author),
     text: comment.text,
-    createdAt: comment.createdAt,
+    createdAt: comment.createdAtMs,
     replies: comment.replies.map((reply) => ({
       replyId: reply.replyId,
       author: authorOf(reply.author),
       text: reply.text,
-      createdAt: reply.createdAt,
+      createdAt: reply.createdAtMs,
     })),
     resolved: comment.resolved,
   }
@@ -220,10 +220,10 @@ export function artifactsGateway(
             threads: (cursor) =>
               artifacts.listComments({
                 ...target,
-                ...(cursor === undefined ? {} : { cursor }),
+                ...(cursor === undefined ? {} : { after: cursor }),
               }),
             replies: (commentId, before) =>
-              artifacts.listReplies({ ...target, commentId, before }),
+              artifacts.listReplies({ ...target, commentId, after: before }),
           })
           return { comments: listed.comments.map(commentOf), change: listed.change }
         }),
@@ -253,19 +253,22 @@ export function artifactsGateway(
       try {
         const calls = await client(gatewayId)
         const page = await calls.artifacts.list(wireAskOf(ask))
-        if (ask.sort === "recent" && page.rows.some((row) => row.recentAt === undefined))
+        if (
+          ask.sort === "recent" &&
+          page.items.some((row) => row.recentAtMs === undefined)
+        )
           throw new LibraryRefused("failed")
         return {
-          rows: page.rows.map(({ place, ...row }) => ({
+          rows: page.items.map(({ place, ...row }) => ({
             ...row,
             kind: libraryKindOf(row.kind),
-            channelId: channelIdFrom(row.channelId),
+            channelId: channelIdFrom(row.projectId),
             ...(place?.folderId === undefined ? {} : { folderId: place.folderId }),
           })),
           ...(page.next ? { next: page.next } : {}),
           whole: page.whole,
           ...(page.kinds ? { kinds: page.kinds.map(libraryKindOf) } : {}),
-          ...(page.apps ? { apps: page.apps } : {}),
+          ...(page.plugins ? { apps: page.plugins } : {}),
         }
       } catch (error) {
         throw new LibraryRefused(libraryRefusalOf(error, ask), { cause: error })
@@ -299,15 +302,15 @@ export function artifactsGateway(
         const upload = { digest: stored.digest, size: stored.size }
         const answer = await api.artifacts.addVersion(
           {
-            conversationId,
+            sessionId: conversationId,
             artifactId: key.artifactId,
-            baseVersion: commit.baseVersion,
+            ifVersion: commit.baseVersion,
             upload,
             replace: commit.replace,
           },
           { requestId: commit.requestId },
         )
-        return { kind: "committed", version: answer.version, change: answer.change }
+        return { kind: "committed", version: answer.version, change: answer.revision }
       } catch (error) {
         const refusal = revisingRefusalOf(error)
         if (refusal === "stale-version") return { kind: "stale" }
@@ -332,7 +335,7 @@ async function everyVersion(
       ...target,
       ...(after === undefined ? {} : { after }),
     })
-    versions.push(...page.versions)
-    if (!page.more || page.versions.length === 0) return { versions, change: page.change }
+    versions.push(...page.items)
+    if (!page.more || page.items.length === 0) return { versions, change: page.revision }
   }
 }

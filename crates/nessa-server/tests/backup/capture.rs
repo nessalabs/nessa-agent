@@ -120,7 +120,7 @@ async fn a_device_peer_environment_or_worker_may_not_capture() {
         );
     }
     assert!(stored.contains("\"outcome\":\"deny\""), "{stored}");
-    assert!(stored.contains("\"denial\":\"forbidden\""), "{stored}");
+    assert!(stored.contains("\"denial\":\"not_allowed\""), "{stored}");
     let policy = CedarInventoryPolicy::new().unwrap();
     assert!(matches!(
         policy.evaluate(&facts("person", InventoryCause::Operator, InventoryAction::Capture)),
@@ -191,7 +191,7 @@ async fn a_denied_capture_does_not_write() {
     assert_eq!(std::fs::read(&path).unwrap(), before);
     let stored = decisions(root);
     assert!(stored.contains("inventory.refuse.device"), "{stored}");
-    assert!(stored.contains("\"denial\":\"forbidden\""), "{stored}");
+    assert!(stored.contains("\"denial\":\"not_allowed\""), "{stored}");
 }
 
 #[tokio::test]

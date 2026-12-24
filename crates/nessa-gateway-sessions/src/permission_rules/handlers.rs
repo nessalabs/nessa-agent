@@ -1,15 +1,12 @@
 use async_trait::async_trait;
-use nessa_contract_sessions::methods::{
-    ConversationPermissionRules, ConversationRevokePermissionRule,
-};
+use nessa_contract_sessions::methods::{PermissionRulesList, PermissionRulesRevoke};
 use nessa_contract_sessions::shapes::{
-    ConversationPermissionRulesParams, ConversationPermissionRulesResult,
-    ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult, PermissionRule,
-    PermissionRuleEffect,
+    PermissionRule, PermissionRuleEffect, PermissionRulesListParams, PermissionRulesListResult,
+    PermissionRulesRevokeParams, PermissionRulesRevokeResult,
 };
 use nessa_conversation::application::ListedPermissionRule;
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::SharedRefusal;
 use nessa_product_values::UnlistedCode;
 
@@ -20,9 +17,9 @@ fn refused(failed: RulesFailed, unavailable: Refused<UnlistedCode>) -> Refused<U
     match failed {
         RulesFailed::InvalidRequest => Refused::Shared(SharedRefusal::InvalidRequest),
         RulesFailed::NotAllowed => Refused::Shared(SharedRefusal::NotAllowed),
-        RulesFailed::NotConfigured => Refused::Because(UnlistedCode(
-            ConversationErrorCode::ConversationsNotConfigured.as_str(),
-        )),
+        RulesFailed::NotConfigured => {
+            Refused::Because(UnlistedCode(SessionErrorCode::NotSupported.as_str()))
+        }
         RulesFailed::Unavailable => unavailable,
     }
 }
@@ -34,7 +31,7 @@ fn listed(rule: ListedPermissionRule) -> Option<PermissionRule> {
         _ => return None,
     };
     Some(PermissionRule {
-        id: rule.id,
+        rule_id: rule.id,
         revision: rule.revision,
         workspace: rule.workspace,
         source: rule.source,
@@ -45,17 +42,17 @@ fn listed(rule: ListedPermissionRule) -> Option<PermissionRule> {
 }
 
 #[async_trait]
-impl Handle<ConversationPermissionRules> for PermissionRulesArea {
+impl Handle<PermissionRulesList> for PermissionRulesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationPermissionRulesParams,
-    ) -> Result<ConversationPermissionRulesResult, Refused<UnlistedCode>> {
+        params: PermissionRulesListParams,
+    ) -> Result<PermissionRulesListResult, Refused<UnlistedCode>> {
         let standing = self.standings.of(caller).await.map_err(Refused::Shared)?;
         match self.rules.list(standing) {
-            Ok(rules) => Ok(ConversationPermissionRulesResult {
+            Ok(rules) => Ok(PermissionRulesListResult {
                 request_id: params.request_id,
-                rules: rules.into_iter().filter_map(listed).collect(),
+                items: rules.into_iter().filter_map(listed).collect(),
             }),
             Err(failed) => Err(refused(failed, Refused::Shared(SharedRefusal::Unavailable))),
         }
@@ -63,16 +60,16 @@ impl Handle<ConversationPermissionRules> for PermissionRulesArea {
 }
 
 #[async_trait]
-impl Handle<ConversationRevokePermissionRule> for PermissionRulesArea {
+impl Handle<PermissionRulesRevoke> for PermissionRulesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationRevokePermissionRuleParams,
-    ) -> Result<ConversationRevokePermissionRuleResult, Refused<UnlistedCode>> {
+        params: PermissionRulesRevokeParams,
+    ) -> Result<PermissionRulesRevokeResult, Refused<UnlistedCode>> {
         let standing = self.standings.of(caller).await.map_err(Refused::Shared)?;
         let by = themselves(caller, params.request_id.clone());
         match self.rules.revoke(&params.rule_id, standing, &by) {
-            Ok(applied) => Ok(ConversationRevokePermissionRuleResult {
+            Ok(applied) => Ok(PermissionRulesRevokeResult {
                 request_id: params.request_id,
                 applied,
             }),

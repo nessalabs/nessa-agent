@@ -46,7 +46,7 @@ use nessa_agent_ports::{
 use nessa_auth::domain::PrincipalId;
 #[cfg(unix)]
 use nessa_mcp_client::McpServers;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 #[cfg(unix)]
 use serde_json::{json, Value};
 use std::sync::{
@@ -122,9 +122,9 @@ async fn source_admission_preserves_the_running_owner_actor_and_target() {
     retire(service, storage, metadata).await;
 }
 
-struct Holds(Mutex<Vec<AppRight>>);
+struct Holds(Mutex<Vec<PluginRight>>);
 impl crate::application::AppHoldings for Holds {
-    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppRight>> {
+    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<PluginRight>> {
         assert_eq!(app.as_str(), "app:lab");
         let held = self.0.lock().unwrap().clone();
         Box::pin(async move { Ok(held) })
@@ -140,7 +140,7 @@ async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let audit = Arc::new(Audit::default());
     service.bind_agent_tool_audit(audit.clone());
-    let holdings = Arc::new(Holds(Mutex::new(vec![AppRight::RecordsChange])));
+    let holdings = Arc::new(Holds(Mutex::new(vec![PluginRight::RecordsChange])));
     service.bind_app_holdings(holdings.clone());
     let write = |call: &str| {
         let (_, stop) = tokio::sync::watch::channel(false);
@@ -172,7 +172,7 @@ async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
     let admitted = write("made-for").await.unwrap();
     assert_eq!(admitted.made_for(), Some(&app));
     assert_eq!(admitted.conversation(), &source);
-    *holdings.0.lock().unwrap() = vec![AppRight::RecordsRead];
+    *holdings.0.lock().unwrap() = vec![PluginRight::RecordsRead];
     assert!(matches!(
         write("read-only").await,
         Err(ConversationError::NotFound)
@@ -637,7 +637,7 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
         .await
         .unwrap();
     assert!(identity.ownership_known);
-    assert_eq!(identity.subagents[0].conversation_id, worker);
+    assert_eq!(identity.subagents[0].session_id, worker);
     let child = service
         .whoami(
             &ConversationId::new(&worker).unwrap(),
@@ -646,8 +646,8 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
         .await
         .unwrap();
     assert_eq!(child.delegated_by, Some(source.to_string()));
-    assert_eq!(child.root_conversation_id, worker);
-    assert!(child.parent_conversation_id.is_none());
+    assert_eq!(child.root_session_id, worker);
+    assert!(child.parent_session_id.is_none());
     let mut shared = caller("shared-identity");
     shared.person = Some(PrincipalId::new("guest").unwrap());
     let parent_view = service.whoami(&source, &shared).await.unwrap();

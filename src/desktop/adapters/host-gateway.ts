@@ -10,7 +10,7 @@
  * authenticate as client `nessa-panel` and are answered as principal
  * `surface:nessa-panel`. This window's handshake also sends
  * `surface: { kind: "desktop", instance }` (`surfaceKind` below;
- * `SessionAuthenticateParams.surface`), which the gateway records, and
+ * `ConnectionAuthenticateParams.surface`), which the gateway records, and
  * `verification/desktop/scripts/gateway-window.mjs` asserts that kind on
  * every handshake this window makes (W4′). This module never holds the
  * token: it hands the client the credential source, which the client asks at

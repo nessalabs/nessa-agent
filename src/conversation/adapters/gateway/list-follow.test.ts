@@ -1,7 +1,7 @@
 import {
   following,
   Refusal,
-  type ConversationListFollowed,
+  type SessionsListFollowed,
   type FollowOptions,
 } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
@@ -11,15 +11,15 @@ import {
 } from "../../../../packages/nessa-client/src/ports/follow-link-fake"
 import { FOLLOW_RETRY_MS, gatewayEffects, type ChatConnection } from "./effects"
 
-type Link = FakeFollowGateway<ConversationListFollowed, Refusal>
+type Link = FakeFollowGateway<SessionsListFollowed, Refusal>
 
 const flush = async () => {
   for (let turn = 0; turn < 15; turn++) await Promise.resolve()
 }
 const refusal = (code: string) =>
-  new Refusal("conversation.followList", code, "no", { message: code, listed: true })
+  new Refusal("sessions.followList", code, "no", { message: code, listed: true })
 const row = (conversationId: string, updatedAtMs = 1) => ({
-  conversationId,
+  sessionId,
   title: conversationId,
   preview: "",
   createdAtMs: 0,
@@ -126,7 +126,7 @@ it("PL4: a follow stopped before its first answer applies nothing, and the next 
   const next = follow(false)
   await flush()
   heard.part({ whole: true, change: { rows: [row("a")] } })
-  heard.ended({ again: false, refusal: refusal("forbidden") })
+  heard.ended({ again: false, refusal: refusal("not_allowed") })
   await flush()
   expect(old.list).not.toHaveBeenCalled()
   expect(old.failed).not.toHaveBeenCalled()
@@ -140,7 +140,7 @@ it("PL3, PL8: a refusal is told in the panel's words and the list is followed ag
   const { links, waited, follow } = panel(() => new Promise((done) => (go = done)))
   const archived = follow(true)
   await flush()
-  links[0]!.link.end({ again: false, refusal: refusal("conversation_state_unreadable") })
+  links[0]!.link.end({ again: false, refusal: refusal("session_unreadable") })
   await flush()
   expect(archived.failed).toHaveBeenCalledWith("state-unreadable", expect.anything())
   expect(waited).toHaveBeenCalledExactlyOnceWith(FOLLOW_RETRY_MS)
@@ -158,7 +158,7 @@ it("PL8: a follow stopped while it waits to come back opens nothing", async () =
   await flush()
   links[0]!.link.end({
     again: false,
-    refusal: refusal("conversation_configuration_changed"),
+    refusal: refusal("session_setup_changed"),
   })
   await flush()
   expect(active.failed).toHaveBeenCalledWith("configuration-changed", expect.anything())
@@ -175,7 +175,7 @@ it("PL8: a list the gateway can't send now says so, and says the list again once
   const { link } = links[0]!
   link.tell({ whole: true, change: { rows: [row("a")] } })
   await flush()
-  link.end({ again: true, code: "conversation_state_unreadable" })
+  link.end({ again: true, code: "session_unreadable" })
   await flush()
   expect(active.failed).toHaveBeenCalledWith("state-unreadable", expect.anything())
   active.list.mockClear()

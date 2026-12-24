@@ -2,8 +2,8 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_contract_sessions::{
     limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
     shapes::{
-        ConversationRecordsHeadResult, ConversationRecordsPageResult, RecordPageRequest,
-        RecordWireRecord,
+        RecordPageRequest, RecordWireRecord, SessionsGetRecordsHeadResult,
+        SessionsListRecordsResult,
     },
 };
 use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
@@ -45,7 +45,7 @@ pub fn decode_page_request(wire: &RecordPageRequest) -> Result<PageRequest, Read
 pub fn encode_head(request_id: &str, scope: &Scope, head: u64) -> Result<String, ReadEncodeError> {
     encode_response(
         request_id,
-        &ConversationRecordsHeadResult {
+        &SessionsGetRecordsHeadResult {
             scope: wire_scope(scope),
             head: head.to_string(),
         },
@@ -84,9 +84,9 @@ pub fn encode_page(
     )
     .map_err(|_| ReadWireError::InvalidPage)?;
     let (_, _, records) = plan.into_parts();
-    let result = ConversationRecordsPageResult {
+    let result = SessionsListRecordsResult {
         request: wire_request(request),
-        records: records
+        items: records
             .into_iter()
             .map(|record| RecordWireRecord {
                 position: record.position.to_string(),
@@ -102,20 +102,20 @@ pub fn encode_page(
 }
 
 /// Convert a response while preserving every echoed request field for core validation.
-pub fn decode_head(wire: ConversationRecordsHeadResult) -> Result<(Scope, u64), ReadWireError> {
+pub fn decode_head(wire: SessionsGetRecordsHeadResult) -> Result<(Scope, u64), ReadWireError> {
     Ok((decode_scope(&wire.scope)?, decimal_u64(&wire.head)?))
 }
 pub fn decode_page_result(
-    wire: ConversationRecordsPageResult,
+    wire: SessionsListRecordsResult,
     expected: &PageRequest,
 ) -> Result<Page, ReadWireError> {
-    if wire.records.len() > expected.max_records {
+    if wire.items.len() > expected.max_records {
         return Err(ReadWireError::ResponseTooLarge);
     }
     let request = decode_page_request(&wire.request)?;
     let mut remaining = expected.max_payload_bytes;
-    let mut records = Vec::with_capacity(wire.records.len());
-    for record in wire.records {
+    let mut records = Vec::with_capacity(wire.items.len());
+    for record in wire.items {
         let payload = decode_payload(&record.payload, expected.max_record_bytes.min(remaining))?;
         remaining -= payload.len();
         records.push(Record {
@@ -135,7 +135,7 @@ mod tests {
     use base64::Engine;
     use nessa_contract_sessions::{
         limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
-        shapes::{ConversationRecordsPageResult, RecordPageRequest, RecordWireRecord},
+        shapes::{RecordPageRequest, RecordWireRecord, SessionsListRecordsResult},
     };
     use nessa_product_values::{
         limits::{MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_RESPONSE_BYTES},
@@ -171,7 +171,7 @@ mod tests {
         }
     }
 
-    fn result(payload_lengths: &[usize]) -> ConversationRecordsPageResult {
+    fn result(payload_lengths: &[usize]) -> SessionsListRecordsResult {
         assert!(payload_lengths.len() <= MAX_RECORD_PAGE_RECORDS);
         let records = payload_lengths
             .iter()
@@ -181,7 +181,7 @@ mod tests {
                 payload: STANDARD.encode(vec![0xff; *length]),
             })
             .collect();
-        ConversationRecordsPageResult {
+        SessionsListRecordsResult {
             request: RecordPageRequest {
                 scope: scope(),
                 after: u64::MAX.to_string(),
@@ -190,7 +190,7 @@ mod tests {
                 max_payload_bytes: MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as u64,
                 max_record_bytes: MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as u64,
             },
-            records,
+            items: records,
         }
     }
 
@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn encoder_refuses_overflow_before_allocating_beyond_ceiling() {
         let mut overflowing = result(&[MAX_PHYSICAL_RECORD_PAYLOAD_BYTES]);
-        overflowing.records[0].id = "\u{0001}".repeat(MAX_RECORD_RESPONSE_BYTES);
+        overflowing.items[0].id = "\u{0001}".repeat(MAX_RECORD_RESPONSE_BYTES);
         assert_eq!(
             encode_response("request", &overflowing),
             Err(ReadEncodeError::ResponseTooLarge)

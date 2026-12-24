@@ -23,7 +23,7 @@ keeps its own verified actor and cause, including CLI and server actions.
 
 | Identity | Meaning and source |
 | --- | --- |
-| `conversationId` | One saved conversation shared by allowed observers |
+| `sessionId` | One saved conversation shared by allowed observers |
 | `turnId` | One accepted attempt to run work, owned by the conversation's SDK coordinator |
 | `principalId` | The authenticated caller, identified by the existing credential/membership system |
 | `surfaceId` | The verified origin under ADR 0008, independent of the view currently open |
@@ -32,7 +32,7 @@ keeps its own verified actor and cause, including CLI and server actions.
 | Stream identity/cursor | Position/order in saved history, supplied by the stream library; separate from socket/provider sequences |
 
 Keep provider session IDs inside bindings. To identify a Nessa agent as a source,
-use its existing source `conversationId` and optional `turnId`, linked through
+use its existing source `sessionId` and optional `turnId`, linked through
 trusted provisioning. There is no need for another saved sender-session lifecycle.
 IDs supplied in tool arguments alone are claims, not proof.
 
@@ -48,7 +48,7 @@ A surface opens an existing conversation by calling `conversation.get`, then
 subscribing to its returned primary stream through its authenticated Nessa client.
 There is no separate `conversation.attach` command, attachment lease, or transfer
 of agent ownership. The conversation's resource policy controls reads. Knowing a
-stream ID grants no access. `conversation.list` applies access checks and any
+stream ID grants no access. `sessions.list` applies access checks and any
 origin filter before pagination.
 
 A **projection** is the client view built from saved records. If there is no
@@ -86,12 +86,12 @@ credential exchange.
 | Proposed permission | Authorized operation |
 | --- | --- |
 | `conversation.discover` | List allowed conversation metadata |
-| `conversation.read` | Get state, read history, and subscribe to the target |
-| `conversation.create` | Create within allowed workspaces/bindings |
+| `sessions.get` | Get state, read history, and subscribe to the target |
+| `sessions.create` | Create within allowed workspaces/bindings |
 | `turn.start` | Start a turn on the target with the verified caller/surface recorded |
 | `turn.control` | Cancel; steer only when the binding supports it |
 | `approval.respond` | Answer the specific allowed pending interaction |
-| `conversation.message` | Record collaboration input on allowed targets in phase B |
+| `sessions.addNote` | Record collaboration input on allowed targets in phase B |
 | The permissions of administration | Existing owner administration; never granted implicitly to agent tools |
 
 A send-only caller can check its own message receipt/status, but cannot read the
@@ -117,7 +117,7 @@ finish. A socket write must not block auth changes or SDK command handling.
 
 ## Phase B: accepted input and its receipt
 
-`conversation.message` takes `requestId`, the target conversation, a text body
+`sessions.addNote` takes `requestId`, the target conversation, a text body
 with a size limit, optional `replyToMessageId`, and `record_only` or `next_turn`.
 It does not start a turn. The target SDK coordinator checks permission and saves
 one acceptance record containing the message, verified author/source information,
@@ -137,7 +137,7 @@ message does not turn it into a human instruction, approval, or system policy.
 For duplicate detection, compare principal, operation, target, canonical input
 (the agreed standard form), and validated origin. An identical retry returns the
 original acceptance receipt, which never changes. Conflicting retries return
-`idempotency_conflict`. Use `message.status` to read later state and delivery
+`request_reused`. Use `message.status` to read later state and delivery
 evidence. A new credential for the same principal may read that principal's receipt
 if current access permits it. A revoked credential cannot.
 

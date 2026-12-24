@@ -15,7 +15,12 @@ export default story(
   {
     rule: "PAGEBUILD-007",
     scenario: "an-agent-behind-another-builder-publishes-nothing",
-    needs: ["world.local", "world.window.chromium", "agent.mock", "artifact.versions"],
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "agent.mock",
+      "artifacts.listVersions",
+    ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -39,20 +44,19 @@ export default story(
       const asks = async (text: string, steps: readonly unknown[]): Promise<string> => {
         await agent.queueTurn({ steps: [...steps, end] })
         const before = new Set(
-          (await client.sessions.get({ conversationId: chat })).messages.map(
-            (each) => each.executionId,
+          (await client.sessions.get({ sessionId: chat })).messages.map(
+            (each) => each.turnId,
           ),
         )
         const newTurns = async () =>
-          (await client.sessions.get({ conversationId: chat })).messages.filter(
-            (each) => !before.has(each.executionId),
+          (await client.sessions.get({ sessionId: chat })).messages.filter(
+            (each) => !before.has(each.turnId),
           )
         await page.getByRole("textbox", { name: "Message" }).first().fill(text)
         await page.getByRole("button", { name: "Send" }).first().click()
         await waitFor(
           async () =>
-            (await client.sessions.get({ conversationId: chat })).permissions?.length ??
-            0,
+            (await client.sessions.get({ sessionId: chat })).permissions?.length ?? 0,
           (open) => open === 1,
           abort,
           "the publish card to open",

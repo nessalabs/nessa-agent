@@ -45,7 +45,7 @@ export default story(
       cloud.refuse("failed")
       await assert.rejects(
         client.machines.createBox({ boxId, name: "Studio", cloud: "boat" }),
-        { code: "cloud_box_admission_refused" },
+        { code: "box_admission_refused" },
       )
       cloud.refuse(undefined)
       await openSettingsTab(page, abort, "Connections", "Gateways")
@@ -76,7 +76,7 @@ export default story(
       await page.locator('[data-row-action="confirm"]').click()
       await waitFor(
         () => client.machines.listBoxes(),
-        ({ boxes }) => boxes[0]?.state === "removing",
+        ({ items: boxes }) => boxes[0]?.state === "removing",
         soon(),
         "the box to be on its way out",
       )
@@ -93,13 +93,13 @@ export default story(
         soon(),
         "the removal to be asked for again after a restart",
       )
-      assert.equal((await returned.machines.listBoxes()).boxes[0]?.state, "removing")
+      assert.equal((await returned.machines.listBoxes()).items[0]?.state, "removing")
       await waitFor(
         async () => {
           await world.clock.warp("monotonic", AFTER_A_REMOVAL_MS)
           return returned.machines.listBoxes()
         },
-        ({ boxes }) => boxes.length === 0,
+        ({ items: boxes }) => boxes.length === 0,
         soon(),
         "the box to be gone after a restart",
       )

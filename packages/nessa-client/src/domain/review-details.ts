@@ -1,8 +1,8 @@
 import type {
-  ConversationPermission,
-  ConversationQuestion,
-  ConversationQuestionEntry,
-  ConversationReviewEntry,
+  SessionPermission,
+  SessionQuestion,
+  SessionQuestionEntry,
+  SessionReviewEntry,
 } from "../generated/product.js"
 
 /** One listed review or question, as far as it has been read. */
@@ -19,15 +19,9 @@ export type InteractionDetail<Entry, Shown> =
       readonly shown: Shown
     }
 /** One listed review, as far as it has been read. */
-export type ReviewDetail = InteractionDetail<
-  ConversationReviewEntry,
-  ConversationPermission
->
+export type ReviewDetail = InteractionDetail<SessionReviewEntry, SessionPermission>
 /** One listed question, as far as it has been read. */
-export type QuestionDetail = InteractionDetail<
-  ConversationQuestionEntry,
-  ConversationQuestion
->
+export type QuestionDetail = InteractionDetail<SessionQuestionEntry, SessionQuestion>
 
 /** The clock a loader waits on between attempts; a test passes its own. */
 export type ReviewDetailsTimer = {
@@ -189,23 +183,23 @@ export function interactionDetails<Entry, Shown>({
 
 /** What each review a view lists shows: {@link interactionDetails} by review key. */
 export function reviewDetails(options: {
-  read: (review: string, signal: AbortSignal) => Promise<ConversationPermission>
+  read: (review: string, signal: AbortSignal) => Promise<SessionPermission>
   changed: () => void
   timer?: ReviewDetailsTimer
 }) {
-  return interactionDetails<ConversationReviewEntry, ConversationPermission>({
-    keyOf: (entry) => entry.review,
+  return interactionDetails<SessionReviewEntry, SessionPermission>({
+    keyOf: (entry) => entry.reviewId,
     ...options,
   })
 }
 /** All each question a view lists asks: {@link interactionDetails} by question key. */
 export function questionDetails(options: {
-  read: (question: string, signal: AbortSignal) => Promise<ConversationQuestion>
+  read: (question: string, signal: AbortSignal) => Promise<SessionQuestion>
   changed: () => void
   timer?: ReviewDetailsTimer
 }) {
-  return interactionDetails<ConversationQuestionEntry, ConversationQuestion>({
-    keyOf: (entry) => entry.question,
+  return interactionDetails<SessionQuestionEntry, SessionQuestion>({
+    keyOf: (entry) => entry.questionSetId,
     ...options,
   })
 }

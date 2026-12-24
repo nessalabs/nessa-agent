@@ -4,7 +4,7 @@ import { clientChat } from "./client-chat.js"
 import { prepareSubmission, type SubmissionInput } from "./prepared-submission.js"
 import { RequestsInDoubt } from "./requests-in-doubt.js"
 import { answeringClient, refusing } from "../entrances/testing.js"
-import { ConversationErrorCode } from "../generated/product.js"
+import { SessionErrorCode } from "../generated/product.js"
 
 const chat = "00000000-0000-4000-8000-000000000001"
 const other = "00000000-0000-4000-8000-000000000002"
@@ -18,8 +18,8 @@ const message = (over: Partial<SubmissionInput> = {}) =>
     ...over,
   })
 const refused = () =>
-  new Refusal("conversation.steer", "revoked", "no", { message: "revoked", listed: true })
-const lost = () => new CallFailed("conversation.steer", "lost", "unknown")
+  new Refusal("sessions.steer", "revoked", "no", { message: "revoked", listed: true })
+const lost = () => new CallFailed("sessions.steer", "lost", "unknown")
 
 const failed = (call: Promise<unknown>) =>
   call.then(
@@ -38,10 +38,10 @@ function sending(...answers: readonly Error[]) {
 
 describe("whether a failed chat command may have happened", () => {
   it("[CALL-011|test|only-what-the-gateway-said] is what the gateway said, whatever the code", async () => {
-    for (const code of [...Object.values(ConversationErrorCode), "not_taught"])
+    for (const code of [...Object.values(SessionErrorCode), "not_taught"])
       for (const applied of ["no", "unknown"] as const) {
         const client = answeringClient({
-          "conversation.steer": () => {
+          "sessions.steer": () => {
             throw refusing(code, { applied })
           },
         })
@@ -52,7 +52,7 @@ describe("whether a failed chat command may have happened", () => {
   it.each(["not_connected", "too_large"] as const)(
     "[CALL-011|test|never-sent] is no when the client never sent it: %s",
     async (reason) => {
-      const send = sending(new CallFailed("conversation.steer", reason, "no"), refused())
+      const send = sending(new CallFailed("sessions.steer", reason, "no"), refused())
       expect(await send()).toBe("no")
       expect(await send()).toBe("no")
     },

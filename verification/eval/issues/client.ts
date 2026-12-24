@@ -78,11 +78,11 @@ export async function everyIssue(
     const page = await client.issues.list({
       includeClosed: true,
       ...(projectId === undefined ? {} : { projectId }),
-      ...(before === undefined ? {} : { before }),
+      ...(before === undefined ? {} : { after: before }),
     })
     if (page.restarted === true) cards.length = 0
-    cards.push(...page.issues)
-    if (!page.more || page.before === undefined) return cards
-    before = page.before
+    cards.push(...page.items)
+    if (!page.more || page.next === undefined) return cards
+    before = page.next
   }
 }

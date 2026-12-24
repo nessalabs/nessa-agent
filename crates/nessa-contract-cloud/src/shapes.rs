@@ -30,23 +30,23 @@ impl NessaCloudTier {
 pub enum NessaCloudErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "nessa_cloud_not_configured")]
-    NessaCloudNotConfigured,
-    #[serde(rename = "nessa_cloud_storage_unavailable")]
-    NessaCloudStorageUnavailable,
-    #[serde(rename = "nessa_cloud_audit_unavailable")]
-    NessaCloudAuditUnavailable,
-    #[serde(rename = "nessa_cloud_callback_unavailable")]
-    NessaCloudCallbackUnavailable,
+    #[serde(rename = "cloud_not_set_up")]
+    CloudNotSetUp,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+    #[serde(rename = "cloud_sign_in_unavailable")]
+    CloudSignInUnavailable,
 }
 impl NessaCloudErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
-            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
-            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
-            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
-            Self::NessaCloudCallbackUnavailable => "nessa_cloud_callback_unavailable",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CloudSignInUnavailable => "cloud_sign_in_unavailable",
         }
     }
 }
@@ -200,8 +200,8 @@ pub enum NessaCloudDeadLetterReason {
     BudgetExceeded,
     #[serde(rename = "unauthorized_creator")]
     UnauthorizedCreator,
-    #[serde(rename = "conversation_unavailable")]
-    ConversationUnavailable,
+    #[serde(rename = "session_unavailable")]
+    SessionUnavailable,
     #[serde(rename = "turn_refused")]
     TurnRefused,
     #[serde(rename = "turn_unconfirmed")]
@@ -223,7 +223,7 @@ impl NessaCloudDeadLetterReason {
             Self::StaleTimestamp => "stale_timestamp",
             Self::BudgetExceeded => "budget_exceeded",
             Self::UnauthorizedCreator => "unauthorized_creator",
-            Self::ConversationUnavailable => "conversation_unavailable",
+            Self::SessionUnavailable => "session_unavailable",
             Self::TurnRefused => "turn_refused",
             Self::TurnUnconfirmed => "turn_unconfirmed",
             Self::EventIdReused => "event_id_reused",
@@ -234,44 +234,44 @@ impl NessaCloudDeadLetterReason {
 pub enum NessaCloudHooksErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "nessa_cloud_not_configured")]
-    NessaCloudNotConfigured,
-    #[serde(rename = "nessa_cloud_not_connected")]
-    NessaCloudNotConnected,
+    #[serde(rename = "cloud_not_set_up")]
+    CloudNotSetUp,
+    #[serde(rename = "cloud_not_connected")]
+    CloudNotConnected,
     #[serde(rename = "hook_limit_reached")]
     HookLimitReached,
     #[serde(rename = "hook_not_found")]
     HookNotFound,
     #[serde(rename = "dead_letter_not_found")]
     DeadLetterNotFound,
-    #[serde(rename = "conversation_not_found")]
-    ConversationNotFound,
-    #[serde(rename = "conversation_forbidden")]
-    ConversationForbidden,
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
     #[serde(rename = "webhooks_paused")]
     WebhooksPaused,
-    #[serde(rename = "nessa_cloud_upstream_unavailable")]
-    NessaCloudUpstreamUnavailable,
-    #[serde(rename = "nessa_cloud_storage_unavailable")]
-    NessaCloudStorageUnavailable,
-    #[serde(rename = "nessa_cloud_audit_unavailable")]
-    NessaCloudAuditUnavailable,
+    #[serde(rename = "cloud_unreachable")]
+    CloudUnreachable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
 }
 impl NessaCloudHooksErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
-            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
-            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::CloudNotConnected => "cloud_not_connected",
             Self::HookLimitReached => "hook_limit_reached",
             Self::HookNotFound => "hook_not_found",
             Self::DeadLetterNotFound => "dead_letter_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationForbidden => "conversation_forbidden",
+            Self::SessionNotFound => "session_not_found",
+            Self::NotAllowed => "not_allowed",
             Self::WebhooksPaused => "webhooks_paused",
-            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
-            Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
-            Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
+            Self::CloudUnreachable => "cloud_unreachable",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
@@ -286,11 +286,11 @@ pub struct NessaCloudHookSummary {
     pub hook_id: String,
     pub label: String,
     pub provider: NessaCloudHookProvider,
-    pub conversation_id: String,
+    pub session_id: String,
     pub url: String,
-    pub created_at: u64,
+    pub created_at_seconds: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_delivered_at: Option<u64>,
+    pub last_delivered_at_seconds: Option<u64>,
     pub delivered_count: u64,
     pub needs_signing_secret: bool,
 }
@@ -299,18 +299,18 @@ pub struct NessaCloudHookSummary {
 pub struct NessaCloudHooksListResult {
     pub state: String,
     pub stream_state: NessaCloudHooksStreamState,
-    pub hooks: Vec<NessaCloudHookSummary>,
+    pub items: Vec<NessaCloudHookSummary>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NessaCloudHookCreateParams {
+pub struct WebhooksCreateParams {
     pub label: String,
     pub provider: NessaCloudHookProvider,
-    pub conversation_id: String,
+    pub session_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NessaCloudHookCreateResult {
+pub struct WebhooksCreateResult {
     pub hook: NessaCloudHookSummary,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signing_secret: Option<String>,
@@ -318,19 +318,19 @@ pub struct NessaCloudHookCreateResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NessaCloudHookRevokeParams {
+pub struct WebhooksRevokeParams {
     pub hook_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NessaCloudHookSetSigningSecretParams {
+pub struct WebhooksSetSigningSecretParams {
     pub hook_id: String,
     pub signing_secret: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NessaCloudDeadLetter {
-    pub id: String,
+    pub dead_letter_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -338,9 +338,9 @@ pub struct NessaCloudDeadLetter {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<NessaCloudHookProvider>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub session_id: Option<String>,
     pub count: u64,
-    pub at: u64,
+    pub at_seconds: u64,
     pub reason: NessaCloudDeadLetterReason,
 }
 #[derive(Deserialize, Serialize)]
@@ -350,14 +350,14 @@ pub struct NessaCloudDeadLettersResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NessaCloudDismissDeadLetterParams {
-    pub id: String,
+pub struct WebhooksRemoveDeadLetterParams {
+    pub dead_letter_id: String,
 }
 pub type DocLiveId = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum DocErrorCode {
-    #[serde(rename = "not_available_yet")]
-    NotAvailableYet,
+    #[serde(rename = "not_supported")]
+    NotSupported,
     #[serde(rename = "artifact_not_found")]
     ArtifactNotFound,
     #[serde(rename = "not_a_document")]
@@ -368,28 +368,28 @@ pub enum DocErrorCode {
     MissingChanges,
     #[serde(rename = "invalid_change")]
     InvalidChange,
-    #[serde(rename = "too_large")]
-    TooLarge,
-    #[serde(rename = "live_full")]
-    LiveFull,
+    #[serde(rename = "doc_too_large")]
+    DocTooLarge,
+    #[serde(rename = "live_limit_reached")]
+    LiveLimitReached,
     #[serde(rename = "live_ended")]
     LiveEnded,
-    #[serde(rename = "version_cap")]
-    VersionCap,
+    #[serde(rename = "version_limit_reached")]
+    VersionLimitReached,
 }
 impl DocErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::NotAvailableYet => "not_available_yet",
+            Self::NotSupported => "not_supported",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotADocument => "not_a_document",
             Self::ReadOnly => "read_only",
             Self::MissingChanges => "missing_changes",
             Self::InvalidChange => "invalid_change",
-            Self::TooLarge => "too_large",
-            Self::LiveFull => "live_full",
+            Self::DocTooLarge => "doc_too_large",
+            Self::LiveLimitReached => "live_limit_reached",
             Self::LiveEnded => "live_ended",
-            Self::VersionCap => "version_cap",
+            Self::VersionLimitReached => "version_limit_reached",
         }
     }
 }
@@ -400,14 +400,14 @@ impl nessa_product_values::ErrorCode for DocErrorCode {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocJoinParams {
+pub struct DocsJoinParams {
     pub artifact_id: ArtifactId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub have: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocJoinResult {
+pub struct DocsJoinResult {
     pub live_id: DocLiveId,
     pub writer_id: u64,
     pub can_write: bool,
@@ -416,35 +416,35 @@ pub struct DocJoinResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocKeepParams {
+pub struct DocsKeepParams {
     pub artifact_id: ArtifactId,
     pub numbers: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocKeepResult {
+pub struct DocsKeepResult {
     pub can_write: bool,
     pub writers: Vec<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocPersonKeyResult {
+pub struct DocsGetPersonKeyResult {
     pub key: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocPartParams {
+pub struct DocsGetPartParams {
     pub live_id: DocLiveId,
     pub part: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocPartResult {
+pub struct DocsGetPartResult {
     pub data: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocChangeParams {
+pub struct DocsChangeParams {
     pub live_id: DocLiveId,
     pub data: String,
     pub piece: u64,
@@ -453,7 +453,7 @@ pub struct DocChangeParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocChangeResult {
+pub struct DocsChangeResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seq: Option<u64>,
 }
@@ -488,23 +488,23 @@ pub struct DocPerson {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocPresenceParams {
+pub struct DocsSetPresenceParams {
     pub live_id: DocLiveId,
     pub data: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocDoneParams {
+pub struct DocsSaveVersionParams {
     pub live_id: DocLiveId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocDoneResult {
+pub struct DocsSaveVersionResult {
     pub version: ArtifactVersion,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocLeaveParams {
+pub struct DocsLeaveParams {
     pub live_id: DocLiveId,
 }
 #[derive(Deserialize, Serialize)]
@@ -557,16 +557,16 @@ pub struct DocEnded {
 pub type CloudReleaseId = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PageErrorCode {
-    #[serde(rename = "not_available_yet")]
-    NotAvailableYet,
+    #[serde(rename = "not_supported")]
+    NotSupported,
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "nessa_cloud_not_configured")]
-    NessaCloudNotConfigured,
-    #[serde(rename = "nessa_cloud_not_connected")]
-    NessaCloudNotConnected,
-    #[serde(rename = "nessa_cloud_upstream_unavailable")]
-    NessaCloudUpstreamUnavailable,
+    #[serde(rename = "cloud_not_set_up")]
+    CloudNotSetUp,
+    #[serde(rename = "cloud_not_connected")]
+    CloudNotConnected,
+    #[serde(rename = "cloud_unreachable")]
+    CloudUnreachable,
     #[serde(rename = "account_key_missing")]
     AccountKeyMissing,
     #[serde(rename = "username_needed")]
@@ -579,8 +579,8 @@ pub enum PageErrorCode {
     ProjectNotFound,
     #[serde(rename = "library_limit_reached")]
     LibraryLimitReached,
-    #[serde(rename = "version_cap")]
-    VersionCap,
+    #[serde(rename = "version_limit_reached")]
+    VersionLimitReached,
     #[serde(rename = "unpublished_versions")]
     UnpublishedVersions,
     #[serde(rename = "page_not_found")]
@@ -593,8 +593,8 @@ pub enum PageErrorCode {
     PersonNotFound,
     #[serde(rename = "draft_not_found")]
     DraftNotFound,
-    #[serde(rename = "stale_change")]
-    StaleChange,
+    #[serde(rename = "page_changed")]
+    PageChanged,
     #[serde(rename = "access_changed")]
     AccessChanged,
     #[serde(rename = "shared_content_stays")]
@@ -615,43 +615,43 @@ pub enum PageErrorCode {
     PageStopped,
     #[serde(rename = "not_live")]
     NotLive,
-    #[serde(rename = "not_allowed")]
-    NotAllowed,
+    #[serde(rename = "page_role_too_low")]
+    PageRoleTooLow,
     #[serde(rename = "already_published")]
     AlreadyPublished,
     #[serde(rename = "already_invited")]
     AlreadyInvited,
     #[serde(rename = "publish_unconfirmed")]
     PublishUnconfirmed,
-    #[serde(rename = "request_conflict")]
-    RequestConflict,
-    #[serde(rename = "page_storage_unavailable")]
-    PageStorageUnavailable,
-    #[serde(rename = "page_audit_unavailable")]
-    PageAuditUnavailable,
+    #[serde(rename = "request_reused")]
+    RequestReused,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
 }
 impl PageErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::NotAvailableYet => "not_available_yet",
+            Self::NotSupported => "not_supported",
             Self::VaultLocked => "vault_locked",
-            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
-            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
-            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
             Self::AccountKeyMissing => "account_key_missing",
             Self::UsernameNeeded => "username_needed",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::FolderNotFound => "folder_not_found",
             Self::ProjectNotFound => "project_not_found",
             Self::LibraryLimitReached => "library_limit_reached",
-            Self::VersionCap => "version_cap",
+            Self::VersionLimitReached => "version_limit_reached",
             Self::UnpublishedVersions => "unpublished_versions",
             Self::PageNotFound => "page_not_found",
             Self::ReleaseNotFound => "release_not_found",
             Self::SaveNotFound => "save_not_found",
             Self::PersonNotFound => "person_not_found",
             Self::DraftNotFound => "draft_not_found",
-            Self::StaleChange => "stale_change",
+            Self::PageChanged => "page_changed",
             Self::AccessChanged => "access_changed",
             Self::SharedContentStays => "shared_content_stays",
             Self::AddressTaken => "address_taken",
@@ -662,13 +662,13 @@ impl PageErrorCode {
             Self::PublishingPaused => "publishing_paused",
             Self::PageStopped => "page_stopped",
             Self::NotLive => "not_live",
-            Self::NotAllowed => "not_allowed",
+            Self::PageRoleTooLow => "page_role_too_low",
             Self::AlreadyPublished => "already_published",
             Self::AlreadyInvited => "already_invited",
             Self::PublishUnconfirmed => "publish_unconfirmed",
-            Self::RequestConflict => "request_conflict",
-            Self::PageStorageUnavailable => "page_storage_unavailable",
-            Self::PageAuditUnavailable => "page_audit_unavailable",
+            Self::RequestReused => "request_reused",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
@@ -741,8 +741,8 @@ pub struct PageSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact_version: Option<ArtifactVersion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub published_at: Option<u64>,
-    pub change: u64,
+    pub published_at_ms: Option<u64>,
+    pub revision: u64,
     pub seen: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -787,7 +787,7 @@ pub struct PageLive {
     pub together: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anyone: Option<PageAnyoneRole>,
-    pub change: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -814,42 +814,42 @@ pub struct PageDraft {
     pub artifact_version: Option<ArtifactVersion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
-    pub at: u64,
+    pub at_ms: u64,
     pub has_live: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageListParams {
+pub struct PagesListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageListResult {
-    pub pages: Vec<PageSummary>,
+pub struct PagesListResult {
+    pub items: Vec<PageSummary>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageFindParams {
+pub struct PagesFindByArtifactParams {
     pub artifact_id: ArtifactId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageFindResult {
+pub struct PagesFindByArtifactResult {
     pub artifact_id: ArtifactId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<Page>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageReadParams {
+pub struct PagesGetParams {
     pub page_id: CloudPageId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageResult {
+pub struct PagesGetResult {
     pub page: Page,
 }
 #[derive(Deserialize, Serialize)]
@@ -903,7 +903,7 @@ pub struct CloudLimitDetails {
     pub tier_helps: bool,
     pub while_new: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resets_at: Option<u64>,
+    pub resets_at_ms: Option<u64>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -914,7 +914,7 @@ pub struct PublishingPausedDetails {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageChangedDetails {
     pub seen: u64,
-    pub change: u64,
+    pub revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<CloudReleaseId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -922,7 +922,7 @@ pub struct PageChangedDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at: Option<u64>,
+    pub at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -937,7 +937,7 @@ pub struct PageFirst {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PagePublishParams {
+pub struct PagesPublishParams {
     pub request_id: String,
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
@@ -948,14 +948,14 @@ pub struct PagePublishParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_id: Option<CloudPageId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expected_change: Option<u64>,
+    pub if_revision: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageReleasesParams {
+pub struct PagesListReleasesParams {
     pub page_id: CloudPageId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -967,66 +967,66 @@ pub struct PageRelease {
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
-    pub at: u64,
+    pub at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_live_at: Option<u64>,
+    pub last_live_at_ms: Option<u64>,
     pub live: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageReleasesResult {
-    pub releases: Vec<PageRelease>,
+pub struct PagesListReleasesResult {
+    pub items: Vec<PageRelease>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageRestoreParams {
+pub struct PagesRestoreReleaseParams {
     pub request_id: String,
     pub page_id: CloudPageId,
-    pub expected_change: u64,
+    pub if_revision: u64,
     pub release: CloudReleaseId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_draft: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageSetAccessParams {
+pub struct PagesSetAccessParams {
     pub request_id: String,
     pub page_id: CloudPageId,
-    pub expected_change: u64,
+    pub if_revision: u64,
     pub access: PageAccess,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageReplaceLinkParams {
+pub struct PagesReplaceLinkParams {
     pub request_id: String,
     pub page_id: CloudPageId,
-    pub expected_change: u64,
+    pub if_revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageSetOptionsParams {
+pub struct PagesSetOptionsParams {
     pub request_id: String,
     pub page_id: CloudPageId,
-    pub expected_change: u64,
+    pub if_revision: u64,
     pub options: PageOptions,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageSetLiveParams {
+pub struct PagesSetLiveParams {
     pub request_id: String,
     pub page_id: CloudPageId,
-    pub expected_live_change: u64,
+    pub if_live_revision: u64,
     pub together: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anyone: Option<PageAnyoneRole>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageSetServerUnlockParams {
+pub struct PagesSetServerUnlockParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub on: bool,
@@ -1034,21 +1034,21 @@ pub struct PageSetServerUnlockParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageTakeDownParams {
+pub struct PagesUnpublishParams {
     pub request_id: String,
     pub page_id: CloudPageId,
-    pub expected_change: u64,
+    pub if_revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageDeleteParams {
+pub struct PagesDeleteParams {
     pub request_id: String,
     pub page_id: CloudPageId,
-    pub expected_change: u64,
+    pub if_revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageDeleteResult {
+pub struct PagesDeleteResult {
     pub request_id: String,
     pub page_id: CloudPageId,
 }
@@ -1083,19 +1083,19 @@ pub struct PagePerson {
     pub here: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_code: Option<String>,
-    pub change: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PagePeopleParams {
+pub struct PagesListPeopleParams {
     pub page_id: CloudPageId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PagePeopleResult {
-    pub people: Vec<PagePerson>,
+pub struct PagesListPeopleResult {
+    pub items: Vec<PagePerson>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
@@ -1122,7 +1122,7 @@ impl PageInviteRole {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageInviteParams {
+pub struct PagesInviteParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub email: String,
@@ -1130,20 +1130,20 @@ pub struct PageInviteParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageSetRoleParams {
+pub struct PagesSetRoleParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub person_id: PagePersonId,
-    pub expected_person_change: u64,
+    pub if_person_revision: u64,
     pub role: PageInviteRole,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageRemovePersonParams {
+pub struct PagesRemovePersonParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub person_id: PagePersonId,
-    pub expected_person_change: u64,
+    pub if_person_revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1153,20 +1153,20 @@ pub struct PagePersonResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageRemovePersonResult {
+pub struct PagesRemovePersonResult {
     pub request_id: String,
     pub person_id: PagePersonId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageCopyParams {
+pub struct PagesCopyParams {
     pub request_id: String,
     pub url: String,
     pub place: ArtifactPlace,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageCheckOutParams {
+pub struct PagesCreateArtifactParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub access: PageAccess,
@@ -1183,7 +1183,7 @@ pub struct PageArtifactResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageStandingParams {
+pub struct PagesGetStandingParams {
     pub page_id: CloudPageId,
 }
 #[derive(Deserialize, Serialize)]
@@ -1195,11 +1195,11 @@ pub struct PageLiveRelease {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at: Option<u64>,
+    pub at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageStandingResult {
+pub struct PagesGetStandingResult {
     pub page_id: CloudPageId,
     pub seen: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1217,17 +1217,17 @@ pub struct PageStandingResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PagePublishDraftParams {
+pub struct PagesPublishDraftParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replaces: Option<CloudReleaseId>,
+    pub if_draft: Option<CloudReleaseId>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageCloseDraftParams {
+pub struct PagesCloseDraftParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub release: CloudReleaseId,
@@ -1235,37 +1235,37 @@ pub struct PageCloseDraftParams {
 pub type PageSaveId = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageSavesParams {
+pub struct PagesListSavesParams {
     pub page_id: CloudPageId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageSave {
     pub save_id: PageSaveId,
-    pub at: u64,
+    pub at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageSavesResult {
-    pub saves: Vec<PageSave>,
+pub struct PagesListSavesResult {
+    pub items: Vec<PageSave>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageRestoreSaveParams {
+pub struct PagesRestoreSaveParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub save_id: PageSaveId,
-    pub expected_live_change: u64,
+    pub if_live_revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageRestoreSaveResult {
+pub struct PagesRestoreSaveResult {
     pub request_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaced: Option<PageSave>,
@@ -1273,10 +1273,10 @@ pub struct PageRestoreSaveResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageVisitsParams {
+pub struct PagesListVisitsParams {
     pub page_id: CloudPageId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1286,8 +1286,8 @@ pub struct PageVisitDay {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageVisitsResult {
-    pub days: Vec<PageVisitDay>,
+pub struct PagesListVisitsResult {
+    pub items: Vec<PageVisitDay>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
@@ -1295,12 +1295,12 @@ pub struct PageVisitsResult {
 pub enum CopiesErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "nessa_cloud_not_configured")]
-    NessaCloudNotConfigured,
-    #[serde(rename = "nessa_cloud_not_connected")]
-    NessaCloudNotConnected,
-    #[serde(rename = "nessa_cloud_upstream_unavailable")]
-    NessaCloudUpstreamUnavailable,
+    #[serde(rename = "cloud_not_set_up")]
+    CloudNotSetUp,
+    #[serde(rename = "cloud_not_connected")]
+    CloudNotConnected,
+    #[serde(rename = "cloud_unreachable")]
+    CloudUnreachable,
     #[serde(rename = "account_key_missing")]
     AccountKeyMissing,
     #[serde(rename = "artifact_not_found")]
@@ -1311,28 +1311,28 @@ pub enum CopiesErrorCode {
     CopyNotFound,
     #[serde(rename = "not_copyable")]
     NotCopyable,
-    #[serde(rename = "request_conflict")]
-    RequestConflict,
+    #[serde(rename = "request_reused")]
+    RequestReused,
     #[serde(rename = "copy_unreadable")]
     CopyUnreadable,
-    #[serde(rename = "copies_storage_unavailable")]
-    CopiesStorageUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
 impl CopiesErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
-            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
-            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
-            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
             Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::ComputerNotFound => "computer_not_found",
             Self::CopyNotFound => "copy_not_found",
             Self::NotCopyable => "not_copyable",
-            Self::RequestConflict => "request_conflict",
+            Self::RequestReused => "request_reused",
             Self::CopyUnreadable => "copy_unreadable",
-            Self::CopiesStorageUnavailable => "copies_storage_unavailable",
+            Self::Unavailable => "unavailable",
         }
     }
 }
@@ -1380,7 +1380,7 @@ pub struct CopiesStatus {
     pub only_here: u64,
     pub failed: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_copied_at: Option<u64>,
+    pub last_copied_at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1409,18 +1409,18 @@ pub struct CopyComputer {
     pub name: String,
     pub copies: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_copied_at: Option<u64>,
+    pub last_copied_at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CopiesComputersParams {
+pub struct CopiesListComputersParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CopiesComputersResult {
-    pub computers: Vec<CopyComputer>,
+pub struct CopiesListComputersResult {
+    pub items: Vec<CopyComputer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
@@ -1429,24 +1429,24 @@ pub struct CopiesComputersResult {
 pub struct CopyRow {
     pub artifact_id: ArtifactId,
     pub name: String,
-    pub mime_type: String,
+    pub media_type: String,
     pub kind: ArtifactKind,
     pub size: u64,
     pub version: ArtifactVersion,
-    pub recorded_at: u64,
-    pub copied_at: u64,
+    pub recorded_at_ms: u64,
+    pub copied_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CopiesListParams {
     pub computer_id: CloudDeviceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CopiesListResult {
-    pub copies: Vec<CopyRow>,
+    pub items: Vec<CopyRow>,
     pub unreadable: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
@@ -1509,16 +1509,16 @@ pub struct CopiesReadParams {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AccountKeyErrorCode {
-    #[serde(rename = "not_available_yet")]
-    NotAvailableYet,
+    #[serde(rename = "not_supported")]
+    NotSupported,
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "nessa_cloud_not_configured")]
-    NessaCloudNotConfigured,
-    #[serde(rename = "nessa_cloud_not_connected")]
-    NessaCloudNotConnected,
-    #[serde(rename = "nessa_cloud_upstream_unavailable")]
-    NessaCloudUpstreamUnavailable,
+    #[serde(rename = "cloud_not_set_up")]
+    CloudNotSetUp,
+    #[serde(rename = "cloud_not_connected")]
+    CloudNotConnected,
+    #[serde(rename = "cloud_unreachable")]
+    CloudUnreachable,
     #[serde(rename = "account_key_exists")]
     AccountKeyExists,
     #[serde(rename = "account_key_missing")]
@@ -1541,21 +1541,21 @@ pub enum AccountKeyErrorCode {
     LastDevice,
     #[serde(rename = "not_confirmed")]
     NotConfirmed,
-    #[serde(rename = "request_conflict")]
-    RequestConflict,
-    #[serde(rename = "account_key_storage_unavailable")]
-    AccountKeyStorageUnavailable,
-    #[serde(rename = "account_key_audit_unavailable")]
-    AccountKeyAuditUnavailable,
+    #[serde(rename = "request_reused")]
+    RequestReused,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
 }
 impl AccountKeyErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::NotAvailableYet => "not_available_yet",
+            Self::NotSupported => "not_supported",
             Self::VaultLocked => "vault_locked",
-            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
-            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
-            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
             Self::AccountKeyExists => "account_key_exists",
             Self::AccountKeyMissing => "account_key_missing",
             Self::AccountKeyReplaced => "account_key_replaced",
@@ -1567,9 +1567,9 @@ impl AccountKeyErrorCode {
             Self::DeviceNotFound => "device_not_found",
             Self::LastDevice => "last_device",
             Self::NotConfirmed => "not_confirmed",
-            Self::RequestConflict => "request_conflict",
-            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
-            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+            Self::RequestReused => "request_reused",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
@@ -1613,7 +1613,7 @@ pub struct AccountKeyRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<String>,
     pub confirmed: bool,
-    pub expires_at: u64,
+    pub expires_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1669,19 +1669,19 @@ pub struct AccountApproval {
     pub device_name: String,
     pub kind: AccountDeviceKind,
     pub number: String,
-    pub asked_at: u64,
-    pub expires_at: u64,
+    pub asked_at_ms: u64,
+    pub expires_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyApprovalsParams {
+pub struct AccountKeyListApprovalsParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyApprovalsResult {
-    pub approvals: Vec<AccountApproval>,
+pub struct AccountKeyListApprovalsResult {
+    pub items: Vec<AccountApproval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1696,7 +1696,7 @@ pub struct AccountKeyApproveParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyConfirmParams {
+pub struct AccountKeyConfirmRequestParams {
     pub request_id: String,
     pub approval_id: AccountApprovalId,
     pub number: String,
@@ -1720,14 +1720,14 @@ pub struct AccountDevice {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyDevicesParams {
+pub struct AccountKeyListDevicesParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyDevicesResult {
-    pub devices: Vec<AccountDevice>,
+pub struct AccountKeyListDevicesResult {
+    pub items: Vec<AccountDevice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
@@ -1768,21 +1768,21 @@ pub struct AccountKeySetServerAccessParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountKeyUnlock {
-    pub at: u64,
+    pub at_ms: u64,
     pub what: String,
     pub task: String,
     pub allowed: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyUnlocksParams {
+pub struct AccountKeyListUnlocksParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ListCursor>,
+    pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyUnlocksResult {
-    pub unlocks: Vec<AccountKeyUnlock>,
+pub struct AccountKeyListUnlocksResult {
+    pub items: Vec<AccountKeyUnlock>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
@@ -1790,20 +1790,20 @@ pub struct AccountKeyUnlocksResult {
 pub enum CloudUsageErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "nessa_cloud_not_configured")]
-    NessaCloudNotConfigured,
-    #[serde(rename = "nessa_cloud_not_connected")]
-    NessaCloudNotConnected,
-    #[serde(rename = "nessa_cloud_upstream_unavailable")]
-    NessaCloudUpstreamUnavailable,
+    #[serde(rename = "cloud_not_set_up")]
+    CloudNotSetUp,
+    #[serde(rename = "cloud_not_connected")]
+    CloudNotConnected,
+    #[serde(rename = "cloud_unreachable")]
+    CloudUnreachable,
 }
 impl CloudUsageErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
-            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
-            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
-            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
         }
     }
 }
@@ -1834,5 +1834,5 @@ pub struct CloudUsage {
     pub publishes_today: CloudUsageAmount,
     pub live_bytes: u64,
     pub page_bytes: u64,
-    pub read_at: u64,
+    pub read_at_ms: u64,
 }

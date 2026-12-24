@@ -1,6 +1,6 @@
 import {
   CallFailed,
-  ConversationErrorCode,
+  SessionErrorCode,
   MAX_MCP_CONTEXT_BYTES,
   MAX_MCP_MESSAGE_BYTES,
   mcpAppDeadlines,
@@ -16,7 +16,7 @@ import { gatewayAppServer } from "./mcp-app-server"
 
 const conversationId = "0b9a3c1e-5d2f-4a7b-8c6d-1e2f3a4b5c6d"
 const app: McpAppReference = {
-  executionId: "execution-1",
+  turnId: "execution-1",
   toolId: "call-1",
   instanceId: "6f1d2c3b-4a5e-4f60-8172-839405a6b7c8",
 }
@@ -29,7 +29,7 @@ const otherMount: AppAddress = {
 function fakeApps(overrides: Partial<AppConversationCalls> = {}) {
   const apps = {
     sendMcpAppMessage: vi.fn<AppGateway["sendMcpAppMessage"]>(async () => ({
-      executionId: "turn",
+      turnId: "turn",
     })),
     setMcpAppModelContext: vi.fn<AppGateway["setMcpAppModelContext"]>(async () => ({
       requestId: "request-1",
@@ -40,7 +40,7 @@ function fakeApps(overrides: Partial<AppConversationCalls> = {}) {
 }
 
 function refusal(code: string, applied: "no" | "unknown" = "no"): Refusal {
-  return new Refusal("mcp.sendMessage", code, applied, {
+  return new Refusal("mcpApps.sendMessage", code, applied, {
     message: `refused: ${code}`,
     listed: true,
   })
@@ -124,15 +124,15 @@ describe("an app's message", () => {
     )
   })
 
-  it("D5: is uncertain, not busy, for temporarily_unavailable: the client cannot say the agent does not have it", async () => {
-    const error = refusal("temporarily_unavailable", "unknown")
+  it("D5: is uncertain, not busy, for busy: the client cannot say the agent does not have it", async () => {
+    const error = refusal("busy", "unknown")
     const apps = fakeApps({ sendMcpAppMessage: vi.fn(() => Promise.reject(error)) })
     expect(await gatewayAppConversation(apps).sendMessage(address, [text("hi")])).toEqual(
       { kind: "uncertain", serverGone: false },
     )
   })
 
-  it.each(["conversation_closed", "mcp_session_unavailable"])(
+  it.each(["session_closed", "mcp_server_unavailable"])(
     "D6: is uncertain, with the server gone, for %s: the turn may have been taken before it went",
     async (code) => {
       const error = refusal(code, "unknown")
@@ -143,7 +143,7 @@ describe("an app's message", () => {
     },
   )
 
-  it.each(["conversation_not_found", "conversation_deleted"])(
+  it.each(["session_not_found", "session_deleted"])(
     "D6: finds the server gone, certainly, when the gateway answers %s before anything was taken",
     async (code) => {
       const error = refusal(code)
@@ -156,8 +156,8 @@ describe("an app's message", () => {
 
   it("D7: fails, logged, for no code, an answer the client did not believe, or a fault", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
-    const lost = new CallFailed("mcp.sendMessage", "lost", "unknown")
-    const unbelieved = new CallFailed("mcp.sendMessage", "unreadable", "unknown")
+    const lost = new CallFailed("mcpApps.sendMessage", "lost", "unknown")
+    const unbelieved = new CallFailed("mcpApps.sendMessage", "unreadable", "unknown")
     for (const thrown of [lost, unbelieved, new Error("fault"), "a string"]) {
       const apps = fakeApps({ sendMcpAppMessage: vi.fn(() => Promise.reject(thrown)) })
       expect(
@@ -169,7 +169,7 @@ describe("an app's message", () => {
 
   it("D-B: asks the client's certainty first, then reads every gateway code through the server port's one table: a certain code is the same outcome whatever the app asked, an uncertain one never a refusal", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
-    for (const [code, applied] of Object.values(ConversationErrorCode).flatMap((code) =>
+    for (const [code, applied] of Object.values(SessionErrorCode).flatMap((code) =>
       (["no", "unknown"] as const).map((applied) => [code, applied] as const),
     )) {
       const refused = () => Promise.reject(refusal(code, applied))
@@ -277,7 +277,7 @@ describe("an app's context", () => {
       "mcp_app_unknown",
       { kind: "refused", reason: "This app may not speak in this chat" },
     ],
-    ["conversation_not_found", { kind: "server-gone" }],
+    ["session_not_found", { kind: "server-gone" }],
   ])(
     "D14: is answered for %s as a tool's call would be: the client is certain",
     async (code, answer) => {
@@ -295,9 +295,9 @@ describe("an app's context", () => {
   )
 
   it.each([
-    ["temporarily_unavailable", { kind: "uncertain", serverGone: false }],
-    ["conversation_closed", { kind: "uncertain", serverGone: true }],
-    ["mcp_session_unavailable", { kind: "uncertain", serverGone: true }],
+    ["busy", { kind: "uncertain", serverGone: false }],
+    ["session_closed", { kind: "uncertain", serverGone: true }],
+    ["mcp_server_unavailable", { kind: "uncertain", serverGone: true }],
   ])(
     "D14: is uncertain for %s, never a refusal: the client cannot say it was not held",
     async (code, answer) => {
@@ -366,7 +366,7 @@ describe("a mount's context updates (D15)", () => {
     const apps = fakeApps({
       setMcpAppModelContext: vi.fn(async () => {
         calls += 1
-        if (calls === 1) throw refusal("temporarily_unavailable", "unknown")
+        if (calls === 1) throw refusal("busy", "unknown")
         if (calls === 2) throw new Error("fault")
         return { requestId: "request-1", applied: true }
       }),
@@ -393,7 +393,7 @@ describe("a mount's context updates (D15)", () => {
     const apps = fakeApps({
       setMcpAppModelContext: vi.fn(async () => {
         calls += 1
-        if (calls === 2) throw refusal("temporarily_unavailable", "unknown")
+        if (calls === 2) throw refusal("busy", "unknown")
         if (calls === 3) throw new Error("fault")
         return { requestId: "request-1", applied: true }
       }),

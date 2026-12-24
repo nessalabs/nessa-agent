@@ -21,14 +21,14 @@ export default story(
     const here = randomUUID()
     const elsewhere = randomUUID()
     for (const id of [here, elsewhere]) {
-      await newChat(before, { conversationId: id, agent: "codex" })
+      await newChat(before, { sessionId: id, agent: "codex" })
       await sendText(before, id, `first in ${id}`)
       assert.equal(await settled(before, id, `first in ${id}`, abort), "completed")
     }
     const listed = async (client: typeof before) =>
-      (await client.sessions.list()).conversations.map((row) => row.conversationId).sort()
+      (await client.sessions.list()).items.map((row) => row.sessionId).sort()
     const ids = await listed(before)
-    const history = transcript(await before.sessions.get({ conversationId: elsewhere }))
+    const history = transcript(await before.sessions.get({ sessionId: elsewhere }))
     await world.faults.kill("gateway", "SIGTERM")
     asOlderHere(world.server.directory, here)
     asPlacedOnWorker(world.server.directory, elsewhere)
@@ -40,7 +40,7 @@ export default story(
       "the upgraded gateway lists every chat it listed",
     )
     assert.deepEqual(
-      transcript(await owner.sessions.get({ conversationId: elsewhere })),
+      transcript(await owner.sessions.get({ sessionId: elsewhere })),
       history,
       "a chat an older build placed on a worker keeps its history",
     )
@@ -50,7 +50,7 @@ export default story(
       "a message to a chat placed on a worker is refused",
     )
     assert.deepEqual(
-      transcript(await owner.sessions.get({ conversationId: elsewhere })),
+      transcript(await owner.sessions.get({ sessionId: elsewhere })),
       history,
       "the refused send changes nothing",
     )

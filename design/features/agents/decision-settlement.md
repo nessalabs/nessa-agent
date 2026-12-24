@@ -40,10 +40,10 @@ Sources:
   that names a project rule comes with project rules (phase 4b).
 - A change after an ask is settled is a follow-up (`followUpOf`), which settles
   nothing: [DHLP-012](decision-helper.md#requirements). Rethink names its own
-  ask through `expectedAskId`.
-- `conversation.decisions` stays a per-chat newest-100 view (reporting
+  ask through `ifAskId`.
+- `sessions.listDecisions` stays a per-chat newest-100 view (reporting
   `complete: false` when older rows exist) without cursor paging;
-  project-scoped log queries and cursor paging live on `decision.log`.
+  project-scoped log queries and cursor paging live on `decisions.listSettled`.
 
 ## Requirements
 
@@ -59,13 +59,13 @@ Sources:
   Required scenarios: more-than-a-hundred-kept
 - **DSET-006**: A newer ask replaces a live one and losing the chat withdraws it, each in one write under the summary lock.
   Required scenarios: newer-ask-replaces, lost-access-withdraws
-- **DSET-007**: A message from the pill's Rethink (`returnsAsk` with `expectedAskId`) settles that ask as returned, not decided: the outcome is `Returned { reason, settledBy, atMs }` with the person's words, the agent gets them as "Rethink: " and the words (the gateway adds the prefix, so every client's return reads the same to the agent; a return without words is refused), and `decision.settle` refuses a return from any writer but the pill. A return whose fate a restart left unknown is repaired as returned from the saved turn.
+- **DSET-007**: A message from the pill's Rethink (`returnsAsk` with `ifAskId`) settles that ask as returned, not decided: the outcome is `Returned { reason, settledBy, atMs }` with the person's words, the agent gets them as "Rethink: " and the words (the gateway adds the prefix, so every client's return reads the same to the agent; a return without words is refused), and `decision.settle` refuses a return from any writer but the pill. A return whose fate a restart left unknown is repaired as returned from the saved turn.
   Required scenarios: rethink-returns, return-refused-for-other-writers, return-repaired-as-returned
 - **DSET-008**: An ask may list up to `MAX_ASK_ASSUMPTIONS` assumptions the agent made, each one line of at most `MAX_ASK_LINE_BYTES` with its basis (`guess` or `fact`); more, longer or empty ones are refused `ask_details`.
   Required scenarios: assumptions-kept, too-many-assumptions-refused
 - **DSET-009**: The project decision log keeps one row per `askId` per project (channel) without a per-chat cap until deleted by the person or with the project; deleting a chat keeps its rows.
   Required scenarios: chat-delete-keeps-rows, project-delete-drops-rows
-- **DSET-010**: `decision.explain(askId, reason)` attaches or replaces the person's reason up to 10 minutes (`EXPLAIN_WINDOW_MS = 600_000`) after confirmation, admitted only for the principal who settled that ask through Cedar action `decision.explain`, and refused on unsettled or taken-back asks.
+- **DSET-010**: `decisions.explain(askId, reason)` attaches or replaces the person's reason up to 10 minutes (`EXPLAIN_WINDOW_MS = 600_000`) after confirmation, admitted only for the principal who settled that ask through Cedar action `decisions.explain`, and refused on unsettled or taken-back asks.
   Required scenarios: explain-by-settler-within-window, explain-replaces-earlier, explain-refused-other-person, explain-refused-after-window, explain-refused-taken-back
 
 ## Checks

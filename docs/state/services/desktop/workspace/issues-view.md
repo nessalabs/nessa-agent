@@ -53,7 +53,7 @@ sequenceDiagram
     participant G as Gateway
     B->>S: open project
     S->>C: issues.follow(project, closedSince)
-    C->>G: issue.follow
+    C->>G: issues.follow
     G-)C: the open tasks and the ones closed lately, in parts
     C-->>S: start, tasks / a first copy shows as it comes
     C-->>S: live
@@ -63,7 +63,7 @@ sequenceDiagram
     Note over C,G: connection lost
     C-->>S: waiting
     S-->>B: the copy it has, no drags
-    C->>G: issue.follow after the last place
+    C->>G: issues.follow after the last place
     alt the place counts
         G-)C: what changed since
     else the store was restored, or the person may read more or less
@@ -76,7 +76,7 @@ sequenceDiagram
 ## The rules the slice keeps
 
 1. **A higher change number wins, whatever brought it.** Every change a
-   reader can see gives an issue a higher `changeSeq`. An `issue.read`
+   reader can see gives an issue a higher `changeSeq`. An `issues.get`
    answered late, or the answer to the person's own move, never puts an
    issue back.
 2. **A new start replaces every card in one step.** Numbers of two store

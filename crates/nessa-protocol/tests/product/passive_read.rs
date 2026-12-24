@@ -2,8 +2,8 @@ use super::*;
 
 #[test]
 fn a_view_cursor_is_the_published_incarnation_bound_and_a_u64_position() {
-    use nessa_product_values::shapes::ConversationViewCursor;
-    let cursor = |incarnation: &str, position: &str| ConversationViewCursor {
+    use nessa_product_values::shapes::SessionViewCursor;
+    let cursor = |incarnation: &str, position: &str| SessionViewCursor {
         incarnation: incarnation.to_owned(),
         position: position.to_owned(),
     };
@@ -24,8 +24,8 @@ fn a_view_cursor_is_the_published_incarnation_bound_and_a_u64_position() {
 
 #[test]
 fn a_resume_floor_is_numeric_and_stops_at_another_incarnation() {
-    use nessa_product_values::shapes::ConversationViewCursor;
-    let cursor = |incarnation: &str, position: &str| ConversationViewCursor {
+    use nessa_product_values::shapes::SessionViewCursor;
+    let cursor = |incarnation: &str, position: &str| SessionViewCursor {
         incarnation: incarnation.to_owned(),
         position: position.to_owned(),
     };

@@ -22,8 +22,8 @@ export default story(
     const open = () => ({ cols: 80, rows: 24 })
     const type = (text: string) => Buffer.from(text).toString("base64")
     try {
-      assert.equal(await refusal(none.window.listTerminals()), "forbidden")
-      assert.equal(await refusal(reader.window.openTerminal(open())), "forbidden")
+      assert.equal(await refusal(none.window.listTerminals()), "not_allowed")
+      assert.equal(await refusal(reader.window.openTerminal(open())), "not_allowed")
 
       const { terminal } = await runner.window.openTerminal(open())
       const { terminalId } = terminal
@@ -49,19 +49,19 @@ export default story(
         await refusal(
           reader.window.writeTerminal({ terminalId, data: type("typed-by-reader\r") }),
         ),
-        "forbidden",
+        "not_allowed",
       )
       const after = await reader.window.getTerminalText({ terminalId, count: 100 })
       assert.ok(!after.lines.some((line) => line.includes("typed-by-reader")))
 
-      const { terminals: seen } = await owner.window.listTerminals()
+      const { items: seen } = await owner.window.listTerminals()
       assert.deepEqual(
         seen.map((each) => each.terminalId),
         [terminalId],
         "the person sees the plugin's terminal",
       )
       await runner.window.closeTerminal({ terminalId })
-      assert.deepEqual((await owner.window.listTerminals()).terminals, [])
+      assert.deepEqual((await owner.window.listTerminals()).items, [])
       assert.equal(
         await refusal(reader.window.getTerminalText({ terminalId, count: 1 })),
         "terminal_not_found",
@@ -70,7 +70,7 @@ export default story(
       const kept = await journaled(world, principal, "allowed")
       assert.deepEqual(
         kept.map((record) => record.method),
-        ["terminal.open", "terminal.open", "terminal.input", "terminal.close"],
+        ["terminals.open", "terminals.open", "terminals.write", "terminals.close"],
       )
       assert.equal((kept[1]?.app as { readonly target?: string }).target, terminalId)
       assert.ok(!JSON.stringify(kept).includes("echo"), "what was typed is not kept")

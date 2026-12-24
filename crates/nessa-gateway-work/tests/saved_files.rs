@@ -8,7 +8,7 @@ use nessa_agent_ports::agent_execution::agents::{
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::Written;
 use nessa_auth::domain::PrincipalId;
-use nessa_contract_work::shapes::ArtifactSaveParams;
+use nessa_contract_work::shapes::ArtifactsCreateParams;
 use nessa_conversation::application::{ConversationError, MAX_APP_ARTIFACT_BYTES};
 use nessa_conversation::domain::Conversation;
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
@@ -16,7 +16,7 @@ use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::artifacts::{AppSaves, SavedArea, SavedFile};
 use nessa_gateway_work::chat_refusals::ChatFailed;
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_protocol::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{json, Value};
@@ -72,7 +72,7 @@ async fn asked(
     let areas = WayIn::new(SavedArea { saves }.routes(), StandInWire::default());
     let request = areas
         .request(
-            "artifact.save",
+            "artifacts.create",
             "frame".into(),
             params,
             connected(person(who.0, who.1)),
@@ -119,7 +119,7 @@ async fn spec_workarea_037_a_plugins_file_goes_into_a_chat_of_its_own() {
     assert_eq!(
         answer,
         json!({
-            "requestId": "r-1", "conversationId": chat, "artifactId": FILE, "version": 3,
+            "requestId": "r-1", "sessionId": chat, "artifactId": FILE, "version": 3,
         })
     );
     assert_eq!(one.project.unwrap().as_str(), "ch_aaaaaaaaaa");
@@ -174,14 +174,14 @@ async fn spec_plugin_010_the_longest_request_still_creates_its_chat() {
 #[tokio::test]
 async fn spec_plugin_010_the_largest_save_fits_one_frame_however_it_is_escaped() {
     let quotes = |bytes: usize| "\"".repeat(bytes);
-    let largest = ArtifactSaveParams {
+    let largest = ArtifactsCreateParams {
         project_id: "ch_aaaaaaaaaa".into(),
         request_id: quotes(Conversation::MAX_CREATOR_CONTEXT_BYTES),
         name: quotes(255),
         media_type: "text/markdown".into(),
         content: "\u{1}".repeat(MAX_APP_ARTIFACT_BYTES),
     };
-    let frame = RequestFrame::new(&quotes(256), "artifact.save", &largest).unwrap();
+    let frame = RequestFrame::new(&quotes(256), "artifacts.create", &largest).unwrap();
     let sent = serde_json::to_string(&frame).unwrap();
     assert!(sent.len() <= MAX_PAYLOAD_BYTES as usize, "{}", sent.len());
     let mut params = params();
@@ -202,7 +202,7 @@ async fn spec_workarea_037_only_a_plugin_saves_and_only_what_may_be_kept() {
         let refusal = refusal(kept.clone(), who, params()).await;
         assert_eq!(
             (refusal.code, refusal.happened),
-            ("forbidden", Happened::No)
+            ("not_allowed", Happened::No)
         );
     }
     for (field, value) in [
@@ -226,18 +226,18 @@ async fn spec_workarea_037_only_a_plugin_saves_and_only_what_may_be_kept() {
     let Told::Refusal(refusal) = told else {
         panic!("answered without chats");
     };
-    assert_eq!(refusal.code, "unknown_method");
+    assert_eq!(refusal.code, "not_supported");
 }
 
 #[tokio::test]
 async fn spec_workarea_037_a_refused_save_says_why_and_may_have_begun() {
     for (code, told) in [
-        (Code::AppLimitReached, "app_limit_reached"),
+        (Code::PluginLimitReached, "plugin_limit_reached"),
         (Code::Revoked, "revoked"),
-        (Code::ConversationNotFound, "conversation_not_found"),
-        (Code::Quota, "quota"),
-        (Code::SubmissionConflict, "submission_conflict"),
-        (Code::TemporarilyUnavailable, "temporarily_unavailable"),
+        (Code::SessionNotFound, "session_not_found"),
+        (Code::ArtifactLimitReached, "quota"),
+        (Code::RequestReused, "request_reused"),
+        (Code::Busy, "busy"),
     ] {
         let kept = Arc::new(Kept {
             fails: Some(ChatFailed {
@@ -288,11 +288,11 @@ async fn spec_workarea_037_an_agent_that_did_not_start_and_a_project_that_is_gon
         ),
         (
             ConversationError::ChannelNotFound,
-            "channel_not_found",
+            "project_not_found",
             None,
         ),
         (ConversationError::OwnerRequired, "owner_required", None),
-        (ConversationError::OutputsFull, "outputs_full", None),
+        (ConversationError::OutputsFull, "output_limit_reached", None),
     ] {
         let kept = Arc::new(Kept {
             fails: Some(ChatFailed::of(&error, false)),

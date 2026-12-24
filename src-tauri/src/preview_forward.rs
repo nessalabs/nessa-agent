@@ -45,7 +45,7 @@ type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 fn channel_url(endpoint: &Url, kind: &str) -> Result<Url, String> {
     let mut url = endpoint.clone();
-    let session = url.path().trim_end_matches('/').ends_with("/session");
+    let session = url.path().trim_end_matches('/').ends_with("/connection");
     {
         let mut segments = url.path_segments_mut().map_err(|_| "Invalid gateway URL")?;
         segments.pop_if_empty();

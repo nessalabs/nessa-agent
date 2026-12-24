@@ -2,14 +2,14 @@ import type { SessionSummary } from "../../workspace/model/workspace-index"
 
 /**
  * Sharing a project, a chat or an issue with a person or a team, as the
- * window holds it: what the gateway last answered (`share.list`,
- * `share.received`, `share.candidates`) and the words a person reads for it.
+ * window holds it: what the gateway last answered (`shares.list`,
+ * `shares.listReceived`, `shares.getCandidates`) and the words a person reads for it.
  * The gateway owns every rule: who may share, whether a share lands, what
  * the person it is shared with may do. Whether a share has ended is the
  * gateway's clock, sent beside the shares (`nowMs`), never this window's.
  */
 
-/** The most pages of `share.received` one read walks (32 shares each). */
+/** The most pages of `shares.listReceived` one read walks (32 shares each). */
 export const RECEIVED_PAGES = 8
 
 /** What a share lets its person do; each allows what the ones before it do. */
@@ -66,7 +66,7 @@ export interface CandidateOrganization {
   readonly name: string
 }
 
-/** A person of the organization, as `share.candidates` lists them. */
+/** A person of the organization, as `shares.getCandidates` lists them. */
 export interface CandidatePerson {
   readonly id: string
   readonly name: string
@@ -74,7 +74,7 @@ export interface CandidatePerson {
   readonly organization?: CandidateOrganization
 }
 
-/** A team of the organization, as `share.candidates` lists it. */
+/** A team of the organization, as `shares.getCandidates` lists it. */
 export interface CandidateTeam {
   readonly id: string
   readonly name: string
@@ -215,7 +215,7 @@ export function endFromDateField(value: string): number | undefined {
 
 /**
  * What the person it is shared with may do with a piece of work, by the
- * shares the newest `share.received` answer lists for it: the most any of
+ * shares the newest `shares.listReceived` answer lists for it: the most any of
  * them that has not ended gives. A chat in a shared project is reached by
  * the project's shares too. `undefined` when none reaches it. This is what
  * the view offers; the gateway admits every step itself.
@@ -271,7 +271,7 @@ export function receivedWork(read: SharesRead): readonly Share[] {
 
 /**
  * The share that gives the person the most on one piece of work, by the
- * newest `share.received` answer: a share on the work itself, or, for a
+ * newest `shares.listReceived` answer: a share on the work itself, or, for a
  * chat, a share on the project it leads. Ended shares give nothing.
  */
 export function reachingShare(read: SharesRead, work: SharedWork): Share | undefined {
@@ -297,12 +297,12 @@ export interface GuestChatEntry<Row extends SharedChatRow = SharedChatRow> {
   readonly owner?: ShareSubject
   /** The project it leads, when a project's share names it as the lead. */
   readonly channelId?: string
-  /** The chat's summary, when a shared project's `share.chats` listed it. */
+  /** The chat's summary, when a shared project's `shares.listSessions` listed it. */
   readonly row?: Row
 }
 
 /**
- * One chat of a shared project, as `share.chats` answered it: the model reads
+ * One chat of a shared project, as `shares.listSessions` answered it: the model reads
  * only which chat it is and its title, and carries the rest of the row as it
  * came.
  */
@@ -311,7 +311,7 @@ export interface SharedChatRow {
   readonly title?: string | null
 }
 
-/** One shared project's chats, as the newest `share.chats` answer the window took. */
+/** One shared project's chats, as the newest `shares.listSessions` answer the window took. */
 export interface ProjectChatsRead<Row extends SharedChatRow = SharedChatRow> {
   /** Which read this is, counted by the window: a later one is newer. */
   readonly seq: number
@@ -339,7 +339,7 @@ export function projectChatsAnswered<Row extends SharedChatRow>(
 
 /**
  * What the window holds of one shared project's chats: the newest list it
- * took, and whether the newest `share.chats` read that settled failed.
+ * took, and whether the newest `shares.listSessions` read that settled failed.
  */
 export interface ProjectChatsEntry<Row extends SharedChatRow = SharedChatRow> {
   readonly read?: ProjectChatsRead<Row>
@@ -354,7 +354,7 @@ export type ProjectChats<Row extends SharedChatRow = SharedChatRow> = ReadonlyMa
 >
 
 /**
- * The projects' chats after a `share.received` read. Only a whole read says
+ * The projects' chats after a `shares.listReceived` read. Only a whole read says
  * a project is no longer shared, so only a whole read lets go of its chats;
  * one cut short keeps every project it left out.
  */
@@ -370,8 +370,8 @@ export function projectChatsKept<Row extends SharedChatRow>(
 }
 
 /**
- * One project's chats after a numbered `share.chats` read settles, answered
- * or failed, in any order, while the newest `share.received` read does not
+ * One project's chats after a numbered `shares.listSessions` read settles, answered
+ * or failed, in any order, while the newest `shares.listReceived` read does not
  * say the project stopped being shared. The list moves as `projectChatsAnswered` says;
  * the project says it failed exactly while the newest read that settled
  * failed, and the list it held stays.
@@ -403,7 +403,7 @@ export function projectChatsSettled<Row extends SharedChatRow>(
   })
 }
 
-/** The projects shared with the person now, by the newest `share.received` read. */
+/** The projects shared with the person now, by the newest `shares.listReceived` read. */
 export function sharedProjects(read: SharesRead): readonly Share[] {
   return receivedWork(read).filter((share) => share.work.kind === "channel")
 }
@@ -472,7 +472,7 @@ export function guestChats<Row extends SharedChatRow>(
 }
 
 /**
- * The project's chats as its newest `share.chats` answer lists them, plus its
+ * The project's chats as its newest `shares.listSessions` answer lists them, plus its
  * lead: the answer decides which chats belong, the window's guest chats only
  * describe them. A chat the owner archived or moved stays held as an ended
  * guest chat but leaves the list. `sessionOf` names each chat as the window

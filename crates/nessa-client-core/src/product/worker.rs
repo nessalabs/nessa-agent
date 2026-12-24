@@ -261,11 +261,11 @@ fn exchange(owner: &Arc<Owner>, channel: &mut Channel) -> Result<(), ProductFail
     }
 }
 
-/// `session.terminated` is the connection's close, read before any caller
+/// `connection.ended` is the connection's close, read before any caller
 /// event is queued. A malformed payload is a protocol failure. Any other
 /// event is caller data.
 fn session_termination(event: &EventFrame) -> Option<ProductFailure> {
-    if event.event != nessa_product_values::events::SESSION_TERMINATED {
+    if event.event != nessa_product_values::events::CONNECTION_ENDED {
         return None;
     }
     Some(match accepted_termination(&event.payload) {
@@ -277,14 +277,14 @@ fn session_termination(event: &EventFrame) -> Option<ProductFailure> {
 #[cfg(test)]
 mod tests {
     use super::session_termination;
-    use nessa_product_values::shapes::SessionCloseReason;
-    use nessa_product_values::shapes::SessionTermination;
+    use nessa_product_values::shapes::ConnectionCloseReason;
+    use nessa_product_values::shapes::ConnectionEnded;
     use nessa_protocol::protocol::EventFrame;
     use serde_json::json;
 
     fn frame(payload: &serde_json::Value) -> EventFrame {
         EventFrame::push(
-            nessa_product_values::events::SESSION_TERMINATED,
+            nessa_product_values::events::CONNECTION_ENDED,
             payload,
             1,
             0,
@@ -295,20 +295,20 @@ mod tests {
     #[test]
     fn every_termination_reason_closes_and_a_malformed_one_does_not_queue() {
         for reason in [
-            SessionCloseReason::AuthenticationFailed,
-            SessionCloseReason::CredentialRevoked,
-            SessionCloseReason::CredentialExpired,
-            SessionCloseReason::AuthorizationLost,
-            SessionCloseReason::ProtocolIncompatible,
-            SessionCloseReason::HandshakeTimeout,
-            SessionCloseReason::TemporaryUnavailable,
-            SessionCloseReason::GatewayRestarting,
-            SessionCloseReason::GatewayOverloaded,
-            SessionCloseReason::ServerShutdown,
-            SessionCloseReason::TransportInterrupted,
+            ConnectionCloseReason::AuthenticationFailed,
+            ConnectionCloseReason::CredentialRevoked,
+            ConnectionCloseReason::CredentialExpired,
+            ConnectionCloseReason::AuthorizationLost,
+            ConnectionCloseReason::ProtocolIncompatible,
+            ConnectionCloseReason::HandshakeTimeout,
+            ConnectionCloseReason::TemporaryUnavailable,
+            ConnectionCloseReason::GatewayRestarting,
+            ConnectionCloseReason::GatewayOverloaded,
+            ConnectionCloseReason::ServerShutdown,
+            ConnectionCloseReason::TransportInterrupted,
         ] {
             let event = frame(
-                &serde_json::to_value(SessionTermination {
+                &serde_json::to_value(ConnectionEnded {
                     code: reason,
                     retryable: reason.retryable(),
                     retry_after_ms: None,

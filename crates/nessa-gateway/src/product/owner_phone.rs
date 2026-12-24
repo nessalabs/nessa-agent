@@ -28,16 +28,16 @@ pub(super) async fn current(
 
 fn refusal_code(refusal: ReadRefusal) -> &'static str {
     match refusal {
-        ReadRefusal::Unverifiable => "temporarily_unavailable",
-        ReadRefusal::Unauthorized => "unauthorized",
-        _ => "forbidden",
+        ReadRefusal::Unverifiable => "busy",
+        ReadRefusal::Unauthorized => "not_signed_in",
+        _ => "not_allowed",
     }
 }
 
 pub(super) fn refusal_of_code(code: &'static str) -> ReadRefusal {
     match code {
-        "temporarily_unavailable" => ReadRefusal::Unverifiable,
-        "unauthorized" => ReadRefusal::Unauthorized,
+        "busy" => ReadRefusal::Unverifiable,
+        "not_signed_in" => ReadRefusal::Unauthorized,
         _ => ReadRefusal::Forbidden,
     }
 }

@@ -28,32 +28,32 @@ export default story(
     const reader = await people.reader.client()
 
     const listedGroups = await admin.organization.listGroups()
-    const root = listedGroups.groups.find((each) => each.parentId === null)
+    const root = listedGroups.items.find((each) => each.parentId === null)
     assert.ok(root, "the organization has a root group")
     const group = await admin.organization.createGroup({
-      revision: listedGroups.revision,
-      parentId: root.id,
+      ifRevision: listedGroups.revision,
+      parentId: root.groupId,
       name: `rs-${seed}`,
     })
     assert.ok(people.sharer.membershipId, "sharer has a membership id")
     assert.ok(people.reader.membershipId, "reader has a membership id")
     const addedSharer = await admin.organization.addGroupMember({
-      revision: group.revision,
+      ifRevision: group.revision,
       groupId: group.groupId,
       membershipId: people.sharer.membershipId,
     })
     await admin.organization.addGroupMember({
-      revision: addedSharer.revision,
+      ifRevision: addedSharer.revision,
       groupId: group.groupId,
       membershipId: people.reader.membershipId,
     })
     const groupOwner = { kind: "group" as const, id: group.groupId }
 
     const conversationId = randomUUID()
-    await newChat(sharer, { conversationId, agent: agents.codex.kind })
+    await newChat(sharer, { sessionId: conversationId, agent: agents.codex.kind })
     const resource = { kind: "conversation" as const, id: conversationId }
     const readerSubject = { kind: "person" as const, id: people.reader.principalId }
-    const reads = () => refusalCode(reader.sessions.get({ conversationId }))
+    const reads = () => refusalCode(reader.sessions.get({ sessionId: conversationId }))
     const reqId = (name: string) => `${conversationId}-${name}`
 
     assert.notEqual(
@@ -83,13 +83,13 @@ export default story(
 
     const received = await reader.sharing.listReceivedShares()
     assert.ok(
-      received.shares.some((each) => each.resource.id === conversationId),
-      "share.received lists the chat shared with the person",
+      received.items.some((each) => each.resource.id === conversationId),
+      "shares.listReceived lists the chat shared with the person",
     )
 
     const listed = await sharer.sharing.listShares({ resource })
-    assert.equal(listed.shares.length, 1, "share.list returns one share")
-    assert.equal(listed.shares[0]?.access, "read", "share.list reports read access")
+    assert.equal(listed.items.length, 1, "shares.list returns one share")
+    assert.equal(listed.items[0]?.access, "read", "shares.list reports read access")
 
     const sent = await refusalCode(
       sendText(reader, conversationId, "a reader may not send"),
@@ -113,7 +113,7 @@ export default story(
     )
 
     await sharer.sharing.revokeShare(
-      { resource, subject: readerSubject, expectedRevision: granted.revision },
+      { resource, subject: readerSubject, ifRevision: granted.revision },
       { requestId: reqId("person-stop") },
     )
     assert.notEqual(await reads(), "allowed", "a stopped share no longer reads the chat")
@@ -127,7 +127,7 @@ export default story(
 
     const { revision } = await admin.organization.listGroups()
     const kept = await refusalCode(
-      admin.organization.deleteGroup({ revision, groupId: group.groupId }),
+      admin.organization.deleteGroup({ ifRevision: revision, groupId: group.groupId }),
     )
     assert.equal(
       kept,
@@ -147,7 +147,7 @@ export default story(
       { requestId: reqId("team-stop") },
     )
     assert.equal(
-      (await sharer.sharing.listShares({ resource })).shares.length,
+      (await sharer.sharing.listShares({ resource })).items.length,
       0,
       "the chat lists no shares after both are stopped",
     )

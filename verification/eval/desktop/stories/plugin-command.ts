@@ -54,7 +54,7 @@ export default story(
     )
     assert.equal(
       await inside.locator("#read").textContent(),
-      "conversation_not_found",
+      "session_not_found",
       "PLUGCMD-004 told-chat-still-refused: being told of a chat does not let the page read it",
     )
 

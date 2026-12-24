@@ -21,12 +21,12 @@ function failed(cause) { document.getElementById("failed").textContent = String(
 function draw() {
   document.getElementById("list").replaceChildren.apply(document.getElementById("list"), Object.keys(held).sort().map(function (key) {
     var row = document.createElement("li")
-    row.textContent = key + " = " + held[key].json + (held[key].conversationId ? " by an agent" : " by the page")
+    row.textContent = key + " = " + held[key].json + (held[key].sessionId ? " by an agent" : " by the page")
     return row
   }))
 }
 function look() {
-  call("record.list", after ? { prefix: "notes/", after: after } : { prefix: "notes/" }).then(function (page) {
+  call("records.list", after ? { prefix: "notes/", after: after } : { prefix: "notes/" }).then(function (page) {
     if (page.restarted) held = {}
     page.records.forEach(function (record) { held[record.key] = record })
     after = page.cursor
@@ -49,12 +49,12 @@ addEventListener("message", function (event) {
 })
 document.getElementById("start").onclick = function () {
   var chat = crypto.randomUUID()
-  call("record.write", { key: "notes/plan", json: JSON.stringify("measure twice"), ifRevision: 0 })
+  call("records.set", { key: "notes/plan", json: JSON.stringify("measure twice"), ifRevision: 0 })
     .then(function () {
-      return call("conversation.create", { conversationId: chat, requestId: crypto.randomUUID(), agent: ${JSON.stringify(AGENT)}, channelId: project, approvalMode: "auto" })
+      return call("sessions.create", { sessionId: chat, requestId: crypto.randomUUID(), agent: ${JSON.stringify(AGENT)}, projectId: project, approvalMode: "auto" })
     })
     .then(function () {
-      return call("conversation.send", { conversationId: chat, requestId: crypto.randomUUID(), executionId: crypto.randomUUID(), text: "Write what you find.", attachments: [], files: [] })
+      return call("sessions.send", { sessionId: chat, requestId: crypto.randomUUID(), turnId: crypto.randomUUID(), text: "Write what you find.", attachments: [], files: [] })
     })
     .catch(failed)
 }
@@ -108,7 +108,7 @@ export default story(
       { requestId: randomUUID() },
     )
     await owner.plugins.setPinned(
-      { appId: APP, sidebar: true },
+      { pluginId: APP, sidebar: true },
       { requestId: randomUUID() },
     )
     await world.agent(AGENT).queueTurn({

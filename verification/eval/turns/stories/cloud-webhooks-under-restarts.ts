@@ -52,22 +52,22 @@ export default story(
 
       const chats = []
       for (let at = 0; at < ADDRESSES; at += 1) {
-        const { conversationId } = await newChat(owner, { agent: "codex" })
+        const { sessionId: conversationId } = await newChat(owner, { agent: "codex" })
         await sendText(owner, conversationId, "Hello")
         assert.equal(await settled(owner, conversationId, "Hello", abort), "completed")
         const { hook, signingSecret } = await owner.cloud.createWebhook({
           label: `Chat ${at}`,
           provider: "github",
-          conversationId,
+          sessionId: conversationId,
         })
         assert.ok(signingSecret !== undefined)
-        chats.push({ conversationId, url: hook.url, signingSecret })
+        chats.push({ sessionId, url: hook.url, signingSecret })
       }
 
       const sent = new Map<string, string>()
       let last = 0
       for (let round = 0; round < ROUNDS; round += 1) {
-        for (const { conversationId, url, signingSecret } of chats) {
+        for (const { sessionId, url, signingSecret } of chats) {
           const title = `webhook-${round}-of-${conversationId}-ends`
           const filler = "x".repeat(random.pick(LENGTHS))
           last = inbox.receives(url, signedGithubWebhook(signingSecret, title, filler))
@@ -89,8 +89,8 @@ export default story(
       const { items } = await owner.cloud.listWebhookDeadLetters()
       const setAside = items.reduce((sum, { count }) => sum + count, 0)
       let started = 0
-      for (const { conversationId } of chats) {
-        const { messages } = await owner.sessions.get({ conversationId })
+      for (const { sessionId } of chats) {
+        const { messages } = await owner.sessions.get({ sessionId: conversationId })
         const firstTries = messages.filter(({ resumedFrom }) => resumedFrom === undefined)
         for (const [title, chat] of sent) {
           const found = firstTries.filter(({ userText }) => userText.includes(title))

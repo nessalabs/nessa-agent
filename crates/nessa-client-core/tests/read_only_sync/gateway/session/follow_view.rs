@@ -3,34 +3,31 @@ use crate::read_only_sync::application::follow::{Ended, ViewCursor, Wait};
 use crate::read_only_sync::application::FollowRefusal;
 use crate::read_only_sync::infrastructure::gateway::ViewDelivery;
 use nessa_contract_desk::{events, methods::names::FOLLOWS_STOP};
-use nessa_contract_sessions::methods::names::{
-    CONVERSATION_FOLLOW_VIEW, CONVERSATION_RECORDS_HEAD,
-};
+use nessa_contract_sessions::methods::names::{SESSIONS_FOLLOW_VIEW, SESSIONS_GET_RECORDS_HEAD};
 use nessa_contract_sessions::shapes::{
-    CompactionReportingSupport, ConversationAgentFeatures, ConversationCapabilities,
-    ConversationLifecycle, ConversationLifecyclePhase, ConversationMessage,
-    ConversationMessageStatus, ConversationView, ElicitationForwardingSupport,
-    IncomingElicitationSupport, ModelSwitchReportingSupport, NativeHookSuppressionSupport,
-    PermissionDeferralSupport, PermissionDenialSupport, PolicyCloseSessionSupport,
-    PolicyEndTurnSupport, PreToolPolicySupport,
+    CompactionReportingSupport, ElicitationForwardingSupport, IncomingElicitationSupport,
+    ModelSwitchReportingSupport, NativeHookSuppressionSupport, PermissionDeferralSupport,
+    PermissionDenialSupport, PolicyCloseAgentSessionSupport, PolicyEndTurnSupport,
+    PreToolPolicySupport, SessionAgentFeatures, SessionCapabilities, SessionLifecycle,
+    SessionLifecyclePhase, SessionMessage, SessionMessageStatus, SessionView,
 };
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::shapes::{ApprovalMode, NativeHooksChoice};
 
-pub(crate) fn blank(text: &str) -> ConversationView {
-    ConversationView {
+pub(crate) fn blank(text: &str) -> SessionView {
+    SessionView {
         model_change: None,
         model_change_effect: None,
         usage_limit_auto_continue: None,
         model: "model".into(),
-        conversation_id: "conversation".into(),
+        session_id: "conversation".into(),
         revision: "rev".into(),
         server_now_ms: 1,
         sandbox: None,
         side_of: None,
-        messages: vec![ConversationMessage {
+        messages: vec![SessionMessage {
             uploads: None,
-            execution_id: "exec".into(),
+            turn_id: "exec".into(),
             turn: 0,
             user_text: text.into(),
             retried: None,
@@ -42,10 +39,10 @@ pub(crate) fn blank(text: &str) -> ConversationView {
             attachments: Vec::new(),
             files: Vec::new(),
             artifact: None,
-            app: None,
+            mcp_app: None,
             agent: None,
             plugin: None,
-            status: ConversationMessageStatus::Completed,
+            status: SessionMessageStatus::Completed,
             error: None,
             authentication_required: None,
             usage_limit: None,
@@ -63,13 +60,13 @@ pub(crate) fn blank(text: &str) -> ConversationView {
         permissions: Vec::new(),
         tools: Vec::new(),
         plan: None,
-        capabilities: ConversationCapabilities {
+        capabilities: SessionCapabilities {
             queue: false,
             steer: false,
             resume: false,
             permissions: false,
             image_input: false,
-            agent_features: ConversationAgentFeatures {
+            agent_features: SessionAgentFeatures {
                 permission_denial: PermissionDenialSupport::Unknown,
                 native_hook_suppression: NativeHookSuppressionSupport::Unknown,
                 native_hooks: NativeHooksChoice::Off,
@@ -79,12 +76,12 @@ pub(crate) fn blank(text: &str) -> ConversationView {
                 elicitation_forwarding: ElicitationForwardingSupport::Unknown,
                 pre_tool_policy: PreToolPolicySupport::Unknown,
                 policy_end_turn: PolicyEndTurnSupport::Unknown,
-                policy_close_session: PolicyCloseSessionSupport::Unknown,
+                policy_close_agent_session: PolicyCloseAgentSessionSupport::Unknown,
                 incoming_elicitation: IncomingElicitationSupport::Unknown,
             },
         },
-        lifecycle: ConversationLifecycle {
-            phase: ConversationLifecyclePhase::Absent,
+        lifecycle: SessionLifecycle {
+            phase: SessionLifecyclePhase::Absent,
             failure: None,
             evidence_failure: None,
         },
@@ -111,7 +108,7 @@ pub(crate) fn blank(text: &str) -> ConversationView {
 }
 fn tell(socket: &mut PeerSocket, conversation: &str, position: &str, text: &str) {
     let mut view = serde_json::to_value(blank(text)).unwrap();
-    view["conversationId"] = json!(conversation);
+    view["sessionId"] = json!(conversation);
     let change = json!({"cursor": {"incarnation": "inc", "position": position}, "view": view});
     let frame = json!({"followId": "view", "whole": true, "change": change});
     send_follow(socket, events::FOLLOWS_CHANGED, &frame);
@@ -135,7 +132,7 @@ fn refuse(socket: &mut PeerSocket, asked: &RequestFrame, code: &str) {
 }
 fn admit(socket: &mut PeerSocket) -> RequestFrame {
     let asked = request(socket);
-    assert_eq!(asked.method, CONVERSATION_FOLLOW_VIEW);
+    assert_eq!(asked.method, SESSIONS_FOLLOW_VIEW);
     assert_eq!(asked.params["followId"], "view");
     answer(socket, &asked, json!({}));
     asked
@@ -148,7 +145,7 @@ fn stopped(socket: &mut PeerSocket) -> RequestFrame {
 }
 fn head(session: &mut Session) -> Result<serde_json::Value, GatewayError> {
     session.rpc(
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
+        nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
         &json!({}),
         RpcKind::Record,
     )
@@ -175,10 +172,10 @@ fn text(delivery: Result<ViewDelivery, GatewayError>) -> String {
 fn a_view_before_the_answer_is_kept_and_a_stopped_follow_can_open_again() {
     let (endpoint, gateway) = peer(|socket| {
         let asked = request(socket);
-        assert_eq!(asked.method, CONVERSATION_FOLLOW_VIEW);
+        assert_eq!(asked.method, SESSIONS_FOLLOW_VIEW);
         assert_eq!(
             asked.params,
-            json!({"followId": "view", "conversationId": "conversation"})
+            json!({"followId": "view", "sessionId": "conversation"})
         );
         tell(socket, "conversation", "4", "before");
         answer(socket, &asked, json!({}));
@@ -237,18 +234,18 @@ fn views_during_a_read_leave_only_the_newest() {
 
 #[test]
 fn the_last_view_comes_before_the_end_and_only_a_final_end_is_a_refusal() {
-    let gone = FollowRefusal::Conversation(ConversationErrorCode::ConversationNotFound);
+    let gone = FollowRefusal::Conversation(SessionErrorCode::SessionNotFound);
     let cases = [
         (
-            json!({"again": false, "refusal": {"code": "conversation_not_found"}}),
+            json!({"again": false, "refusal": {"code": "session_not_found"}}),
             Ended::Refused(GatewayError::Follow(gone)),
         ),
         (
-            json!({"again": false, "refusal": {"code": "forbidden"}}),
+            json!({"again": false, "refusal": {"code": "not_allowed"}}),
             Ended::Refused(GatewayError::Follow(FollowRefusal::Forbidden)),
         ),
         (
-            json!({"again": true, "refusal": {"code": "temporarily_unavailable"}}),
+            json!({"again": true, "refusal": {"code": "busy"}}),
             Ended::Again,
         ),
         (json!({"again": true}), Ended::Again),
@@ -278,13 +275,13 @@ fn the_last_view_comes_before_the_end_and_only_a_final_end_is_a_refusal() {
 #[test]
 fn a_refused_follow_keeps_the_connection() {
     let cases = [
-        ("forbidden", FollowRefusal::Forbidden),
-        ("unauthorized", FollowRefusal::Unauthorized),
+        ("not_allowed", FollowRefusal::Forbidden),
+        ("not_signed_in", FollowRefusal::Unauthorized),
         ("follow_limit_reached", FollowRefusal::LimitReached),
-        ("response_too_large", FollowRefusal::TooLarge),
+        ("too_large", FollowRefusal::TooLarge),
         (
-            "conversation_not_found",
-            FollowRefusal::Conversation(ConversationErrorCode::ConversationNotFound),
+            "session_not_found",
+            FollowRefusal::Conversation(SessionErrorCode::SessionNotFound),
         ),
     ];
     let (endpoint, gateway) = peer(move |socket| {
@@ -293,7 +290,7 @@ fn a_refused_follow_keeps_the_connection() {
             refuse(socket, &asked, code);
         }
         let read = request(socket);
-        assert_eq!(read.method, CONVERSATION_RECORDS_HEAD);
+        assert_eq!(read.method, SESSIONS_GET_RECORDS_HEAD);
         answer(socket, &read, json!({"ok": true}));
         while !socket.ended() {}
     });
@@ -379,10 +376,10 @@ fn a_wait_fails_on_a_close_a_stray_answer_or_no_follow() {
 fn a_forbidden_stop_closes_the_socket_and_asks_status() {
     let (endpoint, gateway) = peer(|socket| {
         let opened = admit(socket);
-        let conversation = opened.params["conversationId"].as_str().unwrap();
+        let conversation = opened.params["sessionId"].as_str().unwrap();
         tell(socket, conversation, "1", "settled");
         let stop = stopped(socket);
-        refuse(socket, &stop, "forbidden");
+        refuse(socket, &stop, "not_allowed");
         assert!(socket.client_shut(), "a refused stop drops the socket");
     });
     let root = tempfile::tempdir().unwrap();
@@ -540,7 +537,7 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
             workers.spawn(move || {
                 let mut chat = accept();
                 let opened = admit(&mut chat);
-                assert_eq!(opened.params["conversationId"], CHAT);
+                assert_eq!(opened.params["sessionId"], CHAT);
                 tell(&mut chat, CHAT, "1", "seed");
                 wait_for_view_request.recv_timeout(TEST_IO_BUDGET).unwrap();
                 tell(&mut chat, CHAT, "2", "ready");
@@ -555,9 +552,9 @@ fn completed_grant_churn_does_not_starve_a_ready_product_chat() {
                 let read = RequestFrame::decode(&text).unwrap();
                 assert_eq!(
                     read.method,
-                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                 );
-                assert_eq!(read.params["conversationId"], CHAT);
+                assert_eq!(read.params["sessionId"], CHAT);
                 heads += 1;
                 if heads == HEADS_BEFORE_BURST {
                     send_ready_view.send(()).unwrap();
@@ -681,8 +678,8 @@ fn a_pending_product_follow_does_not_delay_the_next_grant_frame() {
                 }
                 let mut chat = accept();
                 let opened = request(&mut chat);
-                assert_eq!(opened.method, CONVERSATION_FOLLOW_VIEW);
-                assert_eq!(opened.params["conversationId"], CHAT);
+                assert_eq!(opened.method, SESSIONS_FOLLOW_VIEW);
+                assert_eq!(opened.params["sessionId"], CHAT);
                 open_parked.send(()).unwrap();
                 observed
                     .send(control_result.recv_timeout(CONTROL_DEADLINE).is_ok())
@@ -703,9 +700,9 @@ fn a_pending_product_follow_does_not_delay_the_next_grant_frame() {
                 let read = RequestFrame::decode(&text).unwrap();
                 assert_eq!(
                     read.method,
-                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                 );
-                assert_eq!(read.params["conversationId"], CHAT);
+                assert_eq!(read.params["sessionId"], CHAT);
                 answer_empty_records_head(&mut grants, read, &scope);
             }
         });
@@ -754,9 +751,9 @@ fn request_for_head(socket: &mut PeerSocket, conversation: &str) -> RequestFrame
     let read = request(socket);
     assert_eq!(
         read.method,
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+        nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
     );
-    assert_eq!(read.params["conversationId"], conversation);
+    assert_eq!(read.params["sessionId"], conversation);
     read
 }
 

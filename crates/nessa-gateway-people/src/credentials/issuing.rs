@@ -5,16 +5,16 @@ use nessa_auth::application::credential_admin::{
 };
 use nessa_auth::domain::CredentialId;
 use nessa_contract_people::methods::{
-    CredentialIssue, CredentialIssueAnswer, CredentialIssueWindow, CredentialList,
+    CredentialsIssue, CredentialsIssueAnswer, CredentialsIssueForWindow, CredentialsList,
 };
 use nessa_contract_people::methods::{
-    CredentialIssueError, CredentialIssueWindowError, CredentialListError,
+    CredentialsIssueError, CredentialsIssueForWindowError, CredentialsListError,
 };
 use nessa_contract_people::{
     limits::MAX_LISTED_CREDENTIALS,
     shapes::{
-        CredentialIssueParams, CredentialIssueWindowParams, CredentialListParams,
-        CredentialListResult, ExistingCredentialResult, IssuedCredentialResult, MembershipState,
+        CredentialsIssueForWindowParams, CredentialsIssueParams, CredentialsIssueResult,
+        CredentialsListParams, CredentialsListResult, IssuedCredentialResult, MembershipState,
         PrincipalKind, ProductCredentialMetadata,
     },
 };
@@ -32,15 +32,15 @@ use super::{invalid, CredentialsArea, MOST_REQUEST_ID_BYTES};
 const LAST_SAFE_SECOND: u64 = 9_007_199_254_740_991;
 
 #[async_trait]
-impl Handle<CredentialIssue> for CredentialsArea {
+impl Handle<CredentialsIssue> for CredentialsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: CredentialIssueParams,
-    ) -> Result<CredentialIssueAnswer, Refused<CredentialIssueError>> {
+        params: CredentialsIssueParams,
+    ) -> Result<CredentialsIssueAnswer, Refused<CredentialsIssueError>> {
         let admin = self.admin()?;
         let now = self.clock.unix_seconds();
-        let ends = params.expires_at;
+        let ends = params.expires_at_seconds;
         if params.request_id.is_empty()
             || params.request_id.len() > MOST_REQUEST_ID_BYTES
             || params.membership.organization_id != caller.organization().as_str()
@@ -65,33 +65,33 @@ impl Handle<CredentialIssue> for CredentialsArea {
             grants: params.grants.into_iter().map(grant_input).collect(),
         };
         let issued = admin.issue(request).await;
-        match issued.map_err(CredentialIssueError::asked)? {
+        match issued.map_err(CredentialsIssueError::asked)? {
             IssueCredentialOutcome::ExistingSecretUnavailable { metadata, .. } => {
-                let existing = ExistingCredentialResult {
+                let existing = CredentialsIssueResult {
                     credential: credential_metadata(metadata),
                     secret_unavailable: true,
                 };
-                Ok(CredentialIssueAnswer::ExistingCredentialResult(existing))
+                Ok(CredentialsIssueAnswer::CredentialsIssueResult(existing))
             }
             issued => {
                 if let Some(linked) = self.linked.as_ref().filter(|_| is_a_person) {
                     let _ = linked.link.publish(linked.registry.as_ref()).await;
                 }
                 let issued = delivered(issued)?;
-                Ok(CredentialIssueAnswer::IssuedCredentialResult(issued))
+                Ok(CredentialsIssueAnswer::IssuedCredentialResult(issued))
             }
         }
     }
 }
 
 #[async_trait]
-impl Handle<CredentialIssueWindow> for CredentialsArea {
+impl Handle<CredentialsIssueForWindow> for CredentialsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: CredentialIssueWindowParams,
-    ) -> Result<IssuedCredentialResult, Refused<CredentialIssueWindowError>> {
-        let unavailable = CredentialIssueWindowError::CredentialStoreUnavailable;
+        params: CredentialsIssueForWindowParams,
+    ) -> Result<IssuedCredentialResult, Refused<CredentialsIssueForWindowError>> {
+        let unavailable = CredentialsIssueForWindowError::CredentialStoreUnavailable;
         let windows = self.windows.as_ref().ok_or(Refused::Because(unavailable))?;
         if !valid_client_key(&params.client) {
             return Err(invalid());
@@ -103,7 +103,7 @@ impl Handle<CredentialIssueWindow> for CredentialsArea {
             lifetime_seconds: None,
         };
         let issued = windows.issue_window(request).await;
-        delivered(issued.map_err(CredentialIssueWindowError::asked)?)
+        delivered(issued.map_err(CredentialsIssueForWindowError::asked)?)
     }
 }
 
@@ -132,12 +132,12 @@ struct Row {
 }
 
 #[async_trait]
-impl Handle<CredentialList> for CredentialsArea {
+impl Handle<CredentialsList> for CredentialsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: CredentialListParams,
-    ) -> Result<CredentialListResult, Refused<CredentialListError>> {
+        params: CredentialsListParams,
+    ) -> Result<CredentialsListResult, Refused<CredentialsListError>> {
         let admin = self.admin()?;
         let after = params.after.as_deref();
         if after.is_some_and(|after| CredentialId::new(after).is_err()) {
@@ -147,7 +147,7 @@ impl Handle<CredentialList> for CredentialsArea {
             organization_id: caller.organization().as_str().to_owned(),
         };
         let kept = admin.list(request).await;
-        let kept = kept.map_err(CredentialListError::asked)?;
+        let kept = kept.map_err(CredentialsListError::asked)?;
         let rows = kept.credentials.into_iter().map(|credential| {
             let id = credential.id.clone();
             let outdated = kept.outdated.contains(&id).then(|| id.clone());
@@ -167,8 +167,8 @@ impl Handle<CredentialList> for CredentialsArea {
         );
         let (rows, next) = page.ok_or(Refused::Shared(SharedRefusal::TooLarge))?;
         let outdated: Vec<_> = rows.iter().filter_map(|row| row.outdated.clone()).collect();
-        Ok(CredentialListResult {
-            credentials: rows.into_iter().map(|row| row.credential).collect(),
+        Ok(CredentialsListResult {
+            items: rows.into_iter().map(|row| row.credential).collect(),
             outdated: (!outdated.is_empty()).then_some(outdated),
             next,
         })

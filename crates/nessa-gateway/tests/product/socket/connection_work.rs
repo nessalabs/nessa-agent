@@ -1,12 +1,16 @@
 use async_trait::async_trait;
+use nessa_contract_people::methods::{
+    GroupsList, GroupsListError, GroupsListMembers, GroupsListMembersError,
+};
+use nessa_contract_people::shapes::{
+    GroupsListMembersParams, GroupsListMembersResult, GroupsListResult,
+};
 use nessa_gateway_frame::testing::{tell_contract, LiveConnection};
 use nessa_gateway_frame::{
-    Caller, ConnectionId, Event, Handle, OnConnection, OnConnections, Opened, Refused, Routes, Tell,
-    UntilItEnds,
+    Caller, ConnectionId, Event, Handle, OnConnection, OnConnections, Opened, Refused, Routes,
+    Tell, UntilItEnds,
 };
 use nessa_product_values::NoParams;
-use nessa_contract_people::shapes::{GroupListResult, GroupMembersParams, GroupMembersResult};
-use nessa_contract_people::methods::{GroupList, GroupListError, GroupMembers, GroupMembersError};
 use tokio::sync::Notify;
 
 use super::*;
@@ -80,9 +84,11 @@ async fn connect(role: MembershipRole) -> Connected {
     let (state, _) = fixture(role);
     let area = Arc::new(Area::default());
     let state = state
-        .with_areas(Routes::new()
+        .with_areas(
+            Routes::new()
                 .on::<GroupList, _>(&area)
-                .on::<GroupMembers, _>(&area))
+                .on::<GroupMembers, _>(&area),
+        )
         .with_connection_work(OnConnections::default().and("notes", area.clone()));
     let session = authenticate(&state).await;
     let (stalled, gate) = tokio::sync::oneshot::channel();
@@ -187,7 +193,7 @@ async fn spec_connwork_008_a_window_that_has_gone_is_told_nothing() {
 #[tokio::test]
 async fn spec_connwork_009_the_id_it_heard_of() {
     let connection = connect(MembershipRole::Admin).await;
-    connection.ask("group.list", json!({})).await;
+    connection.ask("groups.list", json!({})).await;
     loop {
         let message = connection.next().await.expect("an answer");
         if message["id"] == "1" {
@@ -206,13 +212,10 @@ async fn spec_connwork_009_the_id_it_heard_of() {
 async fn spec_connwork_008_closes_while_a_handler_holds() {
     let connection = connect(MembershipRole::Admin).await;
     let params = json!({ "groupId": "group" });
-    connection.ask("group.members", params).await;
-    timeout(
-        Duration::from_secs(10),
-        connection.area.holding.notified(),
-    )
-    .await
-    .expect("the handler runs");
+    connection.ask("groups.listMembers", params).await;
+    timeout(Duration::from_secs(10), connection.area.holding.notified())
+        .await
+        .expect("the handler runs");
     connection.end().await;
 }
 
@@ -228,17 +231,30 @@ async fn spec_connwork_011_events_leave_room_for_answers() {
     );
     let (lane, mut queue) = mpsc::channel(16);
     let _open = work.open(work.next(), &session, lane.downgrade());
-    let tells: Vec<_> = area.opened.lock().unwrap().iter().map(|one| one.tell.clone()).collect();
+    let tells: Vec<_> = area
+        .opened
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|one| one.tell.clone())
+        .collect();
     for tell in tells.iter().cycle().take(8) {
         let tell = tell.clone();
-        let event = Event { name: NOTE, payload: json!({}) };
+        let event = Event {
+            name: NOTE,
+            payload: json!({}),
+        };
         tokio::spawn(async move { tell.tell(event).await });
     }
     for _ in 0..8 {
         for _ in 0..64 {
             tokio::task::yield_now().await;
         }
-        assert!(queue.len() <= crate::product::operational_limits::EVENT_SLOTS, "{} wait", queue.len());
+        assert!(
+            queue.len() <= crate::product::operational_limits::EVENT_SLOTS,
+            "{} wait",
+            queue.len()
+        );
         drop(queue.recv().await.unwrap());
     }
 }

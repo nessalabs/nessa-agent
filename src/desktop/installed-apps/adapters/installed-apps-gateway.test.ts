@@ -1,4 +1,4 @@
-import type { AppReview, InstalledApp } from "@nessa/client/internal"
+import type { PluginReview, InstalledPlugin } from "@nessa/client/internal"
 import { productBounds } from "@nessa/client/internal"
 import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { expect, it } from "vitest"
@@ -14,15 +14,15 @@ import {
 } from "./installed-apps-gateway"
 
 const digest = "a".repeat(64)
-const app: InstalledApp = {
-  appId: "notes",
+const app: InstalledPlugin = {
+  pluginId: "notes",
   packageVersion: "1.0.0",
   digest,
   views: [],
   commands: [],
 }
-const review: AppReview = {
-  appId: "notes",
+const review: PluginReview = {
+  pluginId: "notes",
   packageVersion: "1.0.0",
   entrypoint: "index.html",
   assetCount: 1,
@@ -46,12 +46,12 @@ const hex = async (bytes: Uint8Array<ArrayBuffer>) =>
 function apps(answers: Answers, holding = new Uint8Array(0)) {
   const received: string[] = []
   const { calls, asked } = answeringClient({
-    "apps.transferBegin": () => ({ transferId: held }),
-    "apps.transferWrite": ({ offset, data, last }) => {
+    "plugins.beginTransfer": () => ({ transferId: held }),
+    "plugins.writeTransfer": ({ offset, data, last }) => {
       received.push(atob(data))
       return { received: offset + atob(data).length, complete: last }
     },
-    "apps.transferRead": ({ offset, maxBytes }) => ({
+    "plugins.readTransfer": ({ offset, maxBytes }) => ({
       offset,
       data: btoa(String.fromCharCode(...holding.subarray(offset, offset + maxBytes))),
     }),
@@ -67,7 +67,7 @@ function apps(answers: Answers, holding = new Uint8Array(0)) {
 
 it("sends a package in parts and installs the transfer that holds it", async () => {
   const { gateway, received, parts, last } = apps({
-    "apps.install": ({ requestId }) => ({ requestId, app }),
+    "plugins.install": ({ requestId }) => ({ requestId, plugin: app }),
   })
   expect(
     await gateway.install(pkg, digest, "r1", {
@@ -81,7 +81,7 @@ it("sends a package in parts and installs the transfer that holds it", async () 
   )
   expect(parts()).toBeGreaterThan(1)
   expect(last()).toEqual({
-    method: "apps.install",
+    method: "plugins.install",
     params: {
       requestId: "r1",
       transfer: held,
@@ -95,10 +95,10 @@ it("sends a package in parts and installs the transfer that holds it", async () 
 it("asks for approval first and names it with the update that has it", async () => {
   let approved = false
   const { gateway, last } = apps({
-    "apps.update": ({ requestId }) => ({
+    "plugins.update": ({ requestId }) => ({
       requestId,
       review,
-      ...(approved ? { app } : { turnedOff: [], added: ["workspace.change"] }),
+      ...(approved ? { plugin: app } : { turnedOff: [], added: ["workspace.change"] }),
     }),
   })
   expect(await gateway.update(pkg, "r1")).toEqual({
@@ -123,10 +123,13 @@ it("asks for approval first and names it with the update that has it", async () 
 it("reads a package held in parts, and refuses bytes that are not the ones named", async () => {
   const bytes = new TextEncoder().encode(JSON.stringify(pkg))
   const named = { transferId: held, size: bytes.length, digest: await hex(bytes) }
-  const { gateway } = apps({ "apps.read": () => ({ transfer: named, review }) }, bytes)
+  const { gateway } = apps(
+    { "plugins.getPackage": () => ({ transfer: named, review }) },
+    bytes,
+  )
   expect(await gateway.read("notes")).toEqual({ package: pkg, review })
   const other = apps(
-    { "apps.catalogueRead": () => ({ transfer: { ...named, digest }, review }) },
+    { "plugins.getCatalogPackage": () => ({ transfer: { ...named, digest }, review }) },
     bytes,
   )
   await expect(other.gateway.catalogueRead("notes", digest)).rejects.toThrow(
@@ -136,7 +139,7 @@ it("reads a package held in parts, and refuses bytes that are not the ones named
 
 it("sends a page for its starter as bytes", async () => {
   const { gateway, received, last } = apps({
-    "apps.starter": () => ({ package: pkg, review }),
+    "plugins.createStarter": () => ({ package: pkg, review }),
   })
   expect(await gateway.pageStarter("notes", "1.0.0", btoa("<h1>Hi</h1>"))).toEqual({
     package: pkg,
@@ -153,24 +156,31 @@ it("sends a page for its starter as bytes", async () => {
 it("names the app, the press and the choice in each change", async () => {
   const mounted = { ...app, mountedSidebar: true }
   const { gateway, last } = apps({
-    "apps.installed": () => ({ apps: [app] }),
-    "apps.uninstall": ({ requestId, appId }) => ({ requestId, appId }),
-    "apps.setMounted": ({ requestId }) => ({ requestId, app: mounted }),
-    "apps.setPermission": ({ requestId }) => ({
+    "plugins.list": () => ({ items: [app] }),
+    "plugins.uninstall": ({ requestId, pluginId: appId }) => ({
+      requestId,
+      pluginId: appId,
+    }),
+    "plugins.setPinned": ({ requestId }) => ({ requestId, plugin: mounted }),
+    "plugins.setPermission": ({ requestId }) => ({
       requestId,
       turnedOff: ["workspace.change"],
     }),
-    "apps.revokeCredentials": ({ requestId, appId }) => ({
+    "plugins.revokeCredentials": ({ requestId, pluginId: appId }) => ({
       requestId,
-      appId,
+      pluginId: appId,
       revoked: 2,
     }),
-    "apps.stop": ({ requestId, appId }) => ({ requestId, appId, stopped: 3 }),
+    "plugins.stopSessions": ({ requestId, pluginId: appId }) => ({
+      requestId,
+      pluginId: appId,
+      stopped: 3,
+    }),
   })
   const asked = { requestId: "r1", appId: "notes" }
   expect(await gateway.installed()).toEqual([app])
   await gateway.uninstall("notes", "r1")
-  expect(last()).toEqual({ method: "apps.uninstall", params: asked })
+  expect(last()).toEqual({ method: "plugins.uninstall", params: asked })
   expect(await gateway.setMounted("notes", true, "r1")).toEqual(mounted)
   expect(last()?.params).toEqual({ ...asked, sidebar: true })
   expect(await gateway.setPermission("notes", "workspace.change", false, "r1")).toEqual([
@@ -179,12 +189,12 @@ it("names the app, the press and the choice in each change", async () => {
   expect(last()?.params).toEqual({ ...asked, permission: "workspace.change", on: false })
   expect(await gateway.revokeCredentials("notes", "r1")).toBe(2)
   expect(await gateway.stop("notes", "r1")).toBe(3)
-  expect(last()).toEqual({ method: "apps.stop", params: asked })
+  expect(last()).toEqual({ method: "plugins.stopSessions", params: asked })
 })
 
 const refusedBy = (code: string) =>
   apps({
-    "apps.read": () => {
+    "plugins.getPackage": () => {
       throw refusing(code)
     },
   })
@@ -195,14 +205,14 @@ const refusedBy = (code: string) =>
     )
 
 it("says each refusal in the app's own words", async () => {
-  const gone = await refusedBy("app_not_installed")
+  const gone = await refusedBy("plugin_not_installed")
   expect(goneFrom(gone)).toBe(true)
   expect(permissionUntouched(gone)).toBe(true)
   expect(refusalWords(gone)).toBe("This app isn’t installed any more.")
   expect(permissionRefusalWords(gone)).toBe("This app isn’t installed any more.")
   expect(addRefusalWords(gone, "Notes", "added")).toBe("Notes isn’t offered any more.")
-  expect(unloadedDetails(gone)).toBe("app_not_installed")
-  const forbidden = await refusedBy("forbidden")
+  expect(unloadedDetails(gone)).toBe("plugin_not_installed")
+  const forbidden = await refusedBy("not_allowed")
   expect(goneFrom(forbidden)).toBe(false)
   expect(permissionUntouched(forbidden)).toBe(true)
   expect(catalogueUnreadWords(forbidden)).toBe(
@@ -212,7 +222,7 @@ it("says each refusal in the app's own words", async () => {
 
 it("leaves a change nobody answered in doubt", async () => {
   const lost = await apps({
-    "apps.setPermission": () => {
+    "plugins.setPermission": () => {
       throw losing()
     },
   })

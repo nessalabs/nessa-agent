@@ -36,7 +36,7 @@ pub trait AgentAccountPolicyEvaluator: Send + Sync {
     fn may_use(&self, chat_owner: &OwnerRef, facts: &AccountUseFacts) -> AccountUseDecision;
 }
 
-/// What a person asks to do to one account through `agentAccount.*`.
+/// What a person asks to do to one account through `agentAccounts.*`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountManagement {
     /// Add it, as its owner.

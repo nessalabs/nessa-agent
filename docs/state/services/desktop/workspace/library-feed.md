@@ -4,10 +4,10 @@ title: Browse every artifact in the Library
 kind: statechart
 status: implemented
 parent: desktop-workspace
-summary: The Library page and a project's Artifacts tab read artifact.library
+summary: The Library page and a project's Artifacts tab read artifacts.list
   from every computer the window shows, a page at a time, and draw one list in
-  the order the question's sort names, merged by that sort's key (recentAt for
-  Recents, recordedAt otherwise). The feed reducer owns the list; an answer to
+  the order the question's sort names, merged by that sort's key (recentAtMs for
+  Recents, recordedAtMs otherwise). The feed reducer owns the list; an answer to
   an older question is dropped, and a row is drawn only once every computer that
   may hold rows above it has said what it holds. The focus view tells an
   artifact's gateway when it shows that artifact.
@@ -60,7 +60,7 @@ that project. Filters: **Type** (the artifact kinds that exist, each with its ic
 name), **From** (Anyone, Made for me, Shared with me) and a search over names. Opening a card
 opens the artifact in the chat's focus view, or in the Issues layout as a
 [tab beside the page](project-tabs.md#the-librarys-tabs). A Recents card shows how long
-ago its gateway key `recentAt` was: "Opened 4m ago" when that key is the
+ago its gateway key `recentAtMs` was: "Opened 4m ago" when that key is the
 person's open, "Updated 1h ago" otherwise. Before it, a grey word can say "Published" or "Only
 here". Folders, that word and the **Where** filter are in the
 [Library actions contract](../../../../../design/features/desktop/library-actions.md):
@@ -83,7 +83,7 @@ it has more, and the rows drawn so far.
 | --- | --- |
 | a new question (filters, search, scope, the computers shown) | forgets every row and every answer; asks each computer for its first page |
 | refresh (the page opens, the window gains focus, half a minute passed, something was arranged) | asks again from the first page, and on until the new list is as long as the drawn one; the rows drawn stay until then, or until every computer has no more, so a list that was scrolled keeps its length and its place |
-| an answer to the question asked now | its rows wait behind that computer; rows are drawn while every computer with more has one waiting, the first by the sort's key: the row's `recentAt` (the gateway's own place) for Recents, `recordedAt` for newest |
+| an answer to the question asked now | its rows wait behind that computer; rows are drawn while every computer with more has one waiting, the first by the sort's key: the row's `recentAtMs` (the gateway's own place) for Recents, `recordedAtMs` for newest |
 | an answer to an older question | dropped |
 | a computer does not answer | a line names the computer; in a refresh the rows last read from it stand in, otherwise its rows are left out; the others still draw |
 | a computer says the person may not read it | its rows are left out, also in a refresh |
@@ -95,8 +95,8 @@ the feed pages on `next`, never on how many rows came.
 
 The window never works out a Recents place itself: the gateway orders a
 Recents page by `max(recent_ms, the person's mark)` and gives each row that
-key as `recentAt` ([artifact-recents.md](../gateway/artifact-recents.md)).
-A merge by `recordedAt` would draw an older row that was opened lately after
+key as `recentAtMs` ([artifact-recents.md](../gateway/artifact-recents.md)).
+A merge by `recordedAtMs` would draw an older row that was opened lately after
 newer ones another computer had already drawn, and a later page would have
 to slot it above them.
 
@@ -129,7 +129,7 @@ in the menu even when nothing of it is left, so the menu still shows it.
 
 The chat's artifact focus view is where an artifact is shown, whichever path
 opened it (a chat chip, a Library card, Outputs, an agent's window change).
-Each time it shows an artifact it calls `artifact.opened` on that
+Each time it shows an artifact it calls `artifacts.markOpened` on that
 artifact's computer, once per artifact shown. The call is fire and forget:
 its answer and any failure change nothing on screen, and the gateway alone
 decides whether a mark is written (the forward limit and admission). There
@@ -143,14 +143,14 @@ sequenceDiagram
     participant A as Gateway A
     participant B as Gateway B
     P->>V: opens Library
-    V->>A: artifact.library {sort newest}
-    V->>B: artifact.library {sort newest}
+    V->>A: artifacts.list {sort newest}
+    V->>B: artifacts.list {sort newest}
     A-->>V: rows a1 a2, next
     Note over V: nothing drawn: B may hold newer rows
     B-->>V: rows b1, no next
-    Note over V: draws a1 b1 a2 by recordedAt
+    Note over V: draws a1 b1 a2 by recordedAtMs
     P->>V: types in Search
-    V->>A: artifact.library {query}
+    V->>A: artifacts.list {query}
     A-->>V: the first answer, late
     Note over V: dropped: asked for the old question
 ```

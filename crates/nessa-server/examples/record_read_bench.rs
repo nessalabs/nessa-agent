@@ -11,8 +11,8 @@
 //! session through the public SDK `RecordStorage` lease, one save per
 //! `--turns-per-save` turns, timing each save. It then shuts that storage down
 //! and opens a fresh one on the same files, as a gateway restart does, and reads
-//! through `NessaRecordReadSource`, the adapter behind `conversation.recordsHead`
-//! and `conversation.recordsPage`, without the socket or admission in front of
+//! through `NessaRecordReadSource`, the adapter behind `sessions.getRecordsHead`
+//! and `sessions.listRecords`, without the socket or admission in front of
 //! it. Reads repeat immediately while the answer is `source_preparing`; the
 //! example never sleeps between them, so the cold numbers are gateway work, not
 //! a client's poll interval. A first page at that head follows, then warm head

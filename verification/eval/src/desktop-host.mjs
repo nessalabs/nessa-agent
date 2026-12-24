@@ -472,10 +472,10 @@ export function gatewayHost({
         up = []
       }
       window.__fakeHostNotices = { up, posted: [], withdrawn: [], syncs: 0, opened: [] }
-      window.__fakeHostOpenNotice = (conversationId) => {
+      window.__fakeHostOpenNotice = (sessionId) => {
         const listening = window.__fakeHostNotices.opened
         for (const id of listening)
-          handlers.get(id)?.({ event: OPENED, id, payload: conversationId })
+          handlers.get(id)?.({ event: OPENED, id, payload: sessionId })
         return listening.length
       }
       window.__TAURI_EVENT_PLUGIN_INTERNALS__ ??= { unregisterListener() {} }
@@ -485,7 +485,7 @@ export function gatewayHost({
       return Promise.resolve("allowed")
     if (command === "review_notice_sync") {
       const key = (each) =>
-        `${each.conversationId}\u0000${each.executionId}\u0000${each.permissionId}`
+        `${each.sessionId}\u0000${each.turnId}\u0000${each.permissionId}`
       const next = args.reviews
       const staying = new Set(next.map(key))
       const shown = new Set(state.up.map(key))

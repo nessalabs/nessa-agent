@@ -66,8 +66,8 @@ const issueThreads = new Set([
   "IssueAssignment",
   "IssueEvent",
   "IssueDecision",
-  "IssueHandOffParams",
-  "IssueSetHelperParams",
+  "IssuesSetLeadParams",
+  "IssuesSetHelperParams",
 ])
 const commonDefs = JSON.parse(
   readFileSync(resolve(root, "protocol/schemas/v1/common.json"), "utf8"),
@@ -154,11 +154,11 @@ const ownedSchema = JSON.stringify(schema)
 const core = coreWireContract(root)
 applyCoreWireBounds(schema, core)
 publishAppRights(schema, rights)
-schema.$defs.ConversationListResult.properties.sharedConversationIds.maxItems =
+schema.$defs.SessionsListResult.properties.sharedSessionIds.maxItems =
   core.catalogue_max_entries
 // Pairing identity, key and code widths have one owner: Auth's wire-values.json.
 schema.$defs = derivePairingValues(schema, pairingValues).schema.$defs
-schema.$defs.ProductSessionReady.properties.grants.maxItems =
+schema.$defs.ConnectionReady.properties.grants.maxItems =
   schema["x-frameBytes"].maxPayloadBytes
 let schemaOutput
 if (JSON.stringify(schema) !== ownedSchema) {
@@ -229,7 +229,7 @@ if (mcpAppCallTiming.callDeadlineMs > 2_147_483_647)
 if (mcpAppCallTiming.readTimeoutMs > mcpAppCallTiming.callTimeoutMs)
   throw new Error("MCP App read timeout outlasts a call")
 
-// How long, how far and how many at once mcpServers.inspect runs, with one
+// How long, how far and how many at once mcpServers.check runs, with one
 // owner: the gateway reads the bounds as generated constants, and the client
 // waits the deadline plus its allowance (the server's stop and the audit
 // records come after the deadline).
@@ -606,7 +606,7 @@ function agreeing(name, values) {
 }
 // The most peer gateways one gateway keeps: the list's bound is the store's,
 // so the server refuses one more rather than list fewer than it holds.
-const maxPeers = schema.$defs.PeerListResult.properties.items.maxItems
+const maxPeers = schema.$defs.PeerGatewaysListResult.properties.items.maxItems
 if (!Number.isSafeInteger(maxPeers) || maxPeers <= 0)
   throw new Error("Invalid peer list bound")
 rustPieces.limit(`pub const MAX_PEERS: usize = ${maxPeers};\n`)
@@ -634,7 +634,7 @@ rustPieces.limit(
 )
 rustPieces.limit(`pub const FOLLOW_ASK_AGAIN_MS: u64 = ${followLimits.askAgainMs};\n`)
 rustPieces.limit(`pub const FOLLOW_WRITE_MS: u64 = ${followLimits.writeMs};\n`)
-const backgroundId = schema.$defs.ConversationTool.properties.backgroundTaskId
+const backgroundId = schema.$defs.SessionTool.properties.backgroundTaskId
 rustPieces.limit(
   `pub const BACKGROUND_TASK_ID_PATTERN: &str = ${JSON.stringify(backgroundId.pattern)};\n`,
 )
@@ -644,7 +644,7 @@ rustPieces.limit(
 rustPieces.limit(
   `pub const MAX_BACKGROUND_TASK_ID_CHARACTERS: usize = ${backgroundId.maxLength};\n`,
 )
-const incarnation = schema.$defs.ConversationViewCursor.properties.incarnation
+const incarnation = schema.$defs.SessionViewCursor.properties.incarnation
 if (
   !Number.isSafeInteger(incarnation.minLength) ||
   !Number.isSafeInteger(incarnation.maxLength) ||
@@ -659,14 +659,14 @@ rustPieces.limit(
 rustPieces.limit(
   `pub const MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = ${incarnation.maxLength};\n`,
 )
-const library = schema.$defs.ArtifactLibraryParams.properties
-const libraryResult = schema.$defs.ArtifactLibraryResult
+const library = schema.$defs.ArtifactsListParams.properties
+const libraryResult = schema.$defs.ArtifactsListResult
 if (
   !Number.isSafeInteger(library.limit.maximum) ||
   !Number.isSafeInteger(library.limit["x-default"]) ||
   library.limit["x-default"] < library.limit.minimum ||
   library.limit["x-default"] > library.limit.maximum ||
-  libraryResult.properties.rows.maxItems !== library.limit.maximum ||
+  libraryResult.properties.items.maxItems !== library.limit.maximum ||
   !Number.isSafeInteger(library.query.maxLength) ||
   !Number.isSafeInteger(libraryResult["x-pageBytes"])
 )
@@ -683,7 +683,7 @@ rustPieces.limit(
 )
 ts += `export const maxLibraryPage = ${library.limit.maximum} as const\n`
 ts += `export const maxLibraryQueryCharacters = ${library.query.maxLength} as const\n`
-const transcriptStates = schema.$defs.ConversationView.properties.transcriptState.enum
+const transcriptStates = schema.$defs.SessionView.properties.transcriptState.enum
 if (
   !Array.isArray(transcriptStates) ||
   transcriptStates.length === 0 ||
@@ -696,12 +696,12 @@ rustPieces.limit(
   `pub const TRANSCRIPT_STATES: &[&str] = &[${transcriptStates.map((state) => JSON.stringify(state)).join(", ")}];\n`,
 )
 const image = schema.$defs.ImageAttachment.properties
-const mcpCall = schema.$defs.McpCallToolParams.properties
-const mcpRead = schema.$defs.McpReadResourceParams.properties
-const mcpResource = schema.$defs.McpReadResourceResult.properties
-const mcpMessage = schema.$defs.McpSendMessageParams.properties
-const mcpContext = schema.$defs.McpUpdateModelContextParams.properties
-const messageApp = schema.$defs.ConversationMessageApp.properties
+const mcpCall = schema.$defs.McpAppsCallToolParams.properties
+const mcpRead = schema.$defs.McpAppsGetResourceParams.properties
+const mcpResource = schema.$defs.McpAppsGetResourceResult.properties
+const mcpMessage = schema.$defs.McpAppsSendMessageParams.properties
+const mcpContext = schema.$defs.McpAppsSetModelContextParams.properties
+const messageApp = schema.$defs.SessionMessageMcpApp.properties
 const linked = schema.$defs.LinkedFile.properties
 // Named for what a reader of the client says, not for the schema's field paths.
 const catalogueDecimalFields = [
@@ -710,17 +710,17 @@ const catalogueDecimalFields = [
   schema.$defs.CataloguePass.properties.completed,
   schema.$defs.CataloguePass.properties.boundary,
   schema.$defs.CataloguePass.properties.generation,
-  schema.$defs.ConversationCatalogueHeadResult.properties.head,
-  schema.$defs.ConversationObserveCursor.properties.boundary,
-  schema.$defs.ConversationObserveCursor.properties.creation,
+  schema.$defs.SessionsGetCatalogHeadResult.properties.head,
+  schema.$defs.SessionObserveCursor.properties.boundary,
+  schema.$defs.SessionObserveCursor.properties.creation,
 ]
-const toolPolicy = schema.$defs.ConversationToolPolicy.properties
-const sharePage = agreeing("conversation.shares page size", [
-  schema.$defs.ConversationSharesParams.properties.pageSize.maximum,
-  schema.$defs.ConversationSharesResult.properties.items.maxItems,
+const toolPolicy = schema.$defs.SessionToolPolicy.properties
+const sharePage = agreeing("grants.list page size", [
+  schema.$defs.GrantsListParams.properties.limit.maximum,
+  schema.$defs.GrantsListResult.properties.items.maxItems,
 ])
-if (!Number.isSafeInteger(schema.$defs.ConversationSharesResult["x-maxGrants"]))
-  throw new Error("ConversationSharesResult must publish x-maxGrants")
+if (!Number.isSafeInteger(schema.$defs.GrantsListResult["x-maxGrants"]))
+  throw new Error("GrantsListResult must publish x-maxGrants")
 // What one review may hold, and how many may be open, are the SDK's: it
 // refuses a live review past them when it arrives. The schema publishes the
 // same numbers, so a view never has to leave a waiting review out.
@@ -740,13 +740,13 @@ const reviewLimit = (constant) => {
   if (!Number.isSafeInteger(owned)) throw new Error(`SDK ${constant} is not readable`)
   return owned
 }
-const permission = schema.$defs.ConversationPermission.properties
+const permission = schema.$defs.SessionPermission.properties
 // A view lists every review the agent holds open and every app review beside
 // them; the gateway holds the second number and asserts the sum where it
 // lists them (`MAX_LISTED_REVIEWS`).
 if (
   !(
-    schema.$defs.ConversationView.properties.permissions.maxItems >
+    schema.$defs.SessionView.properties.permissions.maxItems >
     reviewLimit("MAX_OPEN_REVIEWS")
   )
 )
@@ -765,14 +765,14 @@ const maxOpenQuestions = Number(
     .match(/pub const MAX_OPEN_QUESTIONS: usize = ([0-9_]+);/)?.[1]
     .replaceAll("_", ""),
 )
-if (schema.$defs.ConversationView.properties.questions.maxItems !== maxOpenQuestions)
+if (schema.$defs.SessionView.properties.questions.maxItems !== maxOpenQuestions)
   throw new Error(
     "The product schema's question list drifted from the SDK's MAX_OPEN_QUESTIONS",
   )
 for (const [published, constant] of [
   [permission.options.maxItems, "MAX_REVIEW_OPTIONS"],
   [
-    schema.$defs.ConversationPermissionOption.properties.label["x-utf8MaxBytes"],
+    schema.$defs.SessionPermissionOption.properties.label["x-utf8MaxBytes"],
     "MAX_REVIEW_OPTION_LABEL_BYTES",
   ],
   [permission.toolName["x-utf8MaxBytes"], "MAX_REVIEW_TOOL_NAME_BYTES"],
@@ -787,7 +787,7 @@ const maxTabUrlBytes = Number(
     .match(/pub const MAX_TAB_URL_BYTES: usize = ([0-9_]+);/)?.[1]
     .replaceAll("_", ""),
 )
-if (schema.$defs.TabOpenParams.properties.url["x-utf8MaxBytes"] !== maxTabUrlBytes)
+if (schema.$defs.WindowOpenTabParams.properties.url["x-utf8MaxBytes"] !== maxTabUrlBytes)
   throw new Error("The product schema's tab address bound drifted from MAX_TAB_URL_BYTES")
 // A plan's length has one owner: the SDK's `PlanProgress::MAX_STEPS`. The
 // schema publishes it on each count, and the client reads it from `bounds`.
@@ -802,7 +802,7 @@ const planSteps = (() => {
   )
   if (!Number.isSafeInteger(owned))
     throw new Error("SDK PlanProgress::MAX_STEPS is not readable")
-  const plan = schema.$defs.ConversationPlanProgress.properties
+  const plan = schema.$defs.SessionPlanProgress.properties
   for (const count of ["completed", "inProgress", "total"])
     if (plan[count].maximum !== owned)
       throw new Error(
@@ -827,7 +827,7 @@ const artifactVersions = (() => {
   )
   if (
     schema.$defs.ArtifactVersion.maximum !== owned ||
-    schema.$defs.ArtifactVersionsResult.properties.versions.maxItems !== owned
+    schema.$defs.ArtifactsListVersionsResult.properties.items.maxItems !== owned
   )
     throw new Error(
       "The product schema's artifact version bound drifted from the SDK's ArtifactId::MAX_VERSIONS",
@@ -842,8 +842,8 @@ const artifactVersions = (() => {
   )
   const d = schema.$defs
   if (
-    d.ConversationArtifactReference.properties.quote.maxLength !== quote ||
-    d.ConversationArtifactReference.properties.quote["x-utf8MaxBytes"] !== quote ||
+    d.SessionArtifactReference.properties.quote.maxLength !== quote ||
+    d.SessionArtifactReference.properties.quote["x-utf8MaxBytes"] !== quote ||
     ownedConstant(
       "crates/nessa-artifacts/src/domain/comments.rs",
       "MAX_QUOTE_BYTES",
@@ -858,11 +858,11 @@ const artifactVersions = (() => {
   const comments = "crates/nessa-artifacts/src/domain/comments.rs"
   const replies = ownedConstant(comments, "MAX_REPLIES", "usize")
   if (
-    schema.$defs.ArtifactCommentsResult.properties.comments.maxItems !==
+    schema.$defs.ArtifactsListCommentsResult.properties.items.maxItems !==
       ownedConstant(comments, "PAGE_THREADS", "usize") ||
     schema.$defs.ArtifactComment.properties.replies.maxItems !== replies ||
     schema.$defs.ArtifactComment.properties.replyCount.maximum !== replies ||
-    schema.$defs.ArtifactRepliesResult.properties.replies.maxItems !== replies
+    schema.$defs.ArtifactsListRepliesResult.properties.items.maxItems !== replies
   )
     throw new Error(
       "The product schema's comment bounds drifted from nessa-artifacts' ArtifactCommentLimits",
@@ -874,18 +874,18 @@ const artifactVersions = (() => {
 const appTransfer = (() => {
   const d = schema.$defs
   const maxBytes = agreeing("app transfer bytes", [
-    d.AppTransfer.properties.size.maximum,
-    d.AppsTransferBeginParams.properties.size.maximum,
-    d.AppsTransferWriteParams.properties.offset.maximum,
-    d.AppsTransferWriteResult.properties.received.maximum,
-    d.AppsTransferReadParams.properties.offset.maximum,
-    d.AppsTransferReadResult.properties.offset.maximum,
+    d.PluginTransfer.properties.size.maximum,
+    d.PluginsBeginTransferParams.properties.size.maximum,
+    d.PluginsWriteTransferParams.properties.offset.maximum,
+    d.PluginsWriteTransferResult.properties.received.maximum,
+    d.PluginsReadTransferParams.properties.offset.maximum,
+    d.PluginsReadTransferResult.properties.offset.maximum,
   ])
-  const partBytes = d.AppsTransferReadParams.properties.maxBytes.maximum
+  const partBytes = d.PluginsReadTransferParams.properties.maxBytes.maximum
   agreeing("app transfer part base64", [
     Math.ceil(partBytes / 3) * 4,
-    d.AppsTransferWriteParams.properties.data.maxLength,
-    d.AppsTransferReadResult.properties.data.maxLength,
+    d.PluginsWriteTransferParams.properties.data.maxLength,
+    d.PluginsReadTransferResult.properties.data.maxLength,
   ])
   if (!Number.isSafeInteger(maxBytes) || !Number.isSafeInteger(partBytes))
     throw new Error("Invalid app transfer bounds")
@@ -902,19 +902,19 @@ const appRequestIdBytes = (asked) =>
   )
 const appRequests = {
   changes: appRequestIdBytes([
-    schema.$defs.AppsUntrustParams,
-    schema.$defs.AppsInstallParams,
-    schema.$defs.AppsSetMountedParams,
-    schema.$defs.AppsSetPermissionParams,
-    schema.$defs.AppsUpdateParams,
-    schema.$defs.AppsApproveVersionParams,
-    schema.$defs.AppsBlockSourceParams,
-    schema.$defs.AppsUninstallParams,
+    schema.$defs.PluginsRevokeTrustParams,
+    schema.$defs.PluginsInstallParams,
+    schema.$defs.PluginsSetPinnedParams,
+    schema.$defs.PluginsSetPermissionParams,
+    schema.$defs.PluginsUpdateParams,
+    schema.$defs.PluginsSetVersionApprovedParams,
+    schema.$defs.PluginsSetSourceBlockedParams,
+    schema.$defs.PluginsUninstallParams,
   ]),
   credentials: appRequestIdBytes([
-    schema.$defs.AppsIssueCredentialParams,
-    schema.$defs.AppsRevokeCredentialsParams,
-    schema.$defs.AppsStopParams,
+    schema.$defs.PluginsIssueCredentialParams,
+    schema.$defs.PluginsRevokeCredentialsParams,
+    schema.$defs.PluginsStopSessionsParams,
   ]),
 }
 rustPieces.limit(`pub const MAX_APP_REQUEST_ID_BYTES: usize = ${appRequests.changes};\n`)
@@ -938,9 +938,9 @@ const bounds = {
   // WebSocket message longer (`max_message_size`), and its read loop closes the
   // socket on one rather than answering it, so a client must not send one.
   maxRequestFrameBytes: maxOrdinaryResponseBytes,
-  maxReadyMethods: schema.$defs.ProductSessionReady.properties.methods.maxItems,
+  maxReadyMethods: schema.$defs.ConnectionReady.properties.methods.maxItems,
   maxAuthCredentialCharacters:
-    schema.$defs.SessionAuthenticateParams.properties.credential.maxLength,
+    schema.$defs.ConnectionAuthenticateParams.properties.credential.maxLength,
   maxProductClientIdCharacters:
     schema.$defs.ProductClientMetadata.properties.id.maxLength,
   maxProductSurfaceInstanceCharacters:
@@ -948,9 +948,9 @@ const bounds = {
   maxPhysicalRecordPayloadBytes,
   maxRecordPageRecords: pageRequest.maxRecords.maximum,
   maxRecordPagePayloadBytes: pageRequest.maxPayloadBytes.maximum,
-  maxRecordResponseBytes: schema.$defs.ConversationRecordsPageResult["x-maxEncodedBytes"],
+  maxRecordResponseBytes: schema.$defs.SessionsListRecordsResult["x-maxEncodedBytes"],
   maxRuntimeRequestIdBytes: agreeing("runtime command request id bytes", [
-    schema.$defs.AgentsRecheckRuntimesParams.properties.requestId["x-utf8MaxBytes"],
+    schema.$defs.AgentsCheckRuntimesParams.properties.requestId["x-utf8MaxBytes"],
     schema.$defs.AgentsSetExecutablePathParams.properties.requestId["x-utf8MaxBytes"],
   ]),
   maxCloudRequestIdBytes: agreeing(
@@ -981,9 +981,9 @@ const bounds = {
     schema.$defs.AgentsApplyLaunchSourcesParams.properties.requestId["x-utf8MaxBytes"],
   ]),
   maxSavedTerminalPrograms: schema.$defs.TerminalResumeState.properties.saved.maxItems,
-  maxListedCredentials: schema.$defs.CredentialListResult.properties.credentials.maxItems,
-  maxListedDirectoryGrants: schema.$defs.DirectoryGrantsResult.properties.grants.maxItems,
-  maxConfiguredAgents: schema.$defs.AgentsListResult.properties.agents.maxItems,
+  maxListedCredentials: schema.$defs.CredentialsListResult.properties.items.maxItems,
+  maxListedDirectoryGrants: schema.$defs.FolderGrantsListResult.properties.items.maxItems,
+  maxConfiguredAgents: schema.$defs.AgentsListResult.properties.items.maxItems,
   maxRuntimeNotes: schema.$defs.AgentRuntimeStatus.properties.notes.maxItems,
   maxRuntimeNoteNames: schema.$defs.AgentRuntimeNote.properties.names.maxItems,
   maxRuntimeNoteNameBytes:
@@ -998,16 +998,19 @@ const bounds = {
     toolPolicy.allow.items["x-utf8MaxBytes"],
     toolPolicy.deny.items["x-utf8MaxBytes"],
   ]),
-  maxShareGrants: schema.$defs.ConversationSharesResult["x-maxGrants"],
-  maxOfferTitleBytes: schema.$defs.ShareOfferParams.properties.title["x-utf8MaxBytes"],
-  maxOfferRelayBytes: schema.$defs.ShareOfferParams.properties.relay["x-utf8MaxBytes"],
-  maxOrgNameCharacters: schema.$defs.OrgLinkParams.properties.organizationName.maxLength,
+  maxShareGrants: schema.$defs.GrantsListResult["x-maxGrants"],
+  maxOfferTitleBytes:
+    schema.$defs.ShareOffersCreateParams.properties.title["x-utf8MaxBytes"],
+  maxOfferRelayBytes:
+    schema.$defs.ShareOffersCreateParams.properties.relay["x-utf8MaxBytes"],
+  maxOrgNameCharacters:
+    schema.$defs.OrganizationLinkParams.properties.organizationName.maxLength,
   maxSharePage: sharePage,
   maxImageBytes: image.size.maximum,
-  imageMimeTypes: image.mimeType.enum,
+  imageMimeTypes: image.mediaType.enum,
   maxMessageImages: arrayBound("attachments", "ImageAttachment", "maxItems"),
   maxMessageImageBytes: arrayBound("attachments", "ImageAttachment", "x-maxTotalBytes"),
-  maxUploadBytes: schema.$defs.AttachmentBeginParams.properties.size.maximum,
+  maxUploadBytes: schema.$defs.AttachmentsBeginUploadParams.properties.size.maximum,
   maxUploadedFileNameBytes:
     schema.$defs.UploadedFileAttachment.properties.name["x-utf8MaxBytes"],
   uploadedFileNamePattern: schema.$defs.UploadedFileAttachment.properties.name.pattern,
@@ -1015,42 +1018,41 @@ const bounds = {
   maxFilePathBytes: linked.path["x-utf8MaxBytes"],
   filePathPattern: linked.path.pattern,
   maxBackgroundTaskIdBytes:
-    schema.$defs.ConversationTool.properties.backgroundTaskId.maxLength,
-  backgroundTaskIdPattern:
-    schema.$defs.ConversationTool.properties.backgroundTaskId.pattern,
+    schema.$defs.SessionTool.properties.backgroundTaskId.maxLength,
+  backgroundTaskIdPattern: schema.$defs.SessionTool.properties.backgroundTaskId.pattern,
   conversationIdPattern: agreeing(
     "conversationId pattern",
     Object.entries(schema.$defs).flatMap(([name, def]) =>
-      def.properties?.conversationId &&
-      (def.properties.conversationId.pattern || !issueThreads.has(name))
-        ? [def.properties.conversationId.pattern]
+      def.properties?.sessionId &&
+      (def.properties.sessionId.pattern || !issueThreads.has(name))
+        ? [def.properties.sessionId.pattern]
         : [],
     ),
   ),
   maxConversationTitleBytes: agreeing("conversation title bytes", [
-    schema.$defs.ConversationSummary.properties.title["x-utf8MaxBytes"],
-    schema.$defs.ConversationView.properties.title["x-utf8MaxBytes"],
+    schema.$defs.SessionSummary.properties.title["x-utf8MaxBytes"],
+    schema.$defs.SessionView.properties.title["x-utf8MaxBytes"],
   ]),
   // What a person may rename a conversation to, counted in code points.
   maxConversationRenameCharacters:
-    schema.$defs.ConversationRenameParams.properties.title.maxLength,
+    schema.$defs.SessionsRenameParams.properties.title.maxLength,
   maxConversationPreviewBytes:
-    schema.$defs.ConversationSummary.properties.preview["x-utf8MaxBytes"],
+    schema.$defs.SessionSummary.properties.preview["x-utf8MaxBytes"],
   maxSyncIdBytes: schema.$defs.RecordScope.properties.receiver["x-utf8MaxBytes"],
   decimalU64Pattern: agreeing("decimal u64 pattern", [
     pageRequest.after.pattern,
     pageRequest.target.pattern,
     schema.$defs.RecordWireRecord.properties.position.pattern,
-    schema.$defs.ConversationRecordsHeadResult.properties.head.pattern,
-    schema.$defs.ConversationViewCursor.properties.position.pattern,
+    schema.$defs.SessionsGetRecordsHeadResult.properties.head.pattern,
+    schema.$defs.SessionViewCursor.properties.position.pattern,
     ...catalogueDecimalFields.map((field) => field.pattern),
   ]),
   maxDecimalU64Characters: agreeing("decimal u64 width", [
     pageRequest.after.maxLength,
     pageRequest.target.maxLength,
     schema.$defs.RecordWireRecord.properties.position.maxLength,
-    schema.$defs.ConversationRecordsHeadResult.properties.head.maxLength,
-    schema.$defs.ConversationViewCursor.properties.position.maxLength,
+    schema.$defs.SessionsGetRecordsHeadResult.properties.head.maxLength,
+    schema.$defs.SessionViewCursor.properties.position.maxLength,
     ...catalogueDecimalFields.map((field) => field.maxLength),
   ]),
   positiveEpochPattern: agreeing(
@@ -1070,16 +1072,14 @@ const bounds = {
     schema.$defs.RecordWireRecord.properties.payload.minLength,
   maxRecordPayloadEncodedCharacters:
     schema.$defs.RecordWireRecord.properties.payload.maxLength,
-  maxListedConversations:
-    schema.$defs.ConversationListResult.properties.conversations.maxItems,
-  maxCataloguePageEntries:
-    schema.$defs.ConversationObserveResult.properties.conversations.maxItems,
+  maxListedConversations: schema.$defs.SessionsListResult.properties.items.maxItems,
+  maxCataloguePageEntries: schema.$defs.SessionsListAllResult.properties.items.maxItems,
   maxToolStructuredContentBytes:
-    schema.$defs.ConversationTool.properties.structuredContent["x-utf8MaxBytes"],
-  maxToolSteps: schema.$defs.ConversationTool.properties.steps.maxItems,
+    schema.$defs.SessionTool.properties.structuredContent["x-utf8MaxBytes"],
+  maxToolSteps: schema.$defs.SessionTool.properties.steps.maxItems,
   maxMcpNameBytes: agreeing("MCP server and tool name bytes", [
-    schema.$defs.ConversationMcpTool.properties.server["x-utf8MaxBytes"],
-    schema.$defs.ConversationMcpTool.properties.tool["x-utf8MaxBytes"],
+    schema.$defs.SessionMcpTool.properties.server["x-utf8MaxBytes"],
+    schema.$defs.SessionMcpTool.properties.tool["x-utf8MaxBytes"],
     mcpCall.server["x-utf8MaxBytes"],
     mcpCall.tool["x-utf8MaxBytes"],
     mcpRead.server["x-utf8MaxBytes"],
@@ -1089,45 +1089,45 @@ const bounds = {
     messageApp.tool["x-utf8MaxBytes"],
   ]),
   maxUiResourceUriBytes:
-    schema.$defs.ConversationMcpTool.properties.resourceUri["x-utf8MaxBytes"],
+    schema.$defs.SessionMcpTool.properties.resourceUri["x-utf8MaxBytes"],
   mcpAppInstanceIdPattern: schema.$defs.McpAppReference.properties.instanceId.pattern,
   // What an app may send is what its review can show and what the view
   // carries of a call the connection saw: one bound.
   maxMcpArgumentsBytes: agreeing("app arguments and review bytes", [
     mcpCall.argumentsJson["x-utf8MaxBytes"],
-    schema.$defs.ConversationMcpTool.properties.argumentsJson["x-utf8MaxBytes"],
+    schema.$defs.SessionMcpTool.properties.argumentsJson["x-utf8MaxBytes"],
   ]),
   maxOpenReviews: reviewLimit("MAX_OPEN_REVIEWS"),
-  maxListedReviews: schema.$defs.ConversationView.properties.permissions.maxItems,
+  maxListedReviews: schema.$defs.SessionView.properties.permissions.maxItems,
   maxReviewEntryToolNameBytes:
-    schema.$defs.ConversationReviewEntry.properties.toolName["x-utf8MaxBytes"],
+    schema.$defs.SessionReviewEntry.properties.toolName["x-utf8MaxBytes"],
   maxQuestionEntryMessageBytes:
-    schema.$defs.ConversationQuestionEntry.properties.message["x-utf8MaxBytes"],
+    schema.$defs.SessionQuestionEntry.properties.message["x-utf8MaxBytes"],
   maxOpenQuestions: maxOpenQuestions,
   maxIssueTitleBytes: agreeing("issue title bytes", [
-    schema.$defs.IssueCreateParams.properties.title["x-utf8MaxBytes"],
-    schema.$defs.IssueUpdateParams.properties.title["x-utf8MaxBytes"],
+    schema.$defs.IssuesCreateParams.properties.title["x-utf8MaxBytes"],
+    schema.$defs.IssuesUpdateParams.properties.title["x-utf8MaxBytes"],
   ]),
   maxIssueTextBytes: agreeing("issue text bytes", [
-    schema.$defs.IssueCreateParams.properties.description["x-utf8MaxBytes"],
-    schema.$defs.IssueUpdateParams.properties.description["x-utf8MaxBytes"],
-    schema.$defs.IssueCommentParams.properties.body["x-utf8MaxBytes"],
+    schema.$defs.IssuesCreateParams.properties.description["x-utf8MaxBytes"],
+    schema.$defs.IssuesUpdateParams.properties.description["x-utf8MaxBytes"],
+    schema.$defs.IssuesAddCommentParams.properties.body["x-utf8MaxBytes"],
   ]),
   maxArtifactNameBytes: agreeing("artifact name bytes", [
-    schema.$defs.ArtifactCreateParams.properties.name["x-utf8MaxBytes"],
-    schema.$defs.ArtifactRenameParams.properties.name["x-utf8MaxBytes"],
+    schema.$defs.ArtifactsCreateBlankParams.properties.name["x-utf8MaxBytes"],
+    schema.$defs.ArtifactsRenameParams.properties.name["x-utf8MaxBytes"],
   ]),
   maxArtifactQuoteBytes: agreeing("artifact quote bytes", [
     schema.$defs.ArtifactAnchor.properties.quote["x-utf8MaxBytes"],
-    schema.$defs.ConversationArtifactReference.properties.quote["x-utf8MaxBytes"],
+    schema.$defs.SessionArtifactReference.properties.quote["x-utf8MaxBytes"],
   ]),
   artifactCommentTextPattern: agreeing("artifact comment text pattern", [
-    schema.$defs.ArtifactCommentParams.properties.text.pattern,
-    schema.$defs.ArtifactReplyParams.properties.text.pattern,
+    schema.$defs.ArtifactsAddCommentParams.properties.text.pattern,
+    schema.$defs.ArtifactsAddReplyParams.properties.text.pattern,
   ]),
   maxArtifactCommentTextBytes: agreeing("artifact comment text bytes", [
-    schema.$defs.ArtifactCommentParams.properties.text["x-utf8MaxBytes"],
-    schema.$defs.ArtifactReplyParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.ArtifactsAddCommentParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.ArtifactsAddReplyParams.properties.text["x-utf8MaxBytes"],
   ]),
   maxArtifactAnchorContextCharacters: agreeing("artifact anchor context characters", [
     schema.$defs.ArtifactAnchor.properties.prefix.maxLength,
@@ -1136,30 +1136,30 @@ const bounds = {
   maxReviewInputBytes: permission.argumentsJson["x-utf8MaxBytes"],
   maxReviewOptions: permission.options.maxItems,
   maxReviewOptionLabelBytes:
-    schema.$defs.ConversationPermissionOption.properties.label["x-utf8MaxBytes"],
+    schema.$defs.SessionPermissionOption.properties.label["x-utf8MaxBytes"],
   maxReviewToolNameBytes: permission.toolName["x-utf8MaxBytes"],
   maxReviewBytes: agreeing("review bytes", [
-    schema.$defs.ConversationPermissionReviewResult.properties.totalBytes.maximum,
-    schema.$defs.ConversationPermissionReviewParams.properties.offset.maximum + 1,
+    schema.$defs.ReviewsReadResult.properties.totalBytes.maximum,
+    schema.$defs.ReviewsReadParams.properties.offset.maximum + 1,
   ]),
   maxReviewRangeBytes: agreeing("review range bytes", [
-    schema.$defs.ConversationPermissionReviewParams.properties.maxBytes.maximum,
-    schema.$defs.ConversationQuestionReviewParams.properties.maxBytes.maximum,
+    schema.$defs.ReviewsReadParams.properties.maxBytes.maximum,
+    schema.$defs.QuestionsReadParams.properties.maxBytes.maximum,
   ]),
   maxMcpResultBytes:
-    schema.$defs.McpCallToolResult.properties.resultJson["x-utf8MaxBytes"],
+    schema.$defs.McpAppsCallToolResult.properties.resultJson["x-utf8MaxBytes"],
   // An app's message is held to what the person's own may take.
   maxMcpMessageBytes: agreeing("app message and sent message bytes", [
     mcpMessage.text["x-utf8MaxBytes"],
-    schema.$defs.ConversationSendParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.SessionSendParams.properties.text["x-utf8MaxBytes"],
   ]),
   // An empty message is refused at the wire, before anything is recorded.
   minMcpMessageCharacters: mcpMessage.text.minLength,
   // The turn an app's message became is a turn like any other.
   maxExecutionIdBytes: agreeing("execution identity bytes", [
-    schema.$defs.McpSendMessageResult.properties.executionId["x-utf8MaxBytes"],
-    schema.$defs.ConversationMessage.properties.executionId["x-utf8MaxBytes"],
-    messageApp.executionId["x-utf8MaxBytes"],
+    schema.$defs.McpAppsSendMessageResult.properties.turnId["x-utf8MaxBytes"],
+    schema.$defs.SessionMessage.properties.turnId["x-utf8MaxBytes"],
+    messageApp.turnId["x-utf8MaxBytes"],
   ]),
   // An app's context: its text and its structured content, each.
   maxMcpContextBytes: agreeing("app context bytes", [
@@ -1174,7 +1174,7 @@ const bounds = {
   maxVoiceReadPathCharacters: schema.$defs.VoiceReadArguments.properties.path.maxLength,
   maxVoiceReadQueryCharacters: schema.$defs.VoiceReadArguments.properties.query.maxLength,
   maxVoiceReadOffset: schema.$defs.VoiceReadArguments.properties.offset.maximum,
-  mcpAppMimeType: mcpResource.mimeType.const,
+  mcpAppMimeType: mcpResource.mediaType.const,
   maxMcpResourceBytes: mcpResource.size.maximum,
   mcpResourceDigestPattern: mcpResource.sha256.pattern,
   mcpResourceTicketPattern: mcpResource.ticket.pattern,
@@ -1212,7 +1212,7 @@ for (const name of [
   "maxListedCredentials",
   "maxListedDirectoryGrants",
   "maxSharePage",
-  // The most of a review one conversation.permissionReview answers.
+  // The most of a review one reviews.read answers.
   "maxReviewRangeBytes",
   // The most reviews a view lists, the agent's and the apps' together.
   "maxListedReviews",
@@ -1281,21 +1281,21 @@ ts += `${doc(
   "Passive source and delivery deadlines. The minimum request deadline is their sum and the travel time of every method; clients raise shorter configured timeouts to this floor.",
 )}export const passiveReadTiming = ${JSON.stringify(passiveReadTiming)} as const\n`
 ts += `${doc(
-  "How long an MCP App's calls can take the gateway: a destructive tool's review waits up to reviewDeadlineMs for the person, then the call itself up to callTimeoutMs; a resource read up to readTimeoutMs; clientAllowanceMs covers audit writes, the response and scheduling. callDeadlineMs is reviewDeadlineMs + callTimeoutMs + clientAllowanceMs. callDeadlineMs is the time limit of the methods, and a client waits the travel time longer, for mcp.callTool and mcp.sendMessage, each of which can wait on a review, and for mcp.readResource and mcp.updateModelContext too, whose own steps fit within it; giving up sooner would drop an answer the gateway may still send. These bound a request to an open conversation. A closed one is opened first, the agent's launch and startup, and only then does the request's own budget, a review's among them, begin. No published deadline covers that opening, so a client that gives up then may still drop an answer the gateway sends later.",
+  "How long an MCP App's calls can take the gateway: a destructive tool's review waits up to reviewDeadlineMs for the person, then the call itself up to callTimeoutMs; a resource read up to readTimeoutMs; clientAllowanceMs covers audit writes, the response and scheduling. callDeadlineMs is reviewDeadlineMs + callTimeoutMs + clientAllowanceMs. callDeadlineMs is the time limit of the methods, and a client waits the travel time longer, for mcpApps.callTool and mcpApps.sendMessage, each of which can wait on a review, and for mcpApps.getResource and mcpApps.setModelContext too, whose own steps fit within it; giving up sooner would drop an answer the gateway may still send. These bound a request to an open conversation. A closed one is opened first, the agent's launch and startup, and only then does the request's own budget, a review's among them, begin. No published deadline covers that opening, so a client that gives up then may still drop an answer the gateway sends later.",
 )}export const mcpAppCallTiming = ${JSON.stringify(mcpAppCallTiming)} as const\n`
 ts += `${doc(
-  "How mcpServers.inspect is bounded: one inspection runs at most deadlineMs, reads at most maxToolPages pages of tools and maxUiReads UI resources, and at most maxConcurrent run at once. The method's time limit is requestDeadlineMs, the deadline plus clientAllowanceMs for stopping the server, the audit records and the response; a client waits the travel time longer.",
+  "How mcpServers.check is bounded: one inspection runs at most deadlineMs, reads at most maxToolPages pages of tools and maxUiReads UI resources, and at most maxConcurrent run at once. The method's time limit is requestDeadlineMs, the deadline plus clientAllowanceMs for stopping the server, the audit records and the response; a client waits the travel time longer.",
 )}export const mcpServerInspect = ${JSON.stringify(mcpServerInspect)} as const\n`
 ts += `${doc(
-  "The SDK's rules for a stored MCP server, as x-mcpServerRules publishes them: at most maxServers servers, the managed one included; a name of 1 to nameMaxBytes bytes; at most maxArgs arguments of at most argMaxBytes bytes each; a variable name of 1 to environmentNameMaxBytes bytes. The gateway refuses past them (mcp_servers_invalid); a client may refuse early by reading these.",
+  "The SDK's rules for a stored MCP server, as x-mcpServerRules publishes them: at most maxServers servers, the managed one included; a name of 1 to nameMaxBytes bytes; at most maxArgs arguments of at most argMaxBytes bytes each; a variable name of 1 to environmentNameMaxBytes bytes. The gateway refuses past them (mcp_server_invalid); a client may refuse early by reading these.",
 )}export const mcpServerRules = ${JSON.stringify(mcpServerRules)} as const\n`
 ts += `${doc(
-  "A channel's bounds, as x-channelRules publishes them: at most maxChannels per person; a name of 1 to maxNameChars characters once trimmed; notes of at most maxNotesBytes bytes; at most maxResources files and folders of at most maxResourceBytes bytes of paths in all; each path at most maxPathBytes bytes. The gateway refuses past them (invalid_request, channel_limit_reached); a client may refuse early by reading these.",
+  "A channel's bounds, as x-channelRules publishes them: at most maxChannels per person; a name of 1 to maxNameChars characters once trimmed; notes of at most maxNotesBytes bytes; at most maxResources files and folders of at most maxResourceBytes bytes of paths in all; each path at most maxPathBytes bytes. The gateway refuses past them (invalid_request, project_limit_reached); a client may refuse early by reading these.",
 )}export const channelRules = ${JSON.stringify(channelRules)} as const\n`
 ts += `${doc(
   "Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift.",
 )}export const bounds = ${JSON.stringify(bounds)} as const\n`
-const followedKinds = schema.$defs.ConversationFollowEventsParams.properties.kinds
+const followedKinds = schema.$defs.SessionsFollowParams.properties.kinds
 if (
   !Number.isSafeInteger(followedKinds.minItems) ||
   followedKinds.minItems < 1 ||
@@ -1310,7 +1310,7 @@ rustPieces.limit(
 rustPieces.limit(
   `pub const MAX_FOLLOWED_EVENT_KINDS: usize = ${followedKinds.maxItems};\n`,
 )
-ts += `/** Kind/metadata relationships derived from ConversationEvent's JSON Schema conditionals. */\nexport const conversationEventMetadataRules = ${JSON.stringify(eventMetadataRules(schema))} as const\n`
+ts += `/** Kind/metadata relationships derived from SessionEvent's JSON Schema conditionals. */\nexport const conversationEventMetadataRules = ${JSON.stringify(eventMetadataRules(schema))} as const\n`
 for (const [kind, entries] of [
   ["Method", productMethods],
   ["Event", manifest.events],
@@ -1324,22 +1324,22 @@ for (const [kind, entries] of [
 }
 rustPieces.shared(
   rustWireShapes(schema.$defs, [
-    "SessionChallenge",
-    "SessionAuthenticateParams",
-    "ProductSessionReady",
+    "ConnectionChallenge",
+    "ConnectionAuthenticateParams",
+    "ConnectionReady",
   ]),
 )
 rustPieces.limit(
   `pub const PRODUCT_HANDSHAKE_METHOD: &str = ${JSON.stringify(manifest.handshakeMethod)};\n`,
 )
-rustPieces.shape("AppRight", appRightConversionsRust(rights))
+rustPieces.shape("PluginRight", appRightConversionsRust(rights))
 ts += appRightsIncludedTs(rights)
 ts += permissionsTs(permissions)
 ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
 export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
 `
 ts += `${doc(
-  "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading what is stored of a chat asks for sessions.history; administration has its own permission for each thing too, such as plugins.manage or machines.manage.",
+  "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or connection.get. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading what is stored of a chat asks for sessions.history; administration has its own permission for each thing too, such as plugins.manage or machines.manage.",
 )}export const productMethodGrants = ${JSON.stringify(methodGrants(productMethods))} as const\n`
 rustPieces.limit(`pub const PRODUCT_VERSION: u64 = ${manifest.version};\n`)
 rustPieces.limit(

@@ -1,4 +1,4 @@
-export const tabMethod = "tab.open"
+export const tabMethod = "window.openTab"
 
 export const tabKinds = ["page", "chat"] as const
 
@@ -53,13 +53,13 @@ export interface RefusalWords {
 export function refusalWords(app: string, code: string): RefusalWords {
   const title = `${app} couldn’t open a tab`
   switch (code) {
-    case "app_tabs_off":
+    case "plugin_tabs_off":
       return {
         title,
         detail:
           "It isn’t allowed to open tabs. You can turn that on in Settings › Plugins.",
       }
-    case "app_tab_not_its_own":
+    case "plugin_tab_not_its_own":
       return { title, detail: "The chat it asked for isn’t in its own project." }
     case "app_tabs_not_drawn":
       return {
@@ -68,7 +68,7 @@ export function refusalWords(app: string, code: string): RefusalWords {
       }
     case "app_tab_not_loaded":
       return { title, detail: "That chat hasn’t loaded here yet. Try again." }
-    case "forbidden":
+    case "not_allowed":
       return { title, detail: "It isn’t allowed to open that kind of tab." }
     case "app_unavailable":
       return { title, detail: "It is no longer allowed to run." }

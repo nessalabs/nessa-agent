@@ -22,8 +22,8 @@ export default story(
     const now = () => world.clock.wallNow()
 
     const workingChat = {
-      conversationId: WORKING_CHAT_ID,
-      channelId: PROJECT_ID,
+      sessionId: WORKING_CHAT_ID,
+      projectId: PROJECT_ID,
       title: "Working locally",
       preview: "Running on this Mac",
       createdAtMs: 1_000,
@@ -34,7 +34,7 @@ export default story(
 
     const projectChannel = {
       owner: { kind: "person", id: "owner" },
-      channelId: PROJECT_ID,
+      projectId: PROJECT_ID,
       name: PROJECT_NAME,
       folder: "/tmp/place-eval-project",
       folderMade: true,
@@ -43,7 +43,7 @@ export default story(
       approvalMode: "ask",
       notes: "Notes for place eval.",
       createdAtMs: 1_000,
-      coordinatorConversationId: COORDINATOR_ID,
+      coordinatorSessionId: COORDINATOR_ID,
       coordinatorOn: true,
       place: {
         version: 1,
@@ -57,29 +57,29 @@ export default story(
       now,
       conversations: [workingChat],
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
         "follows.stop",
-        "channel.list",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "boat.status",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "boat.getStatus",
       ],
       handle: (method) => {
-        if (method === "channel.list") {
+        if (method === "projects.list") {
           return { ok: true, payload: { channels: [projectChannel], complete: true } }
         }
-        if (method === "boat.status") {
+        if (method === "boat.getStatus") {
           return { ok: true, payload: { state: "disconnected" } }
         }
         return undefined

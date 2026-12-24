@@ -6,8 +6,8 @@ type Held = Vec<(String, Option<String>)>;
 
 fn grant(conversation: &str, revision: &str) -> Value {
     json!({
-        "conversationId": conversation,
-        "grant": {"capabilities": "read", "policyRevision": revision},
+        "sessionId": conversation,
+        "grant": {"capabilities": "read", "revision": revision},
     })
 }
 
@@ -17,7 +17,7 @@ fn tell(follow: &mut GrantFollow, mut frame: Value) -> Result<(), GatewayError> 
 }
 
 fn end(follow: &mut GrantFollow, again: bool) {
-    let ended = json!({"followId": "grants", "again": again, "refusal": {"code": "forbidden"}});
+    let ended = json!({"followId": "grants", "again": again, "refusal": {"code": "not_allowed"}});
     follow.ended(serde_json::from_value(ended).unwrap());
 }
 
@@ -27,8 +27,8 @@ fn taken(follow: &mut GrantFollow) -> Option<(bool, String, Held)> {
     };
     let grants = changes.grants.into_iter();
     let held = grants.map(|told| {
-        let revision = told.grant.map(|held| held.policy_revision);
-        (told.conversation_id, revision)
+        let revision = told.grant.map(|held| held.revision);
+        (told.session_id, revision)
     });
     Some((changes.start, changes.place, held.collect()))
 }
@@ -45,7 +45,7 @@ fn spec_follow_028_a_start_in_parts_is_taken_whole_and_with_what_came_after_it()
     assert!(follow.take().is_none());
     let last = json!({"place": "log:2", "change": grant("b", "2")});
     tell(&mut follow, last).unwrap();
-    let revoked = json!({"place": "log:3", "change": {"conversationId": "a"}});
+    let revoked = json!({"place": "log:3", "change": {"sessionId": "a"}});
     tell(&mut follow, revoked).unwrap();
     assert_eq!(
         taken(&mut follow),
@@ -107,7 +107,7 @@ fn spec_follow_028_what_cannot_be_kept_or_come_back_is_a_broken_connection() {
         assert_eq!(tell(&mut follow, frame), Err(GatewayError::Protocol));
     };
     broken(json!({"whole": true, "change": grant("a", "1")}));
-    broken(json!({"place": "log:1", "change": {"conversationId": 7}}));
+    broken(json!({"place": "log:1", "change": {"sessionId": 7}}));
     let long = "x".repeat(WAITING_GRANT_BYTES);
     broken(json!({"place": "log:1", "change": grant(&long, "1")}));
 

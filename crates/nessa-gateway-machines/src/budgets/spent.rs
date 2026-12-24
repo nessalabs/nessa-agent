@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use nessa_auth::domain::{GroupId, GroupStatus};
-use nessa_contract_machines::methods::{ModelUsageList, ModelUsageListError};
+use nessa_contract_machines::methods::{UsageListModelRequests, UsageListModelRequestsError};
 use nessa_contract_machines::shapes::{
-    ModelProviderName, ModelUsageListParams, ModelUsageListResult, ModelUsageOutcome,
-    ModelUsageRow, ModelUsageTokens,
+    ModelProviderName, ModelUsageOutcome, ModelUsageRow, ModelUsageTokens,
+    UsageListModelRequestsParams, UsageListModelRequestsResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_model_egress::application::RowQuery;
@@ -19,12 +19,12 @@ const DEFAULT_ROWS: u16 = 100;
 const MAX_ROWS: u16 = 500;
 
 #[async_trait]
-impl Handle<ModelUsageList> for BudgetsArea {
+impl Handle<UsageListModelRequests> for BudgetsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ModelUsageListParams,
-    ) -> Result<ModelUsageListResult, Refused<ModelUsageListError>> {
+        params: UsageListModelRequestsParams,
+    ) -> Result<UsageListModelRequestsResult, Refused<UsageListModelRequestsError>> {
         let ledger = self.ledger()?;
         let limit = rows_asked(&params).ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         let owning_group = match &params.group_id {
@@ -34,17 +34,17 @@ impl Handle<ModelUsageList> for BudgetsArea {
         let query = RowQuery {
             from_ms: params.since_ms.unwrap_or(0),
             to_ms: i64::MAX as u64,
-            conversation: params.conversation_id,
+            conversation: params.session_id,
             owning_group,
             organization: Some(caller.organization().as_str().to_owned()),
-            cursor: params.cursor.filter(|cursor| !cursor.is_empty()),
+            cursor: params.after.filter(|cursor| !cursor.is_empty()),
             limit,
         };
         let page = ledger.usage.rows(&query).await.map_err(unread)?;
         let rows = page.rows.iter().map(usage_row).collect::<Option<Vec<_>>>();
-        Ok(ModelUsageListResult {
-            rows: rows.ok_or(Unread)?,
-            cursor: page.next,
+        Ok(UsageListModelRequestsResult {
+            items: rows.ok_or(Unread)?,
+            next: page.next,
         })
     }
 }
@@ -54,7 +54,7 @@ impl BudgetsArea {
         &self,
         caller: &Caller,
         group: &str,
-    ) -> Result<Option<String>, Refused<ModelUsageListError>> {
+    ) -> Result<Option<String>, Refused<UsageListModelRequestsError>> {
         if GroupId::new(group.to_owned()).is_err() {
             return Err(Refused::Shared(SharedRefusal::InvalidRequest));
         }
@@ -67,12 +67,14 @@ impl BudgetsArea {
         match live.find(|each| each.id.as_str() == group) {
             Some(found) if found.parent.is_none() => Ok(None),
             Some(_) => Ok(Some(group.to_owned())),
-            None => Err(Refused::Because(ModelUsageListError::BudgetSubjectNotFound)),
+            None => Err(Refused::Because(
+                UsageListModelRequestsError::BudgetSubjectNotFound,
+            )),
         }
     }
 }
 
-fn rows_asked(params: &ModelUsageListParams) -> Option<u16> {
+fn rows_asked(params: &UsageListModelRequestsParams) -> Option<u16> {
     let limit = match params.limit {
         None => DEFAULT_ROWS,
         Some(limit) => u16::try_from(limit).ok()?,
@@ -81,8 +83,8 @@ fn rows_asked(params: &ModelUsageListParams) -> Option<u16> {
         && params
             .since_ms
             .is_none_or(|since| since <= MAX_WIRE_INTEGER)
-        && params.cursor.as_deref().is_none_or(cursor_fits)
-        && params.conversation_id.as_deref().is_none_or(canonical_uuid);
+        && params.after.as_deref().is_none_or(cursor_fits)
+        && params.session_id.as_deref().is_none_or(canonical_uuid);
     fits.then_some(limit)
 }
 
@@ -120,8 +122,8 @@ fn usage_row(row: &LedgerRow) -> Option<ModelUsageRow> {
     };
     Some(ModelUsageRow {
         request_id: row.request_id.to_string(),
-        conversation_id: row.run.conversation.clone(),
-        execution_id: row.run.turn.clone(),
+        session_id: row.run.conversation.clone(),
+        turn_id: row.run.turn.clone(),
         run_epoch: row.run.run_epoch.get(),
         store_incarnation: row.run.store.to_string(),
         provider_request_id: row.provider_request_id.clone(),

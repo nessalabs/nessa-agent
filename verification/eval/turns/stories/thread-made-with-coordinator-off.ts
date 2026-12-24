@@ -20,8 +20,8 @@ export default story(
     )
     assert.equal(quiet.coordinatorOn, false)
     assert.ok(
-      typeof quiet.coordinatorConversationId === "string" &&
-        quiet.coordinatorConversationId.length > 0,
+      typeof quiet.coordinatorSessionId === "string" &&
+        quiet.coordinatorSessionId.length > 0,
       "a channel made without a coordinator names no main chat to turn on",
     )
     assert.equal(await window.page.locator('[data-list-group="coordinator"]').count(), 0)

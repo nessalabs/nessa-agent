@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_contract_machines::shapes::{AgentsDescribeResult, AgentsListResult};
+use nessa_contract_machines::shapes::{AgentsListDetailsResult, AgentsListResult};
 use nessa_gateway_follows::Woken;
 use nessa_types::agents::AgentId;
 
@@ -25,7 +25,7 @@ pub struct AgentReading {
 pub trait ShownAgents: Send + Sync {
     fn knows(&self, agent: AgentId) -> bool;
     fn listed(&self) -> Result<AgentsListResult, NotListed>;
-    fn described(&self) -> AgentsDescribeResult;
+    fn described(&self) -> AgentsListDetailsResult;
     async fn readings(&self) -> Result<Vec<AgentReading>, NoReadings>;
     fn changes(&self) -> Box<dyn AgentChanges>;
 }
@@ -61,9 +61,9 @@ pub mod stand_in {
             Ok(copied.expect("a generated shape reads back"))
         }
 
-        fn described(&self) -> AgentsDescribeResult {
-            AgentsDescribeResult {
-                agents: Vec::new(),
+        fn described(&self) -> AgentsListDetailsResult {
+            AgentsListDetailsResult {
+                items: Vec::new(),
                 snapshot_id: 1,
                 gateway_epoch: "0123456789abcdef0123456789abcdef".into(),
             }

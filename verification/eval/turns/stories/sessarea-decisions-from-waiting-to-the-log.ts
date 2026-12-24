@@ -34,23 +34,25 @@ export default story(
       abort,
     )
 
-    const { rev } = await chats.getDecisionHelper()
+    const { revision: rev } = await chats.getDecisionHelper()
     const set = await chats.setDecisionHelper({
       change: { kind: "set", key: "screen", value: false },
-      baseRev: rev,
+      ifRevision: rev,
     })
-    assert.equal((await chats.getDecisionHelper()).rev, set.helper.rev)
+    assert.equal((await chats.getDecisionHelper()).revision, set.helper.revision)
     assert.deepEqual((await chats.getDecisionHelperQueue()).returned, [])
     await assert.rejects(
       chats.setDecisionHelper({
         change: { kind: "set", key: "screen", value: true },
-        baseRev: rev,
+        ifRevision: rev,
       }),
     )
 
     const settled = async (text: string, turn: unknown) => {
       const seen = new Set(
-        (await chats.get({ conversationId })).messages.map((each) => each.executionId),
+        (await chats.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
+        ),
       )
       await codex.queueTurn(turn)
       await sendText(client, conversationId, text)
@@ -69,25 +71,37 @@ export default story(
       ],
     })
     const told = await waitFor(
-      () => chats.listDecisions({ conversationId }),
-      ({ decisions }) => decisions.length === 1,
+      () => chats.listDecisions({ sessionId: conversationId }),
+      ({ items: decisions }) => decisions.length === 1,
       abort,
       "the decision to wait",
     )
-    const askId = told.decisions[0]?.ask.askId
+    const askId = told.items[0]?.ask.askId
     assert.ok(askId)
-    assert.equal(told.decisions[0]?.ask.question, ASK.question)
+    assert.equal(told.items[0]?.ask.question, ASK.question)
 
     const paused = async () =>
-      (await chats.listDecisions({ conversationId })).decisions[0]?.autoPickPaused ===
-      true
+      (await chats.listDecisions({ sessionId: conversationId })).items[0]
+        ?.autoPickPaused === true
     assert.equal(
-      (await chats.setDecisionAutoPick({ conversationId, askId, paused: true })).applied,
+      (
+        await chats.setDecisionAutoPick({
+          sessionId: conversationId,
+          askId,
+          paused: true,
+        })
+      ).applied,
       true,
     )
     assert.equal(await paused(), true)
     assert.equal(
-      (await chats.setDecisionAutoPick({ conversationId, askId, paused: false })).applied,
+      (
+        await chats.setDecisionAutoPick({
+          sessionId: conversationId,
+          askId,
+          paused: false,
+        })
+      ).applied,
       true,
     )
     assert.equal(await paused(), false)
@@ -96,12 +110,18 @@ export default story(
       steps: [{ do: "text", chunks: ["Switching."] }, { do: "end" }],
     })
     assert.equal(
-      (await chats.setDecisionAutoPick({ conversationId, askId, paused: true })).applied,
+      (
+        await chats.setDecisionAutoPick({
+          sessionId: conversationId,
+          askId,
+          paused: true,
+        })
+      ).applied,
       false,
     )
-    const { rows } = await waitFor(
+    const { items: rows } = await waitFor(
       () => chats.listSettledDecisions(),
-      (log) => log.rows[0]?.outcome?.state === "decided",
+      (log) => log.items[0]?.outcome?.state === "decided",
       abort,
       "the decision to reach the log",
     )
@@ -110,10 +130,11 @@ export default story(
     assert.equal(rows[0]?.againstRecommendation, true)
 
     assert.equal(
-      (await chats.explainDecision({ askId, reason: WHY, conversationId })).reason,
+      (await chats.explainDecision({ askId, reason: WHY, sessionId: conversationId }))
+        .reason,
       WHY,
     )
-    assert.equal((await chats.listSettledDecisions()).rows[0]?.reason, WHY)
+    assert.equal((await chats.listSettledDecisions()).items[0]?.reason, WHY)
     const { totals } = await chats.getDecisionOverview()
     assert.equal(totals.decided, 1)
     assert.equal(totals.against, 1)
@@ -134,12 +155,12 @@ export default story(
     await client.projects.changeRule({
       projectId,
       action: "confirm",
-      proposalId: proposal.id,
+      proposalId: proposal.proposalId,
     })
     const kept = await client.projects.listRules({ projectId })
     assert.deepEqual(kept.proposals, [])
     assert.deepEqual(
-      kept.rules.map((each) => each.text),
+      kept.items.map((each) => each.text),
       [RULE],
     )
     await assert.rejects(

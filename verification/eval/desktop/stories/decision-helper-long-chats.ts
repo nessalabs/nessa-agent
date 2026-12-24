@@ -47,10 +47,10 @@ export default story(
     })
     assert.ok(coordinatorId, "the project has a project chat")
     await newChat(client, {
-      conversationId: coordinatorId,
+      sessionId: coordinatorId,
       requestId: randomUUID(),
       agent: "codex",
-      channelId: projectId,
+      projectId: projectId,
     })
     const asking = await newProjectChat(client, codex, projectId, abort)
     for (const chat of [coordinatorId, asking]) {

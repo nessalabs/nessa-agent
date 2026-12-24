@@ -7,12 +7,13 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::PrincipalId;
 use nessa_client_core::retained::FollowRule;
 use nessa_contract_machines::methods::{
-    PeerEnroll, PeerEnrollError, PeerFollow, PeerFollowError, PeerForget, PeerForgetError,
-    PeerList, PeerListError, PeerRelay, PeerRelayError,
+    PeerGatewaysAdd, PeerGatewaysAddError, PeerGatewaysList, PeerGatewaysListError,
+    PeerGatewaysRemove, PeerGatewaysRemoveError, PeerGatewaysSetCopied, PeerGatewaysSetCopiedError,
+    PeerGatewaysSetRelay, PeerGatewaysSetRelayError,
 };
 use nessa_contract_machines::shapes::{
-    PeerEnrollParams, PeerFollowParams, PeerFollowResult, PeerForgetParams, PeerGateway,
-    PeerListResult, PeerRelayParams,
+    PeerGateway, PeerGatewaysAddParams, PeerGatewaysListResult, PeerGatewaysRemoveParams,
+    PeerGatewaysSetCopiedParams, PeerGatewaysSetCopiedResult, PeerGatewaysSetRelayParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_peer_gateways::infrastructure::{
@@ -102,11 +103,11 @@ impl PeersArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<PeerEnroll, _>(&area)
-            .on::<PeerList, _>(&area)
-            .on::<PeerRelay, _>(&area)
-            .on::<PeerForget, _>(&area)
-            .on::<PeerFollow, _>(&area)
+            .on::<PeerGatewaysAdd, _>(&area)
+            .on::<PeerGatewaysList, _>(&area)
+            .on::<PeerGatewaysSetRelay, _>(&area)
+            .on::<PeerGatewaysRemove, _>(&area)
+            .on::<PeerGatewaysSetCopied, _>(&area)
     }
 
     fn peers(&self) -> Result<&dyn OwnersPeers, NotPaired> {
@@ -126,12 +127,12 @@ fn relay_named<E>(relay: Option<String>) -> Result<Option<RelayAddress>, Refused
 }
 
 #[async_trait]
-impl Handle<PeerEnroll> for PeersArea {
+impl Handle<PeerGatewaysAdd> for PeersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PeerEnrollParams,
-    ) -> Result<PeerGateway, Refused<PeerEnrollError>> {
+        params: PeerGatewaysAddParams,
+    ) -> Result<PeerGateway, Refused<PeerGatewaysAddError>> {
         let peers = self.peers()?;
         let address = params.address.parse::<SocketAddr>().map_err(unreadable)?;
         let code = ManualCode::parse(params.code.as_bytes()).map_err(unreadable)?;
@@ -146,29 +147,29 @@ impl Handle<PeerEnroll> for PeersArea {
 }
 
 #[async_trait]
-impl Handle<PeerList> for PeersArea {
+impl Handle<PeerGatewaysList> for PeersArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<PeerListResult, Refused<PeerListError>> {
+    ) -> Result<PeerGatewaysListResult, Refused<PeerGatewaysListError>> {
         let entries = self.peers()?.list().await.map_err(ByPeer)?;
         let items = entries
             .iter()
             .map(|(entry, sync)| told::peer(entry, sync.as_ref()));
-        Ok(PeerListResult {
+        Ok(PeerGatewaysListResult {
             items: items.collect(),
         })
     }
 }
 
 #[async_trait]
-impl Handle<PeerRelay> for PeersArea {
+impl Handle<PeerGatewaysSetRelay> for PeersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PeerRelayParams,
-    ) -> Result<PeerGateway, Refused<PeerRelayError>> {
+        params: PeerGatewaysSetRelayParams,
+    ) -> Result<PeerGateway, Refused<PeerGatewaysSetRelayError>> {
         let peers = self.peers()?;
         let relay = relay_named(params.relay)?;
         let peer = DeviceKey::new(params.peer_key);
@@ -181,12 +182,12 @@ impl Handle<PeerRelay> for PeersArea {
 }
 
 #[async_trait]
-impl Handle<PeerForget> for PeersArea {
+impl Handle<PeerGatewaysRemove> for PeersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PeerForgetParams,
-    ) -> Result<PeerGateway, Refused<PeerForgetError>> {
+        params: PeerGatewaysRemoveParams,
+    ) -> Result<PeerGateway, Refused<PeerGatewaysRemoveError>> {
         let peer = DeviceKey::new(params.peer_key);
         let forgotten = self
             .peers()?
@@ -198,22 +199,22 @@ impl Handle<PeerForget> for PeersArea {
 }
 
 #[async_trait]
-impl Handle<PeerFollow> for PeersArea {
+impl Handle<PeerGatewaysSetCopied> for PeersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PeerFollowParams,
-    ) -> Result<PeerFollowResult, Refused<PeerFollowError>> {
+        params: PeerGatewaysSetCopiedParams,
+    ) -> Result<PeerGatewaysSetCopiedResult, Refused<PeerGatewaysSetCopiedError>> {
         let peers = self.peers()?;
-        let rule = FollowRule::new(params.conversations, params.keep_bytes).map_err(unreadable)?;
+        let rule = FollowRule::new(params.sessions, params.keep_bytes).map_err(unreadable)?;
         let peer = DeviceKey::new(params.peer_key);
         let choice = peers
             .follow(peer, rule, caller.principal())
             .await
             .map_err(ByPeer)?;
-        Ok(PeerFollowResult {
+        Ok(PeerGatewaysSetCopiedResult {
             peer_key: params.peer_key,
-            conversations: choice.rule.conversations().to_vec(),
+            sessions: choice.rule.conversations().to_vec(),
             keep_bytes: choice.rule.keep_bytes(),
             replica_reset: choice.replica_reset,
         })

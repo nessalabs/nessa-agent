@@ -1,11 +1,8 @@
-import type {
-  ConversationQuestion,
-  ConversationQuestionChoice,
-} from "../generated/product.js"
+import type { SessionQuestion, SessionQuestionChoice } from "../generated/product.js"
 
 declare const questionTarget: unique symbol
 
-type Asked = ConversationQuestion["questions"][number]
+type Asked = SessionQuestion["questions"][number]
 type CapturedQuestion = Readonly<Omit<Asked, "options">> & {
   readonly options: readonly Readonly<Asked["options"][number]>[]
 }
@@ -15,7 +12,7 @@ type CapturedQuestion = Readonly<Omit<Asked, "options">> & {
  * This process-local value grants no authorization. Read again after an
  * uncertain acknowledgement; copied or restored targets must be recaptured.
  */
-export type QuestionTarget = Readonly<Omit<ConversationQuestion, "questions">> & {
+export type QuestionTarget = Readonly<Omit<SessionQuestion, "questions">> & {
   readonly conversationId: string
   readonly questions: readonly CapturedQuestion[]
   readonly [questionTarget]: true
@@ -23,7 +20,7 @@ export type QuestionTarget = Readonly<Omit<ConversationQuestion, "questions">> &
 
 type QuestionView = {
   readonly conversationId: string
-  readonly questions: readonly ConversationQuestion[]
+  readonly questions: readonly SessionQuestion[]
 }
 const issued = new WeakSet<QuestionTarget>()
 
@@ -45,7 +42,13 @@ export function questionTargets(view: QuestionView): readonly QuestionTarget[] {
   for (let askIndex = 0; askIndex < askCount; askIndex += 1) {
     const sourceAsk = asks[askIndex]
     if (sourceAsk === undefined) throw new TypeError("A captured ask must be present")
-    const { question, executionId, questionId, message, questions: fields } = sourceAsk
+    const {
+      questionSetId: question,
+      turnId: executionId,
+      questionId,
+      message,
+      questions: fields,
+    } = sourceAsk
     primitiveText(question)
     primitiveText(executionId)
     primitiveText(questionId)
@@ -100,8 +103,8 @@ export function questionTargets(view: QuestionView): readonly QuestionTarget[] {
     }
     const target = Object.freeze({
       conversationId,
-      question,
-      executionId,
+      questionSetId: question,
+      turnId: executionId,
       questionId,
       message,
       questions: Object.freeze(questions),
@@ -135,12 +138,17 @@ export function questionFields(
     )
       throw new TypeError("Select a field and choice offered by the captured question")
   }
-  const { conversationId, question, executionId, questionId } = target
-  return { conversationId, question, executionId, questionId }
+  const {
+    conversationId,
+    questionSetId: question,
+    turnId: executionId,
+    questionId,
+  } = target
+  return { sessionId, question, turnId, questionId }
 }
 
 /** Published question choice data with read-only option values. */
-export type QuestionChoice = Readonly<Omit<ConversationQuestionChoice, "values">> & {
+export type QuestionChoice = Readonly<Omit<SessionQuestionChoice, "values">> & {
   readonly values: readonly string[]
 }
 

@@ -24,17 +24,17 @@ export default story(
     const owning = await owner.organization.listGroups()
     assert.equal(
       await refused(
-        owner.organization.deleteGroup({ revision: owning.revision, groupId }),
+        owner.organization.deleteGroup({ ifRevision: owning.revision, groupId }),
         groupRefusal,
       ),
       "group_owns_resources",
     )
     const kept = await owner.organization.listGroups()
     assert.equal(kept.revision, owning.revision, "a refused delete changes nothing")
-    assert.ok(kept.groups.some((group) => group.id === groupId))
+    assert.ok(kept.items.some((group) => group.groupId === groupId))
     const adaId = people.ada.principalId
     const taken = await ada.organization.setOwner(
-      { channelId: made.channelId, to: { kind: "person", id: adaId } },
+      { projectId: made.projectId, to: { kind: "person", id: adaId } },
       { requestId: `taken-${seed}` },
     )
     assert.deepEqual(
@@ -45,16 +45,16 @@ export default story(
       ],
     )
     const mine = (await everyProject(ada)).channels.find(
-      (channel) => channel.channelId === made.channelId,
+      (channel) => channel.projectId === made.projectId,
     )
     assert.deepEqual(mine?.owner, { kind: "person", id: adaId })
     await owner.organization.deleteGroup({
-      revision: (await owner.organization.listGroups()).revision,
+      ifRevision: (await owner.organization.listGroups()).revision,
       groupId,
     })
     assert.deepEqual(
-      (await owner.organization.listGroups()).groups.map((group) => group.id).sort(),
-      before.groups.map((group) => group.id).sort(),
+      (await owner.organization.listGroups()).items.map((group) => group.groupId).sort(),
+      before.items.map((group) => group.groupId).sort(),
     )
   },
 )

@@ -42,8 +42,8 @@ function questionTarget() {
     conversationId: first,
     questions: [
       {
-        question: "0".repeat(32),
-        executionId: "original",
+        questionSetId: "0".repeat(32),
+        turnId: "original",
         questionId: "question",
         message: "Choose",
         questions: [

@@ -10,7 +10,7 @@
 //! ```
 //!
 //! Each peer has its own turn, held by the cycle reading that peer or by the
-//! owner command that names it (`peer.forget`, `peer.relay`, `peer.follow`).
+//! owner command that names it (`peerGateways.remove`, `peerGateways.setRelay`, `peerGateways.setCopied`).
 //! The command stops that peer's cycle (its read's sockets shut, its waits
 //! woken) and takes the turn once given back; the read carries on at the
 //! next cycle. A cycle of any other peer is left running. Enroll, forget,
@@ -119,7 +119,7 @@ pub enum PeerError {
     /// retrying may help.
     Unavailable,
     /// The command's audit record could not be kept. Before the effect,
-    /// nothing changed; after it, the effect stands and `peer.list` shows it.
+    /// nothing changed; after it, the effect stands and `peerGateways.list` shows it.
     AuditUnavailable,
 }
 impl PeerError {
@@ -128,16 +128,16 @@ impl PeerError {
     /// given a code.
     pub fn code(self) -> &'static str {
         match self {
-            Self::Busy => PeerErrorCode::PeerBusy,
+            Self::Busy => PeerErrorCode::Busy,
             Self::Unreachable => PeerErrorCode::PeerUnreachable,
             Self::InvitationRefused => PeerErrorCode::PeerInvitationRefused,
             Self::WrongInvitation => PeerErrorCode::PeerWrongInvitation,
             Self::OwnGateway => PeerErrorCode::PeerOwnGateway,
             Self::Exists => PeerErrorCode::PeerExists,
-            Self::Capacity => PeerErrorCode::PeerCapacity,
+            Self::Capacity => PeerErrorCode::PeerLimitReached,
             Self::NotFound => PeerErrorCode::PeerNotFound,
-            Self::Unavailable => PeerErrorCode::PeerUnavailable,
-            Self::AuditUnavailable => PeerErrorCode::PeerAuditUnavailable,
+            Self::Unavailable => PeerErrorCode::Unavailable,
+            Self::AuditUnavailable => PeerErrorCode::AuditUnavailable,
         }
         .as_str()
     }
@@ -166,7 +166,7 @@ pub enum SyncState {
     Quota,
 }
 
-/// A peer's sync, for `peer.list`.
+/// A peer's sync, for `peerGateways.list`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PeerSync {
     /// How the last read went.
@@ -557,9 +557,9 @@ impl PeerCommands {
         }
     }
     /// Close the commands for shutdown, once the poller is joined: a command
-    /// asked from now is refused `peer_unavailable` before its intent; one
+    /// asked from now is refused `unavailable` before its intent; one
     /// already past its intent no longer takes a turn (it answers
-    /// `peer_unavailable`, its outcome kept, before any effect); and every
+    /// `unavailable`, its outcome kept, before any effect); and every
     /// command already between
     /// its intent and its outcome is waited for, until the injected clock
     /// has moved `limit` past now, so its outcome reaches the audit before
@@ -1578,10 +1578,10 @@ enum Command {
 impl Command {
     fn name(&self) -> &'static str {
         match self {
-            Self::Enroll { .. } => "peer.enroll",
-            Self::Forget { .. } => "peer.forget",
-            Self::Relay { .. } => "peer.relay",
-            Self::Follow { .. } => "peer.follow",
+            Self::Enroll { .. } => "peerGateways.add",
+            Self::Forget { .. } => "peerGateways.remove",
+            Self::Relay { .. } => "peerGateways.setRelay",
+            Self::Follow { .. } => "peerGateways.setCopied",
         }
     }
     /// What the owner named: the address dialed, or the peer forgotten,
@@ -1596,7 +1596,7 @@ impl Command {
     }
 }
 
-/// What `peer.follow` stored.
+/// What `peerGateways.setCopied` stored.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FollowChoice {
     pub rule: FollowRule,
@@ -1610,7 +1610,7 @@ struct Evidence {
     peer: Option<DeviceKey>,
     before: PeerState,
     after: PeerState,
-    /// Set by `peer.follow`: the rule before and after, when either was stored.
+    /// Set by `peerGateways.setCopied`: the rule before and after, when either was stored.
     follow: Option<FollowAudit>,
 }
 impl Evidence {
@@ -1657,7 +1657,7 @@ impl Evidence {
     }
 }
 
-/// The follow rule a `peer.follow` call found and left.
+/// The follow rule a `peerGateways.setCopied` call found and left.
 #[derive(Clone)]
 struct FollowAudit {
     before: Option<FollowRule>,

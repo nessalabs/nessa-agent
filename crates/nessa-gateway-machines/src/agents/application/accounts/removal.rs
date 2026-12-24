@@ -3,7 +3,7 @@
 //! `Logout`, `Delete`, `SweepAfter`).
 //!
 //! ```text
-//! agentAccount.remove ──▶ AgentAccounts::remove ─[change lock, lease lock]─▶ row removing
+//! agentAccounts.delete ──▶ AgentAccounts::remove ─[change lock, lease lock]─▶ row removing
 //!   (admission now refuses every opening on it but its logout)
 //! AgentAccounts::finish_removal (in the background, and again after a restart)
 //!   ──▶ idle harnesses on it suspended

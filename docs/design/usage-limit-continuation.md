@@ -43,19 +43,19 @@ limit. The `-32603` reading below stays for a harness that raises it.
 
 | Signal | Recovery | Reset |
 | --- | --- | --- |
-| Codex `error.data.codexErrorInfo == "usageLimitExceeded"` and `willRetry` is not true | `Unknown` | Absent. The bundle keeps `resetsAt` in its process and does not put it on the RPC error |
+| Codex `error.data.codexErrorInfo == "usageLimitExceeded"` and `willRetry` is not true | `Unknown` | Absent. The bundle keeps `resetsAtMs` in its process and does not put it on the RPC error |
 | Codex typed failure (`sessionFailure` on the prompt result) of severity `error`, category `limit` and no actions | `Unknown` | Absent. The failure carries only a title |
 | Codex `sessionBudgetExceeded`, `contextWindowExceeded`, `serverOverloaded`, `rateLimitExceeded`, object `codexErrorInfo`, or HTTP 429 | Not a usage limit | |
 | Claude `error.data.errorKind` `rate_limit` | `Unknown`, or `TimedReset` when this turn observed a rejected rate-limit object that is not a user action | The later rejected instant |
 | Claude `errorKind` `billing_error` or `account_on_hold` | `UserAction` | Never copied |
 | Claude rate-limit `errorCode` `credits_required`, or `overageDisabledReason` in the credit, seat, member, group, org, or admin set | `UserAction` | Never copied, including `overageResetsAt` |
-| Claude `status` or `overageStatus` `rejected`, and not a user action | `TimedReset` when the rejected window's instant parses, else `Unknown` | `resetsAt` for the primary window, `overageResetsAt` for a rejected overage window; the later one wins |
+| Claude `status` or `overageStatus` `rejected`, and not a user action | `TimedReset` when the rejected window's instant parses, else `Unknown` | `resetsAtMs` for the primary window, `overageResetsAt` for a rejected overage window; the later one wins |
 | Claude `status` `allowed` or `allowed_warning` with no rejected overage | Not a pause | |
 | Claude internal error (`-32603`), no `errorKind`, diagnostic starts with `You've hit your` or `You've reached your` (SDK 0.3.257) | Same as `rate_limit` | Same merge. This is the SDK's published prefix list for the synthetic frame, not a scan of other prose |
 | The other SDK 0.3.257 `USAGE_LIMIT_ERROR_PREFIXES` (`add funds`, `contact your admin`, credits, seat, group, extra usage) | `UserAction` | Never copied |
 | Claude `overloaded`, `max_output_tokens` | Not a usage limit | |
 
-`resetsAt` below `1e11` is Unix seconds. `1e11` or more is Unix milliseconds.
+`resetsAtMs` below `1e11` is Unix seconds. `1e11` or more is Unix milliseconds.
 An instant is kept when it falls on 2024-01-01 through 2100-01-01 UTC,
 both ends included. The scheduler then requires it to be after the gateway
 clock. A past instant does not schedule. The card compares that same
@@ -101,7 +101,7 @@ scrubs the payload but leaves submitting rows for leased receipt recovery.
 | Deletion scrubs a live or expired submitting row | Payload blank; status and command evidence retained | Adopt the lease and read the original command journal |
 | Terminal command receipt committed before deletion or failed outcome audit | Original dispatched/refused result remains authoritative | Record its exact outcome and cause after deletion/reopen |
 | Attempted receipt has no terminal after history erasure | Admission remains uncertain | `unconfirmed`, `submission_interrupted` |
-| No receipt or Accepted only after history erasure | No confirmed effect remains | `unconfirmed`, `conversation_deleted`; do not submit |
+| No receipt or Accepted only after history erasure | No confirmed effect remains | `unconfirmed`, `session_deleted`; do not submit |
 | Command journal cannot be read or is busy | No terminal guess | Bounded retry retains command evidence |
 | Outcome audit fails after receipt recovery | Submitting and retained evidence stay | Recover the same original receipt on the next pass |
 
@@ -127,7 +127,7 @@ causal turn remains eligible. The partial unique index covers only `scheduled`, 
 | `delivered` | The terminal journal says dispatched, or execution was saved without a terminal refusal. Audit `delivered` |
 | `refused` | The submit ended for a reason that will not change on retry: deleted, not found, revoked, unavailable after save, or a caller that cannot be rebuilt |
 | `cancelled` | The row ended without a submit: preference off, a later turn, an agent or model change, or deletion before submit. The same causal turn can be scheduled again unless an agent or model change cancelled it. A finished submit cannot |
-| `unconfirmed` | Admission cannot be confirmed: the journal recorded `Attempted` without a saved invocation, or deletion erased history and the retained journal has no terminal evidence. The effect must not run again. Audit `submission_interrupted` or `conversation_deleted` |
+| `unconfirmed` | Admission cannot be confirmed: the journal recorded `Attempted` without a saved invocation, or deletion erased history and the retained journal has no terminal evidence. The effect must not run again. Audit `submission_interrupted` or `session_deleted` |
 
 ### Agent switching and selection invalidation
 
@@ -191,7 +191,7 @@ comes from the saved original request, including recovery under another caller.
 | `submitting` | The clock reaches the `fence_until_ms` this process wrote, or `renew_fence` returns false | no longer this process | `submitting`, until another process adopts it | Renewal stops and `lost` is set. An expired lease is not extended. `submit_command` does not start. The process that adopts the row records a saved execution without submitting again | Not this column. A submit already running writes no outcome and no retry |
 | `submitting` | The saved execution cannot be read | `finish_fenced_submit` | `submitting` | No status, no outcome, and no `retry_at_ms`. The execution may already be saved | `next_attempt`, kept only in this process. The later pass reads again and does not submit |
 | `submitting` | Terminal journal says dispatched, or execution already saved without a terminal refusal, or `submit_command` admits | `finish_fenced_submit`, then `record_outcome` | `delivered` | Status and audit, after the observation. The clock is read then | Not this column. A write that does not commit is the outcome row. A committed outcome publishes the conversation |
-| `submitting` | Payload was scrubbed by deletion, the saved execution is absent, and retained journal lookup found no receipt or Accepted only | `finish_fenced_submit` after lease adoption and canonical receipt lookup | `unconfirmed` | Audit `conversation_deleted`; no effect is admitted from scrubbed payload | Unread execution retains the submission for bounded retry |
+| `submitting` | Payload was scrubbed by deletion, the saved execution is absent, and retained journal lookup found no receipt or Accepted only | `finish_fenced_submit` after lease adoption and canonical receipt lookup | `unconfirmed` | Audit `session_deleted`; no effect is admitted from scrubbed payload | Unread execution retains the submission for bounded retry |
 | `submitting` | `submit_command` returns a terminal refusal, or the caller cannot be rebuilt | `finish_fenced_submit` | `refused` | Status and audit, after the observation | Not this column. A write that does not commit is the outcome row. A committed outcome publishes the conversation, including when the conversation itself did not change |
 | `submitting` | The mutation journal returns `Interrupted` | `finish_fenced_submit` | `unconfirmed` | Status and audit `submission_interrupted`. No second submit | Not this column. A write that does not commit is the outcome row. A committed outcome publishes the conversation |
 | `submitting` | `submit_command` returns a retryable or unclassified failure, or the command store is absent | `finish_fenced_submit`, then `defer_submit` | `submitting` | `retry_at_ms`, `retry_failures`, and audit `submission_retry`, one transaction. The status stays `submitting`. `begin_submit` does not adopt the row before `retry_at_ms` | `next_attempt` on `submission_retry`. A lost lease writes nothing |
@@ -638,6 +638,6 @@ branch with only these documents. Intended behavior is the state table above.
 Scope is the decision, the state table, and the wire mapping. Do not treat
 later code as in scope. Standards: `CODING_STANDARDS.md` gates 1, 12, 13, 15,
 and 16, audit evidence, and Cedar-at-delivery. Known non-goals: OpenCode,
-forking Codex to expose `resetsAt`, negotiating Claude session-failure
+forking Codex to expose `resetsAtMs`, negotiating Claude session-failure
 settlement. Unverified: no runtime test has been run; the wire rows are from
 the pinned package sources read on 2026-10-20.

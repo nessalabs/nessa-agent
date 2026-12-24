@@ -271,7 +271,7 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   live flight of this process, whatever its epoch, so it ends in consent.
   That is stricter than the model, which takes over only a lower epoch's
   claim.
-- **Start and SessionBound.** `connector.authorize` answers a one-time start
+- **Start and SessionBound.** `connectors.authorize` answers a one-time start
   link on the gateway's own origin, not the provider's URL. Opening it shows
   which connector, at which host, and which provider it signs in to; a link
   preview that only fetches it binds nothing. Continue and Confirm are POSTs
@@ -305,7 +305,7 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   what they depend on under it. Confirm takes its attempt under the lock, so
   a revoke either ends the attempt first or deletes the row confirm wrote.
   Removing a connector revokes after the registry commit, and revoke ends a
-  retire ticket that `connector.authorize` took before it read the
+  retire ticket that `connectors.authorize` took before it read the
   connector, so an authorize that raced the removal cannot start an attempt.
 - **Generations only grow.** A revoked row keeps the highest generation it
   issued, so a consent after it continues the count and an old "rejected"
@@ -351,7 +351,7 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   audit record. A crash loses nothing that stays live: that is the model's
   `NothingDroppedStaysLive`, with negative controls for a queue held in
   memory and for tokens kept only in the attempt.
-- **Revoke requests.** `connector.revoke` keeps its request id (scoped to
+- **Revoke requests.** `connectors.revoke` keeps its request id (scoped to
   the caller, kept 24 hours) with the answer it gave, in the same write that
   retires the row; a revoke that finds nothing to retire records its request
   in a write fenced to the row it read. A repeat gets the first answer
@@ -397,7 +397,7 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
 - **Unreadable rows.** A row that cannot be opened (a different key, a
   different connector) loads as needing consent at its stored revision, so a
   new consent writes over it instead of failing forever.
-- **Sealed rows name their connector.** The sealed body carries its
+- **Sealed rows name their connectors.** The sealed body carries its
   organization and connector, so a row copied to another key does not open.
 - **Bounds.** At most 32 open attempts per organization and 1024 in all.
   A removal is remembered for one attempt lifetime, longer than any
@@ -409,12 +409,12 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
   the row is retired or replaced, which revokes the family at providers
   that do so.
 - **Kept sign-in.** When the server answers an unauthenticated probe but the
-  row already holds a ready sign-in, `connector.authorize` answers `ready`
+  row already holds a ready sign-in, `connectors.authorize` answers `ready`
   with that generation, not `not_required`.
 - **Store.** Until P2-3's `SecretStore` lands, the row lives in its own
   fenced SQL store, `connector_credentials`, sealed with a key file beside
   it. A deleted row keeps its revision. A shared (Postgres) deployment does
   not compose team connectors yet, so its methods answer
-  `connector_store_unavailable` until KeyWrap and the cell's callback host
+  `unavailable` until KeyWrap and the cell's callback host
   (P2-H) exist.
 

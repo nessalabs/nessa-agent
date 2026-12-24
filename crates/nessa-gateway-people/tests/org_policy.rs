@@ -7,7 +7,7 @@ use std::sync::Arc;
 use nessa_auth::application::org_publication::{OrganizationSnapshot, RuleChangeError};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{DirectoryListing, OrganizationRule};
-use nessa_contract_people::methods::{OrgPolicyGet, OrgPolicySet};
+use nessa_contract_people::methods::{OrganizationGetPolicy, OrganizationSetPolicy};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_people::{OrgPolicyArea, RuleFollower};
 use serde_json::{json, Value};
@@ -46,14 +46,14 @@ fn both_rule_methods_have_their_handler() {
     for name in nessa_contract_people::methods::names::ALL {
         assert_eq!(
             routes.answers(name),
-            name.starts_with("org.policy."),
+            name.starts_with("organization."),
             "{name}"
         );
     }
 }
 
 async fn get(registry: Registry, world: Option<World>) -> Result<Value, Said> {
-    ask::<OrgPolicyGet>(&area(registry, world).0, &caller(), json!({})).await
+    ask::<OrganizationGetPolicy>(&area(registry, world).0, &caller(), json!({})).await
 }
 
 fn choosing(rule: OrganizationRule) -> Registry {
@@ -89,7 +89,7 @@ async fn the_rule_is_the_chosen_one_or_the_enterprises() {
         ..Registry::default()
     };
     let away = get(away, None).await;
-    let unavailable = (Happened::Nothing, "org_policy_unavailable", None);
+    let unavailable = (Happened::Nothing, "unavailable", None);
     assert_eq!(away, Err(unavailable));
 }
 
@@ -98,7 +98,7 @@ async fn a_change_is_recorded_as_the_callers_and_told_to_who_follows_it() {
     let (area, registry, told) = area(Registry::default(), None);
     let rule = json!({ "directory": "hidden", "sharingOut": false, "sharingIn": false });
     let set = json!({ "revision": 4, "rule": rule });
-    let set = ask::<OrgPolicySet>(&area, &caller(), set).await;
+    let set = ask::<OrganizationSetPolicy>(&area, &caller(), set).await;
     assert_eq!(set, Ok(json!({ "revision": 5 })));
     let asked = registry.asked.lock().unwrap().clone();
     assert_eq!(asked.len(), 1);
@@ -115,22 +115,22 @@ async fn a_refused_change_says_why_and_who_follows_it_hears_only_what_may_have_h
     let cases = [
         (
             RuleChangeError::RevisionConflict { revision: 9 },
-            (Happened::Nothing, "revision_conflict", moved),
+            (Happened::Nothing, "revision_moved", moved),
             0,
         ),
         (
             RuleChangeError::NotMember,
-            (Happened::Nothing, "forbidden", None),
+            (Happened::Nothing, "not_allowed", None),
             0,
         ),
         (
             RuleChangeError::Capacity,
-            (Happened::Nothing, "org_policy_capacity", None),
+            (Happened::Nothing, "organization_policy_limit_reached", None),
             0,
         ),
         (
             RuleChangeError::Unavailable,
-            (Happened::Unknown, "org_policy_unavailable", None),
+            (Happened::Unknown, "unavailable", None),
             1,
         ),
     ];
@@ -141,7 +141,7 @@ async fn a_refused_change_says_why_and_who_follows_it_hears_only_what_may_have_h
         };
         let (area, _, told) = area(registry, None);
         let set = json!({ "revision": 4, "rule": null });
-        let answer = ask::<OrgPolicySet>(&area, &caller(), set).await;
+        let answer = ask::<OrganizationSetPolicy>(&area, &caller(), set).await;
         assert_eq!(answer, Err(said), "{error:?}");
         assert_eq!(told.0.load(Ordering::SeqCst), heard, "{error:?}");
     }

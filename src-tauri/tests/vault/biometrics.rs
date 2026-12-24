@@ -262,7 +262,7 @@ fn only_an_accepted_unlock_that_asked_to_remember_saves_the_passphrase() {
 #[test]
 fn a_change_replaces_a_saved_copy_and_never_creates_one() {
     let changed = json!({"ok": true, "status": {"state": "locked"}});
-    let unchanged = json!({"ok": false, "code": "vault_change_unchanged"});
+    let unchanged = json!({"ok": false, "code": "vault_unchanged"});
     let next = || Some(Zeroizing::new("the next disposable passphrase".to_string()));
 
     let empty = Store::new(true, Ok(()), None);
@@ -289,7 +289,7 @@ fn a_change_replaces_a_saved_copy_and_never_creates_one() {
         &Operation::ChangePassphrase,
         false,
         next(),
-        &json!({"ok": false, "code": "vault_changed_audit_unavailable"}),
+        &json!({"ok": false, "code": "vault_changed_unrecorded"}),
     );
     assert_eq!(
         held.saved_copy().as_deref(),

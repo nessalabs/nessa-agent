@@ -34,29 +34,29 @@ const REPOSITORY: &str = "nessalabs/nessa-agent";
 const ROOM: usize = nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 const METHODS: [&str; 11] = [
-    "github.status",
-    "github.liveEvents",
+    "github.getStatus",
+    "github.setLiveEvents",
     "github.connect",
-    "github.cancel",
+    "github.cancelConnect",
     "github.disconnect",
-    "github.repositories",
-    "github.feed",
-    "github.comments",
+    "github.listRepositories",
+    "github.getFeed",
+    "github.listComments",
     "github.addComment",
-    "github.reactComment",
-    "github.unreactComment",
+    "github.addReaction",
+    "github.removeReaction",
 ];
 
 fn params(method: &str) -> Value {
     match method {
-        "github.liveEvents" => json!({"enabled": true}),
-        "github.feed" => json!({"repositories": [REPOSITORY]}),
-        "github.comments" => json!({"repository": REPOSITORY, "number": 5}),
+        "github.setLiveEvents" => json!({"enabled": true}),
+        "github.getFeed" => json!({"repositories": [REPOSITORY]}),
+        "github.listComments" => json!({"repository": REPOSITORY, "number": 5}),
         "github.addComment" => json!({"repository": REPOSITORY, "number": 5, "body": " Thanks "}),
-        "github.reactComment" => {
+        "github.addReaction" => {
             json!({"repository": REPOSITORY, "commentId": 9, "content": "rocket"})
         }
-        "github.unreactComment" => {
+        "github.removeReaction" => {
             json!({"repository": REPOSITORY, "commentId": 9, "reactionId": 4})
         }
         _ => json!({}),
@@ -536,7 +536,7 @@ async fn spec_workarea_013_a_gateway_without_a_sign_in_or_with_a_locked_vault_re
     for method in METHODS {
         assert_eq!(
             refused(ask(&without, method, params(method)).await),
-            ("github_not_configured", Happened::No),
+            ("not_supported", Happened::No),
             "{method}"
         );
         assert_eq!(
@@ -553,7 +553,10 @@ async fn spec_workarea_013_a_gateway_without_a_sign_in_or_with_a_locked_vault_re
 #[tokio::test]
 async fn spec_workarea_014_the_sign_in_methods_do_their_work_as_the_caller() {
     let desk = Desk::signed_out().await;
-    assert_eq!(desk.answer("github.status", json!({})).await, signed_out());
+    assert_eq!(
+        desk.answer("github.getStatus", json!({})).await,
+        signed_out()
+    );
     let mut connecting = signed_out();
     connecting["state"] = json!("connecting");
     connecting["code"] = json!({
@@ -564,7 +567,10 @@ async fn spec_workarea_014_the_sign_in_methods_do_their_work_as_the_caller() {
     assert_eq!(desk.answer("github.connect", json!({})).await, connecting);
     let mut cancelled = signed_out();
     cancelled["last"] = json!("cancelled");
-    assert_eq!(desk.answer("github.cancel", json!({})).await, cancelled);
+    assert_eq!(
+        desk.answer("github.cancelConnect", json!({})).await,
+        cancelled
+    );
     let kept = desk.audit.kept.lock().unwrap().clone();
     assert_eq!(kept[0].event, GithubAuditEvent::ConnectRequested);
     assert_eq!(
@@ -578,7 +584,10 @@ async fn spec_workarea_014_the_sign_in_methods_do_their_work_as_the_caller() {
 async fn spec_workarea_014_live_events_are_chosen_and_a_sign_out_turns_them_off_first() {
     let desk = Desk::signed_in().await;
     let asked = json!({"enabled": true, "acceptGaps": true});
-    assert_eq!(desk.answer("github.liveEvents", asked).await, connected());
+    assert_eq!(
+        desk.answer("github.setLiveEvents", asked).await,
+        connected()
+    );
     assert_eq!(
         desk.answer("github.disconnect", json!({})).await,
         signed_out()
@@ -604,10 +613,10 @@ async fn spec_workarea_014_live_events_are_chosen_and_a_sign_out_turns_them_off_
 #[tokio::test]
 async fn spec_workarea_014_a_gateway_without_live_events_leaves_them_out_and_still_signs_out() {
     let desk = Desk::open(Some(signed_in()), false).await;
-    let told = desk.answer("github.status", json!({})).await;
+    let told = desk.answer("github.getStatus", json!({})).await;
     assert_eq!(told.get("liveEvents"), None);
     assert_eq!(
-        desk.refusal("github.liveEvents", json!({"enabled": true}))
+        desk.refusal("github.setLiveEvents", json!({"enabled": true}))
             .await,
         ("github_live_unavailable", Happened::No)
     );
@@ -620,7 +629,7 @@ async fn spec_workarea_015_a_live_choice_says_what_it_came_to() {
     for (refusal, chosen, off) in [
         (
             NotChosen::Full,
-            ("github_live_capacity", Happened::No),
+            ("github_live_limit_reached", Happened::No),
             ("github_live_unavailable", Happened::No),
         ),
         (
@@ -642,7 +651,7 @@ async fn spec_workarea_015_a_live_choice_says_what_it_came_to() {
         let desk = Desk::signed_in().await;
         *desk.live.refuses.lock().unwrap() = Some(refusal);
         let asked = json!({"enabled": true});
-        assert_eq!(desk.refusal("github.liveEvents", asked).await, chosen);
+        assert_eq!(desk.refusal("github.setLiveEvents", asked).await, chosen);
         assert_eq!(desk.refusal("github.disconnect", json!({})).await, off);
         assert_eq!(*desk.store.held.lock().unwrap(), Some(signed_in()));
     }
@@ -655,10 +664,10 @@ async fn spec_workarea_015_unreadable_live_events_after_a_change_leave_it_unknow
         (LiveUnread::Unavailable, "github_live_unavailable"),
     ] {
         for (method, happened) in [
-            ("github.status", Happened::No),
-            ("github.liveEvents", Happened::Unknown),
+            ("github.getStatus", Happened::No),
+            ("github.setLiveEvents", Happened::Unknown),
             ("github.connect", Happened::Unknown),
-            ("github.cancel", Happened::Unknown),
+            ("github.cancelConnect", Happened::Unknown),
             ("github.disconnect", Happened::Unknown),
         ] {
             let desk = Desk::signed_in().await;
@@ -685,7 +694,7 @@ async fn spec_workarea_015_a_connect_that_cannot_start_says_why() {
             (code, Happened::No)
         );
         assert_eq!(
-            desk.answer("github.status", json!({})).await["state"],
+            desk.answer("github.getStatus", json!({})).await["state"],
             "signed_out"
         );
     }
@@ -693,7 +702,7 @@ async fn spec_workarea_015_a_connect_that_cannot_start_says_why() {
     desk.audit.full.store(true, Ordering::SeqCst);
     assert_eq!(
         desk.refusal("github.connect", json!({})).await,
-        ("github_audit_unavailable", Happened::No)
+        ("audit_unavailable", Happened::No)
     );
     assert_eq!(desk.github.asked(), Vec::<String>::new());
 }
@@ -704,12 +713,12 @@ async fn spec_workarea_015_a_sign_out_that_fails_says_why_and_that_it_is_not_kno
     desk.store.unwritable.store(true, Ordering::SeqCst);
     assert_eq!(
         desk.refusal("github.disconnect", json!({})).await,
-        ("github_storage_unavailable", Happened::Unknown)
+        ("unavailable", Happened::Unknown)
     );
     desk.audit.full.store(true, Ordering::SeqCst);
     assert_eq!(
         desk.refusal("github.disconnect", json!({})).await,
-        ("github_audit_unavailable", Happened::Unknown)
+        ("audit_unavailable", Happened::Unknown)
     );
     assert_eq!(*desk.store.held.lock().unwrap(), Some(signed_in()));
 }
@@ -720,8 +729,8 @@ async fn spec_workarea_015_a_cancel_that_cannot_be_recorded_is_not_known() {
     desk.answer("github.connect", json!({})).await;
     desk.audit.full.store(true, Ordering::SeqCst);
     assert_eq!(
-        desk.refusal("github.cancel", json!({})).await,
-        ("github_audit_unavailable", Happened::Unknown)
+        desk.refusal("github.cancelConnect", json!({})).await,
+        ("audit_unavailable", Happened::Unknown)
     );
 }
 
@@ -759,7 +768,7 @@ async fn spec_workarea_016_a_sign_out_waiting_for_a_connect_leaves_the_next_unlo
 
 #[tokio::test]
 async fn spec_workarea_016_a_vault_that_locks_while_live_events_change_stops_there() {
-    for method in ["github.liveEvents", "github.disconnect"] {
+    for method in ["github.setLiveEvents", "github.disconnect"] {
         let desk = Desk::signed_in().await;
         *desk.live.locks.lock().unwrap() = Some(desk.vault.clone());
         assert_eq!(
@@ -774,12 +783,12 @@ async fn spec_workarea_016_a_vault_that_locks_while_live_events_change_stops_the
 #[tokio::test]
 async fn spec_workarea_016_an_answer_read_across_a_lock_is_not_told() {
     for (method, happened) in [
-        ("github.repositories", Happened::No),
-        ("github.feed", Happened::No),
-        ("github.comments", Happened::No),
+        ("github.listRepositories", Happened::No),
+        ("github.getFeed", Happened::No),
+        ("github.listComments", Happened::No),
         ("github.addComment", Happened::Unknown),
-        ("github.reactComment", Happened::Unknown),
-        ("github.unreactComment", Happened::Unknown),
+        ("github.addReaction", Happened::Unknown),
+        ("github.removeReaction", Happened::Unknown),
     ] {
         let desk = Desk::signed_in().await;
         everything_answers(&desk.github);
@@ -792,13 +801,13 @@ async fn spec_workarea_016_an_answer_read_across_a_lock_is_not_told() {
 async fn spec_workarea_017_every_method_about_a_repository_needs_the_sign_in_and_github() {
     let methods = [
         (
-            "github.repositories",
+            "github.listRepositories",
             format!("{:?}", GithubUserRead::Installations),
         ),
-        ("github.comments", format!("{COMMENTS:?}")),
+        ("github.listComments", format!("{COMMENTS:?}")),
         ("github.addComment", format!("{ADD:?}")),
-        ("github.reactComment", format!("{REACT:?}")),
-        ("github.unreactComment", format!("{UNREACT:?}")),
+        ("github.addReaction", format!("{REACT:?}")),
+        ("github.removeReaction", format!("{UNREACT:?}")),
     ];
     for (method, about) in methods {
         let desk = Desk::signed_out().await;
@@ -847,20 +856,20 @@ async fn spec_workarea_017_what_the_caller_got_wrong_never_reaches_github() {
     let desk = Desk::signed_in().await;
     let long = "é".repeat(8193);
     for (method, field, wrong) in [
-        ("github.feed", "repositories", json!(["nessalabs"])),
-        ("github.feed", "repositories", json!(["nessalabs/a b"])),
-        ("github.comments", "repository", json!("nessalabs")),
-        ("github.comments", "number", json!(0)),
+        ("github.getFeed", "repositories", json!(["nessalabs"])),
+        ("github.getFeed", "repositories", json!(["nessalabs/a b"])),
+        ("github.listComments", "repository", json!("nessalabs")),
+        ("github.listComments", "number", json!(0)),
         ("github.addComment", "repository", json!("nessalabs/../x")),
         ("github.addComment", "number", json!(0)),
         ("github.addComment", "body", json!("  ")),
         ("github.addComment", "body", json!(long)),
-        ("github.reactComment", "repository", json!("/x")),
-        ("github.reactComment", "commentId", json!(0)),
-        ("github.reactComment", "content", json!("clap")),
-        ("github.unreactComment", "repository", json!("x/")),
-        ("github.unreactComment", "commentId", json!(0)),
-        ("github.unreactComment", "reactionId", json!(0)),
+        ("github.addReaction", "repository", json!("/x")),
+        ("github.addReaction", "commentId", json!(0)),
+        ("github.addReaction", "content", json!("clap")),
+        ("github.removeReaction", "repository", json!("x/")),
+        ("github.removeReaction", "commentId", json!(0)),
+        ("github.removeReaction", "reactionId", json!(0)),
     ] {
         let mut asked = params(method);
         asked[field] = wrong;
@@ -890,7 +899,7 @@ async fn spec_workarea_018_the_repositories_of_every_installation_are_listed_by_
         .says(page(1), Ok(json!({"repositories": first})));
     desk.github
         .says(page(2), Ok(json!({"repositories": [found(1, REPOSITORY)]})));
-    let told = desk.answer("github.repositories", json!({})).await;
+    let told = desk.answer("github.listRepositories", json!({})).await;
     let listed = told["repositories"].as_array().unwrap();
     assert_eq!(listed.len(), 100);
     assert_eq!(
@@ -918,7 +927,7 @@ async fn spec_workarea_018_a_repository_list_too_long_to_tell_is_cut_and_says_so
         desk.github
             .says(page(number), Ok(json!({"repositories": rows})));
     }
-    let told = desk.answer("github.repositories", json!({})).await;
+    let told = desk.answer("github.listRepositories", json!({})).await;
     assert!(told.to_string().len() <= ROOM + 100);
     let listed = told["repositories"].as_array().unwrap();
     assert!(listed.len() < 699 && listed.len() > 100, "{}", listed.len());
@@ -931,7 +940,7 @@ async fn spec_workarea_018_comments_are_told_and_cut_to_their_room() {
     let desk = Desk::signed_in().await;
     desk.github.says(COMMENTS, Ok(json!([comment(9, "Hello")])));
     let told = desk
-        .answer("github.comments", params("github.comments"))
+        .answer("github.listComments", params("github.listComments"))
         .await;
     assert_eq!(told["truncated"], false);
     assert_eq!(told["comments"][0]["id"], 9);
@@ -941,7 +950,7 @@ async fn spec_workarea_018_comments_are_told_and_cut_to_their_room() {
         .collect();
     desk.github.says(COMMENTS, Ok(json!(long)));
     let told = desk
-        .answer("github.comments", params("github.comments"))
+        .answer("github.listComments", params("github.listComments"))
         .await;
     assert_eq!(told["truncated"], true);
     assert!(!told["comments"].as_array().unwrap().is_empty());
@@ -957,7 +966,7 @@ async fn spec_workarea_018_comments_and_reactions_are_written_as_asked() {
         .await;
     assert_eq!(added["comment"]["id"], 10);
     let reacted = desk
-        .answer("github.reactComment", params("github.reactComment"))
+        .answer("github.addReaction", params("github.addReaction"))
         .await;
     assert_eq!(
         reacted,
@@ -968,17 +977,17 @@ async fn spec_workarea_018_comments_and_reactions_are_written_as_asked() {
     desk.github.asked.lock().unwrap().remove(2);
     desk.github.existed.store(true, Ordering::SeqCst);
     let again = desk
-        .answer("github.reactComment", params("github.reactComment"))
+        .answer("github.addReaction", params("github.addReaction"))
         .await;
     assert_eq!(again["created"], false);
     let removed = json!({"removed": true});
-    let asked = params("github.unreactComment");
+    let asked = params("github.removeReaction");
     assert_eq!(
-        desk.answer("github.unreactComment", asked.clone()).await,
+        desk.answer("github.removeReaction", asked.clone()).await,
         removed
     );
     desk.github.says(UNREACT, Err(GithubReadFailure::NotFound));
-    assert_eq!(desk.answer("github.unreactComment", asked).await, removed);
+    assert_eq!(desk.answer("github.removeReaction", asked).await, removed);
     assert_eq!(
         desk.github.asked(),
         [
@@ -996,7 +1005,7 @@ async fn spec_workarea_018_a_write_github_answered_unreadably_is_not_known() {
     let desk = Desk::signed_in().await;
     desk.github.says(ADD, Ok(json!({})));
     desk.github.says(REACT, Ok(json!({"id": 0})));
-    for method in ["github.addComment", "github.reactComment"] {
+    for method in ["github.addComment", "github.addReaction"] {
         assert_eq!(
             desk.refusal(method, params(method)).await,
             ("github_unreachable", Happened::Unknown),
@@ -1035,7 +1044,9 @@ async fn spec_workarea_019_a_feed_joins_a_pull_request_to_the_issue_it_closes() 
     detail["additions"] = json!(12);
     detail["deletions"] = json!(3);
     desk.github.says(GithubReadKind::PullRequest(8), Ok(detail));
-    let told = desk.answer("github.feed", params("github.feed")).await;
+    let told = desk
+        .answer("github.getFeed", params("github.getFeed"))
+        .await;
     assert_eq!(told["viewerLogin"], "octo");
     assert_eq!(told["repositories"], json!([REPOSITORY]));
     assert_eq!(told["fetchedAtMs"], NOW);
@@ -1062,7 +1073,7 @@ async fn spec_workarea_019_a_feed_names_its_own_repositories_when_the_caller_nam
     desk.github.says(page(1), Ok(rows));
     desk.github.says(ISSUES, Ok(json!([issue(5)])));
     desk.github.says(PULLS, Ok(json!([])));
-    let told = desk.answer("github.feed", json!({})).await;
+    let told = desk.answer("github.getFeed", json!({})).await;
     assert_eq!(told["repositories"], json!([REPOSITORY]));
     assert_eq!(told["issues"][0]["number"], 5);
 }
@@ -1071,7 +1082,8 @@ async fn spec_workarea_019_a_feed_names_its_own_repositories_when_the_caller_nam
 async fn spec_workarea_019_a_feed_that_reads_nothing_says_why() {
     let desk = Desk::signed_out().await;
     assert_eq!(
-        desk.refusal("github.feed", params("github.feed")).await,
+        desk.refusal("github.getFeed", params("github.getFeed"))
+            .await,
         ("github_not_connected", Happened::No)
     );
     for (issues, pulls, code) in [
@@ -1090,19 +1102,22 @@ async fn spec_workarea_019_a_feed_that_reads_nothing_says_why() {
         desk.github.says(ISSUES, Err(issues));
         desk.github.says(PULLS, Err(pulls));
         assert_eq!(
-            desk.refusal("github.feed", params("github.feed")).await,
+            desk.refusal("github.getFeed", params("github.getFeed"))
+                .await,
             (code, Happened::No)
         );
         desk.github.says(GithubUserRead::Installations, Err(issues));
         assert_eq!(
-            desk.refusal("github.feed", json!({})).await,
+            desk.refusal("github.getFeed", json!({})).await,
             (code, Happened::No)
         );
     }
     let desk = Desk::signed_in().await;
     desk.github.says(ISSUES, Ok(json!([issue(5)])));
     desk.github.says(PULLS, Err(GithubReadFailure::Unreachable));
-    let told = desk.answer("github.feed", params("github.feed")).await;
+    let told = desk
+        .answer("github.getFeed", params("github.getFeed"))
+        .await;
     assert_eq!(told["issues"][0]["number"], 5);
 }
 
@@ -1132,11 +1147,11 @@ async fn spec_workarea_019_a_feed_too_long_to_tell_is_cut_and_says_so() {
         desk.github.says(ISSUES, Ok(json!(issues)));
         desk.github.says(PULLS, Ok(json!(pulls)));
         let few = json!({"repositories": [REPOSITORY]});
-        let told = desk.answer("github.feed", few).await;
+        let told = desk.answer("github.getFeed", few).await;
         assert_eq!(told[cut].as_array().unwrap().len(), 30);
         assert_eq!(told["truncated"], false);
         let told = desk
-            .answer("github.feed", json!({"repositories": many}))
+            .answer("github.getFeed", json!({"repositories": many}))
             .await;
         assert!(told.to_string().len() <= ROOM);
         let kept = told[cut].as_array().unwrap().len();

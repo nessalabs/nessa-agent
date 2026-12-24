@@ -165,10 +165,8 @@ export default story(
       )
       assert.equal(turn.status, "completed")
 
-      const view = await client.sessions.get({ conversationId })
-      const turnTools = (view.tools ?? []).filter(
-        (tool) => tool.executionId === turn.executionId,
-      )
+      const view = await client.sessions.get({ sessionId: conversationId })
+      const turnTools = (view.tools ?? []).filter((tool) => tool.turnId === turn.turnId)
       assert.equal(
         turnTools.length,
         1,
@@ -179,9 +177,7 @@ export default story(
       assert.equal(turnTools[0]?.steps?.[0]?.title, SUBAGENT_TOOL_TITLE)
       assert.equal(turnTools[0]?.steps?.[0]?.status, "completed")
 
-      const rereadTurn = view.messages.find(
-        (message) => message.executionId === turn.executionId,
-      )
+      const rereadTurn = view.messages.find((message) => message.turnId === turn.turnId)
       assert.ok(rereadTurn, "completed turn missing on read")
       const textParts = (rereadTurn.parts ?? []).filter((part) => part.kind === "text")
       assert.equal(

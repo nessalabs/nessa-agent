@@ -26,7 +26,7 @@ export default story(
     ])
     try {
       const id = randomUUID()
-      await owner.sessions.create({ conversationId: id, agent: AGENT })
+      await owner.sessions.create({ sessionId: id, agent: AGENT })
       const resource = { kind: "conversation" as const, id }
       const subject = { kind: "person" as const, id: people.reader.principalId }
       const grant = () => ({
@@ -35,9 +35,9 @@ export default story(
         access: "read" as const,
       })
 
-      assert.equal(await refusal(reader.sharing.setShare(grant())), "forbidden")
+      assert.equal(await refusal(reader.sharing.setShare(grant())), "not_allowed")
       assert.equal(await refusal(own.sharing.setShare(grant())), "share_not_found")
-      assert.equal(await refusal(own.sharing.getShareCandidates()), "forbidden")
+      assert.equal(await refusal(own.sharing.getShareCandidates()), "not_allowed")
       const { people: found } = await sharer.sharing.getShareCandidates()
       assert.ok(found.some((each) => each.principalId === people.reader.principalId))
       assert.equal(found.find((each) => each.you)?.principalId, people.owner.principalId)
@@ -53,22 +53,22 @@ export default story(
       )
 
       await sharer.sharing.setShare(grant())
-      assert.equal((await mate.sessions.get({ conversationId: id })).conversationId, id)
-      const { shares } = await reader.sharing.listShares({ resource })
+      assert.equal((await mate.sessions.get({ sessionId: id })).sessionId, id)
+      const { items: shares } = await reader.sharing.listShares({ resource })
       assert.deepEqual(
         shares.map((share) => [share.subject.id, share.sharedBy]),
         [[people.reader.principalId, principal]],
       )
       await sharer.sharing.revokeShare({ resource, subject })
       assert.ok(
-        await refusal(mate.sessions.get({ conversationId: id })),
+        await refusal(mate.sessions.get({ sessionId: id })),
         "the shared chat is gone",
       )
 
       const [everyone] = (await mate.sharing.getShareCandidates()).teams
       assert.ok(everyone, "the organization's own team")
       const theirs = randomUUID()
-      await mate.sessions.create({ conversationId: theirs, agent: AGENT })
+      await mate.sessions.create({ sessionId: theirs, agent: AGENT })
       await mate.sharing.setShare({
         resource: { kind: "conversation", id: theirs },
         subject: { kind: "group", id: everyone.id },
@@ -76,7 +76,7 @@ export default story(
       })
       const received = await reader.sharing.listReceivedShares()
       assert.deepEqual(
-        received.shares.map((share) => share.resource.id),
+        received.items.map((share) => share.resource.id),
         [theirs],
         "what others share with the plugin's person",
       )

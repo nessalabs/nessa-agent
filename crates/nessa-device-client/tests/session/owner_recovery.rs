@@ -421,7 +421,7 @@ impl Fixture {
                     let mut wire =
                         super::product_tests::fixtures::protected_wire(channel.into_transport());
                     let request = wire.request().unwrap();
-                    assert_eq!(request.method, "conversation.list");
+                    assert_eq!(request.method, "sessions.list");
                     wire.send(nessa_protocol::protocol::OutgoingMessage::Response(
                         nessa_protocol::protocol::ResponseFrame::success(
                             &request.id,
@@ -1132,7 +1132,7 @@ fn exact_saved_original_selects_actual_product_ready_and_response_on_original_en
         ready.credential_id,
         fixture.proof.original().source().credential().as_str()
     );
-    let ticket = child.session().request("conversation.list", "{}").unwrap();
+    let ticket = child.session().request("sessions.list", "{}").unwrap();
     let response = ticket.wait();
     assert!(matches!(
         response.value(),

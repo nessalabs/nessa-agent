@@ -161,7 +161,7 @@ export function IssueDetail({
   }>({ entries: [], more: false, boundary: undefined })
   const [reading, setReading] = useState(false)
   const issues = useIssues()
-  const opened = useAge(card?.createdAt ?? 0)
+  const opened = useAge(card?.createdAtMs ?? 0)
   const decided = useDecidedRows(project, [...earlier.entries, ...(data?.entries ?? [])])
   if (!card)
     return given.own || data !== undefined ? (
@@ -258,7 +258,7 @@ export function IssueDetail({
         clamp={variant === "page"}
       />
       {given.own ? (
-        <ProviderSlotHere project={project} issueId={issueId} version={card.version} />
+        <ProviderSlotHere project={project} issueId={issueId} version={card.revision} />
       ) : null}
       {given.own ? (
         <SubIssues
@@ -414,13 +414,13 @@ function Owner({
     const gateway = issues.gateway(project)
     if (!gateway) return
     try {
-      await gateway.handOff({ issue: card.issueId, version: card.version, ...to })
+      await gateway.handOff({ issue: card.issueId, version: card.revision, ...to })
     } catch (error) {
       setProblem(refusalText(issueRefusal(error)))
     }
   }
   const helpers = card.helpers.map((helper) => {
-    const id = qualifyEntityId(gatewayId, helper.threadId)
+    const id = qualifyEntityId(gatewayId, helper.sessionId)
     const helping = threadOf(id)
     return { id, session: helping, state: helperState(helping?.status) }
   })
@@ -779,7 +779,7 @@ function TimelineEntry({
   nameOf: ((personId: string) => string) | undefined
 }) {
   const who = authorOf(project, entry, threadOf, nameOf)
-  const when = useAge(entry.at)
+  const when = useAge(entry.atMs)
   const issues = useIssues()
   const readWhole = async (entryId: string) => {
     const gateway = issues.gateway(project)

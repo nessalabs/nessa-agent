@@ -1004,10 +1004,7 @@ fn set_failed(tracker: &StdMutex<AttemptTracker>, generation: u64, cause: Connec
 fn told_outage(cause: ConnectEnd) -> RunId {
     let run = Run::here();
     if !run.has_failed() {
-        run.raise_failed(
-            Failure::of_request("nessaCloud.signIn", cause.as_str()),
-            None,
-        );
+        run.raise_failed(Failure::of_request("cloud.signIn", cause.as_str()), None);
     }
     run.id()
 }

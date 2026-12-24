@@ -27,33 +27,33 @@ impl SubscriptionFixture {
 
     pub(super) async fn note(&self, name: &str) -> String {
         let ask = json!({"requestId": name, "name": name, "place": {}});
-        let made = self.carried_out("artifact.create", ask).await;
+        let made = self.carried_out("artifacts.createBlank", ask).await;
         made["artifactId"].as_str().unwrap().to_owned()
     }
 
     pub(super) async fn delete_note(&self, artifact: &str) {
         let ask = json!({"requestId": "delete", "artifactId": artifact});
-        self.carried_out("artifact.delete", ask).await;
+        self.carried_out("artifacts.delete", ask).await;
     }
 }
 
 fn folder_asks(folder: &Value) -> [(&'static str, Value); 5] {
     [
-        ("folder.list", json!({})),
+        ("folders.list", json!({})),
         (
-            "folder.create",
+            "folders.create",
             json!({"requestId": "make", "name": "Mine", "place": {}}),
         ),
         (
-            "folder.rename",
-            json!({"requestId": "name", "folderId": folder, "expectedName": "Trips", "name": "Mine"}),
+            "folders.rename",
+            json!({"requestId": "name", "folderId": folder, "ifName": "Trips", "name": "Mine"}),
         ),
         (
-            "folder.move",
+            "folders.move",
             json!({"requestId": "move", "folderId": folder, "place": {}}),
         ),
         (
-            "folder.delete",
+            "folders.delete",
             json!({"requestId": "drop", "folderId": folder}),
         ),
     ]
@@ -65,10 +65,10 @@ async fn spec_workarea_007_a_paired_device_reaches_no_folder_through_the_real_ga
     let unset = fixture.state.clone();
     fixture = fixture.with_folders();
     let made = json!({"requestId": "folder", "name": "Trips", "place": {}});
-    let folder = fixture.carried_out("folder.create", made).await["folder"]["folderId"].clone();
-    let before = fixture.carried_out("folder.list", json!({})).await;
+    let folder = fixture.carried_out("folders.create", made).await["folder"]["folderId"].clone();
+    let before = fixture.carried_out("folders.list", json!({})).await;
     let owners = fixture.state.clone();
-    for (active, code) in [(true, "forbidden"), (false, "unauthorized")] {
+    for (active, code) in [(true, "not_allowed"), (false, "not_signed_in")] {
         fixture.state = unset.clone();
         fixture = fixture.with_devices(this_device(active)).with_folders();
         for (method, params) in folder_asks(&folder) {
@@ -78,7 +78,7 @@ async fn spec_workarea_007_a_paired_device_reaches_no_folder_through_the_real_ga
         }
     }
     fixture.state = owners;
-    let after = fixture.carried_out("folder.list", json!({})).await;
+    let after = fixture.carried_out("folders.list", json!({})).await;
     assert_eq!(after, before);
     assert_eq!(after["folders"].as_array().unwrap().len(), 1);
 }

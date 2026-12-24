@@ -1906,7 +1906,7 @@ impl ConversationService {
             None,
         )
         .map_err(|_| ConversationError::Unavailable)?;
-        let turns = match serde_json::to_value(&page.turns) {
+        let turns = match serde_json::to_value(&page.items) {
             Ok(Value::Array(turns)) => turns,
             _ => return Err(ConversationError::Metadata),
         };

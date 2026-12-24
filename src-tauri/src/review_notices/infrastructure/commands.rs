@@ -33,7 +33,7 @@ impl From<NoticeAccess> for AccessWire {
     }
 }
 
-/// One waiting review, named the way `permission.reviewWaiting` names it,
+/// One waiting review, named the way `reviews.waitingChanged` names it,
 /// and what its notice says.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

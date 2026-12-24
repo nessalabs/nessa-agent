@@ -6,7 +6,10 @@ use nessa_auth::adapters::pairing::ManualCode;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::PrincipalId;
 use nessa_client_core::retained::FollowRule;
-use nessa_contract_machines::methods::{PeerEnroll, PeerFollow, PeerForget, PeerList, PeerRelay};
+use nessa_contract_machines::methods::{
+    PeerGatewaysAdd, PeerGatewaysList, PeerGatewaysRemove, PeerGatewaysSetCopied,
+    PeerGatewaysSetRelay,
+};
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_machines::{OwnersPeers, PeersArea};
 use nessa_peer_gateways::infrastructure::{FollowChoice, PeerEntry, PeerError, PeerSync};
@@ -92,15 +95,21 @@ async fn every_refusal(error: PeerError) -> [Said; 5] {
     let enroll = json!({"address": "10.0.0.2:4000", "code": CODE});
     let follow = json!({"peerKey": key(), "conversations": [], "keepBytes": KEPT});
     [
-        ask::<PeerList>(&area, &ada, json!({})).await.unwrap_err(),
-        ask::<PeerEnroll>(&area, &ada, enroll).await.unwrap_err(),
-        ask::<PeerRelay>(&area, &ada, json!({"peerKey": key(), "relay": null}))
+        ask::<PeerGatewaysList>(&area, &ada, json!({}))
             .await
             .unwrap_err(),
-        ask::<PeerForget>(&area, &ada, json!({"peerKey": key()}))
+        ask::<PeerGatewaysAdd>(&area, &ada, enroll)
             .await
             .unwrap_err(),
-        ask::<PeerFollow>(&area, &ada, follow).await.unwrap_err(),
+        ask::<PeerGatewaysSetRelay>(&area, &ada, json!({"peerKey": key(), "relay": null}))
+            .await
+            .unwrap_err(),
+        ask::<PeerGatewaysRemove>(&area, &ada, json!({"peerKey": key()}))
+            .await
+            .unwrap_err(),
+        ask::<PeerGatewaysSetCopied>(&area, &ada, follow)
+            .await
+            .unwrap_err(),
     ]
 }
 
@@ -114,19 +123,19 @@ fn unknown(code: &'static str) -> Said {
 
 #[tokio::test]
 async fn each_refusal_says_whether_the_change_may_have_happened() {
-    let never = || unknown("temporarily_unavailable");
+    let never = || unknown("busy");
     let busy = every_refusal(PeerError::Busy).await;
-    let expected = || nothing("peer_busy");
+    let expected = || nothing("busy");
     assert_eq!(
         busy,
         [never(), expected(), expected(), expected(), expected()]
     );
     let lost = every_refusal(PeerError::Unavailable).await;
-    let expected = || unknown("peer_unavailable");
+    let expected = || unknown("unavailable");
     assert_eq!(
         lost,
         [
-            nothing("peer_unavailable"),
+            nothing("unavailable"),
             expected(),
             expected(),
             expected(),
@@ -134,7 +143,7 @@ async fn each_refusal_says_whether_the_change_may_have_happened() {
         ]
     );
     let unrecorded = every_refusal(PeerError::AuditUnavailable).await;
-    let expected = || unknown("peer_audit_unavailable");
+    let expected = || unknown("audit_unavailable");
     assert_eq!(
         unrecorded,
         [never(), expected(), expected(), expected(), expected()]
@@ -154,7 +163,7 @@ async fn each_refusal_says_whether_the_change_may_have_happened() {
         (PeerError::WrongInvitation, nothing("peer_wrong_invitation")),
         (PeerError::OwnGateway, unknown("peer_own_gateway")),
         (PeerError::Exists, unknown("peer_exists")),
-        (PeerError::Capacity, unknown("peer_capacity")),
+        (PeerError::Capacity, unknown("peer_limit_reached")),
     ] {
         assert_eq!(every_refusal_of_enrolling(error).await, said);
     }
@@ -168,7 +177,9 @@ async fn every_refusal_of_enrolling(error: PeerError) -> Said {
     let area = PeersArea { peers: Some(peers) };
     let ada = owner(person("ada", "acme"));
     let enroll = json!({"address": "10.0.0.2:4000", "code": CODE});
-    ask::<PeerEnroll>(&area, &ada, enroll).await.unwrap_err()
+    ask::<PeerGatewaysAdd>(&area, &ada, enroll)
+        .await
+        .unwrap_err()
 }
 
 #[tokio::test]
@@ -182,7 +193,9 @@ async fn a_choice_is_kept_in_the_callers_name_and_told_back() {
     };
     let ada = owner(person("ada", "acme"));
     let follow = json!({"peerKey": key(), "conversations": [], "keepBytes": KEPT});
-    let told = ask::<PeerFollow>(&area, &ada, follow).await.unwrap();
+    let told = ask::<PeerGatewaysSetCopied>(&area, &ada, follow)
+        .await
+        .unwrap();
     assert_eq!(told["keepBytes"], KEPT);
     assert_eq!(told["replicaReset"], true);
     assert_eq!(told["peerKey"], json!(key()));
@@ -206,11 +219,15 @@ async fn an_address_a_code_or_a_relay_that_can_not_be_read_asks_nobody() {
         json!({"address": "10.0.0.2:4000", "code": CODE, "relay": "not a relay"}),
     ];
     for params in wrong {
-        let refused = ask::<PeerEnroll>(&area, &ada, params).await.unwrap_err();
+        let refused = ask::<PeerGatewaysAdd>(&area, &ada, params)
+            .await
+            .unwrap_err();
         assert_eq!(refused, nothing("invalid_request"));
     }
     let relay = json!({"peerKey": key(), "relay": "not a relay"});
-    let refused = ask::<PeerRelay>(&area, &ada, relay).await.unwrap_err();
+    let refused = ask::<PeerGatewaysSetRelay>(&area, &ada, relay)
+        .await
+        .unwrap_err();
     assert_eq!(refused, nothing("invalid_request"));
     assert!(peers.asked.lock().unwrap().is_empty());
 }
@@ -219,8 +236,10 @@ async fn an_address_a_code_or_a_relay_that_can_not_be_read_asks_nobody() {
 async fn a_gateway_that_links_no_gateways_says_so() {
     let area = PeersArea { peers: None };
     let ada = owner(person("ada", "acme"));
-    let list = ask::<PeerList>(&area, &ada, json!({})).await.unwrap_err();
-    assert_eq!(list, nothing("peer_not_configured"));
-    let forget = ask::<PeerForget>(&area, &ada, json!({"peerKey": key()})).await;
-    assert_eq!(forget.unwrap_err(), nothing("peer_not_configured"));
+    let list = ask::<PeerGatewaysList>(&area, &ada, json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(list, nothing("not_supported"));
+    let forget = ask::<PeerGatewaysRemove>(&area, &ada, json!({"peerKey": key()})).await;
+    assert_eq!(forget.unwrap_err(), nothing("not_supported"));
 }

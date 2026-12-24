@@ -9,7 +9,7 @@ import {
   NessaCloudHookProvider,
   NessaCloudHooksStreamState,
   Refusal,
-  type NessaCloudHookCreateResult,
+  type WebhooksCreateResult,
   type NessaCloudHookSummary,
   type NessaCloudStatus,
 } from "@nessa/client/internal"
@@ -64,7 +64,7 @@ describe("WebhooksTab", () => {
       list: async () => ({
         state: "disconnected",
         streamState: NessaCloudHooksStreamState.Idle,
-        hooks: [],
+        items: [],
       }),
       create: vi.fn(),
       setSigningSecret: vi.fn(),
@@ -123,9 +123,9 @@ describe("WebhooksTab", () => {
           hookId: "hook_created_1",
           label: params.label,
           provider: params.provider,
-          conversationId: params.conversationId,
+          sessionId: params.conversationId,
           url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-          createdAt: 1_750_000_100,
+          createdAtSeconds: 1_750_000_100,
           deliveredCount: 0,
           needsSigningSecret: false,
         }
@@ -271,7 +271,7 @@ describe("WebhooksTab", () => {
       list: async () => ({
         state: "connected",
         streamState: NessaCloudHooksStreamState.Idle,
-        hooks: [],
+        items: [],
       }),
       create: async () => {
         throw new Refusal("nessaCloud.hooks", "webhooks_paused", "no", {
@@ -344,7 +344,7 @@ describe("WebhooksTab", () => {
       .mockResolvedValue({
         state: "connected",
         streamState: NessaCloudHooksStreamState.Live,
-        hooks: [],
+        items: [],
       })
     const webhooksGateway: NessaCloudWebhooksGateway = {
       list,
@@ -394,7 +394,7 @@ describe("WebhooksTab", () => {
       .mockResolvedValue({
         state: "connected",
         streamState: NessaCloudHooksStreamState.Live,
-        hooks: [],
+        items: [],
       })
     const webhooksGateway: NessaCloudWebhooksGateway = {
       list,
@@ -503,7 +503,7 @@ describe("WebhooksTab", () => {
       })),
       create: vi.fn(
         () =>
-          new Promise<NessaCloudHookCreateResult>((resolve) => {
+          new Promise<WebhooksCreateResult>((resolve) => {
             resolveCreate = resolve
           }),
       ),
@@ -565,9 +565,9 @@ describe("WebhooksTab", () => {
           hookId: "hook_stale",
           label: "Stale hook",
           provider: NessaCloudHookProvider.Github,
-          conversationId: CONVERSATION_ID,
+          sessionId: CONVERSATION_ID,
           url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-          createdAt: 1_750_000_000,
+          createdAtSeconds: 1_750_000_000,
           deliveredCount: 0,
           needsSigningSecret: false,
         },
@@ -585,9 +585,9 @@ describe("WebhooksTab", () => {
       hookId: "hook_fail_revoke",
       label: "Fail revoke hook",
       provider: NessaCloudHookProvider.Github,
-      conversationId: CONVERSATION_ID,
+      sessionId: CONVERSATION_ID,
       url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-      createdAt: 1_750_000_000,
+      createdAtSeconds: 1_750_000_000,
       deliveredCount: 1,
       needsSigningSecret: false,
     }
@@ -595,12 +595,12 @@ describe("WebhooksTab", () => {
       list: async () => ({
         state: "connected",
         streamState: NessaCloudHooksStreamState.Live,
-        hooks: [existing],
+        items: [existing],
       }),
       create: vi.fn(),
       setSigningSecret: vi.fn(),
       revoke: async () => {
-        throw new Refusal("nessaCloud.hooks", "nessa_cloud_upstream_unavailable", "no", {
+        throw new Refusal("nessaCloud.hooks", "cloud_unreachable", "no", {
           message: "down",
           listed: true,
           runId: "7K2MQ4RT9XWB",
@@ -666,7 +666,7 @@ describe("WebhooksTab", () => {
           ...params,
           hookId: "hook_1",
           url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
-          createdAt: 1_750_000_000,
+          createdAtSeconds: 1_750_000_000,
           deliveredCount: 0,
           needsSigningSecret: true,
         }

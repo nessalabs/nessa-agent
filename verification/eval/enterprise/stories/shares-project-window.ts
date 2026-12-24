@@ -84,14 +84,14 @@ export default story(
         },
         { requestId: `${tag}-project` },
       )
-    ).channel
+    ).project
     const chats: string[] = []
     for (const label of ["first", "second"]) {
       const conversationId = randomUUID()
       await newChat(sharer, {
-        conversationId,
+        sessionId: conversationId,
         agent: agents.codex.kind,
-        channelId: project.channelId,
+        projectId: project.projectId,
       })
       await replyTurn({
         client: sharer,
@@ -105,7 +105,7 @@ export default story(
     }
     const { issueId: issue } = (
       await sharer.issues.create({
-        projectId: project.channelId,
+        projectId: project.projectId,
         title: `Project share task ${seed}`,
         description: "What should be true: the shared project lists it.",
       })
@@ -115,19 +115,19 @@ export default story(
     const listedChats = async () =>
       sorted(
         (
-          await reader.sharing.listShareSessions({ channelId: project.channelId })
-        ).chats.map((chat) => chat.conversationId),
+          await reader.sharing.listShareSessions({ projectId: project.projectId })
+        ).items.map((chat) => chat.sessionId),
       )
 
     const own = await sharer.sharing.listShareSessions({
-      channelId: project.channelId,
+      projectId: project.projectId,
     })
     assert.deepEqual(
-      sorted(own.chats.map((chat) => chat.conversationId)),
+      sorted(own.items.map((chat) => chat.sessionId)),
       sorted(chats),
-      "the owner's share.chats lists both chats",
+      "the owner's shares.listSessions lists both chats",
     )
-    assert.equal(own.complete, true, "the owner's share.chats is complete")
+    assert.equal(own.complete, true, "the owner's shares.listSessions is complete")
     assert.deepEqual(await listedChats(), [], "nothing is shared yet")
 
     const chatShare = { kind: "conversation" as const, id: chats[0]! }
@@ -138,10 +138,10 @@ export default story(
     assert.deepEqual(
       await listedChats(),
       [chats[0]!],
-      "share.chats lists only the one shared chat",
+      "shares.listSessions lists only the one shared chat",
     )
 
-    const projectShare = { kind: "channel" as const, id: project.channelId }
+    const projectShare = { kind: "channel" as const, id: project.projectId }
     await sharer.sharing.setShare(
       { resource: projectShare, subject: readerSubject, access: "read" },
       { requestId: `${tag}-channel` },
@@ -149,14 +149,14 @@ export default story(
     assert.deepEqual(
       await listedChats(),
       sorted(chats),
-      "share.chats lists both chats once the project is shared",
+      "shares.listSessions lists both chats once the project is shared",
     )
     const pageData = await reader.sharing.listShareSessions({
-      channelId: project.channelId,
+      projectId: project.projectId,
     })
     assert.ok(
-      pageData.chats.every((chat) => chat.channelId === project.channelId),
-      "share.chats returns only rows inside the project",
+      pageData.items.every((chat) => chat.projectId === project.projectId),
+      "shares.listSessions returns only rows inside the project",
     )
 
     const readerWindow = await people.reader.window("chromium")
@@ -164,7 +164,7 @@ export default story(
     try {
       await advancedMode(page, abort)
       await closeSettings(page, abort)
-      const opened = await openSharedProject(page, project.channelId, abort)
+      const opened = await openSharedProject(page, project.projectId, abort)
       assert.equal(
         (await opened.count()) > 0 ? await opened.getAttribute("data-access") : null,
         "read",
@@ -229,13 +229,13 @@ export default story(
         "opening a chat of the shared project does not leave Shared with you over it",
       )
 
-      const shown = await openSharedProject(page, project.channelId, abort)
+      const shown = await openSharedProject(page, project.projectId, abort)
 
-      await sharer.sessions.archive({ conversationId: chats[1]! })
+      await sharer.sessions.archive({ sessionId: chats[1]! })
       assert.deepEqual(
         await listedChats(),
         [chats[0]!],
-        "archiving a chat removes it from share.chats",
+        "archiving a chat removes it from shares.listSessions",
       )
       await waitFor(
         async () => {
@@ -265,10 +265,10 @@ export default story(
       assert.deepEqual(
         await listedChats(),
         [],
-        "share.chats is empty once both shares stop",
+        "shares.listSessions is empty once both shares stop",
       )
 
-      await sharer.issues.addComment({ issue, body: "After the share stopped." })
+      await sharer.issues.addComment({ issueId: issue, body: "After the share stopped." })
       await shown
         .locator('.issues-view[data-phase="ended"]')
         .first()
@@ -286,10 +286,10 @@ export default story(
       assert.deepEqual(
         await listedChats(),
         [chats[0]!],
-        "share.chats lists the active chat again once re-shared",
+        "shares.listSessions lists the active chat again once re-shared",
       )
 
-      const back = page.locator(`[data-shared-project="${project.channelId}"]`)
+      const back = page.locator(`[data-shared-project="${project.projectId}"]`)
       const task = back.locator(`[id="issue-row-${issue}"]`)
       await waitFor(
         async () => {
@@ -315,9 +315,9 @@ export default story(
       )
 
       const nowhere = await reader.sharing.listShareSessions({
-        channelId: "ch_aaaaaaaaaa",
+        projectId: "ch_aaaaaaaaaa",
       })
-      assert.equal(nowhere.chats.length, 0, "unknown project lists no chats")
+      assert.equal(nowhere.items.length, 0, "unknown project lists no chats")
       assert.equal(nowhere.complete, true, "unknown project returns complete=true")
     } finally {
       await readerWindow.close()

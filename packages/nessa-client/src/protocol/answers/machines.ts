@@ -3,7 +3,7 @@ import type {
   BoatSignInState,
   BoatStatus,
   CloudBoxSummary,
-  DevicesListResult,
+  MachinesGetOverviewResult,
   NessaCloudHooksListResult,
   NessaCloudSignInState,
   NessaCloudStatus,
@@ -14,7 +14,7 @@ export function webAddress(address: string): boolean {
   return parsed?.protocol === "https:" || parsed?.protocol === "http:"
 }
 
-export function devicesList({ hub }: DevicesListResult): void {
+export function devicesList({ hub }: MachinesGetOverviewResult): void {
   if (
     hub &&
     (hub.memoryUsedBytes > hub.memoryTotalBytes ||
@@ -79,9 +79,9 @@ export function nessaCloudStatus(status: NessaCloudStatus): void {
 
 export function nessaCloudHooks(list: NessaCloudHooksListResult): void {
   if (
-    (list.state !== "connected" && list.hooks.length > 0) ||
+    (list.state !== "connected" && list.items.length > 0) ||
     (list.state !== "connected" && list.streamState !== "idle") ||
-    list.hooks.some((hook) => !webAddress(hook.url))
+    list.items.some((hook) => !webAddress(hook.url))
   )
     throw new TypeError("Invalid Nessa Cloud webhooks list")
 }

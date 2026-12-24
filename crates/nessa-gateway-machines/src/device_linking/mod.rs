@@ -10,8 +10,9 @@ use nessa_auth::domain::pairing::{
 };
 use nessa_auth::domain::Resource;
 use nessa_contract_machines::methods::{
-    PairingApprove, PairingCancel, PairingCreate, PairingDeny, PairingPending, PairingSetLinking,
-    PairingSetTunnel, PairingStatus, PairingTunnel, PhoneAuthorize, PhoneEndpoint, PhoneStatus,
+    PairingsApprove, PairingsCancel, PairingsCreate, PairingsDeny, PairingsGet, PairingsGetTunnel,
+    PairingsList, PairingsSetLinking, PairingsSetTunnel, PhonesAuthorize, PhonesGetAuthorization,
+    PhonesGetEndpoint,
 };
 use nessa_device_pairing::application::{Approval, NativeLinking};
 use nessa_device_pairing::infrastructure::{
@@ -171,18 +172,18 @@ impl DeviceLinkingArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<PairingCreate, _>(&area)
-            .on::<PairingPending, _>(&area)
-            .on::<PairingStatus, _>(&area)
-            .on::<PairingApprove, _>(&area)
-            .on::<PairingDeny, _>(&area)
-            .on::<PairingCancel, _>(&area)
-            .on::<PairingSetLinking, _>(&area)
-            .on::<PairingSetTunnel, _>(&area)
-            .on::<PairingTunnel, _>(&area)
-            .on::<PhoneEndpoint, _>(&area)
-            .on::<PhoneAuthorize, _>(&area)
-            .on::<PhoneStatus, _>(&area)
+            .on::<PairingsCreate, _>(&area)
+            .on::<PairingsList, _>(&area)
+            .on::<PairingsGet, _>(&area)
+            .on::<PairingsApprove, _>(&area)
+            .on::<PairingsDeny, _>(&area)
+            .on::<PairingsCancel, _>(&area)
+            .on::<PairingsSetLinking, _>(&area)
+            .on::<PairingsSetTunnel, _>(&area)
+            .on::<PairingsGetTunnel, _>(&area)
+            .on::<PhonesGetEndpoint, _>(&area)
+            .on::<PhonesAuthorize, _>(&area)
+            .on::<PhonesGetAuthorization, _>(&area)
     }
 
     fn pairing(&self) -> Result<&dyn OwnersPairing, NotPaired> {

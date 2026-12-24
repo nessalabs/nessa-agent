@@ -18,7 +18,7 @@ pub(super) fn status(now: Status) -> CopiesStatus {
         copied: now.copied,
         only_here: now.only_here,
         failed: now.failed,
-        last_copied_at: now.last_copied_at_ms,
+        last_copied_at_ms: now.last_copied_at_ms,
     }
 }
 

@@ -92,11 +92,11 @@ const refusals = {
   compute_unrecorded: () => "Nessa couldn’t write its record of this.",
   compute_storage_unavailable: () => "Nessa’s vault couldn’t be used. Try again.",
   vault_locked: () => "Unlock Nessa first.",
-  forbidden: notAManager,
-  unauthorized: notAManager,
+  not_allowed: notAManager,
+  not_signed_in: notAManager,
   invalid_request: (name) => `That isn’t a ${name} key.`,
-  response_too_large: () => "The answer was too large to show.",
-  temporarily_unavailable: () => "Nessa is busy. Try again.",
+  too_large: () => "The answer was too large to show.",
+  busy: () => "Nessa is busy. Try again.",
 } satisfies Record<string, Words>
 
 export type RentRefusal = keyof typeof refusals

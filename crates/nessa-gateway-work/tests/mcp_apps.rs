@@ -5,7 +5,7 @@ use nessa_agent_domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
 use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions, MAX_UI_URI_BYTES};
 use nessa_contract_work::{
     limits::MAX_MCP_CONTEXT_BYTES,
-    shapes::{McpReadResourceResult, McpUiCsp, McpUiPermissions},
+    shapes::{McpAppsGetResourceResult, McpUiCsp, McpUiPermissions},
 };
 use nessa_conversation::application::{
     ConversationCaller, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppRef,
@@ -17,7 +17,7 @@ use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::chat_refusals::ChatFailed;
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea};
 use nessa_product_codecs::mcp_apps::remote_details;
-use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, shapes::ConversationErrorCode as Code};
+use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, shapes::SessionErrorCode as Code};
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
@@ -25,24 +25,26 @@ use serde_json::{json, Value};
 const CHAT: &str = "abcdefab-cdef-4abc-8def-abcdefabcdef";
 const MOUNT: &str = "6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c";
 const METHODS: [&str; 5] = [
-    "mcp.callTool",
-    "mcp.readResource",
-    "mcp.sendMessage",
-    "mcp.updateModelContext",
-    "mcp.releaseApp",
+    "mcpApps.callTool",
+    "mcpApps.getResource",
+    "mcpApps.sendMessage",
+    "mcpApps.setModelContext",
+    "mcpApps.release",
 ];
 
 fn params(method: &str) -> Value {
     let mut params = json!({
-        "conversationId": CHAT,
+        "sessionId": CHAT,
         "requestId": "r-1",
-        "app": { "executionId": "e", "toolId": "t", "instanceId": MOUNT },
+        "app": { "turnId": "e", "toolId": "t", "instanceId": MOUNT },
     });
     let own = match method {
-        "mcp.callTool" => json!({ "server": "notes", "tool": "add", "argumentsJson": "{\"a\":1}" }),
-        "mcp.readResource" => json!({ "server": "notes", "uri": "ui://notes/board" }),
-        "mcp.sendMessage" => json!({ "server": "notes", "text": "Hello" }),
-        "mcp.updateModelContext" => {
+        "mcpApps.callTool" => {
+            json!({ "server": "notes", "tool": "add", "argumentsJson": "{\"a\":1}" })
+        }
+        "mcpApps.getResource" => json!({ "server": "notes", "uri": "ui://notes/board" }),
+        "mcpApps.sendMessage" => json!({ "server": "notes", "text": "Hello" }),
+        "mcpApps.setModelContext" => {
             json!({ "server": "notes", "text": "Row 3", "structuredContentJson": "{\"row\":3}" })
         }
         _ => json!({}),
@@ -212,7 +214,7 @@ async fn spec_workarea_035_every_method_passes_on_what_the_window_asked() {
     let changed = json!({ "requestId": "r-1", "applied": true });
     let read = json!({
         "uri": "ui://notes/board",
-        "mimeType": "text/html;profile=mcp-app",
+        "mediaType": "text/html;profile=mcp-app",
         "size": 12,
         "sha256": "f".repeat(64),
         "ticket": "t".repeat(43),
@@ -228,22 +230,22 @@ async fn spec_workarea_035_every_method_passes_on_what_the_window_asked() {
     });
     for (method, sent, answered) in [
         (
-            "mcp.callTool",
+            "mcpApps.callTool",
             "notes add Some(\"{\\\"a\\\":1}\")",
             json!({ "resultJson": "{\"content\":[]}" }),
         ),
-        ("mcp.readResource", "notes ui://notes/board", read),
+        ("mcpApps.getResource", "notes ui://notes/board", read),
         (
-            "mcp.sendMessage",
+            "mcpApps.sendMessage",
             "notes Hello",
-            json!({ "executionId": "app-1" }),
+            json!({ "turnId": "app-1" }),
         ),
         (
-            "mcp.updateModelContext",
+            "mcpApps.setModelContext",
             "notes Some(\"Row 3\") Some(\"{\\\"row\\\":3}\")",
             changed.clone(),
         ),
-        ("mcp.releaseApp", "released", changed),
+        ("mcpApps.release", "released", changed),
     ] {
         let gate = StandInGate::default();
         match asked(Some(calls.clone()), &gate, method, params(method)).await {
@@ -257,38 +259,37 @@ async fn spec_workarea_035_every_method_passes_on_what_the_window_asked() {
 #[tokio::test]
 async fn spec_workarea_035_a_request_past_its_bounds_reaches_no_chat() {
     let calls = Arc::new(Scripted::default());
-    let app =
-        |mount: &str| json!({ "executionId": "e", "toolId": "t", "instanceId": mount.to_owned() });
+    let app = |mount: &str| json!({ "turnId": "e", "toolId": "t", "instanceId": mount.to_owned() });
     let long_name = "x".repeat(MAX_MCP_NAME_BYTES + 1);
     let mut refused = vec![
-        ("mcp.callTool", "tool", json!("")),
-        ("mcp.callTool", "tool", json!(long_name)),
+        ("mcpApps.callTool", "tool", json!("")),
+        ("mcpApps.callTool", "tool", json!(long_name)),
         (
-            "mcp.readResource",
+            "mcpApps.getResource",
             "uri",
             json!("u".repeat(MAX_UI_URI_BYTES + 1)),
         ),
-        ("mcp.sendMessage", "text", json!("")),
+        ("mcpApps.sendMessage", "text", json!("")),
         (
-            "mcp.sendMessage",
+            "mcpApps.sendMessage",
             "text",
             json!("x".repeat(MAX_MCP_MESSAGE_BYTES + 1)),
         ),
         (
-            "mcp.updateModelContext",
+            "mcpApps.setModelContext",
             "text",
             json!("x".repeat(MAX_MCP_CONTEXT_BYTES + 1)),
         ),
         (
-            "mcp.updateModelContext",
+            "mcpApps.setModelContext",
             "structuredContentJson",
             json!("x".repeat(MAX_MCP_CONTEXT_BYTES + 1)),
         ),
     ];
     for method in METHODS {
-        refused.push((method, "conversationId", json!(CHAT.to_uppercase())));
+        refused.push((method, "sessionId", json!(CHAT.to_uppercase())));
         refused.push((method, "app", app(&MOUNT.to_uppercase())));
-        if method != "mcp.releaseApp" {
+        if method != "mcpApps.release" {
             refused.push((method, "server", json!("")));
             refused.push((method, "server", json!(long_name)));
         }
@@ -310,14 +311,16 @@ async fn spec_workarea_035_a_refused_caller_and_a_gateway_without_chats_do_nothi
     for method in METHODS {
         let calls = Arc::new(Scripted::default());
         let mut gate = StandInGate::default();
-        gate.refuses = Some(NotAdmitted { code: "forbidden" });
+        gate.refuses = Some(NotAdmitted {
+            code: "not_allowed",
+        });
         let told = asked(Some(calls.clone()), &gate, method, params(method)).await;
         assert!(matches!(told, Told::Refusal(_)), "{method}");
         assert!(calls.asked().is_empty(), "{method}");
         let refusal = refusal(None, method, params(method)).await;
         assert_eq!(
             (refusal.code, refusal.happened),
-            ("unknown_method", Happened::No),
+            ("not_supported", Happened::No),
             "{method}"
         );
     }
@@ -335,13 +338,13 @@ fn failed(code: Code, nothing_happened: bool) -> ChatFailed {
 #[tokio::test]
 async fn spec_workarea_036_each_method_says_why_and_whether_anything_happened() {
     let opens = &METHODS[..4];
-    let asks = ["mcp.callTool", "mcp.sendMessage"].as_slice();
-    let reaches = ["mcp.callTool", "mcp.readResource"].as_slice();
-    let sends = ["mcp.sendMessage"].as_slice();
+    let asks = ["mcpApps.callTool", "mcpApps.sendMessage"].as_slice();
+    let reaches = ["mcpApps.callTool", "mcpApps.getResource"].as_slice();
+    let sends = ["mcpApps.sendMessage"].as_slice();
     for (methods, codes) in [
         (
             METHODS.as_slice(),
-            &[Code::ConversationNotFound, Code::ConversationDeleted][..],
+            &[Code::SessionNotFound, Code::SessionDeleted][..],
         ),
         (
             opens,
@@ -373,8 +376,8 @@ async fn spec_workarea_036_each_method_says_why_and_whether_anything_happened() 
                 Code::ModelChangeUncertain,
             ],
         ),
-        (&["mcp.updateModelContext"], &[Code::McpRequestTooLarge]),
-        (&["mcp.callTool"], &[Code::McpToolNotForApp]),
+        (&["mcpApps.setModelContext"], &[Code::McpRequestTooLarge]),
+        (&["mcpApps.callTool"], &[Code::McpToolNotForApp]),
     ] {
         for (method, code) in methods
             .iter()
@@ -397,22 +400,12 @@ async fn spec_workarea_036_each_method_says_why_and_whether_anything_happened() 
 #[tokio::test]
 async fn spec_workarea_036_a_busy_lane_an_unlisted_code_and_a_servers_own_error() {
     for (code, nothing, told, happened) in [
-        (
-            Code::TemporarilyUnavailable,
-            false,
-            "temporarily_unavailable",
-            Happened::Unknown,
-        ),
+        (Code::Busy, false, "busy", Happened::Unknown),
         (Code::InvalidRequest, true, "invalid_request", Happened::No),
-        (
-            Code::RuleStale,
-            true,
-            "temporarily_unavailable",
-            Happened::No,
-        ),
+        (Code::RevisionMoved, true, "busy", Happened::No),
     ] {
         let calls = Scripted::failing(failed(code, nothing));
-        let refusal = refusal(Some(calls), "mcp.releaseApp", params("mcp.releaseApp")).await;
+        let refusal = refusal(Some(calls), "mcpApps.release", params("mcpApps.release")).await;
         assert_eq!((refusal.code, refusal.happened), (told, happened));
     }
     for remote in [remote_details(-32_602, "bad\nparams"), None] {
@@ -421,7 +414,7 @@ async fn spec_workarea_036_a_busy_lane_an_unlisted_code_and_a_servers_own_error(
             exit: None,
             ..failed(Code::McpRemoteError, false)
         });
-        let refusal = refusal(Some(calls), "mcp.callTool", params("mcp.callTool")).await;
+        let refusal = refusal(Some(calls), "mcpApps.callTool", params("mcpApps.callTool")).await;
         assert_eq!(
             (refusal.code, refusal.happened),
             ("mcp_remote_error", Happened::Unknown)
@@ -442,9 +435,9 @@ fn spec_workarea_035_the_largest_resource_is_answered_within_one_message() {
     .len();
     let per_source = (MAX_RESOURCE_META_BYTES - fixed) / (4 * 64);
     let list = vec!["\"".repeat((per_source - 3) / 2); 64];
-    let result = McpReadResourceResult {
+    let result = McpAppsGetResourceResult {
         uri,
-        mime_type: "text/html;profile=mcp-app".into(),
+        media_type: "text/html;profile=mcp-app".into(),
         size: 4 * 1024 * 1024,
         sha256: "f".repeat(64),
         ticket: "t".repeat(43),
@@ -477,12 +470,12 @@ fn spec_workarea_035_the_schema_states_the_bounds_the_area_keeps() {
     let schema: Value =
         serde_json::from_str(include_str!("../../../protocol/product/v1.json")).unwrap();
     for (shape, field, most) in [
-        ("McpCallToolParams", "server", MAX_MCP_NAME_BYTES),
-        ("McpCallToolParams", "tool", MAX_MCP_NAME_BYTES),
-        ("McpReadResourceParams", "server", MAX_MCP_NAME_BYTES),
-        ("McpReadResourceParams", "uri", MAX_UI_URI_BYTES),
-        ("McpSendMessageParams", "server", MAX_MCP_NAME_BYTES),
-        ("McpUpdateModelContextParams", "server", MAX_MCP_NAME_BYTES),
+        ("McpAppsCallToolParams", "server", MAX_MCP_NAME_BYTES),
+        ("McpAppsCallToolParams", "tool", MAX_MCP_NAME_BYTES),
+        ("McpAppsGetResourceParams", "server", MAX_MCP_NAME_BYTES),
+        ("McpAppsGetResourceParams", "uri", MAX_UI_URI_BYTES),
+        ("McpAppsSendMessageParams", "server", MAX_MCP_NAME_BYTES),
+        ("McpAppsSetModelContextParams", "server", MAX_MCP_NAME_BYTES),
     ] {
         let said = &schema["$defs"][shape]["properties"][field]["x-utf8MaxBytes"];
         assert_eq!(said.as_u64(), Some(most as u64), "{shape}.{field}");

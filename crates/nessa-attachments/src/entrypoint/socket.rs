@@ -1,4 +1,4 @@
-//! `attachment.write`: an upload's bytes in pieces over the product session,
+//! `attachments.writeUpload`: an upload's bytes in pieces over the product session,
 //! for a surface that cannot reach `PUT /attachments`. A phone over its native
 //! link is one: the link carries product messages and nothing else.
 //!

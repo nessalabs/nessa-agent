@@ -214,15 +214,15 @@ impl Client {
     async fn open(address: std::net::SocketAddr, token: &str) -> (Self, Value) {
         let (socket, _) = tokio::time::timeout(
             WAIT,
-            tokio_tungstenite::connect_async(format!("ws://{address}/session")),
+            tokio_tungstenite::connect_async(format!("ws://{address}/connection")),
         )
         .await
         .unwrap()
         .unwrap();
         let mut client = Self { socket, next: 0 };
         let challenge = client.read().await;
-        assert_eq!(challenge["event"], "session.challenge");
-        let ready=client.call("session.authenticate",json!({"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":token,"client":{"id":"synthetic-webhook-owner"},"surface":{"kind":"cli","instance":"synthetic-webhook-owner"}})).await;
+        assert_eq!(challenge["event"], "connection.challenged");
+        let ready=client.call("connection.authenticate",json!({"minVersion":1,"maxVersion":1,"nonce":challenge["payload"]["nonce"],"credential":token,"client":{"id":"synthetic-webhook-owner"},"surface":{"kind":"cli","instance":"synthetic-webhook-owner"}})).await;
         (client, ready)
     }
     async fn read(&mut self) -> Value {
@@ -508,7 +508,7 @@ async fn product_credential_issue_registers_and_share_targets_the_actual_webhook
     let f = Harness::new().await;
     let (mut client, ready) = Client::open(f.address, &f.owner).await;
     assert_eq!(ready["ok"], true);
-    let reply = client.call("credential.issue", issue_params()).await;
+    let reply = client.call("credentials.issue", issue_params()).await;
     assert_eq!(reply["ok"], true);
     assert!(reply["payload"].get("secret").is_none());
     assert_eq!(reply["payload"]["secretUnavailable"], true);
@@ -521,7 +521,7 @@ async fn product_credential_issue_registers_and_share_targets_the_actual_webhook
         .unwrap()
         .unwrap();
     assert_eq!(registered.target.principal.as_str(), "hook");
-    let shared=client.call("conversation.share",json!({"requestId":"product-share","conversationId":f.a.to_string(),"credentialId":credential.as_str(),"capabilities":["read"]})).await;
+    let shared=client.call("grants.set",json!({"requestId":"product-share","sessionId":f.a.to_string(),"credentialId":credential.as_str(),"capabilities":["read"]})).await;
     assert_eq!(shared["ok"], true, "{shared}");
     let grant = f
         .grants
@@ -552,7 +552,7 @@ async fn product_credential_issue_registers_and_share_targets_the_actual_webhook
         "webhook credential has no product session"
     );
     drop(unauthorized);
-    let unshared=client.call("conversation.unshare",json!({"requestId":"product-unshare","conversationId":f.a.to_string(),"credentialId":credential.as_str()})).await;
+    let unshared=client.call("grants.revoke",json!({"requestId":"product-unshare","sessionId":f.a.to_string(),"credentialId":credential.as_str()})).await;
     assert_eq!(unshared["ok"], true);
     assert!(f
         .grants
@@ -562,7 +562,7 @@ async fn product_credential_issue_registers_and_share_targets_the_actual_webhook
         .is_none());
     let revoked = client
         .call(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId":"product-revoke","credentialId":credential.as_str()}),
         )
         .await;
@@ -582,7 +582,8 @@ async fn lost_product_observer_and_cancelled_shutdown_observer_retain_the_actual
     let f = Harness::with_issue_pause(Some(pause.clone())).await;
     let (mut client, ready) = Client::open(f.address, &f.owner).await;
     assert_eq!(ready["ok"], true);
-    let caller = tokio::spawn(async move { client.call("credential.issue", issue_params()).await });
+    let caller =
+        tokio::spawn(async move { client.call("credentials.issue", issue_params()).await });
     tokio::time::timeout(WAIT, pause.entered.notified())
         .await
         .unwrap();
@@ -633,7 +634,8 @@ async fn first_issue_worker_panic_seals_admission_and_does_not_confirm_cleanup()
     let f = Harness::with_issue_pause(Some(pause.clone())).await;
     let (mut client, ready) = Client::open(f.address, &f.owner).await;
     assert_eq!(ready["ok"], true);
-    let caller = tokio::spawn(async move { client.call("credential.issue", issue_params()).await });
+    let caller =
+        tokio::spawn(async move { client.call("credentials.issue", issue_params()).await });
     tokio::time::timeout(WAIT, pause.entered.notified())
         .await
         .unwrap();
@@ -728,13 +730,13 @@ async fn ordinary_issue_replay_and_revoke_keep_their_existing_product_contract()
     let f = Harness::new().await;
     let (mut client, ready) = Client::open(f.address, &f.owner).await;
     assert_eq!(ready["ok"], true);
-    let issued = client.call("credential.issue", ordinary_params()).await;
+    let issued = client.call("credentials.issue", ordinary_params()).await;
     assert_eq!(issued["ok"], true);
     assert!(issued["payload"]["secret"].as_str().is_some());
     let id = CredentialId::new(issued["payload"]["credential"]["id"].as_str().unwrap()).unwrap();
     assert!(f.store.registration(id.clone()).await.unwrap().is_none());
     assert!(f.store.intents().await.unwrap().is_empty());
-    let replay = client.call("credential.issue", ordinary_params()).await;
+    let replay = client.call("credentials.issue", ordinary_params()).await;
     assert_eq!(replay["ok"], true);
     assert_eq!(
         replay["payload"]["credential"],
@@ -745,7 +747,7 @@ async fn ordinary_issue_replay_and_revoke_keep_their_existing_product_contract()
     assert_eq!(f.issued.lock().unwrap().len(), 1);
     let revoked = client
         .call(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId":"ordinary-revoke","credentialId":id.as_str()}),
         )
         .await;
@@ -759,14 +761,14 @@ async fn configured_replay_preserves_identity_and_a_new_command_conflicts_before
     let f = Harness::new().await;
     let (mut client, ready) = Client::open(f.address, &f.owner).await;
     assert_eq!(ready["ok"], true);
-    let first = client.call("credential.issue", issue_params()).await;
+    let first = client.call("credentials.issue", issue_params()).await;
     assert_eq!(first["ok"], true);
-    let replay = client.call("credential.issue", issue_params()).await;
+    let replay = client.call("credentials.issue", issue_params()).await;
     assert_eq!(replay["ok"], true);
     assert_eq!(replay["payload"], first["payload"]);
     let mut changed = issue_params();
     changed["requestId"] = json!("other-webhook-command");
-    let refused = client.call("credential.issue", changed).await;
+    let refused = client.call("credentials.issue", changed).await;
     assert_eq!(refused["ok"], false);
     assert_eq!(refused["error"]["code"], "credential_conflict");
     assert_eq!(
@@ -792,13 +794,13 @@ async fn configured_and_ordinary_product_issue_share_the_same_retained_issuance_
     let f = Harness::with_issue_pause(Some(pause.clone())).await;
     let (mut hook, ready) = Client::open(f.address, &f.owner).await;
     assert_eq!(ready["ok"], true);
-    let hook = tokio::spawn(async move { hook.call("credential.issue", issue_params()).await });
+    let hook = tokio::spawn(async move { hook.call("credentials.issue", issue_params()).await });
     tokio::time::timeout(WAIT, pause.entered.notified())
         .await
         .unwrap();
     let (mut ordinary, ready) = Client::open(f.address, &f.owner).await;
     let ordinary =
-        tokio::spawn(async move { ordinary.call("credential.issue", ordinary_params()).await });
+        tokio::spawn(async move { ordinary.call("credentials.issue", ordinary_params()).await });
     let admitted = tokio::time::timeout(WAIT, async {
         while f.runtime.ordinary_in_flight() != 2 {
             tokio::task::yield_now().await;
@@ -839,7 +841,7 @@ async fn production_cleanup_joins_the_retained_issue_and_seals_before_reader_dra
     assert_eq!(ready["ok"], true);
     let caller = tokio::spawn(async move {
         client
-            .call_until_close("credential.issue", issue_params())
+            .call_until_close("credentials.issue", issue_params())
             .await
     });
     tokio::time::timeout(WAIT, pause.entered.notified())
@@ -909,9 +911,9 @@ async fn product_comment_share_is_refused_without_creating_a_principal_grant() {
     let f = Harness::new().await;
     let (mut client, ready) = Client::open(f.address, &f.owner).await;
     assert_eq!(ready["ok"], true);
-    let issued = client.call("credential.issue", issue_params()).await;
+    let issued = client.call("credentials.issue", issue_params()).await;
     assert_eq!(issued["ok"], true);
-    let refused=client.call("conversation.share",json!({"requestId":"forbidden-comment","conversationId":f.a.to_string(),"credentialId":issued["payload"]["credential"]["id"],"capabilities":["read","comment"]})).await;
+    let refused=client.call("grants.set",json!({"requestId":"forbidden-comment","sessionId":f.a.to_string(),"credentialId":issued["payload"]["credential"]["id"],"capabilities":["read","comment"]})).await;
     assert_eq!(refused["ok"], false);
     assert_eq!(refused["error"]["code"], "capabilities_refused");
     assert!(f
@@ -930,28 +932,25 @@ async fn production_cleanup_waits_for_physical_share_and_unshare_mutations() {
         let f = Harness::new().await;
         let (mut client, ready) = Client::open(f.address, &f.owner).await;
         assert_eq!(ready["ok"], true);
-        let issued = client.call("credential.issue", issue_params()).await;
+        let issued = client.call("credentials.issue", issue_params()).await;
         assert_eq!(issued["ok"], true);
         let credential = issued["payload"]["credential"]["id"]
             .as_str()
             .unwrap()
             .to_owned();
-        let share = json!({"requestId":"initial-share","conversationId":f.a.to_string(),"credentialId":credential,"capabilities":["read"]});
+        let share = json!({"requestId":"initial-share","sessionId":f.a.to_string(),"credentialId":credential,"capabilities":["read"]});
         if unshare {
-            assert_eq!(
-                client.call("conversation.share", share.clone()).await["ok"],
-                true
-            );
+            assert_eq!(client.call("grants.set", share.clone()).await["ok"], true);
         }
         let pause = GrantWritePause::new();
         f.grants.pause_grant_writes(pause.clone());
         let method = if unshare {
-            "conversation.unshare"
+            "grants.revoke"
         } else {
-            "conversation.share"
+            "grants.set"
         };
         let params = if unshare {
-            json!({"requestId":"retained-unshare","conversationId":f.a.to_string(),"credentialId":credential})
+            json!({"requestId":"retained-unshare","sessionId":f.a.to_string(),"credentialId":credential})
         } else {
             share
         };
@@ -1016,24 +1015,24 @@ async fn ordinary_unpaired_targets_stay_unpaired_and_a_nonowner_cannot_share_the
     let f = Harness::new().await;
     let (mut owner, ready) = Client::open(f.address, &f.owner).await;
     assert_eq!(ready["ok"], true);
-    let hook = owner.call("credential.issue", issue_params()).await;
+    let hook = owner.call("credentials.issue", issue_params()).await;
     assert_eq!(hook["ok"], true);
     let mut params = ordinary_params();
     params["principal"]["kind"] = json!("human");
     params["principal"]["displayName"] = json!("Ordinary person");
-    let ordinary = owner.call("credential.issue", params).await;
+    let ordinary = owner.call("credentials.issue", params).await;
     assert_eq!(ordinary["ok"], true);
     let target = ordinary["payload"]["credential"]["id"].as_str().unwrap();
-    let refused=owner.call("conversation.share",json!({"requestId":"unpaired-control","conversationId":f.a.to_string(),"credentialId":target,"capabilities":["read"]})).await;
+    let refused=owner.call("grants.set",json!({"requestId":"unpaired-control","sessionId":f.a.to_string(),"credentialId":target,"capabilities":["read"]})).await;
     assert_eq!(refused["ok"], false);
-    assert_eq!(refused["error"]["code"], "share_target_not_paired");
+    assert_eq!(refused["error"]["code"], "device_not_paired");
     let (mut ordinary_client, ready) =
         Client::open(f.address, ordinary["payload"]["secret"].as_str().unwrap()).await;
     assert_eq!(
         ready["ok"], true,
         "the control is an authenticated ordinary member"
     );
-    let refused=ordinary_client.call("conversation.share",json!({"requestId":"nonowner-control","conversationId":f.a.to_string(),"credentialId":hook["payload"]["credential"]["id"],"capabilities":["read"]})).await;
+    let refused=ordinary_client.call("grants.set",json!({"requestId":"nonowner-control","sessionId":f.a.to_string(),"credentialId":hook["payload"]["credential"]["id"],"capabilities":["read"]})).await;
     assert_eq!(refused["ok"], false);
     assert!(f
         .grants
@@ -1060,7 +1059,7 @@ async fn deleted_conversation_unshare_preserves_webhook_and_departed_receiver_cl
         assert_eq!(ready["ok"], true);
         let issued = owner
             .call(
-                "credential.issue",
+                "credentials.issue",
                 if webhook {
                     issue_params()
                 } else {
@@ -1073,7 +1072,7 @@ async fn deleted_conversation_unshare_preserves_webhook_and_departed_receiver_cl
             CredentialId::new(issued["payload"]["credential"]["id"].as_str().unwrap()).unwrap();
         let principal = PrincipalId::new(if webhook { "hook" } else { "ordinary" }).unwrap();
         if webhook {
-            assert_eq!(owner.call("conversation.share",json!({"requestId":"grant-before-deletion","conversationId":f.a.to_string(),"credentialId":credential.as_str(),"capabilities":["read"]})).await["ok"],true);
+            assert_eq!(owner.call("grants.set",json!({"requestId":"grant-before-deletion","sessionId":f.a.to_string(),"credentialId":credential.as_str(),"capabilities":["read"]})).await["ok"],true);
         } else {
             // Real canonical legacy grant whose receiver is no longer paired.
             // Unshare must remove it without requiring that departed binding.
@@ -1121,7 +1120,7 @@ async fn deleted_conversation_unshare_preserves_webhook_and_departed_receiver_cl
             )
             .await
             .unwrap();
-        let revoked=owner.call("conversation.unshare",json!({"requestId":"revoke-deleted","conversationId":f.a.to_string(),"credentialId":credential.as_str()})).await;
+        let revoked=owner.call("grants.revoke",json!({"requestId":"revoke-deleted","sessionId":f.a.to_string(),"credentialId":credential.as_str()})).await;
         let grant = f
             .grants
             .grants(&f.a)
@@ -1146,7 +1145,7 @@ async fn malformed_action_attribution_is_refused_before_new_target_classificatio
     let f = Harness::new().await;
     let (mut owner, ready) = Client::open(f.address, &f.owner).await;
     assert_eq!(ready["ok"], true);
-    let issued = owner.call("credential.issue", issue_params()).await;
+    let issued = owner.call("credentials.issue", issue_params()).await;
     assert_eq!(issued["ok"], true);
     f.grants
         .record_deletion(
@@ -1162,15 +1161,15 @@ async fn malformed_action_attribution_is_refused_before_new_target_classificatio
         )
         .await
         .unwrap();
-    for method in ["conversation.share", "conversation.unshare"] {
+    for method in ["grants.set", "grants.revoke"] {
         for conversation in [Uuid::new_v4().to_string(), f.a.to_string()] {
             for request in [
                 String::new(),
                 "invalid\nrequest".to_owned(),
                 "x".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES + 1),
             ] {
-                let mut params = json!({"requestId":request,"conversationId":conversation,"credentialId":issued["payload"]["credential"]["id"]});
-                if method == "conversation.share" {
+                let mut params = json!({"requestId":request,"sessionId":conversation,"credentialId":issued["payload"]["credential"]["id"]});
+                if method == "grants.set" {
                     params["capabilities"] = json!(["read"]);
                 }
                 let refused = owner.call(method, params).await;
@@ -1194,7 +1193,7 @@ mod delivery;
 async fn fresh_public_issue_retires_an_expired_idle_registration_before_reissue() {
     let f = Harness::new().await;
     let (mut client, _) = Client::open(f.address, &f.owner).await;
-    let first = client.call("credential.issue", issue_params()).await;
+    let first = client.call("credentials.issue", issue_params()).await;
     assert_eq!(first["ok"], true, "{first}");
     let old = CredentialId::new(first["payload"]["credential"]["id"].as_str().unwrap()).unwrap();
     let original = f.store.intents().await.unwrap().pop().unwrap();
@@ -1203,7 +1202,7 @@ async fn fresh_public_issue_retires_an_expired_idle_registration_before_reissue(
     let mut request = issue_params();
     request["requestId"] = json!("reissue-after-expiry");
     request["expiresAt"] = json!(200);
-    let next = client.call("credential.issue", request).await;
+    let next = client.call("credentials.issue", request).await;
     // Collect cleanup before assertions so a failing counterexample owns no server.
     let intents = f.store.intents().await.unwrap();
     let old_registration = f.store.registration(old.clone()).await.unwrap();
@@ -1226,7 +1225,7 @@ async fn fresh_public_issue_retires_an_expired_idle_registration_before_reissue(
 async fn cold_runtime_without_seeds_replays_webhook_history_before_ordinary_routing() {
     let f = Harness::new().await;
     let (mut client, _) = Client::open(f.address, &f.owner).await;
-    let first = client.call("credential.issue", issue_params()).await;
+    let first = client.call("credentials.issue", issue_params()).await;
     assert_eq!(first["ok"], true);
     let original = f.store.intents().await.unwrap().pop().unwrap();
     let root = f._root.clone();

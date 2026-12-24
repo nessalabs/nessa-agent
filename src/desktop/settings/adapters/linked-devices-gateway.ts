@@ -6,8 +6,8 @@ import {
   type ClientGroups,
   type ConnectionState,
   type PairingOwnerStatus,
-  type PairingPendingResult,
-  type PairingTunnelResult,
+  type PairingsListResult,
+  type PairingsGetTunnelResult,
   type PairingRefusalCode as PairingRefusal,
 } from "@nessa/client/internal"
 import { linkedDevicesOf } from "../../adapters/linked-device"
@@ -83,20 +83,20 @@ export interface LinkedDevicesGateway {
 
 /** The pairing refusals, each one sentence in the model. */
 const pairingFailure: Record<PairingRefusal, FailureKind> = {
-  [PairingRefusalCode.PairingNotConfigured]: "notConfigured",
+  [PairingRefusalCode.NotSupported]: "notConfigured",
   [PairingRefusalCode.PairingNotFound]: "notFound",
   [PairingRefusalCode.PairingSlotOccupied]: "slotOccupied",
-  [PairingRefusalCode.PairingCapacity]: "capacity",
+  [PairingRefusalCode.PairingLimitReached]: "capacity",
   [PairingRefusalCode.PairingConflict]: "conflict",
   [PairingRefusalCode.PairingIneligible]: "ineligible",
-  [PairingRefusalCode.PairingBusy]: "busy",
-  [PairingRefusalCode.PairingUnavailable]: "unavailable",
+  [PairingRefusalCode.Busy]: "busy",
+  [PairingRefusalCode.Unavailable]: "unavailable",
   [PairingRefusalCode.PairingAddressInUse]: "addressInUse",
-  [PairingRefusalCode.PairingAuditUnavailable]: "auditUnavailable",
+  [PairingRefusalCode.AuditUnavailable]: "auditUnavailable",
   [PairingRefusalCode.PairingLinkingOff]: "linkingOff",
   [PairingRefusalCode.PairingTunnelIncomplete]: "tunnelIncomplete",
   [PairingRefusalCode.Forbidden]: "refused",
-  [PairingRefusalCode.Unauthorized]: "unauthorized",
+  [PairingRefusalCode.Unauthorized]: "not_signed_in",
   [PairingRefusalCode.InvalidRequest]: "invalid",
   [PairingRefusalCode.TemporarilyUnavailable]: "temporarilyUnavailable",
 }
@@ -174,7 +174,7 @@ function tunnelFailureOf(failure: string | undefined): TunnelFailure | undefined
   }
 }
 
-function tunnelOf(answer: PairingTunnelResult): TunnelRead {
+function tunnelOf(answer: PairingsGetTunnelResult): TunnelRead {
   const failure = tunnelFailureOf(answer.failure)
   return {
     enabled: answer.enabled,
@@ -230,7 +230,7 @@ async function outcomeOf<T>(run: () => Promise<T>): Promise<Outcome<T>> {
 }
 
 async function readAll(calls: LinkedDevicesClient): Promise<Outcome<ReadValue>> {
-  let pending: PairingPendingResult
+  let pending: PairingsListResult
   try {
     pending = await calls.machines.listPairings()
   } catch (error) {

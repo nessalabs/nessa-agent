@@ -7,7 +7,7 @@
 //! ```text
 //! config.json native.tunnel + the token file ──▶ TunnelSetting ──▶ composition picks the provider's service
 //! shepherd ServiceSupervisor (failure kind) + LaunchRefusal ──▶ composition::tunnel ──▶ watch<TunnelStatus>
-//!   ──▶ pairing.tunnel, server.reach
+//!   ──▶ pairings.getTunnel, gateway.getReach
 //! ```
 use nessa_protocol::tunnel::TunnelAddress;
 use sha2::{Digest, Sha256};
@@ -190,9 +190,9 @@ impl TunnelSetting {
 /// Why a device tunnel secret was revoked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SecretRevocation {
-    /// The device was unpaired (`pairing.cancel` of an active enrollment).
+    /// The device was unpaired (`pairings.cancel` of an active enrollment).
     Unpaired,
-    /// Its credential was revoked (`credential.revoke`).
+    /// Its credential was revoked (`credentials.revoke`).
     CredentialRevoked,
 }
 

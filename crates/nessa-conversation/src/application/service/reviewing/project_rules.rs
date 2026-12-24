@@ -1364,7 +1364,7 @@ impl ConversationService {
                         tracing::warn!(
                             project_id,
                             ask_id = %settled.ask.ask_id,
-                            "rule.change denied for settled rule question decline; closing question"
+                            "projects.changeRule denied for settled rule question decline; closing question"
                         );
                         self.withdraw_rule_question(
                             &organization,
@@ -1474,7 +1474,7 @@ impl ConversationService {
                         tracing::warn!(
                             project_id,
                             ask_id = %settled.ask.ask_id,
-                            "rule.change denied for settled rule question confirm; closing question"
+                            "projects.changeRule denied for settled rule question confirm; closing question"
                         );
                         self.withdraw_rule_question(
                             &organization,

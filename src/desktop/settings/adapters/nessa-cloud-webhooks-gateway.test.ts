@@ -128,7 +128,7 @@ describe("nessaCloudWebhooksGateway", () => {
     await gw.create({
       label: "Alerts",
       provider: NessaCloudHookProvider.Github,
-      conversationId: CONVERSATION_ID,
+      sessionId: CONVERSATION_ID,
     })
     await gw.setSigningSecret("hook_1", "whsec_1234")
     await gw.revoke("hook_abc12")

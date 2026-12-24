@@ -5,9 +5,8 @@ use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{MembershipRole, PrincipalId};
 use nessa_contract_sessions::methods::{
-    ConversationCreate, ConversationFork, ConversationMessage, ConversationMessageStatus,
-    ConversationReceipt, ConversationSend, ConversationSetProfile, ConversationSteer,
-    ConversationStop,
+    SessionsAddNote, SessionsCreate, SessionsFork, SessionsGetNote, SessionsGetReceipt,
+    SessionsSend, SessionsSetProfile, SessionsSteer, TurnsStop,
 };
 use nessa_conversation::application::{
     error_code, AccessAction, ConversationError, SentFrom, SubmittedArtifact, SubmittedMessage,
@@ -22,7 +21,7 @@ use nessa_gateway_sessions::stand_ins::{
 use nessa_gateway_sessions::{
     Beside, NoConversations, NotRun, ReplyTimes, SendingArea, Shut, Standings,
 };
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
 use nessa_session_view::view::ConversationAgentExit;
@@ -32,15 +31,15 @@ const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 const COPY: &str = "6ba7b811-9dad-41d1-80b4-00c04fd430c8";
 
 const METHODS: [&str; 9] = [
-    "conversation.create",
-    "conversation.fork",
-    "conversation.setProfile",
-    "conversation.send",
-    "conversation.steer",
-    "conversation.stop",
-    "conversation.receipt",
-    "conversation.message",
-    "conversation.messageStatus",
+    "sessions.create",
+    "sessions.fork",
+    "sessions.setProfile",
+    "sessions.send",
+    "sessions.steer",
+    "turns.stop",
+    "sessions.getReceipt",
+    "sessions.addNote",
+    "sessions.getNote",
 ];
 
 struct Setup {
@@ -101,14 +100,14 @@ fn chat() -> ConversationId {
 }
 
 fn with(chat: &str, more: Value) -> Value {
-    let mut params = json!({ "conversationId": chat, "requestId": "request" });
+    let mut params = json!({ "sessionId": chat, "requestId": "request" });
     let given = params.as_object_mut().unwrap();
     given.extend(more.as_object().unwrap().clone());
     params
 }
 
 fn says(text: &str) -> Value {
-    json!({ "executionId": "turn", "text": text, "attachments": [], "files": [] })
+    json!({ "turnId": "turn", "text": text, "attachments": [], "files": [] })
 }
 
 async fn call_as(
@@ -117,35 +116,29 @@ async fn call_as(
     method: &str,
     chat: &str,
 ) -> Result<Value, Said> {
-    let turn = || with(chat, json!({ "executionId": "turn" }));
+    let turn = || with(chat, json!({ "turnId": "turn" }));
     match method {
-        "conversation.create" => {
-            ask::<ConversationCreate>(area, caller, with(chat, json!({}))).await
+        "sessions.create" => ask::<SessionsCreate>(area, caller, with(chat, json!({}))).await,
+        "sessions.fork" => {
+            let source = json!({ "sourceSessionId": CHAT });
+            ask::<SessionsFork>(area, caller, with(chat, source)).await
         }
-        "conversation.fork" => {
-            let source = json!({ "sourceConversationId": CHAT });
-            ask::<ConversationFork>(area, caller, with(chat, source)).await
-        }
-        "conversation.setProfile" => {
+        "sessions.setProfile" => {
             let profile = json!({ "profileId": "pf_abcdefghij" });
-            ask::<ConversationSetProfile>(area, caller, with(chat, profile)).await
+            ask::<SessionsSetProfile>(area, caller, with(chat, profile)).await
         }
-        "conversation.send" => {
-            ask::<ConversationSend>(area, caller, with(chat, says("hello"))).await
+        "sessions.send" => ask::<SessionsSend>(area, caller, with(chat, says("hello"))).await,
+        "sessions.steer" => ask::<SessionsSteer>(area, caller, with(chat, says("hello"))).await,
+        "turns.stop" => ask::<TurnsStop>(area, caller, turn()).await,
+        "sessions.getReceipt" => {
+            let stop = json!({ "operation": "stop", "turnId": "turn" });
+            ask::<SessionsGetReceipt>(area, caller, with(chat, stop)).await
         }
-        "conversation.steer" => {
-            ask::<ConversationSteer>(area, caller, with(chat, says("hello"))).await
-        }
-        "conversation.stop" => ask::<ConversationStop>(area, caller, turn()).await,
-        "conversation.receipt" => {
-            let stop = json!({ "operation": "stop", "executionId": "turn" });
-            ask::<ConversationReceipt>(area, caller, with(chat, stop)).await
-        }
-        "conversation.message" => {
+        "sessions.addNote" => {
             let note = json!({ "text": "look", "delivery": "next_turn" });
-            ask::<ConversationMessage>(area, caller, with(chat, note)).await
+            ask::<SessionsAddNote>(area, caller, with(chat, note)).await
         }
-        _ => ask::<ConversationMessageStatus>(area, caller, with(chat, json!({}))).await,
+        _ => ask::<SessionsGetNote>(area, caller, with(chat, json!({}))).await,
     }
 }
 
@@ -154,7 +147,7 @@ async fn call(area: &SendingArea, method: &str, chat: &str) -> Result<Value, Sai
 }
 
 async fn receipt(area: &SendingArea, asked: Value) -> Result<Value, Said> {
-    ask::<ConversationReceipt>(area, &me(), with(CHAT, asked)).await
+    ask::<SessionsGetReceipt>(area, &me(), with(CHAT, asked)).await
 }
 
 fn nothing(code: &'static str) -> Said {
@@ -164,13 +157,10 @@ fn nothing(code: &'static str) -> Said {
 #[tokio::test]
 async fn spec_sessarea_081_a_chat_is_made_and_its_receipt_is_found() {
     let setup = an_owner();
-    let made = json!({ "conversationId": CHAT });
+    let made = json!({ "sessionId": CHAT });
     let ready = json!({ "found": true, "requestId": "request", "stage": "ready" });
 
-    assert_eq!(
-        call(&setup.area, "conversation.create", CHAT).await,
-        Ok(made)
-    );
+    assert_eq!(call(&setup.area, "sessions.create", CHAT).await, Ok(made));
     assert_eq!(
         receipt(&setup.area, json!({ "operation": "create" })).await,
         Ok(ready)
@@ -179,8 +169,8 @@ async fn spec_sessarea_081_a_chat_is_made_and_its_receipt_is_found() {
         setup.phone.asked(),
         [PhoneAsked::Start(None, ConversationApprovalMode::Auto)]
     );
-    let copied = call(&setup.area, "conversation.fork", COPY).await;
-    assert_eq!(copied, Ok(json!({ "conversationId": COPY })));
+    let copied = call(&setup.area, "sessions.fork", COPY).await;
+    assert_eq!(copied, Ok(json!({ "sessionId": COPY })));
     assert_eq!(setup.door.read(), [chat()]);
     let copy = setup
         .kept
@@ -188,7 +178,7 @@ async fn spec_sessarea_081_a_chat_is_made_and_its_receipt_is_found() {
         .unwrap();
     assert_eq!(copy.from.unwrap().source, chat());
 
-    let profile = call(&setup.area, "conversation.setProfile", CHAT).await;
+    let profile = call(&setup.area, "sessions.setProfile", CHAT).await;
     assert_eq!(
         profile,
         Ok(json!({ "requestId": "request", "applied": true }))
@@ -203,8 +193,8 @@ async fn spec_sessarea_081_a_phone_may_not_start_every_chat() {
     let full = with(CHAT, json!({ "approvalMode": "full" }));
 
     assert_eq!(
-        ask::<ConversationCreate>(&setup.area, &me(), full).await,
-        Err(nothing("forbidden"))
+        ask::<SessionsCreate>(&setup.area, &me(), full).await,
+        Err(nothing("not_allowed"))
     );
     assert_eq!(
         setup.phone.asked(),
@@ -218,10 +208,10 @@ async fn spec_sessarea_081_a_phone_may_not_start_every_chat() {
 
 #[tokio::test]
 async fn spec_sessarea_081_a_chat_that_may_not_be_read_is_not_copied() {
-    let setup = behind(StandInDoor::hiding(Shut::Because("conversation_not_found")));
+    let setup = behind(StandInDoor::hiding(Shut::Because("session_not_found")));
     assert_eq!(
-        call(&setup.area, "conversation.fork", COPY).await,
-        Err(nothing("conversation_not_found"))
+        call(&setup.area, "sessions.fork", COPY).await,
+        Err(nothing("session_not_found"))
     );
     assert!(setup
         .kept
@@ -232,13 +222,11 @@ async fn spec_sessarea_081_a_chat_that_may_not_be_read_is_not_copied() {
 #[tokio::test]
 async fn spec_sessarea_082_a_turn_is_sent_stopped_and_looked_up() {
     let setup = an_owner();
-    call(&setup.area, "conversation.create", CHAT)
-        .await
-        .unwrap();
+    call(&setup.area, "sessions.create", CHAT).await.unwrap();
 
     assert_eq!(
-        call(&setup.area, "conversation.send", CHAT).await,
-        Ok(json!({ "executionId": "turn", "disposition": "queued" }))
+        call(&setup.area, "sessions.send", CHAT).await,
+        Ok(json!({ "turnId": "turn", "disposition": "queued" }))
     );
     assert_eq!(setup.times.queued(), [(chat(), "turn".to_owned())]);
     let sent = setup.kept.chat(&chat()).unwrap();
@@ -250,25 +238,25 @@ async fn spec_sessarea_082_a_turn_is_sent_stopped_and_looked_up() {
     assert_eq!(turn.message.sent_from.as_ref().unwrap().client, "stand-in");
 
     let settled = |outcome: &str| json!({ "found": true, "requestId": "request", "stage": "settled", "outcome": outcome });
-    let missing = json!({ "operation": "steer", "executionId": "other", "text": "hello" });
+    let missing = json!({ "operation": "steer", "turnId": "other", "text": "hello" });
     assert_eq!(
         receipt(&setup.area, missing).await,
-        Err(nothing("submission_conflict"))
+        Err(nothing("request_reused"))
     );
     assert_eq!(
-        call(&setup.area, "conversation.stop", CHAT).await,
+        call(&setup.area, "turns.stop", CHAT).await,
         Ok(json!({ "requestId": "request", "stage": "settled", "outcome": "already_final" }))
     );
     assert_eq!(
-        call(&setup.area, "conversation.receipt", CHAT).await,
+        call(&setup.area, "sessions.getReceipt", CHAT).await,
         Ok(settled("already_final"))
     );
     let none = with(
         CHAT,
-        json!({ "operation": "stop", "executionId": "turn", "requestId": "no" }),
+        json!({ "operation": "stop", "turnId": "turn", "requestId": "no" }),
     );
     assert_eq!(
-        ask::<ConversationReceipt>(&setup.area, &me(), none).await,
+        ask::<SessionsGetReceipt>(&setup.area, &me(), none).await,
         Ok(json!({ "found": false, "requestId": "no" }))
     );
 }
@@ -277,7 +265,7 @@ async fn said_in(area: &SendingArea, caller: &Caller, more: Value) {
     let mut params = says("hello");
     let given = params.as_object_mut().unwrap();
     given.extend(more.as_object().unwrap().clone());
-    let sent = ask::<ConversationSend>(area, caller, with(CHAT, params)).await;
+    let sent = ask::<SessionsSend>(area, caller, with(CHAT, params)).await;
     sent.unwrap();
 }
 
@@ -290,9 +278,7 @@ fn message(setup: &Setup) -> SubmittedMessage {
 #[tokio::test]
 async fn spec_sessarea_082_a_turn_keeps_the_artifact_it_names() {
     let setup = an_owner();
-    call(&setup.area, "conversation.create", CHAT)
-        .await
-        .unwrap();
+    call(&setup.area, "sessions.create", CHAT).await.unwrap();
     let artifact = "0123456789abcdef0123456789abcdef";
     let named = json!({ "artifactId": artifact, "version": 2, "quote": "One." });
     said_in(&setup.area, &me(), json!({ "artifact": named })).await;
@@ -325,9 +311,7 @@ async fn spec_sessarea_082_a_turn_keeps_its_client_and_whether_it_was_spoken() {
         (None, json!({ "spoken": true }), None),
     ] {
         let setup = an_owner();
-        call(&setup.area, "conversation.create", CHAT)
-            .await
-            .unwrap();
+        call(&setup.area, "sessions.create", CHAT).await.unwrap();
         let from = owner_using(client, person("person", "org"));
         said_in(&setup.area, &from, spoken).await;
         assert_eq!(message(&setup).sent_from, kept);
@@ -337,10 +321,8 @@ async fn spec_sessarea_082_a_turn_keeps_its_client_and_whether_it_was_spoken() {
 #[tokio::test]
 async fn spec_sessarea_082_a_steered_turn_is_not_timed() {
     let setup = an_owner();
-    call(&setup.area, "conversation.create", CHAT)
-        .await
-        .unwrap();
-    call(&setup.area, "conversation.steer", CHAT).await.unwrap();
+    call(&setup.area, "sessions.create", CHAT).await.unwrap();
+    call(&setup.area, "sessions.steer", CHAT).await.unwrap();
     assert_eq!(setup.times.queued(), []);
     let kept = setup.kept.chat(&chat()).unwrap();
     assert!(kept.turns.values().all(|turn| turn.steers));
@@ -354,8 +336,8 @@ async fn spec_sessarea_082_a_phone_that_may_not_link_files_sends_nothing() {
     let mut linked = says("hello");
     linked["files"] = json!([{ "path": "/tmp/a" }, { "path": "/tmp/b" }]);
     assert_eq!(
-        ask::<ConversationSend>(&setup.area, &me(), with(CHAT, linked)).await,
-        Err(nothing("forbidden"))
+        ask::<SessionsSend>(&setup.area, &me(), with(CHAT, linked)).await,
+        Err(nothing("not_allowed"))
     );
     assert_eq!(setup.phone.asked(), [PhoneAsked::Files(2)]);
     assert_eq!(setup.kept.commands(), []);
@@ -370,10 +352,8 @@ async fn spec_sessarea_083_only_an_owner_is_offered_to_be_remembered() {
     ] {
         let door = StandInDoor::default();
         let setup = setup(door, StandInPhone::default(), standings(role));
-        call(&setup.area, "conversation.create", CHAT)
-            .await
-            .unwrap();
-        call(&setup.area, "conversation.send", CHAT).await.unwrap();
+        call(&setup.area, "sessions.create", CHAT).await.unwrap();
+        call(&setup.area, "sessions.send", CHAT).await.unwrap();
         let kept = setup.kept.chat(&chat()).unwrap();
         assert!(kept
             .turns
@@ -385,9 +365,7 @@ async fn spec_sessarea_083_only_an_owner_is_offered_to_be_remembered() {
 #[tokio::test]
 async fn spec_sessarea_084_a_note_is_left_and_found() {
     let setup = an_owner();
-    call(&setup.area, "conversation.create", CHAT)
-        .await
-        .unwrap();
+    call(&setup.area, "sessions.create", CHAT).await.unwrap();
     let left = json!({
         "requestId": "request",
         "messageId": "note-1",
@@ -397,17 +375,11 @@ async fn spec_sessarea_084_a_note_is_left_and_found() {
     let mut found = left.clone();
     found["found"] = json!(true);
 
+    assert_eq!(call(&setup.area, "sessions.addNote", CHAT).await, Ok(left));
+    assert_eq!(call(&setup.area, "sessions.getNote", CHAT).await, Ok(found));
+    let none = json!({ "sessionId": CHAT, "requestId": "never" });
     assert_eq!(
-        call(&setup.area, "conversation.message", CHAT).await,
-        Ok(left)
-    );
-    assert_eq!(
-        call(&setup.area, "conversation.messageStatus", CHAT).await,
-        Ok(found)
-    );
-    let none = json!({ "conversationId": CHAT, "requestId": "never" });
-    assert_eq!(
-        ask::<ConversationMessageStatus>(&setup.area, &me(), none).await,
+        ask::<SessionsGetNote>(&setup.area, &me(), none).await,
         Ok(json!({ "found": false, "requestId": "never" }))
     );
 }
@@ -425,15 +397,11 @@ async fn spec_sessarea_086_a_command_keeps_who_sent_it_apart_from_whose_chat_it_
         receiver: "phone".to_owned(),
         policy_revision: 3,
     };
-    for method in [
-        "conversation.send",
-        "conversation.stop",
-        "conversation.message",
-    ] {
+    for method in ["sessions.send", "turns.stop", "sessions.addNote"] {
         for admitted_as in [AdmittedAs::Owner, share.clone(), grant.clone()] {
             let (setup, caller) = starts(admitted_as.clone());
             let refused = call_as(&setup.area, &caller, method, CHAT).await;
-            assert_eq!(refused, Err(nothing("conversation_not_found")));
+            assert_eq!(refused, Err(nothing("session_not_found")));
             let [command] = &setup.kept.commands()[..] else {
                 panic!("{method} is tried once")
             };
@@ -460,7 +428,7 @@ async fn spec_sessarea_086_a_visitor_the_share_did_not_admit_commands_nothing() 
     for method in METHODS {
         let setup = an_owner();
         let refused = call_as(&setup.area, &caller, method, CHAT).await;
-        assert_eq!(refused, Err(nothing("forbidden")), "{method}");
+        assert_eq!(refused, Err(nothing("not_allowed")), "{method}");
         assert_eq!(setup.kept.commands(), []);
     }
 }
@@ -469,11 +437,8 @@ async fn spec_sessarea_086_a_visitor_the_share_did_not_admit_commands_nothing() 
 async fn spec_sessarea_086_the_door_is_asked_once_and_names_the_method() {
     for method in METHODS {
         for (why, code) in [
-            (Shut::NotAllowed, "forbidden"),
-            (
-                Shut::Because("conversation_deleted"),
-                "conversation_deleted",
-            ),
+            (Shut::NotAllowed, "not_allowed"),
+            (Shut::Because("session_deleted"), "session_deleted"),
             (
                 Shut::Because("capabilities_refused"),
                 "capabilities_refused",
@@ -511,17 +476,17 @@ async fn spec_sessarea_087_a_malformed_request_reaches_nothing() {
 
     let area = &setup.area;
     let stop = |more: Value| {
-        let mut asked = json!({ "operation": "stop", "executionId": "turn" });
+        let mut asked = json!({ "operation": "stop", "turnId": "turn" });
         let given = asked.as_object_mut().unwrap();
         given.extend(more.as_object().unwrap().clone());
         asked
     };
     for asked in [
-        json!({ "operation": "create", "executionId": "turn" }),
+        json!({ "operation": "create", "turnId": "turn" }),
         json!({ "operation": "create", "text": "hello" }),
-        json!({ "operation": "submit", "executionId": "turn" }),
+        json!({ "operation": "submit", "turnId": "turn" }),
         json!({ "operation": "submit", "text": "hello" }),
-        json!({ "operation": "submit", "executionId": "turn", "text": "hello", "model": "m" }),
+        json!({ "operation": "submit", "turnId": "turn", "text": "hello", "model": "m" }),
         json!({ "operation": "stop" }),
         stop(json!({ "text": "hello" })),
         stop(json!({ "agent": "claude" })),
@@ -529,22 +494,16 @@ async fn spec_sessarea_087_a_malformed_request_reaches_nothing() {
     ] {
         assert_eq!(receipt(area, asked.clone()).await, invalid(), "{asked}");
     }
-    let nowhere = with(CHAT, json!({ "channelId": "no project" }));
-    assert_eq!(
-        ask::<ConversationCreate>(area, &me(), nowhere).await,
-        invalid()
-    );
-    let source = with(COPY, json!({ "sourceConversationId": "no id" }));
-    assert_eq!(
-        ask::<ConversationFork>(area, &me(), source).await,
-        invalid()
-    );
-    let untitled = json!({ "sourceConversationId": CHAT, "title": " " });
-    let untitled = ask::<ConversationFork>(area, &me(), with(COPY, untitled)).await;
+    let nowhere = with(CHAT, json!({ "projectId": "no project" }));
+    assert_eq!(ask::<SessionsCreate>(area, &me(), nowhere).await, invalid());
+    let source = with(COPY, json!({ "sourceSessionId": "no id" }));
+    assert_eq!(ask::<SessionsFork>(area, &me(), source).await, invalid());
+    let untitled = json!({ "sourceSessionId": CHAT, "title": " " });
+    let untitled = ask::<SessionsFork>(area, &me(), with(COPY, untitled)).await;
     assert_eq!(untitled, invalid());
     let mut unknown = says("hello");
-    unknown["expectedSelection"] = json!({ "agent": "No agent", "model": "m" });
-    let unknown = ask::<ConversationSend>(area, &me(), with(CHAT, unknown)).await;
+    unknown["ifSelection"] = json!({ "agent": "No agent", "model": "m" });
+    let unknown = ask::<SessionsSend>(area, &me(), with(CHAT, unknown)).await;
     assert_eq!(unknown, invalid());
     assert!(setup.kept.chat(&chat()).is_none());
 }
@@ -601,11 +560,11 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
         ]
     };
     let own = match method {
-        "conversation.create" | "conversation.fork" => {
+        "sessions.create" | "sessions.fork" => {
             [opening(), binding(), vec![E::ChannelNotFound]].concat()
         }
-        "conversation.setProfile" => vec![E::ProfileNotUsable, E::IdempotencyConflict, E::Revoked],
-        "conversation.send" | "conversation.steer" => [
+        "sessions.setProfile" => vec![E::ProfileNotUsable, E::IdempotencyConflict, E::Revoked],
+        "sessions.send" | "sessions.steer" => [
             opening(),
             binding(),
             vec![
@@ -623,7 +582,7 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
             ],
         ]
         .concat(),
-        "conversation.stop" => [
+        "turns.stop" => [
             opening(),
             vec![
                 E::Agent(AgentError::SubmissionConflict),
@@ -633,11 +592,11 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
             ],
         ]
         .concat(),
-        "conversation.receipt" => vec![
+        "sessions.getReceipt" => vec![
             E::Agent(AgentError::SubmissionConflict),
             E::Agent(AgentError::SubmissionUnresolved),
         ],
-        "conversation.message" => [
+        "sessions.addNote" => [
             opening(),
             vec![E::IdempotencyConflict, E::MessageQuotaExceeded, E::Revoked],
         ]
@@ -672,11 +631,7 @@ async fn spec_sessarea_088_what_the_service_may_meet_is_listed() {
 
 #[tokio::test]
 async fn spec_sessarea_088_an_agent_that_exited_says_how() {
-    for method in [
-        "conversation.create",
-        "conversation.send",
-        "conversation.stop",
-    ] {
+    for method in ["sessions.create", "sessions.send", "turns.stop"] {
         let setup = an_owner();
         setup.kept.next(NotRun {
             code: Code::AgentExited,
@@ -711,7 +666,7 @@ async fn spec_sessarea_012_no_sending() {
     for method in METHODS {
         assert_eq!(
             call(&area, method, CHAT).await,
-            Err(nothing("conversations_not_configured")),
+            Err(nothing("not_supported")),
             "{method}"
         );
     }

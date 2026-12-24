@@ -2,15 +2,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    CloudBoxesCreate, CloudBoxesCreateError, CloudBoxesDelete, CloudBoxesDeleteError,
-    CloudBoxesEnsure, CloudBoxesEnsureError, CloudBoxesList, CloudBoxesListError, CloudBoxesRemove,
-    CloudBoxesRemoveError, CloudBoxesRename, CloudBoxesRenameError, CloudBoxesSleep,
-    CloudBoxesSleepError, CloudBoxesWake, CloudBoxesWakeError,
+    BoxesCreate, BoxesCreateError, BoxesDelete, BoxesDeleteError, BoxesEnsure, BoxesEnsureError,
+    BoxesList, BoxesListError, BoxesRemove, BoxesRemoveError, BoxesRename, BoxesRenameError,
+    BoxesSleep, BoxesSleepError, BoxesWake, BoxesWakeError,
 };
 use nessa_contract_machines::shapes::{
-    CloudBoxCreateParams, CloudBoxCreateResult, CloudBoxDeleteResult, CloudBoxEnsureParams,
-    CloudBoxIdParams, CloudBoxRemoveParams, CloudBoxRemoveResult, CloudBoxRenameParams,
-    CloudBoxResult, CloudBoxWakeResult, CloudBoxesListResult,
+    BoxesCreateParams, BoxesDeleteResult, BoxesEnsureParams, BoxesListResult, BoxesRemoveParams,
+    BoxesRemoveResult, BoxesRenameParams, BoxesWakeResult, CloudBoxCreateResult, CloudBoxIdParams,
+    CloudBoxResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::NoParams;
@@ -29,35 +28,35 @@ impl CloudBoxesArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<CloudBoxesList, _>(&area)
-            .on::<CloudBoxesCreate, _>(&area)
-            .on::<CloudBoxesEnsure, _>(&area)
-            .on::<CloudBoxesWake, _>(&area)
-            .on::<CloudBoxesSleep, _>(&area)
-            .on::<CloudBoxesRename, _>(&area)
-            .on::<CloudBoxesDelete, _>(&area)
-            .on::<CloudBoxesRemove, _>(&area)
+            .on::<BoxesList, _>(&area)
+            .on::<BoxesCreate, _>(&area)
+            .on::<BoxesEnsure, _>(&area)
+            .on::<BoxesWake, _>(&area)
+            .on::<BoxesSleep, _>(&area)
+            .on::<BoxesRename, _>(&area)
+            .on::<BoxesDelete, _>(&area)
+            .on::<BoxesRemove, _>(&area)
     }
 }
 
 #[async_trait]
-impl Handle<CloudBoxesList> for CloudBoxesArea {
+impl Handle<BoxesList> for CloudBoxesArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<CloudBoxesListResult, Refused<CloudBoxesListError>> {
+    ) -> Result<BoxesListResult, Refused<BoxesListError>> {
         Ok(told::list(self.boxes.list().await?))
     }
 }
 
 #[async_trait]
-impl Handle<CloudBoxesCreate> for CloudBoxesArea {
+impl Handle<BoxesCreate> for CloudBoxesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: CloudBoxCreateParams,
-    ) -> Result<CloudBoxCreateResult, Refused<CloudBoxesCreateError>> {
+        params: BoxesCreateParams,
+    ) -> Result<CloudBoxCreateResult, Refused<BoxesCreateError>> {
         let name = CloudBoxName::new(params.name)?;
         let id = CloudBoxId::parse(&params.box_id)?;
         let cloud = told::from_wire_cloud(params.cloud);
@@ -68,12 +67,12 @@ impl Handle<CloudBoxesCreate> for CloudBoxesArea {
 }
 
 #[async_trait]
-impl Handle<CloudBoxesEnsure> for CloudBoxesArea {
+impl Handle<BoxesEnsure> for CloudBoxesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: CloudBoxEnsureParams,
-    ) -> Result<CloudBoxCreateResult, Refused<CloudBoxesEnsureError>> {
+        params: BoxesEnsureParams,
+    ) -> Result<CloudBoxCreateResult, Refused<BoxesEnsureError>> {
         let cloud = told::from_wire_cloud(params.cloud);
         let by = caller.principal().as_str();
         Ok(told::enrollment(self.boxes.ensure(cloud, by).await?))
@@ -81,15 +80,15 @@ impl Handle<CloudBoxesEnsure> for CloudBoxesArea {
 }
 
 #[async_trait]
-impl Handle<CloudBoxesWake> for CloudBoxesArea {
+impl Handle<BoxesWake> for CloudBoxesArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: CloudBoxIdParams,
-    ) -> Result<CloudBoxWakeResult, Refused<CloudBoxesWakeError>> {
+    ) -> Result<BoxesWakeResult, Refused<BoxesWakeError>> {
         let id = CloudBoxId::parse(&params.box_id)?;
         let endpoint = self.boxes.wake(&id, caller.principal().as_str()).await?;
-        Ok(CloudBoxWakeResult {
+        Ok(BoxesWakeResult {
             box_id: id.as_str().to_owned(),
             url: endpoint.url.as_str().to_owned(),
         })
@@ -97,12 +96,12 @@ impl Handle<CloudBoxesWake> for CloudBoxesArea {
 }
 
 #[async_trait]
-impl Handle<CloudBoxesSleep> for CloudBoxesArea {
+impl Handle<BoxesSleep> for CloudBoxesArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: CloudBoxIdParams,
-    ) -> Result<CloudBoxResult, Refused<CloudBoxesSleepError>> {
+    ) -> Result<CloudBoxResult, Refused<BoxesSleepError>> {
         let id = CloudBoxId::parse(&params.box_id)?;
         let slept = self.boxes.sleep(&id, caller.principal().as_str()).await?;
         Ok(told::one(slept))
@@ -110,12 +109,12 @@ impl Handle<CloudBoxesSleep> for CloudBoxesArea {
 }
 
 #[async_trait]
-impl Handle<CloudBoxesRename> for CloudBoxesArea {
+impl Handle<BoxesRename> for CloudBoxesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: CloudBoxRenameParams,
-    ) -> Result<CloudBoxResult, Refused<CloudBoxesRenameError>> {
+        params: BoxesRenameParams,
+    ) -> Result<CloudBoxResult, Refused<BoxesRenameError>> {
         let id = CloudBoxId::parse(&params.box_id)?;
         let name = CloudBoxName::new(params.name)?;
         let by = caller.principal().as_str();
@@ -124,15 +123,15 @@ impl Handle<CloudBoxesRename> for CloudBoxesArea {
 }
 
 #[async_trait]
-impl Handle<CloudBoxesDelete> for CloudBoxesArea {
+impl Handle<BoxesDelete> for CloudBoxesArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: CloudBoxIdParams,
-    ) -> Result<CloudBoxDeleteResult, Refused<CloudBoxesDeleteError>> {
+    ) -> Result<BoxesDeleteResult, Refused<BoxesDeleteError>> {
         let id = CloudBoxId::parse(&params.box_id)?;
         let deleted = self.boxes.delete(&id, caller.principal().as_str()).await?;
-        Ok(CloudBoxDeleteResult {
+        Ok(BoxesDeleteResult {
             box_id: id.as_str().to_owned(),
             deleted,
         })
@@ -140,18 +139,18 @@ impl Handle<CloudBoxesDelete> for CloudBoxesArea {
 }
 
 #[async_trait]
-impl Handle<CloudBoxesRemove> for CloudBoxesArea {
+impl Handle<BoxesRemove> for CloudBoxesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: CloudBoxRemoveParams,
-    ) -> Result<CloudBoxRemoveResult, Refused<CloudBoxesRemoveError>> {
+        params: BoxesRemoveParams,
+    ) -> Result<BoxesRemoveResult, Refused<BoxesRemoveError>> {
         let id = CloudBoxId::parse(&params.box_id)?;
         let by = caller.principal().as_str();
         self.boxes
             .take_off_the_list(&id, &params.request_id, by)
             .await?;
-        Ok(CloudBoxRemoveResult {
+        Ok(BoxesRemoveResult {
             request_id: params.request_id,
             box_id: id.as_str().to_owned(),
         })

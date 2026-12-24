@@ -48,7 +48,7 @@ it("AR5: answer callbacks retain their SDK arguments when later calls arrive", a
   })
   const first = gateway.client.chat.answerReview(target, "allow")
   await gateway.client.chat.answerReview(other, "deny")
-  await gateway.client.sessions.create({ conversationId })
+  await gateway.client.sessions.create({ sessionId: conversationId })
   wait.resolve()
   expect(await first).toEqual({ requestId: "answer", applied: true })
   expect(captured).toEqual([target, "allow"])
@@ -66,7 +66,7 @@ function obsoleteContract() {
   // @ts-expect-error Four raw arguments are not the SDK permission answer API.
   void gateway.client.chat.answerReview(conversationId, "turn", "review", "allow")
   // @ts-expect-error Answer callbacks must return the SDK mutation result.
-  gateway.onceAnswer(async () => ({ executionId: "obsolete" }))
+  gateway.onceAnswer(async () => ({ turnId: "obsolete" }))
   for (const call of gateway.calls) {
     if (call.method !== "answer") continue
     // @ts-expect-error The discriminant preserves the SDK target in diagnostics.
@@ -84,7 +84,7 @@ void obsoleteContract
 
 it("lists a long tool name or message clipped as the gateway clips it", () => {
   const review = reviewEntry({
-    executionId: "execution",
+    turnId: "execution",
     permissionId: "permission",
     toolId: "tool",
     title: "Run it",
@@ -97,7 +97,7 @@ it("lists a long tool name or message clipped as the gateway clips it", () => {
   // The two-byte character would pass the bound, so the entry stops before it.
   expect(review.toolName).toBe("x".repeat(viewEntryBounds.toolNameBytes - 1))
   const question = questionEntry({
-    executionId: "execution",
+    turnId: "execution",
     questionId: "question",
     message: `"${"y".repeat(viewEntryBounds.messageBytes)}`,
     questions: [],

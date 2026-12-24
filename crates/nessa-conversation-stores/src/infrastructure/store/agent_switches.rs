@@ -13,7 +13,7 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_local_database::OpenError;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 
@@ -353,7 +353,7 @@ pub(super) fn finish<'a>(
 
 pub(super) fn parse_code(
     text: Option<String>,
-) -> Result<Option<ConversationErrorCode>, ConversationError> {
+) -> Result<Option<SessionErrorCode>, ConversationError> {
     text.map(|code| {
         serde_json::from_value(serde_json::Value::String(code))
             .map_err(|_| ConversationError::Metadata)
@@ -376,7 +376,7 @@ pub(super) fn note_failure<'a>(
     store: &'a LocalConversationStore,
     id: &ConversationId,
     request: &str,
-    code: ConversationErrorCode,
+    code: SessionErrorCode,
 ) -> ConversationFuture<'a, ()> {
     let id = id.to_string();
     let request = request.to_owned();

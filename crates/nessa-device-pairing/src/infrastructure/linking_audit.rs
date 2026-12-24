@@ -1,4 +1,4 @@
-//! Durable evidence of each `pairing.setLinking` and `pairing.setTunnel`
+//! Durable evidence of each `pairings.setLinking` and `pairings.setTunnel`
 //! change, in
 //! `<namespace>/conversations/audit/native-linking`: one private JSON file per
 //! record, named by its change and phase, published once and synced, as the

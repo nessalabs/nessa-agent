@@ -323,7 +323,7 @@ pub struct GrantUse {
     pub conversation_id: ConversationId,
     /// The Cedar action, `conversation.comment` or `conversation.drive`.
     pub action: &'static str,
-    /// The socket method, such as `conversation.send` or `conversation.steer`.
+    /// The socket method, such as `sessions.send` or `sessions.steer`.
     pub command: String,
     pub principal_id: PrincipalId,
     pub receiver_id: String,
@@ -367,7 +367,7 @@ impl ResourceKind {
     }
 }
 
-/// One grant as the owner sees it in `conversation.shares`.
+/// One grant as the owner sees it in `grants.list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareGrant {
     pub conversation_id: ConversationId,
@@ -389,7 +389,7 @@ pub struct ShareGrant {
 /// The grants on one conversation, and the catalogue revision they were read
 /// with. A grant, a revoke, or a replacement of the receiver or credential
 /// moves `change_revision`. A change of capabilities or constraints, for the
-/// same receiver and credential, does not. `conversation.shares` names it on
+/// same receiver and credential, does not. `grants.list` names it on
 /// every page, so a later page belongs to the same read only when it names
 /// the same revision.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -423,13 +423,13 @@ impl ShareGrantTransition {
 pub const MAX_POLICY_REVISION: u64 = 9_007_199_254_740_991;
 
 /// The most grants one conversation holds. A grant past it is refused
-/// `InvalidInput`. `conversation.shares` returns them a page at a time, so
+/// `InvalidInput`. `grants.list` returns them a page at a time, so
 /// one answer does not have to hold all of them (`docs/limits.md`).
 pub const MAX_SHARE_GRANTS_PER_CONVERSATION: i64 = 64;
 
 /// The most Drive grants one conversation holds. A grant or change past it
 /// is refused `InvalidInput` (row J9, `docs/limits.md`). One
-/// `conversation.shares` page fits the frame because of its page size, not
+/// `grants.list` page fits the frame because of its page size, not
 /// because of this bound (row J10).
 pub const MAX_DRIVE_GRANTS_PER_CONVERSATION: i64 = 8;
 
@@ -656,7 +656,7 @@ impl RevisionHold {
     }
 }
 
-/// What `conversation.share` answers: whether it changed anything, and the
+/// What `grants.set` answers: whether it changed anything, and the
 /// grant's policy revision once it was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GrantedShare {
@@ -664,7 +664,7 @@ pub struct GrantedShare {
     pub policy_revision: u64,
 }
 
-/// The owner's share commands: `conversation.share`, `.unshare`, `.shares`.
+/// The owner's share commands: `grants.set`, `.unshare`, `.shares`.
 pub struct ShareConversation<'a> {
     pub conversations: &'a dyn ConversationRepository,
     pub receivers: &'a dyn ReceiverAuthority,
@@ -695,9 +695,9 @@ impl ShareConversation<'_> {
     /// The credential must have an active receiver
     /// binding and a registry answer about that exact credential, or
     /// `ShareTargetNotPaired`. Whether the caller may share this
-    /// conversation with it is the access policy's (`conversation.share`):
+    /// conversation with it is the access policy's (`grants.set`):
     /// the conversation the caller's and not deleted, the party paired by
-    /// the caller in its organization, holding `conversation.read` on this
+    /// the caller in its organization, holding `sessions.get` on this
     /// gateway (an environment's credential serves and can never read, so a
     /// share to it would record a reader that is not one). Ownership is
     /// asked first (`conversation.act`), before the credential is looked
@@ -917,7 +917,7 @@ impl ShareConversation<'_> {
     }
 
     /// The caller may list `id`'s shares, deleted or not
-    /// (`conversation.shares`).
+    /// (`grants.list`).
     async fn owner_of(
         &self,
         caller: &ConversationCaller,

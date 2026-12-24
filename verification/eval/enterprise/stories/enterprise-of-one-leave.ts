@@ -5,7 +5,7 @@ export default story(
   {
     rule: "ENTORG-019",
     scenario: "of-one-cannot-leave",
-    needs: ["world.local", "enterprise.status"],
+    needs: ["world.local", "enterprise.get"],
     world: {
       gateway: gateway.local({ native: true }),
       people: { owner: person({ role: "owner" }), ada: person() },

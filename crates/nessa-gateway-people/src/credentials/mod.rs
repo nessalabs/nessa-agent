@@ -11,7 +11,8 @@ use nessa_auth::application::credential_admin::{CredentialAdmin, WindowCredentia
 use nessa_auth::application::ports::{AccessReader, Clock};
 use nessa_auth::domain::{AudienceId, CredentialId};
 use nessa_contract_people::methods::{
-    BrowserLoginCode, CredentialIssue, CredentialIssueWindow, CredentialList, CredentialRevoke,
+    CredentialsCreateLoginCode, CredentialsIssue, CredentialsIssueForWindow, CredentialsList,
+    CredentialsRevoke,
 };
 use nessa_enterprise::link::application::LinkedOrganization;
 use nessa_gateway_frame::{Refused, Routes};
@@ -64,11 +65,11 @@ impl CredentialsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<CredentialIssue, _>(&area)
-            .on::<CredentialIssueWindow, _>(&area)
-            .on::<CredentialList, _>(&area)
-            .on::<CredentialRevoke, _>(&area)
-            .on::<BrowserLoginCode, _>(&area)
+            .on::<CredentialsIssue, _>(&area)
+            .on::<CredentialsIssueForWindow, _>(&area)
+            .on::<CredentialsList, _>(&area)
+            .on::<CredentialsRevoke, _>(&area)
+            .on::<CredentialsCreateLoginCode, _>(&area)
     }
 
     fn admin<E: FromCredentials>(&self) -> Result<&dyn CredentialAdmin, Refused<E>> {

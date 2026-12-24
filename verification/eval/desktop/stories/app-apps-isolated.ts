@@ -31,22 +31,20 @@ export default story(
 
 async function isolated(first: PersonClient, lister: PersonClient, abort: AbortSignal) {
   const own = randomUUID()
-  await newChat(first, { conversationId: own, agent: AGENT })
+  await newChat(first, { sessionId: own, agent: AGENT })
   await sendText(first, own, "the first app's turn")
   assert.equal(await settled(first, own, "the first app's turn", abort), "completed")
   assert.ok(
-    (await first.sessions.list()).conversations.some((row) => row.conversationId === own),
+    (await first.sessions.list()).items.some((row) => row.sessionId === own),
     "the first app lists its own chat",
   )
   assert.equal(
-    await refusal(newChat(lister, { conversationId: randomUUID() })),
-    "forbidden",
+    await refusal(newChat(lister, { sessionId: randomUUID() })),
+    "not_allowed",
     "a list-only app cannot create",
   )
   assert.ok(
-    !(await lister.sessions.list()).conversations.some(
-      (row) => row.conversationId === own,
-    ),
+    !(await lister.sessions.list()).items.some((row) => row.sessionId === own),
     "one app does not list another app's chat",
   )
 }

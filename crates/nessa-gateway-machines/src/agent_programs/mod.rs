@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    AgentsApplyLaunchSources, AgentsDescribe, AgentsList, AgentsRecheckRuntimes,
-    AgentsRuntimeStatus, AgentsSetEnabled, AgentsSetExecutablePath, AgentsSetLaunchSource,
+    AgentsApplyLaunchSources, AgentsCheckRuntimes, AgentsList, AgentsListDetails,
+    AgentsListRuntimes, AgentsSetEnabled, AgentsSetExecutablePath, AgentsSetLaunchSource,
     AgentsSetNativeHooks,
 };
 use nessa_contract_machines::methods::{
-    AgentsApplyLaunchSourcesError, AgentsDescribeError, AgentsListError,
-    AgentsRecheckRuntimesError, AgentsRuntimeStatusError, AgentsSetEnabledError,
-    AgentsSetExecutablePathError, AgentsSetLaunchSourceError, AgentsSetNativeHooksError,
+    AgentsApplyLaunchSourcesError, AgentsCheckRuntimesError, AgentsListDetailsError,
+    AgentsListError, AgentsListRuntimesError, AgentsSetEnabledError, AgentsSetExecutablePathError,
+    AgentsSetLaunchSourceError, AgentsSetNativeHooksError,
 };
 use nessa_contract_machines::{
     limits::{
@@ -19,8 +19,8 @@ use nessa_contract_machines::{
     },
     shapes::{
         AgentLaunchSource, AgentRuntimeGeneration, AgentsApplyLaunchSourcesParams,
-        AgentsApplyLaunchSourcesResult, AgentsDescribeResult, AgentsListResult,
-        AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult, AgentsRuntimeStatusResult,
+        AgentsApplyLaunchSourcesResult, AgentsCheckRuntimesParams, AgentsCheckRuntimesResult,
+        AgentsListDetailsResult, AgentsListResult, AgentsListRuntimesResult,
         AgentsSetEnabledParams, AgentsSetEnabledResult, AgentsSetExecutablePathParams,
         AgentsSetExecutablePathResult, AgentsSetLaunchSourceParams, AgentsSetLaunchSourceResult,
         AgentsSetNativeHooksParams, AgentsSetNativeHooksResult,
@@ -83,9 +83,9 @@ impl AgentProgramsArea {
         let area = Arc::new(self);
         Routes::new()
             .on::<AgentsList, _>(&area)
-            .on::<AgentsDescribe, _>(&area)
-            .on::<AgentsRuntimeStatus, _>(&area)
-            .on::<AgentsRecheckRuntimes, _>(&area)
+            .on::<AgentsListDetails, _>(&area)
+            .on::<AgentsListRuntimes, _>(&area)
+            .on::<AgentsCheckRuntimes, _>(&area)
             .on::<AgentsSetExecutablePath, _>(&area)
             .on::<AgentsSetEnabled, _>(&area)
             .on::<AgentsSetNativeHooks, _>(&area)
@@ -167,31 +167,31 @@ impl Handle<AgentsList> for AgentProgramsArea {
 }
 
 #[async_trait]
-impl Handle<AgentsDescribe> for AgentProgramsArea {
+impl Handle<AgentsListDetails> for AgentProgramsArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<AgentsDescribeResult, Refused<AgentsDescribeError>> {
+    ) -> Result<AgentsListDetailsResult, Refused<AgentsListDetailsError>> {
         Ok(describe(&self.parts.shown.gateway_catalog))
     }
 }
 
 #[async_trait]
-impl Handle<AgentsRuntimeStatus> for AgentProgramsArea {
+impl Handle<AgentsListRuntimes> for AgentProgramsArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<AgentsRuntimeStatusResult, Refused<AgentsRuntimeStatusError>> {
+    ) -> Result<AgentsListRuntimesResult, Refused<AgentsListRuntimesError>> {
         self.parts.readiness.refresh();
         if let Some(sign_ins) = &self.parts.standard_sign_ins {
             sign_ins.status_read();
         }
         let wire = self.parts.shown.gateway_catalog.wire();
         let statuses = self.parts.shown.runtimes.0.statuses();
-        Ok(AgentsRuntimeStatusResult {
-            agents: statuses.iter().map(told::status).collect(),
+        Ok(AgentsListRuntimesResult {
+            items: statuses.iter().map(told::status).collect(),
             snapshot_id: wire.snapshot_id,
             gateway_epoch: wire.gateway_epoch,
         })
@@ -199,12 +199,12 @@ impl Handle<AgentsRuntimeStatus> for AgentProgramsArea {
 }
 
 #[async_trait]
-impl Handle<AgentsRecheckRuntimes> for AgentProgramsArea {
+impl Handle<AgentsCheckRuntimes> for AgentProgramsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AgentsRecheckRuntimesParams,
-    ) -> Result<AgentsRecheckRuntimesResult, Refused<AgentsRecheckRuntimesError>> {
+        params: AgentsCheckRuntimesParams,
+    ) -> Result<AgentsCheckRuntimesResult, Refused<AgentsCheckRuntimesError>> {
         within(&params.request_id, MAX_RUNTIME_REQUEST_ID_BYTES)?;
         let agent = params.agent.as_deref().map(known).transpose()?;
         let principal = caller.session().context().principal_id();
@@ -226,7 +226,7 @@ impl Handle<AgentsRecheckRuntimes> for AgentProgramsArea {
             agent: agent.name().into(),
             generation,
         });
-        Ok(AgentsRecheckRuntimesResult {
+        Ok(AgentsCheckRuntimesResult {
             generations: generations.collect(),
             gateway_epoch: self.parts.shown.gateway_catalog.wire().gateway_epoch,
         })
@@ -257,7 +257,7 @@ impl Handle<AgentsSetExecutablePath> for AgentProgramsArea {
             return Err(Refused::Because(if managed {
                 AgentsSetExecutablePathError::AgentRuntimeManaged
             } else {
-                AgentsSetExecutablePathError::ConversationsNotConfigured
+                AgentsSetExecutablePathError::NotSupported
             }));
         };
         let cleared = LaunchSourceSetting::Pin(None);
@@ -295,14 +295,13 @@ impl Handle<AgentsSetEnabled> for AgentProgramsArea {
     ) -> Result<AgentsSetEnabledResult, Refused<AgentsSetEnabledError>> {
         within(&params.request_id, MAX_RUNTIME_REQUEST_ID_BYTES)?;
         let agent = known(&params.agent)?;
-        let digest = params.launch_digest;
+        let digest = params.if_launch_digest;
         if !digest.as_deref().map_or(!params.enabled, is_digest) {
             return Err(invalid());
         }
         let enablements = self.parts.enablements.clone();
-        let enablements = enablements.ok_or(Refused::Because(
-            AgentsSetEnabledError::ConversationsNotConfigured,
-        ))?;
+        let enablements =
+            enablements.ok_or(Refused::Because(AgentsSetEnabledError::NotSupported))?;
         let command = EnablementCommand {
             agent,
             enabled: params.enabled,
@@ -330,9 +329,7 @@ impl Handle<AgentsSetNativeHooks> for AgentProgramsArea {
     ) -> Result<AgentsSetNativeHooksResult, Refused<AgentsSetNativeHooksError>> {
         within(&params.request_id, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES)?;
         let hooks = self.parts.shown.native_hooks.as_ref();
-        let hooks = hooks.ok_or(Refused::Because(
-            AgentsSetNativeHooksError::ConversationsNotConfigured,
-        ))?;
+        let hooks = hooks.ok_or(Refused::Because(AgentsSetNativeHooksError::NotSupported))?;
         let agent = NativeHooksAgent::named(params.agent.as_str()).ok_or(invalid())?;
         let by = self.initiator(caller);
         let change = NativeHooksChange {
@@ -362,9 +359,7 @@ impl Handle<AgentsSetLaunchSource> for AgentProgramsArea {
     ) -> Result<AgentsSetLaunchSourceResult, Refused<AgentsSetLaunchSourceError>> {
         within(&params.request_id, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES)?;
         let sources = self.parts.shown.launch_sources.clone();
-        let sources = sources.ok_or(Refused::Because(
-            AgentsSetLaunchSourceError::ConversationsNotConfigured,
-        ))?;
+        let sources = sources.ok_or(Refused::Because(AgentsSetLaunchSourceError::NotSupported))?;
         let agent = known(&params.agent)?;
         let source = match params.source {
             AgentLaunchSource::Default => LaunchSourceChoice::Default,

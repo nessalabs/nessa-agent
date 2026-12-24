@@ -40,7 +40,7 @@ export function publish(
         ? {}
         : {
             artifactId: over.artifactId,
-            baseVersion: over.baseVersion,
+            ifVersion: over.baseVersion,
             ...(over.replace === undefined ? {} : { replace: over.replace }),
           }),
     },

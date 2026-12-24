@@ -38,19 +38,19 @@ export default story(
     const link = await shapedLink(origin.url, LINK)
     const opened: Window[] = []
     try {
-      const { conversationId } = await newChat(client, { agent: "codex" })
+      const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
       let answered = ""
       const nextAnswer = async () => {
         const { messages } = await waitFor(
-          () => client.sessions.get({ conversationId }),
+          () => client.sessions.get({ sessionId: conversationId }),
           (view) => {
             const last = view.messages.at(-1)
-            return last?.status === "completed" && last.executionId !== answered
+            return last?.status === "completed" && last.turnId !== answered
           },
           abort,
           "the next turn to complete",
         )
-        answered = messages.at(-1)?.executionId ?? answered
+        answered = messages.at(-1)?.turnId ?? answered
       }
       const reply = (text: string) =>
         agents.codex.queueTurn({

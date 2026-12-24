@@ -8,7 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::ports::{AccessReader, Clock};
 use nessa_auth::domain::{CredentialId, Resource};
-use nessa_contract_people::methods::{ConversationShare, ConversationShares, ConversationUnshare};
+use nessa_contract_people::methods::{GrantsList, GrantsRevoke, GrantsSet};
 use nessa_conversation::application::{
     paired_owner_may, AccessAction, ConversationAccessPolicyEvaluator, ConversationCaller,
     ConversationError, ConversationRepository, GrantedShare, ReceiverAuthority, ReviewBoard,
@@ -129,9 +129,9 @@ impl ChatGrantsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ConversationShare, _>(&area)
-            .on::<ConversationUnshare, _>(&area)
-            .on::<ConversationShares, _>(&area)
+            .on::<GrantsSet, _>(&area)
+            .on::<GrantsRevoke, _>(&area)
+            .on::<GrantsList, _>(&area)
     }
 
     async fn grants<E: FromGrants>(

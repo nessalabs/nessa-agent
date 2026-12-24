@@ -16,7 +16,7 @@ function refusesSubmit(socket: WebSocketRoute): void {
     if (
       typeof frame === "object" &&
       frame !== null &&
-      ["conversation.submit", "conversation.send"].includes(
+      ["conversation.submit", "sessions.send"].includes(
         String((frame as { method?: unknown }).method),
       )
     ) {
@@ -61,7 +61,7 @@ export default story(
           `${engine} overview seed reply`,
           abort,
         )
-        await page.context().routeWebSocket(/\/browser\/session$/, refusesSubmit)
+        await page.context().routeWebSocket(/\/browser\/connection$/, refusesSubmit)
         await page.reload()
         await chatRow(page, chatId).first().waitFor({ timeout: 30_000 })
         await page.keyboard.press(`${await commandKey(page)}+Shift+KeyA`)

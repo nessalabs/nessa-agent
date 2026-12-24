@@ -1,6 +1,7 @@
 use nessa_auth::application::credential_admin::CredentialAdminError;
 use nessa_contract_people::methods::{
-    CredentialIssueError, CredentialIssueWindowError, CredentialListError, CredentialRevokeError,
+    CredentialsIssueError, CredentialsIssueForWindowError, CredentialsListError,
+    CredentialsRevokeError,
 };
 use nessa_gateway_frame::Refused;
 use nessa_product_values::ErrorCode;
@@ -31,21 +32,21 @@ macro_rules! from_credentials {
 }
 
 from_credentials! {
-    CredentialIssueError {
+    CredentialsIssueError {
         Conflict => CredentialConflict,
         OriginRecoveryRequired => CredentialConflict,
         Capacity => CredentialCapacity,
         NameRequired => DisplayNameRequired,
     } never { NotFound Unavailable }
-    CredentialIssueWindowError {
+    CredentialsIssueForWindowError {
         Conflict => CredentialConflict,
         OriginRecoveryRequired => CredentialConflict,
         Capacity => CredentialCapacity,
         NotFound => CredentialNotFound,
     } never { NameRequired Unavailable }
-    CredentialListError {
+    CredentialsListError {
     } never { Conflict OriginRecoveryRequired Capacity NotFound NameRequired Unavailable }
-    CredentialRevokeError {
+    CredentialsRevokeError {
         Conflict => CredentialConflict,
         OriginRecoveryRequired => CredentialConflict,
         Capacity => CredentialCapacity,

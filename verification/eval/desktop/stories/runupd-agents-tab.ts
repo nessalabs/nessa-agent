@@ -38,7 +38,7 @@ export default story(
       const { page } = await people.owner.window("chromium")
       await openAgentsTab(page, abort)
       const listed = await owner.agents.listRuntimes()
-      for (const status of listed.agents) {
+      for (const status of listed.items) {
         await settled(page, status.agent, abort)
         const shown = await waitFor(
           () => rowLabel(page, status.agent),

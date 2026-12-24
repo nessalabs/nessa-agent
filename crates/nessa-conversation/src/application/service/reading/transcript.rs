@@ -136,7 +136,7 @@ impl ConversationService {
         let next = offset + bytes.len() as u64;
         Ok(TranscriptAttachmentRange {
             attachment_id: attachment_id.to_owned(),
-            mime_type,
+            media_type: mime_type,
             size,
             offset,
             data: STANDARD.encode(bytes),

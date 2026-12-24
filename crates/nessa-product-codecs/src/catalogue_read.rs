@@ -3,8 +3,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_contract_sessions::shapes::{
     CatalogueDescriptor, CatalogueEntryKey, CatalogueManifestRequest, CataloguePass as WirePass,
-    ConversationCatalogueHeadResult, ConversationCatalogueManifestResult,
-    ConversationCatalogueResolveResult,
+    SessionsGetCatalogEntryResult, SessionsGetCatalogHeadResult, SessionsListCatalogResult,
 };
 use nessa_protocol::product::passive_read::{
     decimal_u64, decode_payload, decode_scope, encode_response, wire_scope, ReadEncodeError,
@@ -38,7 +37,7 @@ pub fn decode_pass(wire: &WirePass) -> Result<CataloguePass, ReadWireError> {
         scope: decode_scope(&wire.scope)?,
         completed: decimal_u64(&wire.completed)?,
         boundary: decimal_u64(&wire.boundary)?,
-        cursor: wire.cursor.as_ref().map(decode_key).transpose()?,
+        cursor: wire.after.as_ref().map(decode_key).transpose()?,
         generation: decimal_u64(&wire.generation)?,
     })
 }
@@ -71,7 +70,7 @@ pub fn wire_pass(pass: &CataloguePass) -> WirePass {
         scope: wire_scope(&pass.scope),
         completed: pass.completed.to_string(),
         boundary: pass.boundary.to_string(),
-        cursor: pass.cursor.as_ref().map(wire_key),
+        after: pass.cursor.as_ref().map(wire_key),
         generation: pass.generation.to_string(),
     }
 }
@@ -79,7 +78,7 @@ pub fn wire_pass(pass: &CataloguePass) -> WirePass {
 pub fn encode_head(request_id: &str, scope: &Scope, head: u64) -> Result<String, ReadEncodeError> {
     encode_response(
         request_id,
-        &ConversationCatalogueHeadResult {
+        &SessionsGetCatalogHeadResult {
             scope: wire_scope(scope),
             head: head.to_string(),
         },
@@ -95,12 +94,12 @@ pub fn encode_manifest(
         .map_err(|_| ReadEncodeError::InvalidPayload)?;
     encode_response(
         request_id,
-        &ConversationCatalogueManifestResult {
+        &SessionsListCatalogResult {
             request: CatalogueManifestRequest {
                 pass: wire_pass(&page.request.pass),
                 max_entries: page.request.max_entries as u64,
             },
-            entries: page.entries.iter().map(wire_descriptor).collect(),
+            items: page.entries.iter().map(wire_descriptor).collect(),
             has_more: page.has_more,
         },
     )
@@ -117,7 +116,7 @@ pub fn encode_resolved(
         .map_err(|_| ReadEncodeError::InvalidPayload)?;
     encode_response(
         request_id,
-        &ConversationCatalogueResolveResult {
+        &SessionsGetCatalogEntryResult {
             pass: wire_pass(pass),
             descriptor: wire_descriptor(descriptor),
             entry: wire_descriptor(&resolved.manifest),
@@ -126,19 +125,19 @@ pub fn encode_resolved(
     )
 }
 
-pub fn decode_head(wire: ConversationCatalogueHeadResult) -> Result<(Scope, u64), ReadWireError> {
+pub fn decode_head(wire: SessionsGetCatalogHeadResult) -> Result<(Scope, u64), ReadWireError> {
     Ok((decode_scope(&wire.scope)?, decimal_u64(&wire.head)?))
 }
 pub fn decode_manifest_result(
-    wire: ConversationCatalogueManifestResult,
+    wire: SessionsListCatalogResult,
 ) -> Result<ManifestPage, ReadWireError> {
-    if wire.entries.len() > MAX_CATALOGUE_ENTRIES {
+    if wire.items.len() > MAX_CATALOGUE_ENTRIES {
         return Err(ReadWireError::ResponseTooLarge);
     }
     Ok(ManifestPage {
         request: decode_manifest(&wire.request)?,
         entries: wire
-            .entries
+            .items
             .iter()
             .map(decode_descriptor)
             .collect::<Result<_, _>>()?,
@@ -146,7 +145,7 @@ pub fn decode_manifest_result(
     })
 }
 pub fn decode_resolved_result(
-    wire: ConversationCatalogueResolveResult,
+    wire: SessionsGetCatalogEntryResult,
     maximum: usize,
 ) -> Result<(CataloguePass, ManifestEntry, ResolvedEntry), ReadWireError> {
     Ok((
@@ -230,7 +229,7 @@ mod tests {
             response.len(),
             MAX_RECORD_RESPONSE_BYTES
         );
-        let decoded: ConversationCatalogueResolveResult = serde_json::from_str::<Value>(&response)
+        let decoded: SessionsGetCatalogEntryResult = serde_json::from_str::<Value>(&response)
             .and_then(|value| serde_json::from_value(value["payload"].clone()))
             .unwrap();
         assert_eq!(STANDARD.decode(decoded.payload).unwrap().len(), 65_536);

@@ -1,7 +1,7 @@
-//! An MCP App's calls (#348): `mcp.callTool`, `mcp.readResource` and
-//! `mcp.releaseApp`, through the conversation's own MCP sessions; and its
-//! messages and model context (#390): `mcp.sendMessage`, submitted as the
-//! person's turn written by the app, and `mcp.updateModelContext`, held for
+//! An MCP App's calls (#348): `mcpApps.callTool`, `mcpApps.getResource` and
+//! `mcpApps.release`, through the conversation's own MCP sessions; and its
+//! messages and model context (#390): `mcpApps.sendMessage`, submitted as the
+//! person's turn written by the app, and `mcpApps.setModelContext`, held for
 //! the next message admitted while the conversation is idle. The policy is
 //! Cedar's, asked through `McpAppPorts::policy` (`app_call_policy`); the
 //! other rules are `mcp_servers::domain::app_call`'s and the SDK's; this is
@@ -63,11 +63,11 @@ use uuid::Uuid;
 /// call is refused `temporarily_unavailable` before anything is asked.
 pub const MAX_APP_CALLS: usize = 32;
 /// The most a resource's URI, CSP and domain may take, encoded: what a
-/// `mcp.readResource` answer carries besides fixed-size fields, with room
+/// `mcpApps.getResource` answer carries besides fixed-size fields, with room
 /// left for those within one socket message.
 pub const MAX_RESOURCE_META_BYTES: usize = 48 * 1024;
 
-/// An app's `mcp.callTool`.
+/// An app's `mcpApps.callTool`.
 #[derive(Clone, Debug)]
 pub struct McpAppCall {
     pub app: McpAppRef,
@@ -77,7 +77,7 @@ pub struct McpAppCall {
     pub arguments_json: Option<String>,
 }
 
-/// An app's `mcp.readResource`.
+/// An app's `mcpApps.getResource`.
 #[derive(Clone, Debug)]
 pub struct McpAppRead {
     pub app: McpAppRef,
@@ -85,7 +85,7 @@ pub struct McpAppRead {
     pub uri: String,
 }
 
-/// An app's `mcp.sendMessage` (`ui/message`): text for its conversation, as
+/// An app's `mcpApps.sendMessage` (`ui/message`): text for its conversation, as
 /// the person.
 #[derive(Clone, Debug)]
 pub struct McpAppMessage {
@@ -94,7 +94,7 @@ pub struct McpAppMessage {
     pub text: String,
 }
 
-/// An app's `mcp.updateModelContext` (`ui/update-model-context`): what it
+/// An app's `mcpApps.setModelContext` (`ui/update-model-context`): what it
 /// gives the model now. Neither part is no context: what it held is cleared.
 #[derive(Clone, Debug)]
 pub struct McpAppContextUpdate {
@@ -1383,7 +1383,7 @@ impl From<AppRefusal> for McpAppError {
 ///   for the most a view lists is kept out of its budget
 ///   (`MAX_INTERACTION_LIST_BYTES`): the view gives up its transcript, tool calls
 ///   and queue before any entry, and never gives one up. What each review
-///   shows is read with `conversation.permissionReview`.
+///   shows is read with `reviews.read`.
 /// - **The revision.** Replaced by a digest of it and every key listed, so
 ///   any change in which reviews wait changes it. The digest is no longer
 ///   than the revision it replaces — the view needs no room for it — and,

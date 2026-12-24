@@ -9,7 +9,7 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{CredentialId, PrincipalId};
 use nessa_browser_sessions::application::{LoginCodeRefusal, LoginCodes};
 use nessa_browser_sessions::domain::value_objects::LoginGrant;
-use nessa_contract_people::shapes::ShareChatsResult;
+use nessa_contract_people::shapes::SharesListSessionsResult;
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, GrantedShare, ReviewBoard,
 };
@@ -185,7 +185,7 @@ struct ListedModels(ProductRouteState);
 impl OfferedModels for ListedModels {
     fn offers(&self, agent: AgentId, model: &str) -> Option<bool> {
         let listed = self.0.agents.listed().ok()?;
-        let mut offered = listed.agents.iter();
+        let mut offered = listed.items.iter();
         Some(offered.any(|option| {
             let mut models = option.models.iter();
             option.agent == agent.name() && models.any(|listed| listed.model_id == model)
@@ -325,11 +325,11 @@ impl SharedChats for ProjectChats {
         &self,
         caller: &Caller,
         project: &str,
-    ) -> Result<ShareChatsResult, NotShared> {
+    ) -> Result<SharesListSessionsResult, NotShared> {
         let by = ConversationCaller::signed_in(caller.session(), caller.frame().to_owned());
         let read = self.0.shared_chats(&by, project).await?;
-        Ok(ShareChatsResult {
-            chats: read.chats.into_iter().map(wire_summary).collect(),
+        Ok(SharesListSessionsResult {
+            items: read.chats.into_iter().map(wire_summary).collect(),
             complete: read.complete,
         })
     }

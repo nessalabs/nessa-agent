@@ -29,8 +29,8 @@ pub(crate) fn write_fetch(
     let mut report = json!({
         "operation":"fetch","successful":failure.is_none(),
         "connectionCheck":if connected { "performed" } else { "notPerformed" },
-        "file":{"conversationId":file.conversation().to_string(),"digest":file.digest().to_string(),
-            "mimeType":file.media_type().as_str(),"size":file.size().to_string()},
+        "file":{"sessionId":file.conversation().to_string(),"digest":file.digest().to_string(),
+            "mediaType":file.media_type().as_str(),"size":file.size().to_string()},
         "resumedFrom":progress.resumed_from.to_string(),"reached":progress.reached.to_string(),
         "ranges":progress.ranges.to_string(),"busyRetries":progress.busy_retries.to_string(),
         "fetchFailure":failure.map(fetch_failure),
@@ -48,7 +48,7 @@ pub(crate) fn write_fetch(
 
 fn fetch_failure(cause: FetchCause) -> Value {
     match cause {
-        // An older gateway that has no `artifact.read`.
+        // An older gateway that has no `artifacts.read`.
         FetchCause::Gateway(error @ GatewayError::HeldFile(HeldFileRefusal::UnknownMethod)) => {
             json!({"code":"unsupported","transportFailure":gateway_failure(error)})
         }

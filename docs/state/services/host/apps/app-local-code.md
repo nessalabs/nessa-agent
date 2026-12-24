@@ -46,7 +46,7 @@ may read or start) is not a yes for running code here.
 
 | Fact | Owner | Others |
 | --- | --- | --- |
-| The app and its bytes | the gateway (`apps.*`) | Nessa places a launcher from them |
+| The app and its bytes | the gateway (`plugins.*`) | Nessa places a launcher from them |
 | Local code granted, for which digest | Nessa, in `grants.json` | the app host only reads it |
 | Whether those grants let these bytes run | Cedar (`app.localCode.granted`) | the host before it starts the program and while it runs; Nessa before it hands a credential |
 | Whether the program runs | the app host | Nessa asks it to stop |

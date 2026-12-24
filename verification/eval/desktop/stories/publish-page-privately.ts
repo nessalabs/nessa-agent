@@ -68,9 +68,9 @@ export default story(
         "the account key to be ready",
       )
 
-      const artifact = (
-        await client.sessions.get({ conversationId: chat })
-      ).artifacts?.find((each) => each.name === "surprise.html")
+      const artifact = (await client.sessions.get({ sessionId: chat })).artifacts?.find(
+        (each) => each.name === "surprise.html",
+      )
       assert.ok(artifact, "the chat keeps the page's artifact")
       await agent.queueTurn({
         steps: [

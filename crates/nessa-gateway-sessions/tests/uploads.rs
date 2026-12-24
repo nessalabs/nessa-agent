@@ -3,7 +3,7 @@ use std::sync::Arc;
 use nessa_attachments::application::BeginError;
 use nessa_attachments::entrypoint::socket::{PieceError, MAX_PIECE_BYTES};
 use nessa_attachments::test_support::digest_of;
-use nessa_contract_sessions::methods::{AttachmentBegin, AttachmentWrite};
+use nessa_contract_sessions::methods::{AttachmentsBeginUpload, AttachmentsWriteUpload};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{StandInUploadDoor, StandInUploads, EXPIRES_AT_MS};
@@ -50,14 +50,14 @@ where
 }
 
 async fn begin_in(setup: &Setup, chat: &str) -> Told {
-    let params = json!({ "conversationId": chat, "requestId": "begin",
-        "digest": digest_of(BYTES).to_string(), "mimeType": "text/plain", "size": 4 });
-    by::<AttachmentBegin>(setup, params).await
+    let params = json!({ "sessionId": chat, "requestId": "begin",
+        "digest": digest_of(BYTES).to_string(), "mediaType": "text/plain", "size": 4 });
+    by::<AttachmentsBeginUpload>(setup, params).await
 }
 
 async fn write(setup: &Setup, ticket: &str, offset: u64, data: &str, last: bool) -> Told {
     let params = json!({ "ticket": ticket, "offset": offset, "data": data, "last": last });
-    by::<AttachmentWrite>(setup, params).await
+    by::<AttachmentsWriteUpload>(setup, params).await
 }
 
 #[tokio::test]
@@ -88,7 +88,7 @@ async fn spec_sessarea_069_a_file_is_begun_and_arrives() {
 async fn spec_sessarea_068_the_door_is_asked_about_the_chat() {
     let shut = setup(StandInUploadDoor::shut(Shut::NotAllowed));
     let told = begin_in(&shut, CHAT).await;
-    assert_eq!(told, Err(("forbidden", Applied::No)));
+    assert_eq!(told, Err(("not_allowed", Applied::No)));
     assert!(shut.kept.begun_by().is_empty());
     let asked = shut.door.asked();
     assert_eq!(asked.len(), 1);
@@ -96,11 +96,9 @@ async fn spec_sessarea_068_the_door_is_asked_about_the_chat() {
         (asked[0].0.as_str(), asked[0].1.to_string()),
         ("person", CHAT.to_owned())
     );
-    let shut = setup(StandInUploadDoor::shut(Shut::told(
-        "conversation_not_found",
-    )));
+    let shut = setup(StandInUploadDoor::shut(Shut::told("session_not_found")));
     let told = begin_in(&shut, CHAT).await;
-    assert_eq!(told, Err(("conversation_not_found", Applied::No)));
+    assert_eq!(told, Err(("session_not_found", Applied::No)));
 }
 
 #[tokio::test]
@@ -110,7 +108,7 @@ async fn spec_sessarea_068_an_upload_that_is_not_begun_says_why() {
     assert_eq!(begin_in(&setup, "not a chat").await, invalid);
     setup.kept.refuse_to_begin(BeginError::Capacity);
     let full = begin_in(&setup, CHAT).await;
-    assert_eq!(full, Err(("attachment_capacity", Applied::No)));
+    assert_eq!(full, Err(("attachment_limit_reached", Applied::No)));
     setup.kept.refuse_to_begin(BeginError::Audit);
     let lost = begin_in(&setup, CHAT).await;
     assert_eq!(lost, Err(("audit_unavailable", Applied::Unknown)));
@@ -129,14 +127,14 @@ async fn spec_sessarea_069_a_piece_that_is_no_piece_is_refused() {
     assert_eq!(gap, Err(("upload_failed", Applied::Unknown)));
     setup.kept.refuse_the_piece(PieceError::Busy);
     let busy = write(&setup, &ticket, 0, "YWI=", false).await;
-    assert_eq!(busy, Err(("temporarily_unavailable", Applied::Unknown)));
+    assert_eq!(busy, Err(("busy", Applied::Unknown)));
 }
 
 #[tokio::test]
 async fn spec_sessarea_012_no_uploads_are_kept_here() {
     let mut setup = setup(StandInUploadDoor::default());
     setup.area.uploads = None;
-    let none = Err(("conversations_not_configured", Applied::No));
+    let none = Err(("not_supported", Applied::No));
     assert_eq!(begin_in(&setup, CHAT).await, none);
     assert_eq!(write(&setup, "any", 0, "YWI=", true).await, none);
 }
@@ -144,6 +142,6 @@ async fn spec_sessarea_012_no_uploads_are_kept_here() {
 #[test]
 fn the_area_answers_its_two_methods() {
     let routes = setup(StandInUploadDoor::default()).area.routes();
-    assert!(routes.answers("attachment.begin"));
-    assert!(routes.answers("attachment.write"));
+    assert!(routes.answers("attachments.beginUpload"));
+    assert!(routes.answers("attachments.writeUpload"));
 }

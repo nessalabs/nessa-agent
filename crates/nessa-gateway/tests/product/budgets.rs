@@ -15,11 +15,11 @@ use nessa_model_egress::infrastructure::{Ledger, SCHEMA};
 use serde_json::json;
 
 const RESULTS: [(&str, &str); 5] = [
-    ("usage.summary", "UsageSummaryResult"),
-    ("budget.list", "BudgetListResult"),
-    ("budget.set", "BudgetChangeResult"),
-    ("budget.remove", "BudgetChangeResult"),
-    ("modelUsage.list", "ModelUsageListResult"),
+    ("usage.getSummary", "UsageGetSummaryResult"),
+    ("budgets.list", "BudgetsListResult"),
+    ("budgets.set", "BudgetChangeResult"),
+    ("budgets.delete", "BudgetChangeResult"),
+    ("usage.listModelRequests", "UsageListModelRequestsResult"),
 ];
 
 pub(crate) async fn call(
@@ -177,7 +177,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session, ledger) = admin(&directory).await;
     assert_eq!(
-        call(&state, &session, "budget.list", json!({}))
+        call(&state, &session, "budgets.list", json!({}))
             .await
             .unwrap(),
         json!({"revision": 0, "limits": []})
@@ -187,31 +187,31 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
             call(
                 &state,
                 &session,
-                "budget.list",
+                "budgets.list",
                 json!({"scope": {"kind": "person", "id": "alice"}})
             )
             .await
         ),
         "invalid_request",
-        "budget.list takes no filter"
+        "budgets.list takes no filter"
     );
     let org = json!({
         "requestId": "set-org", "revision": 0,
         "scope": {"kind": "organization"}, "period": "month", "limitMicros": 5_000_000,
     });
-    let set = call(&state, &session, "budget.set", org.clone())
+    let set = call(&state, &session, "budgets.set", org.clone())
         .await
         .unwrap();
     assert_eq!(set, json!({"revision": 1}));
     assert_eq!(
-        call(&state, &session, "budget.set", org).await.unwrap(),
+        call(&state, &session, "budgets.set", org).await.unwrap(),
         json!({"revision": 1}),
         "a retry of one request answers its first result"
     );
     let stale = call(
         &state,
         &session,
-        "budget.set",
+        "budgets.set",
         json!({
             "requestId": "set-again", "revision": 0,
             "scope": {"kind": "organization"}, "period": "day", "limitMicros": 1,
@@ -221,12 +221,12 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
     .expect_err("stale");
     assert_eq!(
         stale,
-        ("revision_conflict".into(), Some(json!({"revision": 1})))
+        ("revision_moved".into(), Some(json!({"revision": 1})))
     );
     call(
         &state,
         &session,
-        "budget.set",
+        "budgets.set",
         json!({
             "requestId": "set-reader", "revision": 1,
             "scope": {"kind": "person", "id": "reader"}, "period": "day", "limitMicros": 700,
@@ -235,7 +235,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
     .await
     .unwrap();
     spend(&ledger, 1, "organization", "reader", 300).await;
-    let listed = call(&state, &session, "budget.list", json!({}))
+    let listed = call(&state, &session, "budgets.list", json!({}))
         .await
         .unwrap();
     assert_eq!(listed["revision"], 2);
@@ -257,7 +257,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
     let removed = call(
         &state,
         &session,
-        "budget.remove",
+        "budgets.delete",
         json!({
             "requestId": "drop-reader", "revision": 2,
             "scope": {"kind": "person", "id": "reader"}, "period": "day",
@@ -266,7 +266,7 @@ async fn spec_budget_001_set_list_remove_at_the_revision_read() {
     .await
     .unwrap();
     assert_eq!(removed, json!({"revision": 3}));
-    let listed = call(&state, &session, "budget.list", json!({}))
+    let listed = call(&state, &session, "budgets.list", json!({}))
         .await
         .unwrap();
     assert_eq!(listed["limits"].as_array().unwrap().len(), 1);
@@ -296,12 +296,12 @@ async fn spec_budget_002_live_team_or_active_person() {
             "requestId": "r", "revision": 0, "scope": scope, "period": "day", "limitMicros": 1,
         });
         assert_eq!(
-            code(call(&state, &session, "budget.set", params).await),
+            code(call(&state, &session, "budgets.set", params).await),
             refused,
             "{scope}"
         );
     }
-    let listed = call(&state, &session, "group.list", json!({}))
+    let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
     let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
@@ -310,7 +310,7 @@ async fn spec_budget_002_live_team_or_active_person() {
             call(
                 &state,
                 &session,
-                "budget.set",
+                "budgets.set",
                 json!({
                     "requestId": "r", "revision": 0,
                     "scope": {"kind": "team", "id": root}, "period": "day", "limitMicros": 1,
@@ -327,7 +327,7 @@ async fn spec_budget_002_live_team_or_active_person() {
 async fn spec_budget_003_usage_rows_on_the_wire() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session, ledger) = admin(&directory).await;
-    let listed = call(&state, &session, "group.list", json!({}))
+    let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
     let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
@@ -349,13 +349,18 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
         },
     )
     .await;
-    let first = call(&state, &session, "modelUsage.list", json!({"limit": 2}))
-        .await
-        .unwrap();
+    let first = call(
+        &state,
+        &session,
+        "usage.listModelRequests",
+        json!({"limit": 2}),
+    )
+    .await
+    .unwrap();
     let rows = first["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0]["conversationId"], CONVERSATION);
-    assert_eq!(rows[0]["executionId"], "turn_1");
+    assert_eq!(rows[0]["sessionId"], CONVERSATION);
+    assert_eq!(rows[0]["turnId"], "turn_1");
     assert_eq!(rows[0]["originKind"], "person");
     assert_eq!(rows[0]["payerKind"], "organization");
     assert_eq!(rows[0]["payerFallback"], true);
@@ -372,7 +377,7 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
     let next = call(
         &state,
         &session,
-        "modelUsage.list",
+        "usage.listModelRequests",
         json!({"limit": 2, "cursor": first["cursor"]}),
     )
     .await
@@ -389,14 +394,19 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
         "a request that named no model"
     );
     assert!(next.get("cursor").is_none());
-    let from_start = call(&state, &session, "modelUsage.list", json!({"cursor": ""}))
-        .await
-        .unwrap();
+    let from_start = call(
+        &state,
+        &session,
+        "usage.listModelRequests",
+        json!({"cursor": ""}),
+    )
+    .await
+    .unwrap();
     assert_eq!(from_start["rows"].as_array().unwrap().len(), 4);
     let everything = call(
         &state,
         &session,
-        "modelUsage.list",
+        "usage.listModelRequests",
         json!({"groupId": root}),
     )
     .await
@@ -407,7 +417,7 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
             call(
                 &state,
                 &session,
-                "modelUsage.list",
+                "usage.listModelRequests",
                 json!({"groupId": "grp_nobody"})
             )
             .await
@@ -415,13 +425,21 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
         "budget_subject_not_found"
     );
     assert_eq!(
-        code(call(&state, &session, "modelUsage.list", json!({"limit": 501})).await),
+        code(
+            call(
+                &state,
+                &session,
+                "usage.listModelRequests",
+                json!({"limit": 501})
+            )
+            .await
+        ),
         "invalid_request"
     );
     let later = call(
         &state,
         &session,
-        "modelUsage.list",
+        "usage.listModelRequests",
         json!({"sinceMs": NOW + 1}),
     )
     .await
@@ -436,10 +454,10 @@ async fn spec_budget_004_member_refused() {
     let shared = Arc::new(ledger(&directory));
     let state = budgeted(state, Some(shared));
     for (method, params) in [
-        ("budget.list", json!({})),
-        ("modelUsage.list", json!({})),
+        ("budgets.list", json!({})),
+        ("usage.listModelRequests", json!({})),
         (
-            "budget.set",
+            "budgets.set",
             json!({
                 "requestId": "r", "revision": 0,
                 "scope": {"kind": "organization"}, "period": "day", "limitMicros": 1,
@@ -448,7 +466,7 @@ async fn spec_budget_004_member_refused() {
     ] {
         assert_eq!(
             code(call(&state, &session, method, params).await),
-            "forbidden",
+            "not_allowed",
             "{method}"
         );
     }
@@ -460,8 +478,8 @@ async fn without_a_ledger_every_method_answers_unavailable() {
     let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
     let state = budgeted(state, None);
     assert_eq!(
-        code(call(&state, &session, "budget.list", json!({})).await),
-        "budget_store_unavailable"
+        code(call(&state, &session, "budgets.list", json!({})).await),
+        "unavailable"
     );
 }
 
@@ -481,16 +499,16 @@ async fn spec_budget_001_request_id_names_one_command() {
         org("r", 9_007_199_254_740_992),
     ] {
         assert_eq!(
-            code(call(&state, &session, "budget.set", params.clone()).await),
+            code(call(&state, &session, "budgets.set", params.clone()).await),
             "invalid_request",
             "{params}"
         );
     }
-    call(&state, &session, "budget.set", org("first", 100))
+    call(&state, &session, "budgets.set", org("first", 100))
         .await
         .unwrap();
     assert_eq!(
-        code(call(&state, &session, "budget.set", org("first", 200)).await),
+        code(call(&state, &session, "budgets.set", org("first", 200)).await),
         "request_reused",
         "a request id names one command"
     );
@@ -499,7 +517,7 @@ async fn spec_budget_001_request_id_names_one_command() {
             call(
                 &state,
                 &session,
-                "budget.remove",
+                "budgets.delete",
                 json!({
                     "requestId": "first", "revision": 1,
                     "scope": {"kind": "organization"}, "period": "day",
@@ -512,7 +530,7 @@ async fn spec_budget_001_request_id_names_one_command() {
     let absent = call(
         &state,
         &session,
-        "budget.remove",
+        "budgets.delete",
         json!({
             "requestId": "drop-month", "revision": 1,
             "scope": {"kind": "organization"}, "period": "month",
@@ -529,10 +547,10 @@ async fn spec_budget_001_request_id_names_one_command() {
         json!({"cursor": "abc"}),
         json!({"cursor": "-1"}),
         json!({"sinceMs": 9_007_199_254_740_992_u64}),
-        json!({"conversationId": CONVERSATION.to_uppercase()}),
+        json!({"sessionId": CONVERSATION.to_uppercase()}),
     ] {
         assert_eq!(
-            code(call(&state, &session, "modelUsage.list", params.clone()).await),
+            code(call(&state, &session, "usage.listModelRequests", params.clone()).await),
             "invalid_request",
             "{params}"
         );
@@ -544,7 +562,7 @@ async fn spec_gwcall_003_absent_params_mean_none_by_the_older_way_in() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session, _ledger) = admin(&directory).await;
     for (params, taken) in super::areas::tests::EMPTY_OR_NOT {
-        let listed = call(&state, &session, "budget.list", params()).await;
+        let listed = call(&state, &session, "budgets.list", params()).await;
         assert_eq!(listed.is_ok(), taken, "{}", params());
     }
 }

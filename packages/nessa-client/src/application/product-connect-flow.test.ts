@@ -61,7 +61,7 @@ describe("runProductHandshake", () => {
         minVersion: 2,
         maxVersion: 3,
         nonce: "challenge",
-        expiresAt: 2_000_000_000,
+        expiresAtSeconds: 2_000_000_000,
       }),
     ).rejects.toThrow("no compatible product protocol version")
     expect(requests).toBe(0)

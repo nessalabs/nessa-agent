@@ -23,7 +23,7 @@ export default story(
     const agent = agents[LEAD_AGENT]
     await asOwner(people, async (client) => {
       const nextLead = randomUUID()
-      await newChat(client, { conversationId: nextLead, agent: LEAD_AGENT })
+      await newChat(client, { sessionId: nextLead, agent: LEAD_AGENT })
       await sendAndSettle(client, nextLead, "Second lead thread", new Set(), abort)
 
       const created = (
@@ -33,19 +33,19 @@ export default story(
           startLead: { agent: LEAD_AGENT },
         })
       ).issue
-      assert.ok(created.lead?.threadId, "created issue has no lead thread")
-      await waitForBrief(client, created.lead.threadId, created, abort)
+      assert.ok(created.lead?.sessionId, "created issue has no lead thread")
+      await waitForBrief(client, created.lead.sessionId, created, abort)
 
-      const beforeHand = await client.issues.get({ issue: created.issueId })
+      const beforeHand = await client.issues.get({ issueId: created.issueId })
       const handed = (
         await client.issues.setLead({
-          issue: created.issueId,
-          version: beforeHand.issue.version,
-          threadId: nextLead,
+          issueId: created.issueId,
+          ifRevision: beforeHand.issue.revision,
+          sessionId: nextLead,
         })
       ).issue
       const briefView = await waitForBrief(client, nextLead, handed, abort)
-      const seen = new Set(briefView.messages.map((each) => each.executionId))
+      const seen = new Set(briefView.messages.map((each) => each.turnId))
 
       await agent.queueTurn({
         steps: [

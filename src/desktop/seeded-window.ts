@@ -4,7 +4,7 @@
  * The page query is `seededWorkspaceSpec`'s. This module publishes the
  * builder's report and the module URL, then hands `inMemorySource` the
  * built index. It does not open a gateway and it does not call
- * `conversation.list`.
+ * `sessions.list`.
  */
 import {
   inMemorySource,

@@ -12,9 +12,9 @@ use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
-use nessa_contract_sessions::methods::{ConversationCloseError, ConversationSetModelError};
+use nessa_contract_sessions::methods::{SessionsCloseError, SessionsSetModelError};
 use nessa_gateway_frame::Refused;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::{Reason, WithDetails};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
@@ -116,18 +116,18 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
         conversation_test_support::access_policy(),
     );
     let id = "00000000-0000-4000-8000-0000000000d1";
-    let target = |request: &str| json!({"conversationId": id, "requestId": request});
+    let target = |request: &str| json!({"sessionId": id, "requestId": request});
     let created = call(
         &state,
         &phone.session,
         "create",
-        "conversation.create",
+        "sessions.create",
         target("create"),
     )
     .await;
     assert!(created.ok, "{created:?}");
     // A Read-allowed target still asks the current command-target policy before
-    // peeking at live execution state, just as conversation.read does.
+    // peeking at live execution state, just as sessions.get does.
     let restricted = state.clone().with_passive_read(
         phone.receivers.clone(),
         repository,
@@ -138,19 +138,19 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
         &restricted,
         &phone.session,
         "peek-refused",
-        "conversation.peek",
-        json!({"conversationId": id}),
+        "sessions.getActiveTurn",
+        json!({"sessionId": id}),
     )
     .await;
     assert!(
         !peek.ok,
         "Act refusal precedes the lifecycle read: {peek:?}"
     );
-    assert_eq!(peek.error.unwrap().code, "conversation_not_found");
+    assert_eq!(peek.error.unwrap().code, "session_not_found");
     let shut = delete_chat(&restricted, &phone.session, id, "refused").await;
     assert_eq!(
         shut.err().unwrap(),
-        Refused::Because(ConversationErrorCode::ConversationNotFound),
+        Refused::Because(SessionErrorCode::SessionNotFound),
         "a live chat is asked for as Act, also to delete it"
     );
     for (request, applied, why) in [
@@ -171,9 +171,7 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
     }
     assert_eq!(
         close_chat(&state, &phone.session, id, "close").await.err(),
-        Some(Refused::Because(
-            ConversationCloseError::ConversationNotFound
-        ))
+        Some(Refused::Because(SessionsCloseError::SessionNotFound))
     );
 }
 
@@ -214,8 +212,8 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
         &state,
         &phone.session,
         "create-model-target",
-        "conversation.create",
-        json!({"conversationId": id, "requestId": "create-model-target"}),
+        "sessions.create",
+        json!({"sessionId": id, "requestId": "create-model-target"}),
     )
     .await;
     assert!(created.ok, "{created:?}");
@@ -234,7 +232,7 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
         matches!(
             denied,
             Err(Refused::Because(WithDetails {
-                reason: Reason::Own(ConversationSetModelError::ConversationNotFound),
+                reason: Reason::Own(SessionsSetModelError::SessionNotFound),
                 beside: None,
             }))
         ),

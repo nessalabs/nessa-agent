@@ -524,13 +524,13 @@ alone leaves them absent.
 | `fault.agent` | E4 | crash or hang one mock agent once |
 | `effects.canary` | E3 | canary MCP server and filesystem sentinel |
 | `metrics` | E4 | memory, file descriptors, CPU, latency, frame time |
-| `artifact.versions` | artifacts-A | artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise |
-| `artifact.comments` | artifacts-B | comment threads on artifacts, their store and its tombstones |
+| `artifacts.listVersions` | artifacts-A | artifact ids, versions, receipts, edit_artifact, replacement and artifacts.addVersion |
+| `artifacts.listComments` | artifacts-B | comment threads on artifacts, their store and its tombstones |
 | `artifact.agent` | artifacts-C | Ask agent on send and steer, and the agent's artifact tools |
 | `artifact.window` | artifacts-D | the desktop artifact view, drafts, merge and comments |
-| `artifact.library` | library-3a | the Library listing of every chat's artifacts, `artifact.library` and `artifact.opened` |
-| `enterprise.status` | enterprise-E2 | a gateway with native enrollment holds an enterprise of one and answers `enterprise.status` from its view (without it the gateway answers `enterprise_not_configured`) |
-| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.status` |
+| `artifacts.list` | library-3a | the Library listing of every chat's artifacts, `artifacts.list` and `artifacts.markOpened` |
+| `enterprise.get` | enterprise-E2 | a gateway with native enrollment holds an enterprise of one and answers `enterprise.get` from its view (without it the gateway answers `not_supported`) |
+| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.get` |
 | `enterprise.authority` | enterprise-E8 | an enterprise authority the world serves over the enterprise wire, with two organizations of its own joined and its fault hooks (the in-memory stand-in until E1's `nessa enterprise serve`) |
 | `enterprise.signer` | enterprise-E1 | views signed by the authority's key, and a rotation of that key mid-run |
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the deleted bridge to old runners; always absent |
@@ -643,7 +643,7 @@ unless the feature is named `eval` (or is `active` itself), and any workflow
 or action other than `.github/actions/eval-world` that builds with
 `nessa-server/eval`.
 
-**One reader of the control folder.** `nessa-eval-control` is the only Rust
+**One reader of the control folders.** `nessa-eval-control` is the only Rust
 code that reads `$NESSA_EVAL_CONTROL`. `nessa server` and
 `nessa enterprise serve` start it before they serve; other subcommands
 (`auth init` during provisioning) do not. A thread
@@ -667,7 +667,7 @@ table, `verification/eval/src/control-wire.json`, that the world's tests write
 and `nessa-eval-control`'s tests read. A gateway without them ends the start as "could not start"
 ([Sim clock control](../state/services/tooling/sim-clock-control.md)).
 
-**One control folder.** Under `eval`, the gateway's composition adds
+**One control folders.** Under `eval`, the gateway's composition adds
 `NESSA_EVAL_CONTROL` and `MOCK_AGENTS_CONTROL`, both set to its own control
 folder, to each agent's runtime environment (`AcpConfig::runtime_environment`),
 so every agent it launches gets them, so mock-agents read the same `clock.jsonl` and `faults.json` the

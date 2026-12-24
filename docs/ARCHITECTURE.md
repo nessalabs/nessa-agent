@@ -888,8 +888,8 @@ application correlates each reply with its requested start and prior checkpoint
 before projection or checkpoint retention. Socket subscriptions and agent tools
 use that same continuity owner.
 
-Authorized physical history uses `conversation.recordsHead` and
-`conversation.recordsPage` on that same authenticated `/session` socket. Each
+Authorized physical history uses `sessions.getRecordsHead` and
+`sessions.listRecords` on that same authenticated `/connection` socket. Each
 request passes current credential, receiver-binding and conversation-owner
 admission before the server checks the exact SDK stream identity. A tracked
 source thread reads one bounded head or page without opening an Agent or writer
@@ -902,7 +902,7 @@ responses retain their existing limit. Receiver download and semantic-apply
 checkpoints belong to the receiving process, not this gateway.
 
 A message refers to an image by digest, media type and size; its bytes never
-ride the product socket. `attachment.begin` on the authenticated socket answers
+ride the product socket. `attachments.beginUpload` on the authenticated socket answers
 with a single-use, five-minute ticket bound to one file, conversation and caller,
 and `PUT /attachments` streams the bytes under it. The gateway verifies the
 transfer against the ticket, normalizes an image through an injected port, stores
@@ -962,7 +962,7 @@ features. Implemented native TLS enrollment is described below. Existing design 
 
 **Identity/access contracts** (`crates/nessa-auth`) — reusable library, no binary.
 Owns domain identities/memberships/credential metadata, boundary DTO validation,
-and injected session authentication contracts. Embedded Cedar evaluates product policies through the application port. The local credential backend and guarded `/session` gateway are implemented.
+and injected session authentication contracts. Embedded Cedar evaluates product policies through the application port. The local credential backend and guarded `/connection` gateway are implemented.
 The auth pairing producer owns exact consent/grant staging, invitation transitions and durable private-state acknowledgement through its injected ports. Its OPAQUE/TLS adapters expose raw cryptographic transport, with application framing left to consumers. The server `device_pairing` consumer implements native enrollment on top of it: the
 gateway runtime and listener. The device client is owned by `nessa-client-core`.
 Both consume the JSON codec, framing and enrollment deadline socket in
@@ -983,7 +983,7 @@ native execution claim from this documentation pass.
 
 When `config.json` names `native.listenAddress`, composition restores the
 gateway key before any bind, mounts the listener and joins its drain into the
-shutdown report, and the owner `pairing.*` product methods drive it; otherwise
+shutdown report, and the owner `pairings.*` product methods drive it; otherwise
 nothing native is opened. See [device pairing](design/auth/device-pairing.md)
 and the [linked-device journey](state/services/desktop/workspace/linked-devices.md).
 
@@ -1008,7 +1008,7 @@ it does not read the stage-scoped store or promise live environment refresh. See
 **Gateway protocol** (`crates/nessa-protocol`) — library, no binary. What both
 ends of a gateway connection agree on: wire frames and generated payloads, the
 product DTOs, handshake rules and read codecs, native pairing framing and its
-deadline socket. The conversation read model (`ConversationView`, plans,
+deadline socket. The conversation read model (`SessionView`, plans,
 summaries, read scopes) is [`nessa-session-view`](../crates/nessa-session-view/README.md),
 and folding committed records into it is `nessa-projection`. The gateway depends on it,
 and so does the device client; it depends on neither
@@ -1018,7 +1018,7 @@ The product contract's shapes, methods, events and bounds are six generated crat
 `nessa-contract-<area>`, with what two areas share in `nessa-product-values`
 ([codebase structure](codebase-structure.md#the-product-contract-by-area)). Product
 DTOs/socket, read-only sync application ports and the gateway's conversation service
-(its one mapping of errors to `ConversationErrorCode`, which the wire answers by and
+(its one mapping of errors to `SessionErrorCode`, which the wire answers by and
 MCP app audit records) consume them. The product schema owns their vocabulary; they
 contain no routing or IO and are separate from generic protocol frames.
 
@@ -1038,7 +1038,7 @@ client graph cannot reach the gateway runtime. See the
 
 ## Gateway authorization
 
-The running gateway mounts one authenticated product flow on `/session`. Each request checks current credential validity and membership;
+The running gateway mounts one authenticated product flow on `/connection`. Each request checks current credential validity and membership;
 product operations additionally require embedded Cedar approval for the action
 on the server-resolved gateway resource at operation admission. Admitted handlers
 and responses may finish after revocation; later operations read the latest
@@ -1070,7 +1070,7 @@ The panel authenticates using its distinct private surface credential loaded by
 the native host; the desktop window connects under the same credential and
 client id (`nessa-panel`), served once the gateway is ready (#419). Both are
 answered as principal `surface:nessa-panel`. The handshake also sends the
-surface's kind and instance (`SessionAuthenticateParams.surface`, generated in
+surface's kind and instance (`ConnectionAuthenticateParams.surface`, generated in
 `packages/nessa-client/src/generated/product.ts`), and the gateway records
 those on the session log, so a desktop window (`kind: desktop`) is distinct
 from the panel (`kind: panel`) even though they share the credential.
@@ -1105,10 +1105,10 @@ once the chat runs at it; only a turn the owner started may ask
 agent may change; settings shown in the chat will be its first caller. `read_window` tells an
 agent what the person's desktop window shows, which pane is its own, and
 whether the focused chat's right panel is open and which widget tab is in
-front, from what the window last published over `workspace.publish`.
+front, from what the window last published over `window.publish`.
 `arrange_window`, `show_panel_tab`, `open_thread`, `focus_pane` and
 `close_pane` ask that window to change, through the one `control_window` core
-the CLI's `workspace.arrange` and `workspace.closePane` call too: Cedar
+the CLI's `window.arrange` and `window.closePane` call too: Cedar
 `workspace.control`, an audit of each request and outcome, and the window
 carrying it out by its own rules; see
 [the window an agent shares](design/agent-window.md).
@@ -1131,7 +1131,7 @@ an agent and its app share one upstream session and no two conversations
 share one. Each session belongs to the conversation its harness was opened
 for, by a token the gateway issues for that open and revokes when it ends,
 carried in the stand-in's environment. The conversation view fills
-`ConversationTool.mcp.resourceUri` from the conversation's own session's list. Design and state tables:
+`SessionTool.mcp.resourceUri` from the conversation's own session's list. Design and state tables:
 [mcp-connections](design/mcp-connections.md).
 The shell tool coordinates an injected Shepherd runner and private process audit
 through its application ports. See the [MCP server](../crates/nessa-mcp/README.md).

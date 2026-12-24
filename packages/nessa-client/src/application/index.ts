@@ -8,7 +8,7 @@
  * waitForConnectChallenge(session)
  *      │
  *      ▼
- * runProductHandshake(session, options) ──► ProductSessionReady
+ * runProductHandshake(session, options) ──► ConnectionReady
  * ```
  */
 export type { EventHandler, NessaClientEvents } from "./events.js"

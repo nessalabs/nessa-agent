@@ -40,7 +40,7 @@ Sources:
   disagreed with the gateway's ([one answer](../gateway/sessions-area.md)).
 - The doubt lives in the window's memory, for the last thousand IDs that
   ended in doubt. A window that was loaded again starts without it.
-- A message is known by its own ID (`executionId`) as well as by its request's: a
+- A message is known by its own ID (`turnId`) as well as by its request's: a
   window that sends the same message again under a new request ID keeps the doubt.
 - "Never sent" is what the client knows for certain: too large, or no connection to
   send it on. A connection that closes under the call is `unknown`.

@@ -37,10 +37,10 @@ export default story(
           const { issueId } = random.pick([...newest.values()])
           const title = `Changed ${random.int(1_000_000)}`
           const card = await answered(async () => {
-            const { issue } = await client.issues.get({ issue: issueId })
+            const { issue } = await client.issues.get({ issueId: issueId })
             if (issue.title === title) return issue
             return client.issues
-              .update({ issue: issueId, version: issue.version, title })
+              .update({ issueId: issueId, ifRevision: issue.revision, title })
               .then(({ issue }) => issue)
           }, "a change")
           newest.set(issueId, card)

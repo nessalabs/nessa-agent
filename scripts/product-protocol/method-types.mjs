@@ -65,9 +65,9 @@ export function constantName(name) {
 const READ_BACK = new Set([
   "AccountKeyErrorCode",
   "ChangesErrorCode",
-  "ChannelErrorCode",
+  "ProjectErrorCode",
   "CloudUsageErrorCode",
-  "ConversationErrorCode",
+  "SessionErrorCode",
   "CopiesErrorCode",
   "DocErrorCode",
   "NessaCloudErrorCode",

@@ -1,4 +1,4 @@
-//! Turning native linking on or off from Settings (`pairing.setLinking`).
+//! Turning native linking on or off from Settings (`pairings.setLinking`).
 use crate::tunnel::application::{TunnelMode, TunnelToken};
 use nessa_protocol::tunnel::TunnelAddress;
 use std::{future::Future, net::SocketAddr, pin::Pin};
@@ -113,9 +113,9 @@ pub struct LinkingAuditRecord {
 /// What a change is to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkingSubject {
-    /// Native linking itself (`pairing.setLinking`).
+    /// Native linking itself (`pairings.setLinking`).
     Linking,
-    /// The web tunnel (`pairing.setTunnel`), with the mode asked for, when
+    /// The web tunnel (`pairings.setTunnel`), with the mode asked for, when
     /// one was.
     Tunnel { mode: Option<TunnelMode> },
 }

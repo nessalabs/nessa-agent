@@ -120,7 +120,7 @@ export async function startFakeTeamOAuth(wallNow: () => number): Promise<FakeTea
           if (!entry || entry.expiresAt <= wallNow()) {
             send(
               401,
-              { error: "unauthorized" },
+              { error: "not_signed_in" },
               {
                 "www-authenticate": `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"`,
               },

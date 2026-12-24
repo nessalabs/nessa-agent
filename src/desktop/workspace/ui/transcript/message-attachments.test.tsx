@@ -28,9 +28,9 @@ it("shows retained input metadata, reading back only the image the conversation 
       messages: [
         {
           turn: 0,
-          executionId: "e1",
+          turnId: "e1",
           userText: "Inspect `this` [report].",
-          attachments: [{ digest: "a".repeat(64), mimeType: "image/png", size: 2048 }],
+          attachments: [{ digest: "a".repeat(64), mediaType: "image/png", size: 2048 }],
           files: [{ path: "/workspace/quarterly [report].csv" }],
           status: "completed",
           parts: [],
@@ -89,7 +89,7 @@ it("[CHATIMG-002|test|held-image-opens] opens a held image in the window's image
       messages: [
         {
           turn: 0,
-          executionId: "e1",
+          turnId: "e1",
           userText: "Look",
           attachments: [image],
           files: [],

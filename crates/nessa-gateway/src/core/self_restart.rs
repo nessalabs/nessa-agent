@@ -1,5 +1,5 @@
 //! A gateway that starts itself again, to apply configuration it just saved
-//! (`pairing.setLinking`).
+//! (`pairings.setLinking`).
 //!
 //! The run stops the way a signal stops it — the same drain, the same report —
 //! and then this process replaces itself with the same executable, arguments
@@ -11,7 +11,7 @@
 //! socket or lock is inherited.
 //!
 //! ```text
-//! pairing.setLinking ──schedule──▶ SelfRestart ◀──stop── SIGTERM / Ctrl-C (any time, drain included)
+//! pairings.setLinking ──schedule──▶ SelfRestart ◀──stop── SIGTERM / Ctrl-C (any time, drain included)
 //!          (after the answer) ──request──▶ │ ──requested──▶ stop signal ──▶ drain
 //!                                          └─ restarts ──▶ exec_again, unless a stop came first
 //! ```

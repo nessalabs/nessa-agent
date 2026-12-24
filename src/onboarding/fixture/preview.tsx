@@ -1,4 +1,4 @@
-import type { AgentsDescribeResult } from "@nessa/client/internal"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import { createRoot } from "react-dom/client"
 import described from "../../../protocol/defaults/agents-described.json"
 import type { AgentReadinessSource } from "../application/ports"
@@ -9,7 +9,7 @@ import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 
-learnAgents(described as AgentsDescribeResult)
+learnAgents(described as AgentsListDetailsResult)
 
 const agents: AgentReadinessSource = {
   read: () =>

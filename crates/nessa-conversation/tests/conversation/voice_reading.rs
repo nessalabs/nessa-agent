@@ -60,7 +60,7 @@ fn a_clip_is_bounded_cut_on_a_character_and_says_where_the_next_page_starts() {
 fn an_answer_is_bounded_as_voice_read_result_is() {
     let schema: serde_json::Value =
         serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
-    let text = &schema["$defs"]["VoiceReadResult"]["properties"]["text"];
+    let text = &schema["$defs"]["VoiceCallToolResult"]["properties"]["text"];
     assert_eq!(text["x-utf8MaxBytes"], MAX_ANSWER_BYTES);
 }
 

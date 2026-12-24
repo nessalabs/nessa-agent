@@ -217,19 +217,19 @@ export default story(
       const directory = await waitFor(
         () => ownerB.organization.searchEnterprisePeople({ query: "" }),
         (page) =>
-          page.people.some((entry) =>
+          page.items.some((entry) =>
             entry.organizations.some((org) => org.organization === orgA.organizationId),
           ),
         abort,
         "org B directory lists org A person",
       )
-      const personA = directory.people.find((entry) =>
+      const personA = directory.items.find((entry) =>
         entry.organizations.some((org) => org.organization === orgA.organizationId),
       )
       assert.ok(personA, "org A person is visible in org B directory")
 
       const conversationId = randomUUID()
-      await newChat(ownerB, { conversationId, agent: agents.codex.kind })
+      await newChat(ownerB, { sessionId: conversationId, agent: agents.codex.kind })
       const resource = { kind: "conversation" as const, id: conversationId }
       const subject = {
         kind: "person" as const,
@@ -245,7 +245,7 @@ export default story(
 
       const listed = await ownerB.sharing.listShares({ resource })
       assert.ok(
-        listed.shares.some(
+        listed.items.some(
           (share) =>
             share.subject.id === subject.id &&
             share.subject.organizationId === subject.organizationId,
@@ -277,11 +277,11 @@ export default story(
 
       assert.ok(world.gateway, "enterprise world exposes org A gateway")
       ownerASocket = await openRpcSocket(
-        `${world.gateway.url.replace(/^http/, "ws")}/session`,
+        `${world.gateway.url.replace(/^http/, "ws")}/connection`,
         abort,
       )
       const ownerNonce = await ownerASocket.challenge
-      const ownerAuth = await ownerASocket.request("session.authenticate", {
+      const ownerAuth = await ownerASocket.request("connection.authenticate", {
         minVersion: 1,
         maxVersion: 1,
         nonce: ownerNonce,
@@ -289,9 +289,9 @@ export default story(
         client: { id: "eval-visitor-vouch" },
         surface: { kind: "panel", instance: "eval-visitor-vouch" },
       })
-      assert.equal(ownerAuth.ok, true, "org A owner authenticates for visitor.statement")
+      assert.equal(ownerAuth.ok, true, "org A owner authenticates for visitors.attest")
 
-      const vouchRes = await ownerASocket.request("visitor.statement", {
+      const vouchRes = await ownerASocket.request("visitors.attest", {
         toward: orgB.organizationId,
         windowKey,
       })
@@ -330,7 +330,7 @@ export default story(
         `org B accepts visitor.prove dial proof (got ${JSON.stringify(proveRes)})`,
       )
 
-      const admitRes = await visitorSocket.request("session.authenticate", {
+      const admitRes = await visitorSocket.request("connection.authenticate", {
         credential: statement,
       })
       assert.equal(
@@ -340,8 +340,8 @@ export default story(
       )
       assert.equal(admitRes.payload?.kind, "visitor", "admitted session kind is visitor")
 
-      const receivedRes = await visitorSocket.request("share.received", {})
-      assert.equal(receivedRes.ok, true, "visitor reads share.received")
+      const receivedRes = await visitorSocket.request("shares.listReceived", {})
+      assert.equal(receivedRes.ok, true, "visitor reads shares.listReceived")
       const receivedShares = Array.isArray(receivedRes.payload?.shares)
         ? (receivedRes.payload.shares as Array<Record<string, unknown>>)
         : []
@@ -350,16 +350,16 @@ export default story(
           const res = share.resource as Record<string, unknown> | undefined
           return res?.kind === "conversation" && res?.id === conversationId
         }),
-        "shared conversation appears in visitor share.received",
+        "shared conversation appears in visitor shares.listReceived",
       )
 
-      const readRes = await visitorSocket.request("conversation.read", { conversationId })
+      const readRes = await visitorSocket.request("sessions.get", { sessionId })
       assert.equal(readRes.ok, true, "visitor reads shared conversation")
 
-      const sendRes = await visitorSocket.request("conversation.send", {
-        conversationId,
+      const sendRes = await visitorSocket.request("sessions.send", {
+        sessionId,
         requestId: `${conversationId}-visitor-send`,
-        executionId: randomUUID(),
+        turnId: randomUUID(),
         text: "hello from visitor",
         attachments: [],
         files: [],
@@ -374,8 +374,8 @@ export default story(
 
       let postRevokeAccessAllowed = false
       try {
-        const afterRevoke = await visitorSocket.request("conversation.read", {
-          conversationId,
+        const afterRevoke = await visitorSocket.request("sessions.get", {
+          sessionId,
         })
         postRevokeAccessAllowed = afterRevoke.ok
       } catch {

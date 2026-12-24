@@ -14,7 +14,7 @@
 //!
 //! - reads the receiver's whole catalogue manifest through
 //!   `NessaCatalogueSource`, the adapter behind
-//!   `conversation.catalogueManifest`, page by page at the published page
+//!   `sessions.listCatalog`, page by page at the published page
 //!   size, once with each entry admitted by the checked-in Cedar policy and
 //!   once by an evaluator that allows everything (admission bypassed), and
 //!   reports p50/p99 per page and the evaluations each page asked;

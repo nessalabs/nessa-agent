@@ -1,7 +1,7 @@
 import {
   refusalCode,
   type ClientFiles,
-  type ConversationErrorCode,
+  type SessionErrorCode,
 } from "@nessa/client/internal"
 import {
   heldFileReader,
@@ -12,10 +12,10 @@ import { artifactHeldBy } from "../../model/artifacts"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { withOrWithoutChat } from "./without-chat"
 
-const notThroughThisChat: readonly ConversationErrorCode[] = [
+const notThroughThisChat: readonly SessionErrorCode[] = [
   "attachment_not_found",
-  "conversation_deleted",
-  "conversation_not_found",
+  "session_deleted",
+  "session_not_found",
 ]
 
 export function heldFilesGateway(

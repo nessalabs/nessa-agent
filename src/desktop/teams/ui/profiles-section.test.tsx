@@ -101,9 +101,7 @@ describe("team profiles section", () => {
   })
 
   it("keeps the sheet open and says why when the gateway refuses", async () => {
-    const onChange = vi.fn(() =>
-      Promise.reject(new NessaRpcError("profile_forbidden", "no")),
-    )
+    const onChange = vi.fn(() => Promise.reject(new NessaRpcError("not_allowed", "no")))
     shown([], onChange)
     press("Add profile")
     typeName("Builder")

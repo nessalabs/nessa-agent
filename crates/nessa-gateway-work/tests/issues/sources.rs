@@ -37,31 +37,31 @@ fn provider(version: u64) -> Value {
 #[tokio::test]
 async fn spec_workarea_041_a_project_takes_its_tasks_from_one_place() {
     let fixture = Fixture::new();
-    let read = fixture.call("issue.readSource", project()).await.unwrap();
+    let read = fixture.call("issues.getSource", project()).await.unwrap();
     assert_eq!(read["source"]["kind"], "nessa");
     assert_eq!(
-        fixture.call("issue.sync", project()).await,
-        no("issue_project_not_external")
+        fixture.call("issues.syncSource", project()).await,
+        no("project_issues_not_external")
     );
     let set = fixture
-        .call("issue.setSource", github(REPOSITORY))
+        .call("issues.setSource", github(REPOSITORY))
         .await
         .unwrap();
     assert_eq!(set["source"]["repository"], REPOSITORY);
     assert_eq!(set["source"]["repositoryId"], 7);
-    let read = fixture.call("issue.readSource", project()).await.unwrap();
+    let read = fixture.call("issues.getSource", project()).await.unwrap();
     assert_eq!(read["source"], set["source"]);
-    let synced = fixture.call("issue.sync", project()).await.unwrap();
+    let synced = fixture.call("issues.syncSource", project()).await.unwrap();
     assert_eq!(synced["status"]["state"], "syncing");
     let version = set["sync"]["sourceVersion"].as_u64().unwrap();
     assert_eq!(
         fixture
-            .call("issue.setSource", nessa(Some(version + 5)))
+            .call("issues.setSource", nessa(Some(version + 5)))
             .await,
-        no("issue_source_stale")
+        no("revision_moved")
     );
     let back = fixture
-        .call("issue.setSource", nessa(Some(version)))
+        .call("issues.setSource", nessa(Some(version)))
         .await
         .unwrap();
     assert_eq!(back["source"]["kind"], "nessa");
@@ -80,7 +80,7 @@ async fn spec_workarea_041_a_source_that_makes_no_sense_changes_nothing() {
     ] {
         let params = json!({"projectId": "default", "source": source});
         assert_eq!(
-            fixture.call("issue.setSource", params.clone()).await,
+            fixture.call("issues.setSource", params.clone()).await,
             no("invalid_request"),
             "{params}"
         );
@@ -88,40 +88,40 @@ async fn spec_workarea_041_a_source_that_makes_no_sense_changes_nothing() {
     assert_eq!(fixture.door.asked(), []);
     assert_eq!(
         fixture
-            .call("issue.setSource", github("nobody/knows"))
+            .call("issues.setSource", github("nobody/knows"))
             .await,
         no("issue_source_not_found")
     );
     let hidden = json!({"projectId": HIDDEN});
-    for method in ["issue.readSource", "issue.sync"] {
+    for method in ["issues.getSource", "issues.syncSource"] {
         assert_eq!(
             fixture.call(method, hidden.clone()).await,
-            no("issue_not_permitted"),
+            no("not_allowed"),
             "{method}"
         );
     }
-    let read = fixture.call("issue.readSource", project()).await.unwrap();
+    let read = fixture.call("issues.getSource", project()).await.unwrap();
     assert_eq!(read["sync"]["sourceVersion"], 0);
 }
 
 #[tokio::test]
 async fn spec_workarea_041_a_provider_is_chosen_and_left_while_nothing_else_moves() {
     let fixture = Fixture::new();
-    let chosen = fixture.call("issue.setSource", provider(0)).await.unwrap();
+    let chosen = fixture.call("issues.setSource", provider(0)).await.unwrap();
     assert_eq!(chosen["source"]["kind"], "provider");
     assert_eq!(fixture.trackers.went(), [Went::Select("default".into(), 0)]);
     let version = chosen["sync"]["sourceVersion"].as_u64().unwrap();
     assert_eq!(
-        fixture.call("issue.setSource", github(REPOSITORY)).await,
-        no("issue_not_permitted")
+        fixture.call("issues.setSource", github(REPOSITORY)).await,
+        no("not_allowed")
     );
     assert_eq!(
-        fixture.call("issue.setSource", nessa(None)).await,
-        no("issue_source_stale")
+        fixture.call("issues.setSource", nessa(None)).await,
+        no("revision_moved")
     );
     assert_eq!(fixture.trackers.went(), []);
     let left = fixture
-        .call("issue.setSource", nessa(Some(version)))
+        .call("issues.setSource", nessa(Some(version)))
         .await
         .unwrap();
     assert_eq!(left["source"]["kind"], "nessa");
@@ -131,18 +131,18 @@ async fn spec_workarea_041_a_provider_is_chosen_and_left_while_nothing_else_move
     );
     fixture
         .trackers
-        .refuses(TrackerRefused::before(IssueErrorCode::IssueNotPermitted));
+        .refuses(TrackerRefused::before(IssueErrorCode::NotAllowed));
     let version = left["sync"]["sourceVersion"].as_u64().unwrap();
     assert_eq!(
-        fixture.call("issue.setSource", provider(version)).await,
-        no("issue_not_permitted")
+        fixture.call("issues.setSource", provider(version)).await,
+        no("not_allowed")
     );
 }
 
 #[tokio::test]
 async fn spec_workarea_041_a_provider_is_offered_only_on_the_persons_own_board() {
     let fixture = Fixture::new();
-    let read = fixture.call("issue.readSource", project()).await.unwrap();
+    let read = fixture.call("issues.getSource", project()).await.unwrap();
     assert_eq!(read["availableProvider"], PROVIDER);
     fixture.trackers.went();
     let kai = admitted(
@@ -151,13 +151,13 @@ async fn spec_workarea_041_a_provider_is_offered_only_on_the_persons_own_board()
             person: "kai".into(),
         },
     );
-    let read = call(&fixture.area, &kai, "issue.readSource", project())
+    let read = call(&fixture.area, &kai, "issues.getSource", project())
         .await
         .unwrap();
     assert_eq!(read.get("availableProvider"), None);
     assert_eq!(
-        call(&fixture.area, &kai, "issue.setSource", provider(0)).await,
-        no("issue_not_permitted")
+        call(&fixture.area, &kai, "issues.setSource", provider(0)).await,
+        no("not_allowed")
     );
     assert_eq!(fixture.trackers.went(), []);
 }
@@ -165,15 +165,18 @@ async fn spec_workarea_041_a_provider_is_offered_only_on_the_persons_own_board()
 #[tokio::test]
 async fn spec_workarea_041_a_named_provider_version_is_brought_up_to_date_by_the_provider() {
     let fixture = Fixture::new();
-    let named = json!({"projectId": "default", "providerSourceVersion": 4});
-    let synced = fixture.call("issue.sync", named.clone()).await.unwrap();
+    let named = json!({"projectId": "default", "ifSourceRevision": 4});
+    let synced = fixture
+        .call("issues.syncSource", named.clone())
+        .await
+        .unwrap();
     assert_eq!(synced["status"]["sourceVersion"], 4);
     fixture
         .trackers
-        .refuses(TrackerRefused::during(IssueErrorCode::IssueSourceStale));
+        .refuses(TrackerRefused::during(IssueErrorCode::RevisionMoved));
     assert_eq!(
-        fixture.call("issue.sync", named).await,
-        Err(("issue_source_stale", "unknown"))
+        fixture.call("issues.syncSource", named).await,
+        Err(("revision_moved", "unknown"))
     );
 }
 
@@ -181,7 +184,7 @@ async fn spec_workarea_041_a_named_provider_version_is_brought_up_to_date_by_the
 async fn spec_workarea_041_a_source_waits_for_a_project_that_is_moving() {
     let fixture = Fixture::new();
     let moving = fixture.area.moves.moving().await;
-    let mut change = Box::pin(fixture.call("issue.setSource", github(REPOSITORY)));
+    let mut change = Box::pin(fixture.call("issues.setSource", github(REPOSITORY)));
     let early = tokio::time::timeout(Duration::from_millis(50), &mut change).await;
     assert!(early.is_err());
     drop(moving);
@@ -194,14 +197,14 @@ async fn spec_workarea_041_plugins_and_visitors_reach_no_source() {
     let fixture = Fixture::new();
     for caller in nobody() {
         for (method, params) in [
-            ("issue.readSource", project()),
-            ("issue.setSource", github(REPOSITORY)),
-            ("issue.setSource", provider(0)),
-            ("issue.sync", project()),
+            ("issues.getSource", project()),
+            ("issues.setSource", github(REPOSITORY)),
+            ("issues.setSource", provider(0)),
+            ("issues.syncSource", project()),
         ] {
             assert_eq!(
                 call(&fixture.area, &caller, method, params).await,
-                no("issue_not_permitted"),
+                no("not_allowed"),
                 "{method}"
             );
         }

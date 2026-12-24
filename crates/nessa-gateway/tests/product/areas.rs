@@ -4,9 +4,11 @@ use std::time::Duration;
 use crate::product::method_list::ProductMethod;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::{GrantInitiator, SharedInitiator};
-use nessa_contract_people::methods::{GroupDelete, GroupDeleteError, GroupList, GroupListError};
+use nessa_contract_people::methods::{
+    GroupsDelete, GroupsDeleteError, GroupsList, GroupsListError,
+};
 use nessa_contract_people::shapes::{
-    GroupChangeResult, GroupDeleteParams, GroupListResult, GroupView,
+    GroupChangeResult, GroupView, GroupsDeleteParams, GroupsListResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
@@ -36,31 +38,31 @@ struct Area {
 }
 
 #[async_trait]
-impl Handle<GroupList> for Area {
+impl Handle<GroupsList> for Area {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<GroupListResult, Refused<GroupListError>> {
+    ) -> Result<GroupsListResult, Refused<GroupsListError>> {
         self.may_go_on.acquire().await.unwrap().forget();
         match self.does {
             Does::Panics => panic!("a handler that breaks"),
-            Does::IsOut => Err(Refused::Because(GroupListError::GroupStoreUnavailable)),
+            Does::IsOut => Err(Refused::Because(GroupsListError::Unavailable)),
             Does::TellsWhyItIsOut => {
                 Run::here().raise_failed(Failure::new("store", "read", "disk"), None);
-                Err(Refused::Because(GroupListError::GroupStoreUnavailable))
+                Err(Refused::Because(GroupsListError::Unavailable))
             }
             Does::Refuses => Err(Refused::Shared(SharedRefusal::RevisionMoved {
                 revision: 9,
             })),
-            Does::Answers => Ok(GroupListResult {
+            Does::Answers => Ok(GroupsListResult {
                 revision: 1,
-                groups: vec![],
+                items: vec![],
             }),
-            Does::IsTooLarge => Ok(GroupListResult {
+            Does::IsTooLarge => Ok(GroupsListResult {
                 revision: 1,
-                groups: vec![GroupView {
-                    id: "group".to_owned(),
+                items: vec![GroupView {
+                    group_id: "group".to_owned(),
                     parent_id: None,
                     name: "a".repeat(MAX_PAYLOAD_BYTES as usize),
                     member_count: 0,
@@ -71,13 +73,13 @@ impl Handle<GroupList> for Area {
 }
 
 #[async_trait]
-impl Handle<GroupDelete> for Area {
+impl Handle<GroupsDelete> for Area {
     async fn handle(
         &self,
         _: &Caller,
-        _: GroupDeleteParams,
-    ) -> Result<GroupChangeResult, Refused<GroupDeleteError>> {
-        Err(Refused::Unknown(GroupDeleteError::GroupStoreUnavailable))
+        _: GroupsDeleteParams,
+    ) -> Result<GroupChangeResult, Refused<GroupsDeleteError>> {
+        Err(Refused::Unknown(GroupsDeleteError::Unavailable))
     }
 }
 
@@ -123,8 +125,8 @@ async fn world(does: Does) -> World {
     World {
         state: state.with_runs(Runs::new(telemetry.clone())).with_areas(
             Routes::new()
-                .on_within::<GroupList, _>(&area, DEADLINE)
-                .on::<GroupDelete, _>(&area),
+                .on_within::<GroupsList, _>(&area, DEADLINE)
+                .on::<GroupsDelete, _>(&area),
         ),
         session,
         may_go_on,
@@ -135,7 +137,7 @@ async fn world(does: Does) -> World {
 
 impl World {
     async fn list(&self) -> Result<Value, (String, Option<Value>)> {
-        call(&self.state, &self.session, "group.list", json!({})).await
+        call(&self.state, &self.session, "groups.list", json!({})).await
     }
 
     fn told(&self) -> Vec<String> {
@@ -159,11 +161,11 @@ fn spec_gwcall_013_every_method() {
 async fn spec_gwcall_003_not_set_up_at_the_gateway() {
     let directory = tempfile::tempdir().unwrap();
     for (role, refused) in [
-        (MembershipRole::Admin, "unknown_method"),
-        (MembershipRole::Member, "forbidden"),
+        (MembershipRole::Admin, "not_supported"),
+        (MembershipRole::Member, "not_allowed"),
     ] {
         let (state, session) = session_without_areas(role, registry(&directory)).await;
-        let answer = call(&state, &session, "group.list", json!({})).await;
+        let answer = call(&state, &session, "groups.list", json!({})).await;
         assert_eq!(code(answer), refused);
         drop(std::fs::remove_dir_all(directory.path().join("auth")));
     }
@@ -174,7 +176,7 @@ async fn spec_gwcall_003_absent_params_mean_none_by_the_way_in() {
     let world = world(Does::Refuses).await;
     world.may_go_on.add_permits(1);
     let asked = |params| async {
-        code(call(&world.state, &world.session, "group.list", params).await) != "invalid_request"
+        code(call(&world.state, &world.session, "groups.list", params).await) != "invalid_request"
     };
     for (params, taken) in EMPTY_OR_NOT {
         assert_eq!(asked(params()).await, taken, "{}", params());
@@ -185,19 +187,19 @@ async fn spec_gwcall_003_absent_params_mean_none_by_the_way_in() {
 async fn spec_gwcall_006_a_handler_that_breaks_at_the_gateway() {
     let world = world(Does::Panics).await;
     assert_eq!(code(world.list().await), "internal_error");
-    assert_eq!(world.told(), ["group.list broke"]);
+    assert_eq!(world.told(), ["groups.list broke"]);
 }
 
 #[tokio::test]
 async fn spec_devrun_001_an_area_tells_an_outage_once_and_a_refusal_never() {
     let out = world(Does::IsOut).await;
-    assert_eq!(code(out.list().await), "group_store_unavailable");
-    assert_eq!(out.told(), ["group.list group_store_unavailable"]);
+    assert_eq!(code(out.list().await), "unavailable");
+    assert_eq!(out.told(), ["groups.list unavailable"]);
     let explained = world(Does::TellsWhyItIsOut).await;
-    assert_eq!(code(explained.list().await), "group_store_unavailable");
+    assert_eq!(code(explained.list().await), "unavailable");
     assert_eq!(explained.told(), ["read disk"]);
     let refuses = world(Does::Refuses).await;
-    assert_eq!(code(refuses.list().await), "revision_conflict");
+    assert_eq!(code(refuses.list().await), "revision_moved");
     assert!(refuses.told().is_empty());
 }
 
@@ -210,9 +212,9 @@ async fn spec_gwcall_003_a_role_taken_away_after_signing_in() {
         does: Does::Answers,
         may_go_on: Arc::new(Semaphore::new(1)),
     });
-    let state = today.0.with_areas(Routes::new().on::<GroupList, _>(&area));
-    let answer = call(&state, &signed_in_as_admin, "group.list", json!({})).await;
-    assert_eq!(code(answer), "forbidden");
+    let state = today.0.with_areas(Routes::new().on::<GroupsList, _>(&area));
+    let answer = call(&state, &signed_in_as_admin, "groups.list", json!({})).await;
+    assert_eq!(code(answer), "not_allowed");
 }
 
 #[tokio::test]
@@ -220,9 +222,9 @@ async fn spec_gwcall_002_the_wire_says_whether_it_happened() {
     let world = world(Does::Refuses).await;
     let delete = json!({ "revision": 1, "groupId": "design" });
     for (method, params, said) in [
-        ("group.list", json!({}), Applied::No),
-        ("group.delete", json!({ "groupId": 7 }), Applied::No),
-        ("group.delete", delete, Applied::Unknown),
+        ("groups.list", json!({}), Applied::No),
+        ("groups.delete", json!({ "groupId": 7 }), Applied::No),
+        ("groups.delete", delete, Applied::Unknown),
     ] {
         let refused = asked(&world.state, &world.session, method, params).await;
         assert_eq!(refused.error.unwrap().applied, said, "{method}");
@@ -233,7 +235,7 @@ async fn spec_gwcall_002_the_wire_says_whether_it_happened() {
 async fn spec_gwcall_012_too_large_for_the_socket() {
     let (lines, _writing) = Lines::written_here();
     let world = world(Does::IsTooLarge).await;
-    assert_eq!(code(world.list().await), "response_too_large");
+    assert_eq!(code(world.list().await), "too_large");
     let text = lines.text();
     assert!(text.contains("product.max_payload_bytes"), "{text}");
 }
@@ -247,7 +249,7 @@ async fn spec_gwcall_009_the_sockets_place_stays_with_the_work() {
     let frame = RequestFrame {
         kind: "req".to_owned(),
         id: "list".to_owned(),
-        method: "group.list".to_owned(),
+        method: "groups.list".to_owned(),
         params: json!({}),
     };
     let Ok(admitted) = world.state.admission.admit(Request::decode(frame)) else {
@@ -256,7 +258,7 @@ async fn spec_gwcall_009_the_sockets_place_stays_with_the_work() {
     let run = world
         .state
         .runs
-        .begin(None, StartedBy::Request("group.list"));
+        .begin(None, StartedBy::Request("groups.list"));
     let answering = answer(
         &world.state,
         world.state.connection_work.connected(
@@ -287,7 +289,7 @@ async fn spec_gwcall_003_a_malformed_frame_reaches_no_handler() {
     let frame = RequestFrame {
         kind: "req".to_owned(),
         id: String::new(),
-        method: "group.list".to_owned(),
+        method: "groups.list".to_owned(),
         params: json!({}),
     };
     let answer = super::super::socket::dispatch(&world.state, &world.session, frame).await;
@@ -382,7 +384,7 @@ async fn spec_gwcall_011_the_gateway_writes_one_line_for_each_end() {
         (
             Does::Refuses,
             "INFO",
-            "how=Refused(\"revision_conflict\")",
+            "how=Refused(\"revision_moved\")",
             "happened=Some(No)",
         ),
         (Does::Panics, "INFO", "how=Broke", "happened=Some(No)"),
@@ -395,7 +397,7 @@ async fn spec_gwcall_011_the_gateway_writes_one_line_for_each_end() {
             &line,
             &[
                 level,
-                "method=\"group.list\"",
+                "method=\"groups.list\"",
                 who,
                 how,
                 happened,
@@ -408,11 +410,11 @@ async fn spec_gwcall_011_the_gateway_writes_one_line_for_each_end() {
     lines.0.lock().unwrap().clear();
     let world = world(Does::Answers).await;
     let gone = json!({ "revision": 1, "groupId": "design" });
-    let unknown = call(&world.state, &world.session, "group.delete", gone).await;
-    assert_eq!(code(unknown), "group_store_unavailable");
+    let unknown = call(&world.state, &world.session, "groups.delete", gone).await;
+    assert_eq!(code(unknown), "unavailable");
     says(
         &lines.one(ENDED),
-        &["method=\"group.delete\"", "happened=Some(Unknown)"],
+        &["method=\"groups.delete\"", "happened=Some(Unknown)"],
     );
 }
 
@@ -423,7 +425,7 @@ async fn spec_gwcall_011_work_past_its_deadline_writes_a_late_line() {
     world.may_go_on.forget_permits(1);
     assert_eq!(code(world.list().await), "internal_error");
     says(&lines.one(ENDED), &["how=DeadlinePassed"]);
-    assert_eq!(world.told(), ["group.list deadline_passed"]);
+    assert_eq!(world.told(), ["groups.list deadline_passed"]);
     world.may_go_on.add_permits(1);
     let late = "work ended after its answer";
     for _ in 0..500 {
@@ -432,5 +434,8 @@ async fn spec_gwcall_011_work_past_its_deadline_writes_a_late_line() {
         }
         nessa_timer::clock::sleep(Duration::from_millis(10)).await;
     }
-    says(&lines.one(late), &["how=Answered", "method=\"group.list\""]);
+    says(
+        &lines.one(late),
+        &["how=Answered", "method=\"groups.list\""],
+    );
 }

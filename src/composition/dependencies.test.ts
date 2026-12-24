@@ -1,5 +1,5 @@
 import type {
-  AgentsDescribeResult,
+  AgentsListDetailsResult,
   connectWindow,
   WindowClient,
 } from "@nessa/client/internal"
@@ -114,8 +114,8 @@ const answering = (
   create: (sent: { conversationId: string }) => { conversationId: string },
 ) =>
   answeringClient({
-    "conversation.create": create,
-    "agents.describe": () => described as AgentsDescribeResult,
+    "sessions.create": create,
+    "agents.listDetails": () => described as AgentsListDetailsResult,
   }).client
 
 const chats = {

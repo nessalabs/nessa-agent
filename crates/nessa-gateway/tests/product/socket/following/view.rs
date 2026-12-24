@@ -29,11 +29,11 @@ impl SourceHarness for Chat {
     async fn change(&self) -> String {
         let name = format!("Name {}", self.names.fetch_add(1, Ordering::SeqCst));
         let params = json!({
-            "conversationId": self.fixture.id.to_string(),
+            "sessionId": self.fixture.id.to_string(),
             "requestId": name,
             "title": name,
         });
-        let renamed = self.fixture.call("conversation.rename", params).await;
+        let renamed = self.fixture.call("sessions.rename", params).await;
         assert_eq!(renamed["payload"]["applied"], true, "{renamed}");
         name
     }
@@ -60,13 +60,10 @@ async fn a_view_is_told_whole_and_then_only_when_it_changes() {
     assert_eq!(first["event"], "follows.changed");
     assert_eq!(first["payload"]["followId"], id);
     assert_eq!(first["payload"]["whole"], true);
-    assert_eq!(view(&first)["conversationId"], fixture.id.to_string());
+    assert_eq!(view(&first)["sessionId"], fixture.id.to_string());
     assert!(first["payload"]["change"]["cursor"]["incarnation"].is_string());
     let read = fixture
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await;
     assert_eq!(read["payload"]["messages"], view(&first)["messages"]);
     client.nothing_told(&id).await;
@@ -85,10 +82,7 @@ async fn a_view_carries_the_gateways_time_from_its_clock() {
     fixture.authority.now.store(123, Ordering::SeqCst);
     let before = nessa_agent_ports::clock::process_unix_ms();
     let read = fixture
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await;
     let after = nessa_agent_ports::clock::process_unix_ms();
     let stamped = read["payload"]["serverNowMs"].as_u64().unwrap();
@@ -100,10 +94,7 @@ async fn a_view_carries_the_gateways_time_from_its_clock() {
     let clock = Arc::new(ViewClock(AtomicU64::new(7_000)));
     fixture.state = fixture.state.clone().with_view_clock(clock.clone());
     let read = fixture
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await;
     assert_eq!(read["payload"]["serverNowMs"], 7_000, "{read}");
     let mut client = fixture.connect();
@@ -113,8 +104,8 @@ async fn a_view_carries_the_gateways_time_from_its_clock() {
     clock.0.store(9_000, Ordering::SeqCst);
     let changed = fixture
         .call(
-            "conversation.setApprovalMode",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "mode", "mode": "auto"}),
+            "sessions.setApprovalMode",
+            json!({"sessionId": fixture.id.to_string(), "requestId": "mode", "mode": "auto"}),
         )
         .await;
     assert_eq!(changed["ok"], true, "{changed}");
@@ -149,7 +140,7 @@ async fn a_long_history_is_read_in_bounded_parts_and_only_forward() {
     let again = client.follow_view("again", &long).await;
     let frame = client.told(&again).await;
     assert!(position(&frame) <= position(&last));
-    assert_eq!(view(&frame)["conversationId"], long.to_string());
+    assert_eq!(view(&frame)["sessionId"], long.to_string());
     client.close().await;
 }
 
@@ -219,7 +210,7 @@ async fn a_view_not_taken_in_time_ends_the_follow_to_come_back() {
     let ended = client.next().await;
     assert_eq!(ended["event"], "follows.ended", "{ended}");
     assert_eq!(ended["payload"], json!({"followId": id, "again": true}));
-    client.send("health", "server.health", json!({}));
+    client.send("health", "gateway.getHealth", json!({}));
     let (health, _) = client.reply("health").await;
     assert_eq!(health["ok"], true);
     client.nothing_told(&id).await;
@@ -324,7 +315,7 @@ async fn a_revoked_grant_ends_the_follow_before_the_next_read() {
     let frames = client.until(&id, has_ended).await;
     assert_eq!(frames.len(), 1, "no frame read after the revocation");
     let ended = &frames[0];
-    assert_eq!(refusal(ended), "forbidden");
+    assert_eq!(refusal(ended), "not_allowed");
     client.close().await;
 }
 
@@ -367,7 +358,7 @@ async fn a_grant_revoked_while_a_read_waits_for_capacity_ends_it_before_the_read
         1,
         "nothing read under the revoked grant: {frames:?}"
     );
-    assert_eq!(refusal(&frames[0]), "forbidden");
+    assert_eq!(refusal(&frames[0]), "not_allowed");
     client.close().await;
 }
 
@@ -385,8 +376,8 @@ async fn an_answer_not_written_by_its_deadline_closes_the_socket() {
     fixture.stall(&mut client).await;
     client.send(
         "view",
-        "conversation.followView",
-        json!({"followId": "view", "conversationId": fixture.id.to_string()}),
+        "sessions.followView",
+        json!({"followId": "view", "sessionId": fixture.id.to_string()}),
     );
     let asked = Instant::now();
     timeout(within * 2, &mut client.socket)
@@ -407,14 +398,14 @@ async fn deleting_the_conversation_ends_its_follow() {
     client.next().await;
     let deleted = fixture
         .call(
-            "conversation.delete",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "delete"}),
+            "sessions.delete",
+            json!({"sessionId": fixture.id.to_string(), "requestId": "delete"}),
         )
         .await;
     assert_eq!(deleted["ok"], true, "{deleted}");
     let frames = client.until(&id, has_ended).await;
     let ended = frames.last().unwrap();
-    assert_eq!(refusal(ended), "conversation_deleted");
+    assert_eq!(refusal(ended), "session_deleted");
     client.close().await;
 }
 
@@ -482,8 +473,8 @@ async fn a_confirmed_mode_change_is_delivered_with_its_committed_cursor() {
     assert_eq!(view(&first)["approvalMode"], "ask");
     let changed = fixture
         .call(
-            "conversation.setApprovalMode",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "mode", "mode": "auto"}),
+            "sessions.setApprovalMode",
+            json!({"sessionId": fixture.id.to_string(), "requestId": "mode", "mode": "auto"}),
         )
         .await;
     assert_eq!(changed["ok"], true, "{changed}");
@@ -516,8 +507,8 @@ async fn a_closed_conversation_is_shown_let_go_and_not_opened_again() {
         .unwrap();
     let closed = fixture
         .call(
-            "conversation.close",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "close"}),
+            "sessions.close",
+            json!({"sessionId": fixture.id.to_string(), "requestId": "close"}),
         )
         .await;
     assert_eq!(closed["ok"], true, "{closed}");
@@ -530,12 +521,12 @@ async fn a_closed_conversation_is_shown_let_go_and_not_opened_again() {
     assert_eq!(view(&let_go)["messages"], view(&open)["messages"]);
     assert_eq!(view(&let_go)["capabilities"]["queue"], false);
     client.nothing_told(&id).await;
-    let listed = fixture.call("conversation.list", json!({})).await;
+    let listed = fixture.call("sessions.list", json!({})).await;
     let row = listed["payload"]["conversations"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|row| row["conversationId"] == fixture.id.to_string())
+        .find(|row| row["sessionId"] == fixture.id.to_string())
         .cloned()
         .unwrap();
     assert_eq!(row["running"], false, "{row}");
@@ -595,10 +586,10 @@ async fn a_view_the_caller_may_not_read_ends_refused_and_keeps_no_watch() {
     let missing = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     let id = client.follow_view("missing", &missing).await;
     let ended = client.told(&id).await;
-    assert_eq!(refusal(&ended), "conversation_not_found");
+    assert_eq!(refusal(&ended), "session_not_found");
     grants(&fixture.authority, &["machines.read", "agents.read"]);
-    let id = client.follow_view("forbidden", &fixture.id).await;
-    assert_eq!(refusal(&client.told(&id).await), "forbidden");
+    let id = client.follow_view("not_allowed", &fixture.id).await;
+    assert_eq!(refusal(&client.told(&id).await), "not_allowed");
     timeout(EXPECTED, async {
         while fixture.storage.committed_watches() != held {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -692,7 +683,7 @@ async fn measure_commit_to_frame_latency_on_the_largest_realistic_fixture() {
                         .as_array()
                         .and_then(|all| all.last())
                         .is_some_and(|last| {
-                            last["executionId"] == format!("live-{turn}")
+                            last["turnId"] == format!("live-{turn}")
                                 && last["status"] == "completed"
                         })
             })

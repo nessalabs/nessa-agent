@@ -34,13 +34,13 @@ export default story(
     })
     const conversationId = randomUUID()
 
-    await client.sessions.create({ conversationId, agent: "codex" })
+    await client.sessions.create({ sessionId: conversationId, agent: "codex" })
     await agents.codex.queueTurn({
       steps: [{ do: "text", chunks: [REPLY] }, { do: "end" }],
     })
     const message = {
-      conversationId,
-      executionId: randomUUID(),
+      sessionId,
+      turnId: randomUUID(),
       text: SAID,
       attachments: [],
       files: [],
@@ -48,11 +48,11 @@ export default story(
     const requestId = randomUUID()
     const first = await client.sessions.send(message, { requestId })
     const again = await client.sessions.send(message, { requestId })
-    assert.equal(first.executionId, message.executionId)
-    assert.equal(again.executionId, message.executionId)
+    assert.equal(first.turnId, message.executionId)
+    assert.equal(again.turnId, message.executionId)
 
     const view = await waitFor(
-      () => client.sessions.get({ conversationId }),
+      () => client.sessions.get({ sessionId: conversationId }),
       ({ messages }) => messages.some(({ status }) => isEnded(status)),
       abort,
       "the turn to end",
@@ -62,16 +62,16 @@ export default story(
     assert.equal(view.messages[0].userText, SAID)
     assert.equal(replyText(view.messages[0]), REPLY)
 
-    await client.sessions.rename({ conversationId, title: "Open tasks" })
-    const { conversations } = await client.sessions.list({})
-    const row = conversations.find((each) => each.conversationId === conversationId)
+    await client.sessions.rename({ sessionId: conversationId, title: "Open tasks" })
+    const { items: conversations } = await client.sessions.list({})
+    const row = conversations.find((each) => each.sessionId === conversationId)
     assert.equal(row?.title, "Open tasks")
 
-    const missing = await client.sessions.get({ conversationId: randomUUID() }).then(
+    const missing = await client.sessions.get({ sessionId: randomUUID() }).then(
       () => undefined,
       (error: unknown) => error,
     )
-    assert.ok(isRefusal(missing, "conversation.read"), `refused, not ${String(missing)}`)
+    assert.ok(isRefusal(missing, "sessions.get"), `refused, not ${String(missing)}`)
     assert.equal(missing.applied, "no")
     client.close()
     assert.equal(client.connectionState.status, "closed")

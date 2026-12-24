@@ -85,7 +85,7 @@ const CandidatesContext = createContext<CandidatesRead>({
  * focused, after the person changes a share, and every half minute (the
  * gateway sends no notice of a new share). Reads are numbered; an older
  * answer never replaces a newer one (`teams/model/team-reads.ts`). Each
- * newer read asks `share.chats` for every project it shares, numbered the
+ * newer read asks `shares.listSessions` for every project it shares, numbered the
  * same way (`projectChatsAnswered`), and hands the chats the shares reach to
  * the window's conversations as guest chats (`guestChats`); a refused step
  * in one reads again. Other people's own gateways that offer the person
@@ -262,7 +262,7 @@ export interface SharedPlace {
   readonly asked: () => number
   /** Which read answered `value`, counted as `asked` counts. */
   readonly askedAt: (value: SharesRead) => number
-  /** One shared project's chats, as `share.chats` on this gateway answered it. */
+  /** One shared project's chats, as `shares.listSessions` on this gateway answered it. */
   readonly projectChats: (channelId: string) => ProjectChatsEntry<SharedChatSummary>
 }
 

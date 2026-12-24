@@ -192,31 +192,31 @@ export function IssuesSidebar({ open }: { open: boolean }) {
           {sidebar
             ? apps.map((app) => (
                 <PlaceRow
-                  key={app.appId}
+                  key={app.pluginId}
                   glyph="app"
                   icon={
                     <span className="issues-side-slot">
                       <AppFace
-                        face={{ kind: "app", name: appName(app.appId) }}
+                        face={{ kind: "app", name: appName(app.pluginId) }}
                         size={16}
                       />
                     </span>
                   }
-                  label={appName(app.appId)}
-                  current={isPlace(current, { project: appSpaceOf(app.appId) })}
+                  label={appName(app.pluginId)}
+                  current={isPlace(current, { project: appSpaceOf(app.pluginId) })}
                   count=""
                   trailing={
                     shown.kind === "project" &&
                     app.mountedSidebar === true &&
                     homeOf(shown.project) !== "app" &&
                     sidebarView(app)?.places.includes("pane") ? (
-                      <OpenAppBeside appId={app.appId} />
+                      <OpenAppBeside appId={app.pluginId} />
                     ) : undefined
                   }
                   onClick={() => {
                     sidebar.dispatch({ type: "workspaceMoved" })
                     dispatch(showContent({ content: "panes" }))
-                    dispatch(showProject(appSpaceOf(app.appId)))
+                    dispatch(showProject(appSpaceOf(app.pluginId)))
                   }}
                 />
               ))

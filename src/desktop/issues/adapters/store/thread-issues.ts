@@ -58,9 +58,9 @@ const byThread = createSelector(
           status: card.status,
           role,
         })
-        if (card.lead) add(qualifyEntityId(gatewayId, card.lead.threadId), at("lead"))
+        if (card.lead) add(qualifyEntityId(gatewayId, card.lead.sessionId), at("lead"))
         for (const helper of card.helpers)
-          add(qualifyEntityId(gatewayId, helper.threadId), at("helper"))
+          add(qualifyEntityId(gatewayId, helper.sessionId), at("helper"))
       }
     }
     for (const listed of index.values()) listed.sort((a, b) => a.number - b.number)

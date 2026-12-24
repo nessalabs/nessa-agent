@@ -143,23 +143,21 @@ it("keeps the usual wait at half a minute", () => {
 })
 
 it("reads the parameters where they decide the wait", () => {
-  expect(wait("compute.run", { seconds: 60 })).toBe(210_000 + travelMs)
-  expect(wait("issue.create", { startLead: {} })).toBe(conversationWorkspaceTimeoutMs)
-  expect(wait("issue.create")).toBeUndefined()
-  expect(wait("issue.handOff", { startLead: {} })).toBe(conversationWorkspaceTimeoutMs)
-  expect(wait("issue.handOff", { threadId: null })).toBeUndefined()
-  expect(wait("issue.readGithub")).toBe(120_000 + travelMs)
-  expect(wait("conversation.webhook.cursor", { includeSourceHead: true })).toBe(45_000)
-  expect(wait("conversation.webhook.cursor")).toBeUndefined()
-  expect(
-    wait("conversation.webhook.cursor", { includeSourceHead: false }),
-  ).toBeUndefined()
+  expect(wait("computeGroups.runScript", { seconds: 60 })).toBe(210_000 + travelMs)
+  expect(wait("issues.create", { startLead: {} })).toBe(conversationWorkspaceTimeoutMs)
+  expect(wait("issues.create")).toBeUndefined()
+  expect(wait("issues.setLead", { startLead: {} })).toBe(conversationWorkspaceTimeoutMs)
+  expect(wait("issues.setLead", { sessionId: null })).toBeUndefined()
+  expect(wait("issues.getGithub")).toBe(120_000 + travelMs)
+  expect(wait("sessions.getWebhookCursor", { includeSourceHead: true })).toBe(45_000)
+  expect(wait("sessions.getWebhookCursor")).toBeUndefined()
+  expect(wait("sessions.getWebhookCursor", { includeSourceHead: false })).toBeUndefined()
 })
 
 it("has nothing to say about other methods or parameters it cannot read", () => {
-  expect(wait("server.health")).toBeUndefined()
+  expect(wait("gateway.getHealth")).toBeUndefined()
   expect(wait("toString")).toBeUndefined()
-  expect(longestWait("compute.run", null)).toBeUndefined()
-  expect(longestWait("compute.run", undefined)).toBeUndefined()
-  expect(wait("compute.run", { seconds: "x" })).toBeUndefined()
+  expect(longestWait("computeGroups.runScript", null)).toBeUndefined()
+  expect(longestWait("computeGroups.runScript", undefined)).toBeUndefined()
+  expect(wait("computeGroups.runScript", { seconds: "x" })).toBeUndefined()
 })

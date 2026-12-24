@@ -74,7 +74,7 @@ async fn its_person<M: Method>(
         Err(refusal) => refusal,
     };
     let known = known_problem(why);
-    let cause = known.map_or("forbidden", ChangeProblem::cause);
+    let cause = known.map_or("not_allowed", ChangeProblem::cause);
     let account = of.map(|of| of.account);
     records_refusal(keeper, person(caller.session()), account, change, cause).await;
     Err(known.map_or(Refusal::shared(SharedRefusal::NotAllowed), not_changed))
@@ -136,11 +136,11 @@ async fn makes(
     }));
     let (changed, still) = changing
         .await
-        .map_err(|_| own(CopiesErrorCode::CopiesStorageUnavailable).perhaps_done())?;
+        .map_err(|_| own(CopiesErrorCode::Unavailable).perhaps_done())?;
     still.map_err(|over| {
         let over = match over {
             Over::VaultLocked => CopiesErrorCode::VaultLocked,
-            Over::SignedOut => CopiesErrorCode::NessaCloudNotConnected,
+            Over::SignedOut => CopiesErrorCode::CloudNotConnected,
         };
         own(over).perhaps_done()
     })?;

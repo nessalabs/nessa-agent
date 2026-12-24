@@ -55,7 +55,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   off turns `chats.change` and both `everywhere` rights off with it, and turning
   `chats.change` on turns `chats.read` on. Rejected: a switch that says off for
   reading while changing still reads. Which right includes which is generated
-  (`AppRight::included`, `appRightsIncluded`). The policy table holds the Cedar
+  (`PluginRight::included`, `appRightsIncluded`). The policy table holds the Cedar
   permit to it, and `setup-sheet.test.ts` the window's table, since a model does
   not import the client.
 - Artifacts have rights of their own (Saurav, 2026-12-23: "Artifacts also why
@@ -71,7 +71,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   now edit, comment on and delete what is in its own project, and nothing else.
 - Saving into another project starts a chat there, so it needs both rights that
   change everywhere, artifacts and chats. Nothing is saved without a chat.
-- `artifact.read` gives the bytes of a file the chat holds to whoever names it by
+- `artifacts.read` gives the bytes of a file the chat holds to whoever names it by
   digest. A plugin that also reads chats learns the digest of a file the person
   attached, so the two rights together read it, as the person would expect of
   one that reads the chat and its files. With one of them alone it cannot.
@@ -79,10 +79,10 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   One that begins uploads in two chats and sends nothing holds up attaching in
   every chat until they lapse, up to 5 minutes, and again if it goes on. Turning
   its right off stops new ones; those already given still take that long.
-- `artifact.opened` stays the person's: it says what they looked at.
+- `artifacts.markOpened` stays the person's: it says what they looked at.
 - Whose chat an upload is kept in is one question, `attachment.keep`, asked of
   the conversation policy for a person and a plugin alike. A plugin's page has no
-  network, so its upload goes over its own session in pieces (`attachment.write`),
+  network, so its upload goes over its own session in pieces (`attachments.writeUpload`),
   the way a phone's does.
 - Every right that reaches everywhere is a critical card of its own and is off
   until the person turns it on. A right to the plugin's own work is an ordinary
@@ -100,7 +100,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   as an own reach, until a plugin needs it, since the ledger does not say whose
   plugin a chat is.
 - What is on screen is one person's, so seeing and arranging it is everywhere only.
-  `workspace.read` answers which chat a pane shows by id and nothing about it:
+  `window.get` answers which chat a pane shows by id and nothing about it:
   its title and messages are the chats group's. Opening, focusing or closing a
   chat's pane needs that chat to be one the plugin may read, and the window to
   list it: one in a project the person sees, with a message in it. The change
@@ -114,8 +114,8 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   can go to any folder, so one that starts in the plugin's own project is no smaller
   a thing to allow. The plugin works in the person's own list, where the person sees
   each terminal it opens and what it types. Nothing is pushed to a plugin, so
-  `terminal.read` answers a terminal's lines as text, and showing one in a view
-  (`terminal.attach` and what goes with it) has no right. Reading is through a view
+  `terminals.getText` answers a terminal's lines as text, and showing one in a view
+  (`terminals.attach` and what goes with it) has no right. Reading is through a view
   that never takes the size, so a terminal the person looks at does not change.
   Which programs come back after a restart has none either: it decides what runs
   when nobody is there. Each call that changes a terminal is written down before it
@@ -135,7 +135,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   sharing with someone outside the organization, though a plugin can take such a
   share away; sharing an issue, whose
   policy does not know a plugin's rights; reading the chats of a project others
-  shared (`share.chats`), which is reading chats; shares with a paired device,
+  shared (`shares.listSessions`), which is reading chats; shares with a paired device,
   which name its credential; and offers to other gateways.
 - `voice` is calls on the person's one saved key, so it is everywhere only: whichever
   chat a call is about, it spends the same key. The call itself is about one chat,
@@ -157,7 +157,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   one run its own hooks, looks for the programs again, and restarts the gateway so
   a pick takes effect. The card says that the program may be any on this computer,
   and that an agent's own hooks can approve actions without asking.
-  An agent's accounts and keys (`agentAccount.*`, `modelAccount.*`) have no right,
+  An agent's accounts and keys (`agentAccounts.*`, `modelKeys.*`) have no right,
   and neither has `agents.follow`, since nothing is pushed to a plugin.
 - `agents.read` answers what the person's window sees: the paths of the agents'
   programs, and the names of credential variables set in the shell, never a
@@ -181,8 +181,8 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   before and after, since the project itself names only the person. Its request
   ids are its own, so one never answers for the person's or another plugin's.
 - Moving a project to another owner, choosing the machine it runs on
-  (`channel.setHome`), filling a copy made on another machine
-  (`channel.folderSeed`), and confirming a rule for the person have no right. A
+  (`projects.setHome`), filling a copy made on another machine
+  (`projects.writeFolderPack`), and confirming a rule for the person have no right. A
   plugin names no environment anywhere else either.
 - There is no limit on how many projects one plugin makes, only the person's own
   of 1000.
@@ -192,7 +192,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 - `everything` includes every right there is, at every reach, and those of groups
   opened later. The generator adds it, no group may take its name, and no method
   asks for it. Policy is never told of it: the rights it includes are given to
-  Cedar in its place (`AppRight::included`), so no policy has a second way to say
+  Cedar in its place (`PluginRight::included`), so no policy has a second way to say
   yes. Rejected: a list of every right in the package, which each new group makes
   too short.
 - It opens nothing that has no right. Passwords, keys, sign-in, a plugin's own
@@ -237,11 +237,11 @@ each request through these steps:
 
 | Step | When it fails |
 | --- | --- |
-| The method names a right in the manifest | `forbidden` |
+| The method names a right in the manifest | `not_allowed` |
 | Its parameters decode, which says whose work it names and what else it asks for | `invalid_request` |
 | The credential is still current | the session closes |
-| Cedar `appCredential.call` admits that right at that reach, with what else is asked | `forbidden` |
-| The conversation handler runs it as the app's own principal, and `appCredential.use` holds how much the app may keep and run | `app_limit_reached`, or the handler's own answer |
+| Cedar `appCredential.call` admits that right at that reach, with what else is asked | `not_allowed` |
+| The conversation handler runs it as the app's own principal, and `appCredential.use` holds how much the app may keep and run | `plugin_limit_reached`, or the handler's own answer |
 
 The app's identity holds none of the grants the ordinary Product dispatcher
 authorizes by, so it is never handed to that one.
@@ -260,7 +260,7 @@ authorizes by, so it is never handed to that one.
   Required scenarios: old-credential-admits-nothing
 - **APPRIGHT-006**: A store of the version before keeps each plugin, what it asks for and what is off, in the new names, gives nothing the person had turned off, records each rewrite in the apps audit once, and lets the next version ask for what the old names did not cover.
   Required scenarios: store-upgraded, off-stays-off, rewrite-audited, update-asks-for-the-rest
-- **APPRIGHT-007**: A right in a group with nothing of the plugin's own exists only everywhere, and its methods are asked for at that reach. A plugin with `usage.read.everywhere` reads tokens, spend and cost limits and changes none; one with `usage.change.everywhere` also sets and removes limits, and a limit it set names it as the one who set it. A plugin without either is refused both. An answer too big for one message is refused `response_too_large`, and the plugin's session goes on. A plugin's credential takes its owner's standing in the organization, as the owner's own window does: while the owner is suspended, removed or not listed, every call is refused, whatever its rights.
+- **APPRIGHT-007**: A right in a group with nothing of the plugin's own exists only everywhere, and its methods are asked for at that reach. A plugin with `usage.read.everywhere` reads tokens, spend and cost limits and changes none; one with `usage.change.everywhere` also sets and removes limits, and a limit it set names it as the one who set it. A plugin without either is refused both. An answer too big for one message is refused `too_large`, and the plugin's session goes on. A plugin's credential takes its owner's standing in the organization, as the owner's own window does: while the owner is suspended, removed or not listed, every call is refused, whatever its rights.
   Required scenarios: no-own-part, usage-read-changes-nothing, limit-set-by-plugin, owner-not-active
 - **APPRIGHT-008**: With `artifacts.read` a plugin lists, reads and follows the versions and comments of the artifacts in chats made for it; with `artifacts.read.everywhere`, of those in every live chat its person owns. It finds no other artifact, in the library or by name: not another person's, not a group's, not the decision helper's. The right is read from the credential as it stands at the call.
   Required scenarios: own-artifacts-read, persons-artifacts-read, library-lists-what-it-reads, chat-rights-read-no-artifact, page-works-with-artifacts
@@ -274,7 +274,7 @@ authorizes by, so it is never handed to that one.
   Required scenarios: own-is-not-everywhere, read-changes-nothing, made-for-the-person, team-stays-closed, refusal-journaled, recorded-as-the-plugin, reach-ends-with-the-credential
 - **APPRIGHT-013**: `everything` admits a plugin to each method that has a right, at every reach, and to no other. It is one critical card, off at first, that names what stays closed. Turning any other right off turns it off, and turning it on turns on all the plugin asks for.
   Required scenarios: every-group-and-no-more, one-card-off-at-first
-- **APPRIGHT-014**: A plugin with `workspace.read.everywhere` reads what each of its person's open windows shows, and changes nothing there. One with `workspace.change.everywhere` also arranges a window and closes a pane, recorded in the window-control audit as the plugin acting for the person. Any other right gives neither, and no plugin reaches another person's window. When the windows do not fit one message, the newest that fit are listed and the answer says it is not complete.
+- **APPRIGHT-014**: A plugin with `window.get.everywhere` reads what each of its person's open windows shows, and changes nothing there. One with `workspace.change.everywhere` also arranges a window and closes a pane, recorded in the window-control audit as the plugin acting for the person. Any other right gives neither, and no plugin reaches another person's window. When the windows do not fit one message, the newest that fit are listed and the answer says it is not complete.
   Required scenarios: window-read-back, only-its-persons-window, plugin-arranges-window, list-cut-short
 - **APPRIGHT-015**: A plugin with `devices.read.everywhere` reads this computer, the person's other computers and cloud boxes, and how much is running, and changes none of them. One with `devices.change.everywhere` also wakes, stops, renames and deletes a cloud box, chooses the cloud, and forgets a computer, each recorded under the plugin's own principal, and a refused one is journaled with the computer or box it named. No method that takes or answers a credential has a right.
   Required scenarios: devices-read-changes-nothing, computer-forgotten-by-plugin, no-credential-method-open
@@ -282,7 +282,7 @@ authorizes by, so it is never handed to that one.
   Required scenarios: every-right-on-every-owner, plugin-shares-persons-chat
 - **APPRIGHT-017**: A plugin with `terminals.read.everywhere` lists its person's terminals and reads the lines of each as text, the newest or from a line on, and the terminal keeps its size. One with `terminals.change.everywhere` also opens a shell in a project of its person's or runs a command where one of that person's chats works, types into a terminal, renames it and closes it. No right reaches another person's terminals, chats or projects, a deleted chat, or a chat of the decision helper's. Each such change is journaled under the plugin's principal and its person before it is made, without what was typed, and one that cannot be journaled is not made. One that is then refused is journaled as refused; one the terminal did not confirm is left to the terminal's own record, which names the plugin. A terminal it opened is journaled again by its id, and if only that second entry cannot be kept, the terminal stays open. A permission taken away while a change is being journaled holds from the next call, except for opening one. More lines than fit one message are cut to those that do.
   Required scenarios: plugin-runs-command, read-types-nothing, only-its-persons-place, read-cut-short, long-output-read, unrecorded-change-not-made, record-names-plugin
-- **APPRIGHT-018**: A plugin with `voice.read.everywhere` reads whether a voice key is saved, never the key. One with `voice.change.everywhere` also starts a call about a chat that its chats right lets it change, and about no other: not one missing, deleted, or anyone else's. It starts no call over the Decisions queue. The call is recorded under the plugin's principal before the key is used, and a refused one is journaled with the chat it named.
+- **APPRIGHT-018**: A plugin with `voice.callTool.everywhere` reads whether a voice key is saved, never the key. One with `voice.change.everywhere` also starts a call about a chat that its chats right lets it change, and about no other: not one missing, deleted, or anyone else's. It starts no call over the Decisions queue. The call is recorded under the plugin's principal before the key is used, and a refused one is journaled with the chat it named.
   Required scenarios: plugin-starts-call, call-needs-the-chat, no-decisions-call
 - **APPRIGHT-019**: A plugin with `compute.read.everywhere` sees which accounts are connected, what they offer, the price list, and what runs, and rents nothing. One with `compute.change.everywhere` also rents a group with a time limit, works on it and gives it back, each recorded with the plugin's principal, and a refused change is journaled with the provider and group it named. No right connects or lets go an account. An agent in a chat made for the plugin may read a machine with the reading right and use one with the changing right; a chat of no plugin, or of one whose right was turned off, may do neither.
   Required scenarios: plugin-rents-and-its-agent-works-there, refused-change-names-machines, no-key-method-open, only-that-plugins-chats

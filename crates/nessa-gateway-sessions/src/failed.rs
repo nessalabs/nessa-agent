@@ -1,15 +1,15 @@
 use nessa_gateway_frame::Refused;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::{Applied, ErrorCode, ReadBack, SharedRefusal};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Failed {
-    pub code: ConversationErrorCode,
+    pub code: SessionErrorCode,
     pub applied: Applied,
 }
 
-impl From<Failed> for Refused<ConversationErrorCode> {
+impl From<Failed> for Refused<SessionErrorCode> {
     fn from(Failed { code, applied }: Failed) -> Self {
         match applied {
             Applied::No => Self::Because(code),

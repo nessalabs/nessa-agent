@@ -271,7 +271,7 @@ describe("inviting from the organization's team page", () => {
   it("[IDP-012|test|one-press-sends-one-invite-and-a-refusal-keeps-the-draft] says a refusal this build has no name for in the gateway's own code", async () => {
     await shown(
       () => Promise.resolve(managed([])),
-      () => Promise.reject(new NessaRpcError("forbidden", "not an admin")),
+      () => Promise.reject(new NessaRpcError("not_allowed", "not an admin")),
     )
     press("Invite someone")
     type("Email", "a@nessa.dev")

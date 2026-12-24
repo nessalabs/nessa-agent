@@ -55,10 +55,7 @@ export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
         if (!response.ok) throw new Error("Session service unavailable")
         return true
       } catch {
-        throw new NessaRpcError(
-          "temporarily_unavailable",
-          "Cannot restore sign-in right now. Please retry.",
-        )
+        throw new NessaRpcError("busy", "Cannot restore sign-in right now. Please retry.")
       }
     },
     async login(token: string) {
@@ -126,7 +123,7 @@ export function takeLoginCode(
 /**
  * Connects a surface running in a browser, over the gateway session this
  * origin signed in to: the one way a browser surface connects, whichever it
- * is. An origin that is not signed in is refused as `unauthorized` before
+ * is. An origin that is not signed in is refused as `not_signed_in` before
  * anything is opened, as an expired session is.
  */
 export async function connectBrowserSession(deps: {
@@ -139,7 +136,7 @@ export async function connectBrowserSession(deps: {
   connect?: typeof connectWindow
 }): Promise<EstablishedDevSession> {
   if (!(await deps.auth.restore()))
-    throw new NessaRpcError("unauthorized", "Please sign in again.")
+    throw new NessaRpcError("not_signed_in", "Please sign in again.")
   return connectDevSession({
     connect: deps.connect,
     stage: deps.stage,

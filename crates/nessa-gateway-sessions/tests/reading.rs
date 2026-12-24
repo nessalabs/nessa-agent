@@ -2,9 +2,8 @@ use std::sync::Arc;
 
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_contract_sessions::methods::{
-    ConversationList, ConversationObserve, ConversationPeek, ConversationRead,
-    ConversationReadAttachment, ConversationReadEarlier, ConversationReadTranscript,
-    ConversationSearchTranscript, ConversationWhoami,
+    AttachmentsRead, SessionsGet, SessionsGetActiveTurn, SessionsGetEarlier, SessionsGetIdentity,
+    SessionsGetTranscript, SessionsList, SessionsListAll, SessionsSearchTranscript,
 };
 use nessa_conversation::application::{error_code, ConversationCaller, ConversationError};
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
@@ -21,15 +20,15 @@ const PARENT: &str = "6ba7b811-9dad-41d1-80b4-00c04fd430c8";
 const CHILD: &str = "6ba7b812-9dad-41d1-80b4-00c04fd430c8";
 
 const METHODS: [&str; 9] = [
-    "conversation.read",
-    "conversation.readEarlier",
-    "conversation.peek",
-    "conversation.readTranscript",
-    "conversation.searchTranscript",
-    "conversation.readAttachment",
-    "conversation.whoami",
-    "conversation.list",
-    "conversation.observe",
+    "sessions.get",
+    "sessions.getEarlier",
+    "sessions.getActiveTurn",
+    "sessions.getTranscript",
+    "sessions.searchTranscript",
+    "attachments.read",
+    "sessions.getIdentity",
+    "sessions.list",
+    "sessions.listAll",
 ];
 
 const OF_ONE_CHAT: usize = 7;
@@ -55,14 +54,14 @@ fn setup(door: StandInDoor, kept: KeptReads) -> Setup {
 
 fn who() -> Value {
     json!({
-        "conversationId": CHAT,
+        "sessionId": CHAT,
         "title": "A chat",
-        "rootConversationId": CHAT,
+        "rootSessionId": CHAT,
         "delegatedBy": PARENT,
         "agent": "claude",
         "model": "model",
         "approvalMode": "auto",
-        "subagents": [{ "conversationId": CHILD, "model": "model", "open": true }],
+        "subagents": [{ "sessionId": CHILD, "model": "model", "open": true }],
         "truncated": false,
         "ownershipKnown": true,
         "guidance": "none",
@@ -80,7 +79,7 @@ fn view() -> Value {
                 "elicitationForwarding",
                 "preToolPolicy",
                 "policyEndTurn",
-                "policyCloseSession",
+                "policyCloseAgentSession",
                 "incomingElicitation",
             ][..],
         ),
@@ -100,7 +99,7 @@ fn view() -> Value {
     }
     features.insert("nativeHooks".to_owned(), json!("off"));
     json!({
-        "conversationId": CHAT,
+        "sessionId": CHAT,
         "revision": "7",
         "serverNowMs": 9,
         "messages": [],
@@ -162,7 +161,7 @@ fn nothing(code: &'static str) -> Said {
 }
 
 async fn call(area: &ReadingArea, method: &str, chat: &str) -> Result<Value, Said> {
-    let (me, of) = (me(), json!({ "conversationId": chat }));
+    let (me, of) = (me(), json!({ "sessionId": chat }));
     let with = |more: Value| {
         let mut params = of.clone();
         let given = params.as_object_mut().unwrap();
@@ -170,29 +169,27 @@ async fn call(area: &ReadingArea, method: &str, chat: &str) -> Result<Value, Sai
         params
     };
     match method {
-        "conversation.read" => ask::<ConversationRead>(area, &me, of).await,
-        "conversation.readEarlier" => {
+        "sessions.get" => ask::<SessionsGet>(area, &me, of).await,
+        "sessions.getEarlier" => {
             let before = with(json!({ "beforeTurn": 9 }));
-            ask::<ConversationReadEarlier>(area, &me, before).await
+            ask::<SessionsGetEarlier>(area, &me, before).await
         }
-        "conversation.peek" => ask::<ConversationPeek>(area, &me, of).await,
-        "conversation.readTranscript" => {
+        "sessions.getActiveTurn" => ask::<SessionsGetActiveTurn>(area, &me, of).await,
+        "sessions.getTranscript" => {
             let page = with(json!({ "before": 8, "limit": 3 }));
-            ask::<ConversationReadTranscript>(area, &me, page).await
+            ask::<SessionsGetTranscript>(area, &me, page).await
         }
-        "conversation.searchTranscript" => {
+        "sessions.searchTranscript" => {
             let page = with(json!({ "query": "look" }));
-            ask::<ConversationSearchTranscript>(area, &me, page).await
+            ask::<SessionsSearchTranscript>(area, &me, page).await
         }
-        "conversation.readAttachment" => {
+        "attachments.read" => {
             let file = with(json!({ "attachmentId": "file", "offset": 5 }));
-            ask::<ConversationReadAttachment>(area, &me, file).await
+            ask::<AttachmentsRead>(area, &me, file).await
         }
-        "conversation.whoami" => ask::<ConversationWhoami>(area, &me, of).await,
-        "conversation.list" => {
-            ask::<ConversationList>(area, &me, json!({ "archived": true })).await
-        }
-        _ => ask::<ConversationObserve>(area, &me, json!({ "archived": true })).await,
+        "sessions.getIdentity" => ask::<SessionsGetIdentity>(area, &me, of).await,
+        "sessions.list" => ask::<SessionsList>(area, &me, json!({ "archived": true })).await,
+        _ => ask::<SessionsListAll>(area, &me, json!({ "archived": true })).await,
     }
 }
 
@@ -214,36 +211,36 @@ async fn spec_sessarea_092_each_read_looks_once_at_what_it_names() {
     };
     for (method, looked, read) in [
         (
-            "conversation.readEarlier",
+            "sessions.getEarlier",
             vec![Looked::Earlier(chat(), between)],
             vec![],
         ),
         (
-            "conversation.peek",
+            "sessions.getActiveTurn",
             vec![Looked::Watch(chat()), Looked::Turn(mine())],
             vec![],
         ),
         (
-            "conversation.readTranscript",
+            "sessions.getTranscript",
             pages(Some(8), Some(3), false, None),
             vec![chat()],
         ),
         (
-            "conversation.searchTranscript",
+            "sessions.searchTranscript",
             pages(None, None, true, Some("look")),
             vec![chat()],
         ),
         (
-            "conversation.readAttachment",
+            "attachments.read",
             vec![
                 Looked::Files(chat()),
                 Looked::File(mine(), "file".to_owned(), 5),
             ],
             vec![],
         ),
-        ("conversation.list", vec![Looked::List(true)], vec![]),
+        ("sessions.list", vec![Looked::List(true)], vec![]),
         (
-            "conversation.observe",
+            "sessions.listAll",
             vec![Looked::Observe(true, None)],
             vec![],
         ),
@@ -260,10 +257,7 @@ async fn spec_sessarea_092_each_read_looks_once_at_what_it_names() {
 #[tokio::test]
 async fn spec_sessarea_092_a_chat_is_read_as_it_is_shown() {
     let setup = reads();
-    assert_eq!(
-        call(&setup.area, "conversation.read", CHAT).await,
-        Ok(view())
-    );
+    assert_eq!(call(&setup.area, "sessions.get", CHAT).await, Ok(view()));
     assert_eq!(setup.kept.looked(), [Looked::Read(chat())]);
 }
 
@@ -271,26 +265,26 @@ async fn spec_sessarea_092_a_chat_is_read_as_it_is_shown() {
 async fn spec_sessarea_092_a_turn_under_way_is_named() {
     let setup = reads();
     assert_eq!(
-        call(&setup.area, "conversation.peek", CHAT).await,
-        Ok(json!({ "conversationId": CHAT, "executionId": "turn" }))
+        call(&setup.area, "sessions.getActiveTurn", CHAT).await,
+        Ok(json!({ "sessionId": CHAT, "turnId": "turn" }))
     );
 }
 
 #[tokio::test]
 async fn spec_sessarea_093_a_chat_names_only_the_chats_its_reader_may_see() {
     let setup = reads();
-    let seen = call(&setup.area, "conversation.whoami", CHAT)
+    let seen = call(&setup.area, "sessions.getIdentity", CHAT)
         .await
         .unwrap();
     assert_eq!(seen["delegatedBy"], json!(PARENT));
-    assert_eq!(seen["subagents"][0]["conversationId"], json!(CHILD));
+    assert_eq!(seen["subagents"][0]["sessionId"], json!(CHILD));
 
     let parent = ConversationId::new(PARENT).unwrap();
     let child = ConversationId::new(CHILD).unwrap();
     for (hidden, delegated, children) in [(&parent, false, 1), (&child, true, 0)] {
         let door = StandInDoor::hiding_only(hidden.clone(), Shut::NotAllowed);
         let setup = self::setup(door, kept());
-        let seen = call(&setup.area, "conversation.whoami", CHAT)
+        let seen = call(&setup.area, "sessions.getIdentity", CHAT)
             .await
             .unwrap();
         assert_eq!(seen.get("delegatedBy").is_some(), delegated);
@@ -302,15 +296,9 @@ async fn spec_sessarea_093_a_chat_names_only_the_chats_its_reader_may_see() {
 #[tokio::test]
 async fn spec_sessarea_094_a_read_that_is_shut_out_says_why() {
     for (why, code) in [
-        (Shut::NotAllowed, "forbidden"),
-        (
-            Shut::Because("conversation_not_found"),
-            "conversation_not_found",
-        ),
-        (
-            Shut::Because("conversation_deleted"),
-            "conversation_deleted",
-        ),
+        (Shut::NotAllowed, "not_allowed"),
+        (Shut::Because("session_not_found"), "session_not_found"),
+        (Shut::Because("session_deleted"), "session_deleted"),
     ] {
         for method in &METHODS[..OF_ONE_CHAT] {
             let setup = setup(StandInDoor::hiding(why), kept().shut(why));
@@ -338,9 +326,9 @@ async fn spec_sessarea_087_a_malformed_read_reaches_nothing() {
             "{method}"
         );
     }
-    let nowhere = json!({ "conversationId": CHAT });
+    let nowhere = json!({ "sessionId": CHAT });
     assert_eq!(
-        ask::<ConversationReadEarlier>(&setup.area, &me(), nowhere).await,
+        ask::<SessionsGetEarlier>(&setup.area, &me(), nowhere).await,
         Err(nothing("invalid_request"))
     );
     assert_eq!(setup.kept.looked(), []);
@@ -363,7 +351,7 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
         E::Agent(AgentError::Closed),
     ];
     let own = match method {
-        "conversation.read" => vec![
+        "sessions.get" => vec![
             E::Capacity,
             E::AgentNotConfigured,
             E::ProfileRequired,
@@ -373,8 +361,8 @@ fn may_meet(method: &str) -> Vec<ConversationError> {
             E::Revoked,
             E::Audit,
         ],
-        "conversation.readEarlier" | "conversation.peek" => vec![E::Capacity, E::Audit],
-        "conversation.readAttachment" => vec![E::AttachmentNotFound],
+        "sessions.getEarlier" | "sessions.getActiveTurn" => vec![E::Capacity, E::Audit],
+        "attachments.read" => vec![E::AttachmentNotFound],
         _ => Vec::new(),
     };
     [every, own].concat()
@@ -405,15 +393,15 @@ async fn spec_sessarea_012_no_history() {
     let mut setup = reads();
     setup.area.history = Arc::new(NoConversations);
     for method in [
-        "conversation.peek",
-        "conversation.readTranscript",
-        "conversation.searchTranscript",
-        "conversation.readAttachment",
-        "conversation.whoami",
+        "sessions.getActiveTurn",
+        "sessions.getTranscript",
+        "sessions.searchTranscript",
+        "attachments.read",
+        "sessions.getIdentity",
     ] {
         assert_eq!(
             call(&setup.area, method, CHAT).await,
-            Err(nothing("conversations_not_configured")),
+            Err(nothing("not_supported")),
             "{method}"
         );
     }

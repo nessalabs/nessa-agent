@@ -6,7 +6,7 @@ use super::{
     Initiator, IssuanceCause, MembershipId, OrganizationId, PrincipalId, ResourceId,
     RevocationCause, Supersession, TransitionCause,
 };
-use nessa_types::app_rights::{AppMethodRight, AppRight, AppRightReach};
+use nessa_types::app_rights::{AppMethodRight, AppRightReach, PluginRight};
 
 /// The environment action: the grant an environment peer's pairing issues. Its
 /// holder may connect to this gateway as an environment and admit the leases
@@ -127,7 +127,7 @@ pub struct Resource {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AppCall {
     pub(crate) method: String,
-    pub(crate) rights: Vec<AppRight>,
+    pub(crate) rights: Vec<PluginRight>,
     pub(crate) need: Option<(AppMethodRight, AppRightReach)>,
     pub(crate) asks: Vec<String>,
     /// What the app already uses, when the call is asked about its limits

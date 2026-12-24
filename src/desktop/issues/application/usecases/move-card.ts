@@ -37,7 +37,7 @@ export async function moveCard(
     return { made: "refused", reason: "Choose who leads it." }
   const requestId = newId()
   events.moveSent({ project, issueId: move.issueId, requestId, to: move.to })
-  const base = { issue: card.issueId, version: card.version }
+  const base = { issue: card.issueId, version: card.revision }
   let answer: Promise<Issue>
   switch (decided.kind) {
     case "setStatus":

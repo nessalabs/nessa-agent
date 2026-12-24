@@ -47,7 +47,7 @@ export default story(
     const led = await asApp(people, (client) =>
       seedIssue(client, "Lead a chat", "working"),
     )
-    const threadId = led.lead?.threadId
+    const threadId = led.lead?.sessionId
     assert.ok(threadId, "the seeded task has no lead thread")
     const window = await ownerWindow(people)
     const page = window.page

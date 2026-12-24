@@ -45,11 +45,11 @@ export async function saveStudySheetInWindow(
     { requestId: `eval-${randomUUID()}` },
   )
   await installs.plugins.setPinned(
-    { appId: "student-workspace", sidebar: true },
+    { pluginId: "student-workspace", sidebar: true },
     { requestId: `eval-${randomUUID()}` },
   )
-  const own = (await installs.plugins.list()).apps.find(
-    (app) => app.appId === "student-workspace",
+  const own = (await installs.plugins.list()).items.find(
+    (app) => app.pluginId === "student-workspace",
   )?.setup?.projectId
   assert.ok(own, "setup made the app's own project")
 
@@ -71,7 +71,7 @@ export async function saveStudySheetInWindow(
   await app.getByRole("status").filter({ hasText: "Saved." }).waitFor()
 
   const listed = await waitFor(
-    () => libraryRows(owner, { channelId: own }),
+    () => libraryRows(owner, { projectId: own }),
     (found) => found.rows.length === 1,
     abort,
     "PLUGIN-003 save-study-sheet-without-asking: one artifact in the app's own project, nothing asked",
@@ -79,8 +79,8 @@ export async function saveStudySheetInWindow(
   const [sheet] = listed.rows
   assert.ok(sheet)
   assert.match(sheet.name, /study sheet\.md$/)
-  assert.ok(sheet.conversationId)
-  return { owner, opened, sheet: { ...sheet, conversationId: sheet.conversationId } }
+  assert.ok(sheet.sessionId)
+  return { owner, opened, sheet: { ...sheet, sessionId: sheet.sessionId } }
 }
 
 export async function mountedAppSidebar(

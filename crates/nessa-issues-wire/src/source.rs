@@ -22,16 +22,16 @@ pub fn repository(source: &IssueSource) -> Result<Option<GithubRepo>, Malformed>
 
 pub fn source_error_code(refusal: SourceRefused) -> Code {
     match refusal {
-        SourceRefused::NotExternal => Code::IssueProjectNotExternal,
+        SourceRefused::NotExternal => Code::ProjectIssuesNotExternal,
         SourceRefused::Pending => Code::IssueSourcePending,
-        SourceRefused::Stale => Code::IssueSourceStale,
+        SourceRefused::Stale => Code::RevisionMoved,
         SourceRefused::Source(SourceError::NotConnected) => Code::IssueSourceNotConnected,
         SourceRefused::Source(SourceError::NotFound) => Code::IssueSourceNotFound,
         SourceRefused::Source(SourceError::Unauthorized) => Code::IssueSourceUnauthorized,
         SourceRefused::Source(SourceError::Unreachable | SourceError::RateLimited) => {
             Code::IssueSourceUnreachable
         }
-        SourceRefused::Unavailable => Code::IssuesUnavailable,
+        SourceRefused::Unavailable => Code::Unavailable,
     }
 }
 
@@ -66,12 +66,12 @@ pub fn sync_status(view: &SourceView) -> IssueSyncStatus {
             RunnerState::Syncing => "syncing",
         }
         .to_owned(),
-        source_version: row.map_or(0, |row| row.version),
-        last_synced_at: row.and_then(|row| row.synced_at).map(millis),
+        source_revision: row.map_or(0, |row| row.version),
+        last_synced_at_ms: row.and_then(|row| row.synced_at).map(millis),
         last_outcome: row
             .and_then(|row| row.outcome)
             .map(|outcome| outcome.as_str().to_owned()),
-        last_attempt_at: row.and_then(|row| row.attempted_at).map(millis),
+        last_attempt_at_ms: row.and_then(|row| row.attempted_at).map(millis),
     }
 }
 

@@ -15,19 +15,19 @@ fn choice(style: &ReplyStyle) -> ReplyStyleChoice {
 fn roles(styles: &RoleStyles) -> ReplyStyleRoles {
     ReplyStyleRoles {
         coordinator: styles.get(StyleRole::Coordinator).map(choice),
-        thread: styles.get(StyleRole::Thread).map(choice),
+        session: styles.get(StyleRole::Thread).map(choice),
     }
 }
 
 pub(super) fn answer(settings: &ReplyStyleSettings) -> ReplyStyles {
     let channel = settings.scope().channel();
     ReplyStyles {
-        channel_id: channel.map(|channel| channel.as_str().to_owned()),
+        project_id: channel.map(|channel| channel.as_str().to_owned()),
         nessa: roles(settings.nessa()),
-        channel: channel.map(|_| roles(settings.channel())),
+        project: channel.map(|_| roles(settings.channel())),
         effective: ReplyStyleEffective {
             coordinator: choice(&settings.effective(StyleRole::Coordinator)),
-            thread: choice(&settings.effective(StyleRole::Thread)),
+            session: choice(&settings.effective(StyleRole::Thread)),
         },
     }
 }

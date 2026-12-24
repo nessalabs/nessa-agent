@@ -4,7 +4,7 @@
 //! frame, and a request is compared and persisted whole, so a message carries a
 //! reference (digest, media type, size) and the bytes travel separately:
 //!
-//! 1. Over the authenticated socket, `attachment.begin` describes the file. If
+//! 1. Over the authenticated socket, `attachments.beginUpload` describes the file. If
 //!    this conversation already uploaded exactly that file, the answer is the
 //!    stored reference and nothing is sent. Otherwise it is a ticket: 32 random
 //!    bytes, usable once, for five minutes, for that file, that conversation,
@@ -21,7 +21,7 @@
 //! 3. An image is then normalized through the `ImageNormalizer` port (an
 //!    encoding and dimensions the selected model accepts), so what is kept can
 //!    differ from what was sent. Any other file is kept as it arrived. The
-//!    answer is the stored reference, which is what `conversation.send` names.
+//!    answer is the stored reference, which is what `sessions.send` names.
 //!
 //! Bytes are stored once per digest. A *hold* records that one conversation
 //! keeps one stored file (digest and media type together, so the same bytes
@@ -47,7 +47,7 @@
 //! unused tickets and releases its holds, and bytes go when their last hold does.
 //!
 //! ```text
-//!  product socket --attachment.begin--> application --> domain (TicketBook)
+//!  product socket --attachments.beginUpload--> application --> domain (TicketBook)
 //!  PUT /attachments (entrypoint) -----> application --> domain (UploadTicket, Hold)
 //!                                            |
 //!              ports: AttachmentStore, AttachmentAudit, ImageNormalizer,

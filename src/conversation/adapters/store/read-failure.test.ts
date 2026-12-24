@@ -1,10 +1,10 @@
 import { answeringClient, losing } from "@nessa/client/testing"
 import { AttachmentResource } from "./slice"
 import {
-  ConversationErrorCode,
+  SessionErrorCode,
   Refusal,
   following,
-  type ConversationViewFollowed,
+  type SessionViewFollowed,
   type FollowOptions,
 } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
@@ -34,7 +34,7 @@ import {
 } from "./slice"
 
 const refusal = (code: string, message: string) =>
-  new Refusal("conversation.followView", code, "no", { message, listed: true })
+  new Refusal("sessions.followView", code, "no", { message, listed: true })
 
 const view = (conversationId: string): ConversationView => ({
   conversationId,
@@ -83,14 +83,14 @@ const view = (conversationId: string): ConversationView => ({
 
 const viewing = (read: () => Promise<ConversationView>) => ({
   followView(_conversationId: string, options?: FollowOptions) {
-    const link = new FakeFollowGateway<ConversationViewFollowed, unknown>()
+    const link = new FakeFollowGateway<SessionViewFollowed, unknown>()
     link.whenOpened = () =>
       void read().then(
         (view) => {
           const cursor = { incarnation: "i", position: view.revision }
           link.tell({
             whole: true,
-            change: { cursor, view: view as unknown as ConversationViewFollowed["view"] },
+            change: { cursor, view: view as unknown as SessionViewFollowed["view"] },
           })
         },
         (refusal: unknown) => link.end({ again: false, refusal }),
@@ -238,7 +238,7 @@ it("still explains a configuration change when the gateway sends a sentence, not
   // take the notice away.
   const tab = await refreshed(
     refusal(
-      ConversationErrorCode.ConversationConfigurationChanged,
+      SessionErrorCode.SessionSetupChanged,
       "This conversation was created against a different agent configuration.",
     ),
   )
@@ -252,13 +252,13 @@ it("still explains a configuration change when the gateway sends a sentence, not
 
 it("shows no code for a gateway outage, and promises no recovery it cannot make", async () => {
   for (const code of [
-    ConversationErrorCode.TemporarilyUnavailable,
+    SessionErrorCode.Busy,
     // A read waits for the conversation's agent to open, so a restored tab
     // polling a cold gateway meets this one routinely — and so does one whose
     // conversation the gateway has stopped serving until it restarts. The
     // gateway sends the same code for both, so this says only what holds of
     // both: the view is stale, and the panel is still asking.
-    ConversationErrorCode.AgentStartupDeadline,
+    SessionErrorCode.AgentStartupDeadline,
   ]) {
     const tab = await refreshed(refusal(code, code))
     expect(tab.readError).toBe("unavailable")
@@ -277,7 +277,7 @@ it("does not reinterpret a code this build has never heard of, or claim a cause 
   const tab = await refreshed(
     // A code from a newer gateway, whose message happens to be a code this
     // build *does* know. Neither may decide anything.
-    refusal("conversation_quiesced", "conversation_configuration_changed"),
+    refusal("conversation_quiesced", "session_setup_changed"),
   )
   expect(tab.readError).toBe("unavailable")
   const notice = conversationNotice(tab)
@@ -299,9 +299,7 @@ it("says the same for a read that never reached a gateway answer", async () => {
 it("lets the next view clear the read failure, notice and all", async () => {
   const read = vi
     .fn()
-    .mockRejectedValueOnce(
-      refusal(ConversationErrorCode.TemporarilyUnavailable, "busy right now"),
-    )
+    .mockRejectedValueOnce(refusal(SessionErrorCode.Busy, "busy right now"))
     .mockResolvedValueOnce(view("00000000-0000-4000-8000-000000000001"))
   const store = reading(read as () => Promise<ConversationView>)
   await store.dispatch(followConversation("c0"))
@@ -315,8 +313,8 @@ it("lets the next view clear the read failure, notice and all", async () => {
 /** A close whose acknowledgement is lost, with the refresh behind it failing too. */
 function closedWithFailingRead(readCause: unknown) {
   const { client: answering } = answeringClient({
-    "conversation.create": ({ conversationId }) => ({ conversationId }),
-    "conversation.close": () => {
+    "sessions.create": ({ sessionId: conversationId }) => ({ sessionId: conversationId }),
+    "sessions.close": () => {
       throw losing()
     },
   })
@@ -364,7 +362,7 @@ it("never offers a refresh for a conversation the gateway has stopped serving", 
   // exactly what can no longer succeed — so the permanent fact wins the notice,
   // and the retry goes with it. Both facts are still on the tab.
   const tab = await closedWithFailingRead(
-    refusal(ConversationErrorCode.ConversationConfigurationChanged, "setup changed"),
+    refusal(SessionErrorCode.SessionSetupChanged, "setup changed"),
   )
   expect(tab.error).toBe(
     "Conversation control did not return a trustworthy acknowledgement",

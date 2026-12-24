@@ -31,14 +31,14 @@ function typing(writer: number, typed: number, text: string): string {
 }
 
 export async function openToType(socket: Socket, artifactId: string) {
-  const joined = await socket.request("doc.join", { artifactId })
+  const joined = await socket.request("docs.join", { artifactId })
   const { liveId, writerId, parts } = joined as {
     liveId: string
     writerId: number
     parts: number
   }
   for (let part = 0; part < parts; part += 1) {
-    await socket.request("doc.part", { liveId, part })
+    await socket.request("docs.getPart", { liveId, part })
   }
   let typed = 0
   const told = (event: string) =>
@@ -50,11 +50,12 @@ export async function openToType(socket: Socket, artifactId: string) {
     type: async (text: string) => {
       const data = typing(writerId, typed, text)
       typed += text.length
-      await socket.request("doc.change", { liveId, data, piece: 0 })
+      await socket.request("docs.change", { liveId, data, piece: 0 })
     },
-    done: async () => (await socket.request("doc.done", { liveId })).version as number,
+    done: async () =>
+      (await socket.request("docs.saveVersion", { liveId })).version as number,
     changedBy: (kind: "agent" | "person") =>
-      told("doc.changed").filter((payload) => payload.by?.kind === kind).length,
-    ended: () => told("doc.ended").length > 0,
+      told("docs.changed").filter((payload) => payload.by?.kind === kind).length,
+    ended: () => told("docs.followEnded").length > 0,
   }
 }

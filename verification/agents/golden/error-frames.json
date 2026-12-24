@@ -113,7 +113,7 @@
     "code": -32603,
     "message": "limit",
     "data": {
-      "codexErrorInfo": "unauthorized"
+      "codexErrorInfo": "not_signed_in"
     },
     "observed": null
   },
@@ -122,8 +122,8 @@
     "code": -32603,
     "message": "limit",
     "data": {
-      "message": "unauthorized",
-      "codexErrorInfo": "unauthorized"
+      "message": "not_signed_in",
+      "codexErrorInfo": "not_signed_in"
     },
     "observed": null
   },
@@ -145,7 +145,7 @@
     "code": -32603,
     "message": "limit",
     "data": {
-      "codexErrorInfo": "unauthorized",
+      "codexErrorInfo": "not_signed_in",
       "willRetry": true
     },
     "observed": null
@@ -255,7 +255,7 @@
     "observed": {
       "status": "rejected",
       "rateLimitType": "five_hour",
-      "resetsAt": 1800000000,
+      "resetsAtMs": 1800000000,
       "overageStatus": "rejected",
       "overageResetsAt": 1800000000000
     }
@@ -269,7 +269,7 @@
     },
     "observed": {
       "status": "rejected",
-      "resetsAt": 1800000000000,
+      "resetsAtMs": 1800000000000,
       "errorCode": "credits_required"
     }
   },
@@ -282,7 +282,7 @@
     },
     "observed": {
       "status": "rejected",
-      "resetsAt": 1800000000000,
+      "resetsAtMs": 1800000000000,
       "errorCode": "credits_required"
     }
   },
@@ -295,7 +295,7 @@
     },
     "observed": {
       "status": "rejected",
-      "resetsAt": 1800000000000,
+      "resetsAtMs": 1800000000000,
       "errorCode": "credits_required"
     }
   },
@@ -307,7 +307,7 @@
     "observed": {
       "status": "rejected",
       "rateLimitType": "seven_day",
-      "resetsAt": 1800000000000
+      "resetsAtMs": 1800000000000
     }
   },
   {
@@ -318,7 +318,7 @@
     "observed": {
       "status": "rejected",
       "rateLimitType": "seven_day",
-      "resetsAt": 1800000000000
+      "resetsAtMs": 1800000000000
     }
   },
   {
@@ -329,7 +329,7 @@
     "observed": {
       "status": "rejected",
       "rateLimitType": "seven_day",
-      "resetsAt": 1800000000000
+      "resetsAtMs": 1800000000000
     }
   },
   {
@@ -340,7 +340,7 @@
     "observed": {
       "status": "rejected",
       "rateLimitType": "seven_day",
-      "resetsAt": 1800000000000
+      "resetsAtMs": 1800000000000
     }
   },
   {
@@ -366,7 +366,7 @@
     "data": null,
     "observed": {
       "status": "allowed_warning",
-      "resetsAt": 1800000000000
+      "resetsAtMs": 1800000000000
     }
   },
   {
@@ -379,7 +379,7 @@
     "observed": {
       "status": "rejected",
       "rateLimitType": "five_hour",
-      "resetsAt": 1704067200000
+      "resetsAtMs": 1704067200000
     }
   },
   {
@@ -392,7 +392,7 @@
     "observed": {
       "status": "rejected",
       "rateLimitType": "five_hour",
-      "resetsAt": 4102444800000
+      "resetsAtMs": 4102444800000
     }
   },
   {
@@ -405,7 +405,7 @@
     "observed": {
       "status": "rejected",
       "rateLimitType": "five_hour",
-      "resetsAt": 4102444800001
+      "resetsAtMs": 4102444800001
     }
   },
   {
@@ -418,7 +418,7 @@
     "observed": {
       "status": "rejected",
       "rateLimitType": "five_hour",
-      "resetsAt": 1
+      "resetsAtMs": 1
     }
   },
   {

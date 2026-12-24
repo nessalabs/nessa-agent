@@ -96,8 +96,8 @@ export default story(
     assert.ok((await status.count()) > 0, "finished Run shows exit status")
     assert.match(await status.innerText(), /^exit 0 · \d/)
 
-    const runs = (await client.window.listTerminals()).terminals.filter(
-      (each) => each.kind === "run" && each.conversationId === chatId,
+    const runs = (await client.window.listTerminals()).items.filter(
+      (each) => each.kind === "run" && each.sessionId === chatId,
     )
     assert.ok(
       runs.some((each) => each.state === "exited" && each.exitStatus === 0),
@@ -203,8 +203,8 @@ export default story(
     await waits.locator("[data-run-button]").click()
     await waitFor(
       async () =>
-        (await client.window.listTerminals()).terminals.filter(
-          (each) => each.kind === "run" && each.conversationId === chatId,
+        (await client.window.listTerminals()).items.filter(
+          (each) => each.kind === "run" && each.sessionId === chatId,
         ).length,
       (count) => count === runs.length + 1,
       abort,
@@ -218,8 +218,8 @@ export default story(
     )
     await openBesideAndClose(waits, "a running Run", "exited")
 
-    for (const each of (await client.window.listTerminals()).terminals) {
-      if (each.kind === "run" && each.conversationId === chatId) {
+    for (const each of (await client.window.listTerminals()).items) {
+      if (each.kind === "run" && each.sessionId === chatId) {
         await client.window
           .closeTerminal({ terminalId: each.terminalId })
           .catch(() => undefined)

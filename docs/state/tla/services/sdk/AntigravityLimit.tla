@@ -33,10 +33,10 @@ Never == MaxTime + 1
 States == {"idle", "reading", "limited", "failed", "due", "done"}
 
 VARIABLES now, left, resetAt, reported,
-          turn, cause, rec, at, zero, seenReset, readAt, reads, limitFailures
+          turn, cause, rec, at, zero, seenReset, readAtMs, reads, limitFailures
 
 vars == <<now, left, resetAt, reported,
-          turn, cause, rec, at, zero, seenReset, readAt, reads, limitFailures>>
+          turn, cause, rec, at, zero, seenReset, readAtMs, reads, limitFailures>>
 
 \* The probes narrow the search through these two.
 Witness == TRUE
@@ -56,7 +56,7 @@ TypeOK ==
   /\ at \in [Turns -> 0..Never]
   /\ zero \in [Turns -> SUBSET Buckets]
   /\ seenReset \in [Turns -> [Gemini -> 0..Never]]
-  /\ readAt \in [Turns -> 0..MaxTime]
+  /\ readAtMs \in [Turns -> 0..MaxTime]
   /\ reads \in 0..2
   /\ limitFailures \in 0..2
 
@@ -74,7 +74,7 @@ Init ==
   /\ at = [t \in Turns |-> 0]
   /\ zero = [t \in Turns |-> {}]
   /\ seenReset = [t \in Turns |-> [b \in Gemini |-> 0]]
-  /\ readAt = [t \in Turns |-> 0]
+  /\ readAtMs = [t \in Turns |-> 0]
   /\ reads = 0
   /\ limitFailures = 0
 
@@ -82,7 +82,7 @@ Init ==
 Spend(b) ==
   /\ left[b] = 1
   /\ left' = [left EXCEPT ![b] = 0]
-  /\ UNCHANGED <<now, resetAt, reported, turn, cause, rec, at, zero, seenReset, readAt, reads, limitFailures>>
+  /\ UNCHANGED <<now, resetAt, reported, turn, cause, rec, at, zero, seenReset, readAtMs, reads, limitFailures>>
 
 \* The clock moves. Google refreshes the windows whose reset arrived; the
 \* weekly one it may refresh late, on a later tick. (One late window and one
@@ -95,7 +95,7 @@ Tick ==
        LET fresh == {b \in Gemini : resetAt[b] <= now + 1} \ late IN
        /\ left' = [b \in Gemini |-> IF b \in fresh THEN 1 ELSE left[b]]
        /\ resetAt' = [b \in Gemini |-> IF b \in fresh THEN Never ELSE resetAt[b]]
-  /\ UNCHANGED <<reported, turn, cause, rec, at, zero, seenReset, readAt, reads, limitFailures>>
+  /\ UNCHANGED <<reported, turn, cause, rec, at, zero, seenReset, readAtMs, reads, limitFailures>>
 
 \* A turn runs, or a due continuation is delivered. A Gemini window at zero
 \* fails it with agy's limit text; anything else may still fail it.
@@ -114,7 +114,7 @@ Run(t) ==
         /\ cause' = [cause EXCEPT ![t] = "other"]
         /\ UNCHANGED limitFailures
   /\ rec' = [rec EXCEPT ![t] = "none"]
-  /\ UNCHANGED <<now, left, resetAt, reported, at, zero, seenReset, readAt, reads>>
+  /\ UNCHANGED <<now, left, resetAt, reported, at, zero, seenReset, readAtMs, reads>>
 
 Group == IF GeminiGroupOnly THEN Gemini ELSE Buckets
 Waiting == {t \in Turns : turn[t] = "reading"}
@@ -136,7 +136,7 @@ Answer ==
                     \/ FutureOnly /\ instant <= now
      IN /\ zero' = [t \in Turns |-> IF t \in Waiting THEN z ELSE zero[t]]
         /\ seenReset' = [t \in Turns |-> IF t \in Waiting THEN [b \in Gemini |-> r(b)] ELSE seenReset[t]]
-        /\ readAt' = [t \in Turns |-> IF t \in Waiting THEN now ELSE readAt[t]]
+        /\ readAtMs' = [t \in Turns |-> IF t \in Waiting THEN now ELSE readAtMs[t]]
         /\ rec' = [t \in Turns |-> IF t \in Waiting THEN (IF unknown THEN "unknown" ELSE "timed") ELSE rec[t]]
         /\ at' = [t \in Turns |-> IF t \in Waiting THEN (IF unknown THEN 0 ELSE instant) ELSE at[t]]
   /\ turn' = [t \in Turns |-> IF t \in Waiting THEN "limited" ELSE turn[t]]
@@ -148,7 +148,7 @@ ReadFails ==
   /\ turn' = [t \in Turns |-> IF t \in Waiting THEN "limited" ELSE turn[t]]
   /\ rec' = [t \in Turns |-> IF t \in Waiting THEN "unknown" ELSE rec[t]]
   /\ zero' = [t \in Turns |-> IF t \in Waiting THEN {} ELSE zero[t]]
-  /\ UNCHANGED <<now, left, resetAt, reported, cause, at, seenReset, readAt, reads, limitFailures>>
+  /\ UNCHANGED <<now, left, resetAt, reported, cause, at, seenReset, readAtMs, reads, limitFailures>>
 
 \* The scheduled continuation is delivered once its instant passed.
 Deliver(t) ==
@@ -156,7 +156,7 @@ Deliver(t) ==
   /\ rec[t] = "timed"
   /\ now >= at[t]
   /\ turn' = [turn EXCEPT ![t] = "due"]
-  /\ UNCHANGED <<now, left, resetAt, reported, cause, rec, at, zero, seenReset, readAt, reads, limitFailures>>
+  /\ UNCHANGED <<now, left, resetAt, reported, cause, rec, at, zero, seenReset, readAtMs, reads, limitFailures>>
 
 Next ==
   \/ Tick
@@ -181,14 +181,14 @@ UnknownStaysUnknownRule ==
   \A t \in Turns : rec[t] = "timed" => \A b \in zero[t] : b \in Gemini /\ reported[b]
 
 \* A timed limit's instant is after the gateway clock at the read.
-NoPastInstant == \A t \in Turns : rec[t] = "timed" => at[t] > readAt[t]
+NoPastInstant == \A t \in Turns : rec[t] = "timed" => at[t] > readAtMs[t]
 
 \* When the Gemini windows at zero all report a reset after the read, the
 \* limit is timed.
 KnownIsTimed ==
   \A t \in Turns :
     (turn[t] = "limited" /\ zero[t] \cap Gemini # {} /\
-     \A b \in zero[t] \cap Gemini : reported[b] /\ seenReset[t][b] > readAt[t])
+     \A b \in zero[t] \cap Gemini : reported[b] /\ seenReset[t][b] > readAtMs[t])
       => rec[t] = "timed"
 
 \* Reads happen only after agy reported a limit: never more reads than limits.

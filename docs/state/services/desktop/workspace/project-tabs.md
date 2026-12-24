@@ -173,7 +173,7 @@ stateDiagram-v2
   draft id minted by the command; `openSession` or `draftCreated` for a
   chat). A browser tab puts its page there. A task and Tasks leave the pane
   alone.
-- **Following the workspace.** When something else brings a conversation
+- **Following the window.** When something else brings a conversation
   forward (Open thread on a task, the switcher, a card in a chat, an agent),
   the reducer finds its project and opens its lead or its chat tab. A pane
   the workspace moves by itself is followed only while a conversation is

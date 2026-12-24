@@ -259,7 +259,7 @@ async fn no_activation_destination_policy_or_plan_replay_option_exists() {
         let mut arguments = args(&fixture);
         arguments.extend([
             option.into(),
-            fixture._parent.path().join("forbidden").into_os_string(),
+            fixture._parent.path().join("not_allowed").into_os_string(),
         ]);
         assert_eq!(
             report(run(&arguments, fixture._parent.path()), 2),

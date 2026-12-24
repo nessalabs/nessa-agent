@@ -9,10 +9,10 @@ const grant: VoiceCall = {
   transport: "scripted",
   callUrl: "ws://127.0.0.1:1/realtime",
   clientSecret: "ek_1",
-  expiresAt: 60_000,
+  expiresAtMs: 60_000,
   model: "gpt-realtime",
   grantId: "11111111-1111-4111-8111-111111111111",
-  leaseExpiresAt: 60_000,
+  leaseExpiresAtMs: 60_000,
 }
 
 class FakeConnection implements RealtimeConnection {

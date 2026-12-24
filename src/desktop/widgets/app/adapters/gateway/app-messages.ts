@@ -66,8 +66,8 @@ export function gatewayAppConversation(
       if (message.kind === "invalid") return message
       try {
         await gateway.sendMcpAppMessage({
-          conversationId: address.sessionId,
-          app: address.app,
+          sessionId: address.sessionId,
+          mountId: address.app,
           server: address.server,
           text: message.text,
         })
@@ -91,8 +91,8 @@ export function gatewayAppConversation(
       return inTurn(address.app.instanceId, signal, async () => {
         try {
           await gateway.setMcpAppModelContext({
-            conversationId: address.sessionId,
-            app: address.app,
+            sessionId: address.sessionId,
+            mountId: address.app,
             server: address.server,
             ...update,
           })

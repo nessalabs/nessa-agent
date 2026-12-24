@@ -59,10 +59,14 @@ describe("[ENTORG-032|property|one-call-at-a-time] admin call", () => {
         .kind,
     ).toBe("unavailable")
     expect(
-      adminCall(running, { kind: "failed", version: running.version, code: "forbidden" }),
+      adminCall(running, {
+        kind: "failed",
+        version: running.version,
+        code: "not_allowed",
+      }),
     ).toMatchObject({
       kind: "refused",
-      code: "forbidden",
+      code: "not_allowed",
     })
   })
 })

@@ -105,7 +105,7 @@ pub struct AppMethodRight {
 
 /// One right an app asks for and its person allows.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum AppRight {
+pub enum PluginRight {
     /// `chats.read`
     ChatsRead,
     /// `chats.change`
@@ -184,7 +184,7 @@ pub enum AppRight {
     Everything,
 }
 
-impl AppRight {
+impl PluginRight {
     /// Every right, in manifest order.
     pub const ALL: [Self; 38] = [
         Self::ChatsRead,

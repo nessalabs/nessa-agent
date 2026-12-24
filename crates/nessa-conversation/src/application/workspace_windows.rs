@@ -1,8 +1,8 @@
 //! The desktop windows each person has open now, as each last published
-//! itself (`workspace.publish`), for their agents to read (`read_window`).
+//! itself (`window.publish`), for their agents to read (`read_window`).
 //!
 //! ```text
-//! workspace.publish ──▶ WindowSlot::publish(window id, revision, window)  (a lower revision changes nothing)
+//! window.publish ──▶ WindowSlot::publish(window id, revision, window)  (a lower revision changes nothing)
 //! socket closes ──▶ WindowSlot dropped ──▶ its window withdrawn
 //! read_window ──▶ WorkspaceWindows::of(org, principal)
 //!   ──▶ one per window id: its highest revision, on whichever connection
@@ -16,9 +16,9 @@
 //! ```text
 //! WorkspaceWindows::command(owner, window id, action)
 //!   ──▶ the connection holding the window's highest revision
-//!   ──▶ its command lane (the socket sends `workspace.command`)  ── full ──▶ Busy
+//!   ──▶ its command lane (the socket sends `window.asked`)  ── full ──▶ Busy
 //!   ──▶ oneshot answer, kept by command id on that connection
-//! workspace.answer ──▶ WindowSlot::answer(command id, answer) ──▶ oneshot
+//! window.answer ──▶ WindowSlot::answer(command id, answer) ──▶ oneshot
 //! socket closes ──▶ the answers it owed are dropped ──▶ the caller hears Gone
 //! ```
 //!

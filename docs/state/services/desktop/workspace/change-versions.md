@@ -5,7 +5,7 @@ kind: statechart
 status: implemented
 parent: desktop-workspace
 summary: One changes store per conversation shows the listing from the latest
-  changes.read it issued, drops file answers for any other version, never leaves
+  changes.list it issued, drops file answers for any other version, never leaves
   anything loading with nothing on its way, and cannot loop through changed.
 sources:
   - src/desktop/workspace/model/changes.ts
@@ -37,7 +37,7 @@ modelCheck:
 
 The Changes row of the chat details card and the Changes view show the
 change in the repository that holds a conversation's folder: the listing
-from `changes.read` and each file's sides from `changes.file`. The methods
+from `changes.list` and each file's sides from `changes.readFile`. The methods
 are described in [change review](../../../../design/change-review.md).
 Tracking issue [#1566](https://github.com/nessalabs/nessa-agent/issues/1566);
 [#1570](https://github.com/nessalabs/nessa-agent/issues/1570) builds the
@@ -46,21 +46,21 @@ store. The store is [`model/changes.ts`](../../../../../src/desktop/workspace/mo
 
 ## One owner
 
-The desktop keeps one **changes store per (gateway, conversationId)**. The
+The desktop keeps one **changes store per (gateway, sessionId)**. The
 card's row and the view both read it. It holds the latest `root` the gateway
 answered, the shown listing, the file sides it has read, and the guide
 ([follow the guide](change-guide-view.md)). Reviewed marks are their own
 fact ([reviewed marks](change-review-marks.md)).
 
-There is no file watcher. The store calls `changes.read` and
-`changes.guide.read` together when the card opens, when the view opens, while
+There is no file watcher. The store calls `changes.list` and
+`changes.getGuide` together when the card opens, when the view opens, while
 the view is open each time the conversation's view shows a turn settled, and
 on Refresh.
 
 ## Which answer wins
 
 A version is a hash, so two versions cannot be ordered. The store orders its
-own calls instead: each `changes.read` takes the next sequence number, and
+own calls instead: each `changes.list` takes the next sequence number, and
 only the answer to the latest call issued is applied. An older answer that
 lands later is dropped, whatever it says.
 
@@ -77,7 +77,7 @@ listing in error with Retry, as a failed read does, so steady edits elsewhere
 cannot keep the view loading.
 
 When an applied listing has a new version, the store drops every file side it
-holds: they belong to the old version. A `changes.file` answer is applied only
+holds: they belong to the old version. A `changes.readFile` answer is applied only
 when its version is the shown listing's. A side is read in ranges from offset
 0 and shown when its last range is in. The store reads at most two sides at
 a time for each gateway, below the gateway's four concurrent change reads, so
@@ -93,7 +93,7 @@ the old one, so a file can show its new side while its old side is missing.
 The view asks for a side only when it has nothing for that side.
 
 - A `changed` answer marks the side stale, which shows as loading, and calls
-  `changes.read`, unless a read is already on its way, whose answer settles
+  `changes.list`, unless a read is already on its way, whose answer settles
   the side. The next applied listing clears every stale file, **even
   when its version is the one shown before**: an edit that was undone, or a
   save read halfway, gives the same version back, and keeping the stale entry
@@ -102,9 +102,9 @@ The view asks for a side only when it has nothing for that side.
 - A read can be refused (`changes_git_failed`) or lost (the socket closed,
   the gateway restarted). When that was the latest read, the listing shows
   an error with Retry, and a stale file shows an error too, not loading.
-  Retry is a new read. A lost or refused `changes.file` answer shows that
+  Retry is a new read. A lost or refused `changes.readFile` answer shows that
   file in error with Retry the same way.
-- A `changes.file` answer `moved` (the gateway no longer keeps the shown
+- A `changes.readFile` answer `moved` (the gateway no longer keeps the shown
   listing, or restarted) marks the side stale and reads the listing again,
   like `changed`, and counts toward the same at-most-twice bound as a
   `moved` page. While a read is already on its way it only marks the side
@@ -122,11 +122,11 @@ stops a loop: a blob that is gone for good answers `missing`, not `changed`.
 ```mermaid
 stateDiagram-v2
     [*] --> NotAsked
-    NotAsked --> Loading: in view / changes.file
+    NotAsked --> Loading: in view / changes.readFile
     Loading --> Ready: ready for the shown version
     Loading --> Missing: missing for the shown version
     Loading --> NotAsked: listing with a new version applied
-    Loading --> Stale: changed or moved / changes.read
+    Loading --> Stale: changed or moved / changes.list
     Stale --> NotAsked: next listing applied, any version
     Stale --> Error: the latest read failed
     Loading --> Error: the file answer failed
@@ -141,18 +141,18 @@ sequenceDiagram
     participant S as Changes store
     participant G as Gateway
     V->>S: open
-    S->>G: changes.read #1
-    S->>G: changes.read #2 (turn settled)
+    S->>G: changes.list #1
+    S->>G: changes.list #2 (turn settled)
     G-->>S: answer #2, version B, first page
-    S->>G: changes.read #2, page(B, next)
+    S->>G: changes.list #2, page(B, next)
     G-->>S: last page of B
     S-->>V: listing B
     G-->>S: answer #1, version A
     S-->>S: older than #2: dropped
-    S->>G: changes.file(B, path, new, offset 0)
+    S->>G: changes.readFile(B, path, new, offset 0)
     G-->>S: changed
     S-->>V: file loading
-    S->>G: changes.read #3
+    S->>G: changes.list #3
     G-->>S: answer #3, version B again (the edit was undone)
     S-->>V: stale file cleared and asked again
 ```
@@ -161,8 +161,8 @@ sequenceDiagram
 
 [`ChangeVersions.tla`](../../../tla/services/desktop/workspace/ChangeVersions.tla)
 models one conversation with one changed file whose contents stand for the
-version, edits that can put back earlier contents, `changes.read` answers
-landing in any order or never, file answers that can be lost, `changes.file` asked only for a file with
+version, edits that can put back earlier contents, `changes.list` answers
+landing in any order or never, file answers that can be lost, `changes.readFile` asked only for a file with
 nothing, the gateway's hash check, a base blob that may be missing, and a
 `changed` answer that reads the listing again. One read stands for all its
 pages, and `moved` is modelled for a page and for a file with its bound,
@@ -190,7 +190,7 @@ Negative controls in
 | Keep a file stale when the latest read fails | `NoStuckLoading` |
 | Keep a file loading when its answer is lost | `NoStuckLoading` |
 | Apply a file answer for another version | `DiffIsShownVersion` |
-| Answer `changes.file` without hashing what was read | `DiffIsShownVersion` |
+| Answer `changes.readFile` without hashing what was read | `DiffIsShownVersion` |
 | Answer changed when the old side's blob is missing | `NoRetryLoop` |
 | Read again after moved without a bound | `MovesBounded` |
 | Keep a file loading when its answer is moved | `NoStuckLoading` |
@@ -200,7 +200,7 @@ Negative controls in
 
 Many files behave as one here, because every rule is per file, and one read
 stands for its pages and one file answer for its ranges. The bounds are two
-edits and three `changes.read` calls; when the bound on reads is spent, a
+edits and three `changes.list` calls; when the bound on reads is spent, a
 `changed` answer shows the file in error instead of reading again, which the
 real store does not need. The gateway's guide check is
 [its own page](../../gateway/change-guide-check.md).

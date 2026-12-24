@@ -39,8 +39,8 @@ async function publishPage(
     `ready for ${words}`,
     abort,
   )
-  const before = await client.sessions.get({ conversationId: chatId })
-  const seen = new Set(before.messages.map((message) => message.executionId))
+  const before = await client.sessions.get({ sessionId: chatId })
+  const seen = new Set(before.messages.map((message) => message.turnId))
   await agent.queueTurn({
     steps: [
       { do: "write", path: FILE, text: pageOf(words) },
@@ -61,10 +61,10 @@ async function publishPage(
   await page.getByRole("textbox", { name: "Message" }).first().fill("publish the page")
   await page.getByRole("button", { name: "Send" }).first().click()
   await waitFor(
-    () => client.sessions.get({ conversationId: chatId }),
+    () => client.sessions.get({ sessionId: chatId }),
     (view) =>
       view.messages.some(
-        (message) => !seen.has(message.executionId) && message.status === "completed",
+        (message) => !seen.has(message.turnId) && message.status === "completed",
       ),
     abort,
     "the publish turn to settle",
@@ -208,9 +208,9 @@ export default story(
     assert.ok(await audited(world, APP, "app_update", "updated"))
     assert.equal(
       await refusal(
-        owner.plugins.issueCredential({ appId: APP }, { requestId: randomUUID() }),
+        owner.plugins.issueCredential({ pluginId: APP }, { requestId: randomUUID() }),
       ),
-      "app_requests_nothing",
+      "plugin_requests_nothing",
       "an updated page is handed no credential",
     )
 
@@ -222,7 +222,7 @@ export default story(
     )
     assert.equal(
       await refusal(approveVersion(owner, APP, local.digest, made)),
-      "app_source_missing",
+      "plugin_source_missing",
       "the team can't vouch for a local app's version",
     )
     const thirdChat = await publishPage(page, client, agent, "third", abort)

@@ -26,18 +26,18 @@ export async function checkHealth(credential: string) {
 }
 
 export async function startSession(client: ConnectedClient, text: string) {
-  const { conversationId } = await client.sessions.create({
-    conversationId: crypto.randomUUID(),
+  const { sessionId: conversationId } = await client.sessions.create({
+    sessionId: crypto.randomUUID(),
   })
-  const { executionId } = await client.sessions.send(
+  const { turnId: executionId } = await client.sessions.send(
     {
-      conversationId,
-      executionId: crypto.randomUUID(),
+      sessionId: conversationId,
+      turnId: crypto.randomUUID(),
       text,
       attachments: [],
       files: [],
     },
     { requestId: crypto.randomUUID() },
   )
-  return { conversationId, executionId }
+  return { sessionId, turnId }
 }

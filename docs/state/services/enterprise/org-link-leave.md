@@ -127,7 +127,7 @@ this model's `FinishAfterMaxAge`.
 
 ## What the model shows
 
-- **"Members when the leave committed" is the wrong rule.** A leave whose
+- **"Members when the leave committed" is the wrong projects.** A leave whose
   answer was lost can land after the link let the registry go. A member added
   and dropped in between was a member at the commit but is gone at the
   finish. What matters is who is a member when the enterprise of one is made.

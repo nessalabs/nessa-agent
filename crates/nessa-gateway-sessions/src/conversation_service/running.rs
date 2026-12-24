@@ -25,7 +25,7 @@ impl HowItRuns for ServiceRunning {
         self.0
             .set_model(chat.chat, chat.acting, only_on, model)
             .await
-            .map_err(not_run(names::CONVERSATION_SET_MODEL))
+            .map_err(not_run(names::SESSIONS_SET_MODEL))
     }
 
     async fn switch_agent(
@@ -37,7 +37,7 @@ impl HowItRuns for ServiceRunning {
         self.0
             .switch_agent(chat.chat, chat.acting, agent, model)
             .await
-            .map_err(not_run(names::CONVERSATION_SWITCH_AGENT))
+            .map_err(not_run(names::SESSIONS_SET_AGENT))
     }
 
     async fn set_approval_mode(
@@ -48,14 +48,14 @@ impl HowItRuns for ServiceRunning {
         self.0
             .set_approval_mode(chat.chat, chat.acting, mode)
             .await
-            .map_err(not_run(names::CONVERSATION_SET_APPROVAL_MODE))
+            .map_err(not_run(names::SESSIONS_SET_APPROVAL_MODE))
     }
 
     async fn start_fresh(&self, chat: Opened) -> Result<bool, NotRun> {
         self.0
             .start_fresh(chat.chat, chat.acting)
             .await
-            .map_err(not_run(names::CONVERSATION_START_FRESH))
+            .map_err(not_run(names::SESSIONS_START_FRESH))
     }
 
     async fn reset_sandbox(
@@ -67,7 +67,7 @@ impl HowItRuns for ServiceRunning {
             .reset_sandbox(chat.chat, chat.acting, expected_lease)
             .await
             .and_then(|sandbox| sandbox.ok_or(ConversationError::Unavailable))
-            .map_err(not_run(names::CONVERSATION_RESET_SANDBOX))
+            .map_err(not_run(names::SESSIONS_RESET_SANDBOX))
     }
 }
 
@@ -81,20 +81,20 @@ impl WaitingTurns for ServiceRunning {
         self.0
             .reorder(chat.chat, chat.acting, turns)
             .await
-            .map_err(not_run(names::CONVERSATION_REORDER))
+            .map_err(not_run(names::SESSIONS_REORDER_TURNS))
     }
 
     async fn remove(&self, chat: Opened, turn: String) -> Result<bool, NotRun> {
         self.0
             .remove(chat.chat, chat.acting, turn)
             .await
-            .map_err(not_run(names::CONVERSATION_REMOVE))
+            .map_err(not_run(names::TURNS_REMOVE))
     }
 
     async fn close(&self, chat: Opened) -> Result<(), NotRun> {
         self.0
             .close(chat.chat, chat.acting)
             .await
-            .map_err(not_run(names::CONVERSATION_CLOSE))
+            .map_err(not_run(names::SESSIONS_CLOSE))
     }
 }

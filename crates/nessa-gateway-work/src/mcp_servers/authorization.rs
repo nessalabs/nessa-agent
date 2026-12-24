@@ -97,19 +97,17 @@ fn began(
                 ..status("ready")
             })
         }
-        AuthorizeAnswer::StoreUnavailable => {
-            return Err(Refused::Because(Because::McpServersStoreUnavailable))
-        }
-        AuthorizeAnswer::AuthorizationIncomplete => Because::McpServersAuthorizationIncomplete,
-        AuthorizeAnswer::RegistrationUnsupported => Because::McpServersRegistrationUnsupported,
-        AuthorizeAnswer::DiscoveryFailed => Because::McpServersDiscoveryFailed,
+        AuthorizeAnswer::StoreUnavailable => return Err(Refused::Because(Because::Unavailable)),
+        AuthorizeAnswer::AuthorizationIncomplete => Because::McpServerAuthorizationIncomplete,
+        AuthorizeAnswer::RegistrationUnsupported => Because::McpServerRegistrationUnsupported,
+        AuthorizeAnswer::DiscoveryFailed => Because::McpServerDiscoveryFailed,
         AuthorizeAnswer::AuditUnavailable => {
             Because::AuditUnavailable(McpServersAuditUnavailableDetails {
                 applied: false,
                 code: None,
             })
         }
-        AuthorizeAnswer::Busy => Because::McpServersBusy,
+        AuthorizeAnswer::Busy => Because::Busy,
     };
     Err(Refused::Unknown(because))
 }
@@ -121,10 +119,11 @@ impl Handle<McpServersAuthorize> for McpServersArea {
         _: &Caller,
         params: McpServersAuthorizeParams,
     ) -> Result<McpServersAuthorizeResult, Refused<McpServersAuthorizeError>> {
-        let none = McpServersAuthorizeError::McpServersNotConfigured;
+        let none = McpServersAuthorizeError::NotSupported;
         let servers = self.servers(none.clone())?;
         let sign_ins = self.sign_ins.as_ref().ok_or(Refused::Because(none))?;
-        let Remote { id, name, url } = remote(servers, &params.revision, &params.id).await?;
+        let Remote { id, name, url } =
+            remote(servers, &params.if_revision, &params.mcp_server_id).await?;
         began(sign_ins.begin(id, &name, &url).await)
     }
 }
@@ -136,10 +135,10 @@ impl Handle<McpServersRevoke> for McpServersArea {
         _: &Caller,
         params: McpServersRevokeParams,
     ) -> Result<McpServersRevokeResult, Refused<McpServersRevokeError>> {
-        let none = McpServersRevokeError::McpServersNotConfigured;
+        let none = McpServersRevokeError::NotSupported;
         let servers = self.servers(none.clone())?;
         let sign_ins = self.sign_ins.as_ref().ok_or(Refused::Because(none))?;
-        let Remote { id, .. } = remote(servers, &params.revision, &params.id).await?;
+        let Remote { id, .. } = remote(servers, &params.if_revision, &params.mcp_server_id).await?;
         let ended = sign_ins.end(id).await;
         Ok(McpServersRevokeResult {
             settled: ended.settled,

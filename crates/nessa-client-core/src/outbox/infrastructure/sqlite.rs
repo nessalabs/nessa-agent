@@ -679,8 +679,8 @@ fn outcome_columns(outcome: PhoneOutcome) -> (&'static str, Option<String>, Opti
 fn failure_text(failure: PhoneFailure) -> String {
     match failure {
         PhoneFailure::Conversation(code) => code.as_str().to_owned(),
-        PhoneFailure::Forbidden => "forbidden".to_owned(),
-        PhoneFailure::Unauthorized => "unauthorized".to_owned(),
+        PhoneFailure::Forbidden => "not_allowed".to_owned(),
+        PhoneFailure::Unauthorized => "not_signed_in".to_owned(),
     }
 }
 

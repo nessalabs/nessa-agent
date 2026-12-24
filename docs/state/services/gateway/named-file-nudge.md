@@ -190,7 +190,7 @@ All of these hold, or the chain is Done with no nudge:
    file is written in the nudge by its path inside the chat's folder, and
    created files come before named ones in the four names. The decision
    record says, beside each name, whether it was named or created.
-3. **A file inside the folder.** `FolderFiles` resolves the path to a regular
+3. **A file inside the folders.** `FolderFiles` resolves the path to a regular
    file inside the chat's folder, with its own canonicalising; `~/` is not
    expanded. A chat with no folder on this gateway is skipped. A name the
    nudge's text cannot quote (a backtick or a line break in it) is never a

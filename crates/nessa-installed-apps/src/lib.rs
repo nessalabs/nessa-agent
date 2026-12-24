@@ -2,13 +2,13 @@
 //! and the audit of every install and uninstall.
 //!
 //! ```text
-//! apps.starter / apps.review ──▶ nessa-app-package verifier (nothing kept)
-//! apps.install ──▶ InstalledApps ──▶ verify again, digest == reviewed?
+//! plugins.createStarter / plugins.review ──▶ nessa-app-package verifier (nothing kept)
+//! plugins.install ──▶ InstalledApps ──▶ verify again, digest == reviewed?
 //!                                      ├──▶ AppsAudit "requested"
 //!                                      ├──▶ AppStore (one transaction)
 //!                                      └──▶ AppsAudit "installed" | "failed"
-//! apps.installed / apps.read ──▶ AppStore (bytes verified on every load)
-//! apps.uninstall ──▶ InstalledApps ──▶ audit, AppStore remove, audit
+//! plugins.list / plugins.getPackage ──▶ AppStore (bytes verified on every load)
+//! plugins.uninstall ──▶ InstalledApps ──▶ audit, AppStore remove, audit
 //! apps.transfer* ──▶ the connection's Transfers: a package or page past one
 //!     socket frame, held in parts, then named by starter / review / install
 //! ```

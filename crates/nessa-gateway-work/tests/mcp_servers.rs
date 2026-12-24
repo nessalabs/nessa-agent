@@ -28,8 +28,8 @@ const REMOTE: &str = "00000000-0000-4000-8000-000000000001";
 const METHODS: [&str; 6] = [
     "mcpServers.list",
     "mcpServers.save",
-    "mcpServers.remove",
-    "mcpServers.inspect",
+    "mcpServers.delete",
+    "mcpServers.check",
     "mcpServers.authorize",
     "mcpServers.revoke",
 ];
@@ -239,8 +239,8 @@ fn params(method: &str) -> Value {
         "mcpServers.list" => json!({}),
         "mcpServers.save" => json!({"revision": "now", "server": {"kind": "remote",
             "name": "far", "url": "https://mcp.example/mcp", "enabled": true}}),
-        "mcpServers.remove" => json!({"revision": "now", "name": "far"}),
-        "mcpServers.inspect" => json!({"name": "far"}),
+        "mcpServers.delete" => json!({"revision": "now", "name": "far"}),
+        "mcpServers.check" => json!({"name": "far"}),
         _ => json!({"revision": "now", "id": REMOTE}),
     }
 }
@@ -317,11 +317,13 @@ async fn spec_workarea_008_a_caller_the_gate_refuses_reaches_no_server() {
     let consent = Consent::beginning(AuthorizeAnswer::NotRequired);
     let gateway = Gateway::with(Some(servers.clone()), Some(consent.clone()));
     let mut gate = StandInGate::default();
-    gate.refuses = Some(NotAdmitted { code: "forbidden" });
+    gate.refuses = Some(NotAdmitted {
+        code: "not_allowed",
+    });
     for method in METHODS {
         match gateway.asked(&gate, method, params(method)).await {
             Told::Refusal(Refusal { code, happened, .. }) => {
-                assert_eq!((code, happened), ("forbidden", Happened::No), "{method}");
+                assert_eq!((code, happened), ("not_allowed", Happened::No), "{method}");
             }
             Told::Answer(answer) => panic!("{method} was answered: {answer}"),
         }
@@ -336,7 +338,7 @@ async fn spec_workarea_009_a_gateway_with_nothing_to_manage_says_so() {
     for method in METHODS {
         assert_eq!(
             none.refusal(method, params(method)).await,
-            ("mcp_servers_not_configured".to_owned(), Happened::No),
+            ("not_supported".to_owned(), Happened::No),
             "{method}"
         );
     }
@@ -344,7 +346,7 @@ async fn spec_workarea_009_a_gateway_with_nothing_to_manage_says_so() {
     for method in ["mcpServers.authorize", "mcpServers.revoke"] {
         assert_eq!(
             no_sign_ins.refusal(method, params(method)).await,
-            ("mcp_servers_not_configured".to_owned(), Happened::No),
+            ("not_supported".to_owned(), Happened::No),
             "{method}"
         );
     }
@@ -354,8 +356,8 @@ async fn spec_workarea_009_a_gateway_with_nothing_to_manage_says_so() {
 async fn spec_workarea_009_a_refusal_says_whether_it_may_have_happened() {
     use Happened::{No, Unknown};
     use McpServerSettingsError as Why;
-    let edits = ["mcpServers.save", "mcpServers.remove"];
-    let inspect = ["mcpServers.inspect"];
+    let edits = ["mcpServers.save", "mcpServers.delete"];
+    let inspect = ["mcpServers.check"];
     let lost = |applied, cause: Option<Why>| Why::AuditUnavailable {
         applied,
         cause: cause.map(Box::new),
@@ -364,63 +366,58 @@ async fn spec_workarea_009_a_refusal_says_whether_it_may_have_happened() {
         (
             Why::Invalid(EditProblem::Server(ServerProblem::TooMany)),
             &edits[..1],
-            "mcp_servers_invalid",
+            "mcp_server_invalid",
             No,
         ),
         (
             Why::ReservedName,
             &edits[..],
-            "mcp_servers_reserved_name",
+            "mcp_server_reserved_name",
             No,
         ),
         (
             Why::ReservedName,
             &inspect[..],
-            "mcp_servers_reserved_name",
+            "mcp_server_reserved_name",
             No,
         ),
-        (Why::NotFound, &edits[..], "mcp_servers_not_found", No),
-        (Why::NotFound, &inspect[..], "mcp_servers_not_found", No),
+        (Why::NotFound, &edits[..], "mcp_server_not_found", No),
+        (Why::NotFound, &inspect[..], "mcp_server_not_found", No),
         (
             Why::RevisionConflict {
                 revision: "new".into(),
             },
             &edits[..],
-            "mcp_servers_revision_conflict",
+            "mcp_config_moved",
             No,
         ),
-        (Why::Busy, &edits[..], "mcp_servers_busy", No),
-        (Why::Busy, &inspect[..], "mcp_servers_busy", No),
-        (
-            Why::ConfigInvalid,
-            &METHODS[..],
-            "mcp_servers_config_invalid",
-            No,
-        ),
+        (Why::Busy, &edits[..], "busy", No),
+        (Why::Busy, &inspect[..], "busy", No),
+        (Why::ConfigInvalid, &METHODS[..], "mcp_config_invalid", No),
         (
             Why::ConfigTooLarge,
             &METHODS[..],
-            "mcp_servers_config_too_large",
+            "mcp_config_too_large",
             No,
         ),
         (
             Why::StorageUnavailable { applied: false },
             &METHODS[..],
-            "mcp_servers_storage_unavailable",
+            "mcp_config_unavailable",
             No,
         ),
         (
             Why::StorageUnavailable { applied: true },
             &edits[..],
-            "mcp_servers_storage_unavailable",
+            "mcp_config_unavailable",
             Unknown,
         ),
-        (Why::Stopping, &edits[..], "mcp_servers_stopping", No),
-        (Why::Stopping, &inspect[..], "mcp_servers_stopping", No),
+        (Why::Stopping, &edits[..], "mcp_server_stopping", No),
+        (Why::Stopping, &inspect[..], "mcp_server_stopping", No),
         (
             Why::AuthorizationHeld,
             &edits[..],
-            "mcp_servers_authorization_held",
+            "mcp_server_authorization_held",
             Unknown,
         ),
         (
@@ -459,7 +456,7 @@ async fn spec_workarea_009_a_refusal_says_whether_it_may_have_happened() {
         (
             Why::Inspect(InspectFailure::SessionCollision),
             &inspect[..],
-            "mcp_server_session_collision",
+            "mcp_server_connection_collision",
             Unknown,
         ),
         (
@@ -510,17 +507,17 @@ async fn spec_workarea_009_a_sign_in_that_did_not_begin_says_why() {
     for (answer, code, happened) in [
         (
             AuthorizeAnswer::StoreUnavailable,
-            "mcp_servers_store_unavailable",
+            "unavailable",
             Happened::No,
         ),
         (
             AuthorizeAnswer::RegistrationUnsupported,
-            "mcp_servers_registration_unsupported",
+            "mcp_server_registration_unsupported",
             Happened::Unknown,
         ),
         (
             AuthorizeAnswer::DiscoveryFailed,
-            "mcp_servers_discovery_failed",
+            "mcp_server_discovery_failed",
             Happened::Unknown,
         ),
         (
@@ -528,10 +525,10 @@ async fn spec_workarea_009_a_sign_in_that_did_not_begin_says_why() {
             "audit_unavailable",
             Happened::Unknown,
         ),
-        (AuthorizeAnswer::Busy, "mcp_servers_busy", Happened::Unknown),
+        (AuthorizeAnswer::Busy, "busy", Happened::Unknown),
         (
             AuthorizeAnswer::AuthorizationIncomplete,
-            "mcp_servers_authorization_incomplete",
+            "mcp_server_authorization_incomplete",
             Happened::Unknown,
         ),
     ] {
@@ -572,11 +569,11 @@ async fn spec_workarea_009_only_a_remote_server_at_the_listed_revision_is_signed
         for (params, expected) in [
             (
                 json!({"revision": "old", "id": REMOTE}),
-                json!({"code": "mcp_servers_revision_conflict", "details": {"revision": "now"}}),
+                json!({"code": "mcp_config_moved", "details": {"revision": "now"}}),
             ),
             (
                 json!({"revision": "now", "id": unknown}),
-                json!({"code": "mcp_servers_not_found", "details": null}),
+                json!({"code": "mcp_server_not_found", "details": null}),
             ),
             (
                 json!({"revision": "now", "id": "here"}),
@@ -614,9 +611,7 @@ async fn spec_workarea_010_an_inspection_past_the_frame_drops_tools_from_the_end
             tools: (0..64).map(|n| tool(format!("tool_{n}"), 8)).collect(),
             cut,
         });
-        let (ok, answer) = gateway
-            .call("mcpServers.inspect", json!({"name": "a"}))
-            .await;
+        let (ok, answer) = gateway.call("mcpServers.check", json!({"name": "a"})).await;
         assert!(ok);
         assert!(framed(&longest_id(), &answer) <= MAX_PAYLOAD_BYTES as usize);
         assert_eq!(answer["complete"], false);
@@ -637,7 +632,7 @@ async fn spec_workarea_010_an_inspection_is_whole_up_to_the_last_byte() {
             cut: None,
         });
         gateway
-            .call("mcpServers.inspect", json!({"name": "a"}))
+            .call("mcpServers.check", json!({"name": "a"}))
             .await
             .1
     };
@@ -680,7 +675,7 @@ async fn spec_workarea_010_a_list_past_the_frame_is_refused_with_its_revision() 
             .await,
         (
             false,
-            json!({"code": "mcp_servers_config_too_large",
+            json!({"code": "mcp_config_too_large",
                 "details": {"revision": "r".repeat(64)}})
         )
     );
@@ -773,26 +768,26 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
         (
             "mcpServers.save",
             json!({"revision": "stale", "server": input(json!([]))}),
-            json!({"code": "mcp_servers_revision_conflict",
+            json!({"code": "mcp_config_moved",
                 "details": {"revision": kept["revision"]}}),
         ),
         (
             "mcpServers.save",
             json!({"revision": kept["revision"],
                 "server": input(json!([{"name": "NEVER", "value": null}]))}),
-            json!({"code": "mcp_servers_invalid",
+            json!({"code": "mcp_server_invalid",
                 "details": {"problem": "environment_value_missing", "server": "mcptest",
                     "name": "NEVER"}}),
         ),
         (
-            "mcpServers.remove",
+            "mcpServers.delete",
             json!({"revision": kept["revision"], "name": "nessa"}),
-            json!({"code": "mcp_servers_reserved_name", "details": null}),
+            json!({"code": "mcp_server_reserved_name", "details": null}),
         ),
         (
-            "mcpServers.remove",
+            "mcpServers.delete",
             json!({"revision": kept["revision"], "name": "unknown"}),
-            json!({"code": "mcp_servers_not_found", "details": null}),
+            json!({"code": "mcp_server_not_found", "details": null}),
         ),
         (
             "mcpServers.save",
@@ -816,7 +811,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
             "mcpServers.save",
             json!({"revision": kept["revision"],
                 "server": input(json!([{"name": "1BAD", "value": "v"}]))}),
-            json!({"code": "mcp_servers_invalid",
+            json!({"code": "mcp_server_invalid",
                 "details": {"problem": "environment_name", "server": "mcptest",
                     "name": "1BAD"}}),
         ),
@@ -838,7 +833,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
             .await,
         (
             false,
-            json!({"code": "mcp_servers_storage_unavailable",
+            json!({"code": "mcp_config_unavailable",
                 "details": {"applied": false}})
         )
     );
@@ -854,7 +849,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
             .await,
         (
             false,
-            json!({"code": "mcp_servers_storage_unavailable",
+            json!({"code": "mcp_config_unavailable",
                 "details": {"applied": true}})
         )
     );
@@ -864,20 +859,20 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
     assert_eq!(
         gateway
             .call(
-                "mcpServers.remove",
+                "mcpServers.delete",
                 json!({"revision": kept["revision"], "name": "unknown"}),
             )
             .await,
         (
             false,
             json!({"code": "audit_unavailable",
-                "details": {"applied": false, "code": "mcp_servers_not_found"}})
+                "details": {"applied": false, "code": "mcp_server_not_found"}})
         )
     );
     assert_eq!(
         gateway
             .call(
-                "mcpServers.remove",
+                "mcpServers.delete",
                 json!({"revision": kept["revision"], "name": "mcptest"}),
             )
             .await,
@@ -902,7 +897,7 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
             .await,
         (
             false,
-            json!({"code": "mcp_servers_invalid",
+            json!({"code": "mcp_server_invalid",
                 "details": {"problem": "command", "server": "hand-added"}})
         )
     );
@@ -910,13 +905,13 @@ async fn spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals() 
     assert_eq!(
         gateway
             .call(
-                "mcpServers.remove",
+                "mcpServers.delete",
                 json!({"revision": listed["revision"], "name": "hand-added"}),
             )
             .await,
         (
             false,
-            json!({"code": "mcp_servers_stopping", "details": null})
+            json!({"code": "mcp_server_stopping", "details": null})
         )
     );
 }
@@ -965,7 +960,7 @@ async fn spec_workarea_008_an_inspection_answers_typed_tools_and_typed_failures(
     let inspect = |name: &str| {
         let params = json!({"name": name});
         let gateway = &gateway;
-        async move { gateway.call("mcpServers.inspect", params).await }
+        async move { gateway.call("mcpServers.check", params).await }
     };
     assert_eq!(
         inspect("a").await,
@@ -1001,14 +996,14 @@ async fn spec_workarea_008_an_inspection_answers_typed_tools_and_typed_failures(
         ),
         (
             InspectFailure::Stopping,
-            json!({"code": "mcp_servers_stopping", "details": null}),
+            json!({"code": "mcp_server_stopping", "details": null}),
         ),
         (
             InspectFailure::Invalid(ServerProblem::EnvironmentName {
                 server: "a".into(),
                 name: "1BAD".into(),
             }),
-            json!({"code": "mcp_servers_invalid",
+            json!({"code": "mcp_server_invalid",
                 "details": {"problem": "environment_name", "server": "a", "name": "1BAD"}}),
         ),
         (
@@ -1045,11 +1040,11 @@ async fn spec_workarea_008_an_inspection_answers_typed_tools_and_typed_failures(
         inspect("unknown").await,
         (
             false,
-            json!({"code": "mcp_servers_not_found", "details": null})
+            json!({"code": "mcp_server_not_found", "details": null})
         )
     );
     assert_eq!(
-        gateway.call("mcpServers.inspect", json!({})).await,
+        gateway.call("mcpServers.check", json!({})).await,
         (false, json!({"code": "invalid_request", "details": null}))
     );
 }
@@ -1069,7 +1064,7 @@ async fn spec_workarea_008_a_remove_answers_whether_the_list_went_live() {
     for (name, live) in [("s16", false), ("s15", true)] {
         let (ok, removed) = gateway
             .call(
-                "mcpServers.remove",
+                "mcpServers.delete",
                 json!({"revision": revision, "name": name}),
             )
             .await;
@@ -1105,12 +1100,12 @@ async fn spec_workarea_010_a_save_whose_list_would_not_fit_is_refused_and_a_remo
     let gateway = Gateway::over(settings.clone());
     let (ok, refused) = gateway.call("mcpServers.list", json!({})).await;
     assert!(!ok);
-    assert_eq!(refused["code"], "mcp_servers_config_too_large");
+    assert_eq!(refused["code"], "mcp_config_too_large");
     let revision = refused["details"]["revision"].clone();
     assert!(revision.is_string(), "{refused}");
     let (ok, removed) = gateway
         .call(
-            "mcpServers.remove",
+            "mcpServers.delete",
             json!({"revision": revision, "name": "s0"}),
         )
         .await;
@@ -1119,12 +1114,12 @@ async fn spec_workarea_010_a_save_whose_list_would_not_fit_is_refused_and_a_remo
     assert!(!ok);
     assert_eq!(
         refused,
-        json!({"code": "mcp_servers_config_too_large",
+        json!({"code": "mcp_config_too_large",
             "details": {"revision": removed["revision"]}})
     );
     let (ok, removed) = gateway
         .call(
-            "mcpServers.remove",
+            "mcpServers.delete",
             json!({"revision": removed["revision"], "name": "s1"}),
         )
         .await;
@@ -1146,7 +1141,7 @@ async fn spec_workarea_010_a_save_whose_list_would_not_fit_is_refused_and_a_remo
         (ok, answer),
         (
             false,
-            json!({"code": "mcp_servers_config_too_large", "details": null})
+            json!({"code": "mcp_config_too_large", "details": null})
         )
     );
     assert_eq!(files.current(), old);

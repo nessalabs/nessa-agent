@@ -6,7 +6,7 @@ use nessa_app_package::{
     MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -212,7 +212,7 @@ fn parses_version_icon_and_unique_capability_declarations_before_assets() {
     assert_eq!(parsed.requested_capabilities().len(), 5);
     assert!(parsed
         .requested_capabilities()
-        .contains(&AppRight::RecordsChange));
+        .contains(&PluginRight::RecordsChange));
     assert_eq!(
         parsed.verify_held(held()).unwrap_err(),
         PackageError::MissingAsset
@@ -393,7 +393,7 @@ fn a_dynamic_starter_holds_its_server_and_asks_for_what_it_uses() {
             .iter()
             .copied()
             .collect::<Vec<_>>(),
-        [AppRight::ChatsChange,]
+        [PluginRight::ChatsChange,]
     );
     // Naming a server asks to run it on each computer it is installed on.
     assert!(starter

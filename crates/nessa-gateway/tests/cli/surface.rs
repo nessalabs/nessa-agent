@@ -46,7 +46,7 @@ fn a_cli_call_and_an_mcp_call_send_the_same_method() {
     let health = json!({"ok": true, "uptimeMs": 42});
     let mut cli = recording(Ok(health.clone()));
     assert_eq!(
-        invoke(&mut cli, "server.health", json!({})).unwrap(),
+        invoke(&mut cli, "gateway.getHealth", json!({})).unwrap(),
         health
     );
 
@@ -55,13 +55,13 @@ fn a_cli_call_and_an_mcp_call_send_the_same_method() {
     let input = concat!(
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#,
         "\n",
-        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"server.health","arguments":{}}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gateway.getHealth","arguments":{}}}"#,
         "\n",
     );
     let mut output = Vec::new();
     serve_mcp(&mut mcp, Cursor::new(input), &mut output).unwrap();
     assert_eq!(cli.calls, mcp.calls);
-    assert_eq!(cli.calls, vec![("server.health".into(), json!({}))]);
+    assert_eq!(cli.calls, vec![("gateway.getHealth".into(), json!({}))]);
     let reply = String::from_utf8(output).unwrap();
     let call = reply
         .lines()
@@ -75,18 +75,18 @@ fn a_cli_call_and_an_mcp_call_send_the_same_method() {
 #[test]
 fn a_gateway_refusal_keeps_its_code_and_schema_failures_are_not_sent() {
     let mut refused = recording(Err(GatewayCallError::Refused {
-        code: "forbidden".into(),
+        code: "not_allowed".into(),
     }));
-    let error = invoke(&mut refused, "server.health", json!({})).unwrap_err();
-    assert_eq!(error.code, "forbidden");
+    let error = invoke(&mut refused, "gateway.getHealth", json!({})).unwrap_err();
+    assert_eq!(error.code, "not_allowed");
     assert_eq!(refused.calls.len(), 1);
 
     let mut gateway = recording(Ok(json!({})));
-    let error = invoke(&mut gateway, "server.health", json!({"extra": true})).unwrap_err();
+    let error = invoke(&mut gateway, "gateway.getHealth", json!({"extra": true})).unwrap_err();
     assert_eq!(error.code, "invalid_request");
     assert!(gateway.calls.is_empty());
 
-    let error = invoke(&mut gateway, "session.authenticate", json!({})).unwrap_err();
+    let error = invoke(&mut gateway, "connection.authenticate", json!({})).unwrap_err();
     assert_eq!(error.code, "invalid_request");
     assert!(error.detail.contains("already_authenticated"));
     assert!(gateway.calls.is_empty());
@@ -95,18 +95,18 @@ fn a_gateway_refusal_keeps_its_code_and_schema_failures_are_not_sent() {
 #[test]
 fn the_agent_name_bound_is_utf8_bytes() {
     let base = json!({
-        "conversationId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "00000000-0000-4000-8000-000000000001",
         "requestId": "create",
     });
     let mut accepted = base.clone();
     accepted["agent"] = json!("😀".repeat(8));
-    let mut gateway = recording(Ok(json!({"conversationId": accepted["conversationId"]})));
-    invoke(&mut gateway, "conversation.create", accepted).unwrap();
+    let mut gateway = recording(Ok(json!({"sessionId": accepted["sessionId"]})));
+    invoke(&mut gateway, "sessions.create", accepted).unwrap();
     assert_eq!(gateway.calls.len(), 1);
 
     let mut rejected = base;
     rejected["agent"] = json!("😀".repeat(9));
-    let error = invoke(&mut gateway, "conversation.create", rejected).unwrap_err();
+    let error = invoke(&mut gateway, "sessions.create", rejected).unwrap_err();
     assert_eq!(error.code, "invalid_request");
     assert_eq!(gateway.calls.len(), 1);
 }
@@ -118,32 +118,32 @@ fn mcp_lists_each_exposed_method_and_not_an_excluded_one() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert!(names.contains(&"server.health"));
-    assert!(names.contains(&"conversation.list"));
-    assert!(!names.contains(&"session.authenticate"));
-    assert!(!names.contains(&"attachment.write"));
-    assert!(!names.contains(&"conversation.followView"));
+    assert!(names.contains(&"gateway.getHealth"));
+    assert!(names.contains(&"sessions.list"));
+    assert!(!names.contains(&"connection.authenticate"));
+    assert!(!names.contains(&"attachments.writeUpload"));
+    assert!(!names.contains(&"sessions.followView"));
     let health = listed
         .iter()
-        .find(|tool| tool["name"] == "server.health")
+        .find(|tool| tool["name"] == "gateway.getHealth")
         .unwrap();
     assert_eq!(health["annotations"]["readOnlyHint"], true);
     assert_eq!(health["annotations"]["destructiveHint"], false);
     assert_eq!(health["inputSchema"]["additionalProperties"], false);
     let delete = listed
         .iter()
-        .find(|tool| tool["name"] == "conversation.delete")
+        .find(|tool| tool["name"] == "sessions.delete")
         .unwrap();
     assert_eq!(delete["annotations"]["readOnlyHint"], false);
     assert_eq!(delete["annotations"]["destructiveHint"], true);
     let create = listed
         .iter()
-        .find(|tool| tool["name"] == "conversation.create")
+        .find(|tool| tool["name"] == "sessions.create")
         .unwrap();
     assert_eq!(create["inputSchema"]["type"], "object");
     assert!(create["inputSchema"].get("$ref").is_none());
     assert!(create["inputSchema"]["properties"]
-        .get("conversationId")
+        .get("sessionId")
         .is_some());
 }
 
@@ -224,11 +224,14 @@ fn tools_list_matches_the_mcp_tool_contract() {
 fn spec_contract_022_nessa_call_waits_as_long_as_the_method_says() {
     use crate::cli::infrastructure::surface_call_wait;
     let seconds = |method: &str, params: Value| surface_call_wait(method, &params).as_secs();
-    assert_eq!(seconds("mcp.callTool", json!({})), 375);
-    assert_eq!(seconds("conversation.delete", json!({})), 375);
-    assert_eq!(seconds("server.health", json!({})), 375);
-    assert_eq!(seconds("compute.start", json!({})), 2_705);
-    assert_eq!(seconds("compute.run", json!({ "seconds": 600 })), 755);
+    assert_eq!(seconds("mcpApps.callTool", json!({})), 375);
+    assert_eq!(seconds("sessions.delete", json!({})), 375);
+    assert_eq!(seconds("gateway.getHealth", json!({})), 375);
+    assert_eq!(seconds("computeGroups.start", json!({})), 2_705);
+    assert_eq!(
+        seconds("computeGroups.runScript", json!({ "seconds": 600 })),
+        755
+    );
 }
 
 #[test]
@@ -330,18 +333,18 @@ fn nessa_mcp_answers_every_pinned_agent_with_a_revision_it_accepts() {
 fn transcript_reads_use_the_same_cli_and_mcp_contract() {
     let id = "00000000-0000-4000-8000-000000000001";
     for (method, params) in [
-        ("conversation.whoami", json!({"conversationId":id})),
+        ("sessions.getIdentity", json!({"sessionId":id})),
         (
-            "conversation.readTranscript",
-            json!({"conversationId":id, "limit":1,"includeTools":true}),
+            "sessions.getTranscript",
+            json!({"sessionId":id, "limit":1,"includeTools":true}),
         ),
         (
-            "conversation.searchTranscript",
-            json!({"conversationId":id,"query":"word"}),
+            "sessions.searchTranscript",
+            json!({"sessionId":id,"query":"word"}),
         ),
         (
-            "conversation.readAttachment",
-            json!({"conversationId":id,"attachmentId":format!("sha256:{}","a".repeat(64)),"offset":2}),
+            "attachments.read",
+            json!({"sessionId":id,"attachmentId":format!("sha256:{}","a".repeat(64)),"offset":2}),
         ),
     ] {
         let mut cli = recording(Ok(json!({})));

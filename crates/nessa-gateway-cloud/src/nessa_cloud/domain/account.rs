@@ -134,8 +134,8 @@ impl ConnectEnd {
             Self::VaultLocked => "vault_locked",
             Self::CloudUnreachable => "nessa_cloud_unreachable",
             Self::SignedOutByCloud => "signed_out_by_nessa_cloud",
-            Self::StoreUnavailable => "nessa_cloud_storage_unavailable",
-            Self::AuditUnavailable => "nessa_cloud_audit_unavailable",
+            Self::StoreUnavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }

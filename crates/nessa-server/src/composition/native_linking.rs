@@ -1,4 +1,4 @@
-//! `pairing.setLinking`: native linking turned on or off from Settings, saved
+//! `pairings.setLinking`: native linking turned on or off from Settings, saved
 //! in `config.json` and applied by starting the gateway again.
 //!
 //! ```text
@@ -23,7 +23,7 @@
 //! A change is refused busy while a restart is held or the gateway is
 //! stopping, so the gateway that comes back is the one the last answer named.
 //!
-//! `pairing.setTunnel` changes `native.tunnel` the same way, under the same
+//! `pairings.setTunnel` changes `native.tunnel` the same way, under the same
 //! lock and audit (its own subject): a named tunnel's token is written to
 //! its private file first (`tunnel::infrastructure::files`), then the
 //! section, so a saved named tunnel never lacks its token; turning it on

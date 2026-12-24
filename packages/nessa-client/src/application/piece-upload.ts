@@ -2,26 +2,26 @@ import { uploadRefusal } from "./attachment-upload.js"
 import { HELD_FILE_RANGE_BYTES } from "./held-file-read.js"
 import type { AttachmentUploadTransport } from "../ports/attachment-upload.js"
 import type {
-  AttachmentWriteParams,
-  AttachmentWriteResult,
-  ConversationErrorCode,
+  AttachmentsWriteUploadParams,
+  AttachmentsWriteUploadResult,
+  SessionErrorCode,
 } from "../generated/product.js"
 import { Refusal } from "./call-errors.js"
 
 export type WritePiece = (
-  piece: AttachmentWriteParams,
+  piece: AttachmentsWriteUploadParams,
   options: { readonly signal?: AbortSignal },
-) => Promise<AttachmentWriteResult>
+) => Promise<AttachmentsWriteUploadResult>
 
-const refusals: Readonly<Partial<Record<ConversationErrorCode, string>>> = {
+const refusals: Readonly<Partial<Record<SessionErrorCode, string>>> = {
   upload_ticket_invalid: "ticket_invalid",
   upload_failed: "upload_unresolved",
-  attachment_storage_unavailable: "storage_unavailable",
+  unavailable: "storage_unavailable",
 }
 
 function refusedAs(code: string): string {
   return Object.hasOwn(refusals, code)
-    ? (refusals[code as ConversationErrorCode] ?? code)
+    ? (refusals[code as SessionErrorCode] ?? code)
     : code
 }
 
@@ -56,6 +56,10 @@ export function pieceUpload(write: WritePiece): AttachmentUploadTransport {
   }
 }
 
-function stored({ digest, mimeType, size }: AttachmentWriteResult): unknown {
-  return { digest, mimeType, size }
+function stored({
+  digest,
+  mediaType: mimeType,
+  size,
+}: AttachmentsWriteUploadResult): unknown {
+  return { digest, mediaType, size }
 }

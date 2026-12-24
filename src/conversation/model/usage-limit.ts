@@ -31,7 +31,7 @@ export const USAGE_LIMIT_UPGRADE = "Upgrade"
 
 /**
  * The upgrade link the card may open. The client let it in only when it
- * matched the wire's one upgrade-link rule (`ConversationUsageLimit.upgradeUrl`),
+ * matched the wire's one upgrade-link rule (`SessionUsageLimit.upgradeUrl`),
  * so the card does not judge it again.
  */
 export function usageLimitUpgradeUrl(limit: UsageLimitNotice): string | undefined {

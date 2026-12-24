@@ -18,7 +18,12 @@ export default story(
   {
     rule: "LIVEUI-004",
     scenario: "two-windows-on-a-gateway",
-    needs: ["world.local", "world.window.chromium", "agent.mock", "artifact.versions"],
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "agent.mock",
+      "artifacts.listVersions",
+    ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {

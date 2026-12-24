@@ -51,7 +51,7 @@ async fn ask(up: bool, gate: &StandInGate, params: Value) -> Told {
     });
     let request = way_in
         .request(
-            "reference.open",
+            "window.show",
             "frame".into(),
             params,
             connected(person("notes", "acme")),
@@ -65,7 +65,7 @@ async fn ask(up: bool, gate: &StandInGate, params: Value) -> Told {
 }
 
 fn chat(id: &str) -> Value {
-    json!({ "kind": "chat", "conversationId": id })
+    json!({ "kind": "chat", "sessionId": id })
 }
 
 #[tokio::test]
@@ -79,19 +79,21 @@ async fn spec_appref_001_an_app_has_a_chat_it_may_read_opened() {
 #[tokio::test]
 async fn spec_appref_001_each_refusal_opens_nothing_and_says_so() {
     let mut refusing = StandInGate::default();
-    refusing.refuses = Some(NotAdmitted { code: "forbidden" });
+    refusing.refuses = Some(NotAdmitted {
+        code: "not_allowed",
+    });
     for (up, gate, params, code) in [
         (true, an_app(), chat(NOT_ITS_CHAT), "not_found"),
-        (false, an_app(), chat(ITS_CHAT), "temporarily_unavailable"),
+        (false, an_app(), chat(ITS_CHAT), "busy"),
         (true, an_app(), chat("x"), "invalid_request"),
         (
             true,
             an_app(),
-            json!({ "kind": "file", "conversationId": ITS_CHAT }),
+            json!({ "kind": "file", "sessionId": ITS_CHAT }),
             "invalid_request",
         ),
-        (true, StandInGate::default(), chat(ITS_CHAT), "forbidden"),
-        (true, refusing, chat(ITS_CHAT), "forbidden"),
+        (true, StandInGate::default(), chat(ITS_CHAT), "not_allowed"),
+        (true, refusing, chat(ITS_CHAT), "not_allowed"),
     ] {
         let Told::Refusal(refusal) = ask(up, &gate, params.clone()).await else {
             panic!("{params} was answered");

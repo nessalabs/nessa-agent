@@ -179,7 +179,7 @@ probes.push(
   },
   {
     document: versions,
-    name: "Answer changes.file without hashing what was read",
+    name: "Answer changes.readFile without hashing what was read",
     expectedRules: ["DiffIsShownVersion"],
     mutate: (spec) =>
       spec.replace("fileAns' = {IF disk # shown.ver", "fileAns' = {IF FALSE"),

@@ -22,19 +22,19 @@
 import {
   clientDueAtMs,
   type AgentsListResult,
-  type ConversationAgentSource,
-  type ConversationMessageApp,
+  type SessionAgentSource,
+  type SessionMessageMcpApp,
   type ImageAttachment,
   type LinkedFile,
-  type ConversationPermission,
-  type ConversationReviewEntry,
-  type ConversationQuestionEntry,
+  type SessionPermission,
+  type SessionReviewEntry,
+  type SessionQuestionEntry,
   type QuestionDetail,
   type ReviewDetail,
-  type ConversationSummary,
-  type ConversationTool,
-  type ConversationView,
-  type Channel as WireChannel,
+  type SessionSummary,
+  type SessionTool,
+  type SessionView,
+  type Project as WireChannel,
   type OwnerAsk as WireOwnerAsk,
 } from "@nessa/client/internal"
 import {
@@ -106,7 +106,7 @@ const emptyApprovals: readonly Approval[] = Object.freeze([])
 const emptyFiles: readonly FilePart[] = Object.freeze([])
 const emptyQuestions: readonly TranscriptQuestion[] = Object.freeze([])
 
-function modelControlFrom(view: ConversationView): ModelControl {
+function modelControlFrom(view: SessionView): ModelControl {
   if (view.modelChange) {
     return {
       pending: { ...view.modelChange },
@@ -145,7 +145,7 @@ export function channelIdFrom(gatewayId: string | undefined): string {
     : gatewayId
 }
 
-/** The gateway's id for a channel the index names, for `conversation.create`; none for its default. */
+/** The gateway's id for a channel the index names, for `sessions.create`; none for its default. */
 export function gatewayChannelId(channelId: string): string | undefined {
   return channelId === gatewayChannel.id ? undefined : channelId
 }
@@ -161,7 +161,7 @@ function catalogueModel(
   modelId: string,
 ): ModelRef | undefined {
   const provider = agentChoice(agent)?.description.catalogProvider
-  const listed = catalog?.agents
+  const listed = catalog?.items
     .find((option) => option.agent === agent)
     ?.models.some((model) => model.modelId === modelId)
   return provider !== undefined && listed ? { provider, modelId } : undefined
@@ -172,7 +172,7 @@ export function agentStartsOn(
   agent: string,
   modelId: string,
 ): ModelRef | undefined {
-  const entry = catalog?.agents.find((option) => option.agent === agent)
+  const entry = catalog?.items.find((option) => option.agent === agent)
   return [modelId, ...(entry?.models.map((option) => option.modelId) ?? [])]
     .map((id) => catalogueModel(catalog, agent, id))
     .find((model) => model !== undefined)
@@ -181,7 +181,7 @@ export function agentStartsOn(
 function starts(catalog: AgentsListResult): string {
   return JSON.stringify([
     catalog.defaultAgent,
-    catalog.agents.map((option) => [
+    catalog.items.map((option) => [
       option.agent,
       option.defaultModel,
       option.models.map((model) => model.modelId),
@@ -195,12 +195,12 @@ export function sameStarts(a: AgentsListResult, b: AgentsListResult): boolean {
 
 /** The model a new conversation in the gateway's default channel starts on: its default agent's (`agentStartsOn`). */
 export function gatewayDefaultModel(catalog: AgentsListResult): ModelRef | undefined {
-  const agent = catalog.agents.find((entry) => entry.agent === catalog.defaultAgent)
+  const agent = catalog.items.find((entry) => entry.agent === catalog.defaultAgent)
   return agent && agentStartsOn(catalog, agent.agent, agent.defaultModel)
 }
 
 export function agentStarts(catalog: AgentsListResult): AgentStart[] {
-  return catalog.agents.flatMap((option) => {
+  return catalog.items.flatMap((option) => {
     const model = agentStartsOn(catalog, option.agent, option.defaultModel)
     return model ? [{ agent: option.agent, model }] : []
   })
@@ -221,8 +221,8 @@ export function startingOn(channel: Channel, startsOn: ModelRef | undefined): Ch
 
 export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Channel {
   const coordinator = {
-    ...(wire.coordinatorConversationId
-      ? { coordinatorConversationId: wire.coordinatorConversationId }
+    ...(wire.coordinatorSessionId
+      ? { coordinatorSessionId: wire.coordinatorSessionId }
       : {}),
     coordinatorOn: wire.coordinatorOn,
   }
@@ -233,27 +233,27 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
       ...wire.place,
       twins: wire.place.twins.map((twin) => ({
         ...twin,
-        channel: channelIdFrom(twin.channel),
+        channel: channelIdFrom(twin.project),
       })),
     },
     ...(wire.twinOf
       ? {
           twinOf: {
             gateway: wire.twinOf.gateway,
-            channel: channelIdFrom(wire.twinOf.channel),
+            channel: channelIdFrom(wire.twinOf.project),
           },
         }
       : {}),
   }
   const runs = { agents: catalog ? agentStarts(catalog) : [] }
-  if (wire.channelId === defaultChannelId)
+  if (wire.projectId === defaultChannelId)
     return startingOn(
       {
         ...gatewayChannel,
         owner: wire.owner,
         folder: wire.folder,
         access: wire.approvalMode,
-        ...(wire.coordinatorConversationId ? coordinator : {}),
+        ...(wire.coordinatorSessionId ? coordinator : {}),
         ...place,
         ...runs,
       },
@@ -266,7 +266,7 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
         : describedModel(wire.agent, wire.model)
       : undefined
   return {
-    id: wire.channelId,
+    id: wire.projectId,
     name: wire.name,
     sectionId: gatewaySection.id,
     private: false,
@@ -295,12 +295,12 @@ export interface SummaryContext {
 
 /** A list row as the session's summary, without the revision the adapter mints for it. */
 export function summaryFrom(
-  row: ConversationSummary,
+  row: SessionSummary,
   context: SummaryContext,
 ): Omit<SessionSummary, "revision"> {
   return {
-    id: row.conversationId,
-    channelId: channelIdFrom(row.channelId),
+    id: row.sessionId,
+    channelId: channelIdFrom(row.projectId),
     title: row.title ?? "",
     model: context.model,
     // An ask waits on the person whether or not the window follows it: the
@@ -367,7 +367,7 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
               ? {
                   text: each.text,
                   basis: "rule" as const,
-                  rule: { id: each.rule.id, rev: each.rule.rev },
+                  rule: { id: each.rule.id, rev: each.rule.revision },
                 }
               : {
                   text: each.text,
@@ -447,13 +447,13 @@ export function sameSummary(a: Said, b: Said): boolean {
 }
 
 export function runningModel(
-  view: ConversationView | undefined,
+  view: SessionView | undefined,
   catalog: AgentsListResult | undefined,
 ): ModelRef | undefined {
   const running = view?.model
   if (running === undefined) return undefined
   const agent = view?.runtime?.agent
-  const runs = catalog?.agents.find(
+  const runs = catalog?.items.find(
     (option) =>
       (agent === undefined || option.agent === agent) &&
       option.models.some((model) => model.modelId === running),
@@ -466,7 +466,7 @@ function describedModel(agent: string, modelId: string): ModelRef | undefined {
   return provider === undefined ? undefined : { provider, modelId }
 }
 
-export function heldModel(view: ConversationView | undefined): ModelRef | undefined {
+export function heldModel(view: SessionView | undefined): ModelRef | undefined {
   const modelId = view?.model
   const agent = view?.runtime?.agent
   return modelId === undefined || agent === undefined
@@ -485,8 +485,8 @@ export function modelFor(
  * An approval's id: the review's key as the view lists it, new for every
  * review opened, so a review whose ids are used again is a new approval.
  */
-export function approvalId(entry: ConversationReviewEntry): string {
-  return entry.review
+export function approvalId(entry: SessionReviewEntry): string {
+  return entry.reviewId
 }
 
 /**
@@ -503,20 +503,18 @@ export function approvalId(entry: ConversationReviewEntry): string {
  * The view has no effect that reaches past this request.
  */
 const approvalChoices: {
-  readonly [K in ConversationPermission["options"][number]["effect"]]: ApprovalChoice
+  readonly [K in SessionPermission["options"][number]["effect"]]: ApprovalChoice
 } = {
   allow: "once",
   deny: "deny",
 }
 
-export function remembersAllow(
-  option: ConversationPermission["options"][number],
-): boolean {
+export function remembersAllow(option: SessionPermission["options"][number]): boolean {
   return option.effect === "allow" && option.remembers
 }
 
 /** The answers a review offers, in the order the view lists them. */
-function approvalOptions(permission: ConversationPermission): readonly ApprovalOption[] {
+function approvalOptions(permission: SessionPermission): readonly ApprovalOption[] {
   return permission.options.map((option) => ({
     id: option.id,
     label: option.label,
@@ -525,8 +523,8 @@ function approvalOptions(permission: ConversationPermission): readonly ApprovalO
 }
 
 const approvalOrigins: {
-  readonly [K in ConversationPermission["origin"]["kind"]]: (
-    origin: ConversationPermission["origin"],
+  readonly [K in SessionPermission["origin"]["kind"]]: (
+    origin: SessionPermission["origin"],
   ) => ApprovalOrigin
 } = {
   harness: () => ({ kind: "agent" }),
@@ -537,7 +535,7 @@ const approvalOrigins: {
   }),
 }
 
-function browserAsk(asked: NonNullable<ConversationPermission["browser"]>): BrowserAsk {
+function browserAsk(asked: NonNullable<SessionPermission["browser"]>): BrowserAsk {
   return {
     tool: asked.tool,
     ...(asked.site ? { site: asked.site } : {}),
@@ -559,7 +557,7 @@ function browserAsk(asked: NonNullable<ConversationPermission["browser"]>): Brow
   }
 }
 
-function publishAsk(asked: NonNullable<ConversationPermission["publish"]>): PublishAsk {
+function publishAsk(asked: NonNullable<SessionPermission["publish"]>): PublishAsk {
   const { artifactId, version, title, kind, access, together, takenDown } = asked
   const { pageId, url, note } = asked
   return {
@@ -618,7 +616,7 @@ export const unreadableId = (id: string) => `/unreadable:${encodeId(id)}`
  * name and their place in the copy, `/handoff:<name>/<n>` for what was said
  * and `/handoff:<name>/<n>/reply` for the reply, which no other id can be.
  */
-function transcriptHandoff(handoff: ConversationView["handoffs"][number]): Handoff {
+function transcriptHandoff(handoff: SessionView["handoffs"][number]): Handoff {
   switch (handoff.kind) {
     case "switch":
       if (!handoff.from || !handoff.to) throw new Error("Missing switch endpoints")
@@ -639,7 +637,7 @@ const carriedId = (id: string, index: number, reply: boolean) =>
 export const unreadableOverflowId = "/unreadable-more"
 
 /** A file the agent published, as the part a message shows it by. */
-function publishedPart(artifact: ConversationView["artifacts"][number]): FilePart {
+function publishedPart(artifact: SessionView["artifacts"][number]): FilePart {
   return {
     kind: "file",
     artifactId: artifact.artifactId,
@@ -647,7 +645,7 @@ function publishedPart(artifact: ConversationView["artifacts"][number]): FilePar
     name: artifact.name,
     ...(artifact.title === undefined ? {} : { title: artifact.title }),
     digest: artifact.digest,
-    mimeType: artifact.mimeType,
+    mimeType: artifact.mediaType,
     size: artifact.size,
   }
 }
@@ -657,8 +655,8 @@ function publishedPart(artifact: ConversationView["artifacts"][number]): FilePar
  * the view names it (#390); nothing for the person's own.
  */
 function writtenBy(
-  app: ConversationMessageApp | undefined,
-  agent: ConversationAgentSource | undefined,
+  app: SessionMessageMcpApp | undefined,
+  agent: SessionAgentSource | undefined,
   plugin: string | undefined,
 ): { app?: MessageApp; agent?: AgentSource; plugin?: string } {
   return {
@@ -729,7 +727,7 @@ function inputParts(
  */
 
 export function transcriptFrom(
-  view: ConversationView & { readonly unread?: TranscriptUnread },
+  view: SessionView & { readonly unread?: TranscriptUnread },
   revision: number,
   seen: (messageId: string) => number,
   /** When the view arrived, on the window's clock: its deadline is put on that clock. */
@@ -740,21 +738,21 @@ export function transcriptFrom(
   questionDetails: readonly QuestionDetail[] = [],
 ): Transcript {
   const tools = new Map(
-    view.tools.map((tool) => [JSON.stringify([tool.executionId, tool.toolId]), tool]),
+    view.tools.map((tool) => [JSON.stringify([tool.turnId, tool.toolId]), tool]),
   )
-  const listed = new Set(view.messages.map((turn) => turn.executionId))
+  const listed = new Set(view.messages.map((turn) => turn.turnId))
   const plans = view.messages.flatMap((turn) => (turn.plan ? [turn.plan] : []))
   const plannedTurns = new Set(
-    view.messages.flatMap((turn) => (turn.plan ? [turn.executionId] : [])),
+    view.messages.flatMap((turn) => (turn.plan ? [turn.turnId] : [])),
   )
   const published = placePublished(view.artifacts, listed)
   // The inputs still waiting that the view lists apart from its turns: drawn
   // after every turn, as the panel draws them.
-  const unlisted = view.pending.filter((waiting) => !listed.has(waiting.executionId))
-  const waitingIds = unlisted.map((waiting) => waiting.executionId)
+  const unlisted = view.pending.filter((waiting) => !listed.has(waiting.turnId))
+  const waitingIds = unlisted.map((waiting) => waiting.turnId)
   // Recovery owns a typed refusal only while that turn is still the latest
   // input. A later turn or a later waiting input leaves the older mark.
-  const latestInputId = unlisted.at(-1)?.executionId ?? view.messages.at(-1)?.executionId
+  const latestInputId = unlisted.at(-1)?.turnId ?? view.messages.at(-1)?.turnId
   const notes = placeNotes(view.notes, listed, waitingIds)
   const unreadable = placeNotes(view.unreadable, listed, waitingIds)
   // A switch goes where a note would; a fork is how the conversation began.
@@ -767,7 +765,7 @@ export function transcriptFrom(
   // deadlines are put on it.
   const setups: MachineSetup[] = (view.setup ?? []).map((setup) => ({
     state: setup.state,
-    ...(setup.executionId === undefined ? {} : { executionId: setup.executionId }),
+    ...(setup.turnId === undefined ? {} : { executionId: setup.turnId }),
     steps: setup.steps.map((step) => ({
       step: step.step,
       startedAtMs: clientDueAtMs(step.startedAtMs, view.serverNowMs, receivedAtMs),
@@ -784,7 +782,7 @@ export function transcriptFrom(
     ),
   )
   const messages: Message[] = []
-  const pushHandoffs = (left: readonly ConversationView["handoffs"][number][]) => {
+  const pushHandoffs = (left: readonly SessionView["handoffs"][number][]) => {
     for (const handoff of left) {
       const id = handoffId(handoff.handoffId)
       messages.push({
@@ -823,13 +821,13 @@ export function transcriptFrom(
     })
     pushHandoffs([fork])
   }
-  const pushNotes = (left: readonly ConversationView["notes"][number][]) => {
+  const pushNotes = (left: readonly SessionView["notes"][number][]) => {
     for (const note of left) {
       const id = noteId(note.messageId)
       messages.push({ id, role: "note", at: seen(id), parts: [], note: shownNote(note) })
     }
   }
-  const pushUnreadable = (left: readonly ConversationView["unreadable"][number][]) => {
+  const pushUnreadable = (left: readonly SessionView["unreadable"][number][]) => {
     for (const part of left) {
       const id = unreadableId(part.id)
       messages.push({
@@ -839,9 +837,9 @@ export function transcriptFrom(
         parts: [],
         unreadable: {
           id: part.id,
-          ...(part.afterExecutionId === undefined
+          ...(part.afterTurnId === undefined
             ? {}
-            : { afterExecutionId: part.afterExecutionId }),
+            : { afterExecutionId: part.afterTurnId }),
         },
       })
     }
@@ -865,7 +863,7 @@ export function transcriptFrom(
     const first = chain[0]
     const turn = chain.at(-1)
     if (!first || !turn) continue
-    const input = inputId(first.executionId)
+    const input = inputId(first.turnId)
     const working = turn.status === "running" || turn.status === "queued"
     const stood = retryCaption(
       chain,
@@ -876,7 +874,7 @@ export function transcriptFrom(
     const ownCard =
       chain.length === 1 &&
       (turn.authenticationRequired !== undefined || turn.usageLimit !== undefined)
-    const nudge = nudgeOf(first.executionId, first.userText)
+    const nudge = nudgeOf(first.turnId, first.userText)
     const retry =
       stood === undefined || !saidUnderMessage(stood)
         ? stood
@@ -894,7 +892,7 @@ export function transcriptFrom(
       at: seen(input),
       turn: first.turn,
       parts: inputParts(first.userText, first.attachments, first.files, first.uploads),
-      ...writtenBy(first.app, first.agent, first.plugin),
+      ...writtenBy(first.mcpApp, first.agent, first.plugin),
       ...nudge,
       ...(retry ? { retry } : {}),
       ...(first.artifact ? { artifact: first.artifact } : {}),
@@ -908,10 +906,10 @@ export function transcriptFrom(
         : {}),
     }
     const parts: Part[] = []
-    let lastTool: ConversationTool | undefined
+    let lastTool: SessionTool | undefined
     let planned: string | undefined
     for (const attempt of chain) {
-      if (plannedTurns.has(attempt.executionId)) planned = attempt.executionId
+      if (plannedTurns.has(attempt.turnId)) planned = attempt.turnId
       const attemptWorking = attempt.status === "running" || attempt.status === "queued"
       const attemptStart = parts.length
       for (const part of attempt.parts) {
@@ -937,7 +935,7 @@ export function transcriptFrom(
                 : {}),
             })
         } else if (part.kind === "tool") {
-          const tool = tools.get(JSON.stringify([attempt.executionId, part.toolId]))
+          const tool = tools.get(JSON.stringify([attempt.turnId, part.toolId]))
           if (!tool) continue
           if (isPlanCall(tool)) continue
           lastTool = tool
@@ -948,13 +946,11 @@ export function transcriptFrom(
               receivedAtMs,
             }),
           )
-          const widget = gatewayToolWidget(view.conversationId, tool)
+          const widget = gatewayToolWidget(view.sessionId, tool)
           if (widget) parts.push(widget)
         }
       }
-      parts.push(
-        ...(published.byExecution.get(attempt.executionId) ?? []).map(publishedPart),
-      )
+      parts.push(...(published.byExecution.get(attempt.turnId) ?? []).map(publishedPart))
     }
     const ended = showsTerminal(chain) ? turnTerminal(turn) : undefined
     const terminal =
@@ -969,7 +965,7 @@ export function transcriptFrom(
       terminal || usageLimit
         ? {
             ...(terminal ? { terminal } : {}),
-            executionId: turn.executionId,
+            turnId: turn.turnId,
             ...(turn.requiredWorkFailed === true
               ? { requiredWorkFailed: true as const }
               : {}),
@@ -977,9 +973,9 @@ export function transcriptFrom(
           }
         : undefined
     if (parts.length > 0 || planned !== undefined) {
-      const reply = replyId(first.executionId)
+      const reply = replyId(first.turnId)
       const ready = chain
-        .map((attempt) => readyFor.get(attempt.executionId))
+        .map((attempt) => readyFor.get(attempt.turnId))
         .filter((each) => each !== undefined)
         .at(-1)
       const agent: TurnMessage = {
@@ -999,7 +995,7 @@ export function transcriptFrom(
       messages.push(marked ? { ...user, ...marked } : user)
     else if (marked)
       messages.push({
-        id: replyId(first.executionId),
+        id: replyId(first.turnId),
         role: "agent",
         at: seen(input),
         turn: first.turn,
@@ -1007,9 +1003,9 @@ export function transcriptFrom(
         ...marked,
       })
     for (const attempt of chain) {
-      pushUnreadable(unreadable.byExecution.get(attempt.executionId) ?? [])
-      pushNotes(notes.byExecution.get(attempt.executionId) ?? [])
-      pushHandoffs(switches.byExecution.get(attempt.executionId) ?? [])
+      pushUnreadable(unreadable.byExecution.get(attempt.turnId) ?? [])
+      pushNotes(notes.byExecution.get(attempt.turnId) ?? [])
+      pushHandoffs(switches.byExecution.get(attempt.turnId) ?? [])
     }
     // A turn at work with nothing streaming yet: what it is doing, and since it was asked.
     if (working && parts[parts.length - 1]?.kind !== "text")
@@ -1033,7 +1029,7 @@ export function transcriptFrom(
       parts: published.after.map(publishedPart),
     })
   for (const waiting of unlisted) {
-    const input = inputId(waiting.executionId)
+    const input = inputId(waiting.turnId)
     const parts = inputParts(
       waiting.text,
       waiting.attachments,
@@ -1047,13 +1043,13 @@ export function transcriptFrom(
         at: seen(input),
         parts,
         // Waiting, it is labelled as it will be once it is a turn (D-H).
-        ...writtenBy(waiting.app, waiting.agent, waiting.plugin),
-        ...nudgeOf(waiting.executionId, waiting.text),
+        ...writtenBy(waiting.mcpApp, waiting.agent, waiting.plugin),
+        ...nudgeOf(waiting.turnId, waiting.text),
         waiting: true,
       })
-    pushUnreadable(unreadable.byWaiting.get(waiting.executionId) ?? [])
-    pushNotes(notes.byWaiting.get(waiting.executionId) ?? [])
-    pushHandoffs(switches.byWaiting.get(waiting.executionId) ?? [])
+    pushUnreadable(unreadable.byWaiting.get(waiting.turnId) ?? [])
+    pushNotes(notes.byWaiting.get(waiting.turnId) ?? [])
+    pushHandoffs(switches.byWaiting.get(waiting.turnId) ?? [])
   }
   if (view.unreadableTruncated)
     messages.push({
@@ -1071,7 +1067,7 @@ export function transcriptFrom(
     view.permissions.length === 0
       ? emptyApprovals
       : view.permissions.map((entry): Approval => {
-          const detail = details.find((each) => each.entry.review === entry.review)
+          const detail = details.find((each) => each.entry.reviewId === entry.reviewId)
           const asked = detail?.state === "loaded" ? detail.shown : undefined
           const why = asked && askedReason(asked.toolName, asked.argumentsJson)
           return !asked
@@ -1111,7 +1107,7 @@ export function transcriptFrom(
               }
         })
   return {
-    sessionId: view.conversationId,
+    sessionId: view.sessionId,
     messages,
     ...(view.plan ? { plan: view.plan } : {}),
     ...(plans.length > 0 ? { plans } : {}),
@@ -1156,7 +1152,7 @@ export function transcriptFrom(
         : {}),
     },
     authenticationRefusal: latestTurn?.authenticationRequired
-      ? latestTurn.executionId
+      ? latestTurn.turnId
       : undefined,
     ...(latestTurn?.authenticationRequired &&
     reportedText(latestTurn.userText) &&
@@ -1187,9 +1183,7 @@ export function transcriptFrom(
  * or finished and has no mark. A blank diagnostic is left off; the text
  * itself is not rewritten.
  */
-function turnTerminal(
-  turn: ConversationView["messages"][number],
-): TurnTerminal | undefined {
+function turnTerminal(turn: SessionView["messages"][number]): TurnTerminal | undefined {
   const error = reportedText(turn.error)
   switch (turn.status) {
     case "failed":
@@ -1227,17 +1221,17 @@ function reportedText(value: string | undefined): string | undefined {
  * then the card offers no answer (`loading`).
  */
 function questionsFrom(
-  entries: readonly ConversationQuestionEntry[],
+  entries: readonly SessionQuestionEntry[],
   details: readonly QuestionDetail[],
 ): readonly TranscriptQuestion[] {
   if (entries.length === 0) return emptyQuestions
   const questions: TranscriptQuestion[] = []
-  const read = new Map(details.map((detail) => [detail.entry.question, detail]))
+  const read = new Map(details.map((detail) => [detail.entry.questionSetId, detail]))
   for (const entry of entries) {
-    const detail = read.get(entry.question)
+    const detail = read.get(entry.questionSetId)
     if (detail?.state !== "loaded") {
       questions.push({
-        key: entry.question,
+        key: entry.questionSetId,
         loading: detail?.state === "failed" ? "failed" : "reading",
         executionId: "",
         questionId: "",
@@ -1247,7 +1241,7 @@ function questionsFrom(
       continue
     }
     const ask = detail.shown
-    if (!ask.executionId || !ask.questionId || !reportedText(ask.message)) continue
+    if (!ask.turnId || !ask.questionId || !reportedText(ask.message)) continue
     const fields = ask.questions.flatMap((question) => {
       if (!question.key || !reportedText(question.prompt)) return []
       const options = question.options.flatMap((option) => {
@@ -1277,8 +1271,8 @@ function questionsFrom(
     })
     if (fields.length === 0) continue
     questions.push({
-      key: ask.question,
-      executionId: ask.executionId,
+      key: ask.questionSetId,
+      executionId: ask.turnId,
       questionId: ask.questionId,
       message: ask.message,
       questions: fields,

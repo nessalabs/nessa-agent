@@ -42,28 +42,28 @@ export default story(
     const carl = await people.carl.client()
 
     const before = await owner.organization.listGroups()
-    const root = before.groups.find((each) => each.parentId === null)
+    const root = before.items.find((each) => each.parentId === null)
     assert.ok(root, "the organization has a root group")
     assert.ok(people.bea.membershipId && people.carl.membershipId)
     const team = await owner.organization.createGroup({
-      revision: before.revision,
-      parentId: root.id,
+      ifRevision: before.revision,
+      parentId: root.groupId,
       name: `ask-move-${seed}`,
     })
     const afterBea = await owner.organization.addGroupMember({
-      revision: team.revision,
+      ifRevision: team.revision,
       groupId: team.groupId,
       membershipId: people.bea.membershipId,
     })
     await owner.organization.addGroupMember({
-      revision: afterBea.revision,
+      ifRevision: afterBea.revision,
       groupId: team.groupId,
       membershipId: people.carl.membershipId,
     })
 
     const conversationId = randomUUID()
     await newChat(carl, {
-      conversationId,
+      sessionId: conversationId,
       agent: agents.codex.kind,
     })
     const asking = `own ask before transfer ${seed}`
@@ -87,8 +87,8 @@ export default story(
     assert.equal(await settleTurn(carl, conversationId, asking, abort), "completed")
 
     const rowOf = async (client: PersonClient) =>
-      (await client.sessions.list()).conversations.find(
-        (each) => each.conversationId === conversationId,
+      (await client.sessions.list()).items.find(
+        (each) => each.sessionId === conversationId,
       )
 
     const ownAsk = await waitFor(
@@ -100,7 +100,7 @@ export default story(
     assert.ok(ownAsk, "a question in the person's own chat is on their row")
 
     await carl.organization.setOwner(
-      { conversationId, to: { kind: "group", id: team.groupId } },
+      { sessionId: conversationId, to: { kind: "group", id: team.groupId } },
       { requestId: `${conversationId}-to-group` },
     )
 
@@ -110,7 +110,7 @@ export default story(
       "the question stays with its asker after moving the chat to the group",
     )
     assert.equal(
-      (await carl.sessions.listDecisions({ conversationId })).decisions.length,
+      (await carl.sessions.listDecisions({ sessionId: conversationId })).items.length,
       1,
       "the asker still lists their decision after the chat moved",
     )

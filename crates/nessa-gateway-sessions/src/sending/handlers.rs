@@ -1,20 +1,19 @@
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
 use nessa_contract_sessions::methods::{
-    ConversationCreate, ConversationFork, ConversationMessage, ConversationMessageStatus,
-    ConversationReceipt, ConversationSend, ConversationSetProfile, ConversationSteer,
-    ConversationStop,
+    SessionsAddNote, SessionsCreate, SessionsFork, SessionsGetNote, SessionsGetReceipt,
+    SessionsSend, SessionsSetProfile, SessionsSteer, TurnsStop,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationCommandOperation, ConversationCreateParams, ConversationCreateResult,
-    ConversationForkParams, ConversationMessageDelivery, ConversationMessageParams,
-    ConversationMessageStatusParams, ConversationReceipt as WireReceipt, ConversationReceiptParams,
-    ConversationSendParams, ConversationSetProfileParams, ConversationStopParams,
+    SessionCommandOperation, SessionCreateResult, SessionMessageDelivery,
+    SessionReceipt as WireReceipt, SessionSendParams, SessionsAddNoteParams, SessionsCreateParams,
+    SessionsForkParams, SessionsGetNoteParams, SessionsGetReceiptParams, SessionsSetProfileParams,
+    TurnsStopParams,
 };
 use nessa_conversation::application::{RulePrincipal, SubmissionMode};
 use nessa_conversation::domain::ProfileId;
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::shapes::SessionMutationResult;
 use nessa_product_values::{Method, ReadBack, SharedRefusal};
 use nessa_session_view::domain::{ConversationId, ConversationTitle};
 
@@ -56,20 +55,20 @@ impl SendingArea {
     async fn submit<M: Method>(
         &self,
         caller: &Caller,
-        params: ConversationSendParams,
+        params: SessionSendParams,
         mode: SubmissionMode,
     ) -> Result<WireReceipt, Refused<M::Error>>
     where
         M::Error: ReadBack,
     {
         let by = self
-            .commanded::<M>(caller, &params.conversation_id, &params.request_id)
+            .commanded::<M>(caller, &params.session_id, &params.request_id)
             .await?;
         self.phone
             .may_link_files(caller, params.files.len())
             .await
             .map_err(shut)?;
-        let id = params.execution_id.clone();
+        let id = params.turn_id.clone();
         let queued =
             matches!(mode, SubmissionMode::Queue).then(|| self.times.asked_now(&by.chat.chat, &id));
         let turn = SentTurn {
@@ -85,15 +84,15 @@ impl SendingArea {
 }
 
 #[async_trait]
-impl Handle<ConversationCreate> for SendingArea {
+impl Handle<SessionsCreate> for SendingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationCreateParams,
-    ) -> Answer<ConversationCreate> {
-        let id = params.conversation_id.clone();
+        params: SessionsCreateParams,
+    ) -> Answer<SessionsCreate> {
+        let id = params.session_id.clone();
         let chat = self
-            .commanded::<ConversationCreate>(caller, &id, &params.request_id)
+            .commanded::<SessionsCreate>(caller, &id, &params.request_id)
             .await?
             .chat;
         let wanted = message::wanted(params).map_err(malformed)?;
@@ -105,25 +104,19 @@ impl Handle<ConversationCreate> for SendingArea {
             .await
             .map_err(shut)?;
         self.chats.create(chat, wanted).await.map_err(refused)?;
-        Ok(ConversationCreateResult {
-            conversation_id: id,
-        })
+        Ok(SessionCreateResult { session_id: id })
     }
 }
 
 #[async_trait]
-impl Handle<ConversationFork> for SendingArea {
-    async fn handle(
-        &self,
-        caller: &Caller,
-        params: ConversationForkParams,
-    ) -> Answer<ConversationFork> {
-        let id = params.conversation_id;
+impl Handle<SessionsFork> for SendingArea {
+    async fn handle(&self, caller: &Caller, params: SessionsForkParams) -> Answer<SessionsFork> {
+        let id = params.session_id;
         let chat = self
-            .commanded::<ConversationFork>(caller, &id, &params.request_id)
+            .commanded::<SessionsFork>(caller, &id, &params.request_id)
             .await?
             .chat;
-        let source = ConversationId::new(&params.source_conversation_id);
+        let source = ConversationId::new(&params.source_session_id);
         let source = source.map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
         self.door.may_read(caller, &source).await.map_err(shut)?;
         let title = params.title.as_deref().map(ConversationTitle::new);
@@ -136,22 +129,20 @@ impl Handle<ConversationFork> for SendingArea {
             side: params.side.unwrap_or(false),
         };
         self.chats.fork(chat, of).await.map_err(refused)?;
-        Ok(ConversationCreateResult {
-            conversation_id: id,
-        })
+        Ok(SessionCreateResult { session_id: id })
     }
 }
 
 #[async_trait]
-impl Handle<ConversationSetProfile> for SendingArea {
+impl Handle<SessionsSetProfile> for SendingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationSetProfileParams,
-    ) -> Answer<ConversationSetProfile> {
+        params: SessionsSetProfileParams,
+    ) -> Answer<SessionsSetProfile> {
         let request_id = params.request_id;
         let chat = self
-            .commanded::<ConversationSetProfile>(caller, &params.conversation_id, &request_id)
+            .commanded::<SessionsSetProfile>(caller, &params.session_id, &request_id)
             .await?
             .chat;
         let profile = ProfileId::new(params.profile_id)
@@ -167,7 +158,7 @@ impl Handle<ConversationSetProfile> for SendingArea {
         };
         let if_unbound = params.if_unbound.unwrap_or(false);
         let set = self.chats.set_profile(chat, profile, if_unbound).await;
-        Ok(ConversationMutationResult {
+        Ok(SessionMutationResult {
             request_id,
             applied: set.map_err(refused)?,
         })
@@ -175,40 +166,28 @@ impl Handle<ConversationSetProfile> for SendingArea {
 }
 
 #[async_trait]
-impl Handle<ConversationSend> for SendingArea {
-    async fn handle(
-        &self,
-        caller: &Caller,
-        params: ConversationSendParams,
-    ) -> Answer<ConversationSend> {
-        self.submit::<ConversationSend>(caller, params, SubmissionMode::Queue)
+impl Handle<SessionsSend> for SendingArea {
+    async fn handle(&self, caller: &Caller, params: SessionSendParams) -> Answer<SessionsSend> {
+        self.submit::<SessionsSend>(caller, params, SubmissionMode::Queue)
             .await
     }
 }
 
 #[async_trait]
-impl Handle<ConversationSteer> for SendingArea {
-    async fn handle(
-        &self,
-        caller: &Caller,
-        params: ConversationSendParams,
-    ) -> Answer<ConversationSteer> {
-        self.submit::<ConversationSteer>(caller, params, SubmissionMode::Steer)
+impl Handle<SessionsSteer> for SendingArea {
+    async fn handle(&self, caller: &Caller, params: SessionSendParams) -> Answer<SessionsSteer> {
+        self.submit::<SessionsSteer>(caller, params, SubmissionMode::Steer)
             .await
     }
 }
 
 #[async_trait]
-impl Handle<ConversationStop> for SendingArea {
-    async fn handle(
-        &self,
-        caller: &Caller,
-        params: ConversationStopParams,
-    ) -> Answer<ConversationStop> {
+impl Handle<TurnsStop> for SendingArea {
+    async fn handle(&self, caller: &Caller, params: TurnsStopParams) -> Answer<TurnsStop> {
         let by = self
-            .commanded::<ConversationStop>(caller, &params.conversation_id, &params.request_id)
+            .commanded::<TurnsStop>(caller, &params.session_id, &params.request_id)
             .await?;
-        let stopped = self.turns.stop(by, params.execution_id).await;
+        let stopped = self.turns.stop(by, params.turn_id).await;
         Ok(receipts::stopped(
             params.request_id,
             stopped.map_err(refused)?,
@@ -217,27 +196,27 @@ impl Handle<ConversationStop> for SendingArea {
 }
 
 #[async_trait]
-impl Handle<ConversationReceipt> for SendingArea {
+impl Handle<SessionsGetReceipt> for SendingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationReceiptParams,
-    ) -> Answer<ConversationReceipt> {
-        let request_id = params.request_id.clone();
+        params: SessionsGetReceiptParams,
+    ) -> Answer<SessionsGetReceipt> {
+        let request_id = params.of_request_id.clone();
         let by = self
-            .commanded::<ConversationReceipt>(caller, &params.conversation_id, &request_id)
+            .commanded::<SessionsGetReceipt>(caller, &params.session_id, &request_id)
             .await?;
         let mode = match params.operation {
-            ConversationCommandOperation::Create => {
+            SessionCommandOperation::Create => {
                 let wanted = message::wanted_before(params).map_err(malformed)?;
                 let created = self.chats.created(by.chat, wanted).await;
                 return Ok(receipts::found_chat(request_id, created.map_err(refused)?));
             }
-            ConversationCommandOperation::Stop => None,
-            ConversationCommandOperation::Submit => Some(SubmissionMode::Queue),
-            ConversationCommandOperation::Steer => Some(SubmissionMode::Steer),
+            SessionCommandOperation::Stop => None,
+            SessionCommandOperation::Submit => Some(SubmissionMode::Queue),
+            SessionCommandOperation::Steer => Some(SubmissionMode::Steer),
         };
-        let turn = params.execution_id.clone().ok_or(Malformed);
+        let turn = params.turn_id.clone().ok_or(Malformed);
         let found = match mode {
             None if message::asks_for_a_chat(&params) || message::says_something(&params) => {
                 return Err(malformed(Malformed))
@@ -254,18 +233,18 @@ impl Handle<ConversationReceipt> for SendingArea {
 }
 
 #[async_trait]
-impl Handle<ConversationMessage> for SendingArea {
+impl Handle<SessionsAddNote> for SendingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationMessageParams,
-    ) -> Answer<ConversationMessage> {
+        params: SessionsAddNoteParams,
+    ) -> Answer<SessionsAddNote> {
         let by = self
-            .commanded::<ConversationMessage>(caller, &params.conversation_id, &params.request_id)
+            .commanded::<SessionsAddNote>(caller, &params.session_id, &params.request_id)
             .await?;
         let delivery = match params.delivery {
-            ConversationMessageDelivery::NextTurn => NoteDelivery::NextTurn,
-            ConversationMessageDelivery::RecordOnly => NoteDelivery::RecordOnly,
+            SessionMessageDelivery::NextTurn => NoteDelivery::NextTurn,
+            SessionMessageDelivery::RecordOnly => NoteDelivery::RecordOnly,
         };
         let left = self.notes.leave(by, params.text, delivery).await;
         Ok(receipts::left(params.request_id, left.map_err(refused)?))
@@ -273,15 +252,15 @@ impl Handle<ConversationMessage> for SendingArea {
 }
 
 #[async_trait]
-impl Handle<ConversationMessageStatus> for SendingArea {
+impl Handle<SessionsGetNote> for SendingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationMessageStatusParams,
-    ) -> Answer<ConversationMessageStatus> {
-        let request_id = params.request_id;
+        params: SessionsGetNoteParams,
+    ) -> Answer<SessionsGetNote> {
+        let request_id = params.of_request_id;
         let by = self
-            .commanded::<ConversationMessageStatus>(caller, &params.conversation_id, &request_id)
+            .commanded::<SessionsGetNote>(caller, &params.session_id, &request_id)
             .await?;
         let left = self.notes.left(by).await.map_err(refused)?;
         Ok(receipts::found_note(request_id, left))

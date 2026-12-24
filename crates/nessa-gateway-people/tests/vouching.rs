@@ -16,7 +16,7 @@ use nessa_auth::application::session::{SessionEvent, SessionJournal, SessionReco
 use nessa_auth::domain::org_statement::{StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{DirectoryListing, OrganizationId, OrganizationRule};
-use nessa_contract_people::methods::VisitorStatement;
+use nessa_contract_people::methods::VisitorsAttest;
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
     Revision, Sharing, ViewParts, VisitorAdmitFacts, VisitorCallFacts, VisitorShareGrantFacts,
@@ -125,7 +125,7 @@ fn to(organization: &str) -> Value {
 async fn vouch(world: World, by: &Caller, toward: &str) -> (Result<Value, Said>, Arc<Journal>) {
     let journal = Arc::new(Journal::default());
     let area = vouching(world, journal.clone());
-    let said = ask::<VisitorStatement>(&area, by, to(toward)).await;
+    let said = ask::<VisitorsAttest>(&area, by, to(toward)).await;
     (said, journal)
 }
 
@@ -176,7 +176,7 @@ async fn a_member_is_vouched_for_and_it_is_written_down() {
     assert_eq!(record.initiator.as_ref(), Some(caller().principal()));
     assert_eq!(record.principal.as_ref(), Some(caller().principal()));
     assert_eq!(record.organization, Some(org("o1")));
-    assert_eq!(record.method.as_deref(), Some("visitor.statement"));
+    assert_eq!(record.method.as_deref(), Some("visitors.attest"));
     let visit = record.visitor.as_ref().unwrap();
     assert_eq!((visit.subject.as_str(), visit.until_ms), ("org:o2", until));
     assert_eq!(
@@ -257,14 +257,14 @@ async fn what_changed_while_the_registry_was_read_counts() {
         registry: linked.registry.clone(),
         link: linked.link.clone(),
     });
-    let said = ask::<VisitorStatement>(&area, &caller(), to("o2")).await;
+    let said = ask::<VisitorsAttest>(&area, &caller(), to("o2")).await;
     assert_eq!(said, nothing("not_active_member"));
 
     let world = World::holding(Some(view()));
     let reads = world.registry.reads.clone();
     let mut area = vouching(world, Arc::default());
     area.clock = Arc::new(LateOnceRead(reads));
-    let said = ask::<VisitorStatement>(&area, &caller(), to("o2")).await;
+    let said = ask::<VisitorsAttest>(&area, &caller(), to("o2")).await;
     assert_eq!(said, nothing("view_too_old"));
 }
 
@@ -275,9 +275,9 @@ async fn a_vouch_that_cannot_be_written_down_is_not_given() {
         ..Journal::default()
     });
     let area = vouching(World::holding(Some(view())), journal.clone());
-    let said = ask::<VisitorStatement>(&area, &caller(), to("o2")).await;
-    assert_eq!(said, nothing("temporarily_unavailable"));
-    let said = ask::<VisitorStatement>(&area, &caller(), to("o3")).await;
+    let said = ask::<VisitorsAttest>(&area, &caller(), to("o2")).await;
+    assert_eq!(said, nothing("busy"));
+    let said = ask::<VisitorsAttest>(&area, &caller(), to("o3")).await;
     assert_eq!(said, nothing("target_not_joined"));
     assert_eq!(journal.kept.lock().unwrap().len(), 2);
 }
@@ -287,17 +287,17 @@ async fn a_visit_that_is_not_named_well_is_refused_and_one_nobody_vouches_for_to
     let mut area = vouching(World::holding(Some(view())), Arc::default());
     let short = json!({ "toward": "o2", "windowKey": "07" });
     for params in [to(""), short] {
-        let said = ask::<VisitorStatement>(&area, &caller(), params).await;
+        let said = ask::<VisitorsAttest>(&area, &caller(), params).await;
         assert_eq!(said, nothing("invalid_request"));
     }
     let mut unread = World::holding(Some(view()));
     unread.registry.held = Err(AccessError::Unavailable);
     let (said, journal) = vouch(unread, &caller(), "o2").await;
-    assert_eq!(said, nothing("temporarily_unavailable"));
+    assert_eq!(said, nothing("busy"));
     assert!(journal.kept.lock().unwrap().is_empty());
     area.voucher = None;
-    let said = ask::<VisitorStatement>(&area, &caller(), to("o2")).await;
-    assert_eq!(said, nothing("temporarily_unavailable"));
+    let said = ask::<VisitorsAttest>(&area, &caller(), to("o2")).await;
+    assert_eq!(said, nothing("busy"));
 }
 
 struct Refuses(&'static str);
@@ -327,17 +327,13 @@ impl VisitorPolicyEvaluator for Refuses {
 #[tokio::test]
 async fn a_rule_without_a_code_of_its_own_only_says_no() {
     for (rule, told, written) in [
-        ("a_new_rule", "forbidden", "denied"),
-        (
-            "not_person_session",
-            "not_person_session",
-            "not_person_session",
-        ),
+        ("a_new_rule", "not_allowed", "denied"),
+        ("not_a_person", "not_a_person", "not_a_person"),
     ] {
         let journal = Arc::new(Journal::default());
         let mut area = vouching(World::holding(Some(view())), journal.clone());
         area.voucher.as_mut().unwrap().policy = Arc::new(Refuses(rule));
-        let said = ask::<VisitorStatement>(&area, &caller(), to("o2")).await;
+        let said = ask::<VisitorsAttest>(&area, &caller(), to("o2")).await;
         assert_eq!(said, nothing(told));
         let kept = journal.kept.lock().unwrap();
         assert_eq!(kept[0].event, SessionEvent::VouchRefused(written));

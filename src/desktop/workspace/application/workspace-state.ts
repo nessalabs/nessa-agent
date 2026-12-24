@@ -417,7 +417,7 @@ export interface ChannelCreation {
   readonly landing: readonly string[]
   /**
    * Who the gateway says the channel may be given to, read once for this
-   * opening (`owner.choices`); empty until it answers, and where teams are
+   * opening (`owners.list`); empty until it answers, and where teams are
    * not shown. With more than one, the flow asks who should own it.
    */
   readonly owners: readonly OwnerOption[]

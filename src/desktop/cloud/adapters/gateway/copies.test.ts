@@ -42,13 +42,13 @@ function scriptedGateway(count = 3) {
     copied: on ? count - kept.size : 0,
     onlyHere: kept.size,
     failed: 0,
-    lastCopiedAt: 5,
+    lastCopiedAtMs: 5,
   })
   const once = (params: Record<string, unknown>, run: () => void) => {
     const { requestId, ...wanted } = params
     const before = done.get(String(requestId))
     if (before !== undefined && before !== JSON.stringify(wanted))
-      throw new NessaRpcError("request_conflict", "No.")
+      throw new NessaRpcError("request_reused", "No.")
     if (before === undefined) run()
     done.set(String(requestId), JSON.stringify(wanted))
     return { requestId, status: status() }
@@ -116,12 +116,11 @@ function scriptedGateway(count = 3) {
     asked.push({ method, params })
     if (weather.kind === "slow")
       await new Promise<void>((resolve) => void ports.after(1, resolve))
-    if (weather.kind === "absent") throw refusing("nessa_cloud_not_configured")
+    if (weather.kind === "absent") throw refusing("cloud_not_set_up")
     const answer = answers[method]?.(params)
     if (weather.kind === "malformed") return { nonsense: true }
     if (weather.kind === "lost") throw losing()
-    if (weather.kind === "outage")
-      throw new NessaRpcError("nessa_cloud_upstream_unavailable", "No.")
+    if (weather.kind === "outage") throw new NessaRpcError("cloud_unreachable", "No.")
     return answer
   }
   const { calls } = answeringClient(
@@ -308,23 +307,23 @@ describe("the gateway's copies", () => {
   it.each([
     ["vault_locked", "locked"],
     ["account_key_missing", "locked"],
-    ["nessa_cloud_not_connected", "signed_out"],
-    ["nessa_cloud_not_configured", "not_available"],
+    ["cloud_not_connected", "signed_out"],
+    ["cloud_not_set_up", "not_available"],
     ["not_copyable", "not_available"],
     ["copy_unreadable", "not_available"],
     ["copy_not_found", "gone"],
     ["computer_not_found", "gone"],
     ["artifact_not_found", "gone"],
-    ["request_conflict", "changed_since"],
-    ["forbidden", "not_your_account"],
+    ["request_reused", "changed_since"],
+    ["not_allowed", "not_your_account"],
     ["invalid_request", "malformed"],
-    ["temporarily_unavailable", "unavailable"],
-    ["copies_storage_unavailable", "unavailable"],
+    ["busy", "unavailable"],
+    ["unavailable", "unavailable"],
     ["a_code_from_later", "unanswered"],
   ])("[CLOUDUI-014|test|gateway-refusals] %s is %s", async (code, kind) => {
     const connect = async () =>
       answeringClient({
-        "copies.status": () => {
+        "copies.getStatus": () => {
           throw new NessaRpcError(code, "No.", undefined, "R1")
         },
       }).calls
@@ -343,7 +342,7 @@ describe("the gateway's copies", () => {
     for (const code of Object.values(CopiesErrorCode)) {
       const connect = async () =>
         answeringClient({
-          "copies.status": () => {
+          "copies.getStatus": () => {
             throw refusing(code)
           },
         }).calls

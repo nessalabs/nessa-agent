@@ -92,7 +92,7 @@ export default story(
       const beforeAudit = readAuditEvidence(world.gateway.directory).length
 
       await account.reset()
-      const { profiles } = await aws.listAwsSetupProfiles()
+      const { items: profiles } = await aws.listAwsSetupProfiles()
       const found = profiles.find((each) => each.name === AWS_PROFILE)
       assert.equal(found?.region, account.region)
       assert.equal(found?.kind, "keys")

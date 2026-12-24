@@ -96,7 +96,7 @@ export default story(
     const owner = await people.owner.app()
     const { revision } = await owner.plugins.listMcpServers()
     await owner.plugins.saveMcpServer({
-      revision,
+      ifRevision: revision,
       server: {
         kind: "stdio",
         name: "envprobe",
@@ -159,7 +159,7 @@ export default story(
 
     const after = await people.owner.connect({ app: true })
     const status = await after.agents.listRuntimes()
-    assert.ok(status.agents.length > 0, "the gateway serves while the profile hangs")
+    assert.ok(status.items.length > 0, "the gateway serves while the profile hangs")
     const fallback = await mcpPath(after, pathFile, abort)
     assert.ok(fallback.length > 0, "an MCP server still gets a PATH")
     assert.ok(

@@ -58,9 +58,9 @@ impl ChangesArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<nessa_contract_sessions::methods::ChangesRead, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChangesFile, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChangesGuideRead, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChangesGuideSet, _>(&area)
+            .on::<nessa_contract_sessions::methods::ChangesList, _>(&area)
+            .on::<nessa_contract_sessions::methods::ChangesReadFile, _>(&area)
+            .on::<nessa_contract_sessions::methods::ChangesGetGuide, _>(&area)
+            .on::<nessa_contract_sessions::methods::ChangesSetGuide, _>(&area)
     }
 }

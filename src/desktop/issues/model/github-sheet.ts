@@ -90,7 +90,7 @@ export type GithubSheetEvent =
 const dropsData = new Set([
   "issue_source_not_connected",
   "issue_source_unauthorized",
-  "issue_not_permitted",
+  "not_allowed",
   "issue_not_found",
 ])
 

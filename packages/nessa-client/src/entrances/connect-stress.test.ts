@@ -41,7 +41,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
     nonces.add(nonce)
     const challenge = JSON.stringify({
       type: "event",
-      event: "session.challenge",
+      event: "connection.challenged",
       seq: 1,
       stateVersion: 0,
       payload: {
@@ -55,7 +55,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
     socket.send(challenge) // A duplicate must not cause a second authentication.
     socket.on("message", (raw) => {
       const frame = JSON.parse(String(raw))
-      if (frame.method !== "session.authenticate") unexpectedMethods.push(frame.method)
+      if (frame.method !== "connection.authenticate") unexpectedMethods.push(frame.method)
       acceptedNonces.push(frame.params.nonce)
       if (frame.params.nonce !== nonce) {
         socket.close(4001)
@@ -71,7 +71,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
             type: "res",
             id: frame.id,
             ok: false,
-            error: { code: "unauthorized", message: "Invalid credential" },
+            error: { code: "not_signed_in", message: "Invalid credential" },
           }),
         )
         socket.close(4001)
@@ -94,7 +94,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
             expiresAt: 2_000_000_000,
             grants: [],
             complete: true,
-            methods: ["auth.session"],
+            methods: ["connection.get"],
           },
         }),
       )
@@ -122,7 +122,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
         return "ready"
       } catch (error) {
         expect(id % 4).toBe(2)
-        expect(error).toMatchObject({ code: "unauthorized" })
+        expect(error).toMatchObject({ code: "not_signed_in" })
         return "denied"
       }
     }),
@@ -168,7 +168,7 @@ it("closes a real socket when the server accepts TCP but never completes the Web
       () => undefined,
       (error) => error,
     )
-    expect(error?.message).toBe("session.challenge timeout")
+    expect(error?.message).toBe("connection.challenged timeout")
     await vi.waitFor(() => expect(peers.size).toBe(0), { timeout: 2000 })
     expect(ended).toBe(1)
   } finally {
@@ -190,7 +190,7 @@ it("reauthenticates 40 live clients after dropped RPCs without replaying those R
     socket.send(
       JSON.stringify({
         type: "event",
-        event: "session.challenge",
+        event: "connection.challenged",
         seq: 1,
         stateVersion: 0,
         payload: { minVersion: 1, maxVersion: 1, nonce, expiresAt: 2_000_000_000 },
@@ -198,7 +198,7 @@ it("reauthenticates 40 live clients after dropped RPCs without replaying those R
     )
     socket.on("message", (raw) => {
       const frame = JSON.parse(String(raw))
-      if (frame.method === "session.authenticate") {
+      if (frame.method === "connection.authenticate") {
         expect(frame.params.nonce).toBe(nonce)
         expect(seen.has(nonce)).toBe(false)
         seen.add(nonce)
@@ -220,7 +220,7 @@ it("reauthenticates 40 live clients after dropped RPCs without replaying those R
               expiresAt: 2_000_000_000,
               grants: [],
               complete: true,
-              methods: ["server.health"],
+              methods: ["gateway.getHealth"],
             },
           }),
         )
@@ -254,8 +254,8 @@ it("reauthenticates 40 live clients after dropped RPCs without replaying those R
       })
       await expect(
         client.sessions.stopTurn({
-          conversationId: crypto.randomUUID(),
-          executionId: "turn",
+          sessionId: crypto.randomUUID(),
+          turnId: "turn",
         }),
       ).rejects.toMatchObject({
         reason: "lost",

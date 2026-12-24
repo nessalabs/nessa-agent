@@ -90,7 +90,7 @@ pub enum NativeReadFailure {
     Stopped,
     /// Existing same-named core variant.
     FollowLimit,
-    /// The gateway's conversation product code, as `ConversationErrorCode::as_str`.
+    /// The gateway's conversation product code, as `SessionErrorCode::as_str`.
     Product {
         /// Exact product code.
         code: String,

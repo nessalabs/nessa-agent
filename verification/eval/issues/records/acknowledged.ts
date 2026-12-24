@@ -27,14 +27,14 @@ export function acknowledge(context: CheckContext, issue: Issue): void {
   if (gateway === undefined) throw new Error("an acknowledged write needs a gateway")
   const rows = ledger(gateway.directory)
   const held = rows.get(issue.issueId)
-  if (held !== undefined && held.version >= issue.version) {
-    rows.set(issue.issueId, { ...held, reused: [...held.reused, issue.version] })
+  if (held !== undefined && held.version >= issue.revision) {
+    rows.set(issue.issueId, { ...held, reused: [...held.reused, issue.revision] })
     return
   }
   rows.set(issue.issueId, {
     issueId: issue.issueId,
     number: issue.number,
-    version: issue.version,
+    version: issue.revision,
     status: issue.status,
     parentId: issue.parentId ?? null,
     reused: held?.reused ?? [],

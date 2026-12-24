@@ -4,9 +4,9 @@ use nessa_account_key::application::{Change, Holding};
 use nessa_contract_cloud::methods;
 use nessa_contract_cloud::shapes::{
     AccountKeyAcceptReplacedParams, AccountKeyApproveParams, AccountKeyChangeResult,
-    AccountKeyConfirmParams, AccountKeyDenyParams, AccountKeyErrorCode, AccountKeyRecoverParams,
-    AccountKeyRemoveDeviceParams, AccountKeyReplaceCodeParams, AccountKeyRequestParams,
-    AccountKeySetServerAccessParams,
+    AccountKeyConfirmRequestParams, AccountKeyDenyParams, AccountKeyErrorCode,
+    AccountKeyRecoverParams, AccountKeyRemoveDeviceParams, AccountKeyReplaceCodeParams,
+    AccountKeyRequestParams, AccountKeySetServerAccessParams,
 };
 use nessa_gateway_frame::Caller;
 use nessa_product_values::Method;
@@ -40,7 +40,7 @@ pub(super) async fn request_approval(
 pub(super) async fn confirm_request(
     area: &AccountKeyArea,
     caller: &Caller,
-    asked: AccountKeyConfirmParams,
+    asked: AccountKeyConfirmRequestParams,
 ) -> Changed {
     let change = Change::ConfirmNumber {
         approval: an_id(asked.approval_id)?,
@@ -150,7 +150,7 @@ async fn changes<M: Method>(
     );
     let changed = changing
         .await
-        .map_err(|_| own(AccountKeyErrorCode::AccountKeyStorageUnavailable).perhaps_done())?;
+        .map_err(|_| own(AccountKeyErrorCode::Unavailable).perhaps_done())?;
     Ok(AccountKeyChangeResult {
         request_id,
         status: status(changed.map_err(not_changed)?),

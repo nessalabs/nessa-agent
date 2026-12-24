@@ -21,18 +21,18 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const accounts = client.agents
-    const listedDefault = (await accounts.listAccounts()).accounts.find(
-      (one) => one.agent === "codex" && one.id === "default",
+    const listedDefault = (await accounts.listAccounts()).items.find(
+      (one) => one.agent === "codex" && one.accountId === "default",
     )
     assert.ok(listedDefault, "codex lists no default account")
     await assert.rejects(
       accounts.deleteAccount({
         agent: "codex",
-        id: "default",
-        expectedRevision: listedDefault.revision,
+        accountId: "default",
+        ifRevision: listedDefault.revision,
       }),
       {
-        code: "forbidden",
+        code: "not_allowed",
       },
     )
     const work = await accounts.addAccount(
@@ -50,39 +50,48 @@ export default story(
     await assert.rejects(
       accounts.deleteAccount({
         agent: "codex",
-        id: home.id,
-        expectedRevision: home.revision + 7,
+        accountId: home.accountId,
+        ifRevision: home.revision + 7,
       }),
       {
-        code: "revision_conflict",
+        code: "revision_moved",
       },
     )
     for (const row of [home, key]) {
       const removing = await accounts.deleteAccount({
         agent: row.agent,
-        id: row.id,
-        expectedRevision: row.revision,
+        accountId: row.accountId,
+        ifRevision: row.revision,
       })
       assert.equal(removing.state, "removing")
       assert.equal(removing.revision, row.revision + 1)
     }
     const left = await waitFor(
-      async () => (await accounts.listAccounts()).accounts,
-      (listed) => !listed.some((one) => one.id === home.id || one.id === key.id),
+      async () => (await accounts.listAccounts()).items,
+      (listed) =>
+        !listed.some(
+          (one) => one.accountId === home.accountId || one.accountId === key.accountId,
+        ),
       abort,
       "the removed accounts to leave the list",
     )
     for (const row of [home, key])
-      assert.ok(!left.some((one) => one.id === row.id), `${row.id} is still listed`)
+      assert.ok(
+        !left.some((one) => one.accountId === row.accountId),
+        `${row.accountId} is still listed`,
+      )
     assert.ok(
-      left.some((one) => one.id === work.id),
+      left.some((one) => one.accountId === work.accountId),
       "removing one account removed another",
     )
-    assert.ok(left.some((one) => one.agent === "codex" && one.id === "default"))
+    assert.ok(left.some((one) => one.agent === "codex" && one.accountId === "default"))
     const folders = (await world.records.read<AccountFolder>(ACCOUNT_FOLDERS)).map(
       (row) => row.value.id,
     )
-    assert.ok(!folders.includes(home.id), `${home.id}'s folder outlived its removal`)
-    assert.ok(folders.includes(work.id))
+    assert.ok(
+      !folders.includes(home.accountId),
+      `${home.accountId}'s folder outlived its removal`,
+    )
+    assert.ok(folders.includes(work.accountId))
   },
 )

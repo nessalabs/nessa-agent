@@ -23,7 +23,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const created = await newChat(client, { agent: "codex" })
-    const conversationId = created.conversationId
+    const conversationId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
@@ -103,10 +103,8 @@ export default story(
     assert.equal(settled.turn.status, "completed")
     await window.page.getByText(STREAM_END).first().waitFor({ timeout: STEP_MS })
 
-    const reread = await client.sessions.get({ conversationId })
-    const answer = reread.messages.find(
-      (each) => each.executionId === settled.turn.executionId,
-    )
+    const reread = await client.sessions.get({ sessionId: conversationId })
+    const answer = reread.messages.find((each) => each.turnId === settled.turn.turnId)
     assert.ok(answer, "the streamed turn must be present on a fresh read")
     assert.equal(replyText(answer), whole)
     assert.ok(

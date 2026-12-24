@@ -37,7 +37,7 @@ pub struct ConversationView {
     /// Every review waiting on a person now, as the live review owners hold
     /// them, oldest first: a small entry of fixed size each, never given up
     /// for the view's size. What each shows is read with
-    /// `conversation.permissionReview`.
+    /// `reviews.read`.
     pub permissions: Vec<ConversationReviewEntry>,
     /// Questions the agent is waiting on, oldest first.
     pub questions: Vec<ConversationQuestionEntry>,
@@ -51,7 +51,7 @@ pub struct ConversationView {
     /// before the first one listed are [`Self::earlier`] instead.
     pub truncated: bool,
     /// Turns, or the start of the first turn listed, came before what this
-    /// view lists and are read with `conversation.readEarlier`. Always sent.
+    /// view lists and are read with `sessions.getEarlier`. Always sent.
     pub earlier: bool,
     /// Whether the bounded view contains every currently waiting identity.
     pub queue_complete: bool,
@@ -61,7 +61,7 @@ pub struct ConversationView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interaction_view_error: Option<String>,
     /// The name the gateway gave the conversation from its first message —
-    /// the same title `conversation.list` shows, from the same summary — or
+    /// the same title `sessions.list` shows, from the same summary — or
     /// `None` before anything was said. Always on the wire, as `null` then.
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -252,7 +252,7 @@ pub struct ConversationMessage {
     /// Where the turn's first listed part starts in the whole turn, when the
     /// view begins partway through it. What comes before — the person's
     /// message and the parts ahead of it — is read with
-    /// `conversation.readEarlier`. Absent when the turn is listed from its
+    /// `sessions.getEarlier`. Absent when the turn is listed from its
     /// start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starts_at: Option<ConversationPartPosition>,
@@ -401,7 +401,7 @@ pub enum ConversationBound {
     Turn(usize),
 }
 
-/// What came before a point in a conversation, as `conversation.readEarlier`
+/// What came before a point in a conversation, as `sessions.getEarlier`
 /// answers. `messages` end where the point is, oldest first; the first one
 /// starts partway through its turn when it carries `starts_at`. `tools` are
 /// the calls those messages made. `handoffs` holds the fork the conversation
@@ -468,7 +468,7 @@ pub struct ConversationPending {
     pub files: Vec<ConversationLinkedFile>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub uploads: Vec<ConversationUploadedFile>,
-    /// As [`ConversationMessage::app`].
+    /// As [`SessionMessage::app`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub app: Option<ConversationMessageApp>,
     /// The source turn whose agent wrote this waiting input.
@@ -542,7 +542,7 @@ pub enum ConversationReviewKind {
     Harness,
     App,
 }
-/// A pending review with all it shows: what `conversation.permissionReview`
+/// A pending review with all it shows: what `reviews.read`
 /// reads for one entry of the view.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -693,9 +693,9 @@ pub enum ConversationPermissionAsk {
     Tool,
     Message,
 }
-/// Who asked for a review. For [`ConversationPermissionOrigin::Harness`],
+/// Who asked for a review. For [`SessionPermissionOrigin::Harness`],
 /// the review's execution and tool are the agent's call being reviewed; for
-/// [`ConversationPermissionOrigin::App`], they are the app — the tool call
+/// [`SessionPermissionOrigin::App`], they are the app — the tool call
 /// whose UI it is — and `server` and `tool` the tool it asked to call, `tool`
 /// being the review's `tool_name` (`review_of` in `app_reviews` builds both
 /// from one name; `nessa-conversation/tests/conversation/app_reviews.rs` asserts they agree).
@@ -1758,7 +1758,7 @@ pub const MAX_DECISIONS_LISTED: usize = 100;
 /// One question an agent asked the owner, and what became of it: still
 /// waiting, answered by the owner's next message, or replaced by a newer ask
 /// before anyone answered. The history a conversation's decisions list
-/// shows (`conversation.decisions`).
+/// shows (`sessions.listDecisions`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OwnerDecision {

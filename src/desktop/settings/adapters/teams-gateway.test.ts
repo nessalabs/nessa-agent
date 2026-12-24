@@ -1,16 +1,16 @@
-import type { PersonInvitesResult } from "@nessa/client/internal"
+import type { InvitesListResult } from "@nessa/client/internal"
 import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it } from "vitest"
 import { teamsGateway } from "./teams-gateway"
 
-type PersonInvite = PersonInvitesResult["invites"][number]
+type PersonInvite = InvitesListResult["items"][number]
 
 const invite = (at: number): PersonInvite => ({
   inviteId: `inv_${at}`,
   email: `p${at}@nessa.dev`,
   role: at % 2 ? "admin" : "member",
-  invitedAt: 10,
-  ...(at % 2 ? {} : { expiresAt: 500 + at, displayName: `P ${at}` }),
+  invitedAtSeconds: 10,
+  ...(at % 2 ? {} : { expiresAtSeconds: 500 + at, displayName: `P ${at}` }),
 })
 
 function over(answers: Answers) {
@@ -30,25 +30,25 @@ function over(answers: Answers) {
 describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Settings reads them", () => {
   it("asks for no invites where admins do not manage people", async () => {
     const provider = over({
-      "person.membership": () => ({ source: "feed", managed: false }),
+      "organization.getMembershipSource": () => ({ source: "feed", managed: false }),
     })
     expect(await provider.gateway.invited()).toEqual({
       managed: false,
       reason: "provider",
     })
-    const local = over({ "person.membership": () => ({ managed: false }) })
+    const local = over({ "organization.getMembershipSource": () => ({ managed: false }) })
     expect(await local.gateway.invited()).toEqual({ managed: false, reason: "local" })
-    expect(provider.sent("person.invites")).toEqual([])
-    expect(local.sent("person.invites")).toEqual([])
+    expect(provider.sent("invites.list")).toEqual([])
+    expect(local.sent("invites.list")).toEqual([])
   })
 
   it("reads one cursor page at a time and says who keeps the invites", async () => {
     const roster = over({
-      "person.membership": () => ({ source: "roster", managed: true }),
-      "person.invites": ({ after }) =>
+      "organization.getMembershipSource": () => ({ source: "roster", managed: true }),
+      "invites.list": ({ after }) =>
         after === undefined
-          ? { invites: [invite(0), invite(1)], next: "inv_1" }
-          : { invites: [invite(2)] },
+          ? { items: [invite(0), invite(1)], next: "inv_1" }
+          : { items: [invite(2)] },
     })
     expect(await roster.gateway.invited()).toEqual({
       managed: true,
@@ -80,10 +80,10 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
         },
       ],
     })
-    expect(roster.sent("person.invites")).toEqual([{}, { after: "inv_1" }])
+    expect(roster.sent("invites.list")).toEqual([{}, { after: "inv_1" }])
     const listing = over({
-      "person.membership": () => ({ source: "listing", managed: true }),
-      "person.invites": () => ({ invites: [] }),
+      "organization.getMembershipSource": () => ({ source: "listing", managed: true }),
+      "invites.list": () => ({ items: [] }),
     })
     expect(await listing.gateway.invited()).toMatchObject({
       keeper: "provider",
@@ -93,8 +93,8 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
 
   it("sends an invite and a withdrawal as the page worded them", async () => {
     const { gateway, sent } = over({
-      "person.invite": () => ({ inviteId: "inv_9" }),
-      "person.withdrawInvite": () => ({}),
+      "invites.create": () => ({ inviteId: "inv_9" }),
+      "invites.revoke": () => ({}),
     })
     await gateway.sendInvite({
       kind: "invite",
@@ -105,11 +105,11 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
       invite: { email: "c@b.dev", role: "member" },
     })
     await gateway.sendInvite({ kind: "withdraw", id: "inv_9" })
-    expect(sent("person.invite")).toEqual([
+    expect(sent("invites.create")).toEqual([
       { email: "a@b.dev", role: "admin", displayName: "A" },
       { email: "c@b.dev", role: "member" },
     ])
-    expect(sent("person.withdrawInvite")).toEqual([{ inviteId: "inv_9" }])
+    expect(sent("invites.revoke")).toEqual([{ inviteId: "inv_9" }])
   })
 })
 
@@ -124,9 +124,9 @@ describe("teams as Settings reads and changes them", () => {
       ],
     }
     const known = over({
-      "group.members": () => members,
-      "owner.people": () => ({
-        people: [{ principalId: "mira", you: true }],
+      "groups.listMembers": () => members,
+      "owners.listPeople": () => ({
+        items: [{ principalId: "mira", you: true }],
         complete: true,
       }),
     })
@@ -135,13 +135,13 @@ describe("teams as Settings reads and changes them", () => {
       ["mira", true],
       ["noor", undefined],
     ])
-    expect(known.sent("owner.people")).toEqual([
+    expect(known.sent("owners.listPeople")).toEqual([
       { owner: { kind: "group", id: "design" } },
     ])
     const unknown = over({
-      "group.members": () => members,
-      "owner.people": () => {
-        throw refusing("forbidden")
+      "groups.listMembers": () => members,
+      "owners.listPeople": () => {
+        throw refusing("not_allowed")
       },
     })
     expect(await unknown.gateway.people("design")).toHaveLength(2)
@@ -154,45 +154,45 @@ describe("teams as Settings reads and changes them", () => {
       revision: ++revision,
     })
     const { gateway, sent } = over({
-      "group.create": () => ({ groupId: "new", revision: 8 }),
-      "group.rename": changed,
-      "group.move": changed,
-      "group.delete": changed,
-      "group.addMember": changed,
-      "group.removeMember": changed,
+      "groups.create": () => ({ groupId: "new", revision: 8 }),
+      "groups.rename": changed,
+      "groups.move": changed,
+      "groups.delete": changed,
+      "groups.addMember": changed,
+      "groups.removeMember": changed,
     })
     expect(await gateway.create(7, "org", "Design")).toEqual({ id: "new", revision: 8 })
-    expect(sent("group.create")).toEqual([
+    expect(sent("groups.create")).toEqual([
       { revision: 7, parentId: "org", name: "Design" },
     ])
     expect(await gateway.change(7, "design", { kind: "rename", name: "Studio" })).toBe(8)
-    expect(sent("group.rename")).toEqual([
+    expect(sent("groups.rename")).toEqual([
       { revision: 7, groupId: "design", name: "Studio" },
     ])
     expect(await gateway.change(8, "design", { kind: "move", parentId: "org" })).toBe(9)
-    expect(sent("group.move")).toEqual([
+    expect(sent("groups.move")).toEqual([
       { revision: 8, groupId: "design", parentId: "org" },
     ])
     expect(await gateway.change(9, "design", { kind: "delete" })).toBe(10)
-    expect(sent("group.delete")).toEqual([{ revision: 9, groupId: "design" }])
+    expect(sent("groups.delete")).toEqual([{ revision: 9, groupId: "design" }])
   })
 })
 
 describe("[MACC-006|test|no-key-says-where-to-add-one] model keys as Settings reads and changes them", () => {
   const keysGateway = () =>
     over({
-      "modelAccount.get": ({ groupId }) => ({
+      "modelKeys.list": ({ groupId }) => ({
         groupId,
         revision: 7,
-        keys: groupId === "org" ? ["anthropic"] : ["openai"],
+        items: groupId === "org" ? ["anthropic"] : ["openai"],
         fallsBackToOrganization: groupId !== "org",
       }),
-      "modelAccount.setKey": ({ requestId }) => ({
+      "modelKeys.set": ({ requestId }) => ({
         requestId,
         applied: true,
         revision: 8,
       }),
-      "modelAccount.clearKey": ({ requestId }) => ({
+      "modelKeys.delete": ({ requestId }) => ({
         requestId,
         applied: true,
         revision: 9,
@@ -206,7 +206,7 @@ describe("[MACC-006|test|no-key-says-where-to-add-one] model keys as Settings re
       keys: ["openai"],
       fallsBackToOrganization: true,
     })
-    expect(sent("modelAccount.get")).toEqual([{ groupId: "design" }])
+    expect(sent("modelKeys.list")).toEqual([{ groupId: "design" }])
   })
 
   it("sends each change at the revision given, under a request id of its own, and answers the saved revision", async () => {
@@ -221,7 +221,7 @@ describe("[MACC-006|test|no-key-says-where-to-add-one] model keys as Settings re
     expect(
       await gateway.changeKey(8, "design", { kind: "clear", provider: "openai" }),
     ).toBe(9)
-    expect(sent("modelAccount.setKey")).toEqual([
+    expect(sent("modelKeys.set")).toEqual([
       {
         requestId: "req-1",
         revision: 7,
@@ -230,7 +230,7 @@ describe("[MACC-006|test|no-key-says-where-to-add-one] model keys as Settings re
         apiKey: "sk-one",
       },
     ])
-    expect(sent("modelAccount.clearKey")).toEqual([
+    expect(sent("modelKeys.delete")).toEqual([
       { requestId: "req-2", revision: 8, groupId: "design", provider: "openai" },
     ])
   })

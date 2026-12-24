@@ -110,7 +110,7 @@ export default story(
           const renewed = await resumedClient.connection.refresh({
             identityToken: fresh.token,
           })
-          assert.equal(renewed.expiresAt, fresh.expiresAt)
+          assert.equal(renewed.expiresAtSeconds, fresh.expiresAt)
 
           const goneInstance = `eval-failover-gone-${seed}`
           const refused = await refusalCode(
@@ -127,7 +127,7 @@ export default story(
             }),
           )
           assert.ok(
-            refused === "authentication_failed" || refused === "unauthorized",
+            refused === "authentication_failed" || refused === "not_signed_in",
             `removed person answered ${refused}`,
           )
 

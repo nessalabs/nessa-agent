@@ -1,8 +1,8 @@
 import {
   clientDueAtMs,
-  type ConversationTool,
-  type ConversationToolChange,
-  type ConversationToolStep,
+  type SessionTool,
+  type SessionToolChange,
+  type SessionToolStep,
 } from "@nessa/client/internal"
 import { NESSA_AGENT_TOOLS } from "../../model/agent-plan"
 import { answeredThreadId, isChatId } from "../../model/chat-id"
@@ -10,7 +10,7 @@ import { answeredOf, isBrowserTool } from "../../model/browser-ask"
 import type { StepDiff, StepKind, StepPart, StepStatus } from "../../model/transcript"
 
 /** What a tool call did, in the window's four kinds; the provider's other kinds read as run. */
-export function stepKind(kind: ConversationTool["kind"]): StepKind {
+export function stepKind(kind: SessionTool["kind"]): StepKind {
   switch (kind) {
     case "read":
       return "read"
@@ -48,9 +48,7 @@ function stepStatus(status: string, turnEnded: boolean): StepStatus {
  * listed, a file the agent created read as empty before. The trace shows one
  * file's diff; the counts below are the call's across them all.
  */
-export function stepDiff(
-  changes: readonly ConversationToolChange[],
-): StepDiff | undefined {
+export function stepDiff(changes: readonly SessionToolChange[]): StepDiff | undefined {
   const [first] = changes
   return (
     first && {
@@ -117,7 +115,7 @@ function mcpInput(
  * `nessa`). Claude and Codex name the server and tool; Opencode names
  * neither and titles the call `nessa_shell`.
  */
-function isNessaShell(tool: ConversationTool): boolean {
+function isNessaShell(tool: SessionTool): boolean {
   return tool.mcp
     ? tool.mcp.server === "nessa" && tool.mcp.tool === "shell"
     : nessaShellNames.has(tool.title)
@@ -129,7 +127,7 @@ function isNessaShell(tool: ConversationTool): boolean {
  * connection carried win over the agent's reported input, as for an app call
  * (`app-calls.ts`). The Input tab still shows the command. A call without one, or to any other tool, has none.
  */
-export function shellReason(tool: ConversationTool): string | undefined {
+export function shellReason(tool: SessionTool): string | undefined {
   if (!isNessaShell(tool)) return undefined
   const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
   return reasonIn(args)
@@ -168,7 +166,7 @@ const threadTools = new Set([
 
 const prefixedAgentTool = /^mcp__nessa[-_]agents__([a-z_]+)$/
 
-function agentTool(tool: ConversationTool): string | undefined {
+function agentTool(tool: SessionTool): string | undefined {
   return tool.mcp
     ? tool.mcp.server === NESSA_AGENT_TOOLS
       ? tool.mcp.tool
@@ -176,20 +174,20 @@ function agentTool(tool: ConversationTool): string | undefined {
     : (prefixedAgentTool.exec(tool.title)?.[1] ?? tool.title)
 }
 
-function threadTool(tool: ConversationTool): string | undefined {
+function threadTool(tool: SessionTool): string | undefined {
   const name = agentTool(tool)
   return name !== undefined && threadTools.has(name) ? name : undefined
 }
 
-export function namedThread(tool: ConversationTool): string | undefined {
+export function namedThread(tool: SessionTool): string | undefined {
   const name = threadTool(tool)
   if (name === undefined) return undefined
   const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
-  const given = args?.threadId
+  const given = args?.sessionId
   if (typeof given === "string" && isChatId(given)) return given
   if (name !== "create_thread" || tool.status !== "completed") return undefined
   if (tool.structuredContent !== undefined) {
-    const answered = jsonObject(tool.structuredContent)?.threadId
+    const answered = jsonObject(tool.structuredContent)?.sessionId
     return typeof answered === "string" && isChatId(answered) ? answered : undefined
   }
   return answeredThreadId.exec(tool.details)?.[1]
@@ -201,7 +199,7 @@ export function namedThread(tool: ConversationTool): string | undefined {
  * reset does, so a running call's bar and the device's clock agree.
  */
 function subagentStep(
-  step: ConversationToolStep,
+  step: SessionToolStep,
   turnEnded: boolean,
   onClient: (ms: number | undefined) => number | undefined,
 ): StepPart {
@@ -219,7 +217,7 @@ function subagentStep(
 }
 
 export function toolStep(
-  tool: ConversationTool,
+  tool: SessionTool,
   clock: { turnEnded: boolean; serverNowMs: number; receivedAtMs: number },
 ): StepPart {
   const onClient = (ms: number | undefined) =>
@@ -277,7 +275,7 @@ export function toolStep(
   }
 }
 
-export function browserAnswer(tool: ConversationTool): StepPart["browser"] {
+export function browserAnswer(tool: SessionTool): StepPart["browser"] {
   const name = agentTool(tool)
   if (name === undefined || !isBrowserTool(name)) return undefined
   const result =

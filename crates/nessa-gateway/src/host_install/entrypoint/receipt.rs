@@ -64,7 +64,7 @@ mod tests {
             refused.line(&nonce),
             "NESSA-RECEIPT abcdefgh {\"ok\":false,\"refusal\":\"namespace_in_use\",\"detail\":\"held\"}\n"
         );
-        assert_eq!(Refusal::WrongGateway.wire(), json!("wrongGateway"));
+        assert_eq!(Refusal::WrongGateway.wire(), json!("wrong_gateway"));
     }
 
     #[test]

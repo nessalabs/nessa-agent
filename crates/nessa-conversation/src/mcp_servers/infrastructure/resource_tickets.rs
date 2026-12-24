@@ -12,7 +12,7 @@
 //! presented. A ticket ends exactly once
 //! (`every_ticket_ends_once_whatever_ends_it`): redeemed, expired, released
 //! with its app or conversation, or dropped with the store. Each end frees
-//! the held bytes, and each is audited against the `mcp.readResource` call
+//! the held bytes, and each is audited against the `mcpApps.getResource` call
 //! that read the bytes ([`HeldResource::record`]):
 //! - its issue by the conversation service (`TicketIssued`), naming the
 //!   ticket by [`ResourceTicketDigest::of`] the ticket `issue` answered,

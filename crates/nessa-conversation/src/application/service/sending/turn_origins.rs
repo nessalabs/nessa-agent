@@ -236,7 +236,7 @@ impl ConversationService {
 
     /// Read turn `execution` of `thread`, then each turn its input came from,
     /// until one whose input nobody relayed. Every thread read is checked
-    /// against `caller` as a `conversation.read` would be; the first one it
+    /// against `caller` as a `sessions.get` would be; the first one it
     /// may not read ends the chain there, as [`ChainEnd::Unreadable`].
     ///
     /// # Errors

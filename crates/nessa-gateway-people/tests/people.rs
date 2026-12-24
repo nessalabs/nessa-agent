@@ -9,8 +9,8 @@ use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, Perso
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::domain::{NormalizedEmail, OrganizationId, PersonName, PrincipalId};
 use nessa_contract_people::methods::{
-    PersonInvite, PersonInviteError, PersonInvites, PersonMembership, PersonRemove, PersonRename,
-    PersonRenameError, PersonRestore, PersonSetRole, PersonWithdrawInvite,
+    InvitesCreate, InvitesCreateError, InvitesList, InvitesRevoke, OrganizationGetMembershipSource,
+    PeopleRemove, PeopleRename, PeopleRenameError, PeopleRestore, PeopleSetRole,
 };
 use nessa_contract_people::shapes::MembershipSource as WireSource;
 use nessa_gateway_frame::testing::{owner, person};
@@ -183,11 +183,11 @@ async fn each_change(area: &PeopleArea) -> [Option<(bool, &'static str)>; 5] {
     let with_role = || json!({ "principalId": "ben", "role": "admin" });
     let email = json!({ "email": "ben@example.com", "role": "member" });
     [
-        code_of::<PersonInvite>(area, email).await,
-        code_of::<PersonWithdrawInvite>(area, json!({ "inviteId": "inv_1" })).await,
-        code_of::<PersonRemove>(area, person()).await,
-        code_of::<PersonRestore>(area, with_role()).await,
-        code_of::<PersonSetRole>(area, with_role()).await,
+        code_of::<InvitesCreate>(area, email).await,
+        code_of::<InvitesRevoke>(area, json!({ "inviteId": "inv_1" })).await,
+        code_of::<PeopleRemove>(area, person()).await,
+        code_of::<PeopleRestore>(area, with_role()).await,
+        code_of::<PeopleSetRole>(area, with_role()).await,
     ]
 }
 
@@ -204,7 +204,7 @@ async fn a_rename_reaches_the_registry_as_its_caller_asked_it() {
     let names = Arc::new(Names::default());
     let area = area(&names, None);
     let params = json!({ "revision": 4, "principalId": "ben", "displayName": "Ben K" });
-    let renamed = ask::<PersonRename>(&area, params).await.unwrap();
+    let renamed = ask::<PeopleRename>(&area, params).await.unwrap();
     assert_eq!(renamed.revision, 5);
     let asked = names.renamed.lock().unwrap().pop().unwrap();
     assert_eq!(
@@ -223,7 +223,7 @@ async fn a_rename_reaches_the_registry_as_its_caller_asked_it() {
         json!({ "revision": 4, "principalId": "ben", "displayName": " Ben" }),
     ] {
         assert_eq!(
-            ask::<PersonRename>(&area, params).await.err(),
+            ask::<PeopleRename>(&area, params).await.err(),
             Some(Refused::Shared(SharedRefusal::InvalidRequest))
         );
     }
@@ -235,11 +235,11 @@ async fn a_refused_rename_says_why_and_whether_it_may_have_happened() {
     for (fails, refused) in [
         (
             PersonAdminError::NotFound,
-            Refused::Because(PersonRenameError::PersonNotFound),
+            Refused::Because(PeopleRenameError::PersonNotFound),
         ),
         (
             PersonAdminError::Capacity,
-            Refused::Because(PersonRenameError::PersonCapacity),
+            Refused::Because(PeopleRenameError::PersonLimitReached),
         ),
         (
             PersonAdminError::RevisionConflict { revision: 9 },
@@ -247,7 +247,7 @@ async fn a_refused_rename_says_why_and_whether_it_may_have_happened() {
         ),
         (
             PersonAdminError::Unavailable,
-            Refused::Unknown(PersonRenameError::PersonStoreUnavailable),
+            Refused::Unknown(PeopleRenameError::Unavailable),
         ),
     ] {
         let names = Arc::new(Names {
@@ -255,7 +255,7 @@ async fn a_refused_rename_says_why_and_whether_it_may_have_happened() {
             ..Names::default()
         });
         let params = json!({ "revision": 4, "principalId": "ben", "displayName": "Ben" });
-        let answer = ask::<PersonRename>(&area(&names, None), params).await;
+        let answer = ask::<PeopleRename>(&area(&names, None), params).await;
         assert_eq!(answer.err(), Some(refused));
     }
 }
@@ -266,7 +266,7 @@ async fn each_change_reaches_the_roster_as_its_caller_asked_it() {
     let area = of(&pool);
     assert_eq!(each_change(&area).await, [None; 5]);
     let named = json!({ "email": " Eve@Example.COM ", "role": "admin", "displayName": "Eve" });
-    let invited = ask::<PersonInvite>(&area, named).await.unwrap();
+    let invited = ask::<InvitesCreate>(&area, named).await.unwrap();
     assert_eq!(invited.invite_id, "inv_7");
     let asked = pool.asked.lock().unwrap();
     let words: Vec<_> = asked.iter().map(|(words, _)| words.as_str()).collect();
@@ -292,7 +292,7 @@ async fn each_change_reaches_the_roster_as_its_caller_asked_it() {
 
 #[tokio::test]
 async fn each_refusal_of_the_roster_has_its_code_and_says_whether_the_change_may_have_happened() {
-    let store = (false, "person_store_unavailable");
+    let store = (false, "unavailable");
     let conflict = (true, "person_standing_conflict");
     let gone = (true, "person_not_found");
     let last = (true, "person_last_admin");
@@ -302,12 +302,12 @@ async fn each_refusal_of_the_roster_has_its_code_and_says_whether_the_change_may
             [(true, "membership_managed_by_provider"); 5],
         ),
         (HostedPeopleError::Invalid, [(true, "invalid_request"); 5]),
-        (HostedPeopleError::Capacity, [(true, "person_capacity"); 5]),
-        (HostedPeopleError::Conflict, [conflict; 5]),
         (
-            HostedPeopleError::Deposed,
-            [(true, "person_store_unavailable"); 5],
+            HostedPeopleError::Capacity,
+            [(true, "person_limit_reached"); 5],
         ),
+        (HostedPeopleError::Conflict, [conflict; 5]),
+        (HostedPeopleError::Deposed, [(true, "unavailable"); 5]),
         (HostedPeopleError::Unavailable, [store; 5]),
         (
             HostedPeopleError::NotFound,
@@ -335,20 +335,17 @@ async fn a_malformed_change_never_reaches_the_roster() {
         json!({ "email": "ben", "role": "member" }),
         json!({ "email": "ben@example.com", "role": "member", "displayName": " Ben" }),
     ] {
-        assert_eq!(code_of::<PersonInvite>(&area, params).await, invalid);
+        assert_eq!(code_of::<InvitesCreate>(&area, params).await, invalid);
     }
     let invite = json!({ "inviteId": "inv_01" });
-    assert_eq!(
-        code_of::<PersonWithdrawInvite>(&area, invite).await,
-        invalid
-    );
+    assert_eq!(code_of::<InvitesRevoke>(&area, invite).await, invalid);
     let after = json!({ "after": "invite" });
-    assert_eq!(code_of::<PersonInvites>(&area, after).await, invalid);
+    assert_eq!(code_of::<InvitesList>(&area, after).await, invalid);
     let nobody = json!({ "principalId": "" });
-    assert_eq!(code_of::<PersonRemove>(&area, nobody).await, invalid);
+    assert_eq!(code_of::<PeopleRemove>(&area, nobody).await, invalid);
     let nobody = || json!({ "principalId": "", "role": "member" });
-    assert_eq!(code_of::<PersonRestore>(&area, nobody()).await, invalid);
-    assert_eq!(code_of::<PersonSetRole>(&area, nobody()).await, invalid);
+    assert_eq!(code_of::<PeopleRestore>(&area, nobody()).await, invalid);
+    assert_eq!(code_of::<PeopleSetRole>(&area, nobody()).await, invalid);
     assert!(pool.asked.lock().unwrap().is_empty());
 }
 
@@ -357,8 +354,10 @@ async fn without_a_roster_people_are_managed_elsewhere() {
     let area = area(&Arc::default(), None);
     let elsewhere = Some((true, "membership_managed_by_provider"));
     assert_eq!(each_change(&area).await, [elsewhere; 5]);
-    assert_eq!(code_of::<PersonInvites>(&area, json!({})).await, elsewhere);
-    let membership = ask::<PersonMembership>(&area, json!({})).await.unwrap();
+    assert_eq!(code_of::<InvitesList>(&area, json!({})).await, elsewhere);
+    let membership = ask::<OrganizationGetMembershipSource>(&area, json!({}))
+        .await
+        .unwrap();
     assert_eq!((membership.source, membership.managed), (None, false));
 }
 
@@ -372,7 +371,9 @@ async fn membership_says_where_people_come_from_and_whether_they_are_managed_her
         (MembershipSource::Token, WireSource::Token, false),
     ] {
         let area = area(&Arc::default(), Some((&pool, source)));
-        let membership = ask::<PersonMembership>(&area, json!({})).await.unwrap();
+        let membership = ask::<OrganizationGetMembershipSource>(&area, json!({}))
+            .await
+            .unwrap();
         assert_eq!(
             (membership.source, membership.managed),
             (Some(wire), managed)
@@ -400,26 +401,26 @@ async fn waiting_invites_are_read_in_order_a_page_at_a_time() {
         ..Pool::default()
     });
     let area = of(&pool);
-    let first = ask::<PersonInvites>(&area, json!({})).await.unwrap();
+    let first = ask::<InvitesList>(&area, json!({})).await.unwrap();
     assert_eq!(
-        serde_json::to_value(&first.invites[..2]).unwrap(),
+        serde_json::to_value(&first.items[..2]).unwrap(),
         json!([
             {
                 "inviteId": "inv_1", "email": "ben@example.com", "role": "admin",
-                "displayName": "Ben", "invitedBy": "ada", "invitedAt": 40, "expiresAt": 90,
+                "displayName": "Ben", "invitedBy": "ada", "invitedAtSeconds": 40, "expiresAt": 90,
             },
             {
                 "inviteId": "inv_2", "email": "ben@example.com", "role": "admin",
-                "displayName": "Ben", "invitedAt": 40, "expiresAt": 90,
+                "displayName": "Ben", "invitedAtSeconds": 40, "expiresAt": 90,
             },
         ])
     );
-    assert_eq!(first.invites.len(), 32);
+    assert_eq!(first.items.len(), 32);
     assert_eq!(first.next.as_deref(), Some("inv_32"));
     let next = json!({ "after": first.next });
-    let last = ask::<PersonInvites>(&area, next).await.unwrap();
+    let last = ask::<InvitesList>(&area, next).await.unwrap();
     let ids: Vec<_> = last
-        .invites
+        .items
         .iter()
         .map(|each| each.invite_id.as_str())
         .collect();
@@ -429,8 +430,8 @@ async fn waiting_invites_are_read_in_order_a_page_at_a_time() {
 #[tokio::test]
 async fn unread_invites_are_refused() {
     for (fails, code) in [
-        (HostedPeopleError::Unavailable, "person_store_unavailable"),
-        (HostedPeopleError::Deposed, "person_store_unavailable"),
+        (HostedPeopleError::Unavailable, "unavailable"),
+        (HostedPeopleError::Deposed, "unavailable"),
         (
             HostedPeopleError::ManagedByProvider,
             "membership_managed_by_provider",
@@ -440,7 +441,7 @@ async fn unread_invites_are_refused() {
             fails: Some(fails),
             ..Pool::default()
         });
-        let refused = code_of::<PersonInvites>(&of(&pool), json!({})).await;
+        let refused = code_of::<InvitesList>(&of(&pool), json!({})).await;
         assert_eq!(refused.map(|(_, code)| code), Some(code));
     }
 }
@@ -453,8 +454,8 @@ async fn an_invite_whose_answer_is_lost_may_have_been_sent() {
     });
     let params = json!({ "email": "ben@example.com", "role": "member" });
     assert_eq!(
-        ask::<PersonInvite>(&of(&pool), params).await.err(),
-        Some(Refused::Unknown(PersonInviteError::PersonStoreUnavailable))
+        ask::<InvitesCreate>(&of(&pool), params).await.err(),
+        Some(Refused::Unknown(InvitesCreateError::Unavailable))
     );
     assert_eq!(pool.asked.lock().unwrap().len(), 1);
 }

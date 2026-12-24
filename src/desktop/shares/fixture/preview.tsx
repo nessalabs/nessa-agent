@@ -285,7 +285,7 @@ const theirIssueId = theirIssues.seed({
 }).issueId
 if (regressions)
   theirIssues.touch(theirIssueId, {
-    lead: { threadId: "chat-beds", startedAt: now },
+    lead: { sessionId: "chat-beds", startedAtMs: now },
     comment: "Check the planting dates.",
   })
 theirIssues.seed({ projectId: theirBoard, title: "Add a second soil sensor" })

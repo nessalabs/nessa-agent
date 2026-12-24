@@ -74,7 +74,7 @@ tracks the build.
 
 Every key is the owner (organization, owner kind and id) plus the project. Each
 person's default channel is called `default`, so a project id alone is
-never a key. Every `issue.*` call checks that the caller may use the
+never a key. Every `issues.*` call checks that the caller may use the
 project, the same check as the channel.
 
 The version moves on with every change of source, even back to an earlier
@@ -83,7 +83,7 @@ nothing about.
 
 ## Making a project with a GitHub source
 
-New project sends the chosen source with `channel.create`. The channel's id
+New project sends the chosen source with `projects.create`. The channel's id
 already follows from the request id, so the gateway knows it before the
 channel exists.
 
@@ -97,10 +97,10 @@ stateDiagram-v2
 ```
 
 While the row is **pending** the project does not exist yet. Nothing syncs
-it, and `issue.create` treats it as a GitHub project. A refused create
+it, and `issues.create` treats it as a GitHub project. A refused create
 removes the row; a sweep removes pending rows older than a day. Once the
 channel is made, the row is **armed** and the first sync starts. If the
-gateway stops between the two, the next `issue.readSource` or `issue.sync`
+gateway stops between the two, the next `issues.getSource` or `issues.syncSource`
 arms it once the channel shows. Two creates under one request share the
 project id, so they take turns, from choosing the source to making the
 channel, Nessa's own source included: the second then finds the first's
@@ -119,8 +119,8 @@ again and never applies what an event says.
 
 - **The source is armed or set to a repository.**
 - **The person opens the Issues layout** on a GitHub project, or presses
-  **Sync now**. Both call `issue.sync`, which answers at once; the status
-  line follows the sync through the `source` that `issue.follow` tells.
+  **Sync now**. Both call `issues.syncSource`, which answers at once; the status
+  line follows the sync through the `source` that `issues.follow` tells.
 - **A timer**, every 15 minutes per GitHub project, spread out. After a
   restart the first one comes within a few minutes, so a trigger lost in
   the restart is soon made up.
@@ -164,7 +164,7 @@ as the write:
   mirror links. A person can link any GitHub issue from their issues; the
   sync never adopts such an issue, and nobody can unlink a mirror's own
   link (`issue_mirror_field`).
-- **No top-level issue of Nessa's own in a GitHub project.** `issue.create`
+- **No top-level issue of Nessa's own in a GitHub projects.** `issues.create`
   reads the source, pending included, in the insert's transaction. A
   split's child under a mirror is a Nessa issue and is allowed: its parent
   is the mirror. Issues a project had before it switched to GitHub stay.
@@ -188,7 +188,7 @@ sequenceDiagram
 
 ## Changing the source
 
-`issue.setSource` never waits for a sync. It moves the version on and
+`issues.setSource` never waits for a sync. It moves the version on and
 answers; a running sync finds its later writes refused. A new repository
 starts unread. Mirrors of an old repository keep their links and are no
 longer followed. Switching to Nessa stops syncing; switching back starts it.
@@ -224,7 +224,7 @@ stateDiagram-v2
 
 ## What the window shows
 
-`issue.readSource` answers the source and its sync status. One calm line
+`issues.getSource` answers the source and its sync status. One calm line
 under the project's name:
 
 | State | Line |

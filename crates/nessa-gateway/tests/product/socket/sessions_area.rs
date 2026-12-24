@@ -1,26 +1,29 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use nessa_contract_people::methods::SharesListReceived;
+use nessa_contract_people::methods::SharesListReceivedError;
+use nessa_contract_people::shapes::{SharesListReceivedParams, SharesListReceivedResult};
+use nessa_contract_sessions::methods::{SessionsAddNote, TurnsStop};
+use nessa_contract_sessions::shapes::{
+    SessionCommandReceipt, SessionCommandStage, SessionMessageReceipt, SessionMessageState,
+    SessionsAddNoteParams, TurnsStopParams,
+};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::{Method, SharedRefusal};
-use nessa_contract_people::shapes::{ShareReceivedParams, ShareReceivedResult};
-use nessa_contract_sessions::shapes::{ConversationCommandReceipt, ConversationCommandStage, ConversationMessageParams, ConversationMessageReceipt, ConversationMessageState, ConversationStopParams};
-use nessa_contract_people::methods::ShareReceived;
-use nessa_contract_sessions::methods::{ConversationMessage, ConversationStop};
-use nessa_contract_people::methods::ShareReceivedError;
 use serde_json::{json, Value};
 
-pub(super) const STOP: &str = "conversation.stop";
+pub(super) const STOP: &str = "turns.stop";
 
 pub(super) fn stop(conversation: &str) -> Value {
-    json!({ "conversationId": conversation, "requestId": "stop", "executionId": "run" })
+    json!({ "sessionId": conversation, "requestId": "stop", "turnId": "run" })
 }
 
-pub(super) const MESSAGE: &str = "conversation.message";
+pub(super) const MESSAGE: &str = "sessions.addNote";
 
 pub(super) fn message(conversation: &str) -> Value {
     json!({
-        "conversationId": conversation,
+        "sessionId": conversation,
         "requestId": "message",
         "text": "hello",
         "delivery": "next_turn",

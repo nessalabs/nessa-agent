@@ -540,7 +540,7 @@ async fn a_restored_catalogue_lists_for_the_new_local_owner() {
     .unwrap();
     fs::write(
         metadata_dir.join("summary-00000000-0000-4000-8000-000000000001"),
-        br#"{"conversationId":"00000000-0000-4000-8000-000000000001","title":"Quarterly","preview":"notes","updatedAtMs":42,"archived":false}"#,
+        br#"{"sessionId":"00000000-0000-4000-8000-000000000001","title":"Quarterly","preview":"notes","updatedAtMs":42,"archived":false}"#,
     )
     .unwrap();
     let namespace = root.path().join("gateway");
@@ -786,7 +786,7 @@ fn a_deleted_deferred_conversation_is_not_fetched() {
     let id = "00000000-0000-4000-8000-0000000000d1";
     fs::write(
         metadata.join(format!("tombstone-{id}")),
-        format!(r#"{{"conversationId":"{id}","erased":true}}"#),
+        format!(r#"{{"sessionId":"{id}","erased":true}}"#),
     )
     .unwrap();
     fs::write(
@@ -934,7 +934,7 @@ fn install_fenced(namespace: &std::path::Path, live: &std::path::Path, deleted: 
     .unwrap();
     fs::write(
         metadata.join(format!("tombstone-{deleted}")),
-        format!(r#"{{"conversationId":"{deleted}","erased":true}}"#),
+        format!(r#"{{"sessionId":"{deleted}","erased":true}}"#),
     )
     .unwrap();
     fs::create_dir_all(namespace).unwrap();
@@ -1075,7 +1075,7 @@ fn a_summary_keeps_its_title_and_the_conversation_keeps_its_owner() {
     // record supplies the owner and which supplies the title.
     fs::write(
         metadata.join("summary-conv-real"),
-        br#"{"conversationId":"conv-real","title":"Quarterly","preview":"notes","updatedAtMs":42,"archived":false}"#,
+        br#"{"sessionId":"conv-real","title":"Quarterly","preview":"notes","updatedAtMs":42,"archived":false}"#,
     )
     .unwrap();
     fs::write(
@@ -1085,12 +1085,12 @@ fn a_summary_keeps_its_title_and_the_conversation_keeps_its_owner() {
     .unwrap();
     fs::write(
         metadata.join("summary-conv-title-only"),
-        br#"{"conversationId":"conv-title-only","title":"Orphan","updatedAtMs":1,"archived":false}"#,
+        br#"{"sessionId":"conv-title-only","title":"Orphan","updatedAtMs":1,"archived":false}"#,
     )
     .unwrap();
     fs::write(
         metadata.join("tombstone-conv-gone"),
-        br#"{"conversationId":"conv-gone","erased":true}"#,
+        br#"{"sessionId":"conv-gone","erased":true}"#,
     )
     .unwrap();
     let namespace = root.path().join("gateway");
@@ -1174,7 +1174,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
     let deleted = "00000000-0000-4000-8000-0000000000dd";
     fs::write(
         metadata.join(format!("tombstone-{deleted}")),
-        format!(r#"{{"conversationId":"{deleted}","erased":true}}"#),
+        format!(r#"{{"sessionId":"{deleted}","erased":true}}"#),
     )
     .unwrap();
     let namespace = root.path().join("gateway");
@@ -1211,7 +1211,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
                 ),
                 PrincipalId::new("restored").unwrap(),
                 "panel".into(),
-                "conversation.create".into(),
+                "sessions.create".into(),
                 1,
             )
             .unwrap(),
@@ -1239,7 +1239,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
                 ),
                 PrincipalId::new("person-other").unwrap(),
                 "panel".into(),
-                "conversation.create".into(),
+                "sessions.create".into(),
                 1,
             )
             .unwrap(),
@@ -1835,7 +1835,7 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
                     owner.clone(),
                     PrincipalId::new("person-old").unwrap(),
                     "panel".into(),
-                    "conversation.create".into(),
+                    "sessions.create".into(),
                     1,
                 )
                 .unwrap(),

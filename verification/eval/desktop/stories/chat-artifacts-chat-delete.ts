@@ -11,7 +11,7 @@ export default story(
   {
     rule: "ARTIFACT-011",
     scenario: "chat-delete-keeps-or-takes-artifacts",
-    needs: ["world.local", "agent.mock", "artifact.comments", "artifact.library"],
+    needs: ["world.local", "agent.mock", "artifacts.listComments", "artifacts.list"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -34,7 +34,7 @@ export default story(
     const kept = await published("kept.md")
     const taken = await published("taken.md")
     const comment = {
-      conversationId: kept.chat,
+      sessionId: kept.chat,
       requestId: randomUUID(),
       artifactId: kept.artifactId,
       version: 1,
@@ -42,16 +42,16 @@ export default story(
     }
     await owner.artifacts.addComment(...sameAsk(comment))
 
-    await owner.sessions.delete({ conversationId: kept.chat })
+    await owner.sessions.delete({ sessionId: kept.chat })
     await owner.sessions.delete({
-      conversationId: taken.chat,
+      sessionId: taken.chat,
       deleteArtifacts: true,
     })
 
     const { rows, whole } = await libraryRows(owner)
     assert.equal(whole, true)
     assert.deepEqual(
-      rows.map((row) => [row.name, row.artifactId, row.conversationId, row.reach]),
+      rows.map((row) => [row.name, row.artifactId, row.sessionId, row.reach]),
       [["kept.md", kept.artifactId, undefined, "own"]],
       "the artifact outlives its chat, unless it was asked to go too",
     )
@@ -59,7 +59,7 @@ export default story(
       await refusal(
         owner.artifacts.addComment({ ...comment }, { requestId: randomUUID() }),
       ),
-      "conversation_deleted",
+      "session_deleted",
       "no comment is written through a deleted chat",
     )
   },

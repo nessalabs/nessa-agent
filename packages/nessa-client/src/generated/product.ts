@@ -2,8 +2,8 @@
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
 /** Why the gateway refused an enterprise method. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment); nothing changed. enterprise_unavailable: the organization link, its authority or the registry could not be reached in time, the authority was busy, or the leave's outcome could not be recorded; members may have been bound or published, and a leave may still land, so read enterprise.status or ask again. */
 export const EnterpriseErrorCode = {
-  EnterpriseNotConfigured: "enterprise_not_configured",
-  EnterpriseUnavailable: "enterprise_unavailable",
+  NotSupported: "not_supported",
+  Unavailable: "unavailable",
 } as const
 export type EnterpriseErrorCode =
   (typeof EnterpriseErrorCode)[keyof typeof EnterpriseErrorCode]
@@ -43,7 +43,7 @@ export interface EnterpriseViewAge {
   fresh: boolean
 }
 /** Result of enterprise.status: the enterprise this gateway's organization is in, from the view it holds. Before the first view arrives the method answers enterprise_unavailable. */
-export interface EnterpriseStatusResult {
+export interface EnterpriseGetResult {
   /** The enterprise's id. */
   enterpriseId: string
   /** What the enterprise is called. */
@@ -60,46 +60,49 @@ export interface EnterpriseStatusResult {
   view: EnterpriseViewAge
 }
 /** Whether the organization's people show in the enterprise directory. Hidden stops discovery only: people already working together keep working. */
-export const OrgDirectoryListing = { Listed: "listed", Hidden: "hidden" } as const
-export type OrgDirectoryListing =
-  (typeof OrgDirectoryListing)[keyof typeof OrgDirectoryListing]
+export const OrganizationDirectoryListing = {
+  Listed: "listed",
+  Hidden: "hidden",
+} as const
+export type OrganizationDirectoryListing =
+  (typeof OrganizationDirectoryListing)[keyof typeof OrganizationDirectoryListing]
 /** The organization's own rule for its place in the enterprise. The registry keeps it; the enterprise sees it only in the organization's next publication. */
-export interface OrgRule {
-  directory: OrgDirectoryListing
+export interface OrganizationRule {
+  directory: OrganizationDirectoryListing
   /** Whether people here may share work with other organizations of the enterprise. */
   sharingOut: boolean
   /** Whether people of other organizations may share work with people here. */
   sharingIn: boolean
 }
 /** Result of org.policy.get: the organization's rule as its registry holds it. */
-export interface OrgPolicyGetResult {
+export interface OrganizationGetPolicyResult {
   /** The registry revision read. org.policy.set takes it back as its base. */
   revision: number
-  rule: OrgRule
+  rule: OrganizationRule
   /** False while no admin has set a rule: rule is then the enterprise's own policy as the held view shows it (listed, sharing both ways without a view), which applies while the organization publishes none. */
   chosen: boolean
 }
 /** An organization admin sets the organization's rule, or clears it back to the default. */
-export interface OrgPolicySetParams {
+export interface OrganizationSetPolicyParams {
   /** The registry revision the change was made from, as org.policy.get read it. Any other revision is refused revision_conflict and nothing changes. */
-  revision: number
+  ifRevision: number
   /** The new rule; null clears it back to the default. */
-  rule: OrgRule | null
+  rule: OrganizationRule | null
 }
 /** A saved rule, recorded with who set it. The enterprise sees it once the organization publishes, within seconds. */
-export interface OrgPolicySetResult {
+export interface OrganizationSetPolicyResult {
   /** The registry revision holding the rule. Setting the rule it already has writes nothing and answers the current revision. */
   revision: number
 }
 /** Why the gateway refused an organization rule method; nothing changed. invalid_request: the parameters are not a rule and a revision. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). org_policy_unavailable: the registry could not be read or written. org_policy_capacity: the registry is full. */
-export const OrgPolicyErrorCode = {
+export const OrganizationPolicyErrorCode = {
   InvalidRequest: "invalid_request",
-  RevisionConflict: "revision_conflict",
-  OrgPolicyUnavailable: "org_policy_unavailable",
-  OrgPolicyCapacity: "org_policy_capacity",
+  RevisionMoved: "revision_moved",
+  Unavailable: "unavailable",
+  OrganizationPolicyLimitReached: "organization_policy_limit_reached",
 } as const
-export type OrgPolicyErrorCode =
-  (typeof OrgPolicyErrorCode)[keyof typeof OrgPolicyErrorCode]
+export type OrganizationPolicyErrorCode =
+  (typeof OrganizationPolicyErrorCode)[keyof typeof OrganizationPolicyErrorCode]
 /** Result of enterprise.leave: the organization published who its members are and the enterprise recorded the leave. The authority finishes it, making the organization an enterprise of one with every member it published or bound, no sooner than the view's maximum age later. Asking again answers the state the held view shows. */
 export interface EnterpriseLeaveResult {
   /** The organization's state in the enterprise: leaving until the authority finishes the leave. */
@@ -111,7 +114,7 @@ export interface EnterpriseTokenParams {
   token: string
 }
 /** Result of enterprise.inspectInvite: decoded token fields and fingerprint, with no network call. */
-export interface EnterpriseInspectInviteResult {
+export interface EnterpriseGetInviteResult {
   /** The enterprise's id. */
   enterprise: string
   /** The enterprise's name. */
@@ -150,7 +153,7 @@ export type EnterpriseJoinErrorCode =
 export const EnterpriseAdminErrorCode = {
   EnterpriseRefused: "enterprise_refused",
   EnterpriseSignInRequired: "enterprise_sign_in_required",
-  RevisionConflict: "revision_conflict",
+  RevisionMoved: "revision_moved",
 } as const
 export type EnterpriseAdminErrorCode =
   (typeof EnterpriseAdminErrorCode)[keyof typeof EnterpriseAdminErrorCode]
@@ -178,9 +181,9 @@ export interface EnterpriseOpenInvite {
   expiresAtMs: number
 }
 /** Result of enterprise.invites: the enterprise's open invites from the held view. */
-export interface EnterpriseInvitesResult {
+export interface EnterpriseListInvitesResult {
   /** Open invites in the held enterprise view. */
-  invites: EnterpriseOpenInvite[]
+  items: EnterpriseOpenInvite[]
   /** False when the held view lists more open invites than fit in one response. */
   complete: boolean
 }
@@ -211,7 +214,7 @@ export interface EnterprisePrepareAdminPayload {
   invite?: string
   /** The organization's id, for enterprise.removeOrg. */
   organization?: string
-  policy?: OrgRule
+  policy?: OrganizationRule
   identity?: EnterpriseIdentitySource
   /** The enterprise person ids of the enterprise admins, for enterprise.admins.set. */
   admins?: string[]
@@ -221,7 +224,7 @@ export interface EnterprisePrepareAdminPayload {
   displayName?: string
 }
 /** Ask the gateway for the expected revision and OIDC nonce for an enterprise admin change. */
-export interface EnterprisePrepareAdminParams {
+export interface EnterprisePrepareChangeParams {
   /** The enterprise admin method to prepare. */
   method:
     | "enterprise.invite"
@@ -237,9 +240,9 @@ export interface EnterprisePrepareAdminParams {
   params: EnterprisePrepareAdminPayload
 }
 /** Result of enterprise.prepareAdmin: revision and OIDC nonce (null in an enterprise of one) for an admin change. */
-export interface EnterprisePrepareAdminResult {
+export interface EnterprisePrepareChangeResult {
   /** The enterprise revision the change must commit against. */
-  expectedRevision: number
+  revision: number
   /** Base64url admin intent nonce for the OIDC ID token, or null in an enterprise of one. */
   nonce: string | null
   /** The enterprise's OIDC issuer. */
@@ -248,18 +251,18 @@ export interface EnterprisePrepareAdminResult {
   clientId: string
 }
 /** Issue an invite for an organization to join the enterprise. */
-export interface EnterpriseInviteParams {
+export interface EnterpriseCreateInviteParams {
   /** The name for the invited organization. */
   organizationName: string
   /** When the invite expires, Unix milliseconds. */
   expiresAtMs: number
   /** The enterprise revision the change must commit against. */
-  expectedRevision: number
+  ifRevision: number
   /** The OIDC ID token proving the admin's intent in a served enterprise. */
   idToken?: string
 }
 /** Result of enterprise.invite: the new invite token and fingerprint. */
-export interface EnterpriseInviteResult {
+export interface EnterpriseCreateInviteResult {
   /** The enterprise revision at which the invite committed. */
   revision: number
   /** The invite's opaque reference. */
@@ -272,28 +275,28 @@ export interface EnterpriseInviteResult {
   expiresAtMs: number
 }
 /** Withdraw an open enterprise invite by its InviteRef. */
-export interface EnterpriseWithdrawInviteParams {
+export interface EnterpriseRevokeInviteParams {
   /** The open invite's opaque reference. */
   invite: string
   /** The enterprise revision the change must commit against. */
-  expectedRevision: number
+  ifRevision: number
   /** The OIDC ID token proving the admin's intent in a served enterprise. */
   idToken?: string
 }
 /** Remove a member organization from the enterprise. */
-export interface EnterpriseRemoveOrgParams {
+export interface EnterpriseRemoveOrganizationParams {
   /** The organization's id. */
   organization: string
   /** The enterprise revision the change must commit against. */
-  expectedRevision: number
+  ifRevision: number
   /** The OIDC ID token proving the admin's intent in a served enterprise. */
   idToken?: string
 }
 /** Set the enterprise's default organization policy. */
 export interface EnterpriseSetPolicyParams {
-  policy: OrgRule
+  policy: OrganizationRule
   /** The enterprise revision the change must commit against. */
-  expectedRevision: number
+  ifRevision: number
   /** The OIDC ID token proving the admin's intent in a served enterprise. */
   idToken?: string
 }
@@ -301,27 +304,27 @@ export interface EnterpriseSetPolicyParams {
 export interface EnterpriseSetIdentityParams {
   identity: EnterpriseIdentitySource
   /** The enterprise revision the change must commit against. */
-  expectedRevision: number
+  ifRevision: number
   /** The OIDC ID token proving the admin's intent in a served enterprise. */
   idToken?: string
 }
 /** Replace the enterprise's list of enterprise admins. */
-export interface EnterpriseAdminsSetParams {
+export interface EnterpriseSetAdminsParams {
   /** The enterprise person ids of the enterprise admins. */
   admins: string[]
   /** The enterprise revision the change must commit against. */
-  expectedRevision: number
+  ifRevision: number
   /** The OIDC ID token proving the admin's intent in a served enterprise. */
   idToken?: string
 }
 /** Rename a person at the enterprise. */
-export interface EnterprisePersonRenameParams {
+export interface EnterpriseRenamePersonParams {
   /** The enterprise person id to rename. */
   person: string
   /** The person's new display name. */
   displayName: string
   /** The enterprise revision the change must commit against. */
-  expectedRevision: number
+  ifRevision: number
   /** The OIDC ID token proving the admin's intent in a served enterprise. */
   idToken?: string
 }
@@ -330,12 +333,12 @@ export interface EnterprisePersonStandingParams {
   /** The enterprise person id. */
   person: string
   /** The enterprise revision the change must commit against. */
-  expectedRevision: number
+  ifRevision: number
   /** The OIDC ID token proving the admin's intent in a served enterprise. */
   idToken?: string
 }
 /** List every person the enterprise holds (including suspended and removed), in pages of 32. */
-export interface EnterprisePeopleParams {
+export interface EnterpriseListPeopleParams {
   /** Optional case-insensitive filter matching display name or verified email. */
   query?: string
   /** Optional person id cursor from the previous page. */
@@ -357,14 +360,14 @@ export interface EnterprisePeoplePerson {
   organizations: EnterprisePeopleOrg[]
 }
 /** A page of enterprise people returned by enterprise.people. */
-export interface EnterprisePeopleResult {
-  people: EnterprisePeoplePerson[]
-  after: string | null
+export interface EnterpriseListPeopleResult {
+  items: EnterprisePeoplePerson[]
+  next: string | null
 }
 /** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
 export interface SharedResourceRef {
   /** What kind of work it is. */
-  kind: "channel" | "conversation" | "issue"
+  kind: "project" | "session" | "issue"
   /** The channel, conversation or issue id. */
   id: string
 }
@@ -381,7 +384,7 @@ export interface ShareSubjectRef {
 export const ShareAccessLevel = { Read: "read", Comment: "comment", Use: "use" } as const
 export type ShareAccessLevel = (typeof ShareAccessLevel)[keyof typeof ShareAccessLevel]
 /** Share work with a person or a team, or change the access or end time of the share they already hold. Only someone in the work's owner may. A share never lets its holder share on, move, delete or change the work. */
-export interface ShareGrantParams {
+export interface SharesSetParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   resource: SharedResourceRef
@@ -390,16 +393,16 @@ export interface ShareGrantParams {
   /** When the share ends, in Unix milliseconds; after now. Absent for a share with no end. */
   endsAtMs?: number
   /** The revision the caller read the share at. The change is made only while the share is still at it (share_changed otherwise). */
-  expectedRevision?: number
+  ifRevision?: number
 }
 /** Stop sharing work with a person or a team. Only someone in the work's owner may; their next step is refused. */
-export interface ShareRevokeParams {
+export interface SharesRevokeParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   resource: SharedResourceRef
   subject: ShareSubjectRef
   /** The revision the caller read the share at. */
-  expectedRevision?: number
+  ifRevision?: number
 }
 /** Result of share.grant or share.revoke. */
 export interface ShareChangeResult {
@@ -434,13 +437,13 @@ export interface ShareView {
   revision: number
 }
 /** The shares on one piece of work, for someone in its owner. */
-export interface ShareListParams {
+export interface SharesListParams {
   resource: SharedResourceRef
 }
 /** Every share on the work, live and ended, oldest first. */
-export interface ShareListResult {
+export interface SharesListResult {
   /** At most 64. */
-  shares: ShareView[]
+  items: ShareView[]
   /** The gateway's clock when it read these shares: a share whose endsAtMs is at or before it has ended. */
   serverNowMs: number
 }
@@ -450,38 +453,38 @@ export interface ShareReceivedCursor {
   subject: ShareSubjectRef
 }
 /** What is shared with the caller or a team they are in now, a page at a time. The first page names no cursor. */
-export interface ShareReceivedParams {
+export interface SharesListReceivedParams {
   /** Absent on the first page. */
-  cursor?: ShareReceivedCursor
+  after?: ShareReceivedCursor
 }
 /** One page of the shares that reach the caller. A share that has ended is listed so the caller can be told it ended. */
-export interface ShareReceivedResult {
+export interface SharesListReceivedResult {
   /** At most 32. */
-  shares: ShareView[]
+  items: ShareView[]
   /** The gateway's clock when it read these shares: a share whose endsAtMs is at or before it has ended. */
   serverNowMs: number
   /** Present when there may be more. */
   next?: ShareReceivedCursor
 }
 /** The chats of one project, as a share of it, or of a chat in it, lets the caller read them. */
-export interface ShareChatsParams {
+export interface SharesListSessionsParams {
   /** The shared project's channel id, as share.received names it. */
-  channelId: string
+  projectId: string
 }
 /** The unarchived chats in that project the caller may read now, newest first, each admitted by the same conversation.read decision every read takes. A project that reaches the caller no chat, or is not there, answers none. */
-export interface ShareChatsResult {
+export interface SharesListSessionsResult {
   /** At most 200. */
-  chats: ConversationSummary[]
+  items: SessionSummary[]
   /** False when more chats than these were left out. */
   complete: boolean
 }
 /** Who in the caller's organization work can be shared with. */
-export interface ShareCandidatesParams {
+export interface SharesGetCandidatesParams {
   /** Only the people whose principal id, and the teams whose name or id, contain this text, ignoring case: how a picker reaches someone a full answer left out. */
   query?: string
 }
 /** The people of the caller's organization, the caller first, and its teams, the root first. Nobody outside the organization is listed. Whether a share is given is still share.grant's to decide. */
-export interface ShareCandidatesResult {
+export interface SharesGetCandidatesResult {
   /** At most 128. */
   people: OwnerPerson[]
   /** At most 256. */
@@ -503,13 +506,13 @@ export const ShareErrorCode = {
   InvalidRequest: "invalid_request",
   ShareNotFound: "share_not_found",
   ShareSubjectNotFound: "share_subject_not_found",
-  ShareChanged: "share_changed",
-  ShareCapacity: "share_capacity",
-  ShareStoreUnavailable: "share_store_unavailable",
+  RevisionMoved: "revision_moved",
+  ShareLimitReached: "share_limit_reached",
+  Unavailable: "unavailable",
 } as const
 export type ShareErrorCode = (typeof ShareErrorCode)[keyof typeof ShareErrorCode]
 /** Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use connect instead of building this payload. */
-export interface SessionChallenge {
+export interface ConnectionChallenge {
   /** Lowest protocol version accepted by the gateway. */
   minVersion: number
   /** Highest protocol version accepted by the gateway. */
@@ -517,7 +520,7 @@ export interface SessionChallenge {
   /** Single-handshake challenge value to return unchanged when authenticating. */
   nonce: string
   /** Challenge deadline as Unix seconds, rounded up from millisecond wall time. The server enforces one monotonic timeout including challenge delivery; expiry closes with retryable handshake_timeout. */
-  expiresAt: number
+  expiresAtSeconds: number
 }
 /** Caller identification sent during the product handshake. This metadata does not grant permissions. */
 export interface ProductClientMetadata {
@@ -541,7 +544,7 @@ export interface ProductSurface {
   instance: string
 }
 /** Wire request for session.authenticate. connect builds this after validating the server challenge; a successful response is ProductSessionReady. */
-export interface SessionAuthenticateParams {
+export interface ConnectionAuthenticateParams {
   /** Lowest protocol version supported by this client. */
   minVersion: number
   /** Highest protocol version supported by this client. */
@@ -556,7 +559,7 @@ export interface SessionAuthenticateParams {
   surface: ProductSurface
 }
 /** Authenticated connection snapshot returned by the product handshake and auth.session(). Links the principal, organization membership, credential, and gateway. It describes current restrictions; the server checks current authorization again for every command. */
-export interface ProductSessionReady {
+export interface ConnectionReady {
   /** Negotiated product protocol version. */
   version: 1
   /** Identifier of the connected gateway. */
@@ -574,7 +577,7 @@ export interface ProductSessionReady {
   /** Gateway audience to which the credential is bound. */
   audienceId: string
   /** Exclusive Unix seconds, or null for no expiry. */
-  expiresAt: number | null
+  expiresAtSeconds: number | null
   /** Every restriction on the session credential is included. If the complete snapshot cannot fit, the gateway refuses the response. */
   complete: true
   /** Every current credential restriction. The response must fit an ordinary frame. */
@@ -633,16 +636,16 @@ export interface ProductCredentialMetadata {
   /** Gateway audience allowed to accept this credential. */
   audienceId: string
   /** Creation time in Unix seconds. */
-  issuedAt: number
+  issuedAtSeconds: number
   /** Exclusive Unix seconds, or null for no expiry. */
-  expiresAt: number | null
+  expiresAtSeconds: number | null
   /** Revocation time in Unix seconds, or null if not revoked. */
-  revokedAt: number | null
+  revokedAtSeconds: number | null
   /** All action/resource restrictions evaluated along with current server policy. */
   grants: ProductGrant[]
 }
 /** Wire input for issuing a scoped credential. Prefer client.organization.issueCredential, which makes the request ID. Reuse the same ID and inputs when explicitly retrying an uncertain result. */
-export interface CredentialIssueParams {
+export interface CredentialsIssueParams {
   /** Idempotency key identifying this issuance operation. */
   requestId: string
   /** Identity the new credential will authenticate. */
@@ -650,24 +653,24 @@ export interface CredentialIssueParams {
   /** Organization membership associated with that principal. */
   membership: ProductMembership
   /** Exclusive Unix seconds, or null for no expiry. */
-  expiresAt?: number | null
+  expiresAtSeconds?: number | null
   /** Requested action/resource restrictions; at least one is required. */
   grants: ProductGrant[]
 }
 /** Request one page of credential metadata. */
-export interface CredentialListParams {
+export interface CredentialsListParams {
   /** The previous page's next cursor. Omit for the first page. */
   after?: string
 }
 /** Wire input for credential.revoke. Prefer client.organization.revokeCredential, which makes the request ID. */
-export interface CredentialRevokeParams {
+export interface CredentialsRevokeParams {
   /** Idempotency key to reuse for retries of this revocation. */
   requestId: string
   /** Identifier of the credential to revoke. */
   credentialId: string
 }
 /** Wire input for credential.issueWindow: mint one credential on the gateway's catalogue-owner principal (surface:nessa-panel when provisioned, else the owner) with its grants, without rotating existing credentials. */
-export interface CredentialIssueWindowParams {
+export interface CredentialsIssueForWindowParams {
   /** Stable client key (such as a laptop's host-client key), carried in the issued credential id so later mints for the same client revoke only its earlier credentials. */
   client: string
 }
@@ -679,39 +682,39 @@ export interface IssuedCredentialResult {
   secret: string
 }
 /** Response when the issuance request ID already completed. Metadata is returned, but the original secret cannot be recovered by retrying. */
-export interface ExistingCredentialResult {
+export interface CredentialsIssueResult {
   /** Metadata for the previously issued credential. */
   credential: ProductCredentialMetadata
   /** Always true: this response does not contain a usable secret. */
   secretUnavailable: true
 }
 /** Credentials visible to the authorized caller, without secret evidence. */
-export interface CredentialListResult {
+export interface CredentialsListResult {
   /** Non-secret credential records returned by the gateway. */
-  credentials: ProductCredentialMetadata[]
+  items: ProductCredentialMetadata[]
   /** Ids, among these credentials, that can do nothing any more and have to be made again: a paired device that no longer holds what its pairing gave, or a credential with no permission this gateway knows. Absent when there is none. */
   outdated?: string[]
   /** Send as after to read the next page. Absent at the end. */
   next?: string
 }
 /** Acknowledgement of a credential revocation. */
-export interface CredentialRevokeResult {
+export interface CredentialsRevokeResult {
   /** Identifier of the revoked credential. */
   credentialId: string
   /** Authorization-state revision returned by the mutation. */
   revision: number
 }
 /** The caller's organization's groups, read at one registry revision. Only an organization admin may list them or their members (Cedar organization.manage). */
-export interface GroupListResult {
+export interface GroupsListResult {
   /** The registry revision this list was read at. Every group change names it. */
   revision: number
   /** The organization's live groups, the root group first. Deleted groups are not listed. */
-  groups: GroupView[]
+  items: GroupView[]
 }
 /** One live group. */
 export interface GroupView {
   /** The group's id. */
-  id: string
+  groupId: string
   /** The group this one sits under; null only for the organization's root group, which every member reaches and which is never moved or deleted. */
   parentId: string | null
   /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
@@ -729,47 +732,47 @@ export interface GroupMemberView {
   displayName?: PersonName
 }
 /** List the memberships put directly in one group. */
-export interface GroupMembersParams {
+export interface GroupsListMembersParams {
   /** A live group of the caller's organization. */
   groupId: string
 }
 /** One group's members at one registry revision: those put directly in it, and for the root every person in the organization. */
-export interface GroupMembersResult {
+export interface GroupsListMembersResult {
   /** The registry revision the members were read at. */
   revision: number
   /** The group read. */
   groupId: string
   /** The memberships put directly in the group. A member also reaches every group above it. */
-  members: GroupMemberView[]
+  items: GroupMemberView[]
 }
 /** Make a group under a live group. A chain from any group up to the root holds at most 8 groups, the root included; past it the change is refused group_too_deep. */
-export interface GroupCreateParams {
+export interface GroupsCreateParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
-  revision: number
+  ifRevision: number
   /** The live group to put it under. */
   parentId: string
   /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
   name: string
 }
 /** Rename a live group, the root included. */
-export interface GroupRenameParams {
+export interface GroupsRenameParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
-  revision: number
+  ifRevision: number
   /** The group to rename. */
   groupId: string
   /** The group's name: 1 to 80 characters, no surrounding whitespace or control characters. */
   name: string
 }
 /** An organization admin gives a person a new display name. Only admins name people, their own name included. */
-export interface PersonRenameParams {
+export interface PeopleRenameParams {
   /** The registry revision the rename was made from, as the people answer last read it. Any other revision is refused revision_conflict and nothing changes. */
-  revision: number
+  ifRevision: number
   /** A person in the caller's organization, the caller included. */
   principalId: string
   displayName: PersonName
 }
 /** A saved rename, recorded with who made it. */
-export interface PersonRenameResult {
+export interface PeopleRenameResult {
   /** The registry revision that saved the rename. */
   revision: number
 }
@@ -782,14 +785,14 @@ export const MembershipSource = {
 } as const
 export type MembershipSource = (typeof MembershipSource)[keyof typeof MembershipSource]
 /** How this gateway's people come and go, so a client offers inviting only where managed is true. */
-export interface PersonMembershipResult {
+export interface OrganizationGetMembershipSourceResult {
   /** Who decides membership on this gateway. Absent when the gateway has no identity provider: its people are the ones it issued credentials to. */
   source?: MembershipSource
   /** True when organization admins add and remove people here: person.invite, person.invites, person.withdrawInvite, person.remove, person.restore and person.setRole work. That is a roster, and a listing whose provider this gateway writes to (Amazon Cognito). False everywhere else: people come and go at the identity provider and those methods are refused membership_managed_by_provider. */
   managed: boolean
 }
 /** An organization admin invites an email address. The first person who signs in with that verified address is let in with this role. An earlier waiting invite for the same address is replaced. An invite lapses after 14 days. */
-export interface PersonInviteParams {
+export interface InvitesCreateParams {
   /** The address to invite: one local part and one domain around a single @, at most 254 bytes. It is trimmed and ASCII lower-cased before it is stored and compared. */
   email: string
   /** The role the person gets when they first sign in. */
@@ -798,29 +801,29 @@ export interface PersonInviteParams {
   displayName?: PersonName
 }
 /** A stored invite. */
-export interface PersonInviteResult {
+export interface InvitesCreateResult {
   /** The new invite, as person.invites lists it and person.withdrawInvite names it. */
   inviteId: string
 }
 /** An organization admin takes back a waiting invite. Nobody is let in by it afterwards. */
-export interface PersonWithdrawInviteParams {
+export interface InvitesRevokeParams {
   /** A waiting invite, as person.invite answered or person.invites listed it. */
   inviteId: string
 }
 /** An organization admin removes a person. Their open sessions close with authorization_lost at the gateway's next re-check, and they stay out until an admin restores them or invites their address again. */
-export interface PersonRemoveParams {
+export interface PeopleRemoveParams {
   /** A person the roster let in. */
   principalId: string
 }
 /** An organization admin lets a removed person back in as the same principal, so their groups and shares are theirs again. */
-export interface PersonRestoreParams {
+export interface PeopleRestoreParams {
   /** A removed person. */
   principalId: string
   /** The role they come back with. */
   role: MembershipRole
 }
 /** An organization admin makes a person an admin or a member. */
-export interface PersonSetRoleParams {
+export interface PeopleSetRoleParams {
   /** A person the roster let in who is not removed. */
   principalId: string
   /** Their role from now on. */
@@ -841,42 +844,42 @@ export interface PersonInvite {
   /** The admin who invited. Absent for the first admin, whom the deployment's settings name, and for an invite the identity provider keeps, which does not say who made it. */
   invitedBy?: string
   /** When the invite was stored, in Unix seconds. */
-  invitedAt: number
+  invitedAtSeconds: number
   /** When the invite lapses, in Unix seconds. Absent for an invite the identity provider keeps: the provider decides how long its temporary password works, and inviting the address again sends a new one. */
-  expiresAt?: number
+  expiresAtSeconds?: number
 }
 /** Read one page of the invites waiting on this gateway's roster. */
-export interface PersonInvitesParams {
+export interface InvitesListParams {
   /** The next of the page before. Left out, the list starts at the oldest waiting invite. */
   after?: string
 }
 /** One page of the invites waiting on this gateway's roster. */
-export interface PersonInvitesResult {
+export interface InvitesListResult {
   /** Waiting invites in the order they were made, oldest first, at most 32 a page. At most one per address. */
-  invites: PersonInvite[]
+  items: PersonInvite[]
   /** Present when more invites wait after this page: pass it as after to read them. An invite made, used or withdrawn between two pages is never listed twice. */
   next?: string
 }
 /** Put a group, with everything under it, under another live group. Refused group_cycle when the new parent sits under the group, group_too_deep past the depth cap, and group_root_fixed for the root. */
-export interface GroupMoveParams {
+export interface GroupsMoveParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
-  revision: number
+  ifRevision: number
   /** The group to move. */
   groupId: string
   /** The live group to put it under. */
   parentId: string
 }
 /** Delete a group and its memberships. Refused while it has child groups (group_has_children) or still owns channels, conversations or issues (group_owns_resources), or is shared with (group_has_shares), and always for the root. Its id is never used again. */
-export interface GroupDeleteParams {
+export interface GroupsDeleteParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
-  revision: number
+  ifRevision: number
   /** The group to delete. */
   groupId: string
 }
 /** Put a membership of the caller's organization in a group (group.addMember, active memberships only) or take it out (group.removeMember). An admin may change any membership, their own included. A disabled membership leaves every group at once without a change here. */
 export interface GroupMemberParams {
   /** The registry revision the change was made from, as group.list last read it. Any other revision is refused revision_conflict and nothing changes. */
-  revision: number
+  ifRevision: number
   /** The group. */
   groupId: string
   /** A membership of the caller's organization. */
@@ -897,7 +900,7 @@ export interface GroupRevisionConflictDetails {
 /** Why the gateway refused a group method. Nothing changed, except that group_store_unavailable may come after the change was saved: the refusal's `applied` says which. invalid_request: a name or id that is not one a group holds. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). group_not_found: no live group has that id in the caller's organization. group_parent_not_found: the parent is not a live group of the organization. group_root_fixed: the root group is never moved or deleted, and holds every person, so no one is added to or removed from it. group_cycle: the new parent sits under the group. group_too_deep: a chain would hold more than 8 groups. group_has_children: the group has child groups. group_owns_resources: the group still owns channels, conversations or issues; move them first. group_has_shares: a share names the group; remove those shares first. group_member_not_found: no membership of the organization has that id, or it is disabled. group_already_member and group_not_member: the membership is already in, or not in, the group. group_capacity: the organization keeps 64 live groups or 512 ever made, or the group holds 32 members. group_store_unavailable: the registry could not be read or the change saved. */
 export const GroupErrorCode = {
   InvalidRequest: "invalid_request",
-  RevisionConflict: "revision_conflict",
+  RevisionMoved: "revision_moved",
   GroupNotFound: "group_not_found",
   GroupParentNotFound: "group_parent_not_found",
   GroupRootFixed: "group_root_fixed",
@@ -907,19 +910,19 @@ export const GroupErrorCode = {
   GroupOwnsResources: "group_owns_resources",
   GroupHasShares: "group_has_shares",
   GroupMemberNotFound: "group_member_not_found",
-  GroupAlreadyMember: "group_already_member",
+  GroupMemberExists: "group_member_exists",
   GroupNotMember: "group_not_member",
-  GroupCapacity: "group_capacity",
-  GroupStoreUnavailable: "group_store_unavailable",
+  GroupLimitReached: "group_limit_reached",
+  Unavailable: "unavailable",
 } as const
 export type GroupErrorCode = (typeof GroupErrorCode)[keyof typeof GroupErrorCode]
 /** Why the gateway refused a person method; nothing changed. invalid_request: the name is empty, longer than 64 characters, has a control character or space at either end, the id is not a principal id or an invite id, or the email is not one address. revision_conflict: the registry moved past the revision the rename named (details: GroupRevisionConflictDetails). person_not_found: person.rename: no active human of the caller's organization has that id; person.remove, person.restore and person.setRole: the roster let no such person in. person_capacity: the registry keeps no more renames, or no more waiting invites. person_store_unavailable: the registry could not be read or the change saved, or this gateway no longer leads its deployment; asking again may succeed. membership_managed_by_provider: this gateway does not keep the roster, so people are invited, removed and given roles at the identity provider, or it has no identity provider at all (person.membership says which). invite_not_found: no waiting invite has that id; it was used, withdrawn, replaced or has lapsed. person_standing_conflict: person.restore named a person who is not removed, or person.setRole a person who is. person_last_admin: person.remove or person.setRole would leave the organization with no admin; make someone else an admin first. */
 export const PersonErrorCode = {
   InvalidRequest: "invalid_request",
-  RevisionConflict: "revision_conflict",
+  RevisionMoved: "revision_moved",
   PersonNotFound: "person_not_found",
-  PersonCapacity: "person_capacity",
-  PersonStoreUnavailable: "person_store_unavailable",
+  PersonLimitReached: "person_limit_reached",
+  Unavailable: "unavailable",
   MembershipManagedByProvider: "membership_managed_by_provider",
   InviteNotFound: "invite_not_found",
   PersonStandingConflict: "person_standing_conflict",
@@ -927,7 +930,7 @@ export const PersonErrorCode = {
 } as const
 export type PersonErrorCode = (typeof PersonErrorCode)[keyof typeof PersonErrorCode]
 /** Product session termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. A session bridged to a teammate's personal gateway (/guest/<key>/session) closes with the bridge's own reasons for anything the personal gateway or the relay decided: guest_away (the relay says the gateway is not connected to it), guest_retry (ask for a fresh statement and open again), guest_ended (the personal gateway refused or ended the guest, or another window of the person took the bridge); the bridged client does not reconnect by itself. */
-export const SessionCloseReason = {
+export const ConnectionCloseReason = {
   AuthenticationFailed: "authentication_failed",
   CredentialRevoked: "credential_revoked",
   CredentialExpired: "credential_expired",
@@ -943,8 +946,8 @@ export const SessionCloseReason = {
   GuestRetry: "guest_retry",
   GuestEnded: "guest_ended",
 } as const
-export type SessionCloseReason =
-  (typeof SessionCloseReason)[keyof typeof SessionCloseReason]
+export type ConnectionCloseReason =
+  (typeof ConnectionCloseReason)[keyof typeof ConnectionCloseReason]
 export const sessionClosePolicy = {
   authentication_failed: { webSocketCode: 4001, retryable: false },
   credential_revoked: { webSocketCode: 4002, retryable: false },
@@ -976,16 +979,16 @@ export type MembershipRole = (typeof MembershipRole)[keyof typeof MembershipRole
 export const MembershipState = { Active: "active", Disabled: "disabled" } as const
 export type MembershipState = (typeof MembershipState)[keyof typeof MembershipState]
 /** Structured WebSocket close reason. The SDK derives retry policy from the numeric close code and accepts matching, bounded server delay hints. */
-export interface SessionTermination {
+export interface ConnectionEnded {
   /** Product reason corresponding to the WebSocket close code. */
-  code: SessionCloseReason
+  code: ConnectionCloseReason
   /** Whether the reason permits connection recovery; cannot override numeric-code policy. */
   retryable: boolean
   /** Optional server delay hint in milliseconds, bounded to 60,000. */
   retryAfterMs?: number
 }
 /** Current invocation status, including unresolved interrupted history. */
-export const ConversationMessageStatus = {
+export const SessionMessageStatus = {
   Queued: "queued",
   Running: "running",
   Completed: "completed",
@@ -994,31 +997,31 @@ export const ConversationMessageStatus = {
   Injected: "injected",
   Unresolved: "unresolved",
 } as const
-export type ConversationMessageStatus =
-  (typeof ConversationMessageStatus)[keyof typeof ConversationMessageStatus]
+export type SessionMessageStatus =
+  (typeof SessionMessageStatus)[keyof typeof SessionMessageStatus]
 /** How an admitted input waits for dispatch. */
-export const ConversationPendingMode = { Queued: "queued", Steering: "steering" } as const
-export type ConversationPendingMode =
-  (typeof ConversationPendingMode)[keyof typeof ConversationPendingMode]
+export const SessionPendingMode = { Queued: "queued", Steering: "steering" } as const
+export type SessionPendingMode =
+  (typeof SessionPendingMode)[keyof typeof SessionPendingMode]
 /** How the gateway accepted or recovered this submission. */
-export const ConversationDisposition = {
+export const SessionDisposition = {
   Queued: "queued",
   Injected: "injected",
   Settled: "settled",
 } as const
-export type ConversationDisposition =
-  (typeof ConversationDisposition)[keyof typeof ConversationDisposition]
+export type SessionDisposition =
+  (typeof SessionDisposition)[keyof typeof SessionDisposition]
 /** Current provider attachment state. This is presentation state and grants no operation authority. */
-export const ConversationLifecyclePhase = {
+export const SessionLifecyclePhase = {
   Absent: "absent",
   Starting: "starting",
   Attached: "attached",
   Failed: "failed",
 } as const
-export type ConversationLifecyclePhase =
-  (typeof ConversationLifecyclePhase)[keyof typeof ConversationLifecyclePhase]
+export type SessionLifecyclePhase =
+  (typeof SessionLifecyclePhase)[keyof typeof SessionLifecyclePhase]
 /** Stable category for a provider attachment failure. agent_unavailable: the gateway does not offer the conversation's agent right now (see ConversationErrorCode agent_unavailable), so it was never started. context_not_restored: the agent refused to reopen the conversation's saved session (it answered session/resume with an error, or offers no resume); and the one new session opened in its place failed too; a new message is refused with context_not_restored, and conversation.startFresh goes on in a new session. agent_exited: the agent's process ended before it answered initialize; exit says how, and what it printed is in the gateway log only. */
-export const ConversationStartupFailureCode = {
+export const SessionStartupFailureCode = {
   Audit: "audit",
   Provider: "provider",
   Storage: "storage",
@@ -1027,39 +1030,39 @@ export const ConversationStartupFailureCode = {
   ContextNotRestored: "context_not_restored",
   AgentExited: "agent_exited",
 } as const
-export type ConversationStartupFailureCode =
-  (typeof ConversationStartupFailureCode)[keyof typeof ConversationStartupFailureCode]
+export type SessionStartupFailureCode =
+  (typeof SessionStartupFailureCode)[keyof typeof SessionStartupFailureCode]
 /** Bounded presentation of the latest provider attachment failure. It carries no admission or cleanup authority. */
-export interface ConversationStartupFailure {
+export interface SessionStartupFailure {
   /** Stable failure category. */
-  code: ConversationStartupFailureCode
+  code: SessionStartupFailureCode
   /** Bounded diagnostic suitable for display, at most 2048 UTF-8 bytes. `x-utf8MaxBytes` is the authoritative byte bound; `maxLength` is a coarse code-point bound. */
   message: string
   /** How the agent's process ended. Present exactly when code is agent_exited. */
-  exit?: ConversationAgentExit
+  exit?: SessionAgentExit
 }
 /** How an agent's process ended before it answered initialize, as the operating system reported it: an exit code, a signal's number, or neither when it is not known. Also the details of a refusal coded agent_exited. */
-export interface ConversationAgentExit {
+export interface SessionAgentExit {
   /** The process's exit code, when it exited on its own. */
   code?: number
   /** The number of the signal that ended it (Unix), when a signal did. */
   signal?: number
 }
 /** Bounded late failure to acknowledge mandatory attachment audit evidence. It carries no lifecycle authority. */
-export interface ConversationAttachmentEvidenceFailure {
+export interface SessionAttachmentEvidenceFailure {
   /** Mandatory attachment audit was not acknowledged. */
   code: "audit"
   /** Bounded diagnostic suitable for display, at most 2048 UTF-8 bytes. `x-utf8MaxBytes` is the authoritative byte bound; `maxLength` is a coarse code-point bound. */
   message: string
 }
 /** Current provider attachment lifecycle for this conversation. */
-export interface ConversationLifecycle {
+export interface SessionLifecycle {
   /** Current provider attachment phase. */
-  phase: ConversationLifecyclePhase
+  phase: SessionLifecyclePhase
   /** Present exactly when phase is failed. */
-  failure?: ConversationStartupFailure
+  failure?: SessionStartupFailure
   /** Late mandatory attachment-audit failure retained independently of the current phase. It grants no lifecycle authority. */
-  evidenceFailure?: ConversationAttachmentEvidenceFailure
+  evidenceFailure?: SessionAttachmentEvidenceFailure
 }
 /** Whether Nessa can deliver a deny choice offered by a provider permission review. */
 export const PermissionDenialSupport = {
@@ -1130,13 +1133,13 @@ export const PolicyEndTurnSupport = {
 export type PolicyEndTurnSupport =
   (typeof PolicyEndTurnSupport)[keyof typeof PolicyEndTurnSupport]
 /** Whether a Nessa policy can close its correlated provider session. */
-export const PolicyCloseSessionSupport = {
+export const PolicyCloseAgentSessionSupport = {
   Unknown: "unknown",
   Unsupported: "unsupported",
   SupportedForSession: "supported_for_session",
 } as const
-export type PolicyCloseSessionSupport =
-  (typeof PolicyCloseSessionSupport)[keyof typeof PolicyCloseSessionSupport]
+export type PolicyCloseAgentSessionSupport =
+  (typeof PolicyCloseAgentSessionSupport)[keyof typeof PolicyCloseAgentSessionSupport]
 /** Whether the negotiated agent can ask and receive a correlated answer through Nessa. */
 export const IncomingElicitationSupport = {
   Unknown: "unknown",
@@ -1146,7 +1149,7 @@ export const IncomingElicitationSupport = {
 export type IncomingElicitationSupport =
   (typeof IncomingElicitationSupport)[keyof typeof IncomingElicitationSupport]
 /** Scoped provider transport facts and effective Nessa policy integration support. */
-export interface ConversationAgentFeatures {
+export interface SessionAgentFeatures {
   /** Scoped delivery support for a rejecting option offered by a provider review. */
   permissionDenial: PermissionDenialSupport
   /** Verified suppression state for user-configured provider hooks. */
@@ -1166,12 +1169,12 @@ export interface ConversationAgentFeatures {
   /** Effective Nessa support for ending a current invocation from policy. */
   policyEndTurn: PolicyEndTurnSupport
   /** Effective Nessa support for closing a provider session from policy. */
-  policyCloseSession: PolicyCloseSessionSupport
+  policyCloseAgentSession: PolicyCloseAgentSessionSupport
   /** Effective Nessa support for receiving and resolving incoming elicitation. */
   incomingElicitation: IncomingElicitationSupport
 }
 /** Operations supported by this configured agent. */
-export interface ConversationCapabilities {
+export interface SessionCapabilities {
   /** Can queue input at invocation boundaries. */
   queue: boolean
   /** Can submit supported steering input. */
@@ -1183,14 +1186,14 @@ export interface ConversationCapabilities {
   /** The connected agent advertised image input. False until an agent has been opened, and whenever it advertised none. */
   imageInput: boolean
   /** Scoped transport and effective application support for agent features. */
-  agentFeatures: ConversationAgentFeatures
+  agentFeatures: SessionAgentFeatures
 }
 /** One uploaded image a message refers to. The bytes travel on the upload path, never in a socket message. */
 export interface ImageAttachment {
   /** SHA-256 of the image bytes: `sha256:` and 64 lowercase hexadecimal digits. */
   digest: string
   /** Image encoding. */
-  mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+  mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
   /** Image length in bytes, at most 5 MiB. */
   size: number
 }
@@ -1199,7 +1202,7 @@ export interface UploadedFileAttachment {
   /** SHA-256 of the bytes to be uploaded; the upload is refused unless the received bytes hash to it. */
   digest: string
   /** Declared lowercase media type without parameters. Storage accepts any; what a message may refer to is narrower. */
-  mimeType: string
+  mediaType: string
   /** Exact length in bytes, at most 64 MiB, which admits a camera RAW file; the upload is refused unless it is exactly this long. */
   size: number
   /** Original filename, at most 255 UTF-8 bytes. No separators or control characters; not a destination path. */
@@ -1211,28 +1214,28 @@ export interface LinkedFile {
   path: string
 }
 /** Ask to upload one file into a conversation. Repeating it for bytes the conversation already holds needs no upload. */
-export interface AttachmentBeginParams {
+export interface AttachmentsBeginUploadParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** SHA-256 of the bytes to be uploaded; the upload is refused unless the received bytes hash to it. */
   digest: string
   /** Declared lowercase media type without parameters. Storage accepts any; what a message may refer to is narrower. */
-  mimeType: string
+  mediaType: string
   /** Exact length in bytes, at most 64 MiB, which admits a camera RAW file; the upload is refused unless it is exactly this long. */
   size: number
 }
 /** Read one range of a file a conversation holds (an artifact it shows, or an image uploaded into it) or of a version of an artifact, whichever chats show it. Name the file exactly as the conversation's view does. A surface reads the whole file range by range and checks its size and digest itself. */
-export interface ArtifactReadParams {
+export interface ArtifactsReadParams {
   /** The conversation that holds the file. Absent when artifactId is given. */
-  conversationId?: string
+  sessionId?: string
   /** The artifact one of whose versions is this file, when no conversation is named. Exactly one of conversationId and artifactId is given; anything else is refused invalid_request. */
   artifactId?: ArtifactId
   /** SHA-256 of the held file, as the view names it. */
   digest: string
   /** Media type the file is held as, as the view names it. The same bytes held as another type are another file. */
-  mimeType: string
+  mediaType: string
   /** Exact length of the held file in bytes. */
   size: number
   /** First byte of the range; less than size. */
@@ -1248,7 +1251,7 @@ export type ArtifactVersion = number
 export const ArtifactSourceKind = {
   Lease: "lease",
   Person: "person",
-  App: "app",
+  Plugin: "plugin",
 } as const
 export type ArtifactSourceKind =
   (typeof ArtifactSourceKind)[keyof typeof ArtifactSourceKind]
@@ -1259,7 +1262,7 @@ export interface ArtifactSource {
   /** The lease it was published under, present exactly when kind is lease. Which identities are valid is the SDK domain's rule (LeaseId); only its byte bound is repeated here. */
   lease?: string
   /** The installed app that saved it, by app id, present exactly when kind is app. */
-  app?: string
+  plugin?: string
 }
 /** person: someone acting from a surface of theirs. agent: the conversation's agent, acting under a turn's lease for the person that turn ran for. */
 export const ArtifactActorKind = { Person: "person", Agent: "agent" } as const
@@ -1275,23 +1278,23 @@ export interface ArtifactActor {
   /** That person's display name, read from the reader's organization registry as this was read. Absent when the registry holds no name for them. */
   personName?: string
   /** The turn the agent acted in, when kind is agent and a turn was running. */
-  executionId?: string
+  turnId?: string
   /** The installed app that wrote it for that person, by app id. Only on a comment or a reply; a version names its app in source. */
   app?: string
 }
 /** Read the newest version of one artifact by its id, for an artifact the conversation's view no longer lists among its newest. */
-export interface ArtifactGetParams {
+export interface ArtifactsGetParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
-  conversationId?: string
+  sessionId?: string
   /** The artifact. */
   artifactId: ArtifactId
 }
 /** The artifact's newest version. A removed artifact is refused artifact_not_found. */
-export interface ArtifactGetResult {
+export interface ArtifactsGetResult {
   /** Its newest version. */
-  artifact: ConversationArtifact
+  artifact: SessionArtifact
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
-  change: number
+  revision: number
 }
 /** What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown, page is HTML and dashboard is a Nessa dashboard (application/vnd.nessa.dashboard+json, a .dashboard.json file), as the chat's artifact chip means them; a type the table does not name is other. */
 export const ArtifactKind = {
@@ -1326,18 +1329,18 @@ export interface ArtifactLibraryCursor {
   /** The last row's sequence; the next page gives rows below it. */
   seq: number
   /** Sort recent only: the last row's place in the order, in milliseconds since the Unix epoch; the next page gives rows below it and seq. */
-  at?: number
+  atMs?: number
 }
 /** One page of the artifacts in every chat the caller may read, across chats and projects, in the order sort names. Each chat is admitted as the walk meets it, by the access policy's artifact.read; nothing about a chat the caller may not read is counted or paged. A page can hold fewer than limit rows while next is present: page on next, never on the row count. */
-export interface ArtifactLibraryParams {
+export interface ArtifactsListParams {
   /** The order of the rows. */
   sort: ArtifactLibrarySort
   /** The previous page's next; absent for the first page. */
-  cursor?: ArtifactLibraryCursor
+  after?: ArtifactLibraryCursor
   /** The most rows this page holds; 50 when absent. A page also stops before its rows pass 48 KiB. */
   limit?: number
   /** Only artifacts in this project, in a folder or not; default is outside any project. An artifact another person shared counts where its chat is. */
-  channelId?: string
+  projectId?: string
   /** Only artifacts directly in this folder. */
   folderId?: ArtifactFolderId
   /** Only artifacts of chats the caller reaches this way. */
@@ -1345,14 +1348,14 @@ export interface ArtifactLibraryParams {
   /** Only artifacts of this kind. */
   kind?: ArtifactKind
   /** Only artifacts whose newest version the installed app with this id saved (source app). */
-  app?: string
+  plugin?: string
   /** Only artifacts whose name holds this text, case folded; at most 128 characters. */
   query?: string
 }
 /** One artifact as the Library lists it: its newest version. */
 export interface ArtifactLibraryRow {
   /** A chat of the caller's that shows the artifact: the one it was made in while it still does. Absent when no chat they can read shows it, as after its chat was deleted. */
-  conversationId?: string
+  sessionId?: string
   /** The artifact. */
   artifactId: ArtifactId
   /** The file name its newest version was published under. */
@@ -1360,7 +1363,7 @@ export interface ArtifactLibraryRow {
   /** The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name. */
   title?: string
   /** Its newest version's media type. */
-  mimeType: string
+  mediaType: string
   /** Its kind, from mimeType. */
   kind: ArtifactKind
   /** Its newest version's length in bytes. */
@@ -1370,30 +1373,30 @@ export interface ArtifactLibraryRow {
   /** SHA-256 of its newest version's bytes. */
   digest: string
   /** When its newest version was recorded, in milliseconds since the Unix epoch. */
-  recordedAt: number
+  recordedAtMs: number
   /** Who recorded its newest version. */
   publisher: ArtifactActorKind
   /** The installed app that saved its newest version for the person, by app id (its source app); publisher is then person. Absent for any other source. */
-  app?: string
+  plugin?: string
   /** How the caller reaches its chat. */
   reach: ArtifactReach
   /** The project it is in, or, for one another person shared, the project its chat is in. Absent outside any project. */
-  channelId?: string
+  projectId?: string
   /** Where it is. Absent for one another person shared, which the caller can't move. */
   place?: ArtifactPlace
   /** The artifact's change number. An answer with a lower one is older. */
-  change: number
+  revision: number
   /** Its chat's title. Absent when none is on record. */
-  chatTitle?: string
+  sessionTitle?: string
   /** When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it. */
-  openedAt?: number
+  openedAtMs?: number
   /** Sort recent only: the row's place in the order, in milliseconds since the Unix epoch, the key the page is ordered by. A client that merges recent pages from several gateways merges by it. Absent for sort newest. */
-  recentAt?: number
+  recentAtMs?: number
 }
 /** One page of the Library, in the order the params asked for. */
-export interface ArtifactLibraryResult {
+export interface ArtifactsListResult {
   /** This page's artifacts, in order, at most limit of them. */
-  rows: ArtifactLibraryRow[]
+  items: ArtifactLibraryRow[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ArtifactLibraryCursor
   /** False when the gateway could not decide whether the caller may read a chat this page met, so its artifacts are left out; true otherwise. Rows already given stay right either way. */
@@ -1401,39 +1404,39 @@ export interface ArtifactLibraryResult {
   /** The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query and 65536 distinct owners, chats, media types and apps among them, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist. */
   kinds?: ArtifactKind[]
   /** The ids of the installed apps that saved an artifact passing every filter of this ask but app, in id order: what an app filter can usefully offer. Counted as kinds is and named when kinds is, unless more than 64 apps would be named; absent means nothing is known about which apps saved artifacts. */
-  apps?: string[]
+  plugins?: string[]
 }
 /** Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, only when the caller has no mark of it yet or the mark moves forward by at least the limit artifact.opened_mark_forward, and only while the artifact is listed. */
-export interface ArtifactOpenedParams {
+export interface ArtifactsMarkOpenedParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
-  conversationId?: string
+  sessionId?: string
   /** The artifact opened. */
   artifactId: ArtifactId
 }
 /** Whether a mark was written. */
-export interface ArtifactOpenedResult {
+export interface ArtifactsMarkOpenedResult {
   /** True when the mark was written; false when it would not move the caller's mark forward by artifact.opened_mark_forward, or the artifact is not listed (yet, or any more). */
   marked: boolean
 }
 /** List the versions of one artifact, a page at a time. */
-export interface ArtifactVersionsParams {
+export interface ArtifactsListVersionsParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
-  conversationId?: string
+  sessionId?: string
   /** The artifact. */
   artifactId: ArtifactId
   /** Start after this version: the last one of the page before. Absent, start at the first. */
   after?: ArtifactVersion
 }
 /** One page of the versions of the artifact, oldest first. */
-export interface ArtifactVersionsResult {
+export interface ArtifactsListVersionsResult {
   /** The artifact. */
   artifactId: ArtifactId
   /** This page's versions, oldest first; versions are dense (1, 2, 3...). Empty only when no version is later than after. */
-  versions: ConversationArtifact[]
+  items: SessionArtifact[]
   /** Whether later versions remain: ask again with after set to the last version here. A page has the name and title of its own moment, so after a rename only the last page's are current. */
   more: boolean
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
-  change: number
+  revision: number
 }
 /** Bytes already sent through attachment.begin and attachment.write, held for this request until it is decided and let go of when it is refused. */
 export interface ArtifactUpload {
@@ -1443,22 +1446,22 @@ export interface ArtifactUpload {
   size: number
 }
 /** Record a new version of a markdown or HTML artifact, by a person or by an installed app with artifacts.change for its person. baseVersion must be the newest version (stale_version otherwise). replace is true only when the person chose to keep their own text over blocks someone else changed since their base; the gateway records such a version as an audited replacement listing the blocks it overrides. Bytes equal to the newest add no version. */
-export interface ArtifactReviseParams {
+export interface ArtifactsAddVersionParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
   artifactId: ArtifactId
   /** The version the person's text was built on. */
-  baseVersion: ArtifactVersion
+  ifVersion: ArtifactVersion
   /** The new version's bytes. */
   upload: ArtifactUpload
   /** Whether the person chose to override someone else's changes. */
   replace: boolean
 }
 /** The version a write made, or found already made for the same request. */
-export interface ArtifactWriteResult {
+export interface ArtifactsAddVersionResult {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
@@ -1466,10 +1469,10 @@ export interface ArtifactWriteResult {
   /** Its newest version after the write. */
   version: ArtifactVersion
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
-  change: number
+  revision: number
 }
 /** Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the named project for it, owned by the person who set the app up, and records the file there as version 1, written by the app for that person. Admitted by the app_call.right policy while the person leaves artifacts.change on. In a project that is not the app's own it needs artifacts.change.everywhere, and chats.change.everywhere for the chat it starts (app_call.shape). A person's session is refused forbidden. */
-export interface ArtifactSaveParams {
+export interface ArtifactsCreateParams {
   /** The project it is saved in: the app's own, as nessa/app-context names it, or another of the person's. */
   projectId: string
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
@@ -1482,11 +1485,11 @@ export interface ArtifactSaveParams {
   content: string
 }
 /** The chat the app's file was saved in, and the artifact it is. */
-export interface ArtifactSaveResult {
+export interface ArtifactsCreateResult {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The chat in the app's own project the file was saved in. */
-  conversationId: string
+  sessionId: string
   /** The artifact. */
   artifactId: ArtifactId
   /** Its version: 1. */
@@ -1512,7 +1515,7 @@ export interface ArtifactCommentReply {
   /** What it says. */
   text: string
   /** When it was written, in milliseconds since the Unix epoch. */
-  createdAt: number
+  createdAtMs: number
 }
 /** One comment thread on an artifact. */
 export interface ArtifactComment {
@@ -1531,7 +1534,7 @@ export interface ArtifactComment {
   /** What it says. */
   text: string
   /** When it was written, in milliseconds since the Unix epoch. */
-  createdAt: number
+  createdAtMs: number
   /** Its newest replies that fit the page, oldest first. A write's answer carries only the reply it wrote. */
   replies: ArtifactCommentReply[]
   /** How many replies the thread has. */
@@ -1544,53 +1547,53 @@ export interface ArtifactComment {
 /** A position in creation order. Threads and replies are only added until their artifact goes, so a cursor stays valid; a reader whose pages carry different change numbers starts again from the first page. */
 export type ArtifactCommentCursor = string
 /** List the comment threads on one artifact, a page at a time, each page filled up to 48 KiB. */
-export interface ArtifactCommentsParams {
+export interface ArtifactsListCommentsParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
-  conversationId?: string
+  sessionId?: string
   /** The artifact. */
   artifactId: ArtifactId
   /** The previous page's next; absent for the first page. */
-  cursor?: ArtifactCommentCursor
+  after?: ArtifactCommentCursor
 }
 /** One page of the artifact's comment threads, oldest first. */
-export interface ArtifactCommentsResult {
+export interface ArtifactsListCommentsResult {
   /** The artifact. */
   artifactId: ArtifactId
   /** This page's threads, oldest first, at most 32. */
-  comments: ArtifactComment[]
+  items: ArtifactComment[]
   /** Present when later threads remain: pass it as cursor for the next page. */
   next?: ArtifactCommentCursor
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. Later pages of one listing carry the same number and extend the view; pages whose numbers differ mean the threads changed between them, and the reader starts again from the first page. */
-  change: number
+  revision: number
 }
 /** List a comment thread's replies older than a cursor, a page at a time, each page filled up to 48 KiB. */
-export interface ArtifactRepliesParams {
+export interface ArtifactsListRepliesParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
-  conversationId?: string
+  sessionId?: string
   /** The artifact. */
   artifactId: ArtifactId
   /** The thread. */
   commentId: ArtifactCommentId
   /** The thread's or the previous page's earlier. */
-  before: ArtifactCommentCursor
+  after: ArtifactCommentCursor
 }
 /** One page of a thread's replies, oldest first. */
-export interface ArtifactRepliesResult {
+export interface ArtifactsListRepliesResult {
   /** The artifact. */
   artifactId: ArtifactId
   /** The thread. */
   commentId: ArtifactCommentId
   /** The newest replies before the cursor that fit the page, oldest first. */
-  replies: ArtifactCommentReply[]
+  items: ArtifactCommentReply[]
   /** Present when older replies remain: pass it as before for the next page. */
-  earlier?: ArtifactCommentCursor
+  next?: ArtifactCommentCursor
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A replies page at the number the view shows, or higher, adds its replies to the thread it names; a higher number also means the reader lists the threads again. */
-  change: number
+  revision: number
 }
 /** Start a comment thread on one version of an artifact. At most 20 comment writes per author per 60 seconds (rate_limited) and 500 threads per artifact (quota). */
-export interface ArtifactCommentParams {
+export interface ArtifactsAddCommentParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
-  conversationId?: string
+  sessionId?: string
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
@@ -1603,9 +1606,9 @@ export interface ArtifactCommentParams {
   text: string
 }
 /** Reply in a comment thread, at most 50 replies per thread (quota). */
-export interface ArtifactReplyParams {
+export interface ArtifactsAddReplyParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
-  conversationId?: string
+  sessionId?: string
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
@@ -1616,9 +1619,9 @@ export interface ArtifactReplyParams {
   text: string
 }
 /** Resolve a comment thread, or open it again. */
-export interface ArtifactResolveParams {
+export interface ArtifactsResolveCommentParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
-  conversationId?: string
+  sessionId?: string
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
@@ -1635,10 +1638,10 @@ export interface ArtifactCommentResult {
   /** The thread after the write. */
   comment: ArtifactComment
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
-  change: number
+  revision: number
 }
 /** An artifact a message asks the agent about (Ask agent): stored with the turn and given to the agent each time the turn's prompt is built, never copied into the message's text. */
-export interface ConversationArtifactReference {
+export interface SessionArtifactReference {
   /** The artifact. */
   artifactId: ArtifactId
   /** The version the person was looking at. */
@@ -1649,7 +1652,7 @@ export interface ConversationArtifactReference {
   commentId?: ArtifactCommentId
 }
 /** One range of the held file. Nothing in it is verified: assemble the ranges, then check the whole against the file's size and digest before showing or keeping it. */
-export interface ArtifactReadResult {
+export interface ArtifactsReadResult {
   /** First byte of this range, as asked. */
   offset: number
   /** The range's bytes, standard base64 with padding: at most maxBytes, and fewer only when the file ends first. */
@@ -1671,11 +1674,11 @@ export type ChangedStatus = (typeof ChangedStatus)[keyof typeof ChangedStatus]
 /** Why the gateway refused a changes method. invalid_request: a value the method cannot take, or one that does not fit the listing it names: a page offset at or past its last row, a changes.file row that is not in that listing, a side the row does not have, or an offset at or past the side's size. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.44 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message beside the code is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts, is outside its file (the old side for a deleted file), or points into a side over 524,288 bytes, the changes.file limit, which the app cannot read as text. The checks run in this order: guide_stale, guide_unknown_path, guide_incomplete, guide_parts_out_of_range, guide_bad_range, guide_bad_sequence, guide_too_large. guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame. */
 export const ChangesErrorCode = {
   InvalidRequest: "invalid_request",
-  ConversationNotFound: "conversation_not_found",
-  ChangesUnavailable: "changes_unavailable",
+  SessionNotFound: "session_not_found",
+  NotARepository: "not_a_repository",
   ChangesGitUnavailable: "changes_git_unavailable",
   ChangesGitFailed: "changes_git_failed",
-  GuideStale: "guide_stale",
+  RevisionMoved: "revision_moved",
   GuideUnknownPath: "guide_unknown_path",
   GuideIncomplete: "guide_incomplete",
   GuidePartsOutOfRange: "guide_parts_out_of_range",
@@ -1690,9 +1693,9 @@ export interface ChangesErrorDetails {
   message: string
 }
 /** Read the change in the repository that holds a conversation's folder: every file that differs between the merge base and the working tree, one page at a time. Without page, git lists the change afresh, the gateway keeps that listing, and its first page is answered. With page, the next rows are answered from the kept listing with that version and the conversation's current root, or moved when the gateway keeps no such listing. Owner only. */
-export interface ChangesReadParams {
+export interface ChangesListParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Absent for a fresh listing. Later pages name the version and the next offset the previous page answered. */
   page?: ChangesReadPage
 }
@@ -1745,7 +1748,7 @@ export interface ChangesTotals {
   deletions: number
 }
 /** One page of the change as it stands. ready: the folder is in a git repository and the rest is present. moved: the gateway no longer keeps a listing with the version asked for; read again without page. notRepository: the folder is not in one. elsewhere: the conversation's folder is on another machine. folderMissing: the folder no longer exists. Only ready carries anything else. The gateway ends a page before its JSON would pass 61,440 bytes, and every page holds at least one row unless the listing is empty. */
-export interface ChangesReadResult {
+export interface ChangesListResult {
   /** Whether there is a change to show. */
   state: "ready" | "moved" | "notRepository" | "elsewhere" | "folderMissing"
   /** This listing's version. Present exactly when ready. */
@@ -1755,7 +1758,7 @@ export interface ChangesReadResult {
   /** The repository and its base. Present exactly when ready. */
   repository?: ChangesRepository
   /** This page's rows, in path order: at most 256, and a whole listing holds at most 2,000 files, of them at most 500 untracked. Present exactly when ready. */
-  files?: ChangedFile[]
+  items?: ChangedFile[]
   /** Index in the listing of this page's first row. Present exactly when ready. */
   offset?: number
   /** Index of the first row of the next page; absent when this page ends the listing, or when the state is not ready. */
@@ -1766,9 +1769,9 @@ export interface ChangesReadResult {
   truncated?: boolean
 }
 /** Read one range of one side of a file of a kept listing, to show its diff. version, path, oldBlob and newBlob name a row of that listing, which must be for the conversation's current root, and the gateway answers from the row it keeps, not from what the request says. A reader asks the ranges in order from offset 0 and joins them; every range is checked against the row, so the joined bytes are one side's bytes. */
-export interface ChangesFileParams {
+export interface ChangesReadFileParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** The listing the file is shown in. */
   version: ChangesVersion
   /** The file, as the listing names it. */
@@ -1785,7 +1788,7 @@ export interface ChangesFileParams {
   maxBytes: number
 }
 /** One range of one side of a file. The new side's identity is checked first: if the file on disk no longer hashes to the row's newBlob (or no longer has its size:mtime stamp), the answer is changed and nothing else is said about it. Only a side that matches is answered ready, binary or tooLarge. ready: the side is UTF-8 text and the range is here. binary: the side is not UTF-8 text, or the row is a submodule, which is answered from the kept row with no identity check. tooLarge: the side is over limit bytes. changed: read the listing again. missing: the old side's blob is no longer in the repository; the view says so and does not ask again for this version. moved: the gateway no longer keeps the listing; read it again. */
-export interface ChangesFileResult {
+export interface ChangesReadFileResult {
   /** Whether the range is here. */
   state: "ready" | "binary" | "tooLarge" | "changed" | "missing" | "moved"
   /** Bytes in the whole side. Present exactly when ready. */
@@ -1898,12 +1901,12 @@ export interface ChangeGuide {
   smaller?: ChangeSmaller
 }
 /** Read the guide stored for the repository that holds a conversation's folder. */
-export interface ChangesGuideReadParams {
+export interface ChangesGetGuideParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
 }
 /** The repository that holds the conversation's folder now, and the latest guide written for it with the version it was written for. root is absent when the folder is not in a git repository on this machine; guide and version are both present or both absent, and only with root. Whether the guide is current is the reader's comparison with the listing it shows, for the same root. */
-export interface ChangesGuideReadResult {
+export interface ChangesGetGuideResult {
   /** Absolute path of the repository's top folder, as changes.read names it. A reader applies the guide only to the listing of this root. */
   root?: string
   /** The guide. */
@@ -1912,23 +1915,23 @@ export interface ChangesGuideReadResult {
   version?: ChangesVersion
 }
 /** Store a guide for the repository that holds a conversation's folder. It replaces the one stored before. */
-export interface ChangesGuideSetParams {
+export interface ChangesSetGuideParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** The listing it was written for; must be the current one. */
-  version: ChangesVersion
+  ifVersion: ChangesVersion
   /** The guide. */
   guide: ChangeGuide
 }
 /** The guide is stored. */
-export interface ChangesGuideSetResult {
+export interface ChangesSetGuideResult {
   /** The repository the guide is stored for. */
   root: string
   /** The version it was stored for. */
   version: ChangesVersion
 }
 /** Either the conversation already holds this upload, with the reference a message uses for it, or a single-use ticket to upload it. A successful `PUT /attachments` answers with the same reference shape. */
-export interface AttachmentBeginResult {
+export interface AttachmentsBeginUploadResult {
   /** The action this answers. */
   requestId: string
   /** `stored` needs nothing further; `upload_required` carries a ticket. */
@@ -1940,12 +1943,12 @@ export interface AttachmentBeginResult {
   /** When stored: digest of what the conversation holds, which is what a message refers to. The gateway may have converted or compressed the upload, so this can differ from the uploaded digest. Null when an upload is required. */
   digest: string | null
   /** When stored: media type of what the conversation holds. Null when an upload is required. */
-  mimeType: string | null
+  mediaType: string | null
   /** When stored: length in bytes of what the conversation holds. Null when an upload is required. */
   size: number | null
 }
 /** Send one piece of an upload over the session itself, for a surface that cannot reach `PUT /attachments`, such as a phone over its native link. Pieces go in order, one at a time, each starting where the last ended: the piece at offset 0 starts the upload, and the one marked `last` ends it and answers with what the conversation now keeps. As with `PUT /attachments`, the ticket is the whole authority and the first piece spends it. An upload whose pieces stop for longer than the upload deadline is refused. A refused piece ends its upload: begin again for a new ticket. */
-export interface AttachmentWriteParams {
+export interface AttachmentsWriteUploadParams {
   /** The secret single-use ticket `attachment.begin` answered with. Do not log it. */
   ticket: string
   /** First byte of this piece: 0 for the first, then the bytes of every piece before it. */
@@ -1956,18 +1959,18 @@ export interface AttachmentWriteParams {
   last: boolean
 }
 /** How much of the upload the gateway has taken, and after the last piece the file the conversation now keeps, which is what `conversation.send` refers to. As with `PUT /attachments`, for an image that is the normalized image, so its digest, type and size can differ from what was sent. */
-export interface AttachmentWriteResult {
+export interface AttachmentsWriteUploadResult {
   /** Bytes taken so far: where the next piece starts. */
   received: number
   /** After the last piece: digest of what the conversation holds. Null before it. */
   digest: string | null
   /** After the last piece: media type of what the conversation holds. Null before it. */
-  mimeType: string | null
+  mediaType: string | null
   /** After the last piece: length in bytes of what the conversation holds. Null before it. */
   size: number | null
 }
 /** A provider usage limit on a failed turn. resetsAtMs is present only for a timed reset whose instant parsed. autoResuming is present only when this gateway has accepted a one-shot continuation for the turn. */
-export interface ConversationUsageLimit {
+export interface SessionUsageLimit {
   /** The harness that reported the limit. Agents that report no usage limits are not values. */
   provider: "claude" | "codex" | "antigravity"
   /** How the limit can end. timed_reset carries resetsAtMs. user_action needs the person and never carries a reset. unknown is a usage limit with no trustworthy reset. */
@@ -1982,9 +1985,9 @@ export interface ConversationUsageLimit {
   upgradeUrl?: string
 }
 /** One bounded conversation turn; omitted older text is indicated by the enclosing truncated flag. */
-export interface ConversationMessage {
+export interface SessionMessage {
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
   /** Where this turn sits in the conversation's history: how many turns came before it. A client lays out turns it has not read yet by it. */
   turn: number
   /** User input text, whole; empty for a message of images alone. Its only bound is the frame's. */
@@ -2008,15 +2011,15 @@ export interface ConversationMessage {
   /** Files the user pointed this turn at, in attachment order. No bytes were ever carried for them. */
   files: LinkedFile[]
   /** The artifact the person asked the agent about with this turn (Ask agent), as sent. Absent when it named none. */
-  artifact?: ConversationArtifactReference
+  artifact?: SessionArtifactReference
   /** The app that wrote this turn on the person's behalf; absent when the person wrote it. */
-  app?: ConversationMessageApp
+  mcpApp?: SessionMessageMcpApp
   /** The verified source turn whose agent wrote this input; absent for a person or app. */
-  agent?: ConversationAgentSource
+  agent?: SessionAgentSource
   /** The installed plugin that wrote this input, by its app id. Absent when none did. */
   plugin?: string
   /** Current invocation state. */
-  status: ConversationMessageStatus
+  status: SessionMessageStatus
   /** Bounded diagnostic for this invocation. */
   error?: string
   /** The provider adapter explicitly requires authentication for this failed turn. Generic provider codes and diagnostic text do not establish this fact. */
@@ -2024,26 +2027,26 @@ export interface ConversationMessage {
   /** This failed turn also failed independent required work, beside an authentication refusal or a usage limit. The person-facing diagnostic stays in error. Absent for a pure refusal or a pure usage limit. */
   requiredWorkFailed?: boolean
   /** A provider usage limit on this failed turn. Absent when the turn did not end in one. autoResuming is present only after a continuation has been scheduled. */
-  usageLimit?: ConversationUsageLimit
+  usageLimit?: SessionUsageLimit
   /** A cost-limit refusal on this failed turn. Absent otherwise. Sibling of usageLimit. */
-  budgetExhausted?: ConversationBudgetExhausted
+  budgetExhausted?: SessionBudgetExhausted
   /** The turn record's facts. Present on the messages of a turn in a group-owned conversation. */
-  turnFacts?: ConversationTurnFacts
+  turnFacts?: SessionTurnFacts
   /** Execution that consumed this injected steering input; its shared reply answers this input. */
   steeringTarget?: string
   /** Provider observations in execution order; offsets address the retained SDK event sequence. */
-  parts: ConversationPart[]
+  parts: SessionPart[]
   /** Target event count when steering was admitted locally; does not imply provider consumption timing. */
   steeringOffset?: number
   /** Where the first listed part starts in the whole turn, when the view begins partway through it. The person's message and the parts before it are read with conversation.readEarlier. Absent when the turn is listed from its start. */
-  startsAt?: ConversationPartPosition
+  startsAt?: SessionPartPosition
   /** This turn's last accepted plan: the plan as its agent left it, whatever came after, with running saying whether this turn still runs. Listed with the turn's end, so a turn whose start is on an earlier page carries it on the piece listed here, never on the earlier piece. Absent when the turn never set one or its last call cleared it. */
-  plan?: ConversationAgentPlan
+  plan?: SessionAgentPlan
 }
 /** A waiting input that may be removed before dispatch. */
-export interface ConversationPending {
+export interface SessionPending {
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
   /** Waiting user input; empty for a message of images alone. */
   text: string
   /** Images waiting with this input, in attachment order. */
@@ -2053,25 +2056,25 @@ export interface ConversationPending {
   /** Files the waiting input points at, in attachment order. */
   files: LinkedFile[]
   /** The app that wrote this waiting input on the person's behalf; absent when the person wrote it. */
-  app?: ConversationMessageApp
+  mcpApp?: SessionMessageMcpApp
   /** The verified source turn whose agent wrote this waiting input. */
-  agent?: ConversationAgentSource
+  agent?: SessionAgentSource
   /** The installed plugin that wrote this input, by its app id. Absent when none did. */
   plugin?: string
   /** Queue or steering admission. */
-  mode: ConversationPendingMode
+  mode: SessionPendingMode
 }
 /** The source conversation and turn whose agent wrote a message or note. Origin does not grant owner authority. */
-export interface ConversationAgentSource {
+export interface SessionAgentSource {
   /** Canonical ID of the conversation in which the sending agent ran. */
-  conversationId: string
+  sessionId: string
   /** ID of the source turn or the child turn a report concerns. */
-  executionId: string
+  turnId: string
 }
 /** The MCP App that wrote a turn on the person's behalf (mcp.sendMessage): the tool call whose UI it is, and the MCP server and tool that call was to. */
-export interface ConversationMessageApp {
+export interface SessionMessageMcpApp {
   /** The execution the app's tool call belongs to. */
-  executionId: string
+  turnId: string
   /** The app's tool call. */
   toolId: string
   /** The app's MCP server. */
@@ -2080,38 +2083,35 @@ export interface ConversationMessageApp {
   tool: string
 }
 /** An exact option offered by the provider. */
-export interface ConversationPermissionOption {
+export interface SessionPermissionOption {
   /** Opaque offered option identifier. */
   id: string
   /** Provider label for this option. */
   label: string
   /** What choosing this option decides for the reviewed request, as the gateway's domain classified the provider's offer: allow it, or deny it. A surface picks an option by this, never by its label or identifier. */
-  effect: ConversationPermissionOptionEffect
+  effect: SessionPermissionOptionEffect
   /** Whether choosing it is remembered past the reviewed request: Nessa's rule for the project, trust in the app that asks, or the agent's own "don't ask again". A surface offers it as an always choice by this, never by its identifier. */
   remembers: boolean
 }
 /** Whether a permission option allows or denies the reviewed request. Only options that decide that one request are offered: the gateway offers no review with a choice that reaches further. */
-export const ConversationPermissionOptionEffect = {
-  Allow: "allow",
-  Deny: "deny",
-} as const
-export type ConversationPermissionOptionEffect =
-  (typeof ConversationPermissionOptionEffect)[keyof typeof ConversationPermissionOptionEffect]
+export const SessionPermissionOptionEffect = { Allow: "allow", Deny: "deny" } as const
+export type SessionPermissionOptionEffect =
+  (typeof SessionPermissionOptionEffect)[keyof typeof SessionPermissionOptionEffect]
 /** What happens if nobody answers this review, and when. Absent on a review that waits for a person. */
-export interface ConversationPermissionDeadline {
+export interface SessionPermissionDeadline {
   /** How many milliseconds the review waits before this outcome is taken, measured when the review was armed. */
   waitMs: number
   /** Unix milliseconds on the gateway's clock when the deadline decides. A reloaded client counts down from this rather than starting waitMs again, measured from the view's serverNowMs rather than its own clock. */
   dueAtMs: number
   /** The outcome taken when the wait ends with no answer. */
-  effect: ConversationPermissionOptionEffect
+  effect: SessionPermissionOptionEffect
   /** Past-tense reason recorded if the deadline wins: not blank, and free of control characters. A pending review does not show this sentence; it builds a line from the outcome and the wait. */
   reason: string
   /** True when the only refusal this agent offered stops the turn; never true for an allow. The pending line and the notice say that, rather than that the turn continues without the tool. */
   stopsTurn: boolean
 }
 /** What an agent asks to publish, as the gateway checked it. Allowing it publishes exactly this and nothing else. */
-export interface ConversationPublishAsk {
+export interface SessionPublishAsk {
   /** The artifact. */
   artifactId: ArtifactId
   /** The version it publishes. */
@@ -2136,11 +2136,11 @@ export interface ConversationPublishAsk {
   note?: string
 }
 /** A pending review with all it shows, as conversation.permissionReview reads it for one entry of a view. */
-export interface ConversationPermission {
+export interface SessionPermission {
   /** The key the view lists it under. An answer names it, so a review whose identities are reused is never answered by mistake. */
-  review: string
+  reviewId: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
   /** Permission identity within the execution. */
   permissionId: string
   /** Tool being reviewed. */
@@ -2148,44 +2148,44 @@ export interface ConversationPermission {
   /** Provider tool title. */
   title: string
   /** Complete offered choices; never silently shortened. */
-  options: ConversationPermissionOption[]
+  options: SessionPermissionOption[]
   /** Exact reviewed tool name. */
   toolName: string
   /** Who asked for this review: the agent or an MCP App. */
-  origin: ConversationPermissionOrigin
+  origin: SessionPermissionOrigin
   /** What the review asks the person to allow. */
-  ask: ConversationPermissionAsk
+  ask: SessionPermissionAsk
   /** The reviewed input, exactly as the agent or the app gave it. */
   argumentsJson: string
   /** Present when the review answers itself if nobody does. Absent for a review that waits for a person, including an app review. */
-  deadline?: ConversationPermissionDeadline
+  deadline?: SessionPermissionDeadline
   /** Present for a review of one of Nessa's browser tools: what it would read, open or do, as the gateway checks it. A surface words the card from this, never from argumentsJson. */
-  browser?: ConversationBrowserAsk
+  browser?: SessionBrowserAsk
   /** Present for an agent's request to publish a page: exactly what allowing it publishes. A surface words the card from this, never from argumentsJson. */
-  publish?: ConversationPublishAsk
+  publish?: SessionPublishAsk
 }
 /** One review waiting on a person, as a view lists it: its key, who asked, and the start of the tool's name. A view never leaves one out for its size. Read what it shows with conversation.permissionReview, and offer no answer until that has loaded. */
-export interface ConversationReviewEntry {
+export interface SessionReviewEntry {
   /** The review's own key: new for every review opened, so a review whose identities are reused is a new entry. */
-  review: string
+  reviewId: string
   /** Who asked: the agent, or an MCP App. */
-  origin: "harness" | "app"
+  origin: "harness" | "mcpApp"
   /** The start of the reviewed tool's name, to say what the review is while the rest is read. */
   toolName: string
 }
 /** One question waiting on a person, as a view lists it: its key and the start of the agent's message. A view never leaves one out for its size. Read all it asks with conversation.questionReview, and offer no answer until that has loaded. */
-export interface ConversationQuestionEntry {
+export interface SessionQuestionEntry {
   /** The question's own key: new for every question asked, so a question whose identities are reused is a new entry. */
-  question: string
+  questionSetId: string
   /** The start of the agent's message, to say what the question is while the rest is read. */
   message: string
 }
 /** Bounded presentation of an observed tool call. */
-export interface ConversationTool {
+export interface SessionTool {
   /** Gateway-owned background task bound to this original native call. Its running status remains authoritative after the provider turn ends. */
   backgroundTaskId?: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
   /** Tool call identity within the execution. */
   toolId: string
   /** Provider tool title. */
@@ -2210,7 +2210,7 @@ export interface ConversationTool {
   /** The call's input, one JSON object encoded: the arguments the agent reported with the call, or those its permission request asked with, whichever came last and fit. Empty when none was reported or none fit — never cut. */
   input: string
   /** The MCP server and tool the call went to, as the agent's harness named them (Claude's harness replaces characters outside [A-Za-z0-9_-] in a tool name with _); absent for a harness's own tools and where the harness does not say which server. */
-  mcp?: ConversationMcpTool
+  mcp?: SessionMcpTool
   /** The call's structured result (MCP structuredContent) as JSON text, when the harness passed it on and it fits; absent otherwise. The result's text stays in details either way. */
   structuredContent?: string
   /** The hooks choice of the process start this tool call ran under, saved with the call so it survives a gateway restart. Absent when that start recorded none: a harness without the choice, or a call saved before it was recorded. Recorded input and output are what the model proposed or the tool returned, and a hook may have changed or approved them when this is on. */
@@ -2220,16 +2220,16 @@ export interface ConversationTool {
   /** When the gateway heard the call completed or failed, in Unix milliseconds. Absent while the call runs, for a call that never settled, and for a call saved before the time was recorded. */
   endedAtMs?: number
   /** The files the call changed, as the agent reported them and in its order, at most 16. The same changes are written into details as text; these are for a reader that draws them, and the first a view gives up for room, before any turn. Absent when the call reported none. */
-  changes?: ConversationToolChange[]
+  changes?: SessionToolChange[]
   /** The call changed files changes does not list: more than 16, one whose path is past its bound, or the list was given up for room. A reader totalling changes knows the total is not the call's. Absent when changes lists every file the call reported. */
   changesCut?: boolean
   /** Subagent tool calls attributed to this parent tool step, in the order they were observed, at most 32. Absent when none were observed. */
-  steps?: ConversationToolStep[]
+  steps?: SessionToolStep[]
   /** This parent tool step had more subagent tool calls than steps lists, or the list was given up for room. Absent when steps lists every subagent tool call observed. */
   stepsCut?: boolean
 }
 /** One subagent tool call attributed to a parent tool step. */
-export interface ConversationToolStep {
+export interface SessionToolStep {
   /** Subagent tool call identity. */
   toolId: string
   /** Provider tool title. */
@@ -2255,7 +2255,7 @@ export interface ConversationToolStep {
   endedAtMs?: number
 }
 /** One file a tool call changed: its path, and its text before and after. */
-export interface ConversationToolChange {
+export interface SessionToolChange {
   /** The file's path as the agent named it, unresolved. A change to a file whose path is longer than 4096 bytes is not listed, and changesCut says so. */
   path: string
   /** The text before the change, cut past 7000 bytes. Absent when the agent did not say — a file it created reads that way — which differs from an empty file. */
@@ -2266,7 +2266,7 @@ export interface ConversationToolChange {
   cut: boolean
 }
 /** An MCP tool's identity: the server by the name it was configured under, and the tool on it; the UI the tool declared, when known; and the arguments the gateway's connection saw for the call, when it could match them. */
-export interface ConversationMcpTool {
+export interface SessionMcpTool {
   /** The MCP server's configured name. Which names are valid is the SDK domain's rule (McpTool); only its byte bound is repeated here, generated for both sides. */
   server: string
   /** The tool's name on that server, under the same rule. */
@@ -2277,16 +2277,16 @@ export interface ConversationMcpTool {
   argumentsJson?: string
 }
 /** One opening of a conversation's cloud machine: each step it took, while it runs and once it ended. */
-export interface ConversationSetup {
+export interface SessionSetup {
   /** running: a step is under way. ready: the agent started. failed: the machine or the agent did not start; the send or turn that waited says why. */
   state: "running" | "ready" | "failed"
   /** The message whose send this opening served, when a send started it. Absent for an opening nothing sent. */
-  executionId?: string
+  turnId?: string
   /** The steps in the order they began. Only the last can still be under way. */
-  steps: ConversationSetupStep[]
+  steps: SessionSetupStep[]
 }
 /** One step of getting a cloud machine ready. */
-export interface ConversationSetupStep {
+export interface SessionSetupStep {
   /** creating: a new machine is being made. waking: a resting machine is being started. installing: this build of Nessa is being put on it. connecting: the gateway is reaching it. starting: the agent is being started there. */
   step: "creating" | "waking" | "installing" | "connecting" | "starting"
   /** Unix milliseconds on the gateway's clock when the step began; measure against the view's serverNowMs. */
@@ -2295,27 +2295,27 @@ export interface ConversationSetupStep {
   endedAtMs?: number
 }
 /** Bounded full replacement of the current live conversation view. Polling never implies cancellation or durable streaming storage. */
-export interface ConversationView {
+export interface SessionView {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Opaque revision; compare for equality, never numeric ordering. */
   revision: string
   /** The gateway's Unix milliseconds when it made this view. A client measures each deadline's dueAtMs against this, not against its own clock, so a clock on another machine that is ahead or behind does not move the countdown. */
   serverNowMs: number
   /** Recent turns with current streamed output. */
-  messages: ConversationMessage[]
+  messages: SessionMessage[]
   /** Current removable queue entries. */
-  pending: ConversationPending[]
+  pending: SessionPending[]
   /** Every review waiting on a person now, oldest first: the agent's (the SDK holds at most MAX_OPEN_REVIEWS open) and then the MCP Apps'. Each entry is small and of fixed size, and a bounded view gives up everything else before any of them, so none is ever left out. */
-  permissions: ConversationReviewEntry[]
+  permissions: SessionReviewEntry[]
   /** Recent tool states. */
-  tools: ConversationTool[]
+  tools: SessionTool[]
   /** The plan the person is following now: the agent's newest accepted update_plan call on the nessa-agents server, while no later turn the person started has begun and it is not finished with nothing from its turn on running. Those calls stay listed in tools (every tool part has its row); a reader draws them as plans, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when a later turn the person started has begun, when it is finished and nothing from its turn on runs, or before any. */
-  plan?: ConversationAgentPlan
+  plan?: SessionAgentPlan
   /** Agent operation support. */
-  capabilities: ConversationCapabilities
+  capabilities: SessionCapabilities
   /** Current provider attachment lifecycle. */
-  lifecycle: ConversationLifecycle
+  lifecycle: SessionLifecycle
   /** Something no read gives back was omitted to bound this response: a gap between the turns listed, notes, artifacts, or whole interactions; interactionViewError explains omitted actionable units. Older turns that only come before the first one listed are earlier instead. */
   truncated: boolean
   /** Turns, or the start of the first turn listed, came before what this view lists. They are read with conversation.readEarlier, before the first message's start. */
@@ -2328,29 +2328,29 @@ export interface ConversationView {
   transcriptState:
     "not_loaded" | "partial" | "complete_empty" | "complete" | "stale" | "unknown"
   /** Configured provider, model and working directory for this conversation. */
-  runtime?: ConversationRuntime
+  runtime?: SessionRuntime
   /** Getting a cloud machine ready for this conversation's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a conversation that runs on no cloud machine. */
-  setup?: ConversationSetup[]
+  setup?: SessionSetup[]
   /** The conversation's latest lease: where its agent runs and under what limits, or why it could not. Absent before any lease was recorded. */
-  lease?: ConversationLease
+  lease?: SessionLease
   /** The newest version of each artifact the conversation records, whether its agent published it under a lease the conversation held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
-  artifacts: ConversationArtifact[]
+  artifacts: SessionArtifact[]
   /** How many artifacts the conversation shows in all, of which artifacts lists the newest. */
   artifactsTotal: number
   /** True when the gateway could not read the conversation's artifacts for this answer: artifacts is empty and artifactsTotal 0, and nothing is known about which it has. Absent otherwise. */
   artifactsUnread?: boolean
   /** Notes left in the conversation (conversation.message), the newest 64 in the order they were left; empty before any was. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
-  notes: ConversationNote[]
+  notes: SessionNote[]
   /** Switches to another agent or model, and the fork the conversation began as, in the order they were recorded; empty before any. */
-  handoffs: ConversationHandoff[]
+  handoffs: SessionHandoff[]
   /** Records this read could not apply, oldest first, at most 32. Empty when every record could be read. A chat with no turns may still list these. Each is one line in the transcript. The line is where a future report action attaches; this view carries no report control. */
-  unreadable: ConversationUnreadable[]
+  unreadable: SessionUnreadable[]
   /** True when more records could not be read than the 32 lines in unreadable. Those records were still skipped. The transcript ends with one line: More parts of this conversation couldn't be read. */
   unreadableTruncated: boolean
   /** Name the gateway derived from the conversation's first message, or the one a person renamed it to, the same one conversation.list shows; null before anything was said. */
   title: string | null
   /** Every question the agent is waiting on now, oldest first (the SDK holds at most MAX_OPEN_QUESTIONS open). Each entry is small and of fixed size, and a bounded view gives up everything else before any of them, so none is ever left out. */
-  questions: ConversationQuestionEntry[]
+  questions: SessionQuestionEntry[]
   /** Last durably committed preset. */
   approvalMode: ApprovalMode
   /** Presets supported by this model. */
@@ -2368,10 +2368,10 @@ export interface ConversationView {
   /** The conversation this one is a side chat of (conversation.fork with `side`). Its agent was given that conversation's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other conversation. */
   sideOf?: string
   /** The org sandbox this conversation runs in, carried by its view. Absent for a conversation that does not run in an org sandbox. */
-  sandbox?: ConversationSandbox
+  sandbox?: SessionSandbox
 }
 /** One version of an artifact its conversation records: a file read, verified by its digest, held, and recorded with its source as its cause. The record outlives the hold. The bytes are never in the view. */
-export interface ConversationArtifact {
+export interface SessionArtifact {
   /** The artifact it is a version of. */
   artifactId: ArtifactId
   /** Which version of it. */
@@ -2381,9 +2381,9 @@ export interface ConversationArtifact {
   /** Who asked for it. */
   actor: ArtifactActor
   /** When it was recorded, in milliseconds since the Unix epoch. */
-  recordedAt: number
+  recordedAtMs: number
   /** The turn that was running when it was recorded; absent when none was. */
-  executionId?: string
+  turnId?: string
   /** The file name it was published under, for people only: it names no place on any machine. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character); only its byte bound is repeated here. */
   name: string
   /** The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name. */
@@ -2391,16 +2391,16 @@ export interface ConversationArtifact {
   /** SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits. */
   digest: string
   /** The media type it was declared as, lowercase without parameters. Which types are valid is the SDK domain's rule (MediaType); only its byte bound is repeated here. */
-  mimeType: string
+  mediaType: string
   /** Its length in bytes, at most 64 MiB. */
   size: number
   /** The comment thread the agent made this version for, when its edit named one (edit_artifact's commentId); the thread's Edited rows are read from it. Absent for every other version. */
   commentId?: ArtifactCommentId
 }
 /** Idempotently create or reopen one named conversation. */
-export interface ConversationCreateParams {
+export interface SessionsCreateParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Coding agent this conversation runs on for its whole life. Omitted takes the gateway's configured default. Ignored when the conversation already exists, which is reopened on the agent it was created with. */
@@ -2412,28 +2412,28 @@ export interface ConversationCreateParams {
   /** Where this conversation's agent runs: here, the only place there is, since every gateway runs only its own agents (ADR 1417). Any other name is refused environment_not_configured; omitted runs it here. */
   environment?: string
   /** The channel the conversation is in for its whole life, one channel.list returns: its agent works in that channel's folder and is told the channel's notes and resources. Omitted, or default, is the default channel, whose folder is the gateway's configured workspace. A channel other than default runs on the gateway's own machine, so it is refused invalid_request beside an environment. channel_not_found when the caller has no such channel. Ignored when the conversation already exists, which stays in the channel it was created in. */
-  channelId?: string
+  projectId?: string
 }
 /** Conversation ready for read and admission. */
-export interface ConversationCreateResult {
+export interface SessionCreateResult {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
 }
 /** Inspect the selected Nessa session without opening an agent. */
-export interface ConversationWhoamiParams {
+export interface SessionsGetIdentityParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
 }
 /** Committed conversation settings and visible direct delegation relationships. The selected model is not provider attestation. */
 export interface SessionIdentity {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Display title of the conversation, if one has been set. */
   title?: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  rootConversationId: string
+  rootSessionId: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  parentConversationId?: string
+  parentSessionId?: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   delegatedBy?: string
   /** Committed agent harness name assigned to the conversation, if selected. */
@@ -2443,7 +2443,7 @@ export interface SessionIdentity {
   /** Committed tool approval mode configured for the conversation. */
   approvalMode: string
   /** Identifier of the currently active turn execution, if one is running. */
-  activeExecutionId?: string
+  activeTurnId?: string
   /** Direct child subagent conversations visible to the caller. */
   subagents: SessionChild[]
   /** Whether additional child subagent records exist beyond this page. */
@@ -2456,7 +2456,7 @@ export interface SessionIdentity {
 /** A direct child visible to this reader. */
 export interface SessionChild {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Display title of the child conversation, if one has been set. */
   title?: string
   /** Committed agent harness name assigned to the child conversation, if selected. */
@@ -2467,9 +2467,9 @@ export interface SessionChild {
   open: boolean
 }
 /** Page earlier conversation turns without opening an agent. */
-export interface ConversationReadTranscriptParams {
+export interface SessionsGetTranscriptParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Exclusive turn index returned as next. */
   before?: number
   /** Maximum number of turns to return in this page. */
@@ -2478,9 +2478,9 @@ export interface ConversationReadTranscriptParams {
   includeTools?: boolean
 }
 /** Literal case-insensitive search in messages and reported tool activity. */
-export interface ConversationSearchTranscriptParams {
+export interface SessionsSearchTranscriptParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Exclusive turn index returned as next. */
   before?: number
   /** Maximum number of matching turns to return in this page. */
@@ -2489,9 +2489,9 @@ export interface ConversationSearchTranscriptParams {
   query: string
 }
 /** Read a range of an upload referenced by this conversation. */
-export interface ConversationReadAttachmentParams {
+export interface AttachmentsReadParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** SHA-256 digest identifier of the upload returned by read_transcript. */
   attachmentId: string
   /** Zero-based byte offset within the stored upload from which to read. */
@@ -2502,7 +2502,7 @@ export interface TranscriptAttachment {
   /** SHA-256 digest identifier of the stored upload. */
   attachmentId: string
   /** MIME media type of the stored upload. */
-  mimeType: string
+  mediaType: string
   /** Total size of the stored upload in bytes. */
   size: number
   /** Original filename of the upload, if supplied. */
@@ -2526,7 +2526,7 @@ export interface TranscriptTurn {
   /** Zero-based ordinal index of this turn in the conversation transcript. */
   turn: number
   /** Execution identifier of the saved turn, omitted for copied fork text. */
-  executionId?: string
+  turnId?: string
   /** User prompt text recorded for this turn. */
   said: string
   /** Assistant text reply recorded for this turn. */
@@ -2541,15 +2541,15 @@ export interface TranscriptTurn {
 /** Newest first. Parent names the immediate fork source. Omitted turns count older turns excluded when copying a fork. */
 export interface TranscriptPage {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  rootConversationId: string
+  rootSessionId: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  parentConversationId?: string
+  parentSessionId?: string
   /** Number of older turns excluded when this conversation copied a fork history. */
   omittedTurns: number
   /** Transcript turns returned in newest-first order. */
-  turns: TranscriptTurn[]
+  items: TranscriptTurn[]
   /** Exclusive turn index to pass as before to fetch older turns, omitted when no older turns remain. */
   next?: number
 }
@@ -2558,7 +2558,7 @@ export interface TranscriptAttachmentRange {
   /** SHA-256 digest identifier of the stored upload. */
   attachmentId: string
   /** MIME media type of the stored upload. */
-  mimeType: string
+  mediaType: string
   /** Total size of the stored upload in bytes. */
   size: number
   /** Byte offset at which this chunk starts. */
@@ -2569,60 +2569,60 @@ export interface TranscriptAttachmentRange {
   nextOffset?: number
 }
 /** Capture the locally active execution without opening a provider. Null means no active execution; bounded transcript views are not used to select it. */
-export interface ConversationPeekResult {
+export interface SessionsGetActiveTurnResult {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
-  executionId: string | null
+  sessionId: string
+  turnId: string | null
 }
 /** A place in a turn: the part, counted from the turn's first, and the byte within that part's text. */
-export interface ConversationPartPosition {
+export interface SessionPartPosition {
   /** The part, counted from the turn's first part. */
   part: number
   /** The UTF-8 byte within that part's text where the place falls; 0 at the part's start. */
   byte: number
 }
 /** A place in a conversation's history: the start of a turn, before the person's message, when at is absent; otherwise a place among the turn's parts, after the person's message. */
-export interface ConversationPoint {
+export interface SessionPoint {
   /** The turn the point is in. */
-  executionId: string
+  turnId: string
   /** A place among the turn's parts, after the person's message; absent for the turn's start, before it. */
-  at?: ConversationPartPosition
+  at?: SessionPartPosition
 }
 /** Read what came before a point in the conversation's history: the turns nearest it that fit one frame. Its end is a point (before) or the start of a turn named by its place (beforeTurn), exactly one of the two. With after or fromTurn, at most one of them, only what comes after that point or from that turn's start, to fill a gap. */
-export interface ConversationReadEarlierParams {
+export interface SessionsGetEarlierParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Where what is read ends: the first point the reader already holds. */
-  before?: ConversationPoint
+  before?: SessionPoint
   /** Where what is read ends: the start of the turn at this place in the history, its turn. */
   beforeTurn?: number
   /** Where what is read starts, when the reader holds what comes before it; absent to read back toward the first turn. */
-  after?: ConversationPoint
+  after?: SessionPoint
   /** Where what is read starts: the start of the turn at this place in the history. */
   fromTurn?: number
 }
 /** What came before a point, oldest first, ending where the point is. The first message starts partway through its turn when it carries startsAt. */
-export interface ConversationEarlier {
+export interface SessionEarlier {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** The turns before the point, oldest first; the first may start partway (startsAt) and the last may end partway, where the point falls. */
-  messages: ConversationMessage[]
+  messages: SessionMessage[]
   /** The calls the messages made. */
-  tools: ConversationTool[]
+  tools: SessionTool[]
   /** The fork the conversation began as, with its copied turns, on the page that reaches the start; empty otherwise. */
-  handoffs: ConversationHandoff[]
+  handoffs: SessionHandoff[]
   /** Something comes before the first message's start (after the after point, when one was given). */
   more: boolean
   /** The page left out something no read gives back, as a view's truncated says. */
   truncated: boolean
 }
 /** Read the current bounded projection. */
-export interface ConversationReadParams {
+export interface SessionsGetParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
 }
 /** Which of the caller's conversations to list: those not archived, unless archived ones are asked for. */
-export interface ConversationListParams {
+export interface SessionsListParams {
   /** List only archived conversations when true; only unarchived ones when false or absent. */
   archived?: boolean
 }
@@ -2672,7 +2672,7 @@ export interface OwnerAskRuleRef {
   /** Identifier of the cited project rule. */
   id: string
   /** Exact revision of the cited project rule when the ask was created. */
-  rev: number
+  revision: number
 }
 /** One thing an agent assumed when it asked. */
 export interface OwnerAskAssumption {
@@ -2742,21 +2742,21 @@ export interface OwnerDecisionOutcome {
   /** Replaced: the askId of the ask that took its place. */
   by?: string
   /** Decided or returned: who settled it through decision.settle; pill and helper may return. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over; helper the decision helper. */
-  settledBy?: "chat" | "pill" | "voice" | "auto_pick" | "helper"
+  settledBy?: "session" | "pill" | "voice" | "auto_pick" | "helper"
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
 }
 /** Attach or replace a short reason on a settled decision within 10 minutes of confirmation. */
-export interface DecisionExplainParams {
+export interface DecisionsExplainParams {
   /** Ask identifier in the project decision log. */
   askId: string
   /** Why the person decided as they did. */
   reason: string
   /** Optional conversation UUID where the ask originated. */
-  conversationId?: string
+  sessionId?: string
 }
 /** Recorded explanation on a settled decision. */
-export interface DecisionExplainResult {
+export interface DecisionsExplainResult {
   /** Ask identifier in the project decision log. */
   askId: string
   /** Recorded reason for the decision. */
@@ -2772,11 +2772,11 @@ export interface DecisionChangeNote {
   atMs: number
 }
 /** Page the caller's project decision log, newest first. */
-export interface DecisionLogParams {
+export interface DecisionsListSettledParams {
   /** Optional project identifier to filter log rows. */
   projectId?: string
   /** Opaque cursor from the previous page of log rows. */
-  cursor?: string
+  after?: string
   /** Maximum number of log rows to return. */
   limit?: number
 }
@@ -2787,7 +2787,7 @@ export interface DecisionLogRow {
   /** Project identifier that owns this decision. */
   projectId: string
   /** Conversation UUID where the ask originated, if still available. */
-  conversationId?: string
+  sessionId?: string
   /** The owner ask presented for this decision. */
   ask: OwnerAsk
   /** Recorded settlement outcome, if settled. */
@@ -2810,14 +2810,14 @@ export interface DecisionLogRow {
   decidedAtMs?: number
 }
 /** One page of the caller's project decision log. */
-export interface DecisionLogResult {
+export interface DecisionsListSettledResult {
   /** Decision log rows ordered newest first. */
-  rows: DecisionLogRow[]
+  items: DecisionLogRow[]
   /** Opaque cursor to fetch the next older page, omitted at the end. */
-  cursor?: string
+  next?: string
 }
 /** Compute Overview statistics across all projects or one project directly from the project decision log. */
-export interface DecisionOverviewParams {
+export interface DecisionsGetOverviewParams {
   /** Optional project identifier to scope overview statistics. */
   projectId?: string
 }
@@ -2883,12 +2883,12 @@ export interface DecisionRecentRow {
   /** Short summary of what the decision taught, if a reason was given. */
   taught?: string
   /** Conversation holding this decision. */
-  conversationId?: string
+  sessionId?: string
   /** Whether decision.showAnyway can still reopen this ask: the decision helper sent it back and nobody has reopened it. */
   canShowAnyway: boolean
 }
 /** Overview statistics computed from the caller's project decision log. */
-export interface DecisionOverviewResult {
+export interface DecisionsGetOverviewResult {
   /** Scoped project identifier, or omitted for all projects. */
   projectId?: string
   /** Daily decision counts across the overview window. */
@@ -2938,7 +2938,7 @@ export interface ProjectRuleSource {
 /** One committed revision entry in a project rule's append-only history. */
 export interface ProjectRuleHistoryEntry {
   /** Revision number assigned by this change. */
-  rev: number
+  revision: number
   /** Transition recorded at this revision. */
   action: "confirm" | "edit" | "retire" | "decline"
   /** Principal identifier of the person who made this change. */
@@ -2951,7 +2951,7 @@ export interface ProjectRuleHistoryEntry {
 /** One project rule record with its state, current revision, origin, and optional history. */
 export interface ProjectRuleRecord {
   /** Stable identifier of the rule within the project. */
-  id: string
+  ruleId: string
   /** Project identifier owning this rule. */
   projectId: string
   /** Short statement agents follow without asking. */
@@ -2959,7 +2959,7 @@ export interface ProjectRuleRecord {
   /** Lifecycle state of the rule. */
   state: "confirmed" | "retired" | "declined"
   /** Monotonic revision incremented on every committed change. */
-  rev: number
+  revision: number
   /** Structured origin of this rule. */
   source: ProjectRuleSource
   /** Unix timestamp in milliseconds of the latest revision. */
@@ -2970,7 +2970,7 @@ export interface ProjectRuleRecord {
 /** Proposed project rule waiting for a person to confirm or dismiss. */
 export interface ProjectRuleProposal {
   /** Stable identifier of the proposal. */
-  id: string
+  proposalId: string
   /** Project identifier the proposal belongs to. */
   projectId: string
   /** Proposed rule statement. */
@@ -2982,14 +2982,14 @@ export interface ProjectRuleProposal {
   /** Existing rule identifier when proposing an update to a rule. */
   ruleId?: string
   /** Rule revision this proposal was based on (0 for a new rule). */
-  baseRev: number
+  baseRevision: number
   /** True when the targeted rule moved past baseRev or is no longer confirmed. */
   stale: boolean
   /** Unix timestamp in milliseconds when the proposal was created. */
   createdAtMs: number
 }
 /** Parameters for reading a project's rules and pending proposals. */
-export interface ProjectRulesParams {
+export interface ProjectsListRulesParams {
   /** Project identifier (channel id or default). */
   projectId: string
   /** Filter the response to one rule identifier and its matching proposals. */
@@ -3000,11 +3000,11 @@ export interface ProjectRulesParams {
   includeInactive?: boolean
 }
 /** Rules and open proposals for one project. */
-export interface ProjectRulesResult {
+export interface ProjectsListRulesResult {
   /** Project identifier. */
   projectId: string
   /** Matching project rules at their current revisions. */
-  rules: ProjectRuleRecord[]
+  items: ProjectRuleRecord[]
   /** Open proposals waiting for review in this project. */
   proposals: ProjectRuleProposal[]
   /** Whether rules, proposals, or per-rule history entries were capped to the protocol payload limit. */
@@ -3022,7 +3022,7 @@ export const RuleChangeAction = {
 } as const
 export type RuleChangeAction = (typeof RuleChangeAction)[keyof typeof RuleChangeAction]
 /** Parameters for changing a project rule, proposal, or opening a rule question. */
-export interface RuleChangeParams {
+export interface ProjectsChangeRuleParams {
   /** Project identifier (channel id or default). */
   projectId: string
   /** Mutation to perform under Cedar action rule.change. */
@@ -3032,14 +3032,14 @@ export interface RuleChangeParams {
   /** Target proposal identifier when confirming or rejecting a proposal. */
   proposalId?: string
   /** Expected current rule revision for compare-and-set edits, retires, declines, and proposal confirmation. */
-  baseRev?: number
+  ifRevision?: number
   /** Rule or proposal text. */
   text?: string
   /** Structured origin of the rule, proposal, or rule question. */
   source?: ProjectRuleSource
 }
 /** Outcome of a committed rule.change request. */
-export interface RuleChangeResult {
+export interface ProjectsChangeRuleResult {
   /** Project identifier. */
   projectId: string
   /** Updated rule record when the change committed a rule transition. */
@@ -3077,7 +3077,7 @@ export interface DecisionHelperSettingsState {
   /** Project-specific override when this project does not inherit defaults. */
   own?: DecisionHelperFlags
   /** Current compare-and-set revision for helper settings in this scope. */
-  rev: number
+  revision: number
 }
 /** Keyed change to helper settings applied with compare-and-set on baseRev. */
 export interface DecisionHelperChange {
@@ -3097,28 +3097,28 @@ export interface DecisionHelperChange {
   model?: string
 }
 /** Parameters for updating helper settings with compare-and-set on baseRev. */
-export interface DecisionSetHelperParams {
+export interface DecisionsSetHelperParams {
   /** Project identifier for a project-level override, or omitted for all-projects defaults. */
   projectId?: string
   /** Keyed change to apply. */
   change: DecisionHelperChange
   /** Expected helper settings revision for compare-and-set. */
-  baseRev: number
+  ifRevision: number
 }
 /** Read the caller's decision helper settings. */
-export interface DecisionHelperSettingsParams {
+export interface DecisionsGetHelperParams {
   /** Project whose settings to read, or omitted for the all-projects defaults. */
   projectId?: string
 }
 /** Updated helper settings after a committed decision.setHelper call. */
-export interface DecisionSetHelperResult {
+export interface DecisionsSetHelperResult {
   /** Latest helper settings and incremented revision. */
   helper: DecisionHelperSettingsState
 }
 /** One note the decision helper keeps about how the person decides. */
 export interface DecisionHelperNote {
   /** Unique identifier of the helper note. */
-  id: string
+  noteId: string
   /** Note text or pointer to a confirmed project rule. */
   text: string
   /** Short label of where this note was learned. */
@@ -3133,7 +3133,7 @@ export interface DecisionHelperNote {
 /** One ask returned to a coding agent by the decision helper. */
 export interface DecisionHelperReturn {
   /** Conversation where the ask was returned. */
-  conversationId: string
+  sessionId: string
   /** Identifier of the returned ask. */
   askId: string
   /** Question text of the returned ask. */
@@ -3146,7 +3146,7 @@ export interface DecisionHelperReturn {
 /** One ask answered by the decision helper. */
 export interface DecisionHelperAnswered {
   /** Conversation where the ask was answered. */
-  conversationId: string
+  sessionId: string
   /** Identifier of the answered ask. */
   askId: string
   /** Question text of the answered ask. */
@@ -3159,12 +3159,12 @@ export interface DecisionHelperAnswered {
   atMs: number
 }
 /** Parameters for reading the caller's live decision helper queue. */
-export interface DecisionHelperQueueParams {
+export interface DecisionsGetHelperQueueParams {
   /** Optional project identifier filter; omitted returns across all projects. */
   projectId?: string
 }
 /** Live screening count and helper-returned asks for the caller. */
-export interface DecisionHelperQueueResult {
+export interface DecisionsGetHelperQueueResult {
   /** Number of open asks currently being screened by the helper. */
   screening: number
   /** Asks returned by the helper that have not been re-shown anyway. */
@@ -3175,24 +3175,24 @@ export interface DecisionHelperQueueResult {
   truncated: boolean
 }
 /** Parameters for re-surfacing a helper-returned ask to the person. */
-export interface DecisionShowAnywayParams {
+export interface DecisionsShowAnywayParams {
   /** Conversation that held the returned ask. */
-  conversationId: string
+  sessionId: string
   /** Ask identifier of the helper-returned ask. */
   askId: string
 }
 /** Freshly surfaced ask re-opened for the person after Show me anyway. */
-export interface DecisionShowAnywayResult {
+export interface DecisionsShowAnywayResult {
   /** Re-surfaced ask waiting in Decisions with shownAtMs set. */
   ask: OwnerAsk
 }
 /** Parameters for deleting one decision helper note owned by the caller. */
-export interface DecisionForgetNoteParams {
+export interface DecisionsDeleteHelperNoteParams {
   /** Identifier of the helper note to delete. */
   noteId: string
 }
 /** Result of deleting a decision helper note. */
-export interface DecisionForgetNoteResult {
+export interface DecisionsDeleteHelperNoteResult {
   /** Whether the named note existed and was removed. */
   deleted: boolean
 }
@@ -3206,7 +3206,7 @@ export interface DecisionAgentGuess {
 /** Currently open rule question waiting for a person's answer. */
 export interface DecisionRuleQuestion {
   /** Conversation holding the open rule question. */
-  conversationId: string
+  sessionId: string
   /** Ask identifier of the open rule question. */
   askId: string
   /** Question text shown to the person. */
@@ -3219,10 +3219,10 @@ export interface RuleChanged {
   /** Rule identifier affected by the change, when applicable. */
   ruleId?: string
   /** Current revision after the change, or 0 for proposal-only changes. */
-  rev: number
+  revision: number
 }
 /** Step counts of an agent's own plan. Only counts are carried, never the steps' text. */
-export interface ConversationPlanProgress {
+export interface SessionPlanProgress {
   /** Steps the agent has finished. */
   completed: number
   /** Steps the agent is working on now. */
@@ -3231,9 +3231,9 @@ export interface ConversationPlanProgress {
   total: number
 }
 /** One conversation as a list row: what it is called, the last thing said in it, and when. Read from stored summaries and live state; listing never opens or resumes a provider. */
-export interface ConversationSummary {
+export interface SessionSummary {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Name the gateway derived from the conversation's first message, or the one a person renamed it to, the same one its view carries; null when none is on record. */
   title: string | null
   /** The last thing said in the conversation, as one line of plain text, or null when there is none on record. */
@@ -3247,29 +3247,29 @@ export interface ConversationSummary {
   /** When the running turn started, in Unix milliseconds on the gateway's clock. Present exactly while `running` is true; read from the same scheduling edge. Move it onto the reader's clock with the list's `serverNowMs`. */
   runningSinceMs?: number
   /** How far the agent is through the plan it published for its newest turn. Absent until it publishes one for that turn, and while the conversation is not open on this gateway. */
-  plan?: ConversationPlanProgress
+  plan?: SessionPlanProgress
   /** Somebody archived the conversation and nothing has been said in it since. */
   archived: boolean
   /** The channel the conversation was created in, one channel.list returns. Absent for a conversation in the default channel. */
-  channelId?: string
+  projectId?: string
   /** The question an agent in the conversation asked its owner with ask_owner, waiting for an answer. A person's next message in the conversation is the answer and removes it; a later ask replaces it. Absent when nothing is asked. */
   ask?: OwnerAsk
   /** The questions the conversation's live agent waits on its owner to answer, oldest first: the same entries its view lists. Read what each asks with conversation.questionReview. Absent or empty while the conversation is not open on this gateway, and for a reader who is not its owner. */
-  questions?: ConversationQuestionEntry[]
+  questions?: SessionQuestionEntry[]
 }
 /** Conversations the authenticated caller owns, newest first, at most 500, and whether that is all of them. */
-export interface ConversationListResult {
+export interface SessionsListResult {
   /** The caller's conversations, most recently updated first. Ownership is applied before the bound, so another principal's conversations never take a place in it. */
-  conversations: ConversationSummary[]
+  items: SessionSummary[]
   /** True when `conversations` names every conversation the caller has under this list's filter. False when the 500 bound left some out, or when a stored record or summary of the caller's own cannot be read back, which lasts until an operator repairs it. Nobody else's conversations are read to answer a list, so nobody else's damage makes it false. A conversation missing from a complete list is not there under that filter: deleted, listed under the other filter, or one the gateway has no summary for (nothing was said in it, or its summary was never written). */
   complete: boolean
   /** The gateway's clock when the list was read, in Unix milliseconds. Pair it with when the list arrived to move `runningSinceMs` onto the reader's clock. */
   serverNowMs: number
   /** The shared chats this filter includes, when the peer cache was read. It names every one of them, including when `conversations` is an incomplete page of the local catalogue. Absent when the cache was not read or could not be read: a shared chat missing from `conversations` is not then a withdrawal. */
-  sharedConversationIds?: string[]
+  sharedSessionIds?: string[]
 }
 /** Where an observation pass resumes: the same incarnation and boundary, then the next descriptor after this creation revision and identity. */
-export interface ConversationObserveCursor {
+export interface SessionObserveCursor {
   /** Catalogue database incarnation captured with this pass. A later pass starts again when it no longer matches. */
   incarnation: string
   /** Fixed owner head captured when this pass began. A conversation created after it waits for the next pass. */
@@ -3282,31 +3282,31 @@ export interface ConversationObserveCursor {
   owner?: WorkOwner
 }
 /** One page of the caller's conversation catalogue. Opens no provider. Does not raise the 500-row list. */
-export interface ConversationObserveParams {
+export interface SessionsListAllParams {
   /** Observe only archived conversations when true; only unarchived ones when false or absent. The same filter as conversation.list. */
   archived?: boolean
   /** Absent on the first page. Later pages echo the cursor the previous page returned. */
-  cursor?: ConversationObserveCursor
+  after?: SessionObserveCursor
 }
 /** One catalogue page of the caller's summaries, and whether the pass is finished. The page size is the catalogue bound, not a larger conversation.list. */
-export interface ConversationObserveResult {
+export interface SessionsListAllResult {
   /** Summaries from this catalogue page whose archived flag is the one asked for, creation order. At most one catalogue page. Deleted rows, rows with no summary, and the other archived flag are left out of this array and still advance the cursor. Ownership is applied before the page is returned. */
-  conversations: ConversationSummary[]
+  items: SessionSummary[]
   /** True only when this page finishes the pass: every stored summary under the filter, up to the captured head, was returned across the pages. False when further descriptors remain, or when this page cannot say where to resume. A false page is not every stored summary, including when it has no cursor. */
   complete: boolean
   /** Present when complete is false and another page can be asked. Absent when the pass is finished, or when this page cannot resume. */
-  cursor?: ConversationObserveCursor
+  next?: SessionObserveCursor
 }
 /** Submit one input; execution and request IDs stay fixed across retries. */
-export interface ConversationSendParams {
+export interface SessionSendParams {
   /** The artifact this message asks the agent about (Ask agent). Kept with the turn and given to the agent each time its prompt is built, with what the chat lists for it then; an artifact the chat no longer lists is given as removed. */
-  artifact?: ConversationArtifactReference
+  artifact?: SessionArtifactReference
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
   /** User message, at most 8 KiB UTF-8; gateway enforces the byte bound. May be blank only when attachments are present. */
   text: string
   /** Images already uploaded into this conversation, in attachment order; at most 10 MiB in total. Empty for a message of text alone. */
@@ -3318,7 +3318,7 @@ export interface ConversationSendParams {
   /** The person said this message aloud and it was transcribed, rather than typed. Kept on the turn's origin audit record as the client's claim; it changes nothing about how the message is handled. Omitted means typed. */
   spoken?: boolean
   /** The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup. */
-  expectedAskId?: string
+  ifAskId?: string
   /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
   returnsAsk?: true
   /** The already decided question this message follows up on, such as a change of plan. The message settles no waiting question, and is kept as a change on that decision. Refused with ask_not_settled when that question was not decided in this conversation, and with expectedAskId. Repeat it on retries and receipt lookup. */
@@ -3326,46 +3326,46 @@ export interface ConversationSendParams {
   /** With expectedAskId and spoken: the live Decisions voice session grant minted by voice.startCall({place: "decisions"}). Cedar decision.settle verifies it is live for this caller. */
   voiceGrantId?: string
   /** Refuse a new send or steer with selection_changed if this selection no longer matches. */
-  expectedSelection?: ConversationExpectedSelection
+  ifSelection?: SessionExpectedSelection
 }
 /** Remove an input that has not dispatched. */
-export interface ConversationRemoveParams {
+export interface TurnsRemoveParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
 }
 /** Stop one captured turn. A queued turn is withdrawn. The active turn is cancelled without closing the attachment. A finished turn records that nothing was sent. */
-export interface ConversationStopParams {
+export interface TurnsStopParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The captured turn. Stop never substitutes a newer one. */
-  executionId: string
+  turnId: string
 }
 /** Which command family a read-only receipt lookup names. The lookup does not admit that command. */
-export const ConversationCommandOperation = {
+export const SessionCommandOperation = {
   Create: "create",
   Submit: "submit",
   Steer: "steer",
   Stop: "stop",
 } as const
-export type ConversationCommandOperation =
-  (typeof ConversationCommandOperation)[keyof typeof ConversationCommandOperation]
+export type SessionCommandOperation =
+  (typeof SessionCommandOperation)[keyof typeof SessionCommandOperation]
 /** Durable progress. Attempted means the original effect was authorized and its success was not saved. Ready is creation's terminal. Settled is a submit or stop terminal. */
-export const ConversationCommandStage = {
+export const SessionCommandStage = {
   Accepted: "accepted",
   Attempted: "attempted",
   Ready: "ready",
   Settled: "settled",
 } as const
-export type ConversationCommandStage =
-  (typeof ConversationCommandStage)[keyof typeof ConversationCommandStage]
+export type SessionCommandStage =
+  (typeof SessionCommandStage)[keyof typeof SessionCommandStage]
 /** What a settled submit or stop did. Absent until the stage is settled. Already final means nothing was sent. No effect means the submit was refused before anything was enqueued or injected; retrying that request answers the same refusal and does not dispatch. Refused after save means the submit saved the turn and then refused before injection; retrying that request answers revoked_after_save and does not inject. Unavailable after save means the submit saved the turn and then could not decide before injection; retrying that request answers unavailable_after_save and does not inject. */
-export const ConversationCommandOutcome = {
+export const SessionCommandOutcome = {
   Dispatched: "dispatched",
   Withdrawn: "withdrawn",
   Cancelled: "cancelled",
@@ -3374,29 +3374,29 @@ export const ConversationCommandOutcome = {
   RefusedAfterSave: "refused_after_save",
   UnavailableAfterSave: "unavailable_after_save",
 } as const
-export type ConversationCommandOutcome =
-  (typeof ConversationCommandOutcome)[keyof typeof ConversationCommandOutcome]
+export type SessionCommandOutcome =
+  (typeof SessionCommandOutcome)[keyof typeof SessionCommandOutcome]
 /** Non-content progress of one creation, submit, or stop. The request identity, not this object, is the idempotency key. */
-export interface ConversationCommandReceipt {
+export interface SessionCommandReceipt {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Acknowledged progress of that command. */
-  stage: ConversationCommandStage
+  stage: SessionCommandStage
   /** Present only when stage is settled. */
-  outcome?: ConversationCommandOutcome
+  outcome?: SessionCommandOutcome
 }
 /** Read one command receipt. This writes nothing and does not enqueue, open, withdraw, or cancel. Submit and steer must repeat the original bytes so the fingerprint matches. Create repeats the original selection hints. */
-export interface ConversationReceiptParams {
+export interface SessionsGetReceiptParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
-  requestId: string
+  ofRequestId: string
   /** Command family to read. A different family under this request is a conflict. */
-  operation: ConversationCommandOperation
+  operation: SessionCommandOperation
   /** Required for submit, steer, and stop. The captured turn. */
-  executionId?: string
+  turnId?: string
   /** The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup. */
-  expectedAskId?: string
+  ifAskId?: string
   /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
   returnsAsk?: true
   /** The already decided question this message follows up on, such as a change of plan. The message settles no waiting question, and is kept as a change on that decision. Refused with ask_not_settled when that question was not decided in this conversation, and with expectedAskId. Repeat it on retries and receipt lookup. */
@@ -3410,7 +3410,7 @@ export interface ConversationReceiptParams {
   /** Original submit or steer file paths, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none. */
   files?: LinkedFile[]
   /** The original submit or steer artifact reference. Omitted means the send named none. */
-  artifact?: ConversationArtifactReference
+  artifact?: SessionArtifactReference
   /** Creation hint. Omitted when the original creation named no agent. */
   agent?: string
   /** Creation hint. Omitted when the original creation named no model. */
@@ -3420,85 +3420,85 @@ export interface ConversationReceiptParams {
   /** Creation hint. Omitted when the original creation named no environment. */
   environment?: string
   /** Creation hint. Omitted when the original creation named no channel. */
-  channelId?: string
+  projectId?: string
 }
 /** Whether a receipt for that request is saved. Found is false when the principal has no such request. A deleted conversation is refused instead of answering found. */
-export interface ConversationReceiptResult {
+export interface SessionsGetReceiptResult {
   /** True when this request has saved progress. */
   found: boolean
   /** The request that was looked up. */
-  requestId: string
+  ofRequestId: string
   /** Present when found is true. */
-  stage?: ConversationCommandStage
+  stage?: SessionCommandStage
   /** Present when the saved stage is settled. */
-  outcome?: ConversationCommandOutcome
+  outcome?: SessionCommandOutcome
 }
 /** Attached to conversation.share refused capabilities_refused. */
-export interface ConversationCapabilitiesRefusedDetails {
+export interface SessionCapabilitiesRefusedDetails {
   /** The ids of the policies that refused; empty when no permit matched. */
   policies: string[]
 }
 /** A settled refusal of conversation.setModel or conversation.switchAgent, independent of the diagnostic error code. An unresolved selection carries no such evidence. */
-export interface ConversationSelectionErrorDetails {
+export interface SessionSelectionErrorDetails {
   /** The outcome saved against this selection request. */
-  selectionOutcome: ConversationSelectionOutcome
+  selectionOutcome: SessionSelectionOutcome
 }
 /** The selection did not apply and the same request will return the saved refusal. */
-export const ConversationSelectionOutcome = { NotApplied: "notApplied" } as const
-export type ConversationSelectionOutcome =
-  (typeof ConversationSelectionOutcome)[keyof typeof ConversationSelectionOutcome]
+export const SessionSelectionOutcome = { NotApplied: "notApplied" } as const
+export type SessionSelectionOutcome =
+  (typeof SessionSelectionOutcome)[keyof typeof SessionSelectionOutcome]
 /** Whether a failed permission answer left the domain review pending, consumed it, or could not prove either state. */
-export const ConversationPermissionSelectionState = {
+export const SessionPermissionSelectionState = {
   Pending: "pending",
   Consumed: "consumed",
   Unknown: "unknown",
 } as const
-export type ConversationPermissionSelectionState =
-  (typeof ConversationPermissionSelectionState)[keyof typeof ConversationPermissionSelectionState]
+export type SessionPermissionSelectionState =
+  (typeof SessionPermissionSelectionState)[keyof typeof SessionPermissionSelectionState]
 /** Typed review state attached to a failed conversation.answer response. This state is independent of the diagnostic error code. */
-export interface ConversationPermissionAnswerErrorDetails {
+export interface SessionPermissionAnswerErrorDetails {
   /** Authoritative knowledge of whether the reviewed option was selected. */
-  selectionState: ConversationPermissionSelectionState
+  selectionState: SessionPermissionSelectionState
 }
 /** Choose one option from the exact pending permission. */
-export interface ConversationAnswerParams {
+export interface ReviewsAnswerParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
   /** The review's key, as the view lists it. Refused with stale_permission when the review waiting under these identities has another. */
-  review: string
+  reviewId: string
   /** Pending permission identity. */
   permissionId: string
   /** Exact provider-offered option identity. */
   optionId: string
 }
 /** Read one range of what a waiting review shows: the UTF-8 JSON of its ConversationPermission, from the live owner of the review. A surface reads from 0 until totalBytes, checks the whole is that long, and offers no answer until it has. Refused with stale_permission once the view no longer lists the review. */
-export interface ConversationPermissionReviewParams {
+export interface ReviewsReadParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** The review's key, as the view lists it. */
-  review: string
+  reviewId: string
   /** First byte of the range: 0, or less than the review's length. */
   offset: number
   /** Most bytes to answer with. The answer carries fewer only at the end of the review. */
   maxBytes: number
 }
 /** Read one range of all a waiting question asks: the UTF-8 JSON of its ConversationQuestion, from the agent's live invocation. A surface reads from 0 until totalBytes, checks the whole is that long, and offers no answer until it has. Refused with stale_permission once the view no longer lists the question. */
-export interface ConversationQuestionReviewParams {
+export interface QuestionsReadParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** The question's key, as the view lists it. */
-  question: string
+  questionSetId: string
   /** First byte of the range: 0, or less than the question's length. */
   offset: number
   /** Most bytes to answer with. The answer carries fewer only at the end of the question. */
   maxBytes: number
 }
 /** One range of what a waiting review shows. Assemble the ranges, check the whole is totalBytes long, is UTF-8 and is the ConversationPermission of the review asked for, then show it. */
-export interface ConversationPermissionReviewResult {
+export interface ReviewsReadResult {
   /** First byte of this range, as asked. */
   offset: number
   /** Length of the whole review, in UTF-8 bytes. */
@@ -3507,7 +3507,7 @@ export interface ConversationPermissionReviewResult {
   data: string
 }
 /** One range of all a waiting question asks. Assemble the ranges, check the whole is totalBytes long, is UTF-8 and is the ConversationQuestion of the question asked for, then show it. */
-export interface ConversationQuestionReviewResult {
+export interface QuestionsReadResult {
   /** First byte of this range, as asked. */
   offset: number
   /** Length of the whole question, in UTF-8 bytes. */
@@ -3516,218 +3516,216 @@ export interface ConversationQuestionReviewResult {
   data: string
 }
 /** Cancel one permission review with a caller reason. */
-export interface ConversationCancelParams {
+export interface ReviewsCancelParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
   /** The review's key, as the view lists it. Refused with stale_permission when the review waiting under these identities has another. */
-  review: string
+  reviewId: string
   /** Pending permission identity. */
   permissionId: string
   /** Reason recorded with authenticated caller attribution. */
   reason: string
 }
 /** Close the live provider context while retaining conversation history. */
-export interface ConversationCloseParams {
+export interface SessionsCloseParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
 /** Archive or unarchive a conversation: whether conversation.list shows it by default. Nothing is stopped or removed, and a new message unarchives it. */
-export interface ConversationArchiveParams {
+export interface SessionsArchiveParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
 /** Rename a conversation: the title conversation.list and a read show from now on. A later message does not rename it back. applied is false when it already has that title, and for a conversation nothing was said in, which has no title to change. */
-export interface ConversationRenameParams {
+export interface SessionsRenameParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The new title: one line, with no whitespace at either end and no run of more than one whitespace character. Anything else is refused invalid_request; normalize before sending. */
   title: string
 }
 /** Read what a conversation's agents asked its owner with ask_owner, and what became of each: the owner's alone, as the ask on a list row is. */
-export interface ConversationDecisionsParams {
+export interface SessionsListDecisionsParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
 }
 /** Pause, or resume, auto-pick on one waiting decision: the owner's alone. A paused one waits for the owner however long it takes. */
-export interface ConversationPauseAutoPickParams {
+export interface DecisionsSetAutoPickParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** The waiting ask. */
   askId: string
   /** True pauses it, false resumes it, counting from when it was shown. */
   paused: boolean
 }
 /** Whether it changed: false when the ask is no longer waiting, or was already so. */
-export interface ConversationPauseAutoPickResult {
+export interface DecisionsSetAutoPickResult {
   /** True when the pause or resume was kept. */
   applied: boolean
 }
 /** A conversation's decisions asked of the caller, newest first: read from the newest 100 the gateway keeps. Every decision is kept until the conversation is deleted. */
-export interface ConversationDecisionsResult {
+export interface SessionsListDecisionsResult {
   /** Newest first, by when each was asked. */
-  decisions: OwnerDecision[]
+  items: OwnerDecision[]
   /** False when the conversation keeps older decisions than this answer read. */
   complete: boolean
 }
 /** Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. The artifacts made in it stay unless deleteArtifacts is true. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false, and the deciding request asked again with another deleteArtifacts is refused idempotency_conflict; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again. */
-export interface ConversationDeleteParams {
+export interface SessionsDeleteParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Whether the artifacts of the conversation's owner that no other conversation shows are deleted with it. Absent is false: they stay in the Library. */
   deleteArtifacts?: boolean
 }
 /** One capability a conversation grant may include. read: list, read and follow the conversation's records. comment: leave notes with conversation.message and ask where its own note stands with conversation.messageStatus. drive: start, steer and stop turns, answer or cancel their permission requests, answer their questions and look up those commands' receipts (conversation.send, steer, stop, answer, answerQuestion, cancel, receipt), with text only and under the grant's constraints. The only sets are read; read and comment; and read, comment and drive. Comment and drive are refused for a gateway principal. No capability deletes, archives, exports, re-shares or changes the model: those stay the owner's. */
-export const ConversationCapability = {
+export const SessionCapability = {
   Read: "read",
   Comment: "comment",
   Drive: "drive",
 } as const
-export type ConversationCapability =
-  (typeof ConversationCapability)[keyof typeof ConversationCapability]
+export type SessionCapability = (typeof SessionCapability)[keyof typeof SessionCapability]
 /** A named tool policy. read_only_tools: only tools that read. no_shell: every tool except shell commands. ask_everything: every tool, each one asked for. all: every tool, asked as the conversation's approval mode asks. */
-export const ConversationToolPreset = {
+export const SessionToolPreset = {
   ReadOnlyTools: "read_only_tools",
   NoShell: "no_shell",
   AskEverything: "ask_everything",
   All: "all",
 } as const
-export type ConversationToolPreset =
-  (typeof ConversationToolPreset)[keyof typeof ConversationToolPreset]
+export type SessionToolPreset = (typeof SessionToolPreset)[keyof typeof SessionToolPreset]
 /** The tool policy a drive grant's turns run under: either preset alone, or allow and deny together. Allow and deny each hold at most 16 patterns, and at least one of the two holds one (both empty is refused); each pattern is 1 to 48 UTF-8 bytes with no surrounding whitespace and no control character; anything else is refused invalid_request. A pattern's * matches any run of characters and every other character is itself; a pattern matches a tool's name as the agent or the gateway names it (Read, read, run), and a deny wins over an allow. Every tool call a drive turn's agent asks permission for, and the gateway's own run, artifacts_publish and artifacts_fetch, is checked against the policy at the revision the turn was admitted under; a refused call is answered as refused and the turn goes on. One thing a policy does not limit: what the agent does in the ask approval mode without asking (Claude reads files; Codex runs commands in its read-only, offline sandbox), so a deny pattern naming a read tool does not stop those reads. */
-export interface ConversationToolPolicy {
+export interface SessionToolPolicy {
   /** A named policy. Present alone, without allow or deny. */
-  preset?: ConversationToolPreset
+  preset?: SessionToolPreset
   /** Tools the holder's turns may call. Present with deny, without preset. */
   allow?: string[]
   /** Tools the holder's turns may never call. Present with allow, without preset. */
   deny?: string[]
 }
 /** Grant (conversation.share) one paired device or peer gateway a capability set on one of the caller's conversations, or change the capabilities and constraints it already holds there. Nothing is granted by default or by list: a paired party sees only the conversations granted to it, one grant per conversation, and an ungranted one is not listed, not readable and cannot be followed. The only sets are read; read and comment; and read, comment and drive. drive needs a policy and the others take none, and either mistake is refused invalid_request. Comment and drive are written only when Cedar permits grant.comment and grant.drive for the target principal. A denial writes nothing and is refused capabilities_refused; details.policies are the Cedar policy ids, empty when no permit matched. The share does not decide by the principal's kind. A grant is refused share_target_not_paired unless the credential is an active paired device or peer gateway of the conversation's owner that holds conversation.read (an environment's credential never does), and conversation_deleted on a deleted conversation. The result names the grant's policyRevision, the grant epoch, once the share is made; applied is false when nothing changed: granting the capabilities and constraints already held, whose epoch is kept. With expectedPolicyRevision, a grant that is no longer at that epoch (changed or revoked since) is refused share_grant_changed, and nothing is changed. A conversation holds at most 64 grants, and at most 8 drive grants; one more is refused invalid_request. A retried requestId answers what it answered the first time, its policyRevision included, before expectedPolicyRevision is compared, so a share retried after a later unshare grants nothing; the same requestId naming another device, another capability set or policy, or the other change is refused invalid_request. A retried share is checked like a new one first, so once the conversation is deleted or the device unpaired it is refused conversation_deleted or share_target_not_paired and changes nothing. */
-export interface ConversationShareParams {
+export interface GrantsSetParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The paired device's credential, as credential.list names it. */
   credentialId: string
   /** The capabilities to grant, in any order. read; or read and comment; or read, comment and drive. */
-  capabilities: ConversationCapability[]
+  capabilities: SessionCapability[]
   /** The constraints: the tool policy. Present exactly when capabilities includes drive. */
-  policy?: ConversationToolPolicy
+  policy?: SessionToolPolicy
   /** The policyRevision of the grant this change was made from, as conversation.shares or an earlier share's result named it. When given, the change is made only while the device's grant is still at that revision, decided in the same transaction that writes it; otherwise it is refused share_grant_changed and nothing is changed. 0 names no grant held (revisions start at 1): a first grant built on a list without one is refused once another lands. Absent, the change is made whatever the device holds. */
-  expectedPolicyRevision?: number
+  ifRevision?: number
 }
 /** Revoke (conversation.unshare) one paired party's grant on one of the caller's conversations, whatever its capabilities. A revoke needs only ownership, so it works on a deleted conversation and for a party since unpaired. Revoking ends the party's next read; a read already admitted may finish. applied is false when no grant was held. Either way the party holds no grant afterwards, so the result names no revision: the revoked grant's row is gone, and a later grant takes an epoch of its own. With expectedPolicyRevision, a grant that is no longer at that epoch (changed or revoked since) is refused share_grant_changed, and nothing is changed. A retried requestId answers what it answered the first time; the same requestId naming another device or the other change is refused invalid_request. */
-export interface ConversationUnshareParams {
+export interface GrantsRevokeParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The paired device's credential, as credential.list names it. */
   credentialId: string
   /** The policyRevision of the grant this change was made from, as conversation.shares or an earlier share's result named it. When given, the change is made only while the device's grant is still at that revision, decided in the same transaction that writes it; otherwise it is refused share_grant_changed and nothing is changed. 0 names no grant held (revisions start at 1): a first grant built on a list without one is refused once another lands. Absent, the change is made whatever the device holds. */
-  expectedPolicyRevision?: number
+  ifRevision?: number
 }
 /** Where a conversation.shares page resumes: the last grant the previous page returned. The next page is the grants after it in oldest-first order, grantedAtMs then credentialId. */
-export interface ConversationSharesCursor {
+export interface SessionSharesCursor {
   /** When that grant was made, Unix milliseconds, as the previous page listed it. */
   grantedAtMs: number
   /** The paired device's credential, as the previous page listed it. */
   credentialId: string
 }
 /** One page of the grants on one of the caller's conversations, oldest first. The first page names no cursor. A later page echoes the cursor the previous page returned, and is the grants after that one. */
-export interface ConversationSharesParams {
+export interface GrantsListParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Absent on the first page. Later pages echo the cursor the previous page returned. */
-  cursor?: ConversationSharesCursor
+  after?: SessionSharesCursor
   /** How many grants this page may hold, from 1 through the published page size. A page of that many grants, each at its largest, fits one frame. */
-  pageSize: number
+  limit: number
 }
 /** One grant on a conversation. */
-export interface ConversationShare {
+export interface SessionShare {
   /** The paired device's credential, as credential.list names it. */
   credentialId: string
   /** What the grant allows: read; or read and comment; or read, comment and drive. */
-  capabilities: ConversationCapability[]
+  capabilities: SessionCapability[]
   /** The constraints. Present exactly when capabilities includes drive. */
-  policy?: ConversationToolPolicy
+  policy?: SessionToolPolicy
   /** The grant epoch. Moves each time the owner changes this grant's capabilities or constraints, and never otherwise. A drive turn is checked at the epoch it was admitted under. */
-  policyRevision: number
+  revision: number
   /** When the grant was made, Unix milliseconds. */
   grantedAtMs: number
 }
 /** One page of conversation.shares: this page's grants, oldest first, the conversation's catalogue revision when they were read, and a cursor when further grants remain. A later page belongs to the same read only when it names the same revision. A conversation holds at most 64 grants; one page holds at most its page size. */
-export interface ConversationSharesResult {
+export interface GrantsListResult {
   /** This page's grants, oldest first, at most the page size asked for. A conversation's grants may take more than one page. */
-  items: ConversationShare[]
+  items: SessionShare[]
   /** The conversation's catalogue revision when this page was read, with its grants. A grant or a revoke moves it; a change of capabilities or constraints does not. A later page belongs to the same read only when it names this revision. */
   changeRevision: number
   /** Present when further grants remain after this page. Absent when this page finishes the list. The next page echoes it. */
-  cursor?: ConversationSharesCursor
+  next?: SessionSharesCursor
 }
 /** Result of conversation.share: whether it changed anything, and the grant's policy revision once it was made. */
-export interface ConversationShareResult {
+export interface GrantsSetResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Whether the capabilities or constraints changed. False when the grant already held them. */
   applied: boolean
   /** The grant's policyRevision once this share was made: the new revision when applied, the one it kept when not. A retry answers the revision its first answer named. The expectedPolicyRevision a later change to this grant names. */
-  policyRevision: number
+  revision: number
 }
 /** Stable acknowledgement of one submitted input. */
-export interface ConversationReceipt {
+export interface SessionReceipt {
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
   /** Accepted or recovered submission state. */
-  disposition: ConversationDisposition
+  disposition: SessionDisposition
 }
 /** Acknowledgement for a control action. */
-export interface ConversationMutationResult {
+export interface SessionMutationResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Whether the requested change was applied or already acknowledged. */
   applied: boolean
 }
 /** Atomically replace the complete waiting order. All current waiting execution IDs must appear once; steering retains priority over ordinary queued input. */
-export interface ConversationReorderParams {
+export interface SessionsReorderTurnsParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Identity of this deliberate control action; an uncertain acknowledgement requires a fresh read, not replay. */
   requestId: string
   /** Exact desired full waiting order, including steering inputs. Running invocations are excluded. */
-  executionIds: string[]
+  turnIds: string[]
 }
 /** Applied or unchanged order, or a rejected stale queue/steering-priority conflict. Rejections leave the queue unchanged. */
-export const ConversationReorderOutcome = {
+export const SessionReorderOutcome = {
   Applied: "applied",
   Unchanged: "unchanged",
   QueueChanged: "queue_changed",
   PriorityConflict: "priority_conflict",
 } as const
-export type ConversationReorderOutcome =
-  (typeof ConversationReorderOutcome)[keyof typeof ConversationReorderOutcome]
+export type SessionReorderOutcome =
+  (typeof SessionReorderOutcome)[keyof typeof SessionReorderOutcome]
 /** Acknowledgement of one atomic queue reorder control. */
-export interface ConversationReorderResult {
+export interface SessionsReorderTurnsResult {
   /** Identity of this deliberate control action; an uncertain acknowledgement requires a fresh read, not replay. */
   requestId: string
   /** Whether the whole requested order was accepted. */
-  outcome: ConversationReorderOutcome
+  outcome: SessionReorderOutcome
 }
 /** The conversation's latest lease as its records fold. A lease is the recorded permission for one environment to run this conversation's agent with named limits; every run of the agent has one. A lease this gateway cannot read is shown as unreadable with nothing else claimed about it. */
-export interface ConversationLease {
+export interface SessionLease {
   /** live: the agent may run. ending: an end was decided and cleanup is awaited. ended: cleanup was confirmed. interrupted: cleanup was not confirmed within its deadline, so the agent's environment is not known to be released. refused: no lease was granted and nothing ran; refusal says why. unreadable: a record of this lease is of a kind this gateway cannot read. */
   state: "live" | "ending" | "ended" | "interrupted" | "refused" | "unreadable"
   /** Which issuance of this conversation's leases this is, counting refused ones; absent when not known. */
@@ -3757,7 +3755,7 @@ export interface ConversationLease {
   commands?: number
 }
 /** Runtime configuration selected by the gateway composition for this conversation. */
-export interface ConversationRuntime {
+export interface SessionRuntime {
   /** Configured model identifier. */
   model: string
   /** Configured agent provider name. */
@@ -3774,15 +3772,14 @@ export interface ConversationRuntime {
   reasoning: boolean
 }
 /** Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. The three may share one decimal id. */
-export const ConversationNoticeKind = {
+export const SessionNoticeKind = {
   Review: "review",
   Hook: "hook",
   Deadline: "deadline",
 } as const
-export type ConversationNoticeKind =
-  (typeof ConversationNoticeKind)[keyof typeof ConversationNoticeKind]
+export type SessionNoticeKind = (typeof SessionNoticeKind)[keyof typeof SessionNoticeKind]
 /** One ordered observation fragment in a bounded execution projection; offsets may have gaps. */
-export interface ConversationPart {
+export interface SessionPart {
   /** Zero-based SDK observation offset within the owning execution, used to preserve order. */
   offset: number
   /** Text, exposed thought content, a tool call, or a Nessa-owned runtime notice. A tool call is one part however many updates it has, at its first update's offset; its current state is its entry in tools. */
@@ -3794,18 +3791,18 @@ export interface ConversationPart {
   /** Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is. */
   noticeId: string
   /** Which local decision this notice is. Absent on every part that is not a local notice. */
-  noticeKind?: ConversationNoticeKind
+  noticeKind?: SessionNoticeKind
   /** Opaque provider message identity; only fragments with the same identity may be combined. */
   messageId?: string
 }
 /** What a review asks the person to allow: running a tool (tool) — the agent's tool call, or a tool an MCP App asked to call on its own server — or an MCP App sending one message in the conversation as them (message; mcp.sendMessage, where toolName is the app's own tool and argumentsJson is {"text": …}, the message exactly as it would be sent). The agent's reviews are always tool. */
-export const ConversationPermissionAsk = { Tool: "tool", Message: "message" } as const
-export type ConversationPermissionAsk =
-  (typeof ConversationPermissionAsk)[keyof typeof ConversationPermissionAsk]
+export const SessionPermissionAsk = { Tool: "tool", Message: "message" } as const
+export type SessionPermissionAsk =
+  (typeof SessionPermissionAsk)[keyof typeof SessionPermissionAsk]
 /** What a browser review asks. site is the site a remembered allow would cover, exactly as the gateway saves it. sites lists, for browser_tabs, the sites whose tabs the agent would see. tab and document name the tab and the page the step is checked against. url is the page browser_navigate would open, without query or fragment. steps are browser_act's steps in order. */
-export interface ConversationBrowserAsk {
+export interface SessionBrowserAsk {
   /** The browser tool asked for. */
-  tool: ConversationBrowserTool
+  tool: SessionBrowserTool
   /** The site a remembered allow would cover. */
   site?: string
   /** For browser_tabs: the sites whose tabs would be shown. */
@@ -3819,33 +3816,33 @@ export interface ConversationBrowserAsk {
   /** For browser_navigate: the page to open, without query or fragment. */
   url?: string
   /** For browser_act: the steps, in order. */
-  steps?: ConversationBrowserStep[]
+  steps?: SessionBrowserStep[]
   /** For browser_read, browser_screenshot and browser_tabs: the tabs the agent would be shown, as the gateway's tab listing gives them. */
-  tabs?: ConversationBrowserTab[]
+  tabs?: SessionBrowserTab[]
   /** Tabs the agent would also be shown that tabs leaves out. */
   tabsOmitted?: number
 }
 /** One tab a browser card shows: its cleaned title, at most 120 characters, and its site. */
-export interface ConversationBrowserTab {
+export interface SessionBrowserTab {
   /** The tab's cleaned title, clipped. */
   title: string
   /** The tab's site. */
   site: string
 }
 /** One of Nessa's browser tools. */
-export const ConversationBrowserTool = {
+export const SessionBrowserTool = {
   BrowserTabs: "browser_tabs",
   BrowserRead: "browser_read",
   BrowserScreenshot: "browser_screenshot",
   BrowserNavigate: "browser_navigate",
   BrowserAct: "browser_act",
 } as const
-export type ConversationBrowserTool =
-  (typeof ConversationBrowserTool)[keyof typeof ConversationBrowserTool]
+export type SessionBrowserTool =
+  (typeof SessionBrowserTool)[keyof typeof SessionBrowserTool]
 /** One browser_act step. element is the element number from the agent's last read. text is what would be typed or chosen, at most 120 characters, omitted counting the characters left out. key is the key a press sends. deltaY is a scroll's pixels, positive down. */
-export interface ConversationBrowserStep {
+export interface SessionBrowserStep {
   /** What the step does. */
-  kind: ConversationBrowserStepKind
+  kind: SessionBrowserStepKind
   /** The element number from the last read. */
   element?: number
   /** What would be typed or chosen, clipped. */
@@ -3858,7 +3855,7 @@ export interface ConversationBrowserStep {
   deltaY?: number
 }
 /** What a browser_act step does. */
-export const ConversationBrowserStepKind = {
+export const SessionBrowserStepKind = {
   Click: "click",
   Type: "type",
   Press: "press",
@@ -3866,19 +3863,19 @@ export const ConversationBrowserStepKind = {
   Select: "select",
   WaitForLoad: "waitForLoad",
 } as const
-export type ConversationBrowserStepKind =
-  (typeof ConversationBrowserStepKind)[keyof typeof ConversationBrowserStepKind]
+export type SessionBrowserStepKind =
+  (typeof SessionBrowserStepKind)[keyof typeof SessionBrowserStepKind]
 /** Who asked for a review: the conversation's agent (harness), or an MCP App (app), asking to call a tool of its own server or to send a message as the person (ask). The agent's approval mode never applies to an app's review. */
-export const ConversationPermissionOriginKind = {
+export const SessionPermissionOriginKind = {
   Harness: "harness",
-  App: "app",
+  McpApp: "mcpApp",
 } as const
-export type ConversationPermissionOriginKind =
-  (typeof ConversationPermissionOriginKind)[keyof typeof ConversationPermissionOriginKind]
+export type SessionPermissionOriginKind =
+  (typeof SessionPermissionOriginKind)[keyof typeof SessionPermissionOriginKind]
 /** Who asked for this review. For harness, the review's executionId and toolId are the agent's tool call being reviewed. For app, they are the app's identity — the tool call whose UI it is, which has normally finished — and server and tool name the tool the app asked to call, or for a message (ask: message) the app's own server and tool (required for app, absent for harness). A harness review is shown only while its execution runs; an app review while the app waits on it, whatever its tool call's state. Answer either kind with conversation.answer or conversation.cancel. */
-export interface ConversationPermissionOrigin {
+export interface SessionPermissionOrigin {
   /** Who asked. */
-  kind: ConversationPermissionOriginKind
+  kind: SessionPermissionOriginKind
   /** For app: the app's server, on which the tool would be called. */
   server?: string
   /** For app: the tool the app asked to call, the review's toolName. */
@@ -3887,47 +3884,47 @@ export interface ConversationPermissionOrigin {
 /** An MCP App, by the tool call whose UI it is, in its conversation. The gateway checks it is an MCP call of the server the request names, and that its result carried a resourceUri. It is not authenticated beyond the caller's credential: the call is recorded as the app's, on the person's behalf. instanceId names which mount of it is asking. */
 export interface McpAppReference {
   /** The execution the app's tool call belongs to. */
-  executionId: string
+  turnId: string
   /** The app's tool call. */
   toolId: string
   /** The host's own UUID for this mount of the app. One tool call can be mounted more than once (inline, in a pane) and again after it was torn down; reviews and tickets are kept per mount, and mcp.releaseApp releases only that one. Policy and audit name the app by executionId and toolId. */
   instanceId: string
 }
 /** The host tore an app's mount down (mcp.releaseApp): every review that mount has open is withdrawn and its waiting call answered mcp_cancelled, and every resource ticket issued to it is released. Releasing a mount with nothing open succeeds too. Answered with ConversationMutationResult. It travels on the control lane, never the app lane, so held calls can never stop an app being released. */
-export interface McpReleaseAppParams {
+export interface McpAppsReleaseParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The mount torn down. */
-  app: McpAppReference
+  mountId: McpAppReference
 }
 /** An MCP App sends a message into its conversation (mcp.sendMessage, MCP Apps ui/message): the person's turn, written by the app on their behalf and shown in the transcript as the app's (ConversationMessage.app). Every message waits for the person's approval in the conversation's permissions, origin {kind: app}, answered with conversation.answer or conversation.cancel whatever the approval mode. Refused turn_running while a turn runs or input waits, so it is never queued behind the person's own; any other refusal of the message is its own conversation code. The same requestId again, from the same mount, is the same turn: one the agent has already is not asked again, and the agent settles it, the same text answering the first delivery and other text submission_conflict; one sent again while the first is still in review or being sent is refused temporarily_unavailable. It travels on the app lane. */
-export interface McpSendMessageParams {
+export interface McpAppsSendMessageParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app sending it. */
-  app: McpAppReference
+  mountId: McpAppReference
   /** The MCP server's configured name: the app's own server. Any other is refused mcp_server_mismatch. */
   server: string
   /** The message, as text: at most 8192 UTF-8 bytes, what conversation.send takes (invalid_request past it, refused before anything is recorded), and not empty (invalid_request, refused before anything is recorded). Blank text, whitespace only, is invalid_request too, refused on record by the conversation. Past the conversation's own input bound, which is never larger, it is refused mcp_request_too_large. It is shown whole in its review, which must fit the 16 000 bytes an app's review may take of the view, encoded; text heavy in quotes or control characters can be past that while within 8192 bytes (mcp_request_too_large, and no review is opened). */
   text: string
 }
 /** The conversation's agent took the message. */
-export interface McpSendMessageResult {
+export interface McpAppsSendMessageResult {
   /** The turn the message became, as the transcript names it. */
-  executionId: string
+  turnId: string
 }
 /** An MCP App gives the model context (mcp.updateModelContext, MCP Apps ui/update-model-context), in place of what this mount gave before; an update with neither text nor structuredContentJson, or with only an empty text, clears it. It is held for the mount until the next message admitted into the conversation while nothing runs and no input waits, the person's or an app's, carries it ahead of what the message says; it is not shown in the transcript. That message takes it as it is read, and it is held no longer. If the message is then refused, it is lost, recorded as dropped not_sent; if its turn fails, it is lost; either way the app may give it again. A message queued behind a running turn, or steered into one, carries none and leaves it held. A release of the mount (mcp.releaseApp) or the end of the conversation's opening drops it unsent while it is still held. A conversation's updates are taken one at a time, each recorded before it is held. Each part takes at most 8192 UTF-8 bytes (invalid_request past it, refused before anything is recorded), and text and structured content together at most 8192 (mcp_request_too_large past it); at most 4 mounts of a conversation hold a context at once (temporarily_unavailable for another). Answered with ConversationMutationResult. It travels on the app lane. */
-export interface McpUpdateModelContextParams {
+export interface McpAppsSetModelContextParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app giving it. */
-  app: McpAppReference
+  mountId: McpAppReference
   /** The MCP server's configured name: the app's own server. Any other is refused mcp_server_mismatch. */
   server: string
   /** The context as text: at most 8192 UTF-8 bytes (invalid_request past it). Empty is none. */
@@ -3936,13 +3933,13 @@ export interface McpUpdateModelContextParams {
   structuredContentJson?: string
 }
 /** An MCP App calls a tool of its own server (mcp.callTool). Allowed only for a tool its conversation's own session last listed with visibility including app. A tool that is destructive — readOnlyHint is not true and destructiveHint is not false, so a tool with no annotations is — first waits for the person's approval in the conversation's permissions, whatever the approval mode; the call is answered when they answer, when the review expires (x-mcpAppCallTiming.reviewDeadlineMs), or when it is withdrawn. App calls travel on a lane of their own, 4 at once per socket, at most 3 of them from one mount, so one app's waiting reviews cannot take the lane; past either they are refused temporarily_unavailable. */
-export interface McpCallToolParams {
+export interface McpAppsCallToolParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app asking. */
-  app: McpAppReference
+  mountId: McpAppReference
   /** The MCP server's configured name: the app's own server. A call naming any other is refused mcp_server_mismatch. */
   server: string
   /** The tool to call on that server. */
@@ -3951,18 +3948,18 @@ export interface McpCallToolParams {
   argumentsJson?: string
 }
 /** The tool's answer. */
-export interface McpCallToolResult {
+export interface McpAppsCallToolResult {
   /** The MCP CallToolResult the server answered — content, structuredContent, isError, _meta — re-encoded as one JSON object, at most 56 KiB measured as the JSON string this field is (past it, the call is refused mcp_result_too_large instead). isError true is a result for the app, not a refusal. */
   resultJson: string
 }
 /** An MCP App reads a resource of its own server (mcp.readResource). The gateway reads it once, holds those bytes, and answers what they are and a ticket that serves exactly them over HTTP (GET /mcp-resources, the ticket in the x-nessa-resource-ticket header): the bytes never travel on the socket. App calls share their own lane, as mcp.callTool's. */
-export interface McpReadResourceParams {
+export interface McpAppsGetResourceParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app asking. */
-  app: McpAppReference
+  mountId: McpAppReference
   /** The MCP server's configured name: the app's own server. A call naming any other is refused mcp_server_mismatch. */
   server: string
   /** The resource's URI on that server. */
@@ -3991,11 +3988,11 @@ export interface McpUiPermissions {
   clipboardWrite: boolean
 }
 /** What the gateway read, and the ticket for its bytes. The host fetches GET /mcp-resources with the ticket in the x-nessa-resource-ticket header — never in a URL — checks the bytes' SHA-256 against sha256 before rendering, and treats a mismatch as a failure to load. */
-export interface McpReadResourceResult {
+export interface McpAppsGetResourceResult {
   /** The resource read. */
   uri: string
   /** An MCP App's HTML; any other resource is refused mcp_app_unknown. */
-  mimeType: "text/html;profile=mcp-app"
+  mediaType: "text/html;profile=mcp-app"
   /** The bytes' length: at most 4 MiB. */
   size: number
   /** Lowercase hex SHA-256 of exactly the bytes the ticket serves. */
@@ -4040,7 +4037,7 @@ export interface McpServerListEntry {
   /** Nessa's own server: listed, never saved or removed through these methods. */
   managed: boolean
   /** The remote server's durable id. Present exactly when kind is remote. A rename does not change it. A save cannot choose it. */
-  id?: string
+  mcpServerId?: string
   /** The remote endpoint. Present exactly when kind is remote. */
   url?: string
   /** Redacted authorization facts for a remote server. Absent for stdio, and for a remote with no record yet. Never a token. */
@@ -4087,9 +4084,9 @@ export interface McpServerAuthorization {
 /** Wire input for mcpServers.authorize: begin consent for the remote server id at the listed revision. A stdio server cannot be authorized. Status and list reads do not open a browser; this method returns a consent URL when one is required. */
 export interface McpServersAuthorizeParams {
   /** The revision the caller last listed. */
-  revision: string
+  ifRevision: string
   /** The remote server's durable id. */
-  id: string
+  mcpServerId: string
 }
 /** Result of mcpServers.authorize. No token is included. pending_consent carries the URL the host opens and the deadline of that attempt. ready means a token is already usable. not_required means the endpoint accepted a probe with no credentials. */
 export interface McpServersAuthorizeResult {
@@ -4105,55 +4102,55 @@ export interface McpServersAuthorizeResult {
   generation?: number
 }
 /** The apps the person always allows (apps.trusted): every MCP server whose app was answered "Always allow this app", in name order. An app listed here sends messages as the person without a review. */
-export interface AppsTrustedResult {
-  servers: string[]
+export interface PluginsListTrustedResult {
+  items: string[]
 }
 /** Stop always allowing one app (apps.untrust): its next message is reviewed again. */
-export interface AppsUntrustParams {
+export interface PluginsRevokeTrustParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The MCP server whose app it is, by its configured name. */
   server: string
 }
 /** What apps.untrust did. applied is false when the app was not always allowed. */
-export interface AppsUntrustResult {
+export interface PluginsRevokeTrustResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   applied: boolean
 }
 /** One file of a static app package, as the manifest declares it. */
-export interface AppPackageAsset {
+export interface PluginPackageAsset {
   /** The file's path inside the package, exactly as the manifest declares it. */
   path: string
   /** The file's bytes, standard base64 with padding. */
   bytes: string
 }
 /** An app package: its manifest and every file it declares. Up to 2 MiB of decoded bytes and 8 files. Up to 44 KiB it travels inline; a larger one travels as an AppTransfer holding this object's JSON. Holding a package grants nothing. */
-export interface AppPackage {
+export interface PluginPackage {
   /** The manifest's exact JSON bytes, standard base64 with padding. */
   manifest: string
   /** Every file the manifest declares, each once. */
-  assets: AppPackageAsset[]
+  assets: PluginPackageAsset[]
 }
 /** A place inside Nessa a view can be shown: the sidebar's top row, or a pane beside chats and terminals. */
-export const AppViewPlace = { Sidebar: "sidebar", Pane: "pane" } as const
-export type AppViewPlace = (typeof AppViewPlace)[keyof typeof AppViewPlace]
+export const PluginViewPlace = { Sidebar: "sidebar", Pane: "pane" } as const
+export type PluginViewPlace = (typeof PluginViewPlace)[keyof typeof PluginViewPlace]
 /** Where a view asks to open among the panes: in the focused pane's place, or beside it where there is room. */
-export const AppViewOpens = { Here: "here", Beside: "beside" } as const
-export type AppViewOpens = (typeof AppViewOpens)[keyof typeof AppViewOpens]
+export const PluginViewOpens = { Here: "here", Beside: "beside" } as const
+export type PluginViewOpens = (typeof PluginViewOpens)[keyof typeof PluginViewOpens]
 /** One page an app shows inside Nessa. A place is a request: the person decides where it goes. */
-export interface AppView {
+export interface PluginView {
   /** The view's name within its app, which the page is told. main for an app that declares no views. */
   id: string
   /** What Nessa calls the view. Absent for an app that declares no views, which goes by the app's name. */
   title?: string
   /** Where the view can be shown, the preferred place first. */
-  places: AppViewPlace[]
+  places: PluginViewPlace[]
   /** Where the view asks to open among the panes. */
-  opens: AppViewOpens
+  opens: PluginViewOpens
 }
 /** Something a person can do to a thing in Nessa that an app adds. Nessa draws it. Picking it opens the view, whose page is told which thing. It allows the app nothing. */
-export interface AppCommand {
+export interface PluginCommand {
   /** The command's name within its app, which the page is told. */
   id: string
   /** What Nessa calls the command, under the app's name. */
@@ -4164,9 +4161,9 @@ export interface AppCommand {
   view: string
 }
 /** What the gateway's package verifier found in a package: the facts a person reviews before installing it. Not evidence of who made it. */
-export interface AppReview {
+export interface PluginReview {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
-  appId: string
+  pluginId: string
   /** The version label the package declares. */
   packageVersion: string
   /** The HTML file the app opens on. */
@@ -4176,45 +4173,47 @@ export interface AppReview {
   /** Lowercase hex SHA-256 of the package's exact manifest bytes. The manifest declares every asset's size and digest, so this names the whole package. */
   digest: string
   /** What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else. */
-  requestedCapabilities: AppRight[]
+  requestedCapabilities: PluginRight[]
   /** The program a dynamic app runs on this computer while it is open. Absent for a static app, which runs no program. */
-  server?: AppServer
+  server?: PluginServer
   /** What the app asks for on this computer, in a fixed order: running its own program (a dynamic app always asks), notifications, a tray item. Asking grants nothing; the setup sheet asks the person once. */
-  desktop: AppDesktopRequest[]
+  desktop: PluginDesktopRequest[]
   /** Who vouches for this version, as the gateway decides it. A blocked version can't be set up. */
-  trust: AppTrust
+  trust: PluginTrust
   /** The domain the package says it comes from. Absent for a package that names none, which is a local app. */
-  source?: AppSource
+  source?: PluginSource
   /** The pages the app shows inside Nessa and where it asks for each. At most one asks for the sidebar; the setup sheet shows that and accepting pins the app. Empty for a dynamic app, which opens in a window of its own. */
-  views: AppView[]
+  views: PluginView[]
 }
 /** A dynamic app's own program. The app runs it with the runtime it names, as the person, while the app is open, and it reaches Nessa only with the app's own credential. */
-export interface AppServer {
+export interface PluginServer {
   /** The package's script the runtime starts. */
   entry: string
   /** The runtime that starts it. */
-  runtime: AppServerRuntime
+  runtime: PluginServerRuntime
 }
 /** Who vouches for an app version: made by Nessa, approved by the person's team, a local app nobody checked, or blocked by the team. */
-export const AppTrust = {
+export const PluginTrust = {
   Nessa: "nessa",
   Team: "team",
   Local: "local",
   Blocked: "blocked",
 } as const
-export type AppTrust = (typeof AppTrust)[keyof typeof AppTrust]
+export type PluginTrust = (typeof PluginTrust)[keyof typeof PluginTrust]
 /** Something an app asks for on this computer: running its own program, notifications, or a tray item. */
-export const AppDesktopRequest = {
+export const PluginDesktopRequest = {
   LocalCode: "localCode",
   Notifications: "notifications",
   Tray: "tray",
 } as const
-export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDesktopRequest]
+export type PluginDesktopRequest =
+  (typeof PluginDesktopRequest)[keyof typeof PluginDesktopRequest]
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
-export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
-export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
+export const PluginServerRuntime = { Node: "node", Bun: "bun" } as const
+export type PluginServerRuntime =
+  (typeof PluginServerRuntime)[keyof typeof PluginServerRuntime]
 /** One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has. A group with nothing that is the app's own, such as usage, reaches only everywhere. Such a right is critical: off until the person turns it on. chats.change.everywhere includes chats whose agent has full access to this computer, and starting one so. */
-export const AppRight = {
+export const PluginRight = {
   ChatsRead: "chats.read",
   ChatsChange: "chats.change",
   ChatsReadEverywhere: "chats.read.everywhere",
@@ -4254,16 +4253,16 @@ export const AppRight = {
   ComputeChangeEverywhere: "compute.change.everywhere",
   Everything: "everything",
 } as const
-export type AppRight = (typeof AppRight)[keyof typeof AppRight]
+export type PluginRight = (typeof PluginRight)[keyof typeof PluginRight]
 /** Where a list of an app's records stopped. Give it back as it was answered. */
-export interface AppRecordCursor {
+export interface PluginRecordCursor {
   /** The revision reached. */
   revision: number
   /** How many records the app had deleted. */
   deletions: number
 }
 /** One record an installed app keeps on this gateway. */
-export interface AppRecord {
+export interface PluginRecord {
   /** The record's key: one to 16 segments joined by `/`, unique in the app. */
   key: string
   /** The record's value, as JSON text. */
@@ -4271,38 +4270,38 @@ export interface AppRecord {
   /** The app's revision at this write. Each write takes the next one, and none is used twice. */
   revision: number
   /** The chat whose agent wrote this revision. Absent when the app's own page wrote it. */
-  conversationId?: string
+  sessionId?: string
 }
 /** List the app's records in the order they were last written, so that listing again after the answered cursor answers only what changed since. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.read on; a person's session is refused forbidden. */
-export interface AppRecordListParams {
+export interface RecordsListParams {
   /** Only records whose key begins with this, whole segments ending in `/`. Absent or empty lists every record. */
   prefix?: string
   /** Go on after this cursor. Absent starts at the first record. */
-  after?: AppRecordCursor
+  after?: PluginRecordCursor
 }
 /** One page of an app's records. */
-export interface AppRecordListResult {
+export interface RecordsListResult {
   /** The records, oldest write first. */
-  records: AppRecord[]
+  items: PluginRecord[]
   /** Go on from here, for the next page now or for what changes later. */
-  cursor: AppRecordCursor
+  place: PluginRecordCursor
   /** Whether more records are held after this page now. */
   more: boolean
   /** The cursor given was from before a record was deleted, so this page starts from the first record: forget what earlier pages answered. */
   restarted: boolean
 }
 /** Read one of the app's records. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.read on; a person's session is refused forbidden. */
-export interface AppRecordReadParams {
+export interface RecordsGetParams {
   /** The record's key: one to 16 segments joined by `/`, unique in the app. */
   key: string
 }
 /** The record held at the key. */
-export interface AppRecordReadResult {
+export interface RecordsGetResult {
   /** The record. Absent when the key holds none. */
-  record?: AppRecord
+  record?: PluginRecord
 }
 /** Keep a value at a key, in place of what is there. When the answer is lost, read the record to learn whether it landed. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.change on; a person's session is refused forbidden. */
-export interface AppRecordWriteParams {
+export interface RecordsSetParams {
   /** The record's key: one to 16 segments joined by `/`, unique in the app. */
   key: string
   /** The value, as JSON text of at most 24 KiB, so that the request fits one 64 KiB frame when each character is escaped. Refused invalid_request when it is not JSON. */
@@ -4311,19 +4310,19 @@ export interface AppRecordWriteParams {
   ifRevision?: number
 }
 /** The record was kept. */
-export interface AppRecordWriteResult {
+export interface RecordsSetResult {
   /** The app's revision at this write. Each write takes the next one, and none is used twice. */
   revision: number
 }
 /** Delete one of the app's records. It is in the apps audit before it happens and with its outcome. From an installed app's own session only, admitted by the app_call.right policy while the person leaves records.change on; a person's session is refused forbidden. */
-export interface AppRecordDeleteParams {
+export interface RecordsDeleteParams {
   /** The record's key: one to 16 segments joined by `/`, unique in the app. */
   key: string
   /** Refuse app_record_conflict unless the key holds this revision now; 0 means that it holds no record. Absent, nothing is expected. */
   ifRevision?: number
 }
 /** The key holds no record now. */
-export interface AppRecordDeleteResult {
+export interface RecordsDeleteResult {
   /** Whether this call deleted a record. False when the key held none. */
   deleted: boolean
 }
@@ -4332,339 +4331,335 @@ export const ReferenceErrorCode = { NotFound: "not_found" } as const
 export type ReferenceErrorCode =
   (typeof ReferenceErrorCode)[keyof typeof ReferenceErrorCode]
 /** What an app's reference may name. chat: a conversation, by conversationId. */
-export const ReferenceKind = { Chat: "chat" } as const
+export const ReferenceKind = { Session: "session" } as const
 export type ReferenceKind = (typeof ReferenceKind)[keyof typeof ReferenceKind]
 /** A thing the app asks the person's window to show. From an installed app's own session only, admitted by the app_call.right policy while the person leaves workspace.change on; a person's session is refused forbidden. A chat the app may not read and one that does not exist are both not_found. */
-export interface ReferenceOpenParams {
+export interface WindowShowParams {
   /** What kind of thing it names. */
   kind: ReferenceKind
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
 }
 /** The thing the app may have opened. The window that asked opens it; the gateway opens nothing. */
-export interface ReferenceOpenResult {
+export interface WindowShowResult {
   /** What kind of thing it names. */
   kind: ReferenceKind
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
 }
 /** Why the gateway refused a record write or delete. app_record_conflict: the key does not hold the revision the caller expected, and nothing changed; the error's details name the revision held now (AppRecordConflict). app_records_full: the app keeps 2,000 records or 16 MiB, as much as it may; delete some first. */
-export const AppRecordErrorCode = {
-  AppRecordConflict: "app_record_conflict",
-  AppRecordsFull: "app_records_full",
+export const PluginRecordErrorCode = {
+  RevisionMoved: "revision_moved",
+  RecordLimitReached: "record_limit_reached",
 } as const
-export type AppRecordErrorCode =
-  (typeof AppRecordErrorCode)[keyof typeof AppRecordErrorCode]
-/** The details of app_record_conflict. */
-export interface AppRecordConflict {
-  /** The revision the key holds now, 0 when it holds no record. */
-  revision: number
-}
+export type PluginRecordErrorCode =
+  (typeof PluginRecordErrorCode)[keyof typeof PluginRecordErrorCode]
 /** Make the starter app package for a new app (apps.starter): static, or dynamic with a server. Nothing is installed or kept. */
-export interface AppsStarterParams {
+export interface PluginsCreateStarterParams {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
-  appId: string
+  pluginId: string
   /** The version label the package declares. */
   packageVersion: string
   /** Make a dynamic app whose program this runtime runs: a page, and a server that starts chats through @nessa/client and asks for list, read, create and send. Absent: a static app. */
-  server?: AppServerRuntime
+  server?: PluginServerRuntime
   /** The HTML page the static app opens on, standard base64 with padding, in place of the starter's own: one HTML file made into an app. The whole package, icon and manifest included, must fit the profile, or it is refused app_package_too_large. Not with server or pageTransfer; a page too large for one socket frame goes as pageTransfer. */
   page?: string
   /** A complete transfer holding the page's bytes, in place of page. Not with server or page. */
   pageTransfer?: string
 }
 /** A verified package and its review (apps.starter, apps.read, apps.catalogueRead). Exactly one of package and transfer: the package inline when it fits one socket frame, otherwise a transfer holding its JSON, read with apps.transferRead. */
-export interface AppsPackageResult {
-  package?: AppPackage
-  transfer?: AppTransfer
-  review: AppReview
+export interface PluginPackageResult {
+  package?: PluginPackage
+  transfer?: PluginTransfer
+  review: PluginReview
 }
 /** Verify a package and say what it holds (apps.review). Exactly one of package, inline, and transfer, a complete transfer holding its JSON. Nothing is installed or kept. */
-export interface AppsReviewParams {
-  package?: AppPackage
+export interface PluginsReviewParams {
+  package?: PluginPackage
   /** A complete transfer holding the package's JSON, in place of package. */
   transfer?: string
 }
 /** Install a package the owner reviewed and approved (apps.install): exactly one of package, inline, and transfer, a complete transfer holding its JSON. The gateway verifies the bytes again and installs only if their digest is the one reviewed. The app's own project starts on the gateway's default agent and a model that agent lists; when the gateway has no agent and model to give it, the install is refused app_conversations_unavailable before anything is kept. Setup then runs to live: the project, the app's own conversation, then live, each step recorded. A step that fails (for example the project limit) is answered with its refusal while the install stays at the step it reached: until setup is live the app gets no credential and no sidebar place, a retry of this request resumes it, and apps.uninstall removes it. A gateway that runs no conversations installs the app with no project, and the app is usable there without setup. */
-export interface AppsInstallParams {
+export interface PluginsInstallParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
-  package?: AppPackage
+  package?: PluginPackage
   /** A complete transfer holding the package's JSON, in place of package. */
   transfer?: string
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
   /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts, and what is not listed is on. Absent leaves off everything it requests that reaches everywhere. */
-  turnedOff?: AppRight[]
+  turnedOff?: PluginRight[]
   /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package with a view that asks for the sidebar. Absent pins nothing. */
   mountedSidebar?: boolean
 }
 /** Where an installed app's setup stands. */
-export interface AppSetupView {
+export interface PluginSetupView {
   /** How far setup got: row (installed), project (its project made), live (set up and ready to use). A gateway that runs no conversations has nothing more to set up, so it answers live once the app is installed. */
   step: "row" | "project" | "live"
   /** The app's own project, once made. */
   projectId?: string
   /** Who vouches for the installed version. */
-  trust: AppTrust
+  trust: PluginTrust
 }
 /** One installed app, with its source, version and digest. */
-export interface InstalledApp {
+export interface InstalledPlugin {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
-  appId: string
+  pluginId: string
   /** The version label the package declares. */
   packageVersion: string
   /** The digest of the installed version's bytes. */
-  digest: AppDigest
+  digest: PluginDigest
   /** The domain the installed package says it comes from. Absent for a local app. */
-  source?: AppSource
+  source?: PluginSource
   /** The pages the app shows inside Nessa, as its package declares them. Empty for a dynamic app, which opens in a window of its own. */
-  views: AppView[]
+  views: PluginView[]
   /** What the app adds to things in Nessa, as its package declares them. Empty until its setup has finished. */
-  commands: AppCommand[]
+  commands: PluginCommand[]
   /** How many conversations the app keeps, archived ones included: only ones it started, never the owner's. Absent when they could not be counted. */
-  conversations?: number
+  sessions?: number
   /** How many of the app's conversations are running a turn now. Absent when they could not be counted. */
   running?: number
   /** Whether this app is pinned into the desktop sidebar. */
   mountedSidebar?: boolean
   /** Where its setup stands. Absent when it could not be read. */
-  setup?: AppSetupView
+  setup?: PluginSetupView
 }
 /** Pin or unpin an installed app in the desktop sidebar (apps.setMounted). */
-export interface AppsSetMountedParams {
+export interface PluginsSetPinnedParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity. */
-  appId: string
+  pluginId: string
   /** True to pin the app in the sidebar; false to unpin it. */
   sidebar: boolean
 }
 /** Read what one installed app asked for in Nessa and what the person turned off (apps.permissions). */
-export interface AppsPermissionsParams {
+export interface PluginsGetPermissionsParams {
   /** The installed app. */
-  appId: string
+  pluginId: string
 }
 /** An installed app's permissions in Nessa, as they stand. */
-export interface AppsPermissionsResult {
+export interface PluginsGetPermissionsResult {
   /** What the installed package asks for, in a fixed order. Empty for an app that asks for nothing. */
-  requested: AppRight[]
+  requested: PluginRight[]
   /** Which of those the person turned off. */
-  turnedOff: AppRight[]
+  turnedOff: PluginRight[]
 }
 /** Turn one of an installed app's permissions off, or back on, from its settings (apps.setPermission). The app's live credentials are revoked, so the next one issued holds only what is on; nothing is asked again. */
-export interface AppsSetPermissionParams {
+export interface PluginsSetPermissionParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The installed app. */
-  appId: string
+  pluginId: string
   /** The permission to turn off or on. */
-  permission: AppRight
+  permission: PluginRight
   /** true turns it back on; false turns it off. */
   on: boolean
 }
 /** Where the app's setup stands after apps.setPermission. */
-export interface AppsSetPermissionResult {
+export interface PluginsSetPermissionResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Every permission now turned off. */
-  turnedOff: AppRight[]
+  turnedOff: PluginRight[]
 }
 /** The updated installed app after apps.setMounted. */
-export interface AppsSetMountedResult {
+export interface PluginsSetPinnedResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
-  app: InstalledApp
+  plugin: InstalledPlugin
 }
 /** The app apps.install installed. */
-export interface AppsInstallResult {
+export interface PluginsInstallResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
-  app: InstalledApp
+  plugin: InstalledPlugin
 }
 /** Update an installed app to another version of it (apps.update): exactly one of package and transfer, a complete transfer holding its JSON; the package names the app. Without reviewedDigest the gateway decides from Cedar's app_version.installOnCheck and what the version asks for: a version made by Nessa or approved by the team, of an app installed as one, that asks for nothing the installed version did not ask for, installs on its check alone; any other version, and every local app's, is not installed and the answer carries its review to show on the setup sheet again. With reviewedDigest the person approved that sheet: the version installs only if its digest is the one reviewed, with turnedOff as what the person left off. Either way an installed update revokes the app's credentials and stops its running chats first, keeps the app's project, its setup and its install, bumps the generation, and is recorded. A blocked version is refused app_blocked before anything is recorded. An app whose setup is not live is refused app_not_installed. */
-export interface AppsUpdateParams {
+export interface PluginsUpdateParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
-  package?: AppPackage
+  package?: PluginPackage
   /** A complete transfer holding the package's JSON, in place of package. */
   transfer?: string
   /** The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale. */
   reviewedDigest?: string
   /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts, and what is not listed is on. Absent keeps what was off, and leaves off what the version newly requests that reaches everywhere, unless a right that stays on already gives it. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
-  turnedOff?: AppRight[]
+  turnedOff?: PluginRight[]
 }
 /** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what is off unless the person says otherwise, so the setup sheet opens with them off, and added names what it asks for the first time. */
-export interface AppsUpdateResult {
+export interface PluginsUpdateResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
-  review: AppReview
-  app?: InstalledApp
+  review: PluginReview
+  plugin?: InstalledPlugin
   /** When the version asks again, what is off unless the person says otherwise: what they turned off that it still requests, and what it newly requests that reaches everywhere, unless a right that stays on already gives it. */
-  turnedOff?: AppRight[]
+  turnedOff?: PluginRight[]
   /** When the version asks again, what it requests that the installed version did not. */
-  added?: AppRight[]
+  added?: PluginRight[]
 }
 /** Every installed app, in identity order (apps.installed). An empty list means none is installed. */
-export interface AppsInstalledResult {
+export interface PluginsListResult {
   /** The installed apps. */
-  apps: InstalledApp[]
+  items: InstalledPlugin[]
 }
 /** Read one installed app's verified package, to render it (apps.read). */
-export interface AppsReadParams {
+export interface PluginsGetPackageParams {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
-  appId: string
+  pluginId: string
 }
 /** One version the person could add, or update an installed app to (apps.catalogue): made by Nessa, or approved by this gateway's admins. */
-export interface AppCatalogueEntry {
+export interface PluginCatalogueEntry {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
-  appId: string
+  pluginId: string
   /** What the app is called: the shipped name for a version made by Nessa, its app id for a team's version. */
   name: string
   /** The version label the package declares. */
   packageVersion: string
   /** The digest of the version's bytes. apps.catalogueRead and apps.install name the version by it. */
-  digest: AppDigest
+  digest: PluginDigest
   /** What the app does, for a version made by Nessa. Absent for a team's version, whose manifest has no such field. */
   description?: string
   /** Who vouches for the version, as Cedar answers it now. A version Cedar answers blocked is not listed. */
-  trust: AppCatalogueTrust
+  trust: PluginCatalogueTrust
   /** What the version asks to do in Nessa, in a fixed order. */
-  requestedCapabilities: AppRight[]
+  requestedCapabilities: PluginRight[]
   /** What the version asks for on this computer, in a fixed order. */
-  desktop: AppDesktopRequest[]
+  desktop: PluginDesktopRequest[]
   /** The digest of the installed version this one updates (apps.update). Absent for an app that is not installed, which this version would add (apps.install). */
-  replaces?: AppDigest
+  replaces?: PluginDigest
 }
 /** Why a version is on offer: made by Nessa, or approved by your team. */
-export const AppCatalogueTrust = { Nessa: "nessa", Team: "team" } as const
-export type AppCatalogueTrust = (typeof AppCatalogueTrust)[keyof typeof AppCatalogueTrust]
+export const PluginCatalogueTrust = { Nessa: "nessa", Team: "team" } as const
+export type PluginCatalogueTrust =
+  (typeof PluginCatalogueTrust)[keyof typeof PluginCatalogueTrust]
 /** The versions the person could add or update to (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an installed app but the shipped version it updates to, which names what it replaces. Empty means nothing to add or update. */
-export interface AppsCatalogueResult {
+export interface PluginsListCatalogResult {
   /** The versions on offer. */
-  entries: AppCatalogueEntry[]
+  items: PluginCatalogueEntry[]
 }
 /** Read one version apps.catalogue lists, to review it on the setup sheet (apps.catalogueRead). A version not listed now is refused app_not_installed. Installing it is apps.install with these bytes and the reviewed digest. */
-export interface AppsCatalogueReadParams {
+export interface PluginsGetCatalogPackageParams {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
-  appId: string
+  pluginId: string
   /** The listed version's digest. */
-  digest: AppDigest
+  digest: PluginDigest
 }
 /** The lowercase hex SHA-256 of a package's exact manifest bytes, which declare every file's size and digest: it names the version's bytes. */
-export type AppDigest = string
+export type PluginDigest = string
 /** The domain a package says it comes from (its manifest's source): two or more lowercase labels of letters, digits and inner hyphens, joined by dots, at most 253 bytes. */
-export type AppSource = string
+export type PluginSource = string
 /** An organization admin approves one version of an app, named by its app and the digest of its bytes, or withdraws that approval (apps.approveVersion). Approving uploads the version: exactly one of package, inline, and transfer, a complete transfer holding its JSON, verified as apps.review verifies; bytes whose app or digest are not appId and digest are refused app_review_stale and nothing is kept. The gateway keeps the verified bytes with the approval, and apps.catalogue offers them under From your team. Withdrawing names neither and removes the approval and its bytes. A package whose manifest names no source is refused app_source_missing: the team vouches only for versions it could also block. An approval apps.catalogue could not answer in one frame is refused app_team_rules_full. Cedar decides who may, and Cedar decides from the approvals which versions the team vouches for: an approved version reviews as team unless its source is blocked. An installed app keeps the trust it was installed under. */
-export interface AppsApproveVersionParams {
+export interface PluginsSetVersionApprovedParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
-  appId: string
+  pluginId: string
   /** The digest of the version's bytes, as apps.review answers it. */
-  digest: AppDigest
+  digest: PluginDigest
   /** true approves the version, false withdraws its approval. */
   approved: boolean
   /** The version's bytes, inline, when approving. Not with transfer, and never when withdrawing. */
-  package?: AppPackage
+  package?: PluginPackage
   /** A complete transfer holding the version's JSON, in place of package, when approving. */
   transfer?: string
 }
 /** What apps.approveVersion did. changed is false when the version already stood as asked. */
-export interface AppsApproveVersionResult {
+export interface PluginsSetVersionApprovedResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Whether the approval changed. */
   changed: boolean
 }
 /** An organization admin blocks every app whose source is this domain or lies under it, or lifts that block (apps.blockSource). Cedar decides who may, and Cedar decides from the blocks which versions may be installed. A block ends each installed app it now refuses through the same teardown as apps.uninstall, recorded with the block as its cause; an app whose teardown failed is ended by a retry. A finished request asked again is answered as it was and changes nothing, even after the rule changed. */
-export interface AppsBlockSourceParams {
+export interface PluginsSetSourceBlockedParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The domain to block or unblock; every source under it is covered. */
-  source: AppSource
+  source: PluginSource
   /** true blocks the domain, false lifts the block. */
   blocked: boolean
 }
 /** What apps.blockSource did: the apps it ended, in identity order. Empty when it lifted a block or no installed app came from the domain. */
-export interface AppsBlockSourceResult {
+export interface PluginsSetSourceBlockedResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The apps the request ended, over all its tries, in identity order. */
   ended: string[]
 }
 /** Remove one installed app and every file it holds (apps.uninstall). Other apps are untouched. */
-export interface AppsUninstallParams {
+export interface PluginsUninstallParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
-  appId: string
+  pluginId: string
 }
 /** The app apps.uninstall removed. */
-export interface AppsUninstallResult {
+export interface PluginsUninstallResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
-  appId: string
+  pluginId: string
 }
 /** Issue the credential an installed app signs in with (apps.issueCredential). It holds exactly the capabilities the installed package requests, and it ends any credential issued to that app before, in the same step. With a digest it is issued only for that version, so a program is never handed the sign-in of the version after it. */
-export interface AppsIssueCredentialParams {
+export interface PluginsIssueCredentialParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
-  appId: string
+  pluginId: string
   /** The version the sign-in is for. Another version installed is refused app_review_stale, and nothing is issued or revoked. Absent means the installed version. */
   digest?: string
 }
 /** The credential apps.issueCredential issued. The secret is answered only here, once: a retry of the same request is refused app_credential_conflict. */
-export interface AppsIssueCredentialResult {
+export interface PluginsIssueCredentialResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity. */
-  appId: string
+  pluginId: string
   /** The issued credential's id. */
   credentialId: string
   /** The bearer credential the app passes to session.authenticate. Keep it secret. */
   credential: string
   /** When the credential stops working, in Unix seconds. */
-  expiresAt: number
+  expiresAtSeconds: number
   /** What the credential lets the app do, in a fixed order. */
-  capabilities: AppRight[]
+  capabilities: PluginRight[]
 }
 /** Revoke every credential issued to one app (apps.revokeCredentials). A session signed in with one is ended at its next request. apps.uninstall does this too. */
-export interface AppsRevokeCredentialsParams {
+export interface PluginsRevokeCredentialsParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity. */
-  appId: string
+  pluginId: string
 }
 /** How many live credentials apps.revokeCredentials revoked. Zero when the app held none. */
-export interface AppsRevokeCredentialsResult {
+export interface PluginsRevokeCredentialsResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity. */
-  appId: string
+  pluginId: string
   /** Live credentials revoked. */
   revoked: number
 }
 /** Stop every running conversation one installed app started (apps.stop). Each ends stopped, as when Stop is pressed in it. The app keeps its credential and may start more; apps.revokeCredentials and apps.uninstall stop them too. */
-export interface AppsStopParams {
+export interface PluginsStopSessionsParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity. */
-  appId: string
+  pluginId: string
 }
 /** How many of the app's conversations apps.stop stopped. Zero when none was running. */
-export interface AppsStopResult {
+export interface PluginsStopSessionsResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity. */
-  appId: string
+  pluginId: string
   /** Conversations stopped. */
   stopped: number
 }
 /** Bytes the gateway holds for one socket connection in place of a package or page too large for one frame: an upload made with apps.transferBegin and apps.transferWrite, or an answer of apps.starter or apps.read. Only the connection that made it can name it. It is used once: the method that names it, or the read of its last range, ends it. One never used ends 10 minutes after it was last touched, when its connection closes, or when the gateway restarts; send the bytes again then. */
-export interface AppTransfer {
+export interface PluginTransfer {
   /** The transfer's id. */
   transferId: string
   /** Exact length of the held bytes. */
@@ -4673,19 +4668,19 @@ export interface AppTransfer {
   digest: string
 }
 /** Begin sending bytes too large for one socket frame (apps.transferBegin): the JSON of an AppPackage for apps.review or apps.install, or an HTML page for apps.starter. At most 8 transfers are held across the gateway at once, so a begin past that is refused app_transfer_capacity. Bytes larger than any package the profile allows are refused app_package_too_large. */
-export interface AppsTransferBeginParams {
+export interface PluginsBeginTransferParams {
   /** Exact length of the bytes to send. */
   size: number
   /** Lowercase hex SHA-256 of the bytes to send. The last part is checked against it. */
   digest: string
 }
 /** The transfer apps.transferBegin opened. */
-export interface AppsTransferBeginResult {
+export interface PluginsBeginTransferResult {
   /** The transfer's id, for apps.transferWrite and then the method that uses the bytes. */
   transferId: string
 }
 /** Send one part of a transfer (apps.transferWrite). Parts go in order, each starting where the last ended; the one marked last checks the whole against the begin's size and digest. A part at any other offset, more bytes than declared, or a last part whose size or digest differs is refused app_transfer_mismatch and ends the transfer: begin again. A part after the last is refused app_transfer_mismatch and changes nothing. */
-export interface AppsTransferWriteParams {
+export interface PluginsWriteTransferParams {
   /** The transfer apps.transferBegin opened. */
   transferId: string
   /** First byte of this part: 0 for the first, then the bytes of every part before it. */
@@ -4696,14 +4691,14 @@ export interface AppsTransferWriteParams {
   last: boolean
 }
 /** How much of the transfer the gateway has taken. */
-export interface AppsTransferWriteResult {
+export interface PluginsWriteTransferResult {
   /** Bytes taken so far: where the next part starts. After the last part, the whole size. */
   received: number
   /** Whether the last part was taken and the whole matched its size and digest, so the transfer can be used. */
   complete: boolean
 }
 /** Read one range of a complete transfer (apps.transferRead), as an apps.starter or apps.read answer names it. Read the whole range by range and check its size and digest. The range that reaches its end ends the transfer. */
-export interface AppsTransferReadParams {
+export interface PluginsReadTransferParams {
   /** The transfer to read. */
   transferId: string
   /** First byte to read. */
@@ -4712,43 +4707,41 @@ export interface AppsTransferReadParams {
   maxBytes: number
 }
 /** One range of a transfer's bytes. Empty at or past the end. */
-export interface AppsTransferReadResult {
+export interface PluginsReadTransferResult {
   /** First byte of data. */
   offset: number
   /** The bytes, standard base64 with padding. */
   data: string
 }
 /** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed, or the bytes apps.approveVersion was given are not the app and digest it names, so nothing was kept. app_already_installed: an app with that identity is installed, or was only half removed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed, or its removal began and has not finished (uninstall it again), or apps.catalogueRead names a version apps.catalogue does not list. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps, or one more approval would make apps.catalogue's answer larger than one frame; remove one first. app_source_missing: apps.approveVersion was given a package whose manifest names no source, a local app the team can't vouch for; nothing was kept. app_request_conflict: apps.blockSource was given a request id already used for another domain or answer, or one that never finished and whose rule another change has replaced since; nothing was changed, so ask again with a new request id. app_permission_not_requested: apps.setPermission named a permission the installed package does not ask for; nothing was changed. */
-export const AppsErrorCode = {
-  AppsNotConfigured: "apps_not_configured",
-  AppPackageInvalid: "app_package_invalid",
-  AppPackageTooLarge: "app_package_too_large",
-  AppReviewStale: "app_review_stale",
-  AppAlreadyInstalled: "app_already_installed",
-  AppsLimitReached: "apps_limit_reached",
-  AppNotInstalled: "app_not_installed",
-  AppsStorageUnavailable: "apps_storage_unavailable",
-  AppsAuditUnavailable: "apps_audit_unavailable",
-  AppRequestsNothing: "app_requests_nothing",
-  AppCredentialConflict: "app_credential_conflict",
-  AppCredentialsUnavailable: "app_credentials_unavailable",
-  AppConversationsUnavailable: "app_conversations_unavailable",
-  AppTransferNotFound: "app_transfer_not_found",
-  AppTransferMismatch: "app_transfer_mismatch",
-  AppTransferCapacity: "app_transfer_capacity",
-  AppBlocked: "app_blocked",
-  AppTeamRulesFull: "app_team_rules_full",
-  AppSourceMissing: "app_source_missing",
-  AppRequestConflict: "app_request_conflict",
-  AppPermissionNotRequested: "app_permission_not_requested",
+export const PluginErrorCode = {
+  NotSupported: "not_supported",
+  PluginPackageInvalid: "plugin_package_invalid",
+  PluginPackageTooLarge: "plugin_package_too_large",
+  PluginReviewStale: "plugin_review_stale",
+  PluginExists: "plugin_exists",
+  PluginLimitReached: "plugin_limit_reached",
+  PluginNotInstalled: "plugin_not_installed",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
+  PluginRequestsNothing: "plugin_requests_nothing",
+  PluginCredentialConflict: "plugin_credential_conflict",
+  PluginTransferNotFound: "plugin_transfer_not_found",
+  PluginTransferMismatch: "plugin_transfer_mismatch",
+  PluginTransferLimitReached: "plugin_transfer_limit_reached",
+  PluginBlocked: "plugin_blocked",
+  PluginRuleLimitReached: "plugin_rule_limit_reached",
+  PluginSourceMissing: "plugin_source_missing",
+  RequestReused: "request_reused",
+  PluginPermissionNotRequested: "plugin_permission_not_requested",
 } as const
-export type AppsErrorCode = (typeof AppsErrorCode)[keyof typeof AppsErrorCode]
+export type PluginErrorCode = (typeof PluginErrorCode)[keyof typeof PluginErrorCode]
 /** Wire input for mcpServers.revoke: fence the remote server id at the listed revision. Local sessions of that server are closed. The result keeps drain, secret deletion, remote observation and evidence apart; an incomplete revoke is not reported as settled. */
 export interface McpServersRevokeParams {
   /** The revision the caller last listed. */
-  revision: string
+  ifRevision: string
   /** The remote server's durable id. */
-  id: string
+  mcpServerId: string
 }
 /** Result of mcpServers.revoke. settled is true only after the local drain, secret deletion, remote observation and required evidence all finished. An incomplete result stays incomplete. */
 export interface McpServersRevokeResult {
@@ -4775,7 +4768,7 @@ export interface McpServersListResult {
   /** A digest of the stored server list, keyed with a secret this gateway process mints at start: compare for equality only, and list again after a restart, since the same list has another revision then. A save or remove naming any other revision is refused mcp_servers_revision_conflict. */
   revision: string
   /** The stored servers in stored order, then the managed one. */
-  servers: McpServerListEntry[]
+  items: McpServerListEntry[]
 }
 /** One variable a saved server is given. */
 export interface McpServerEnvEntry {
@@ -4804,16 +4797,16 @@ export interface McpServerInput {
 /** Wire input for mcpServers.save: store a server, adding it or replacing the one under its name, or renaming the one under previousName, in one write. */
 export interface McpServersSaveParams {
   /** The revision the caller last listed. */
-  revision: string
+  ifRevision: string
   /** The name the server is stored under now, when it is being renamed. Unknown: mcp_servers_not_found. */
   previousName?: string
   /** The server as it should be stored. */
   server: McpServerInput
 }
 /** Wire input for mcpServers.remove: take a stored server out of the configuration. */
-export interface McpServersRemoveParams {
+export interface McpServersDeleteParams {
   /** The revision the caller last listed. */
-  revision: string
+  ifRevision: string
   /** The stored server's name. Unknown: mcp_servers_not_found. */
   name: string
 }
@@ -4873,7 +4866,7 @@ export interface McpServersStorageUnavailableDetails {
   applied: boolean
 }
 /** Wire input for mcpServers.inspect: start the stored server under name once, outside any conversation, list what it offers, then stop it. A server turned off can be inspected; a server not yet saved cannot. At most x-mcpServerInspect.maxConcurrent run at once, each within x-mcpServerInspect.deadlineMs. */
-export interface McpServersInspectParams {
+export interface McpServersCheckParams {
   /** The stored server's name. Unknown: mcp_servers_not_found; nessa: mcp_servers_reserved_name. */
   name: string
 }
@@ -4907,7 +4900,7 @@ export interface McpInspectedTool {
   ui?: McpInspectedUi
 }
 /** Result of mcpServers.inspect: the tools the server listed, with each MCP App's CSP and permissions. The server has been stopped and its process group killed before this is answered. */
-export interface McpServersInspectResult {
+export interface McpServersCheckResult {
   /** Whether every tool and UI the server offered is here. */
   complete: boolean
   /** Which bound left it incomplete; present exactly when complete is false. */
@@ -4917,17 +4910,17 @@ export interface McpServersInspectResult {
 }
 /** Why the gateway refused an mcpServers method it dispatched. mcp_servers_not_configured: this gateway holds no live MCP server set to manage (not Unix, no agents configured, or MCP off this run because its relay socket could not be bound, a path was not UTF-8, or no key for its configuration digests could be drawn). mcp_servers_invalid: the saved server or the resulting set breaks a rule; or, for mcpServers.inspect, the stored server does (an entry added to config.json by hand), and it was not started (details: McpServersInvalidDetails). mcp_servers_reserved_name: the request names nessa, Nessa's own server. mcp_servers_not_found: no server is stored under the name. mcp_servers_revision_conflict: the stored list changed since the caller's revision (details: McpServersRevisionConflictDetails). mcp_servers_busy: another change held config.json's lock too long, and nothing was written; or, for mcpServers.inspect, x-mcpServerInspect.maxConcurrent inspections are running already, and nothing was started. mcp_servers_config_invalid: config.json does not parse, as it is or as it would be written (a stored server name past x-mcpServerRules.nameMaxBytes among it, so every request naming a stored server fits one frame). It is never repaired. mcp_servers_config_too_large: the result would pass 64 KiB as written, which is pretty-printed or, when only that fits, compact; or, for mcpServers.save, the resulting mcpServers.list answer would not fit one frame for the longest request id, and nothing was written (a remove is never refused for that); or, for mcpServers.list, the stored list would not fit one frame (details: McpServersConfigTooLargeDetails), or config.json itself passes 64 KiB (no details). mcp_servers_storage_unavailable (details: McpServersStorageUnavailableDetails): config.json could not be read, locked or published, or the work failed unexpectedly before it published or before the inspected server's launch began — its outcome recorded failed, panicked — and the stored file and the live set are unchanged (applied false); or the change was published, and the live set followed as far as it could (replaced, withdrawn, or kept during shutdown or when the list is past a bound), but config.json's directory could not be synced, so the change may not survive a crash (applied true); list again to see the current state. mcp_servers_stopping: the gateway is stopping, and nothing was started or written: the request came after shutdown began, and nothing was recorded; or, for mcpServers.inspect, shutdown began before the server was started, or the MCP client refused to start it, as the inspection's outcome record says (stopping, started false). Changes admitted before shutdown finish, and are recorded, before the gateway stops its MCP servers; an inspection already started is cut instead (McpServersInspectCut stopping). audit_unavailable: a record of the change or inspection could not be made durable, or the work failed unexpectedly after the change was published or the server's launch began, so no outcome was recorded (details: McpServersAuditUnavailableDetails). The mcp_server_ codes answer mcpServers.inspect, whose server was stopped on each: mcp_server_start_failed, its process could not be launched (a missing command among them); mcp_server_timed_out, it did not finish within x-mcpServerInspect.deadlineMs, or did not answer a request in time; mcp_server_gone, it ended before it answered; mcp_server_malformed, it answered something that is not MCP, or a UI resource that is not an MCP App within its bounds; mcp_server_remote_error, it answered a request with a JSON-RPC error (details: McpRemoteErrorDetails). mcp_server_unreachable, a remote endpoint could not be reached and nothing was retained. mcp_server_unauthorized, the endpoint refused the caller; the answer carries no token. mcp_server_insufficient_scope, the caller's scope was not enough and the call was not retried. mcp_server_session_collision, another opening already holds that upstream session id, and this inspection did not delete it. mcp_servers_authorization_held (details: McpServersAuthorizationHeldDetails): a save or remove wrote config.json, and the live set was not replaced because the previous remote token could not be fenced; applied is true. mcp_servers_store_unavailable: this platform has no private token writer, so authorize did not start. mcp_servers_registration_unsupported: the authorization server does not offer dynamic client registration. mcp_servers_discovery_failed: discovery, the callback, or the token exchange was refused, and no token was stored. mcp_servers_authorization_incomplete: an exchange or refresh was sent and its result was not retained, so the token is fenced until authorize is repeated. */
 export const McpServersErrorCode = {
-  McpServersNotConfigured: "mcp_servers_not_configured",
-  McpServersInvalid: "mcp_servers_invalid",
-  McpServersReservedName: "mcp_servers_reserved_name",
-  McpServersNotFound: "mcp_servers_not_found",
-  McpServersRevisionConflict: "mcp_servers_revision_conflict",
-  McpServersBusy: "mcp_servers_busy",
-  McpServersConfigInvalid: "mcp_servers_config_invalid",
-  McpServersConfigTooLarge: "mcp_servers_config_too_large",
-  McpServersStorageUnavailable: "mcp_servers_storage_unavailable",
+  NotSupported: "not_supported",
+  McpServerInvalid: "mcp_server_invalid",
+  McpServerReservedName: "mcp_server_reserved_name",
+  McpServerNotFound: "mcp_server_not_found",
+  McpConfigMoved: "mcp_config_moved",
+  Busy: "busy",
+  McpConfigInvalid: "mcp_config_invalid",
+  McpConfigTooLarge: "mcp_config_too_large",
+  McpConfigUnavailable: "mcp_config_unavailable",
   AuditUnavailable: "audit_unavailable",
-  McpServersStopping: "mcp_servers_stopping",
+  McpServerStopping: "mcp_server_stopping",
   McpServerStartFailed: "mcp_server_start_failed",
   McpServerTimedOut: "mcp_server_timed_out",
   McpServerGone: "mcp_server_gone",
@@ -4936,17 +4929,17 @@ export const McpServersErrorCode = {
   McpServerUnreachable: "mcp_server_unreachable",
   McpServerUnauthorized: "mcp_server_unauthorized",
   McpServerInsufficientScope: "mcp_server_insufficient_scope",
-  McpServerSessionCollision: "mcp_server_session_collision",
-  McpServersAuthorizationHeld: "mcp_servers_authorization_held",
-  McpServersStoreUnavailable: "mcp_servers_store_unavailable",
-  McpServersRegistrationUnsupported: "mcp_servers_registration_unsupported",
-  McpServersDiscoveryFailed: "mcp_servers_discovery_failed",
-  McpServersAuthorizationIncomplete: "mcp_servers_authorization_incomplete",
+  McpServerConnectionCollision: "mcp_server_connection_collision",
+  McpServerAuthorizationHeld: "mcp_server_authorization_held",
+  Unavailable: "unavailable",
+  McpServerRegistrationUnsupported: "mcp_server_registration_unsupported",
+  McpServerDiscoveryFailed: "mcp_server_discovery_failed",
+  McpServerAuthorizationIncomplete: "mcp_server_authorization_incomplete",
 } as const
 export type McpServersErrorCode =
   (typeof McpServersErrorCode)[keyof typeof McpServersErrorCode]
 /** Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_exited means the agent's process ended before it answered initialize, so nothing was sent to it (details: ConversationAgentExit, its exit code or signal); what it printed is in the gateway log only, and the same command starts it again. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. context_not_restored means the agent refused to reopen this conversation's saved session after a restart, so nothing was sent; every later message is refused the same way until conversation.startFresh carries the conversation on in a new session that is given the earlier turns. agent_unavailable means this gateway does not offer the conversation's agent right now: its catalog does not list it, it is a catalog agent not enabled here or whose launch changed since it was enabled, or its program is not installed; nothing was sent to it, and the same command fails the same way until the agent is listed, enabled and installed here; an agent already running for a launch that is no longer offered is ended at the next parking sweep (every few seconds) once it is idle with no app review waiting and no background command running (its lease ends revoked), and the next message opens the launch enabled then. A team conversation runs only agents a team sandbox can run, and asks for another with environment_unavailable, whose LeaseRefusal is agent_unavailable. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. steering_unconfirmed answers conversation.steer when the agent did not confirm the message inside the running turn (it started a turn of its own for it, took it after the turn ended, or did not answer in time, or the turn was stopped while it waited): the agent may hold it, so it is never sent again, and the agent is restarted before the next message; the person is told it may not have reached the agent. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. share_comment_only: a person holding only a comment share attempted a Drive command such as sending a turn; nothing was saved or sent, and they can comment on the chat or ask the owner for use access. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization; also conversation.setModel and conversation.switchAgent in a team conversation, whose agent and model come from its profile. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization. sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. model_account_missing: neither the owning group nor the organization has a key for the profile's provider. method_unavailable: this gateway knows the request but does not serve it yet (an artifact method, or a message naming an artifact, before the build that serves it); nothing changed, and the same request fails the same way until the gateway is updated. The artifact codes: artifact_not_found, no version of that artifact is recorded (never published, or removed); stale_version, the write's base is not the newest version; replace_required, a whole write over a markdown or HTML artifact that did not say replace; edit_not_found and edit_ambiguous, an edit whose old text occurs nowhere or more than once in the text as it stands; not_a_document, an edit of an artifact whose newest version is no longer markdown or HTML; version_cap, the artifact holds its 200 versions; quota, a comment or reply past its artifact's or thread's room, or bytes past the conversation's held room; outputs_full, the conversation records its 1,024 artifact versions; comment_target_gone, a comment write on an artifact or thread that was removed; rate_limited, an author past 20 comment writes in 60 seconds. Nothing changed for any of them. selection_changed means the agent or model changed before admission of a send, steer or model choice. model_not_offered_by_provider means the conversation's model is in the catalog but the account its agent runs on does not offer it, by the agent's own whole model list and under no provider ID the catalog names for it: nothing was sent, a record of the refusal was kept, and choosing a model the picker offers is what changes the answer. */
-export const ConversationErrorCode = {
+export const SessionErrorCode = {
   AgentNotConfigured: "agent_not_configured",
   AgentUnsupported: "agent_unsupported",
   SandboxUnavailable: "sandbox_unavailable",
@@ -4961,22 +4954,20 @@ export const ConversationErrorCode = {
   ModelChangeUncertain: "model_change_uncertain",
   AgentSignInRequired: "agent_sign_in_required",
   AgentUnavailable: "agent_unavailable",
-  ApprovalRequestConflict: "approval_request_conflict",
+  RequestReused: "request_reused",
   TurnRunning: "turn_running",
-  ConversationsNotConfigured: "conversations_not_configured",
-  UnknownMethod: "unknown_method",
+  NotSupported: "not_supported",
   InvalidRequest: "invalid_request",
-  ConversationNotFound: "conversation_not_found",
-  ConversationCapacity: "conversation_capacity",
-  ConversationClosed: "conversation_closed",
-  ConversationConfigurationChanged: "conversation_configuration_changed",
-  ConversationStateUnreadable: "conversation_state_unreadable",
+  SessionNotFound: "session_not_found",
+  SessionLimitReached: "session_limit_reached",
+  SessionClosed: "session_closed",
+  SessionSetupChanged: "session_setup_changed",
+  SessionUnreadable: "session_unreadable",
   DeferredSourceUnavailable: "deferred_source_unavailable",
   DeferredSourceChanged: "deferred_source_changed",
-  ConversationStorageUnavailable: "conversation_storage_unavailable",
-  TemporarilyUnavailable: "temporarily_unavailable",
+  Unavailable: "unavailable",
+  Busy: "busy",
   AuditUnavailable: "audit_unavailable",
-  SubmissionConflict: "submission_conflict",
   SubmissionUnresolved: "submission_unresolved",
   StalePermission: "stale_permission",
   AgentStartupDeadline: "agent_startup_deadline",
@@ -4985,19 +4976,18 @@ export const ConversationErrorCode = {
   ImageInputUnsupported: "image_input_unsupported",
   AttachmentNotFound: "attachment_not_found",
   AttachmentUnavailable: "attachment_unavailable",
-  AttachmentCapacity: "attachment_capacity",
-  AttachmentStorageUnavailable: "attachment_storage_unavailable",
+  AttachmentLimitReached: "attachment_limit_reached",
   AttachmentCleanupUnavailable: "attachment_cleanup_unavailable",
   UploadTicketInvalid: "upload_ticket_invalid",
   UploadFailed: "upload_failed",
   UnsupportedImage: "unsupported_image",
   ImageTooLarge: "image_too_large",
-  ConversationDeleted: "conversation_deleted",
-  ConversationErasureIncomplete: "conversation_erasure_incomplete",
+  SessionDeleted: "session_deleted",
+  SessionEraseIncomplete: "session_erase_incomplete",
   McpAppUnknown: "mcp_app_unknown",
   McpServerMismatch: "mcp_server_mismatch",
   McpToolNotForApp: "mcp_tool_not_for_app",
-  McpSessionUnavailable: "mcp_session_unavailable",
+  McpServerUnavailable: "mcp_server_unavailable",
   McpApprovalDenied: "mcp_approval_denied",
   McpApprovalExpired: "mcp_approval_expired",
   McpCancelled: "mcp_cancelled",
@@ -5010,31 +5000,28 @@ export const ConversationErrorCode = {
   McpInsufficientScope: "mcp_insufficient_scope",
   CapabilitiesRefused: "capabilities_refused",
   ShareTargetNotPaired: "share_target_not_paired",
-  ShareGrantChanged: "share_grant_changed",
+  RevisionMoved: "revision_moved",
   ShareCommentOnly: "share_comment_only",
-  IdempotencyConflict: "idempotency_conflict",
-  MessageQuotaExceeded: "message_quota_exceeded",
+  NoteLimitReached: "note_limit_reached",
   DrivePolicyUnenforceable: "drive_policy_unenforceable",
   Revoked: "revoked",
   RevokedAfterSave: "revoked_after_save",
   UnavailableAfterSave: "unavailable_after_save",
-  ChannelNotFound: "channel_not_found",
-  AppLimitReached: "app_limit_reached",
+  ProjectNotFound: "project_not_found",
+  PluginLimitReached: "plugin_limit_reached",
   ProfileRequired: "profile_required",
   ProfileNotUsable: "profile_not_usable",
   OwnerRequired: "owner_required",
   SandboxResetDenied: "sandbox_reset_denied",
   ModelAccountMissing: "model_account_missing",
-  MethodUnavailable: "method_unavailable",
   ArtifactNotFound: "artifact_not_found",
-  StaleVersion: "stale_version",
   ReplaceRequired: "replace_required",
   EditNotFound: "edit_not_found",
   EditAmbiguous: "edit_ambiguous",
   NotADocument: "not_a_document",
-  VersionCap: "version_cap",
-  Quota: "quota",
-  OutputsFull: "outputs_full",
+  VersionLimitReached: "version_limit_reached",
+  ArtifactLimitReached: "artifact_limit_reached",
+  OutputLimitReached: "output_limit_reached",
   CommentTargetGone: "comment_target_gone",
   RateLimited: "rate_limited",
   ContextNotRestored: "context_not_restored",
@@ -5043,16 +5030,14 @@ export const ConversationErrorCode = {
   ExplainWindowExpired: "explain_window_expired",
   AskNotSettled: "ask_not_settled",
   RuleNotFound: "rule_not_found",
-  RuleStale: "rule_stale",
-  StaleRuleBasis: "stale_rule_basis",
+  RuleBasisMoved: "rule_basis_moved",
   RuleLimitReached: "rule_limit_reached",
   RuleQuestionNotAllowed: "rule_question_not_allowed",
   AskNotReturned: "ask_not_returned",
 } as const
-export type ConversationErrorCode =
-  (typeof ConversationErrorCode)[keyof typeof ConversationErrorCode]
+export type SessionErrorCode = (typeof SessionErrorCode)[keyof typeof SessionErrorCode]
 /** One answer a question offers: the value recorded, and the label read. */
-export interface ConversationAnswerOption {
+export interface SessionAnswerOption {
   /** Exact value recorded when this option is chosen. */
   value: string
   /** Text shown to whoever answers. */
@@ -5061,7 +5046,7 @@ export interface ConversationAnswerOption {
   description?: string | null
 }
 /** One question, and what may be answered to it. */
-export interface ConversationAsked {
+export interface SessionAsked {
   /** Key the answer is correlated back under. */
   key: string
   /** What is being asked. */
@@ -5075,23 +5060,23 @@ export interface ConversationAsked {
   /** Whether an answer must choose at least one of this question's options; own words alone do not satisfy it. Declining the whole ask is still possible. */
   required: boolean
   /** What may be chosen, in the order the agent offered it. */
-  options: ConversationAnswerOption[]
+  options: SessionAnswerOption[]
 }
 /** A question the agent is waiting on an answer to, with all it asks, as conversation.questionReview reads it for one entry of a view. Nothing is authorised by answering; the agent simply cannot continue that path until it hears back. */
-export interface ConversationQuestion {
+export interface SessionQuestion {
   /** The key the view lists it under. An answer names it, so a question whose identities are reused is never answered by mistake. */
-  question: string
+  questionSetId: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
   /** Identity the answer names. */
   questionId: string
   /** The agent's own framing of why it is asking. */
   message: string
   /** What is being asked, in the order the agent asked it. */
-  questions: ConversationAsked[]
+  questions: SessionAsked[]
 }
 /** What was chosen for one question. Both parts may be absent, which is how a question is skipped. */
-export interface ConversationQuestionChoice {
+export interface SessionQuestionChoice {
   /** The question this answers. */
   key: string
   /** Option values chosen, which the question must have offered. */
@@ -5100,19 +5085,19 @@ export interface ConversationQuestionChoice {
   ownWords?: string | null
 }
 /** Answer one question the agent asked, or decline to answer it. */
-export interface ConversationAnswerQuestionParams {
+export interface QuestionsAnswerParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Stable invocation identifier retained for retries of one logical message, at most 256 UTF-8 bytes. */
-  executionId: string
+  turnId: string
   /** The question's key, as the view lists it. Refused with stale_permission when the question waiting under these identities has another. */
-  question: string
+  questionSetId: string
   /** The ask being answered. */
   questionId: string
   /** What was chosen. Null declines the question, which is an answer the agent is told. */
-  choices?: ConversationQuestionChoice[] | null
+  choices?: SessionQuestionChoice[] | null
 }
 /** Nessa name of a binding-owned native approval preset. */
 export const ApprovalMode = { Ask: "ask", Auto: "auto", Full: "full" } as const
@@ -5199,14 +5184,14 @@ export interface AgentsApplyLaunchSourcesResult {
   restarting: boolean
 }
 /** Turn this gateway's usage-limit continuation preference on or off. The preference is shared by every conversation on this gateway. Turning it on schedules a continuation for each currently blocked eligible turn. Turning it off cancels open schedules. */
-export interface ConversationSetUsageLimitAutoContinueParams {
+export interface GatewaySetAutoContinueParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** True schedules continuations when a usage limit names a future reset. False cancels open schedules. The default, before any command, is false. */
   enabled: boolean
 }
 /** The preference now in effect for this gateway. */
-export interface ConversationSetUsageLimitAutoContinueResult {
+export interface GatewaySetAutoContinueResult {
   /** Original action identifier. */
   requestId: string
   /** Whether continuations will be scheduled. */
@@ -5233,7 +5218,7 @@ export interface AgentsSetNativeHooksResult {
 /** Configured agents and their model-specific choices. */
 export interface AgentsListResult {
   /** Configured agents. */
-  agents: AgentOption[]
+  items: AgentOption[]
   /** The agent a conversation runs on when nothing names one: the gateway's agents.selected, or its one configured agent. Always one of agents. A surface starts a new conversation in the default channel on this agent's defaultModel. */
   defaultAgent: string
   /** The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.follow reads the catalog again each time this choice changes. */
@@ -5333,16 +5318,16 @@ export interface AgentRuntimeStatus {
   generation: number
 }
 /** Every agent's runtime status, read from what HostRuntimes published. Starts no process. */
-export interface AgentsRuntimeStatusResult {
+export interface AgentsListRuntimesResult {
   /** One entry per agent this build knows. */
-  agents: AgentRuntimeStatus[]
+  items: AgentRuntimeStatus[]
   /** The catalog snapshot this answer was built from. */
   snapshotId: CatalogSnapshotId
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
 /** Capture the login shell again and look for each agent's program again. A command, rate limited per gateway: at most x-recheckBudget.perWindow Re-checks are accepted in any x-recheckBudget.windowMs. Only an accepted Re-check counts, and it counts even if HostRuntimes then refuses it; a refusal before acceptance (agent_runtime_managed, request_reused, rate_limited, or temporarily_unavailable for a duplicate still running) and a replay of an answered requestId do not. Refusals carry an AgentRuntimeCommandErrorCode. */
-export interface AgentsRecheckRuntimesParams {
+export interface AgentsCheckRuntimesParams {
   /** Only this agent; every agent when absent. */
   agent?: string
   /** Stable action identifier retained for retries of one logical command. */
@@ -5356,7 +5341,7 @@ export interface AgentRuntimeGeneration {
   generation: number
 }
 /** The generations the Re-check started. */
-export interface AgentsRecheckRuntimesResult {
+export interface AgentsCheckRuntimesResult {
   /** One entry per agent the Re-check covers. */
   generations: AgentRuntimeGeneration[]
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
@@ -5387,7 +5372,7 @@ export interface AgentsSetEnabledParams {
   /** true to enable the launch named by launchDigest; false to stop running the agent. */
   enabled: boolean
   /** Required when enabled is true (without it the request is invalid_request): the launch digest the admin approved, as agents.describe gave it. The gateway refuses with launch_changed when the catalog's launch is no longer this one. Ignored when enabled is false. */
-  launchDigest?: string
+  ifLaunchDigest?: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
@@ -5410,8 +5395,8 @@ export const AgentRuntimeCommandErrorCode = {
   AgentRuntimeManaged: "agent_runtime_managed",
   AgentRuntimeStorageFailed: "agent_runtime_storage_failed",
   AgentRuntimeAuditFailed: "agent_runtime_audit_failed",
-  ConversationsNotConfigured: "conversations_not_configured",
-  TemporarilyUnavailable: "temporarily_unavailable",
+  NotSupported: "not_supported",
+  Busy: "busy",
   NotACatalogAgent: "not_a_catalog_agent",
   LaunchChanged: "launch_changed",
   GatewayCannotRestart: "gateway_cannot_restart",
@@ -5436,9 +5421,9 @@ export interface AgentsNativeHooks {
   codex: NativeHooksChoice
 }
 /** Every agent this gateway's build knows, in listing order, whether or not it is configured here. Clients read agent facts only from this answer. */
-export interface AgentsDescribeResult {
+export interface AgentsListDetailsResult {
   /** Every agent, in listing order. */
-  agents: AgentDescription[]
+  items: AgentDescription[]
   /** The catalog snapshot this answer was built from. */
   snapshotId: CatalogSnapshotId
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
@@ -5531,7 +5516,7 @@ export type AgentAccountSignIn =
 /** One agent account on this gateway. default is the sign-in the agent finds on its own and is shared; every other account belongs to the person who added it, and only that person's own chats run on it. */
 export interface AgentAccount {
   /** The account's id. */
-  id: AgentAccountId
+  accountId: AgentAccountId
   /** The agent, as agents.describe names it. */
   agent: string
   /** What the person calls the account, unique per agent and person; trimmed, no control characters. */
@@ -5543,7 +5528,7 @@ export interface AgentAccount {
   /** Whether the agent says this account is signed in. */
   signIn: AgentAccountSignIn
   /** When the account's login expires, in Unix milliseconds, when the agent's status check says. */
-  loginExpiresAt?: number
+  loginExpiresAtMs?: number
   /** Whether it is the calling person's default for its agent. */
   isDefault: boolean
   /** Moves on every committed change of the account. */
@@ -5553,7 +5538,7 @@ export interface AgentAccount {
 }
 /** Why an agent account was refused. */
 export const AgentAccountErrorCode = {
-  AccountStoreUnavailable: "account_store_unavailable",
+  Unavailable: "unavailable",
   AccountNotFound: "account_not_found",
   AccountNotActive: "account_not_active",
   AccountLimitReached: "account_limit_reached",
@@ -5574,12 +5559,12 @@ export interface AwayKey {
 /** Every agent that can run on a key on a machine made for its thread, and whether one is saved (awayKey.list, awayKey.save, awayKey.forget). */
 export interface AwayKeys {
   /** One entry for each agent that takes a key. */
-  keys: AwayKey[]
+  items: AwayKey[]
   /** Every agent that takes a key is included. */
   complete: true
 }
 /** Keep a key in this gateway's vault for an agent's threads on machines of their own, in place of the one before (awayKey.save). */
-export interface AwayKeySaveParams {
+export interface AwayKeySetParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The agent the key is for. */
@@ -5588,7 +5573,7 @@ export interface AwayKeySaveParams {
   key: string
 }
 /** Delete the key of an agent's threads on machines of their own (awayKey.forget). A message that runs already goes on with it. */
-export interface AwayKeyForgetParams {
+export interface AwayKeyDeleteParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The agent whose key goes. */
@@ -5606,18 +5591,18 @@ export interface AwayKeyLendParams {
 /** Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. away_key_storage_unavailable: the vault could not be read or written. away_key_audit_unavailable: it could not be recorded. Nothing was done, unless the answer says that the outcome is unknown: then list the keys. vault_locked: unlock the vault first. */
 export const AwayKeyErrorCode = {
   AwayKeyNotTaken: "away_key_not_taken",
-  AwayKeyStorageUnavailable: "away_key_storage_unavailable",
-  AwayKeyAuditUnavailable: "away_key_audit_unavailable",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
   VaultLocked: "vault_locked",
 } as const
 export type AwayKeyErrorCode = (typeof AwayKeyErrorCode)[keyof typeof AwayKeyErrorCode]
 /** Every account the calling person may run chats on, per agent, in listing order: default first, then their own accounts in the order they were added. */
-export interface AgentAccountListResult {
+export interface AgentAccountsListResult {
   /** The accounts. */
-  accounts: AgentAccount[]
+  items: AgentAccount[]
 }
 /** Add an account for an agent. The kind must be one the agent's descriptor lists, other than default. A folder account's folder is made before its row commits. A retry with the same requestId answers the account the first attempt made; the same requestId for another agent, label or kind is refused invalid_request. Refused label_taken when the caller already has that label for the agent, account_limit_reached when the caller already has as many accounts as one person may add, and account_store_unavailable when the store or the folder could not be written. */
-export interface AgentAccountAddParams {
+export interface AgentAccountsAddParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The agent, as agents.describe names it. */
@@ -5627,31 +5612,31 @@ export interface AgentAccountAddParams {
   kind: AgentAccountKind
 }
 /** Rename an account, including default, at the revision the person saw. Refused when the revision moved or the label is taken. Only default and the caller's own accounts can be named; any other is refused account_not_found. A moved revision is refused revision_conflict, a taken label label_taken. */
-export interface AgentAccountRenameParams {
-  id: AgentAccountId
+export interface AgentAccountsRenameParams {
+  accountId: AgentAccountId
   /** The agent, as agents.describe names it. */
   agent: string
   /** What the person calls the account, unique per agent and person; trimmed, no control characters. */
   label: string
   /** Moves on every committed change of the account. */
-  expectedRevision: number
+  ifRevision: number
 }
 /** Remove an account other than default. It is marked removing at once; idle chats on it are suspended, running turns are waited for, its own logout runs, then its folder or key and its row are deleted. */
-export interface AgentAccountRemoveParams {
-  id: AgentAccountId
+export interface AgentAccountsDeleteParams {
+  accountId: AgentAccountId
   /** The agent, as agents.describe names it. */
   agent: string
   /** Moves on every committed change of the account. */
-  expectedRevision: number
+  ifRevision: number
 }
 /** The command that signs an account in, for the desktop to run in a terminal: the program this gateway resolved for the agent, its own sign-in words, and for a folder account the variable naming its folder. Answered for an active default or folder account; the desktop asks only the gateway on its own machine, since the program and folder are paths there. Refused agent_signs_in_with_its_provider for an account whose agent runs on a third-party provider, or temporarily_unavailable when the agent cannot say which provider it signs in with. */
-export interface AgentAccountSignInCommandParams {
-  id: AgentAccountId
+export interface AgentAccountsGetSignInCommandParams {
+  accountId: AgentAccountId
   /** The agent, as agents.describe names it. */
   agent: string
 }
 /** The agent's own login program, its arguments, and the environment that points it at the account's folder, spelled byte for byte as the status check and the vendor's keyring use it. The desktop quotes each word. */
-export interface AgentAccountSignInCommandResult {
+export interface AgentAccountsGetSignInCommandResult {
   /** Absolute path of the program. */
   program: string
   /** Its arguments. */
@@ -5667,20 +5652,20 @@ export interface AgentAccountVariable {
   value: string
 }
 /** Store the key of the caller's own active apiKey account in its Nessa keychain item, at the revision the person saw; the registry is the only writer of that entry, and the account's chats read it at each start. A retry with the same requestId answers the account the first attempt changed; the same requestId for another account or key is refused invalid_request. Refused account_not_found for an account that is not the caller's own, invalid_request for a key that is empty, too long or not printable ASCII and for an account that keeps no key, account_not_active while it is being removed, revision_conflict when the revision moved, and account_store_unavailable when the keychain or the store could not be written, or this gateway has no keychain. */
-export interface AgentAccountSetKeyParams {
+export interface AgentAccountsSetKeyParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
-  id: AgentAccountId
+  accountId: AgentAccountId
   /** The agent, as agents.describe names it. */
   agent: string
   /** The key. Never echoed back or logged. */
   key: string
   /** Moves on every committed change of the account. */
-  expectedRevision: number
+  ifRevision: number
 }
 /** Make an active account the calling person's default for its agent: their new chats on that agent start on it. Cleared when the account is marked removing. Only default and the caller's own accounts can be named; any other is refused account_not_found, and an account being removed account_not_active. */
-export interface AgentAccountSetDefaultParams {
-  id: AgentAccountId
+export interface AgentAccountsSetDefaultParams {
+  accountId: AgentAccountId
   /** The agent, as agents.describe names it. */
   agent: string
 }
@@ -5731,16 +5716,16 @@ export const FollowErrorCode = {
 } as const
 export type FollowErrorCode = (typeof FollowErrorCode)[keyof typeof FollowErrorCode]
 /** Change a conversation approval preset using the native harness boundary; existing reviews are not answered by this command. */
-export interface ConversationSetApprovalModeParams {
+export interface SessionsSetApprovalModeParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Preset requested for this conversation. */
   mode: ApprovalMode
 }
 /** Durably committed choice or typed refusal. */
-export interface ConversationSetApprovalModeResult {
+export interface SessionsSetApprovalModeResult {
   /** Original action identifier. */
   requestId: string
   /** Preset durably committed by this command. */
@@ -5795,42 +5780,42 @@ export interface RecordWireRecord {
   payload: string
 }
 /** Read a committed physical head under fresh receiver authority. */
-export interface ConversationRecordsHeadParams {
+export interface SessionsGetRecordsHeadParams {
   /** Conversation selected under authenticated ownership. */
-  conversationId: string
+  sessionId: string
   /** Positive current numeric receiver binding epoch. */
   accessEpoch: string
   /** Trusted receiver binding selector; the actual physical scope is returned by the authenticated head read. */
   receiverId: string
 }
 /** Committed head for the exact requested scope. */
-export interface ConversationRecordsHeadResult {
+export interface SessionsGetRecordsHeadResult {
   /** Exact scope for this committed head. */
   scope: RecordScope
   /** Committed terminal physical position, as canonical unsigned decimal. */
   head: string
 }
 /** Read a bounded page through a captured terminal target. */
-export interface ConversationRecordsPageParams {
+export interface SessionsListRecordsParams {
   /** Conversation selected under authenticated ownership. */
-  conversationId: string
+  sessionId: string
   /** Positive current numeric receiver binding epoch. */
   accessEpoch: string
   /** Bounded fixed-target page request. */
   request: RecordPageRequest
 }
 /** Echoed request and bounded physical records. */
-export interface ConversationRecordsPageResult {
+export interface SessionsListRecordsResult {
   /** Exact request echoed by the source. */
   request: RecordPageRequest
   /** One through sixteen contiguous physical records, validated before encoding. */
-  records: RecordWireRecord[]
+  items: RecordWireRecord[]
 }
 /** Typed refusal for bounded authorized record reads; transport loss is not a delivery acknowledgement. */
 export const RecordReadErrorCode = {
   InvalidRequest: "invalid_request",
-  Unauthorized: "unauthorized",
-  Forbidden: "forbidden",
+  NotSignedIn: "not_signed_in",
+  NotAllowed: "not_allowed",
   WrongOwner: "wrong_owner",
   WrongReceiver: "wrong_receiver",
   StaleEpoch: "stale_epoch",
@@ -5838,8 +5823,8 @@ export const RecordReadErrorCode = {
   IdentityChanged: "identity_changed",
   HistoryPruned: "history_pruned",
   RecordTooLarge: "record_too_large",
-  ResponseTooLarge: "response_too_large",
-  TemporarilyUnavailable: "temporarily_unavailable",
+  TooLarge: "too_large",
+  Busy: "busy",
   ReadTimeout: "read_timeout",
   SourcePreparing: "source_preparing",
 } as const
@@ -5870,7 +5855,7 @@ export interface CataloguePass {
   /** Fixed head captured when this finite pass began. */
   boundary: string
   /** Last committed stable key; omitted before the first page. */
-  cursor?: CatalogueEntryKey
+  after?: CatalogueEntryKey
   /** Positive receiver generation; delayed responses must match the saved pass. */
   generation: string
 }
@@ -5882,37 +5867,37 @@ export interface CatalogueManifestRequest {
   maxEntries: number
 }
 /** Discover catalogue scope and head after fresh authenticated owner admission. */
-export interface ConversationCatalogueHeadParams {
+export interface SessionsGetCatalogHeadParams {
   /** Server-bound receiver identity requesting this owner catalogue. */
   receiverId: string
   /** Positive current numeric receiver binding epoch. */
   accessEpoch: string
 }
 /** Server-selected owner stream, physical incarnation, and head. */
-export interface ConversationCatalogueHeadResult {
+export interface SessionsGetCatalogHeadResult {
   /** Server-selected authorized owner scope, including current incarnation. */
   scope: RecordScope
   /** Current catalogue head as this receiver sees it: the latest revision among the conversations granted to it and its own grant changes. It moves on a grant, a revoke or a change to a granted conversation, never on the owner's other work. */
   head: string
 }
 /** Read a bounded manifest under exact freshly authorized scope. */
-export interface ConversationCatalogueManifestParams {
+export interface SessionsListCatalogParams {
   /** Saved finite pass and requested descriptor count. */
   request: CatalogueManifestRequest
   /** Positive current numeric receiver binding epoch. */
   accessEpoch: string
 }
 /** Exact echoed request and current descriptors in stable creation order. */
-export interface ConversationCatalogueManifestResult {
+export interface SessionsListCatalogResult {
   /** Returned request evidence retained for receiver core correlation. */
   request: CatalogueManifestRequest
   /** Current descriptors returned in stable creation order. */
-  entries: CatalogueDescriptor[]
+  items: CatalogueDescriptor[]
   /** Whether eligible descriptors remain beyond this page. */
   hasMore: boolean
 }
 /** Resolve current value at the descriptor key and at least its revision. */
-export interface ConversationCatalogueResolveParams {
+export interface SessionsGetCatalogEntryParams {
   /** Saved finite pass authorizing this descriptor resolution. */
   pass: CataloguePass
   /** Manifest descriptor naming the key and minimum revision to resolve. */
@@ -5923,7 +5908,7 @@ export interface ConversationCatalogueResolveParams {
   accessEpoch: string
 }
 /** Exact request correlation and current equal-or-newer value; no truncation. */
-export interface ConversationCatalogueResolveResult {
+export interface SessionsGetCatalogEntryResult {
   /** Returned pass evidence retained for receiver correlation. */
   pass: CataloguePass
   /** Returned requested descriptor evidence retained for receiver correlation. */
@@ -5936,8 +5921,8 @@ export interface ConversationCatalogueResolveResult {
 /** Typed catalogue admission, source, capacity, and transport refusals. */
 export const CatalogueReadErrorCode = {
   InvalidRequest: "invalid_request",
-  Unauthorized: "unauthorized",
-  Forbidden: "forbidden",
+  NotSignedIn: "not_signed_in",
+  NotAllowed: "not_allowed",
   WrongOwner: "wrong_owner",
   WrongReceiver: "wrong_receiver",
   StaleEpoch: "stale_epoch",
@@ -5946,13 +5931,13 @@ export const CatalogueReadErrorCode = {
   SourceUnavailable: "source_unavailable",
   OversizedEntry: "oversized_entry",
   ReadTimeout: "read_timeout",
-  ResponseTooLarge: "response_too_large",
-  TemporarilyUnavailable: "temporarily_unavailable",
+  TooLarge: "too_large",
+  Busy: "busy",
 } as const
 export type CatalogueReadErrorCode =
   (typeof CatalogueReadErrorCode)[keyof typeof CatalogueReadErrorCode]
 /** Discover the native phone endpoint and canonical consent under the current authenticated bootstrap session. */
-export interface PhoneEndpointParams {}
+export interface PhonesGetEndpointParams {}
 /** Exact original authenticated bootstrap linkage. These public identifiers describe correlation; the server reconstructs current authority independently. */
 export interface PhoneOwnerSource {
   /** Original conversation owner. */
@@ -5996,16 +5981,16 @@ export interface PhoneOriginal {
   deviceKey: number[]
 }
 /** Authorize this exact signed original under fresh bootstrap management and complete consent admission. Exact replay rejoins the same original. */
-export interface PhoneAuthorizeParams {
+export interface PhonesAuthorizeParams {
   /** Original to verify and persist before activation. */
   original: PhoneOriginal
   /** Ed25519 signature of the Auth-owned original transcript. */
   signature: number[]
 }
 /** Find or rejoin only this exact original in the current bootstrap namespace. Digest mismatch or another source cannot disclose or activate it. */
-export interface PhoneStatusParams {
+export interface PhonesGetAuthorizationParams {
   /** Original request UUID bytes. */
-  requestId: number[]
+  ofRequestId: number[]
   /** SHA-256 digest computed by the cryptographic owner from the original transcript. */
   originalDigest: number[]
 }
@@ -6046,7 +6031,7 @@ export const PairingEnrollee = {
 } as const
 export type PairingEnrollee = (typeof PairingEnrollee)[keyof typeof PairingEnrollee]
 /** Wire input for pairing.create. The owner, organization and gateway come from the session, never from the request. */
-export interface PairingCreateParams {
+export interface PairingsCreateParams {
   /** Immutable attribution choice for a peer gateway. This adds no capability and does not change enrollment class; absent means false. */
   samePerson?: boolean
   /** Who the invitation enrolls; absent means device. */
@@ -6058,7 +6043,7 @@ export interface PairingInvitationParams {
   invitationId: number[]
 }
 /** Wire input for pairing.approve. Approval records consent to this exact key, then stages, pairs a receiver and publishes the device's credential. */
-export interface PairingApproveParams {
+export interface PairingsApproveParams {
   /** Random identity of the invitation, as its bytes. */
   invitationId: number[]
   /** The exact device key the owner was shown as claimed, as its bytes. Any other key is refused. */
@@ -6173,28 +6158,28 @@ export const PairingActivationStop = {
 export type PairingActivationStop =
   (typeof PairingActivationStop)[keyof typeof PairingActivationStop]
 /** Result of pairing.approve: the enrollment after approval and activation, and why activation stopped if it did. */
-export interface PairingApproveResult {
+export interface PairingsApproveResult {
   /** The enrollment as it now stands. The approval itself is committed whatever else happened. */
   status: PairingOwnerStatus
   /** Present when activation or its next person-attribution write stopped. The credential may already be Active; approving again retries the owed link without another credential or receiver. */
   activationStopped?: PairingActivationStop
 }
 /** Result of pairing.create: a code for one device, valid until status.expiresAtMs. */
-export interface PairingCreateResult {
+export interface PairingsCreateResult {
   /** The one-time code in its grouped display form, two groups joined by a hyphen. Shown once: it is not stored and cannot be read again. A lost code means cancelling the invitation and creating another. */
   code: string
   /** The invitation as committed. */
   status: PairingOwnerStatus
 }
 /** Result of pairing.pending: the enrollments an owner can still act on, without any code. */
-export interface PairingPendingResult {
+export interface PairingsListResult {
   /** All unfinished enrollments visible to the caller are included. */
   complete: true
   /** The caller's unfinished enrollments, including ended ones still owed cleanup. Bounded by the registry's configured capacity rather than a wire constant. */
   items: PairingOwnerStatus[]
 }
 /** Turn native linking on or off for this gateway. The gateway saves the choice in its config.json and, when the running gateway does not already match it, restarts itself to apply it. Turning it on keeps a listen address already named there, or names 127.0.0.1:47650; turning it off keeps the native settings and marks them off. */
-export interface PairingSetLinkingParams {
+export interface PairingsSetLinkingParams {
   /** True turns native linking on; false turns it off. Sending the same value again changes nothing, so a retry is safe. */
   enabled: boolean
 }
@@ -6206,7 +6191,7 @@ export const PairingLinkingApply = {
 export type PairingLinkingApply =
   (typeof PairingLinkingApply)[keyof typeof PairingLinkingApply]
 /** Result of pairing.setLinking. */
-export interface PairingSetLinkingResult {
+export interface PairingsSetLinkingResult {
   /** The saved choice. */
   enabled: boolean
   /** How the saved choice takes effect. */
@@ -6216,7 +6201,7 @@ export interface PairingSetLinkingResult {
 export const PairingTunnelMode = { Quick: "quick", Named: "named" } as const
 export type PairingTunnelMode = (typeof PairingTunnelMode)[keyof typeof PairingTunnelMode]
 /** Turn the web tunnel on or off for this gateway, so a paired phone reaches it from anywhere. Needs native linking on. The gateway saves the choice in its config.json (the token in a private file beside its state, never in config.json) and, when the running gateway does not already match it, restarts itself to apply it. A field left out keeps what is saved. */
-export interface PairingSetTunnelParams {
+export interface PairingsSetTunnelParams {
   /** True turns the tunnel on; false turns it off and keeps its other settings. Sending the same request again changes nothing, so a retry is safe. */
   enabled: boolean
   /** Quick or named. Left out, the saved mode, or quick when none is saved. */
@@ -6227,7 +6212,7 @@ export interface PairingSetTunnelParams {
   token?: string
 }
 /** Result of pairing.setTunnel. */
-export interface PairingSetTunnelResult {
+export interface PairingsSetTunnelResult {
   /** The saved choice. */
   enabled: boolean
   /** The saved mode. */
@@ -6245,7 +6230,7 @@ export const PairingTunnelStatus = {
 export type PairingTunnelStatus =
   (typeof PairingTunnelStatus)[keyof typeof PairingTunnelStatus]
 /** Result of pairing.tunnel: the saved tunnel setting and the running tunnel. The token is never included. */
-export interface PairingTunnelResult {
+export interface PairingsGetTunnelResult {
   /** Whether the saved setting turns the tunnel on. */
   enabled: boolean
   /** The saved mode, quick when none is saved. */
@@ -6300,7 +6285,7 @@ export interface DeviceDisk {
   usedBytes: number
 }
 /** Result of devices.list: this gateway's own machine (the hub) and where its native listener is bound. Every gateway runs only its own agents (ADR 1417); another computer runs a gateway of its own. */
-export interface DevicesListResult {
+export interface MachinesGetOverviewResult {
   /** The machine this gateway runs on, on the first page (one asked with no after); absent on later pages and when it cannot be read. */
   hub?: DeviceMachine
   /** Where this gateway's native listener, which paired devices dial, is bound: host:port, [v6]:port for IPv6. Absent while native linking is off. A loopback host means only this machine can reach it. */
@@ -6314,9 +6299,9 @@ export interface ProviderProjectBinding {
   providerId: string
 }
 /** Request done for a version of a provider issue. A repeat checks the receipt. */
-export interface ProviderCloseParams {
+export interface IssueProvidersCloseIssueParams {
   projectId: string
-  providerSourceVersion: number
+  ifSourceRevision: number
   issueId: string
   closeToken: string
 }
@@ -6329,25 +6314,25 @@ export const ProviderCloseOutcome = {
 export type ProviderCloseOutcome =
   (typeof ProviderCloseOutcome)[keyof typeof ProviderCloseOutcome]
 /** Reconcile unknown outcomes upstream. Sync to refresh the board. */
-export interface ProviderCloseResult {
+export interface IssueProvidersCloseIssueResult {
   outcome: ProviderCloseOutcome
 }
 /** Check one registration without changing the board source. */
-export interface ProviderProbeParams {
+export interface IssueProvidersCheckParams {
   /** Required for a project-bound registration. Omit for an unbound registration. */
   binding?: ProviderProjectBinding
 }
 /** The result of a single supervised issue provider handshake. This conveys no authorization to read or sync. */
-export interface ProviderProbeResult {
+export interface IssueProvidersCheckResult {
   /** The configured provider reported read support for a shareable scope. */
   readable: boolean
 }
 /** Result of server.activity: what runs on this gateway now, whoever started it. Every other list is scoped to the caller's own conversations and terminals; this one counts all of them, so a cloud box is never put to sleep under work another credential started. */
-export interface ServerActivityResult {
+export interface GatewayGetActivityResult {
   /** True while any count below is above zero. */
   busy: boolean
   /** Conversations opening, or open with a turn running, queued, or waiting on a review. */
-  runningConversations: number
+  runningSessions: number
   /** Background commands an agent started that have not ended. */
   backgroundCommands: number
   /** MCP App tool calls under way, whatever their agent is doing. */
@@ -6356,10 +6341,10 @@ export interface ServerActivityResult {
   openTerminals: number
 }
 /** Result of server.drain: whether this gateway stopped admitting work because nothing ran. A Cloud Box is stopped only after a drained answer, and reopened (server.reopen) when the stop does not happen. Drained, it refuses or holds every new command and terminal until server.reopen or until it stops. */
-export interface ServerDrainResult {
+export interface GatewayDrainResult {
   /** True when nothing ran and admission is now closed; false when something ran, and nothing changed. */
   drained: boolean
-  activity: ServerActivityResult
+  activity: GatewayGetActivityResult
 }
 /** Why the gateway refused a credential method or browser.loginCode it dispatched. credential_conflict: the request id was used for something else, the principal may not hold what was asked, or an older credential of the same webhook must be revoked first. credential_capacity: the store keeps as many as it may. credential_not_found: no such credential, or a login code nobody claimed. display_name_required: a new person needs a name. credential_store_unavailable: the store could not be read or written. audit_unavailable: the credential is revoked, but the paired device's secret could not be recorded as revoked. browser_login_codes_full: too many login codes wait to be claimed. */
 export const CredentialErrorCode = {
@@ -6374,13 +6359,13 @@ export const CredentialErrorCode = {
 export type CredentialErrorCode =
   (typeof CredentialErrorCode)[keyof typeof CredentialErrorCode]
 /** Result of browser.loginCode: a one-time login code for a browser, shown once. The page posts it to POST /browser/claim within two minutes, which spends it, mints the browser credential named here, and signs the page in. A code nobody claims leaves no credential. Revoking credentialId with credential.revoke ends the browser's session. */
-export interface BrowserLoginCodeResult {
+export interface CredentialsCreateLoginCodeResult {
   /** The code, 64 lowercase hexadecimal characters. Pass it to the page in the URL fragment (#login=<code>), never in a query or a command line. */
   code: string
   /** The credential a claim of this code mints: machines.read, agents.read and every permission of a person's own work, on this gateway, the same as nessa auth token issues. */
   credentialId: string
   /** Exclusive Unix seconds after which the code is refused. */
-  expiresAt: number
+  expiresAtSeconds: number
 }
 /** Result of server.health: whether this gateway is ready to work, and since when. */
 export interface ServerHealthResult {
@@ -6441,7 +6426,7 @@ export interface PreviewOpenResult {
   ticket: string
 }
 /** Result of server.reach: the addresses this gateway can be reached at beyond the local network, for a paired device to keep. */
-export interface ServerReachResult {
+export interface GatewayGetReachResult {
   /** The web tunnel's public address, https://host[:port], when a tunnel is ready; null otherwise. Open wss://<host>/native and speak the native connection inside its binary messages. */
   tunnel: string | null
   /** The relay this gateway serves through in this run: a relay's `host:port`, the host a name or an address (an IPv6 one in brackets), at most 255 UTF-8 bytes (`x-utf8MaxBytes`; `maxLength` counts code points and is only a coarse bound). A paired device keeps it and asks it for the gateway by key when the local network does not answer. It carries no trust: the gateway must still present its pinned key through it. Absent: this run serves through no relay, so the device asks none. */
@@ -6449,16 +6434,16 @@ export interface ServerReachResult {
 }
 /** Why the gateway refused a pairing method it dispatched. pairing_not_configured: native pairing is off in this gateway's configuration. pairing_not_found: no such invitation. pairing_slot_occupied: an invitation is already open; cancel it first. pairing_capacity: too many unfinished enrollments. pairing_conflict: the request names a different key or outcome than the one recorded. pairing_ineligible: the enrollment cannot take this step now (expired, ended, or not yet claimed). pairing_busy: another create is running; or, for pairing.setLinking and pairing.setTunnel, config.json is locked by another change or the gateway is already restarting or stopping, and nothing was saved. pairing_unavailable: storage or a worker failed; retry later. pairing_address_in_use: pairing.setLinking could not turn linking on because its listen address cannot be bound on this machine (another program holds the port, or the address is not one of this machine's); nothing was saved. pairing_audit_unavailable: pairing.setLinking could not keep the change's audit record; if that was before the change nothing was saved, and if after it the choice is saved and the gateway did not restart, so it applies the next time the gateway starts (read the state again to see which). pairing.setTunnel refuses with the same codes: pairing_busy and pairing_unavailable as above, pairing_address_in_use when the tunnel's loopback ingress cannot be bound, and pairing_audit_unavailable as above. pairing_linking_off: pairing.setTunnel cannot turn the tunnel on while native linking is off; nothing was saved. pairing_tunnel_incomplete: a named tunnel needs a hostname and a token, given or saved; nothing was saved. */
 export const PairingErrorCode = {
-  PairingNotConfigured: "pairing_not_configured",
+  NotSupported: "not_supported",
   PairingNotFound: "pairing_not_found",
   PairingSlotOccupied: "pairing_slot_occupied",
-  PairingCapacity: "pairing_capacity",
+  PairingLimitReached: "pairing_limit_reached",
   PairingConflict: "pairing_conflict",
   PairingIneligible: "pairing_ineligible",
-  PairingBusy: "pairing_busy",
-  PairingUnavailable: "pairing_unavailable",
+  Busy: "busy",
+  Unavailable: "unavailable",
   PairingAddressInUse: "pairing_address_in_use",
-  PairingAuditUnavailable: "pairing_audit_unavailable",
+  AuditUnavailable: "audit_unavailable",
   PairingLinkingOff: "pairing_linking_off",
   PairingTunnelIncomplete: "pairing_tunnel_incomplete",
 } as const
@@ -6504,7 +6489,7 @@ export interface GithubLiveEvents {
   repositories: number
   gaps: number
 }
-export interface GithubLiveEventsParams {
+export interface GithubSetLiveEventsParams {
   enabled: boolean
   /** Explicit acknowledgement of missing history, continue within retained events. */
   acceptGaps?: boolean
@@ -6528,13 +6513,13 @@ export interface GithubConnection {
 }
 /** Why the gateway refused a github method. github_not_configured: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app; nothing started. github_storage_unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. github_audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancel stopped the code, that stands (read github.status). github_not_connected: no GitHub sign-in to read with (github.repositories). */
 export const GithubErrorCode = {
-  GithubNotConfigured: "github_not_configured",
+  NotSupported: "not_supported",
   GithubUnreachable: "github_unreachable",
   GithubRejected: "github_rejected",
-  GithubStorageUnavailable: "github_storage_unavailable",
-  GithubAuditUnavailable: "github_audit_unavailable",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
   GithubLiveUnavailable: "github_live_unavailable",
-  GithubLiveCapacity: "github_live_capacity",
+  GithubLiveLimitReached: "github_live_limit_reached",
   VaultLocked: "vault_locked",
   GithubNotConnected: "github_not_connected",
 } as const
@@ -6551,16 +6536,16 @@ export interface GithubRepository {
   archived: boolean
 }
 /** The repositories a project can take its issues from (github.repositories). Only reads GitHub. */
-export interface GithubRepositoriesResult {
+export interface GithubListRepositoriesResult {
   /** The repositories the app is installed on for this sign-in, by name. */
-  repositories: GithubRepository[]
+  items: GithubRepository[]
   /** False when there were more than this list holds. */
   complete: boolean
   /** Where the person adds repositories to the app. */
   installUrl: string
 }
 /** Parameters for github.feed. */
-export interface GithubFeedParams {
+export interface GithubGetFeedParams {
   /** Optional owner/repository filter; when omitted, reads the most recently active repositories accessible to the GitHub sign-in. */
   repositories?: string[]
 }
@@ -6652,7 +6637,7 @@ export interface GithubFeedPull {
   url: string
 }
 /** Issues and pull requests read from the signed-in GitHub account (github.feed). */
-export interface GithubFeedResult {
+export interface GithubGetFeedResult {
   /** Signed-in GitHub account login. */
   viewerLogin: string
   /** Repositories included in this feed. */
@@ -6667,7 +6652,7 @@ export interface GithubFeedResult {
   fetchedAtMs: number
 }
 /** Parameters for github.comments. */
-export interface GithubCommentsParams {
+export interface GithubListCommentsParams {
   /** Repository full name in owner/repo form. */
   repository: string
   /** Issue or pull request number to read comments for. */
@@ -6693,9 +6678,9 @@ export interface GithubFeedComment {
   likesCount?: number
 }
 /** Comments for a GitHub issue or pull request (github.comments). */
-export interface GithubCommentsResult {
+export interface GithubListCommentsResult {
   /** Comments on the requested issue or pull request. */
-  comments: GithubFeedComment[]
+  items: GithubFeedComment[]
   /** True when additional comments were omitted to fit the cap. */
   truncated: boolean
 }
@@ -6714,7 +6699,7 @@ export interface GithubAddCommentResult {
   comment: GithubFeedComment
 }
 /** Parameters for github.reactComment. */
-export interface GithubReactCommentParams {
+export interface GithubAddReactionParams {
   /** Repository full name in owner/repo form. */
   repository: string
   /** GitHub numeric identifier of the comment to react to. */
@@ -6723,7 +6708,7 @@ export interface GithubReactCommentParams {
   content: "+1" | "-1" | "laugh" | "confused" | "heart" | "hooray" | "rocket" | "eyes"
 }
 /** Created reaction returned by github.reactComment. */
-export interface GithubReactCommentResult {
+export interface GithubAddReactionResult {
   /** GitHub numeric identifier of the reaction. */
   id: number
   /** Reaction content token recorded by GitHub. */
@@ -6732,7 +6717,7 @@ export interface GithubReactCommentResult {
   created: boolean
 }
 /** Parameters for github.unreactComment. */
-export interface GithubUnreactCommentParams {
+export interface GithubRemoveReactionParams {
   /** Repository full name in owner/repo form. */
   repository: string
   /** GitHub numeric identifier of the comment holding the reaction. */
@@ -6741,12 +6726,12 @@ export interface GithubUnreactCommentParams {
   reactionId: number
 }
 /** Result returned by github.unreactComment. */
-export interface GithubUnreactCommentResult {
+export interface GithubRemoveReactionResult {
   /** True when the reaction was removed. */
   removed: boolean
 }
 /** Wire input for peer.enroll. This gateway enrolls with its own native key, so the peer knows it as one principal however often it is enrolled. */
-export interface PeerEnrollParams {
+export interface PeerGatewaysAddParams {
   /** The peer gateway's native listen address, as an IP address and port (`192.0.2.7:7443`, `[2001:db8::7]:7443`). No name is resolved. */
   address: string
   /** The one-time code the peer's owner was shown for a gateway invitation, in its grouped display form. */
@@ -6755,32 +6740,32 @@ export interface PeerEnrollParams {
   relay?: string
 }
 /** Wire input for peer.forget: the peer to forget, named by its key. */
-export interface PeerForgetParams {
+export interface PeerGatewaysRemoveParams {
   /** The peer's key, as peer.list shows it. */
   peerKey: number[]
 }
 /** Wire input for peer.relay: set or clear the relay kept for a peer. A read of that peer in progress is stopped first, and the next read uses the new relay. */
-export interface PeerRelayParams {
+export interface PeerGatewaysSetRelayParams {
   /** The peer's key, as peer.list shows it. */
   peerKey: number[]
   /** Where to ask for the peer when its address does not answer: a relay's `host:port`, the host a name or an address (an IPv6 one in brackets), at most 255 UTF-8 bytes (`x-utf8MaxBytes`; `maxLength` counts code points and is only a coarse bound). Looked up at each dial. It carries no trust: the peer must still present its pinned key through it. Null clears it, so the peer is read only at its address. */
   relay: string | null
 }
 /** Wire input for peer.follow: which of the peer's granted conversations to replicate, and how much of the local replica to keep. The peer is not dialed. */
-export interface PeerFollowParams {
+export interface PeerGatewaysSetCopiedParams {
   /** The peer's key, as peer.list shows it. */
   peerKey: number[]
   /** The granted conversations this gateway replicates from that peer, and keeps in its local replica. Empty follows none. Naming a conversation the peer did not grant does not grant it, and this list is not sent to the peer. */
-  conversations: string[]
+  sessions: string[]
   /** How many bytes of that peer's local replica to keep. Changing the conversation list or this number drops the replica; the same choice again does not. 1048576 is the smallest replica, 268435456 the retained cache's own ceiling. */
   keepBytes: number
 }
 /** Result of peer.follow. The grantor's catalogue is not in this result, and the peer is not told the rule. */
-export interface PeerFollowResult {
+export interface PeerGatewaysSetCopiedResult {
   /** The peer the rule was stored for. */
   peerKey: number[]
   /** The conversations the stored rule replicates, in id order. */
-  conversations: string[]
+  sessions: string[]
   /** The replica ceiling the stored rule keeps. */
   keepBytes: number
   /** The local replica was dropped because the rule changed. False when the stored rule was already this choice. */
@@ -6827,43 +6812,43 @@ export interface PeerSync {
   /** When the last read of this peer that saved something, or found the cache up to date, finished, in Unix milliseconds. A failed read leaves it as it was. Absent until one has since this gateway started. */
   lastSyncedAtMs?: number
   /** Conversations the peer granted that this gateway's retained cache holds, as the last read counted. Absent until one has. */
-  conversations?: number
+  sessions?: number
 }
 /** Result of peer.list. */
-export interface PeerListResult {
+export interface PeerGatewaysListResult {
   /** Every peer this gateway keeps, by key. */
   items: PeerGateway[]
 }
 /** Why the gateway refused a peer method it dispatched. peer_not_configured: native pairing is off in this gateway's configuration, so it has no key to enroll with. peer_not_found: no peer with that key. peer_exists: a record for that peer is already kept; forget it first. peer_capacity: this gateway keeps as many peers as it may. peer_busy: another enrollment or forget is running; retry once it ends. A read of a peer makes a command busy only if a stopped read does not give back its turn within peer.preempt: the command stops the read and takes its turn once the read gives it back, and the read carries on later. peer_unreachable: nothing answered at the address, the connection failed, or what answered is not a gateway enrolling peers; an open port is not told from a closed one. peer_invitation_refused: the peer refused the code: no open invitation, or an expired, used or wrong code; it does not say which. peer_wrong_invitation: the code is for a device, not a gateway. peer_own_gateway: the address is this gateway's own. peer_unavailable: storage, the key or a worker failed, or the gateway is stopping and refused the command before any effect; retry later. peer_audit_unavailable: the command's audit record could not be kept; if that was before its effect nothing changed, and if after, the effect stands and peer.list shows it. */
 export const PeerErrorCode = {
-  PeerNotConfigured: "peer_not_configured",
+  NotSupported: "not_supported",
   PeerNotFound: "peer_not_found",
   PeerExists: "peer_exists",
-  PeerCapacity: "peer_capacity",
-  PeerBusy: "peer_busy",
+  PeerLimitReached: "peer_limit_reached",
+  Busy: "busy",
   PeerUnreachable: "peer_unreachable",
   PeerInvitationRefused: "peer_invitation_refused",
   PeerWrongInvitation: "peer_wrong_invitation",
   PeerOwnGateway: "peer_own_gateway",
-  PeerUnavailable: "peer_unavailable",
-  PeerAuditUnavailable: "peer_audit_unavailable",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
 } as const
 export type PeerErrorCode = (typeof PeerErrorCode)[keyof typeof PeerErrorCode]
 /** Where in the committed history a view was read. Compare positions only within one incarnation. */
-export interface ConversationViewCursor {
+export interface SessionViewCursor {
   /** The stored history's incarnation. A different one means the history was replaced, and the frame is a replacement for everything held. */
   incarnation: string
   /** Decimal committed position the view was folded through, within this incarnation. */
   position: string
 }
 /** Follow one conversation's view, without opening its agent. It is told whole at once and again each time what it shows changes. While a long history is still being read, what was read so far is told with more: true. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
-export interface ConversationFollowViewParams {
+export interface SessionsFollowViewParams {
   followId: FollowId
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
 }
 /** Follow the caller's list of conversations. A fresh start has every row, last changed first; then each row that changes or leaves. What runs and what other gateways share is told beside the rows, whole on every open and again where it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
-export interface ConversationFollowListParams {
+export interface SessionsFollowListParams {
   followId: FollowId
   /** The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
   after?: FollowPlace
@@ -6871,15 +6856,15 @@ export interface ConversationFollowListParams {
   archived?: boolean
 }
 /** The conversation's current view, read after a committed or live change. Replace what was held with it. */
-export interface ConversationViewFollowed {
-  cursor: ConversationViewCursor
+export interface SessionViewFollowed {
+  cursor: SessionViewCursor
   /** The same bounded replacement conversation.read returns. */
-  view: ConversationView
+  view: SessionView
 }
 /** One conversation of this gateway as a list keeps it: what it is called, the last thing said in it, and when. What runs in it is told beside the rows. */
-export interface ConversationRow {
+export interface SessionRow {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Name the gateway derived from the conversation's first message, or the one a person renamed it to, the same one its view carries; null when none is on record. */
   title: string | null
   /** The last thing said in the conversation, as one line of plain text, or null when there is none on record. */
@@ -6891,52 +6876,52 @@ export interface ConversationRow {
   /** Somebody archived the conversation and nothing has been said in it since. */
   archived: boolean
   /** The channel the conversation was created in, one channel.list returns. Absent for a conversation in the default channel. */
-  channelId?: string
+  projectId?: string
   /** The question an agent in the conversation asked its owner with ask_owner, waiting for an answer. A person's next message in the conversation is the answer and removes it; a later ask replaces it. Absent when nothing is asked. */
   ask?: OwnerAsk
 }
 /** What an open conversation of the list is doing. */
-export interface ConversationLive {
-  conversationId: string
+export interface SessionLive {
+  sessionId: string
   /** The conversation is open on this gateway and an invocation is in progress. */
   running: boolean
   /** When the running turn started, in Unix milliseconds on the gateway's clock. Present exactly while `running` is true; read from the same scheduling edge. Move it onto the reader's clock with the list's `serverNowMs`. */
   runningSinceMs?: number
   /** How far the agent is through the plan it published for its newest turn. Absent until it publishes one for that turn, and while the conversation is not open on this gateway. */
-  plan?: ConversationPlanProgress
+  plan?: SessionPlanProgress
   /** The questions the conversation's live agent waits on its owner to answer, oldest first: the same entries its view lists. Read what each asks with conversation.questionReview. Absent or empty while the conversation is not open on this gateway, and for a reader who is not its owner. */
-  questions?: ConversationQuestionEntry[]
+  questions?: SessionQuestionEntry[]
 }
 /** Every listed conversation that runs, has a plan for its newest turn or waits for an answer, in parts. One that no part names does none of these. */
-export interface ConversationsLive {
+export interface SessionsLive {
   /** Which part this is, from 0. */
   part: number
   /** How many parts what is live come in now. Another number than before drops every part held. */
   of: number
   /** The gateway's clock when this part was told, in Unix milliseconds. Pair it with when the frame arrived to move `runningSinceMs` onto the reader's clock. */
   serverNowMs: number
-  conversations: ConversationLive[]
+  sessions: SessionLive[]
 }
 /** The conversations other gateways share with the caller, in parts. A row of this gateway goes before a shared one of the same id. */
-export interface ConversationsShared {
+export interface SessionsShared {
   /** Which part this is, from 0. */
   part: number
   /** How many parts the shared conversations come in now. Another number than before drops every part held. */
   of: number
   /** False while another gateway could not be read: keep what was held of the shared conversations and add these. The gateway looks again. */
   complete: boolean
-  conversations: ConversationSummary[]
+  sessions: SessionSummary[]
 }
 /** One change of the conversation list: rows, one that left, or a part of what is live or shared. */
-export interface ConversationListFollowed {
+export interface SessionsListFollowed {
   /** Rows to put in place by conversationId. Many in a fresh start, then one for each change. */
-  rows?: ConversationRow[]
+  rows?: SessionRow[]
   /** A conversation to take out of the rows: deleted, archived the other way, moved to an owner the caller does not reach, or no longer the caller's to see. One not held is ignored. */
   removed?: string
   /** What the listed conversations are doing. */
-  live?: ConversationsLive
+  live?: SessionsLive
   /** The conversations other gateways share with the caller. */
-  shared?: ConversationsShared
+  shared?: SessionsShared
 }
 /** Follow what is shared with this paired gateway. A fresh start has each session shared with it now; then each grant that is given, changed or taken away. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
 export interface GrantsFollowParams {
@@ -6949,51 +6934,51 @@ export interface GrantHeld {
   /** What the grant allows. */
   capabilities: "read" | "read+comment" | "read+comment+drive"
   /** The grant epoch that commit stored. */
-  policyRevision: string
+  revision: string
 }
 /** One session whose grant to this gateway was given, changed or taken away. */
 export interface GrantFollowed {
-  conversationId: string
+  sessionId: string
   /** The grant as it stands. Absent when it was taken away. */
   grant?: GrantHeld
 }
 /** What becomes of a note once it is saved. record_only saves it with its author and never hands it to the model by itself. next_turn saves it pending and hands it to the model, labelled with its author, with the next turn a person starts with conversation.send while the agent is idle: never with a steer, a turn queued behind another, or an app's message. That turn takes at most 8 notes, the oldest first, and only those whose author still holds the right to leave them, checked as the turn is admitted; a note whose author's grant was revoked or lowered below comment is retired permission_lost instead, and one still pending 24 hours after it was accepted is retired expired. */
-export const ConversationMessageDelivery = {
+export const SessionMessageDelivery = {
   RecordOnly: "record_only",
   NextTurn: "next_turn",
 } as const
-export type ConversationMessageDelivery =
-  (typeof ConversationMessageDelivery)[keyof typeof ConversationMessageDelivery]
+export type SessionMessageDelivery =
+  (typeof SessionMessageDelivery)[keyof typeof SessionMessageDelivery]
 /** Where a saved note stands. recorded is a record_only note: saved, with nothing waiting to deliver it, and it stays recorded. pending is a next_turn note waiting for a turn to take it. assigned is a next_turn note a turn took, named by executionId; it is never pending again, whatever becomes of that turn. retired is a next_turn note no turn will take, for retiredReason. */
-export const ConversationMessageState = {
+export const SessionMessageState = {
   Recorded: "recorded",
   Pending: "pending",
   Assigned: "assigned",
   Retired: "retired",
 } as const
-export type ConversationMessageState =
-  (typeof ConversationMessageState)[keyof typeof ConversationMessageState]
+export type SessionMessageState =
+  (typeof SessionMessageState)[keyof typeof SessionMessageState]
 /** Why a next_turn note was retired. expired: it was still pending 24 hours after it was accepted. permission_lost: when a turn was admitted, its author's grant had been revoked or lowered below comment. withdrawn: Nessa left it for a feature of its own (an issue comment for the issue's lead thread) and took it back before a turn took it, because the thread no longer leads that issue; the issue's new lead is told instead. */
-export const ConversationMessageRetiredReason = {
+export const SessionMessageRetiredReason = {
   Expired: "expired",
   PermissionLost: "permission_lost",
   Withdrawn: "withdrawn",
 } as const
-export type ConversationMessageRetiredReason =
-  (typeof ConversationMessageRetiredReason)[keyof typeof ConversationMessageRetiredReason]
+export type SessionMessageRetiredReason =
+  (typeof SessionMessageRetiredReason)[keyof typeof SessionMessageRetiredReason]
 /** The plan a conversation shows. At most 64 steps, and at most 16384 bytes of steps encoded. */
-export interface ConversationAgentPlan {
+export interface SessionAgentPlan {
   /** The call that set the plan, as executionId/toolId. A new call is a new version: a reader that hid one version shows the next. */
   version: string
   /** The turn that set the plan. */
-  executionId: string
+  turnId: string
   /** The plan's steps, in order. */
-  steps: ConversationPlanStep[]
+  steps: SessionPlanStep[]
   /** The plan's turn, or a later one, is still running or queued. */
   running: boolean
 }
 /** One step of an agent's plan, its text and note trimmed. */
-export interface ConversationPlanStep {
+export interface SessionPlanStep {
   /** What the step is, one line. */
   text: string
   /** pending: not started. in_progress: being worked on. done. failed: could not be done. skipped: the agent decided not to do it. */
@@ -7002,14 +6987,14 @@ export interface ConversationPlanStep {
   note?: string
 }
 /** One saved record this read could not apply. The transcript draws one line for it, after the turn named by afterExecutionId, and that line is where a future report action attaches. */
-export interface ConversationUnreadable {
+export interface SessionUnreadable {
   /** The record's physical position, as a decimal with no leading zero. */
   id: string
   /** The last turn accepted when the record was skipped, so the line is shown after that turn; absent when none had been. */
-  afterExecutionId?: string
+  afterTurnId?: string
 }
 /** One note left in the conversation, as everyone who reads it sees it. A note is not a turn and not the person's message: show it apart from the turns, with its author. */
-export interface ConversationNote {
+export interface SessionNote {
   /** The conversation's own name for the note, as its receipt gave it. */
   messageId: string
   /** What the note says, exactly as it was left. */
@@ -7017,30 +7002,30 @@ export interface ConversationNote {
   /** When the note was accepted, in milliseconds since the Unix epoch, on the gateway's clock. */
   acceptedAtMs: number
   /** What it was left for. */
-  delivery: ConversationMessageDelivery
+  delivery: SessionMessageDelivery
   /** Where it stands. */
-  deliveryState: ConversationMessageState
+  deliveryState: SessionMessageState
   /** The turn that took it; present exactly when deliveryState is assigned. */
-  executionId?: string
+  turnId?: string
   /** Why it was retired; present exactly when deliveryState is retired. */
-  retiredReason?: ConversationMessageRetiredReason
+  retiredReason?: SessionMessageRetiredReason
   /** The last turn the conversation had accepted when the note was, so it is shown after that turn; absent when it was left before any turn. */
-  afterExecutionId?: string
+  afterTurnId?: string
   /** Who left it. */
-  author: ConversationNoteAuthor
+  author: SessionNoteAuthor
 }
 /** owner: the conversation's owner. grant: a share grant holder. agent: another turn's agent. */
-export const ConversationNoteAuthorKind = {
+export const SessionNoteAuthorKind = {
   Owner: "owner",
   Grant: "grant",
   Agent: "agent",
 } as const
-export type ConversationNoteAuthorKind =
-  (typeof ConversationNoteAuthorKind)[keyof typeof ConversationNoteAuthorKind]
+export type SessionNoteAuthorKind =
+  (typeof SessionNoteAuthorKind)[keyof typeof SessionNoteAuthorKind]
 /** Under which authority a note was left, and from which surface: the label it carries in the transcript and to the model. */
-export interface ConversationNoteAuthor {
+export interface SessionNoteAuthor {
   /** Under which authority. */
-  kind: ConversationNoteAuthorKind
+  kind: SessionNoteAuthorKind
   /** The verified surface it was left from. */
   surface: string
   /** The person who left it through a share of the conversation, by principal id. Absent for every other note. */
@@ -7050,10 +7035,10 @@ export interface ConversationNoteAuthor {
   /** True when that person is the one reading this view, so a client names them as itself. Absent otherwise. */
   you?: boolean
   /** The verified source turn when kind is agent. */
-  agent?: ConversationAgentSource
+  agent?: SessionAgentSource
 }
 /** A point after which the conversation's agent ran in a new session that had not seen the turns before it: a switch to another agent or model (conversation.switchAgent), a restart on the same agent and model after it refused to reopen its saved session (conversation.startFresh), or the fork the conversation began as (conversation.fork). The first turn after it was given those turns as text. Show it as a line in the transcript, after the turn it follows. */
-export interface ConversationHandoff {
+export interface SessionHandoff {
   /** The conversation's own name for the handoff. */
   handoffId: string
   /** A switch to another agent or model, a restart in a new session of the same agent and model, or the fork the conversation began as. */
@@ -7061,26 +7046,26 @@ export interface ConversationHandoff {
   /** When it was recorded, in milliseconds since the Unix epoch, on the gateway's clock. */
   atMs: number
   /** The last turn the conversation held when it was recorded, which it is shown after; absent before any turn, as a fork always is. */
-  afterExecutionId?: string
+  afterTurnId?: string
   /** A switch's agent and model before it; present exactly for a switch. */
-  from?: ConversationHandoffAgent
+  from?: SessionHandoffAgent
   /** A switch's agent and model after it, or the agent and model a restart went on under; present exactly for a switch and a restart. */
-  to?: ConversationHandoffAgent
+  to?: SessionHandoffAgent
   /** A fork's copied turns, oldest first, shown before everything the conversation said itself. Absent for a switch, and when the view left them all out. */
-  turns?: ConversationCarriedTurn[]
+  turns?: SessionCarriedTurn[]
   /** Copied turns left out, by the copy's own bounds or by this view's; absent when none were. */
   omittedTurns?: number
 }
 /** An agent and model a switch left or went to. */
-export interface ConversationHandoffAgent {
+export interface SessionHandoffAgent {
   /** The agent, as agents.list names it; absent when the history's provider is one this gateway has no agent for. */
   agent?: string
   /** The model, as the agent's catalog names it. */
   model: string
 }
 /** One turn a fork copied, as the new conversation's agent was given it: what was said, and the agent's final reply. Text only. */
-export interface ConversationCarriedTurn {
-  agent?: ConversationAgentSource
+export interface SessionCarriedTurn {
+  agent?: SessionAgentSource
   /** The installed plugin that wrote this turn's input, by its app id. Absent when none did. */
   plugin?: string
   /** What was said in the turn, when it said anything in text. */
@@ -7089,18 +7074,18 @@ export interface ConversationCarriedTurn {
   reply?: string
 }
 /** Leave a note in one conversation (conversation.message). A note is saved with its author, the caller's principal and surface and the authority it was admitted under, and starts or steers no turn: a next_turn note waits for the next turn a person starts (see ConversationMessageDelivery). The conversation's owner leaves one from its own surfaces; a paired device needs a comment or drive grant on that conversation, and is refused forbidden under a read grant and conversation_not_found where it holds none. The same requestId with the same text and delivery, from the same surface under the same authority, answers the first receipt unchanged, however long after; any other note under that requestId is refused idempotency_conflict. A conversation keeps at most 1024 notes, and one author (a principal under one authority) leaves at most 20 in any 60 seconds; past either it is refused message_quota_exceeded and nothing is saved. At most 64 next_turn notes wait for a turn at once, not counting one past its 24 hours, which the next turn retires; past that a next_turn note is refused message_quota_exceeded too. A deleted conversation refuses it conversation_deleted. */
-export interface ConversationMessageParams {
+export interface SessionsAddNoteParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** What the note says: 1 to 8192 bytes, not all blank, kept exactly as given. */
   text: string
   /** What becomes of the note once it is saved. */
-  delivery: ConversationMessageDelivery
+  delivery: SessionMessageDelivery
 }
 /** The receipt of a saved note. A retry of the same request answers the same note, where it stands then. */
-export interface ConversationMessageReceipt {
+export interface SessionMessageReceipt {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The conversation's own name for the note, made when it was accepted. */
@@ -7108,35 +7093,35 @@ export interface ConversationMessageReceipt {
   /** When the note was accepted, in milliseconds since the Unix epoch, on the gateway's clock. */
   acceptedAtMs: number
   /** Where the note stands now. */
-  deliveryState: ConversationMessageState
+  deliveryState: SessionMessageState
   /** The turn that took the note; present exactly when deliveryState is assigned. */
-  executionId?: string
+  turnId?: string
   /** Why the note was retired; present exactly when deliveryState is retired. */
-  retiredReason?: ConversationMessageRetiredReason
+  retiredReason?: SessionMessageRetiredReason
 }
 /** Read where the caller's own note stands (conversation.messageStatus), by the requestId it was left under. This writes nothing. It is admitted as conversation.message is, so a paired device needs a comment or drive grant; it finds notes by principal and requestId, so a device signed in as its owner finds the owner's notes and those of the owner's other devices, and never another principal's. */
-export interface ConversationMessageStatusParams {
+export interface SessionsGetNoteParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
-  requestId: string
+  ofRequestId: string
 }
 /** Whether the caller left a saved note under that request, and where it stands. found is false when it left no note that is saved yet. After a conversation.message that failed, a note can still be saved by a later write, so false does not make a new note safe: send the same requestId again, which saves it at most once. */
-export interface ConversationMessageStatusResult {
+export interface SessionsGetNoteResult {
   /** True when a saved note answers this request. */
   found: boolean
   /** The request that was looked up. */
-  requestId: string
+  ofRequestId: string
   /** Present when found is true. */
   messageId?: string
   /** Present when found is true. */
   acceptedAtMs?: number
   /** Present when found is true. */
-  deliveryState?: ConversationMessageState
+  deliveryState?: SessionMessageState
   /** The turn that took the note; present exactly when deliveryState is assigned. */
-  executionId?: string
+  turnId?: string
   /** Why the note was retired; present exactly when deliveryState is retired. */
-  retiredReason?: ConversationMessageRetiredReason
+  retiredReason?: SessionMessageRetiredReason
 }
 /** Whether a remembered rule allows or denies the tool. */
 export const PermissionRuleEffect = { Allow: "allow", Deny: "deny" } as const
@@ -7145,7 +7130,7 @@ export type PermissionRuleEffect =
 /** One remembered rule: a tool in one workspace, granted by the owner. */
 export interface PermissionRule {
   /** Stable rule id. A replacement keeps it. */
-  id: string
+  ruleId: string
   /** Revision of this rule. The audit records the one that answered. */
   revision: string
   /** Workspace path the rule is scoped to. */
@@ -7160,26 +7145,26 @@ export interface PermissionRule {
   effect: PermissionRuleEffect
 }
 /** List the owner's remembered permission rules. */
-export interface ConversationPermissionRulesParams {
+export interface PermissionRulesListParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
 /** The valid remembered rules, in the order they were stored. */
-export interface ConversationPermissionRulesResult {
+export interface PermissionRulesListResult {
   /** Original action identifier. */
   requestId: string
   /** Rules the owner can revoke. */
-  rules: PermissionRule[]
+  items: PermissionRule[]
 }
 /** Revoke one remembered permission rule. */
-export interface ConversationRevokePermissionRuleParams {
+export interface PermissionRulesRevokeParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The rule to delete. */
   ruleId: string
 }
 /** Whether a rule with that id was deleted. */
-export interface ConversationRevokePermissionRuleResult {
+export interface PermissionRulesRevokeResult {
   /** Original action identifier. */
   requestId: string
   /** True when a rule was deleted. False when none had this id. */
@@ -7188,9 +7173,9 @@ export interface ConversationRevokePermissionRuleResult {
 /** One review waiting on a person. */
 export interface PermissionReviewNotice {
   /** Conversation the review belongs to. */
-  conversationId: string
+  sessionId: string
   /** Execution that owns the review. */
-  executionId: string
+  turnId: string
   /** Pending permission identity. */
   permissionId: string
   /** Tool the review named. */
@@ -7204,23 +7189,22 @@ export interface PermissionReviewWaiting {
   reviews: PermissionReviewNotice[]
 }
 /** Committed semantic facts. A scheduling start is distinct from queued input; tool state is provider observation, not proof of physical effects; turn end is local settlement. */
-export const ConversationEventKind = {
+export const SessionEventKind = {
   TurnAccepted: "turn.accepted",
   TurnStarted: "turn.started",
   TurnEnded: "turn.ended",
   ToolUpdated: "tool.updated",
   StateChanged: "state.changed",
 } as const
-export type ConversationEventKind =
-  (typeof ConversationEventKind)[keyof typeof ConversationEventKind]
+export type SessionEventKind = (typeof SessionEventKind)[keyof typeof SessionEventKind]
 /** One saved fact of a conversation: what happened, without prompts, thinking, or a tool's arguments and results. */
-export interface ConversationEvent {
+export interface SessionEvent {
   /** The event's own identity, the same each time it is told. */
   id: string
   /** The semantic event kind. */
-  kind: ConversationEventKind
+  kind: SessionEventKind
   /** Execution this fact belongs to, when any. */
-  executionId?: string
+  turnId?: string
   /** Provider tool identity within its execution, when any. */
   toolId?: string
   /** Tool name when observed, bounded metadata only. */
@@ -7232,21 +7216,21 @@ export interface ConversationEvent {
     "completed" | "output_limit" | "request_limit" | "refused" | "cancelled" | "failed"
 }
 /** Follow what happens in one conversation, without opening its agent: each saved event once and in order. A history with a part that can't be read ends the follow for good. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
-export interface ConversationFollowEventsParams {
+export interface SessionsFollowParams {
   followId: FollowId
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** The place of the last event taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
   after?: FollowPlace
   /** Where a fresh start begins. first: at the conversation's first event. Without it, after the last event saved now. */
   from?: "first"
   /** The kinds of events to be told. Without it, every kind. */
-  kinds?: ConversationEventKind[]
+  kinds?: SessionEventKind[]
 }
 /** Select a model on the current agent. A live change follows provider timing. A handoff carries earlier turns into a new session and takes effect on the next turn. */
-export interface ConversationSetModelParams {
+export interface SessionsSetModelParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Exact model identifier within the conversation provider. */
@@ -7255,16 +7239,16 @@ export interface ConversationSetModelParams {
   agent?: string
 }
 /** Go on in a new session of the conversation's own agent and model, after the agent refused to reopen its saved session (lifecycle failure context_not_restored). The new session is given the conversation's earlier turns as text with its next message, and the transcript shows a handoff line of kind restart. Refused invalid_request unless the conversation's attachment failed with context_not_restored. applied is false when no new session was opened, and the conversation is as it was. */
-export interface ConversationStartFreshParams {
+export interface SessionsStartFreshParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
 /** Carry the conversation on under another agent, in a new session of it that is given the conversation's earlier turns as text with its next message; the transcript shows a handoff line where it happened. Refused busy while a turn runs or waits; refused invalid_request for the agent the conversation already runs on (use conversation.setModel). applied is false when the switch was not made, and the conversation stays on its agent. */
-export interface ConversationSwitchAgentParams {
+export interface SessionsSetAgentParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The agent to carry on under, as agents.list names it. */
@@ -7273,20 +7257,20 @@ export interface ConversationSwitchAgentParams {
   model: string
 }
 /** Start a new conversation from a copy of another's turns, on the same agent, model, approval preset and environment. The new conversation's agent is given the copied turns as text with its first message, and its transcript shows them first. Idempotent for a retry of one request; the conversation identity is the caller's, as for conversation.create. */
-export interface ConversationForkParams {
+export interface SessionsForkParams {
   /** The new conversation, a fresh canonical lowercase hyphenated UUID. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The conversation to copy, which must be the caller's own. */
-  sourceConversationId: string
+  sourceSessionId: string
   /** What the new conversation is called, as conversation.rename takes a title. Omitted, it has the source's title. A retry of the request does not change it. */
   title?: string
   /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. Omitted, it is false. A retry of the request does not change it. */
   side?: boolean
 }
 /** Durably confirmed model and approval preset, with native effect timing. */
-export interface ConversationSetModelResult {
+export interface SessionsSetModelResult {
   /** Original action identifier. */
   requestId: string
   /** Exact model identifier within the conversation provider. */
@@ -7331,17 +7315,17 @@ export interface WorkspaceWidget {
 }
 /** What a pane shows: a conversation, a draft (a new conversation the person has not started yet), a widget, an installed app's view, or one of the person's terminals (named by nothing: agents never read a terminal). Other kinds, such as an open file, are added here. */
 export const WorkspacePaneKind = {
-  Conversation: "conversation",
+  Session: "session",
   Draft: "draft",
   Widget: "widget",
   Terminal: "terminal",
-  App: "app",
+  Plugin: "plugin",
 } as const
 export type WorkspacePaneKind = (typeof WorkspacePaneKind)[keyof typeof WorkspacePaneKind]
 /** An installed app's view in a pane, by the app and the view's name there. What the page draws is not here. */
-export interface WorkspaceAppView {
+export interface WorkspacePluginView {
   /** The app's identity. */
-  appId: string
+  pluginId: string
   /** The view's name within its app. */
   view: string
 }
@@ -7350,11 +7334,11 @@ export interface WorkspacePaneItem {
   /** What kind of thing the pane shows. */
   kind: WorkspacePaneKind
   /** Canonical lowercase hyphenated UUID of the conversation, when kind is conversation. */
-  conversationId?: string
+  sessionId?: string
   /** The widget, when kind is widget. */
   widget?: WorkspaceWidget
   /** The app's view, when kind is app. */
-  app?: WorkspaceAppView
+  plugin?: WorkspacePluginView
 }
 /** One pane of a column, top to bottom. */
 export interface WorkspacePane {
@@ -7399,38 +7383,38 @@ export interface WorkspaceWindow {
   columns: WorkspaceColumn[]
 }
 /** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept, except that owner.transfer may have moved a part: ask again to finish it. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git, or channel.folderSeed found the copy would unpack past sixteen times that; nothing was kept or written. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0. channel_holds_issues: owner.transfer named a channel whose project still has issues or an issue source under its owner; issues do not move with a channel yet, so nothing moved. owner_required: on a hosted organization gateway work cannot be owned by a person; channel.create and owner.transfer must name a team or the organization. profile_not_usable: owner.transfer would move a conversation bound to a profile the new owner may not use, or names a profileId the new owner may not use. */
-export const ChannelErrorCode = {
+export const ProjectErrorCode = {
   InvalidRequest: "invalid_request",
-  Forbidden: "forbidden",
-  ConversationsNotConfigured: "conversations_not_configured",
-  ChannelFolderNotFound: "channel_folder_not_found",
-  ChannelFolderNotADirectory: "channel_folder_not_a_directory",
-  ChannelFolderRefused: "channel_folder_refused",
-  ChannelResourceNotFound: "channel_resource_not_found",
-  ChannelLimitReached: "channel_limit_reached",
-  ChannelRequestConflict: "channel_request_conflict",
-  ChannelStorageUnavailable: "channel_storage_unavailable",
-  TemporarilyUnavailable: "temporarily_unavailable",
-  ChannelIssuesSourceNotFound: "channel_issues_source_not_found",
-  ChannelIssuesSourceNotConnected: "channel_issues_source_not_connected",
-  ChannelIssuesSourceUnauthorized: "channel_issues_source_unauthorized",
-  ChannelIssuesSourceUnreachable: "channel_issues_source_unreachable",
-  PlaceChanged: "place_changed",
+  NotAllowed: "not_allowed",
+  NotSupported: "not_supported",
+  ProjectFolderNotFound: "project_folder_not_found",
+  ProjectFolderNotADirectory: "project_folder_not_a_directory",
+  ProjectFolderRefused: "project_folder_refused",
+  ProjectResourceNotFound: "project_resource_not_found",
+  ProjectLimitReached: "project_limit_reached",
+  RequestReused: "request_reused",
+  Unavailable: "unavailable",
+  Busy: "busy",
+  ProjectIssuesSourceNotFound: "project_issues_source_not_found",
+  ProjectIssuesSourceNotConnected: "project_issues_source_not_connected",
+  ProjectIssuesSourceUnauthorized: "project_issues_source_unauthorized",
+  ProjectIssuesSourceUnreachable: "project_issues_source_unreachable",
+  RevisionMoved: "revision_moved",
   BoxNotFound: "box_not_found",
-  ChannelFolderTooLarge: "channel_folder_too_large",
-  ChannelCopyGone: "channel_copy_gone",
-  ChannelCopyMismatch: "channel_copy_mismatch",
-  ChannelHoldsIssues: "channel_holds_issues",
+  ProjectFolderTooLarge: "project_folder_too_large",
+  FolderPackGone: "folder_pack_gone",
+  FolderPackMismatch: "folder_pack_mismatch",
+  ProjectHoldsIssues: "project_holds_issues",
   OwnerRequired: "owner_required",
   ProfileNotUsable: "profile_not_usable",
 } as const
-export type ChannelErrorCode = (typeof ChannelErrorCode)[keyof typeof ChannelErrorCode]
+export type ProjectErrorCode = (typeof ProjectErrorCode)[keyof typeof ProjectErrorCode]
 /** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed. */
-export interface Channel {
+export interface Project {
   /** Who owns the channel and every conversation in it: a person or a group. The default channel is the caller's own. */
   owner: WorkOwner
   /** The channel's id: default for the default channel, else ch_ and ten base32 characters the gateway chose. */
-  channelId: string
+  projectId: string
   /** What the channel is called. */
   name: string
   /** The absolute folder its conversations' agents work in, resolved. */
@@ -7448,41 +7432,41 @@ export interface Channel {
   /** When the channel was made, in Unix milliseconds; 0 for the default channel. */
   createdAtMs: number
   /** Stable main-agent conversation identity. The default channel's is the caller's own, chosen the first time their channels are read; null only when the gateway keeps no channels. Opening a channel uses this conversation while coordinatorOn; New thread uses another identity. */
-  coordinatorConversationId: string | null
+  coordinatorSessionId: string | null
   /** Whether the channel's coordinator is on; a made channel and the default one start with it on, and the default one is also false when it has no coordinatorConversationId. Off keeps coordinatorConversationId and its threads, but the channel is not opened at that conversation; on again, the same conversation is its coordinator (channel.setCoordinator). */
   coordinatorOn: boolean
   /** Where the channel's new sessions start, and its twins on Cloud Boxes. Only channel.setHome changes it. */
-  place: ChannelPlace
+  place: ProjectPlace
   /** The root channel this one is a twin of, as channel.create was told; null for any other channel, and always for the default one. */
-  twinOf: ChannelTwinOf | null
+  twinOf: ProjectTwinOf | null
 }
 /** A project's channel on one Cloud Box: the box, by its id in this gateway's Cloud Box store, and the channel that box's gateway made. */
-export interface ChannelTwin {
+export interface ProjectTwin {
   /** The Cloud Box's id: a lowercase hyphenated UUID. */
   box: string
   /** The channel on that box's gateway. */
-  channel: string
+  project: string
 }
 /** Where a channel's new sessions start. A channel with no recorded place is here, at version 0, with no twins. */
-export interface ChannelPlace {
+export interface ProjectPlace {
   /** Raised by one each time channel.setHome changes the place; channel.setHome takes it as expectedVersion. */
-  version: number
+  revision: number
   /** The Cloud Box new sessions start on, one of twins; null starts them on this gateway. */
   homeBox: string | null
   /** The channel's twins, at most one a box, in box order. A twin stays listed when new sessions move away from its box. At most x-channelRules.maxTwins. */
-  twins: ChannelTwin[]
+  twins: ProjectTwin[]
 }
 /** The root a twin channel was made for: the gateway that holds it and its channel there. */
-export interface ChannelTwinOf {
+export interface ProjectTwinOf {
   /** The root gateway's id, as the caller knows it; no control characters. At most x-channelRules.maxTwinGatewayBytes. */
   gateway: string
   /** The root channel on that gateway. */
-  channel: string
+  project: string
   /** The root's coordinatorConversationId, which the twin takes as its own: a project's coordinator chat is one conversation id on every place. Omitted, the twin has a coordinator id of its own. */
   coordinator?: string
 }
 /** Make a channel (channel.create). Repeating the same requestId with the same channel answers the channel it made; with another, channel_request_conflict. The folder is the one path a request may name, and only here: a conversation names its channel, never a folder. */
-export interface ChannelCreateParams {
+export interface ProjectsCreateParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** What the channel is called: trimmed, 1 to x-channelRules.maxNameChars characters, no control characters. */
@@ -7504,7 +7488,7 @@ export interface ChannelCreateParams {
   /** Where the new channel takes its issues from; omitted is nessa. A GitHub repository is resolved first and stored with the channel, so the channel is never listed without it. Ignored on a retry of the same requestId: the result says what was stored. */
   issues?: IssueSource
   /** The root channel this one is made as a twin of; omitted is none. A retry of the same requestId must name the same root. */
-  twinOf?: ChannelTwinOf
+  twinOf?: ProjectTwinOf
   /** Who owns the channel and every conversation in it: the caller or a group they are in. Omitted is the caller. Everyone in a group's closure reaches a channel it owns. */
   owner?: WorkOwner
 }
@@ -7514,29 +7498,29 @@ export interface WorkOwner {
   id: string
 }
 /** Give a channel, with every conversation in it, or a conversation in the default channel, to another owner (owner.transfer). Name exactly one of channelId and conversationId. The caller must be in the owner the work leaves and in the one it goes to. Usage already spent stays with the owner it was spent under. Repeating a transfer finishes one that was cut short. */
-export interface OwnerTransferParams {
+export interface OwnersSetParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The stored channel to give away. The default channel cannot be given. */
-  channelId?: string
+  projectId?: string
   /** A conversation in the default channel to give away; it goes to the new owner's default channel. One in a stored channel is invalid_request: give its channel. */
-  conversationId?: string
+  sessionId?: string
   to: WorkOwner
   /** For work moving to a group: the profile its conversations run on there (owned by that group or by the organization). Required when a moving conversation is bound to a profile the new owner may not use; refused profile_not_usable otherwise. */
   profileId?: string
 }
 /** What owner.transfer moved: the owner the work left, the one it went to, and how many conversations moved with it in this call. */
-export interface OwnerTransferResult {
+export interface OwnersSetResult {
   from: WorkOwner
   to: WorkOwner
-  conversations: number
+  sessions: number
 }
 /** The owners the caller may give work to, by channel.create or owner.transfer, read at one group registry revision: the caller first, then every group the caller reaches (the groups they are in, those above them, and the root), deepest first. The gateway reads these from the same closure its access policy reads, so a group not listed is refused. */
-export interface OwnerChoicesResult {
+export interface OwnersListResult {
   /** The group registry revision the owners were read at. */
   revision: number
   /** The caller, then each group they reach. */
-  owners: OwnerChoice[]
+  items: OwnerChoice[]
 }
 /** One owner the caller may give work to, and how many people reach work it owns. */
 export interface OwnerChoice {
@@ -7547,12 +7531,12 @@ export interface OwnerChoice {
   people: number
 }
 /** Who reaches work one owner owns (owner.people). The owner must be one owner.choices lists for the caller now; any other is refused forbidden. */
-export interface OwnerPeopleParams {
+export interface OwnersListPeopleParams {
   owner: WorkOwner
 }
 /** The people who reach work the owner owns, the caller first. */
-export interface OwnerPeopleResult {
-  people: OwnerPerson[]
+export interface OwnersListPeopleResult {
+  items: OwnerPerson[]
   /** False when more people reach it than one answer lists. */
   complete: boolean
 }
@@ -7565,63 +7549,63 @@ export interface OwnerPerson {
   displayName?: PersonName
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
-export interface ChannelCreateResult {
-  channel: Channel
+export interface ProjectsCreateResult {
+  project: Project
   /** The channel's issue source as stored, when it has one other than nessa. */
   issues?: IssueSourceView
 }
 /** Turn a channel's coordinator on or off (channel.setCoordinator): a made channel's, or the caller's own in the default channel. Off keeps its main conversation and its threads; the channel is no longer opened at it. On again, the same conversation is its coordinator. A channel the caller may not change is refused forbidden; the default channel on a gateway that keeps no channels is refused forbidden too, and on one with no workspace conversations_not_configured. */
-export interface ChannelSetCoordinatorParams {
+export interface ProjectsSetCoordinatorParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The made channel to change. */
-  channelId: string
+  projectId: string
   /** Whether its coordinator is on from now. */
   on: boolean
 }
 /** The channel as channel.setCoordinator left it. */
-export interface ChannelSetCoordinatorResult {
-  channel: Channel
+export interface ProjectsSetCoordinatorResult {
+  project: Project
 }
 /** Choose the agent and model a made channel's new conversations start on (channel.setDefaults). Conversations already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken; anything else is refused invalid_request and nothing changes. A channel the caller may not change, and the default channel, are refused forbidden. */
-export interface ChannelSetDefaultsParams {
+export interface ProjectsSetDefaultsParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The made channel to change. */
-  channelId: string
+  projectId: string
   /** The agent a new conversation in the channel starts on. */
   agent: string
   /** The model a new conversation in the channel starts on. */
   model: string
 }
 /** The channel as channel.setDefaults left it. */
-export interface ChannelSetDefaultsResult {
-  channel: Channel
+export interface ProjectsSetDefaultsResult {
+  project: Project
 }
 /** Choose where a channel's new sessions start (channel.setHome): here, or the channel's twin on one of this gateway's Cloud Boxes. Sessions already started stay where they are. Taken only from expectedVersion (place_changed otherwise), and to a box only while this gateway holds it being made or made (box_not_found otherwise). A box that is some channel's home cannot be deleted. The default channel can be changed too. A channel the caller may not change is refused forbidden. */
-export interface ChannelSetHomeParams {
+export interface ProjectsSetHomeParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The channel to change: default, or a made one. */
-  channelId: string
+  projectId: string
   /** The place version the caller last read. */
-  expectedVersion: number
+  ifRevision: number
   /** The twin new sessions start on, which becomes one of the channel's twins, replacing any earlier twin on the same box; null starts them here. */
-  home: ChannelTwin | null
+  home: ProjectTwin | null
 }
 /** The channel as channel.setHome left it. */
-export interface ChannelSetHomeResult {
-  channel: Channel
+export interface ProjectsSetHomeResult {
+  project: Project
 }
 /** Pack a channel's folder to copy it into the channel's twin on a Cloud Box (channel.folderPack). In a Git work tree it holds the files Git would carry (tracked, and untracked ones not ignored) and the .git folder, unless that passes x-channelRules.maxCopyBytes, when .git is left out; elsewhere every file. Only regular files: links are left behind. The pack replaces the channel's last one. Taken only from the channel's owner, as channel.setHome is. */
-export interface ChannelFolderPackParams {
+export interface ProjectsPackFolderParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The channel whose folder to pack: default, or a made one. */
-  channelId: string
+  projectId: string
 }
 /** A packed folder: a gzipped tar of its files. */
-export interface ChannelFolderPack {
+export interface ProjectFolderPack {
   /** Its bytes, at most x-channelRules.maxCopyBytes. */
   size: number
   /** sha256: and the lowercase hexadecimal SHA-256 of its bytes. channel.folderRead and channel.folderSeed name the pack by it. */
@@ -7630,46 +7614,46 @@ export interface ChannelFolderPack {
   history: boolean
 }
 /** The pack channel.folderPack made. */
-export interface ChannelFolderPackResult {
-  pack: ChannelFolderPack
+export interface ProjectsPackFolderResult {
+  pack: ProjectFolderPack
 }
 /** Read one piece of a channel's last pack (channel.folderRead): at most x-channelRules.copyChunkBytes from offset. Refused channel_copy_gone when the digest is not the last pack's. */
-export interface ChannelFolderReadParams {
+export interface ProjectsReadFolderPackParams {
   /** The channel that was packed. */
-  channelId: string
+  projectId: string
   /** The pack's digest, as channel.folderPack answered it. */
   digest: string
   /** Where the piece starts, at most the pack's size. */
   offset: number
 }
 /** One piece of a pack; empty at its end. */
-export interface ChannelFolderReadResult {
+export interface ProjectsReadFolderPackResult {
   /** The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them. */
   data: string
 }
 /** Find a channel's icon (channel.icon): the picture its folder and resources most likely use as the project's own, an app icon, a web manifest or favicon, or a logo. Answered to whoever may use the channel. */
-export interface ChannelIconParams {
+export interface ProjectsGetIconParams {
   /** The channel whose icon is asked for. */
-  channelId: string
+  projectId: string
 }
 /** A channel's icon, fitted to at most 128 px a side. */
-export interface ChannelIcon {
+export interface ProjectIcon {
   /** What the bytes are, read from the bytes themselves. */
   mediaType: "image/png" | "image/jpeg" | "image/svg+xml"
   /** The picture's bytes, base64 with padding: at most 65,536 of them. */
   data: string
 }
 /** The channel's icon, or null when its folder and resources hold none that looks like one. */
-export interface ChannelIconResult {
+export interface ProjectsGetIconResult {
   /** The icon found, or null. */
-  icon: ChannelIcon | null
+  icon: ProjectIcon | null
 }
 /** Take one piece of a pack into a twin's folder (channel.folderSeed), on the twin's gateway. Pieces are taken in order: one that does not start where the staged bytes end is not taken, and the answer says where they end. With the last piece, when the staged bytes have the digest named, the files land in the twin's folder, never over one it holds already; from then on every piece is answered seeded, so the copy lands once. Only a twin made in a folder of its own (twinOf, folderMade) takes one; any other channel is refused invalid_request. Taken only from the channel's owner. */
-export interface ChannelFolderSeedParams {
+export interface ProjectsWriteFolderPackParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The twin. */
-  channelId: string
+  projectId: string
   /** The whole pack's digest. */
   digest: string
   /** The whole pack's bytes. */
@@ -7680,28 +7664,28 @@ export interface ChannelFolderSeedParams {
   data: string
 }
 /** Where the twin's copy stands after channel.folderSeed. */
-export interface ChannelFolderSeedResult {
+export interface ProjectsWriteFolderPackResult {
   /** The bytes of this pack staged so far: the next piece starts here. The pack's size once seeded. */
   received: number
   /** Whether the twin's folder holds its copy. Once it does, nothing more is taken. */
   seeded: boolean
 }
 /** Which page of the caller's channels to list (channel.list). Empty for the first. */
-export interface ChannelListParams {
+export interface ProjectsListParams {
   /** The cursor an earlier page returned: list the channels made after that one. An id the caller has no channel under is refused invalid_request. */
   after?: string
 }
 /** One page of the caller's channels (channel.list): the default channel first on the first page, then the rest in the order they were made. */
-export interface ChannelListResult {
+export interface ProjectsListResult {
   /** This page's channels, as many as fit one frame. Only the first page holds the default channel, and only when the gateway has a workspace. */
-  channels: Channel[]
+  items: Project[]
   /** False when the frame bound left some out: the later ones made, listed from cursor. */
   complete: boolean
   /** Present exactly when complete is false: the last channel on this page, to send back as after for the next one. */
-  cursor?: string
+  next?: string
 }
 /** Tell the gateway what this connection's desktop window shows now (workspace.publish), so the person's agents can read it with the read_window tool. Each publication replaces this connection's previous one; one with a lower revision than the one held is not applied. A publication with no window withdraws it. The gateway keeps a window only while its connection is open: a closed connection withdraws it, and a window that connects again publishes again, under the same windowId, which replaces whatever an older connection of that window still holds. */
-export interface WorkspacePublishParams {
+export interface WindowPublishParams {
   /** The window's own id, made once when it opens and kept across its connections, so a connection it left behind never reads as a second window. */
   windowId: string
   /** The window's publication number, increasing with each change and kept across its connections. */
@@ -7710,7 +7694,7 @@ export interface WorkspacePublishParams {
   window?: WorkspaceWindow
 }
 /** The answer to workspace.publish: the revision the gateway holds for this connection now, and whether this publication was applied. */
-export interface WorkspacePublishResult {
+export interface WindowPublishResult {
   /** The revision held now: this one when applied, a later one when this one arrived after it. */
   revision: number
   /** False when a later revision was already held, so this one changed nothing. */
@@ -7723,7 +7707,7 @@ export const WorkspaceActionKind = {
   Panel: "panel",
   PanelTab: "panel_tab",
   Show: "show",
-  OpenConversation: "open_conversation",
+  OpenSession: "open_session",
   FocusPane: "focus_pane",
   ClosePane: "close_pane",
 } as const
@@ -7736,7 +7720,7 @@ export const WorkspaceArrangeKind = {
   Panel: "panel",
   PanelTab: "panel_tab",
   Show: "show",
-  OpenConversation: "open_conversation",
+  OpenSession: "open_session",
   FocusPane: "focus_pane",
 } as const
 export type WorkspaceArrangeKind =
@@ -7764,7 +7748,7 @@ export interface WorkspaceAction {
   /** The focused chat's panel tab to bring to the front, for panel_tab. */
   widget?: WorkspaceWidget
   /** The conversation to open, focus or close the pane of, for open_conversation, focus_pane and close_pane. */
-  conversationId?: string
+  sessionId?: string
   /** Where to open it, for open_conversation. Absent is beside. */
   place?: WorkspaceOpenPlace
 }
@@ -7779,12 +7763,12 @@ export interface WorkspaceArrangeAction {
   /** The focused chat's panel tab to bring to the front, for panel_tab. */
   widget?: WorkspaceWidget
   /** The conversation to open, focus or close the pane of, for open_conversation, focus_pane and close_pane. */
-  conversationId?: string
+  sessionId?: string
   /** Where to open it, for open_conversation. Absent is beside. */
   place?: WorkspaceOpenPlace
 }
 /** A change the gateway asks this connection's window to make, for one of the person's agents or their own CLI. The window carries it out by its own rules, publishes what it shows after, and answers with workspace.answer naming the commandId. */
-export interface WorkspaceCommand {
+export interface WindowAsk {
   /** The window it is for: the windowId this connection published. */
   windowId: string
   /** The gateway's id for this command, for the answer to name. */
@@ -7802,18 +7786,18 @@ export type WorkspaceAnswerOutcome =
   (typeof WorkspaceAnswerOutcome)[keyof typeof WorkspaceAnswerOutcome]
 /** Why a window could not make a change: the conversation is not one it lists; no pane shows it; the focused chat's panel has no such tab; this arrangement has no session list; no chat is focused to have a panel; the panes have no room on the side asked; something the person opened over it (a side rail place over the panel) keeps it from being drawn. */
 export const WorkspaceCommandRefusal = {
-  ConversationNotListed: "conversation_not_listed",
+  SessionNotListed: "session_not_listed",
   NotOnScreen: "not_on_screen",
   TabNotFound: "tab_not_found",
   NoSessionList: "no_session_list",
-  NoChatFocused: "no_chat_focused",
+  NoSessionFocused: "no_session_focused",
   NoRoom: "no_room",
   Covered: "covered",
 } as const
 export type WorkspaceCommandRefusal =
   (typeof WorkspaceCommandRefusal)[keyof typeof WorkspaceCommandRefusal]
 /** A window's answer to a workspace.command (workspace.answer). An applied or unchanged answer names the revision that shows it, published before or after the answer; a refused one names its code. */
-export interface WorkspaceAnswerParams {
+export interface WindowAnswerParams {
   /** The window that was asked. */
   windowId: string
   /** The command answered. */
@@ -7826,7 +7810,7 @@ export interface WorkspaceAnswerParams {
   code?: WorkspaceCommandRefusal
 }
 /** The answer to workspace.answer: whether a caller was still waiting for it. */
-export interface WorkspaceAnswerResult {
+export interface WindowAnswerResult {
   /** False when the command was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
 }
@@ -7847,18 +7831,18 @@ export interface WorkspaceReadResult {
   complete: boolean
 }
 /** Change what one of the person's desktop windows shows (workspace.arrange), as a click there would: nothing is taken off the screen, and each change is undone the same way. The window carries it out by its own rules and the answer comes once it has published what it shows after. Audited, as each window change is. */
-export interface WorkspaceArrangeParams {
+export interface WindowArrangeParams {
   /** The window, as read_window names it. Absent is the most recently published one. */
   windowId?: string
   /** The change. */
   action: WorkspaceArrangeAction
 }
 /** Close the pane showing a conversation in one of the person's desktop windows (workspace.closePane), as ⌘W does. The conversation is kept. Audited, as each window change is. */
-export interface WorkspaceClosePaneParams {
+export interface WindowClosePaneParams {
   /** The window, as read_window names it. Absent is the most recently published one. */
   windowId?: string
   /** The conversation whose pane closes. */
-  conversationId: string
+  sessionId: string
 }
 /** The answer to workspace.arrange and workspace.closePane: the window changed and the publication that shows it. */
 export interface WorkspaceControlResult {
@@ -7885,7 +7869,7 @@ export interface VaultStatus {
   /** Seconds until the gateway takes another password after wrong ones. A recovery code never waits. */
   retryAfterSeconds: number
   /** When the recovery code that opens this vault was set, in milliseconds since the Unix epoch. Absent when it has none. */
-  recoveryCodeSetAt?: number
+  recoveryCodeSetAtMs?: number
 }
 /** A confirmed passphrase change seals the vault; explicitly unlock again with the new phrase. */
 export const VaultPassphraseChangeState = { Locked: "locked" } as const
@@ -7913,23 +7897,22 @@ export interface VaultRecoveryCodeParams {
 }
 /** Redacted local-vault failures. vault_device_key_missing: this computer's key store has no key for this vault, so only the recovery code opens it. vault_device_key_unavailable: this computer has no key store, or it would not answer. vault_recovery_code_needed: a short password needs a recovery code made and typed back first. vault_recovery_code_invalid: the code was mistyped. vault_wrong_recovery_code: a well-formed code for something else. vault_recovery_code_not_confirmed: the new code may or may not open the vault, which is locked now. vault_password_change_needed: this vault was opened with a recovery code or has an older password, so set a password first. Wrong passphrase can also mean damaged authenticated ciphertext; no failure resets the vault. */
 export const VaultErrorCode = {
-  VaultUnavailable: "vault_unavailable",
+  Unavailable: "unavailable",
   VaultLocked: "vault_locked",
   VaultPassphrasePolicy: "vault_passphrase_policy",
   VaultWrongPassphrase: "vault_wrong_passphrase",
-  VaultBusy: "vault_busy",
+  Busy: "busy",
   VaultCooldown: "vault_cooldown",
-  VaultSessionClosed: "vault_session_closed",
-  VaultSessionOwned: "vault_session_owned",
+  VaultConnectionClosed: "vault_connection_closed",
+  VaultHeldElsewhere: "vault_held_elsewhere",
   VaultAlreadyConfigured: "vault_already_configured",
-  VaultCapacity: "vault_capacity",
-  VaultAuditUnavailable: "vault_audit_unavailable",
-  VaultMigrationUnavailable: "vault_migration_unavailable",
-  VaultChangeUnchanged: "vault_change_unchanged",
-  VaultChangeUnchangedAuditUnavailable: "vault_change_unchanged_audit_unavailable",
-  VaultChangeNotConfirmed: "vault_change_not_confirmed",
-  VaultChangeNotConfirmedAuditUnavailable: "vault_change_not_confirmed_audit_unavailable",
-  VaultChangedAuditUnavailable: "vault_changed_audit_unavailable",
+  VaultLimitReached: "vault_limit_reached",
+  AuditUnavailable: "audit_unavailable",
+  VaultUnchanged: "vault_unchanged",
+  VaultUnchangedUnrecorded: "vault_unchanged_unrecorded",
+  VaultChangeUnconfirmed: "vault_change_unconfirmed",
+  VaultChangeUnconfirmedUnrecorded: "vault_change_unconfirmed_unrecorded",
+  VaultChangedUnrecorded: "vault_changed_unrecorded",
   VaultDeviceKeyMissing: "vault_device_key_missing",
   VaultDeviceKeyUnavailable: "vault_device_key_unavailable",
   VaultRecoveryCodeNeeded: "vault_recovery_code_needed",
@@ -7940,7 +7923,7 @@ export const VaultErrorCode = {
 } as const
 export type VaultErrorCode = (typeof VaultErrorCode)[keyof typeof VaultErrorCode]
 /** Connect a user-owned Boat account. The gateway validates the token and its release worker image, configures its dedicated agent environment, then encrypts the token in the unlocked vault. Does not authenticate a model subscription. */
-export interface BoatSaveParams {
+export interface BoatConnectParams {
   /** Boat infrastructure token. Never returned or logged. */
   token: string
 }
@@ -7948,10 +7931,9 @@ export interface BoatSaveParams {
 export const BoatErrorCode = {
   VaultLocked: "vault_locked",
   InvalidRequest: "invalid_request",
-  BoatStorageUnavailable: "boat_storage_unavailable",
+  Unavailable: "unavailable",
   BoatResourceMissing: "boat_resource_missing",
   BoatUnreachable: "boat_unreachable",
-  BoatWorkerUnavailable: "boat_worker_unavailable",
   BoatEnvironmentBlocksCredentials: "boat_environment_blocks_credentials",
   BoatSignInUnavailable: "boat_sign_in_unavailable",
 } as const
@@ -7983,16 +7965,16 @@ export interface BoatSignInState {
   cause?: string
 }
 /** Connect a user-owned Agent37 workspace. The gateway makes this install's SSH key, registers it with the workspace, checks the release's pinned runtime template, then encrypts the key, the SSH key and the template in the unlocked vault. */
-export interface Agent37SaveParams {
+export interface Agent37ConnectParams {
   /** Agent37 workspace API key (sk_live_...). Never returned or logged. */
   key: string
 }
 /** Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. No code or diagnostic contains credential values. */
 export const Agent37ErrorCode = {
   VaultLocked: "vault_locked",
-  Agent37NotConfigured: "agent37_not_configured",
+  Agent37NotConnected: "agent37_not_connected",
   InvalidRequest: "invalid_request",
-  Agent37StorageUnavailable: "agent37_storage_unavailable",
+  Unavailable: "unavailable",
   Agent37ResourceMissing: "agent37_resource_missing",
   Agent37Unreachable: "agent37_unreachable",
   Agent37Unavailable: "agent37_unavailable",
@@ -8009,15 +7991,15 @@ export interface Agent37Status {
 export const Cloud = { Boat: "boat", Agent37: "agent37" } as const
 export type Cloud = (typeof Cloud)[keyof typeof Cloud]
 /** Make new thread VMs on this cloud, which must be connected. A thread whose VM exists stays on the cloud it was made on. */
-export interface CloudChooseParams {
+export interface BoxesSetProviderParams {
   cloud: Cloud
 }
 /** Typed refusals of the cloud choice. Not configured: the cloud chosen has no saved connection. Storage unavailable: the choice, or its record, could not be read or kept. */
 export const CloudErrorCode = {
   VaultLocked: "vault_locked",
-  CloudNotConfigured: "cloud_not_configured",
+  BoxProviderNotConnected: "box_provider_not_connected",
   InvalidRequest: "invalid_request",
-  CloudStorageUnavailable: "cloud_storage_unavailable",
+  Unavailable: "unavailable",
 } as const
 export type CloudErrorCode = (typeof CloudErrorCode)[keyof typeof CloudErrorCode]
 /** The cloud new thread VMs are made on. */
@@ -8028,7 +8010,7 @@ export interface CloudChoice {
 /** Typed refusals of the AWS setup methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Audit unavailable: the record of who asked for a change in AWS could not be kept, so the change was not asked for or its record is missing. */
 export const AwsSetupErrorCode = {
   InvalidRequest: "invalid_request",
-  AwsSetupUnavailable: "aws_setup_unavailable",
+  NotSupported: "not_supported",
   AwsSetupNotOpen: "aws_setup_not_open",
   AwsSetupMovedOn: "aws_setup_moved_on",
   AwsProfileUnknown: "aws_profile_unknown",
@@ -8036,7 +8018,7 @@ export const AwsSetupErrorCode = {
   AwsDenied: "aws_denied",
   AwsUnavailable: "aws_unavailable",
   AwsStackStuck: "aws_stack_stuck",
-  AwsAuditUnavailable: "aws_audit_unavailable",
+  AuditUnavailable: "audit_unavailable",
 } as const
 export type AwsSetupErrorCode = (typeof AwsSetupErrorCode)[keyof typeof AwsSetupErrorCode]
 /** How an AWS profile gets its keys. */
@@ -8058,9 +8040,9 @@ export interface AwsProfile {
   kind: AwsProfileKind
 }
 /** The AWS profiles this computer has. */
-export interface AwsProfilesResult {
+export interface AwsSetupListProfilesResult {
   /** Profiles in the AWS config and credentials files, in file order. At most 64. */
-  profiles: AwsProfile[]
+  items: AwsProfile[]
   /** True when the files hold more profiles than are listed. */
   truncated: boolean
 }
@@ -8135,7 +8117,7 @@ export interface AwsSetupResult {
   setup: AwsSetupView
 }
 /** The open AWS setup, when there is one. */
-export interface AwsSetupReadResult {
+export interface AwsSetupGetResult {
   /** The open setup, absent when none is open. */
   setup?: AwsSetupView
 }
@@ -8175,12 +8157,12 @@ export interface AwsSetupCloseParams {
   setup: number
 }
 /** Ask where the gateway of the open setup answers. */
-export interface AwsSetupGatewayParams {
+export interface AwsSetupGetGatewayParams {
   /** The open setup. */
   setup: number
 }
 /** Where the team gateway answers. */
-export interface AwsSetupGatewayResult {
+export interface AwsSetupGetGatewayResult {
   /** The https origin the gateway answers at, absent while the stack names none. */
   origin?: string
   /** The gateway's public address, absent while the stack names none. */
@@ -8246,7 +8228,7 @@ export interface CloudMachine {
   id: string
 }
 /** Create and bootstrap a persistent cloud gateway VM, or finish the creation of the one the caller already named. */
-export interface CloudBoxCreateParams {
+export interface BoxesCreateParams {
   /** UUID the caller chose for this cloud box. Asking again with the same boxId resumes the same creation (a lost answer, a failed enrollment) instead of making a second VM; a box already admitted answers with a fresh credential. */
   boxId: string
   /** Display name for the new persistent cloud gateway VM. */
@@ -8255,7 +8237,7 @@ export interface CloudBoxCreateParams {
   cloud: Cloud
 }
 /** Answer the person's box on a cloud (cloud.boxes.ensure): the newest one this gateway holds being made or made is created again under its own id, resuming it or enrolling it again; with none, a new one named Cloud box is made. Nothing is deleted. Answered as cloud.boxes.create answers. */
-export interface CloudBoxEnsureParams {
+export interface BoxesEnsureParams {
   /** The cloud whose box to find or make. */
   cloud: Cloud
 }
@@ -8265,18 +8247,18 @@ export interface CloudBoxIdParams {
   boxId: string
 }
 /** Rename a persistent cloud gateway VM. */
-export interface CloudBoxRenameParams {
+export interface BoxesRenameParams {
   /** UUID identifying the cloud box to rename. */
   boxId: string
   /** New display name for the cloud box. */
   name: string
 }
 /** Every Cloud Box, and what else the connected cloud accounts have. */
-export interface CloudBoxesListResult {
+export interface BoxesListResult {
   /** Every box, machine and unread cloud is included. */
   complete: true
   /** Every box that has not been removed, whatever became of its machine, ordered by creation time. */
-  boxes: CloudBoxSummary[]
+  items: CloudBoxSummary[]
   /** Machines on the connected accounts that belong to nothing Nessa knows, as the last list of each account had them. */
   otherMachines: CloudMachine[]
   /** The connected clouds whose machines could not be listed the last time, or were not listed yet. otherMachines and extraMachines may be old or missing for them. */
@@ -8290,7 +8272,7 @@ export interface CloudBoxCreateResult {
   credential: string
 }
 /** Endpoint returned after waking a persistent cloud gateway VM; which gateway answers there is checked from its own handshake. */
-export interface CloudBoxWakeResult {
+export interface BoxesWakeResult {
   /** UUID of the woken cloud box. */
   boxId: string
   /** Current wss:// endpoint URL, refreshed if rotated on wake. */
@@ -8302,21 +8284,21 @@ export interface CloudBoxResult {
   cloudBox: CloudBoxSummary
 }
 /** What became of a Cloud Box that was asked to be deleted. */
-export interface CloudBoxDeleteResult {
+export interface BoxesDeleteResult {
   /** UUID of the deleted cloud box. */
   boxId: string
   /** True once the box's cloud answered that it has nothing left of the box. False while the box is still being removed: it stays on the list as removing, and Nessa asks again by itself. */
   deleted: boolean
 }
 /** Take a box off the list without touching its machine. Only for a box whose own cloud account is not the one connected (cloud_box_on_this_account otherwise). */
-export interface CloudBoxRemoveParams {
+export interface BoxesRemoveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** UUID of the box to take off the list. */
   boxId: string
 }
 /** The box is off the list. Its machine was not touched and may still cost money on the account it was made with. */
-export interface CloudBoxRemoveResult {
+export interface BoxesRemoveResult {
   /** The requestId that was sent. */
   requestId: string
   /** UUID of the box. */
@@ -8326,33 +8308,33 @@ export interface CloudBoxRemoveResult {
 export const CloudBoxErrorCode = {
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
-  CloudNotConfigured: "cloud_not_configured",
-  CloudBoxNotFound: "cloud_box_not_found",
-  CloudBoxAlreadyExists: "cloud_box_already_exists",
-  CloudBoxNotActive: "cloud_box_not_active",
-  CloudBoxActiveWork: "cloud_box_active_work",
-  CloudBoxInUse: "cloud_box_in_use",
-  CloudBoxStopping: "cloud_box_stopping",
-  CloudBoxStillRunning: "cloud_box_still_running",
-  CloudBoxBeingRemoved: "cloud_box_being_removed",
-  CloudBoxOnAnotherAccount: "cloud_box_on_another_account",
-  CloudBoxOnThisAccount: "cloud_box_on_this_account",
-  CloudBoxNotOffered: "cloud_box_not_offered",
-  CloudBoxNotRunning: "cloud_box_not_running",
-  CloudBoxHeld: "cloud_box_held",
-  CloudBoxSignInRefused: "cloud_box_sign_in_refused",
-  CloudBoxNoFunds: "cloud_box_no_funds",
-  CloudBoxAccountNotReady: "cloud_box_account_not_ready",
-  CloudBoxNoClearAnswer: "cloud_box_no_clear_answer",
-  CloudBoxSeveralMachines: "cloud_box_several_machines",
-  CloudBoxStillBeingSetUp: "cloud_box_still_being_set_up",
-  CloudBoxAdmissionRefused: "cloud_box_admission_refused",
-  CloudBoxMachineGone: "cloud_box_machine_gone",
-  CloudBoxAnotherMachine: "cloud_box_another_machine",
-  CloudBoxLostItsLabel: "cloud_box_lost_its_label",
-  CloudBoxImageMissing: "cloud_box_image_missing",
-  CloudBoxBootstrapFailed: "cloud_box_bootstrap_failed",
-  CloudBoxStorageUnavailable: "cloud_box_storage_unavailable",
+  BoxProviderNotConnected: "box_provider_not_connected",
+  BoxNotFound: "box_not_found",
+  BoxExists: "box_exists",
+  BoxNotActive: "box_not_active",
+  BoxActiveWork: "box_active_work",
+  BoxInUse: "box_in_use",
+  BoxStopping: "box_stopping",
+  BoxStillRunning: "box_still_running",
+  BoxBeingRemoved: "box_being_removed",
+  BoxOnAnotherAccount: "box_on_another_account",
+  BoxOnThisAccount: "box_on_this_account",
+  BoxNotOffered: "box_not_offered",
+  BoxNotRunning: "box_not_running",
+  BoxHeld: "box_held",
+  BoxSignInRefused: "box_sign_in_refused",
+  BoxNoFunds: "box_no_funds",
+  BoxAccountNotReady: "box_account_not_ready",
+  BoxNoClearAnswer: "box_no_clear_answer",
+  BoxSeveralMachines: "box_several_machines",
+  BoxStillBeingSetUp: "box_still_being_set_up",
+  BoxAdmissionRefused: "box_admission_refused",
+  BoxMachineGone: "box_machine_gone",
+  BoxAnotherMachine: "box_another_machine",
+  BoxLostItsLabel: "box_lost_its_label",
+  BoxImageMissing: "box_image_missing",
+  BoxBootstrapFailed: "box_bootstrap_failed",
+  Unavailable: "unavailable",
 } as const
 export type CloudBoxErrorCode = (typeof CloudBoxErrorCode)[keyof typeof CloudBoxErrorCode]
 /** Disable automatic stop or stop after a positive duration, including active work. */
@@ -8369,25 +8351,25 @@ export const BoatRuntimeSelection = {
 export type BoatRuntimeSelection =
   (typeof BoatRuntimeSelection)[keyof typeof BoatRuntimeSelection]
 /** Read the owner-only registered webhook checkpoint. Performs no canonical record I/O or delivery control. */
-export interface ConversationWebhookCursorParams {
+export interface SessionsGetWebhookCursorParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** The actual registered webhook target credential owned by this conversation owner; this is not a paired-device selector. */
   credentialId: string
   /** Explicitly request a separately observed canonical Head under current owner read authority. Omitted/false performs no canonical admission or physical Head I/O. This does not reconcile or mutate the native checkpoint. */
   includeSourceHead?: boolean
 }
 /** Reset only a frozen webhook checkpoint. requestId is its server-issued frozen capture UUID. Fresh owner authorization applies on replay; no caller-supplied scope or offset is accepted. */
-export interface ConversationWebhookResetParams {
+export interface SessionsResetWebhookCursorParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** The actual registered webhook target credential owned by this conversation owner; this is not a paired-device selector. */
   credentialId: string
   /** The frozen capture UUID returned by the owner cursor query. Explicit retries retain this exact identity. */
   requestId: string
 }
 /** Current native scoped checkpoint, without reconciliation or publication. An explicitly requested observedSourceHead is read afterward under current owner authority; compare complete scopes before positions. requestId is available only while reset-required. Neither observation grants receiver or send authority. */
-export interface ConversationWebhookCursorResult {
+export interface SessionsGetWebhookCursorResult {
   /** Complete scope/incarnation bound to the native checkpoint; its presence grants no read or delivery authority. */
   scope: RecordScope
   /** Canonical unsigned decimal position committed in this native scope. */
@@ -8397,10 +8379,10 @@ export interface ConversationWebhookCursorResult {
   /** Frozen capture UUID when resetRequired is true; null otherwise. Not a caller-selected rewind identity. */
   requestId: string | null
   /** Present only when explicitly requested and successfully read. Observed after the native checkpoint; these are separate non-atomic observations. Not a delivery, reset, publication or current-at-commit acknowledgement. */
-  observedSourceHead?: ConversationRecordsHeadResult
+  observedSourceHead?: SessionsGetRecordsHeadResult
 }
 /** Immutable result: reset applied for this explicitly observed scope at position zero. Does not promise current-at-commit, resumed delivery or current resetRequired status. Same request replays this result without another rewind. */
-export interface ConversationWebhookResetResult {
+export interface SessionsResetWebhookCursorResult {
   /** Original frozen capture request UUID; matching replay returns the same selection without another rewind. */
   requestId: string
   /** Immutable native selection and audit receipt UUID for this applied reset. */
@@ -8420,7 +8402,7 @@ export interface VoiceStatus {
   model: string
 }
 /** Save the realtime voice provider's API key in the gateway's vault, replacing any saved one (voice.saveKey). */
-export interface VoiceSaveKeyParams {
+export interface VoiceSetKeyParams {
   /** The key: printable ASCII with no spaces. */
   key: string
 }
@@ -8430,7 +8412,7 @@ export type VoiceCallPlace = (typeof VoiceCallPlace)[keyof typeof VoiceCallPlace
 /** Start a voice call about one conversation or over the Decisions queue (voice.startCall): pass either conversationId for a chat call or place: "decisions" for a Decisions session. */
 export interface VoiceStartCallParams {
   /** A chat call: the conversation the call talks to. Mutually exclusive with place. */
-  conversationId?: string
+  sessionId?: string
   /** A Decisions session call: one call grant over the person's waiting, shown asks, with a 30-second call lease pausing auto-pick. Mutually exclusive with conversationId. */
   place?: VoiceCallPlace
 }
@@ -8440,9 +8422,9 @@ export interface VoiceCallLeaseParams {
   grantId: string
 }
 /** Result of voice.renewCall: the new Unix millisecond deadline of the call's auto-pick lease. */
-export interface VoiceCallLeaseResult {
+export interface VoiceRenewCallResult {
   /** Unix milliseconds when the lease expires if not renewed. */
-  expiresAt: number
+  expiresAtMs: number
 }
 /** How the window connects a call. webrtc: OpenAI's realtime calls over WebRTC, with the microphone and spoken audio. scripted: a WebSocket carrying the same realtime events and no audio, served by a scripted provider the gateway was started with (the stress check's fake). */
 export const VoiceTransport = { Webrtc: "webrtc", Scripted: "scripted" } as const
@@ -8451,7 +8433,7 @@ export type VoiceTransport = (typeof VoiceTransport)[keyof typeof VoiceTransport
 export const VoiceToolName = {
   SendToAgent: "send_to_agent",
   StopAgent: "stop_agent",
-  ReadChat: "read_chat",
+  ReadSession: "read_session",
   ListChanges: "list_changes",
   ReadChange: "read_change",
   ListFiles: "list_files",
@@ -8467,7 +8449,7 @@ export const VoiceToolName = {
 export type VoiceToolName = (typeof VoiceToolName)[keyof typeof VoiceToolName]
 /** What a decision call reads. read_chat: earlier turns of the conversation, newest first, a page at a time. list_changes: the files the conversation changed. read_change: one changed file's diff. list_files: a folder inside the conversation's folder. read_file: a text file inside the conversation's folder. search_files: lines that contain a word, inside the conversation's folder. */
 export const VoiceReadTool = {
-  ReadChat: "read_chat",
+  ReadSession: "read_session",
   ListChanges: "list_changes",
   ReadChange: "read_change",
   ListFiles: "list_files",
@@ -8485,7 +8467,7 @@ export interface VoiceReadArguments {
   query?: string
 }
 /** One read a Decisions voice session asked for (voice.read). Answered only for a live Decisions grant minted for this caller while the named ask still waits and is shown. */
-export interface VoiceReadParams {
+export interface VoiceCallToolParams {
   /** The grant voice.startCall returned for the call. */
   grantId: string
   /** The waiting ask whose asking chat and folder to read. */
@@ -8496,7 +8478,7 @@ export interface VoiceReadParams {
   arguments: VoiceReadArguments
 }
 /** Result of voice.read: plain text for the voice to read, at most 16 KiB, and where the next page starts when more follows. */
-export interface VoiceReadResult {
+export interface VoiceCallToolResult {
   /** What was read, as plain text. A refused path or a file that cannot be read says so here in one line. */
   text: string
   /** read_chat, read_file and read_change: present when more follows, the offset to read on from. Absent when this is the end. */
@@ -8511,29 +8493,29 @@ export interface VoiceCall {
   /** The short-lived secret the connection presents. Never the saved key. */
   clientSecret: string
   /** Unix milliseconds after which the secret connects nothing. */
-  expiresAt: number
+  expiresAtMs: number
   /** The realtime model the call runs. */
   model: string
   /** A Decisions session call's grant, named by each voice.read, voice.renewCall, voice.endCall, and voice-settled send. Absent for a chat call. */
   grantId?: string
   /** Unix milliseconds when the Decisions session's auto-pick lease expires unless renewed. Absent for a chat call. */
-  leaseExpiresAt?: number
+  leaseExpiresAtMs?: number
 }
 /** Why the gateway refused a voice method. voice_not_configured: this gateway has no voice provider. voice_key_missing: no key is saved. voice_key_rejected: the provider refused the saved key. voice_unreachable: the provider could not be reached or answered something unreadable. voice_storage_unavailable: the vault could not save or delete the key; what was saved still is. voice_audit_unavailable: the change could not be recorded, so nothing changed and no call started. vault_locked: unlock Nessa first. decision_not_waiting: the ask a decision call is about is not waiting in that conversation, or is not this caller's. voice_grant_unknown: no live grant by that id for this caller: the grant expired or was let go, or it was never this caller's. A grant whose ask stopped waiting answers decision_not_waiting. */
 export const VoiceErrorCode = {
-  VoiceNotConfigured: "voice_not_configured",
+  NotSupported: "not_supported",
   VoiceKeyMissing: "voice_key_missing",
   VoiceKeyRejected: "voice_key_rejected",
   VoiceUnreachable: "voice_unreachable",
-  VoiceStorageUnavailable: "voice_storage_unavailable",
-  VoiceAuditUnavailable: "voice_audit_unavailable",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
   VaultLocked: "vault_locked",
   DecisionNotWaiting: "decision_not_waiting",
   VoiceGrantUnknown: "voice_grant_unknown",
 } as const
 export type VoiceErrorCode = (typeof VoiceErrorCode)[keyof typeof VoiceErrorCode]
 /** Which agents a style is for: a channel's coordinator, or every other conversation (a thread). */
-export const ReplyStyleRole = { Coordinator: "coordinator", Thread: "thread" } as const
+export const ReplyStyleRole = { Coordinator: "coordinator", Session: "session" } as const
 export type ReplyStyleRole = (typeof ReplyStyleRole)[keyof typeof ReplyStyleRole]
 /** plain: Nessa's own plain style for the role. off: no style instructions; the agent talks as its harness does. custom: the person's own text. */
 export const ReplyStyleMode = { Plain: "plain", Off: "off", Custom: "custom" } as const
@@ -8550,12 +8532,12 @@ export interface ReplyStyleRoles {
   /** The coordinator's own choice; omitted inherits. */
   coordinator?: ReplyStyleChoice
   /** Threads' own choice; omitted inherits. */
-  thread?: ReplyStyleChoice
+  session?: ReplyStyleChoice
 }
 /** Read how agents talk: the caller's Nessa-level choices and, for a channel, its own. */
-export interface ReplyStyleReadParams {
+export interface ReplyStylesGetParams {
   /** Stored channel identity; omitted reads the Nessa level. The synthetic default channel follows the Nessa level. */
-  channelId?: string
+  projectId?: string
 }
 /** default: remove this level's choice, so it follows the level above (Nessa's plain style above the Nessa level). plain, off, custom: keep that choice. */
 export const ReplyStyleSelection = {
@@ -8567,9 +8549,9 @@ export const ReplyStyleSelection = {
 export type ReplyStyleSelection =
   (typeof ReplyStyleSelection)[keyof typeof ReplyStyleSelection]
 /** Save how one role's agents talk, at the Nessa level or for one channel. Reaches conversations created after it: a conversation keeps the style it started with, because changing its prompt would start a fresh session that has forgotten it. Recorded in the settings audit. */
-export interface ReplyStyleSetParams {
+export interface ReplyStylesSetParams {
   /** Stored channel identity; omitted saves the Nessa level. */
-  channelId?: string
+  projectId?: string
   /** Whose style changes. */
   role: ReplyStyleRole
   /** The choice; custom requires text. */
@@ -8580,11 +8562,11 @@ export interface ReplyStyleSetParams {
 /** How agents talk, as one read: each level's own choices and what each role gets. */
 export interface ReplyStyles {
   /** The stored channel read or saved; omitted for the Nessa level. */
-  channelId?: string
+  projectId?: string
   /** The caller's Nessa-level choices. */
   nessa: ReplyStyleRoles
   /** The channel's own choices; omitted for the Nessa level. */
-  channel?: ReplyStyleRoles
+  project?: ReplyStyleRoles
   /** The style each role's new conversations start with here. */
   effective: ReplyStyleEffective
 }
@@ -8593,20 +8575,20 @@ export interface ReplyStyleEffective {
   /** What a new coordinator here is told. */
   coordinator: ReplyStyleChoice
   /** What a new thread here is told. */
-  thread: ReplyStyleChoice
+  session: ReplyStyleChoice
 }
 /** The gateway's id for one terminal. */
 export type TerminalId = string
 /** The window's id for one view of a terminal (a pane, or a Run block's output). Unique within this connection. */
 export type TerminalViewId = string
 /** Start a terminal for the person (terminal.open). channelId: a shell in that channel's folder and place (⌘J); conversationId with command: runs the command where that conversation's agent works (Run). Neither: a shell in the default channel. The gateway resolves the folder; a request never names one. */
-export interface TerminalOpenParams {
+export interface TerminalsOpenParams {
   /** Stable action identifier; a retry answers the terminal the first call started. */
   requestId: string
   /** The channel the shell starts in; omitted is the default channel. */
-  channelId?: string
+  projectId?: string
   /** The conversation whose agent's folder a Run starts in. */
-  conversationId?: string
+  sessionId?: string
   /** What Run runs, given to the person's login shell with -c. */
   command?: string
   /** Columns that fill the view. */
@@ -8623,11 +8605,11 @@ export interface TerminalSummary {
   /** shell: opened with ⌘J. run: started by Run in a reply. */
   kind: "shell" | "run"
   /** The channel it belongs to; omitted is the default channel. */
-  channelId?: string
+  projectId?: string
   /** The conversation whose Run started it. */
-  conversationId?: string
+  sessionId?: string
   /** The terminal.open request that started it, so the window can match a Run block to its terminal. */
-  requestId: string
+  ofRequestId: string
   /** Where it started, on the machine it runs on. */
   folder: string
   /** The shell program. */
@@ -8667,14 +8649,14 @@ export interface TerminalProgramStatus {
   updatedAtMs: number
 }
 /** The terminal terminal.open started, or the one this requestId already started. */
-export interface TerminalOpenResult {
+export interface TerminalsOpenResult {
   /** The terminal that opened, or the one the same requestId opened before. */
   terminal: TerminalSummary
 }
 /** The person's terminals on this gateway, oldest first. After this answer the connection is sent terminal.listed whenever the list changes. */
-export interface TerminalListResult {
+export interface TerminalsListResult {
   /** The person's terminals, oldest first. */
-  terminals: TerminalSummary[]
+  items: TerminalSummary[]
 }
 /** Which browser tabs an agent is acting in (browser.agent). A reset is the whole list; any other is one tab starting or ending. */
 export interface BrowserAgentChanged {
@@ -8704,21 +8686,21 @@ export interface TerminalViewParams {
   rows: number
 }
 /** Stop showing a terminal in a view (terminal.detach). The terminal keeps running; if this view owned the size, the size is kept. */
-export interface TerminalDetachParams {
+export interface TerminalsDetachParams {
   /** The terminal. */
   terminalId: TerminalId
   /** The view, chosen by the window, unique per connection. */
   viewId: TerminalViewId
 }
 /** Bytes the person typed or pasted, for the terminal's program (terminal.input). */
-export interface TerminalInputParams {
+export interface TerminalsWriteParams {
   /** The terminal. */
   terminalId: TerminalId
   /** The bytes, base64. */
   data: string
 }
 /** Read retained rows for one view (terminal.history); the rows arrive as a history terminal.output for that view. Reading moves no other view. */
-export interface TerminalHistoryParams {
+export interface TerminalsGetHistoryParams {
   /** The terminal. */
   terminalId: TerminalId
   /** The view, chosen by the window, unique per connection. */
@@ -8729,7 +8711,7 @@ export interface TerminalHistoryParams {
   count: number
 }
 /** Read a terminal's lines as text (terminal.read), without showing it anywhere. Nothing about the terminal changes. */
-export interface TerminalReadParams {
+export interface TerminalsGetTextParams {
   /** The terminal. */
   terminalId: TerminalId
   /** The first line to read, counted from the oldest kept. Omitted, the newest lines are read, ending at the last one with text. */
@@ -8738,7 +8720,7 @@ export interface TerminalReadParams {
   count: number
 }
 /** A terminal's lines as text, without colours or trailing spaces. Fewer lines than asked for come back when they do not fit one message: read on from start plus the lines received. A terminal printing fast may drop its oldest lines while it is read. */
-export interface TerminalReadResult {
+export interface TerminalsGetTextResult {
   /** The first line answered, counted from the oldest kept. */
   start: number
   /** The lines, oldest first, one per row of the terminal: a long line wraps into several. */
@@ -8747,12 +8729,12 @@ export interface TerminalReadResult {
   total: number
 }
 /** End a terminal and remove it from the list (terminal.close): its program is hung up, then killed after 5 s. */
-export interface TerminalCloseParams {
+export interface TerminalsCloseParams {
   /** The terminal. */
   terminalId: TerminalId
 }
 /** Give a terminal the person's own name (terminal.rename); every window's list shows it. Kept while the terminal runs. */
-export interface TerminalRenameParams {
+export interface TerminalsRenameParams {
   /** The terminal. */
   terminalId: TerminalId
   /** The new name: 1 to 80 characters, no control characters, not only spaces. */
@@ -8770,7 +8752,7 @@ export interface TerminalResumeRule {
   action: "allow" | "never"
 }
 /** Whether terminal programs come back after the gateway restarts (OSC 7577), and which. Off until the person turns it on. */
-export interface TerminalResumeSettings {
+export interface TerminalsSetResumeSettingsParams {
   /** On: terminals opened from now on are given an OSC7577_TOKEN, and programs the rules allow come back after a restart. Off: no token, and every kept program is forgotten. */
   enabled: boolean
   /** The rules, at most 64. */
@@ -8795,7 +8777,7 @@ export interface TerminalSavedProgram {
 }
 /** Why the gateway did not get a window to change, or cannot say it did: the change could not be written down; the conversation is gone or not the person's to read; no such window is open; the window still owes too many answers; or it did not answer in time. */
 export const WindowErrorCode = {
-  ConversationNotFound: "conversation_not_found",
+  SessionNotFound: "session_not_found",
   WindowUnavailable: "window_unavailable",
   WindowBusy: "window_busy",
   WindowNotAnswering: "window_not_answering",
@@ -8811,16 +8793,16 @@ export type PreviewErrorCode = (typeof PreviewErrorCode)[keyof typeof PreviewErr
 /** Why the gateway refused a terminal method. invalid_request: a size, title, origin or view the method does not take. terminal_unavailable: this gateway runs no terminals, its terminal helper did not answer, or it is stopping. terminal_not_found: the caller has no such terminal, or this connection no such view of it; a terminal that ended takes no input. channel_not_found and conversation_not_found: the place the terminal was to open in. terminal_folder_missing: that place's folder is not on this machine. terminal_limit: the caller holds as many terminals, or the terminal as many views, as it may. terminal_start_failed: the program did not start, or the helper did not say in time that it did. terminal_closing: a close of this terminal waits for its answer. terminal_resume_storage_unavailable: the programs that come back could not be read or saved. terminal_resume_rules_limit: too many rules. terminal_resume_rule_invalid: a rule names no program, folder or arguments it could match (details: TerminalResumeRuleDetails). */
 export const TerminalErrorCode = {
   InvalidRequest: "invalid_request",
-  TerminalUnavailable: "terminal_unavailable",
-  ChannelNotFound: "channel_not_found",
-  ConversationNotFound: "conversation_not_found",
+  Unavailable: "unavailable",
+  ProjectNotFound: "project_not_found",
+  SessionNotFound: "session_not_found",
   TerminalFolderMissing: "terminal_folder_missing",
-  TerminalLimit: "terminal_limit",
+  TerminalLimitReached: "terminal_limit_reached",
   TerminalStartFailed: "terminal_start_failed",
   TerminalNotFound: "terminal_not_found",
   TerminalClosing: "terminal_closing",
-  TerminalResumeStorageUnavailable: "terminal_resume_storage_unavailable",
-  TerminalResumeRulesLimit: "terminal_resume_rules_limit",
+  TerminalResumeUnavailable: "terminal_resume_unavailable",
+  TerminalResumeRuleLimitReached: "terminal_resume_rule_limit_reached",
   TerminalResumeRuleInvalid: "terminal_resume_rule_invalid",
 } as const
 export type TerminalErrorCode = (typeof TerminalErrorCode)[keyof typeof TerminalErrorCode]
@@ -8840,14 +8822,14 @@ export type TerminalResumeRulePart =
 /** The person's terminal resume settings and the programs kept under them. */
 export interface TerminalResumeState {
   /** The settings as kept. */
-  settings: TerminalResumeSettings
+  settings: TerminalsSetResumeSettingsParams
   /** The most recently kept programs, ordered oldest first. */
   saved: TerminalSavedProgram[]
   /** Whether older kept programs were omitted. */
   more: boolean
 }
 /** Forget one kept terminal program (terminal.forgetSaved): it does not come back. The terminal keeps running. */
-export interface TerminalForgetSavedParams {
+export interface TerminalsDeleteSavedParams {
   /** The terminal whose program to forget. */
   terminalId: TerminalId
 }
@@ -8892,7 +8874,7 @@ export type IssueIntent = (typeof IssueIntent)[keyof typeof IssueIntent]
 /** Who did something to an issue. */
 export interface IssueActor {
   /** person: someone in the issue's owner, or someone it is shared with to comment. app: an installed app acting for the person named in person. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
-  kind: "person" | "app" | "thread" | "tracker"
+  kind: "person" | "plugin" | "session" | "tracker"
   /** The principal id, the app id, the conversation id, or the tracker's source. */
   id: string
   /** For an app, and only then: the principal id of the person it acted for, the one who set it up. */
@@ -8908,9 +8890,9 @@ export interface IssueExternal {
 /** A thread on the issue now. Whether it is running or waiting is the thread's own fact, read from the conversation. */
 export interface IssueAssignment {
   /** A conversation working on the issue, by its conversation id. */
-  threadId: string
+  sessionId: string
   /** When the thread was put on the issue, in Unix milliseconds. */
-  startedAt: number
+  startedAtMs: number
 }
 /** One issue: a durable piece of work in a project, and the threads on it. */
 export interface Issue {
@@ -8943,11 +8925,11 @@ export interface Issue {
   /** Who opened it. */
   createdBy: IssueActor
   /** When it was opened, in Unix milliseconds. */
-  createdAt: number
+  createdAtMs: number
   /** When it last changed, in Unix milliseconds. */
-  updatedAt: number
+  updatedAtMs: number
   /** Moves on by one with every accepted change. A write names the version it read. */
-  version: number
+  revision: number
   /** The number of the issue's last reader-visible change: every field, status, assignment, comment and timeline entry moves it. Numbers come from one counter per owner, in the order writes land, so a reader that holds an issue at changeSeq n has every change up to n. */
   changeSeq: number
   /** The thread that leads it; absent when nobody does. */
@@ -8961,7 +8943,7 @@ export interface Issue {
   /** How many timeline entries the issue has. */
   entryCount: number
   /** When its newest timeline entry was written, in Unix milliseconds. */
-  lastEntryAt: number
+  lastEntryAtMs: number
 }
 /** A change to the issue, as its timeline records it. Fields a type has no use for are absent. Replayed from opened, each event's to gives the fields as stored, and each from is the value before. */
 export interface IssueEvent {
@@ -8998,7 +8980,7 @@ export interface IssueEvent {
   /** For labelsChanged: the labels after. */
   toLabels?: string[]
   /** A conversation working on the issue, by its conversation id. */
-  threadId?: string
+  sessionId?: string
   /** For linked and unlinked: the tracker. */
   source?: "github" | "provider"
   /** For linked and unlinked: the tracker's reference. */
@@ -9013,7 +8995,7 @@ export interface IssueEvent {
 /** A question the thread asked the owner on this issue. */
 export interface IssueDecision {
   /** A conversation working on the issue, by its conversation id. */
-  threadId: string
+  sessionId: string
   /** The decision in that conversation (conversation.decisions), which owns the question and its answer. */
   decisionId: string
 }
@@ -9022,7 +9004,7 @@ export interface IssueEntry {
   /** The entry's identity. */
   entryId: string
   /** When it was written, in Unix milliseconds. */
-  at: number
+  atMs: number
   /** Who wrote it. */
   author: IssueActor
   /** A comment, or a change to the issue. */
@@ -9044,38 +9026,37 @@ export interface IssueEntry {
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
-  IssueStale: "issue_stale",
+  RevisionMoved: "revision_moved",
   IssueClosed: "issue_closed",
   IssueStatusMove: "issue_status_move",
-  IssueAlreadyThere: "issue_already_there",
-  IssueNotThere: "issue_not_there",
+  AlreadyLinked: "already_linked",
+  NotLinked: "not_linked",
   IssueUnchanged: "issue_unchanged",
   IssueOwnParent: "issue_own_parent",
-  IssueTooManyLinks: "issue_too_many_links",
-  IssueThreadNotFound: "issue_thread_not_found",
-  IssueProjectExternal: "issue_project_external",
-  IssueProjectNotExternal: "issue_project_not_external",
+  IssueLinkLimitReached: "issue_link_limit_reached",
+  SessionNotFound: "session_not_found",
+  ProjectIssuesExternal: "project_issues_external",
+  ProjectIssuesNotExternal: "project_issues_not_external",
   IssueSourceNotConnected: "issue_source_not_connected",
   IssueSourceNotFound: "issue_source_not_found",
   IssueSourceUnauthorized: "issue_source_unauthorized",
   IssueSourceUnreachable: "issue_source_unreachable",
-  IssueNotPermitted: "issue_not_permitted",
-  IssuesUnavailable: "issues_unavailable",
+  NotAllowed: "not_allowed",
+  Unavailable: "unavailable",
   IssueParentCycle: "issue_parent_cycle",
   IssueParentTooDeep: "issue_parent_too_deep",
   IssueParentOtherProject: "issue_parent_other_project",
-  IssueTooManyHelpers: "issue_too_many_helpers",
+  IssueHelperLimitReached: "issue_helper_limit_reached",
   IssueMirrorField: "issue_mirror_field",
-  IssueSourceStale: "issue_source_stale",
   IssueSourcePending: "issue_source_pending",
   IssueSourceRateLimited: "issue_source_rate_limited",
-  IssueThreadNotStarted: "issue_thread_not_started",
+  SessionNotStarted: "session_not_started",
   IssueSlotClosed: "issue_slot_closed",
-  IssueSlotCapacity: "issue_slot_capacity",
+  IssueSlotLimitReached: "issue_slot_limit_reached",
 } as const
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
-export interface IssueCreateParams {
+export interface IssuesCreateParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel) the issue is in: default for the default channel. */
@@ -9089,27 +9070,27 @@ export interface IssueCreateParams {
   /** Its labels. */
   labels?: string[]
   /** The issue this is part of. */
-  parent?: string
+  parentIssueId?: string
   /** Outside issues to link. */
   external?: IssueExternal[]
   /** Hand the lead to this existing conversation as the issue opens; it is sent the issue and the issue starts in working. Not with startLead. */
-  leadThreadId?: string
+  leadSessionId?: string
   /** Start a new lead thread for the issue as it opens. Not with leadThreadId. */
   startLead?: IssueStartLead
 }
 /** The issue opened. */
-export interface IssueCreateResult {
+export interface IssuesCreateResult {
   /** The issue as it now stands. */
   issue: Issue
 }
 /** Which of the caller's issues to list (issue.list), most recently changed first, a page at a time. */
-export interface IssueListParams {
+export interface IssuesListParams {
   /** With providerSourceVersion only, request a fresh projection of linked review metadata for one board issue ID. Absent and inaccessible links are indistinguishable. */
   providerReviewsFor?: string
   /** With providerSourceVersion only and never with providerReviewsFor, request the description and comments of one board issue ID at its committed version. */
   providerDiscussionFor?: string
   /** Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page. */
-  providerSourceVersion?: number
+  ifSourceRevision?: number
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** Only this project's issues. */
@@ -9119,7 +9100,7 @@ export interface IssueListParams {
   /** Also list done and canceled issues. Implied by status. */
   includeClosed?: boolean
   /** Continue below this cursor: the before of the page before. One from another incarnation starts again from the newest. */
-  before?: IssueCursor
+  after?: IssueCursor
 }
 export const ProviderReviewLifecycle = {
   Draft: "draft",
@@ -9197,19 +9178,19 @@ export interface ProviderBoardCard {
 /** All currently staged issue descriptors, hydrated and checked at delivery. Independent of the local issue feed. */
 export interface ProviderBoard {
   /** Project source version used for this read. Discard the board when the source changes. */
-  sourceVersion: number
+  sourceRevision: number
   /** The last sync reported another page. Request another sync. */
   more: boolean
   /** Issues from the committed pages that the gateway verified for this read. */
   issues: ProviderBoardCard[]
 }
 /** A page of the caller's issues. */
-export interface IssueListResult {
+export interface IssuesListResult {
   providerBoard?: ProviderBoard
   /** Up to 256 issues that fit one answer, most recently changed first. */
-  issues: IssueCard[]
+  items: IssueCard[]
   /** The oldest change on this page: pass it as before for the next. Absent when the page is empty. */
-  before?: IssueCursor
+  next?: IssueCursor
   /** The store's newest change number, read with the page: where a feed of later changes starts. */
   head: IssueCursor
   /** Issues with older changes exist below before. */
@@ -9218,16 +9199,16 @@ export interface IssueListResult {
   restarted?: true
 }
 /** Read one issue and a page of its timeline (issue.read). */
-export interface IssueReadParams {
+export interface IssuesGetParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  issueId: string
   /** Read the entries older than this one: the oldest entry of the page before. */
   before?: string
 }
 /** One issue and its timeline. */
-export interface IssueReadResult {
+export interface IssuesGetResult {
   /** The issue as it now stands. */
   issue: Issue
   /** The newest entries older than `before` (the newest of all without it) that fit one answer, oldest first. An entry that does not fit whole comes with its texts cut to their first 512 bytes, so a page always holds one. */
@@ -9236,13 +9217,13 @@ export interface IssueReadResult {
   moreEntries: boolean
 }
 /** Edit an issue's fields (issue.update). Fields left out stay as they are. */
-export interface IssueUpdateParams {
+export interface IssuesUpdateParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  issueId: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
-  version: number
+  ifRevision: number
   /** A new title. */
   title?: string
   /** A new description. */
@@ -9252,62 +9233,62 @@ export interface IssueUpdateParams {
   /** The labels, replacing the old ones. */
   labels?: string[]
   /** The new parent issue, or null for none. */
-  parent?: string | null
+  parentIssueId?: string | null
 }
 /** The issue as edited. */
-export interface IssueUpdateResult {
+export interface IssuesUpdateResult {
   /** The issue as it now stands. */
   issue: Issue
 }
 /** Move an issue's status as its owner (issue.setStatus). */
-export interface IssueSetStatusParams {
+export interface IssuesSetStatusParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  issueId: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
-  version: number
+  ifRevision: number
   /** close: to done. cancel: to canceled. reopen: a closed issue back to todo. park: todo to backlog. unpark: backlog to todo. Closing ends every assignment. */
   action: "close" | "cancel" | "reopen" | "park" | "unpark"
 }
 /** The issue as moved. */
-export interface IssueSetStatusResult {
+export interface IssuesSetStatusResult {
   /** The issue as it now stands. */
   issue: Issue
 }
 /** Hand an issue's lead to a thread, or take it back (issue.handOff). */
-export interface IssueHandOffParams {
+export interface IssuesSetLeadParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  issueId: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
-  version: number
+  ifRevision: number
   /** The existing conversation to lead the issue (it is sent the issue), or null to take the lead back (work in progress then waits in todo). Exactly one of threadId and startLead. */
-  threadId?: string | null
+  sessionId?: string | null
   /** Start a new thread to lead the issue. Exactly one of threadId and startLead. */
   startLead?: IssueStartLead
 }
 /** The issue as handed. */
-export interface IssueHandOffResult {
+export interface IssuesSetLeadResult {
   /** The issue as it now stands. */
   issue: Issue
 }
 /** Add or remove a helper thread (issue.setHelper). */
-export interface IssueSetHelperParams {
+export interface IssuesSetHelperParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  issueId: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
-  version: number
+  ifRevision: number
   /** A conversation working on the issue, by its conversation id. */
-  threadId: string
+  sessionId: string
   /** true adds the thread as a helper; false removes it. */
   helping: boolean
 }
 /** The issue as changed. */
-export interface IssueSetHelperResult {
+export interface IssuesSetHelperResult {
   /** The issue as it now stands. */
   issue: Issue
 }
@@ -9315,26 +9296,26 @@ export interface IssueSetHelperResult {
 export const IssueSlotName = { IssueDetails: "issue.details" } as const
 export type IssueSlotName = (typeof IssueSlotName)[keyof typeof IssueSlotName]
 /** Read an opened provider issue's slot page (issue.slot): the ui:// page its provider lists for the slot, and the one input it may see. Only the board's owner reads it, under the issue policy as issue.read: a slot page writes to the provider as its owner, so a share does not reach it. */
-export interface IssueSlotParams {
+export interface IssuesOpenSlotParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  issueId: string
   /** Which slot. */
   slot: IssueSlotName
 }
 /** An issue's slot page, inline or as a transfer. With neither, the provider offers no page for the slot (or the issue is no provider's), and the plain issue is shown. */
-export interface IssueSlotResult {
+export interface IssuesOpenSlotResult {
   /** The issue's version this answer was read at, as its card names it. A window paints it only while it was told of no newer one. */
-  issueVersion: number
+  issueRevision: number
   /** The project's source version this answer was read under. A window that was told of another drops the answer. */
-  sourceVersion: number
+  sourceRevision: number
   /** This page's instance, opened on this connection by this read, with the page or its transfer: name it in issue.slotCall, and end it with issue.slotClose once the page is no longer shown. It also ends with the connection, and when a call finds the project's source moved, the provider's grant ended or the board out of reach. A connection holds at most 16 open; issue.slot past them is refused issue_slot_capacity. */
   pageId?: string
   /** The page, when it fits one frame. */
   page?: IssueSlotPage
   /** The page's JSON (an IssueSlotPage), held for this connection when it is too large for one frame: read it with apps.transferRead. */
-  transfer?: AppTransfer
+  transfer?: PluginTransfer
 }
 /** A provider's slot page and its input. */
 export interface IssueSlotPage {
@@ -9348,7 +9329,7 @@ export interface IssueSlotPage {
   prefersBorder?: boolean
 }
 /** A slot page's call (issue.slotCall): only a comment or a reaction, on its own issue, from a page instance still open on this connection. The gateway names the issue's scope, handle and version and mints the intent; the page names none of them. Only the board's owner may, under the issue policy asked again now; a share does not reach it. */
-export interface IssueSlotCallParams {
+export interface IssuesCallSlotParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The page instance asking, as issue.slot named it. The gateway calls the provider about that page's issue only while the instance is open on this connection; otherwise issue_slot_closed. */
@@ -9357,7 +9338,7 @@ export interface IssueSlotCallParams {
   call: IssueSlotCall
 }
 /** End a slot page instance on this connection (issue.slotClose): the window no longer shows it, and no call names it any more. */
-export interface IssueSlotCloseParams {
+export interface IssuesCloseSlotParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The page instance to end, as issue.slot named it. Ending one already ended, or never opened here, changes nothing. */
@@ -9384,47 +9365,47 @@ export interface IssueSlotReactionTarget {
   comment?: string
 }
 /** What came of a slot page's call. */
-export interface IssueSlotCallResult {
+export interface IssuesCallSlotResult {
   /** applied: the provider took it. pending: a reaction waits behind another write to the same target and is sent after it. unknown: the reply was lost; a comment is never sent again, so look for it before writing it again. */
   outcome: "applied" | "pending" | "unknown"
   /** For an applied comment: the provider's key for it. */
   comment?: string
 }
 /** Comment on an issue as its owner (issue.comment). A comment does not move the version. */
-export interface IssueCommentParams {
+export interface IssuesAddCommentParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  issueId: string
   /** What the comment says, in Markdown. */
   body: string
   /** What it is for; note when absent. */
   intent?: IssueIntent
 }
 /** The comment written: the same shape as IssueEntryAck. */
-export interface IssueCommentResult {
+export interface IssuesAddCommentResult {
   /** The entry written. */
   entryId: string
   /** The issue it is on. */
   issueId: string
   /** When it was written, in Unix milliseconds. */
-  at: number
+  atMs: number
 }
 /** Link or unlink an outside issue (issue.linkExternal). */
-export interface IssueLinkExternalParams {
+export interface IssuesSetExternalLinkParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  issueId: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
-  version: number
+  ifRevision: number
   /** The outside issue. */
   external: IssueExternal
   /** true links it; false unlinks it. */
   linked: boolean
 }
 /** The issue as linked. */
-export interface IssueLinkExternalResult {
+export interface IssuesSetExternalLinkResult {
   /** The issue as it now stands. */
   issue: Issue
 }
@@ -9453,9 +9434,9 @@ export interface IssueSyncStatus {
   /** off: the project keeps its own issues, its source is pending or provider sync requires an explicit request. idle: no sync is running. syncing: one is. */
   state: "off" | "idle" | "syncing"
   /** Moves on with every change of source, back to an earlier one too; 0 when the project never had one. Name it in issue.setSource to refuse a change decided on an older one. */
-  sourceVersion: number
+  sourceRevision: number
   /** When a sync of this source version last finished reading everything, in Unix milliseconds. A failed sync leaves it as it was. */
-  lastSyncedAt?: number
+  lastSyncedAtMs?: number
   /** How the last sync of this source version ended. complete: read everything. paging: a sync is still reading a large repository through the built-in GitHub provider. too_many_changes: more changed than one read lists, as after a bulk import; it starts over next time. not_connected: no GitHub sign-in. unauthorized / not_found: GitHub refused this sign-in, or has no such repository for it. unreachable / rate_limited: GitHub did not answer, or asked to wait; it is tried again. */
   lastOutcome?:
     | "complete"
@@ -9467,17 +9448,17 @@ export interface IssueSyncStatus {
     | "rate_limited"
     | "too_many_changes"
   /** When the last sync of this source version ended, in Unix milliseconds. */
-  lastAttemptAt?: number
+  lastAttemptAtMs?: number
 }
 /** Where a project takes its issues from (issue.readSource). */
-export interface IssueReadSourceParams {
+export interface IssuesGetSourceParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
 }
 /** Choose where a project takes its issues from (issue.setSource). */
-export interface IssueSetSourceParams {
+export interface IssuesSetSourceParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. */
@@ -9485,7 +9466,7 @@ export interface IssueSetSourceParams {
   /** The new source. A repository is resolved to GitHub's numeric id first. A new setting starts unread; issues already in the project stay, and mirrors of an earlier repository are no longer followed. */
   source: IssueSource
   /** Use the current version from issue.readSource, or 0 if the project has never had a source. Required when either the current or requested source is a provider. To switch between GitHub and a provider, select Nessa first and use the returned version for the next change. Other changes may omit the version. A stale version is refused with issue_source_stale. */
-  sourceVersion?: number
+  ifSourceRevision?: number
 }
 /** A project's issue source and its syncs. */
 export interface IssueSourceResult {
@@ -9499,16 +9480,16 @@ export interface IssueSourceResult {
   sync: IssueSyncStatus
 }
 /** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; whoever follows the project's issues is told when it ends. With providerSourceVersion, poll one shareable provider page and return its committed outcome. */
-export interface IssueSyncParams {
+export interface IssuesSyncSourceParams {
   /** Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page. */
-  providerSourceVersion?: number
+  ifSourceRevision?: number
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. */
   projectId: string
 }
 /** A sync was asked for. */
-export interface IssueSyncResult {
+export interface IssuesSyncSourceResult {
   /** How the project's syncs stand as the sync is asked for. */
   status: IssueSyncStatus
 }
@@ -9546,11 +9527,11 @@ export interface IssueCard {
   /** Who opened it. */
   createdBy: IssueActor
   /** When it was opened, in Unix milliseconds. */
-  createdAt: number
+  createdAtMs: number
   /** When it last changed, in Unix milliseconds. */
-  updatedAt: number
+  updatedAtMs: number
   /** Moves on by one with every accepted change. A write names the version it read. */
-  version: number
+  revision: number
   /** The number of the issue's last reader-visible change: every field, status, assignment, comment and timeline entry moves it. Numbers come from one counter per owner, in the order writes land, so a reader that holds an issue at changeSeq n has every change up to n. */
   changeSeq: number
   /** The thread that leads it; absent when nobody does. */
@@ -9566,7 +9547,7 @@ export interface IssueCard {
   /** How many timeline entries the issue has. */
   entryCount: number
   /** When its newest timeline entry was written, in Unix milliseconds. */
-  lastEntryAt: number
+  lastEntryAtMs: number
 }
 /** The values an issue opened with, so its timeline replays from the start. */
 export interface IssueOpenedValues {
@@ -9588,7 +9569,7 @@ export interface IssueOpenedValues {
   /** Outside issues linked to it. */
   external: IssueExternal[]
   /** The thread it opened led by. */
-  leadThreadId?: string
+  leadSessionId?: string
 }
 /** A timeline entry written. issue.read has it as stored. */
 export interface IssueEntryAck {
@@ -9597,28 +9578,28 @@ export interface IssueEntryAck {
   /** The issue it is on. */
   issueId: string
   /** When it was written, in Unix milliseconds. */
-  at: number
+  atMs: number
 }
 /** One whole text of an issue that a page cut (issue.readText). */
-export interface IssueReadTextParams {
+export interface IssuesGetTextParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  issueId: string
   /** One of the issue's entries; without it, the issue's description. */
   entryId?: string
   /** Which text: description (the default without entryId), body (a comment's, the default with entryId), from or to (a description edit's, or an opened entry's description as to). */
   field?: "description" | "body" | "from" | "to"
 }
 /** One whole text. */
-export interface IssueReadTextResult {
+export interface IssuesGetTextResult {
   /** The whole text. */
   text: string
   /** Its size in bytes. */
   bytes: number
 }
 /** Follow the issues of one project, or of every project. A fresh start has each issue as it stands; then each issue that changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
-export interface IssueFollowParams {
+export interface IssuesFollowParams {
   followId: FollowId
   /** The place of the last change taken. Without it, or when it no longer counts, the follow begins with a fresh start. */
   after?: FollowPlace
@@ -9630,7 +9611,7 @@ export interface IssueFollowParams {
   closedSince?: number
 }
 /** One thing a follow of issues tells. Exactly one field is there. An issue comes with its place. The others are facts: each is told whole, and replaces the last one of its kind. */
-export interface IssueFollowed {
+export interface IssuesFollowed {
   /** One issue as it stands now, lowest changeSeq first. */
   issue?: IssueCard
   /** Where the followed project takes its issues from, and how its syncs stand. Told only to its owner. */
@@ -9673,22 +9654,22 @@ export interface IssueChildrenCursor {
   number: number
 }
 /** Read the issues directly under one issue, closed ones included, by number (issue.children). It takes the whole project: someone an issue alone is shared with is refused. */
-export interface IssueChildrenParams {
+export interface IssuesListChildrenParams {
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  parentIssueId: string
   /** Whose issue. Omitted is the caller; a guest from another gateway must name it. */
   owner?: WorkOwner
   /** The cursor of the page before; without it, the first page. */
-  cursor?: IssueChildrenCursor
+  after?: IssueChildrenCursor
 }
 /** One page of the issues under an issue. */
-export interface IssueChildrenResult {
+export interface IssuesListChildrenResult {
   /** Up to 256 issues that fit one answer, by number. */
-  issues: IssueCard[]
+  items: IssueCard[]
   /** No issue above cursor is left. */
   complete: boolean
   /** Pass it to read the next page. Absent when complete. */
-  cursor?: IssueChildrenCursor
+  next?: IssueChildrenCursor
 }
 /** One project the person may read that has issues. */
 export interface IssueProjectCount {
@@ -9707,11 +9688,11 @@ export const IssueGithubRefresh = { Cached: "cached", Now: "now" } as const
 export type IssueGithubRefresh =
   (typeof IssueGithubRefresh)[keyof typeof IssueGithubRefresh]
 /** Read an issue's linked GitHub work: its pull requests, their checks and reviews, and its linked GitHub issues (issue.readGithub). Only the person who holds the gateway's GitHub sign-in may; agents may not. The gateway keeps what it read in memory only. */
-export interface IssueReadGithubParams {
+export interface IssuesGetGithubParams {
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and follow with its projectId, and the issues under one), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The issue: its identity, or its number as digits (12 for #12). */
-  issue: string
+  issueId: string
   /** How old a held read may be. */
   refresh: IssueGithubRefresh
 }
@@ -9763,15 +9744,15 @@ export interface IssueGithubIssue {
   closed: boolean
 }
 /** What GitHub says about an issue's links, as the gateway last read it. */
-export interface IssueReadGithubResult {
+export interface IssuesGetGithubResult {
   /** The issue read. */
   issueId: string
   /** When the gateway read GitHub for this, in Unix milliseconds. */
-  readAt: number
+  readAtMs: number
   /** The read is inside its freshness window. False when GitHub could not be read again and this is the read held from before. */
   fresh: boolean
   /** GitHub's rate limit holds reads back until then, in Unix milliseconds. */
-  retryAt?: number
+  retryAtMs?: number
   /** At most 10, open ones first. */
   pullRequests: IssueGithubPull[]
   /** The linked GitHub issues. */
@@ -9787,9 +9768,9 @@ export interface IssueStartLead {
   model?: string
 }
 /** Open an HTTP preview for a service in the active conversation process group. */
-export interface PreviewOpenParams {
+export interface PreviewsOpenParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   port: number
 }
 /** An answer that carries nothing: the call was done. The terminal view and input methods answer with it. */
@@ -9799,7 +9780,7 @@ export const DirectoryCapability = { Read: "read", Write: "write" } as const
 export type DirectoryCapability =
   (typeof DirectoryCapability)[keyof typeof DirectoryCapability]
 /** Grant (directory.share) one paired device or peer gateway one folder on this computer, replacing the folder and capabilities it held. Only this computer's owner shares; a paired session is refused forbidden. While a party holds or held a folder grant, every turn it starts here can use only Nessa's directory tools, inside that folder, and every call is decided by Cedar and recorded. A path that is not an existing folder is refused not_found or not_a_file; a credential with no paired receiver is refused share_target_not_paired. */
-export interface DirectoryShareParams {
+export interface FolderGrantsSetParams {
   /** Stable action identifier retained for retries of one logical command. Reused with other values it is refused request_conflict. */
   requestId: string
   /** The paired device or peer gateway's credential, as credential.list names it. */
@@ -9810,19 +9791,19 @@ export interface DirectoryShareParams {
   capabilities: DirectoryCapability[]
 }
 /** Result of directory.share. */
-export interface DirectoryShareResult {
+export interface FolderGrantsSetResult {
   /** The revision of the folder grant change. */
   revision: number
 }
 /** Revoke (directory.revoke) the folder a paired device or peer gateway holds. It stays revoked, not ungranted: its later turns here still use only the directory tools, and each is refused. */
-export interface DirectoryRevokeParams {
+export interface FolderGrantsRevokeParams {
   /** Stable action identifier retained for retries of one logical command. Reused with other values it is refused request_conflict. */
   requestId: string
   /** The paired device or peer gateway's credential, as credential.list names it. */
   credentialId: string
 }
 /** Result of directory.revoke. revision is absent when the party held no live folder grant, and nothing changed. */
-export interface DirectoryRevokeResult {
+export interface FolderGrantsRevokeResult {
   /** The revision of the folder grant change. */
   revision?: number
 }
@@ -9838,21 +9819,21 @@ export interface DirectoryGrant {
   capabilities: DirectoryCapability[]
 }
 /** Request one page of live and revoked folder grants. */
-export interface DirectoryGrantsParams {
+export interface FolderGrantsListParams {
   /** The previous page's next cursor. Omit for the first page. */
   after?: string
 }
 /** One page of parties that hold or held a folder grant on this computer. */
-export interface DirectoryGrantsResult {
+export interface FolderGrantsListResult {
   /** The grants, live and revoked. */
-  grants: DirectoryGrant[]
+  items: DirectoryGrant[]
   /** Send as after to read the next page. Absent at the end. */
   next?: string
 }
 /** A gateway on another machine this gateway keeps, added with `nessa host add <ssh-name>`. Its credential stays in this gateway's vault; only remote.credential reads it. */
 export interface RemoteGateway {
   /** This laptop's id for the registration. */
-  id: string
+  remoteGatewayId: string
   /** The host as the person's ssh config names it (what `nessa host add` was given). */
   sshAlias: string
   /** The remote gateway's id, as its ready reply names it. Pinned when the host was added. */
@@ -9862,26 +9843,26 @@ export interface RemoteGateway {
   /** The loopback port the desktop app holds for this gateway's listener, kept across restarts. */
   localPort: number
   /** Unix seconds when the host was first added. */
-  addedAt: number
+  addedAtSeconds: number
 }
 /** Result of remote.list. */
-export interface RemoteListResult {
+export interface RemoteGatewaysListResult {
   /** Every remote gateway this gateway keeps. */
   items: RemoteGateway[]
 }
 /** Why the gateway refused a remote gateway method. vault_locked: the vault keeps the list, and it is locked. wrongGateway: another remote with that SSH alias is kept, and it is a different gateway. remote_already_added: this remote is already kept. remote_not_found: no remote with that id. remote_limit: this gateway keeps as many remotes as it may. remote_no_port: no local port is free for the connection. audit_unavailable: the record of the change could not be kept, so the change was taken back. */
 export const RemoteErrorCode = {
   VaultLocked: "vault_locked",
-  WrongGateway: "wrongGateway",
-  RemoteAlreadyAdded: "remote_already_added",
+  WrongGateway: "wrong_gateway",
+  RemoteExists: "remote_exists",
   RemoteNotFound: "remote_not_found",
-  RemoteLimit: "remote_limit",
+  RemoteLimitReached: "remote_limit_reached",
   RemoteNoPort: "remote_no_port",
   AuditUnavailable: "audit_unavailable",
 } as const
 export type RemoteErrorCode = (typeof RemoteErrorCode)[keyof typeof RemoteErrorCode]
 /** Wire input for remote.add: register a gateway `nessa host add` installed and checked. The same ssh host and gateway again updates its build and credential and keeps its id and port; the same host with another gateway is refused wrongGateway (a reinstalled host: remove it, then add it). */
-export interface RemoteAddParams {
+export interface RemoteGatewaysAddParams {
   /** The host as the person's ssh config names it (what `nessa host add` was given). */
   sshAlias: string
   /** The remote gateway's id, as its ready reply names it. Pinned when the host was added. */
@@ -9894,17 +9875,17 @@ export interface RemoteAddParams {
 /** Wire input for remote.remove and remote.credential: the registration, by its id. */
 export interface RemoteIdParams {
   /** This laptop's id for the registration. */
-  id: string
+  remoteGatewayId: string
 }
 /** Result of remote.credential: the credential for one remote gateway, for Nessa's own clients to connect with. */
-export interface RemoteCredentialResult {
+export interface RemoteGatewaysGetCredentialResult {
   /** This laptop's id for the registration. */
-  id: string
+  remoteGatewayId: string
   /** The bearer credential the remote gateway accepts from this laptop. */
   credential: string
 }
 /** Wire request for session.refresh on a hosted organization gateway: renew the signed-in session with a new identity token before the current one expires, without reconnecting. The answer is ProductSessionReady with the new expiresAt. A refused token closes the session as credential_expired or authorization_lost. */
-export interface SessionRefreshParams {
+export interface ConnectionRefreshParams {
   /** A fresh OpenID Connect ID token from the identity provider named by IdentityProviderDiscovery, issued for this gateway's audience. Send it only to the host it was issued for; do not log it. */
   identityToken: string
 }
@@ -9931,18 +9912,18 @@ export interface IdentityProviderDiscovery {
   presentedToken: "id_token" | "access_token"
 }
 /** The caller's organization and the keys its gateway signs statements with. */
-export interface OrgKeysResult {
+export interface OrganizationListKeysResult {
   /** The organization's id. */
   organizationId: string
   /** What the organization is called; its id when no name is set. */
   organizationName: string
   /** Every key a statement may be signed by. At most 4. */
-  keys: string[]
+  items: string[]
   /** The organization's relay, when it runs one: where linked gateways serve and guests connect. */
   relay?: string
 }
 /** Register a gateway to the caller so its owner can link it to the organization. */
-export interface OrgAttestGatewayParams {
+export interface OrganizationAttestGatewayParams {
   /** The gateway's Ed25519 public key, lowercase hex. */
   gatewayKey: string
   /** The gateway's signature, lowercase hex, that the caller may register it with this organization, made at provedAtMs (org.gatewayProof on that gateway). */
@@ -9951,7 +9932,7 @@ export interface OrgAttestGatewayParams {
   provedAtMs: number
 }
 /** A sealed statement and when it lapses. */
-export interface OrgStatementResult {
+export interface OrganizationStatementResult {
   /** A statement the organization's gateway sealed: base64url JSON, a dot, base64url Ed25519 signature. */
   statement: string
   /** When the statement lapses, in Unix milliseconds. */
@@ -9960,7 +9941,7 @@ export interface OrgStatementResult {
   serverNowMs: number
 }
 /** Vouch for the caller on one gateway: a guest-session statement naming the caller, their teams and the guest key their own gateway holds. */
-export interface OrgAttestSessionParams {
+export interface OrganizationAttestGuestParams {
   /** The gateway the statement is for. */
   gatewayKey: string
   /** The guest key the caller's own gateway holds. */
@@ -9974,7 +9955,7 @@ export interface OfferSubject {
   id: string
 }
 /** Tell a person or a team that work on the caller's own gateway is shared with them. The offer is only a pointer; the gateway decides every read. */
-export interface ShareOfferParams {
+export interface ShareOffersCreateParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The gateway holding the work. The caller must hold its live registration. */
@@ -9987,17 +9968,17 @@ export interface ShareOfferParams {
   title?: string
 }
 /** The offer kept. */
-export interface ShareOfferResult {
+export interface ShareOffersCreateResult {
   /** The offer's id. */
   offerId: string
 }
 /** Withdraw one of the caller's offers. */
-export interface ShareOfferRevokeParams {
+export interface ShareOffersRevokeParams {
   /** The offer's id. */
   offerId: string
 }
 /** Which offers to read. */
-export interface ShareOffersParams {
+export interface ShareOffersListParams {
   /** true: every offer the caller posted and has not withdrawn, whether or not its gateway's registration is live, instead of the live offers reaching them. */
   sent?: boolean
 }
@@ -10018,12 +9999,12 @@ export interface ShareOfferView {
   offeredAtMs: number
 }
 /** Every live offer reaching the caller or a team they are in, or with sent every offer the caller posted. */
-export interface ShareOffersResult {
+export interface ShareOffersListResult {
   /** At most 1024. */
-  offers: ShareOfferView[]
+  items: ShareOfferView[]
 }
 /** Why the gateway refused an org or offer method; nothing changed. invalid_request: malformed keys, proof, title or relay. not_a_member: the caller is no active person of the organization. gateway_proof_invalid: the proof is not that gateway's for this organization and the caller. no_offer: no live offer for that gateway reaches the caller. not_registered: the caller holds no live registration of that gateway. subject_not_found: no active person or live team has that id. offer_not_found: no offer of the caller has that id. offer_capacity: the caller or the organization keeps the most offers it may. org_unavailable: the registry or signing key could not be used. */
-export const OrgErrorCode = {
+export const OrganizationErrorCode = {
   InvalidRequest: "invalid_request",
   NotAMember: "not_a_member",
   GatewayProofInvalid: "gateway_proof_invalid",
@@ -10031,12 +10012,13 @@ export const OrgErrorCode = {
   NotRegistered: "not_registered",
   SubjectNotFound: "subject_not_found",
   OfferNotFound: "offer_not_found",
-  OfferCapacity: "offer_capacity",
-  OrgUnavailable: "org_unavailable",
+  OfferLimitReached: "offer_limit_reached",
+  Unavailable: "unavailable",
 } as const
-export type OrgErrorCode = (typeof OrgErrorCode)[keyof typeof OrgErrorCode]
+export type OrganizationErrorCode =
+  (typeof OrganizationErrorCode)[keyof typeof OrganizationErrorCode]
 /** Link this personal gateway to an organization, so its people and teams can be shared with. The registration is the organization's signed statement that this gateway is the caller's. Linking again with a newer registration of the same organization renews it. */
-export interface OrgLinkParams {
+export interface OrganizationLinkParams {
   /** The organization's id at its org gateway. */
   organizationId: string
   /** The organization's name, as its org gateway gives it. */
@@ -10051,7 +10033,7 @@ export interface OrgLinkParams {
   renews?: number
 }
 /** The organization this gateway is linked to. */
-export interface OrgLinkView {
+export interface OrganizationLinkView {
   /** The organization's id at its org gateway. */
   organizationId: string
   /** The organization's name. */
@@ -10066,9 +10048,9 @@ export interface OrgLinkView {
   relay?: string
 }
 /** Result of org.link and org.linkStatus. */
-export interface OrgLinkStatusResult {
+export interface OrganizationLinkStatusResult {
   /** The organization this gateway is linked to; absent when it is not linked. */
-  link?: OrgLinkView
+  link?: OrganizationLinkView
   /** org.linkStatus only: this gateway's Ed25519 public key, the one its offers name, linked or not. */
   gatewayKey?: string
   /** org.linkStatus only, with a link: the linked organization's people and teams that hold a live share on this gateway, at most 128, each once. */
@@ -10077,19 +10059,19 @@ export interface OrgLinkStatusResult {
   sharedWithComplete?: boolean
 }
 /** Result of org.unlink: the link is gone, every share with that organization's people and teams is removed, and their open sessions end. */
-export interface OrgUnlinkResult {
+export interface OrganizationUnlinkResult {
   /** How many shares were removed. */
   removedShares: number
 }
 /** Have this gateway prove, now, that the named person of an organization may register it there (org.attestGateway at the organization's gateway). */
-export interface OrgGatewayProofParams {
+export interface OrganizationProveGatewayParams {
   /** The organization's id at its org gateway. */
   organizationId: string
   /** The caller's own principal id at the organization's gateway. */
   person: string
 }
 /** This gateway's possession proof, to pass to org.attestGateway unchanged. */
-export interface OrgGatewayProofResult {
+export interface OrganizationProveGatewayResult {
   /** This gateway's Ed25519 public key, lowercase hex. */
   gatewayKey: string
   /** The gateway's signature, lowercase hex. */
@@ -10098,11 +10080,11 @@ export interface OrgGatewayProofResult {
   provedAtMs: number
 }
 /** Why the gateway refused an org link method; nothing changed. invalid_request: malformed params. org_mismatch: another organization is linked; unlink it first. person_mismatch: this gateway is linked for another person of the organization; unlink it first. org_link_unavailable: the link could not be read or saved. statement_*: the registration failed that check (statement_older: not newer than the held one). org_link_changed: the renewal named a link that is no longer held. */
-export const OrgLinkErrorCode = {
+export const OrganizationLinkErrorCode = {
   InvalidRequest: "invalid_request",
-  OrgMismatch: "org_mismatch",
+  OrganizationMismatch: "organization_mismatch",
   PersonMismatch: "person_mismatch",
-  OrgLinkUnavailable: "org_link_unavailable",
+  Unavailable: "unavailable",
   StatementMalformed: "statement_malformed",
   StatementBadSignature: "statement_bad_signature",
   StatementWrongKind: "statement_wrong_kind",
@@ -10114,33 +10096,34 @@ export const OrgLinkErrorCode = {
   StatementExpired: "statement_expired",
   StatementTooLong: "statement_too_long",
   StatementOlder: "statement_older",
-  OrgLinkChanged: "org_link_changed",
+  RevisionMoved: "revision_moved",
 } as const
-export type OrgLinkErrorCode = (typeof OrgLinkErrorCode)[keyof typeof OrgLinkErrorCode]
+export type OrganizationLinkErrorCode =
+  (typeof OrganizationLinkErrorCode)[keyof typeof OrganizationLinkErrorCode]
 /** A guest of a linked organization presents a newer signed guest session statement for this gateway and the same key, before the held one ends. Its groups and end time replace the held ones at once. */
-export interface GuestRefreshParams {
+export interface GuestsRefreshParams {
   /** The sealed guest session statement org.attestSession answered. */
   statement: string
 }
 /** Result of guest.refresh. */
-export interface GuestRefreshResult {
+export interface GuestsRefreshResult {
   /** When the session ends unless refreshed again, in Unix milliseconds. */
   untilMs: number
 }
 /** This gateway's dedicated guest key, made once when native pairing first starts. It is never the gateway's native or peer key. */
-export interface GuestKeyResult {
+export interface GuestsGetKeyResult {
   /** The guest key's Ed25519 public half, hex. */
   guestKey: string
 }
 /** Ask this person's home organization to vouch for them to visit another organization in the same enterprise. */
-export interface VisitorStatementParams {
+export interface VisitorsAttestParams {
   /** The organization being visited. */
   toward: string
   /** The visiting window's Ed25519 public key, hex. */
   windowKey: string
 }
 /** Result of visitor.statement: a sealed VisitorSession statement for the target organization. */
-export interface VisitorStatementResult {
+export interface VisitorsAttestResult {
   /** The sealed VisitorSession statement. */
   statement: string
   /** When the statement expires, Unix milliseconds. */
@@ -10149,28 +10132,28 @@ export interface VisitorStatementResult {
   origin: string
 }
 /** Keep the caller's dial to a teammate's personal gateway with a guest session statement the organization signed for this gateway's guest key. The dial belongs to the person behind the caller; their windows share it. An older statement than the held one is kept out, not refused. */
-export interface GuestDialParams {
+export interface GuestsDialParams {
   /** The personal gateway's key, hex. */
   gatewayKey: string
   /** The sealed guest session statement org.attestSession answered for this gateway's guest key. */
   statement: string
 }
 /** Where the caller's window opens the bridged session. */
-export interface GuestDialResult {
+export interface GuestsDialResult {
   /** The bridged session's path on this gateway; the window authenticates there with its own credential for this gateway. */
   path: string
 }
 /** End the caller's person's dial to a gateway and close its bridge. */
-export interface GuestHangUpParams {
+export interface GuestsHangUpParams {
   /** The personal gateway's key, hex. */
   gatewayKey: string
 }
 /** Why the gateway refused guest.key, guest.dial or guest.hangUp; nothing changed. org_not_linked: this gateway is not linked to an organization. guest_capacity: it holds the most dials it keeps. guest_unavailable: the guest key could not be read or made. statement_*: the statement failed that check against this gateway's org link (statement_other_key: for another guest key or person; statement_other_gateway: for another gateway than gatewayKey). */
 export const GuestDialErrorCode = {
   InvalidRequest: "invalid_request",
-  OrgNotLinked: "org_not_linked",
-  GuestCapacity: "guest_capacity",
-  GuestUnavailable: "guest_unavailable",
+  OrganizationNotLinked: "organization_not_linked",
+  GuestLimitReached: "guest_limit_reached",
+  Unavailable: "unavailable",
   StatementMalformed: "statement_malformed",
   StatementBadSignature: "statement_bad_signature",
   StatementWrongKind: "statement_wrong_kind",
@@ -10188,7 +10171,7 @@ export type GuestDialErrorCode =
 export const GuestErrorCode = {
   InvalidRequest: "invalid_request",
   NotAGuest: "not_a_guest",
-  GuestSessionEnded: "guest_session_ended",
+  GuestEnded: "guest_ended",
   StatementMalformed: "statement_malformed",
   StatementBadSignature: "statement_bad_signature",
   StatementWrongKind: "statement_wrong_kind",
@@ -10218,7 +10201,7 @@ export interface AgentProfile {
   /** Connectors attached. A detach stops the next connector call, even in a running turn; an attach is offered from the next agent start. */
   connectorIds: string[]
   /** How many conversations are bound to this profile. */
-  boundConversations: number
+  boundSessions: number
 }
 export interface BudgetChangeResult {
   revision: number
@@ -10226,10 +10209,10 @@ export interface BudgetChangeResult {
 /** Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_conflict: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_capacity: the organization already has 1024 limits. budget_store_unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from. */
 export const BudgetErrorCode = {
   InvalidRequest: "invalid_request",
-  RevisionConflict: "revision_conflict",
+  RevisionMoved: "revision_moved",
   BudgetSubjectNotFound: "budget_subject_not_found",
-  BudgetCapacity: "budget_capacity",
-  BudgetStoreUnavailable: "budget_store_unavailable",
+  BudgetLimitReached: "budget_limit_reached",
+  Unavailable: "unavailable",
   UsageWindowTooLong: "usage_window_too_long",
 } as const
 export type BudgetErrorCode = (typeof BudgetErrorCode)[keyof typeof BudgetErrorCode]
@@ -10246,19 +10229,19 @@ export interface BudgetLimitView {
   /** The limits' revision when this limit was last set. */
   revision: number
 }
-export interface BudgetListResult {
+export interface BudgetsListResult {
   /** The limits' revision; every change names it. */
   revision: number
-  limits: BudgetLimitView[]
+  items: BudgetLimitView[]
 }
 /** A UTC calendar day or month, by the ledger store's clock. */
 export const BudgetPeriod = { Day: "day", Month: "month" } as const
 export type BudgetPeriod = (typeof BudgetPeriod)[keyof typeof BudgetPeriod]
-export interface BudgetRemoveParams {
+export interface BudgetsDeleteParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The revision budget.list last read; any other is refused revision_conflict. */
-  revision: number
+  ifRevision: number
   scope: BudgetScopeRef
   period: BudgetPeriod
 }
@@ -10272,11 +10255,11 @@ export interface BudgetScopeRef {
   id?: string
 }
 /** Set how much one scope may spend in each period, in place of the limit it had. */
-export interface BudgetSetParams {
+export interface BudgetsSetParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The revision budget.list last read; any other is refused revision_conflict. */
-  revision: number
+  ifRevision: number
   /** Whose spend the limit caps. */
   scope: BudgetScopeRef
   /** How often the spend counts from zero again. */
@@ -10285,13 +10268,13 @@ export interface BudgetSetParams {
   limitMicros: CostMicros
 }
 /** No parameters. */
-export interface GithubAppReadParams {}
+export interface GithubAppGetParams {}
 /** The organization's own GitHub App, which every GitHub App connector is an installation of. Its private key never leaves the gateway. */
-export interface GithubAppReadResult {
+export interface GithubAppGetResult {
   /** Whether the organization registered its App. */
   registered: boolean
   /** Present when registered. */
-  appId?: number
+  githubAppId?: number
   /** Present when registered. */
   slug?: string
   /** The GitHub account or organization that owns the App. Present when registered. */
@@ -10316,7 +10299,7 @@ export interface GithubAppRegisterResult {
   deadlineMs?: number
 }
 /** Result of connector.authorize. pending_consent carries the consent URL, whose redirect is the cell's one callback host and whose state is <deployment>.<attempt nonce>: the nonce is 128 random bits held only by this attempt on the leader, with the attempt's PKCE verifier. The callback stores nothing: the admin who started the attempt confirms the account the provider returned, in the browser session that started it, before the token is kept. An attempt the leader holds when it loses the lease is gone: authorize again. */
-export interface ConnectorAuthorizeResult {
+export interface ConnectorsAuthorizeResult {
   /** What authorize settled to. */
   status: "not_required" | "pending_consent" | "ready"
   /** Present for pending_consent. */
@@ -10340,11 +10323,11 @@ export interface ConnectorChangeResult {
   connectorId: string
 }
 /** Create a team or org connector. Name url for remote_mcp and installationId for github_app. */
-export interface ConnectorCreateParams {
+export interface ConnectorsCreateParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** As connector.list. */
-  revision: number
+  ifRevision: number
   /** A live group of the caller's organization; the root group is the organization itself. */
   ownerId: string
   kind: ConnectorKind
@@ -10358,16 +10341,16 @@ export interface ConnectorCreateParams {
 /** Why the gateway refused a connector method. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_store_unavailable: connectors or their sign-ins could not be read or saved; when a save got no answer, the refusal says that the change may have happened. connector_url_invalid, connector_registration_unsupported and connector_discovery_failed as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
 export const ConnectorErrorCode = {
   InvalidRequest: "invalid_request",
-  RevisionConflict: "revision_conflict",
+  RevisionMoved: "revision_moved",
   ConnectorNotFound: "connector_not_found",
   ConnectorOwnerNotFound: "connector_owner_not_found",
   ConnectorInUse: "connector_in_use",
   ConnectorUrlInvalid: "connector_url_invalid",
   ConnectorRegistrationUnsupported: "connector_registration_unsupported",
   ConnectorDiscoveryFailed: "connector_discovery_failed",
-  ConnectorCapacity: "connector_capacity",
-  ConnectorStoreUnavailable: "connector_store_unavailable",
-  ConnectorForbidden: "connector_forbidden",
+  ConnectorLimitReached: "connector_limit_reached",
+  Unavailable: "unavailable",
+  NotAllowed: "not_allowed",
   GithubAppNotRegistered: "github_app_not_registered",
   GithubAppUnavailable: "github_app_unavailable",
   GithubInstallationUnknown: "github_installation_unknown",
@@ -10378,22 +10361,22 @@ export type ConnectorErrorCode =
 export const ConnectorKind = { RemoteMcp: "remote_mcp", GithubApp: "github_app" } as const
 export type ConnectorKind = (typeof ConnectorKind)[keyof typeof ConnectorKind]
 /** List the team and org connectors the caller may see. */
-export interface ConnectorListParams {
+export interface ConnectorsListParams {
   /** A live group of the caller's organization; the root group is the organization itself. */
   ownerId?: string
 }
 /** Result of connector.list. */
-export interface ConnectorListResult {
+export interface ConnectorsListResult {
   /** The connectors revision this list was read at. */
   revision: number
-  connectors: TeamConnector[]
+  items: TeamConnector[]
 }
 /** Name one connector at a revision. */
 export interface ConnectorRefParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** As connector.list. */
-  revision: number
+  ifRevision: number
   /** A team or org connector id. */
   connectorId: string
 }
@@ -10412,28 +10395,28 @@ export const ConnectorStatus = {
 } as const
 export type ConnectorStatus = (typeof ConnectorStatus)[keyof typeof ConnectorStatus]
 /** The turn ended because a cost limit had no room for its next model request; the egress refused it (403 nessa_budget_exhausted) and the leader read the refusal row. Never auto-continued. Amounts are shown only to admins (budget.list). An admin raising the limit lets the turn be resumed; otherwise it can resume after periodEndMs. */
-export interface ConversationBudgetExhausted {
+export interface SessionBudgetExhausted {
   scope: "organization" | "team" | "person"
   period: BudgetPeriod
   periodEndMs: number
 }
 /** Destroy every generation of the conversation's org sandbox and its snapshot; the next turn starts from a fresh clone. Refused turn_running while a run or background task is live, and sandbox_reset_denied when Cedar sandbox.reset denies the caller. */
-export interface ConversationResetSandboxParams {
+export interface SessionsResetSandboxParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Identity of this deliberate control action; an uncertain acknowledgement requires a fresh read, not replay. */
   requestId: string
   /** The revision of the conversation's latest lease the caller read (its view's lease.revision; 0 when it showed none). Every turn takes a new lease, so the reset is made only while no turn has run since that read (conversation_configuration_changed otherwise). A view's own revision is not used: it is new on every read of a conversation with no live agent. */
-  expectedLease?: number
+  ifLease?: number
 }
 /** The reset was recorded. The sandbox is asleep with no snapshot; the old generations are stopped and deleted after the record is written. */
-export interface ConversationResetSandboxResult {
+export interface SessionsResetSandboxResult {
   /** The requestId of the reset. */
   requestId: string
-  sandbox: ConversationSandbox
+  sandbox: SessionSandbox
 }
 /** The org sandbox this conversation's turns run in, projected from the leader's sandbox record; never set by a client. Present only for a conversation that runs in an org sandbox. waking: a message is held until the sandbox answers, within wakeBudgetMs. sleeping: a snapshot is committed and the instance is being stopped; the next message wakes a new generation from it. unavailable: the last wake failed; the next message tries again. */
-export interface ConversationSandbox {
+export interface SessionSandbox {
   /** The record's state. */
   state: "asleep" | "waking" | "awake" | "sleeping" | "unavailable"
   /** The record's generation; every wake starts a new one. 0 before the first wake. Compare for equality only. */
@@ -10444,9 +10427,9 @@ export interface ConversationSandbox {
   wakeBudgetMs?: number
 }
 /** Bind a team-owned conversation to a profile its owning group may use (owned by that group or by the organization). Applies from the next turn; a running turn keeps the agent, model and payer it started with. A conversation owned by a person cannot be bound: personal chats keep their own agent and subscription. A retry returns the original applied result. Reusing a request ID for a different conversation, profile or binding condition is an idempotency conflict. */
-export interface ConversationSetProfileParams {
+export interface SessionsSetProfileParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** A profile id. */
@@ -10455,7 +10438,7 @@ export interface ConversationSetProfileParams {
   ifUnbound?: boolean
 }
 /** Who a turn ran for and who paid, fixed in the turn record when the turn started; a successor turn after a leader change carries its predecessor's facts unchanged. Present on the turn's messages in a group-owned conversation. */
-export interface ConversationTurnFacts {
+export interface SessionTurnFacts {
   /** The person the turn is attributed to. */
   initiatorId: string
   /** The group that owned the conversation when the turn started. */
@@ -10483,11 +10466,11 @@ export interface ModelAccountChangeResult {
   revision: number
 }
 /** Remove a group's provider key. A running turn whose payer is this account fails its next model request with model_account_key_removed; it never moves to another payer. */
-export interface ModelAccountClearKeyParams {
+export interface ModelKeysDeleteParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** As modelAccount.get. */
-  revision: number
+  ifRevision: number
   /** A group of the caller's organization, or a deleted one, so a key left behind can be removed; the root group is the organization itself. */
   groupId: string
   provider: ModelProviderName
@@ -10495,16 +10478,16 @@ export interface ModelAccountClearKeyParams {
 /** Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_conflict: the modelAccount.get revision moved (details: ModelAccountRevisionConflictDetails). */
 export const ModelAccountErrorCode = {
   InvalidRequest: "invalid_request",
-  RevisionConflict: "revision_conflict",
+  RevisionMoved: "revision_moved",
   GroupNotFound: "group_not_found",
   ModelKeyRejected: "model_key_rejected",
   ModelProviderUnanswered: "model_provider_unanswered",
-  ModelAccountStoreUnavailable: "model_account_store_unavailable",
+  Unavailable: "unavailable",
 } as const
 export type ModelAccountErrorCode =
   (typeof ModelAccountErrorCode)[keyof typeof ModelAccountErrorCode]
 /** Name one group's model account; the root group is the organization's. Organization admins only. */
-export interface ModelAccountParams {
+export interface ModelKeysListParams {
   /** A live group of the caller's organization; the root group is the organization itself. */
   groupId: string
 }
@@ -10514,11 +10497,11 @@ export interface ModelAccountRevisionConflictDetails {
   revision: number
 }
 /** Set or replace a group's provider key. The gateway probes the provider once with it before saving. Running turns keep their payer; a replaced key is used from the next request. */
-export interface ModelAccountSetKeyParams {
+export interface ModelKeysSetParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** As modelAccount.get. */
-  revision: number
+  ifRevision: number
   /** A live group of the caller's organization; the root group is the organization itself. */
   groupId: string
   provider: ModelProviderName
@@ -10532,7 +10515,7 @@ export interface ModelAccountView {
   /** The model accounts revision this was read at. */
   revision: number
   /** Providers this account holds a key for. */
-  keys: ModelProviderName[]
+  items: ModelProviderName[]
   /** True when this is a team account with no key for a provider the organization holds a key for, so that provider's turns are billed to the organization. */
   fallsBackToOrganization: boolean
 }
@@ -10540,23 +10523,23 @@ export interface ModelAccountView {
 export const ModelProviderName = { Anthropic: "anthropic", Openai: "openai" } as const
 export type ModelProviderName = (typeof ModelProviderName)[keyof typeof ModelProviderName]
 /** Page through the organization's model usage ledger, oldest admission first. A request still in flight holds back every row admitted after it, so no row is skipped: a page with rows then carries a cursor even when it is short, and the held-back rows appear after that cursor (or after the cursor you sent, if the page was empty) once the request ends. Organization admins only (grant usage.read). */
-export interface ModelUsageListParams {
+export interface UsageListModelRequestsParams {
   /** Rows written at or after this instant. */
   sinceMs?: number
   /** A live group of the caller's organization; the root group is the organization itself. */
   groupId?: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId?: string
+  sessionId?: string
   /** The cursor the previous page returned. */
-  cursor?: string
+  after?: string
   /** At most this many rows; default 100. */
   limit?: number
 }
 /** Result of modelUsage.list. */
-export interface ModelUsageListResult {
-  rows: ModelUsageRow[]
+export interface UsageListModelRequestsResult {
+  items: ModelUsageRow[]
   /** Absent on the last page. */
-  cursor?: string
+  next?: string
 }
 /** settled: the provider reported usage; costMicros is the price of it. forfeit: the request was forwarded and no usage arrived (stream cut, proxy crash); costMicros is the reservation, an upper bound. refused_budget: a cost limit had no room; not forwarded, cost 0. refused_key_removed: the payer's key was removed after the turn started; not forwarded, cost 0. provider_refused: the provider answered 4xx or 5xx before any stream; cost 0. */
 export const ModelUsageOutcome = {
@@ -10572,9 +10555,9 @@ export interface ModelUsageRow {
   /** The egress's own UUIDv7 for this upstream request; never the agent's. */
   requestId: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  sessionId: string
   /** The turn (execution) the token was minted for. */
-  executionId: string
+  turnId: string
   /** The leader epoch of the run the token was minted for. */
   runEpoch: number
   /** The deployment store incarnation the token was minted under. */
@@ -10594,7 +10577,7 @@ export interface ModelUsageRow {
     | "continued"
     | "event"
     | "autoPick"
-    | "app"
+    | "plugin"
     | "internal"
   /** Whose key paid: the owning team's, or the organization's. */
   payerKind: "team" | "organization"
@@ -10661,7 +10644,7 @@ export interface ProfileConnectorParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** As profile.save. */
-  revision: number
+  ifRevision: number
   /** A profile id. */
   profileId: string
   /** A team or org connector id. */
@@ -10670,7 +10653,7 @@ export interface ProfileConnectorParams {
 /** Why the gateway refused a profile method. invalid_request: a malformed id, name or field. revision_conflict: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: conversations are still bound to the profile. profile_capacity: the organization already holds 256 profiles, or the profile 32 connectors. profile_store_unavailable: profiles could not be read or saved; when a save got no answer, the refusal says that the change may have happened. profile_forbidden: the caller may see the profile or its owner but may not change it (an organization-owned profile is changed only by an admin). */
 export const ProfileErrorCode = {
   InvalidRequest: "invalid_request",
-  RevisionConflict: "revision_conflict",
+  RevisionMoved: "revision_moved",
   ProfileNotFound: "profile_not_found",
   ProfileOwnerNotFound: "profile_owner_not_found",
   ProfileAgentUnsupported: "profile_agent_unsupported",
@@ -10678,35 +10661,35 @@ export const ProfileErrorCode = {
   ConnectorNotFound: "connector_not_found",
   ConnectorNotAttachable: "connector_not_attachable",
   ProfileInUse: "profile_in_use",
-  ProfileCapacity: "profile_capacity",
-  ProfileStoreUnavailable: "profile_store_unavailable",
-  ProfileForbidden: "profile_forbidden",
+  ProfileLimitReached: "profile_limit_reached",
+  Unavailable: "unavailable",
+  NotAllowed: "not_allowed",
 } as const
 export type ProfileErrorCode = (typeof ProfileErrorCode)[keyof typeof ProfileErrorCode]
 /** List the profiles the caller may see: those of the groups they are in and the organization's, at one revision. With conversationId, only the profiles that conversation may be bound to, as conversation.setProfile decides, and the one it is bound to now; with channelId, the profiles a new conversation there may be bound to. Neither with ownerId. */
-export interface ProfileListParams {
+export interface AgentProfilesListParams {
   /** A live group of the caller's organization; the root group is the organization itself. */
   ownerId?: string
   /** A conversation the caller may use. One owned by a person may be bound to no profile, so none is listed. */
-  conversationId?: string
+  sessionId?: string
   /** A channel the caller may use: only the profiles a new conversation in it may be bound to. Not with ownerId or conversationId. */
-  channelId?: string
+  projectId?: string
 }
 /** Result of profile.list. */
-export interface ProfileListResult {
+export interface AgentProfilesListResult {
   /** The organization's profiles revision this list was read at. The next change names it. */
   revision: number
   /** The profiles the caller may see, or, with a conversation or channel named, the ones it may run on. */
-  profiles: AgentProfile[]
+  items: AgentProfile[]
   /** With conversationId: the profile the conversation is bound to now, which its next turn runs on. Absent when it is bound to none. */
-  conversationProfileId?: string
+  sessionProfileId?: string
 }
 /** Remove a profile no conversation is bound to. */
-export interface ProfileRemoveParams {
+export interface AgentProfilesDeleteParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** As profile.save. */
-  revision: number
+  ifRevision: number
   /** A profile id. */
   profileId: string
 }
@@ -10716,11 +10699,11 @@ export interface ProfileRevisionConflictDetails {
   revision: number
 }
 /** Create a profile (profileId absent) or replace one's name, agent, model and approval mode. Connectors are attached separately. The caller must be in the owning group, or an organization admin; for an organization-owned profile, an admin. */
-export interface ProfileSaveParams {
+export interface AgentProfilesSaveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The revision profile.list last read; any other is refused revision_conflict. */
-  revision: number
+  ifRevision: number
   /** A profile id. */
   profileId?: string
   /** A live group of the caller's organization; the root group is the organization itself. */
@@ -10760,14 +10743,14 @@ export interface UsageRow {
   /** Turns with at least one model request. */
   turns: number
   /** Chats with at least one model request in the window. */
-  chatsActive: number
-  chatsCreated: number
+  sessionsActive: number
+  sessionsCreated: number
   issuesCreated: number
   /** Moves to done or canceled in the window. */
   issuesClosed: number
 }
 /** Ask what model requests cost in a span of days, for each organization, team or person. */
-export interface UsageSummaryParams {
+export interface UsageGetSummaryParams {
   /** The first UTC day counted. */
   from: string
   /** Exclusive. At most 366 days after from. */
@@ -10777,10 +10760,10 @@ export interface UsageSummaryParams {
   /** With by=person: only turns of chats this team owns. */
   teamId?: string
   /** The next value of the previous page; absent for the first page. */
-  cursor?: string
+  after?: string
 }
 /** What model requests cost in the days asked for, one page of rows at a time. */
-export interface UsageSummaryResult {
+export interface UsageGetSummaryResult {
   /** The first UTC day counted, as asked for. */
   from: string
   /** The first UTC day after those counted, as asked for. */
@@ -10809,10 +10792,10 @@ export type NessaCloudTier = (typeof NessaCloudTier)[keyof typeof NessaCloudTier
 /** Typed Nessa Cloud account management refusals. No code or diagnostic contains credential values. */
 export const NessaCloudErrorCode = {
   VaultLocked: "vault_locked",
-  NessaCloudNotConfigured: "nessa_cloud_not_configured",
-  NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
-  NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
-  NessaCloudCallbackUnavailable: "nessa_cloud_callback_unavailable",
+  CloudNotSetUp: "cloud_not_set_up",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
+  CloudSignInUnavailable: "cloud_sign_in_unavailable",
 } as const
 export type NessaCloudErrorCode =
   (typeof NessaCloudErrorCode)[keyof typeof NessaCloudErrorCode]
@@ -10902,7 +10885,7 @@ export const NessaCloudDeadLetterReason = {
   StaleTimestamp: "stale_timestamp",
   BudgetExceeded: "budget_exceeded",
   UnauthorizedCreator: "unauthorized_creator",
-  ConversationUnavailable: "conversation_unavailable",
+  SessionUnavailable: "session_unavailable",
   TurnRefused: "turn_refused",
   TurnUnconfirmed: "turn_unconfirmed",
   EventIdReused: "event_id_reused",
@@ -10912,17 +10895,17 @@ export type NessaCloudDeadLetterReason =
 /** Typed Nessa Cloud encrypted webhook management refusals. No code or diagnostic contains secret values. */
 export const NessaCloudHooksErrorCode = {
   VaultLocked: "vault_locked",
-  NessaCloudNotConfigured: "nessa_cloud_not_configured",
-  NessaCloudNotConnected: "nessa_cloud_not_connected",
+  CloudNotSetUp: "cloud_not_set_up",
+  CloudNotConnected: "cloud_not_connected",
   HookLimitReached: "hook_limit_reached",
   HookNotFound: "hook_not_found",
   DeadLetterNotFound: "dead_letter_not_found",
-  ConversationNotFound: "conversation_not_found",
-  ConversationForbidden: "conversation_forbidden",
+  SessionNotFound: "session_not_found",
+  NotAllowed: "not_allowed",
   WebhooksPaused: "webhooks_paused",
-  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
-  NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
-  NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
+  CloudUnreachable: "cloud_unreachable",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
 } as const
 export type NessaCloudHooksErrorCode =
   (typeof NessaCloudHooksErrorCode)[keyof typeof NessaCloudHooksErrorCode]
@@ -10935,13 +10918,13 @@ export interface NessaCloudHookSummary {
   /** Provider signature verifier and payload extractor preset bound to this hook. */
   provider: NessaCloudHookProvider
   /** Target Nessa conversation receiving verified turns from this webhook. */
-  conversationId: string
+  sessionId: string
   /** Address at Nessa Cloud that another service sends to. Whoever knows it can send, so it is a secret. */
   url: string
   /** Unix timestamp in seconds when this webhook was registered. */
-  createdAt: number
+  createdAtSeconds: number
   /** Unix timestamp in seconds when this webhook last admitted a verified conversation turn. */
-  lastDeliveredAt?: number
+  lastDeliveredAtSeconds?: number
   /** Total count of verified turns admitted into the target conversation by this webhook. */
   deliveredCount: number
   /** True until the signing secret that the sending service made is given with nessaCloudHooks.setSigningSecret. Webhooks that arrive before that are set aside. */
@@ -10954,19 +10937,19 @@ export interface NessaCloudHooksListResult {
   /** Lifecycle state of the gateway's outbound encrypted webhook inbox stream. */
   streamState: NessaCloudHooksStreamState
   /** All encrypted incoming webhooks stored on this gateway. */
-  hooks: NessaCloudHookSummary[]
+  items: NessaCloudHookSummary[]
 }
 /** Make a webhook address at Nessa Cloud bound to a target conversation. */
-export interface NessaCloudHookCreateParams {
+export interface WebhooksCreateParams {
   /** Human-readable name for the new webhook. */
   label: string
   /** Provider signature verification and payload formatting preset. */
   provider: NessaCloudHookProvider
   /** Existing writable conversation that will receive verified webhook turns. */
-  conversationId: string
+  sessionId: string
 }
 /** New webhook address, and its signing secret when the gateway made it. */
-export interface NessaCloudHookCreateResult {
+export interface WebhooksCreateResult {
   /** Secret-free summary of the newly created webhook. */
   hook: NessaCloudHookSummary
   /** The signing secret the gateway made, to paste into the sending service. Never returned again. Left out for services that make their own (stripe, linear, sentry) and for github_app, which Nessa Cloud signs. */
@@ -10975,12 +10958,12 @@ export interface NessaCloudHookCreateResult {
   signatureHeader: string
 }
 /** Remove a webhook address. */
-export interface NessaCloudHookRevokeParams {
+export interface WebhooksRevokeParams {
   /** Webhook address to remove. It leaves the list at once. */
   hookId: string
 }
 /** Give the signing secret that the sending service made. Refused for github_app, which Nessa Cloud signs. */
-export interface NessaCloudHookSetSigningSecretParams {
+export interface WebhooksSetSigningSecretParams {
   /** Webhook address whose signing secret this is. */
   hookId: string
   /** The signing secret as the sending service shows it. Never returned by any method. */
@@ -10989,7 +10972,7 @@ export interface NessaCloudHookSetSigningSecretParams {
 /** One webhook that was set aside, or a number of them that Nessa Cloud gave up on. */
 export interface NessaCloudDeadLetter {
   /** Identifier of this entry on this gateway. */
-  id: string
+  deadLetterId: string
   /** Webhook address it came to. Absent for given_up, and for an entry about several addresses. */
   hookId?: string
   /** Label of that address, when this gateway still has it. */
@@ -10997,11 +10980,11 @@ export interface NessaCloudDeadLetter {
   /** Sending service of that address, when this gateway still has it. */
   provider?: NessaCloudHookProvider
   /** Chat it was sent to, where a turn may have started. */
-  conversationId?: string
+  sessionId?: string
   /** How many webhooks this entry is about, at most. Webhooks set aside for the same reason share one entry when the same address sent them or when room is short. */
   count: number
   /** Unix timestamp in seconds when the newest of them arrived, or for given_up when this gateway found out. */
-  at: number
+  atSeconds: number
   /** Why it was set aside. */
   reason: NessaCloudDeadLetterReason
 }
@@ -11011,19 +10994,19 @@ export interface NessaCloudDeadLettersResult {
   items: NessaCloudDeadLetter[]
 }
 /** Dismiss one local webhook dead-letter entry. */
-export interface NessaCloudDismissDeadLetterParams {
+export interface WebhooksRemoveDeadLetterParams {
   /** Dead-letter entry identifier to remove from the local ring. */
-  id: string
+  deadLetterId: string
 }
 /** The committed selection required before admitting new work. */
-export interface ConversationExpectedSelection {
+export interface SessionExpectedSelection {
   /** The agent expected to run this conversation. A different agent is refused with selection_changed. */
   agent: string
   /** Exact model identifier within the conversation provider. */
   model: string
 }
 /** A switch receipt includes the committed approval mode exactly when applied. */
-export interface ConversationSwitchAgentResult {
+export interface SessionsSetAgentResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Whether the requested change was applied or already acknowledged. */
@@ -11034,17 +11017,17 @@ export interface ConversationSwitchAgentResult {
 /** Why the gateway refused a directory method; nothing changed. invalid_request: the query is longer than 128 characters or has control characters, or after is not a cursor a page answered. enterprise_not_configured: this gateway runs no organization link. enterprise_unavailable: the gateway holds no enterprise view yet, or (directory.teams of the caller's own organization) the registry could not be read. forbidden (not in this list, shared by every method): a paired device asked; the directory is for the person's own window. directory_view_too_old: the held view is older than its maximum age, so it may still list people who are no longer findable; the gateway is fetching a newer one, ask again. directory_cursor_stale: the view held now is older than the one the search's first page was read from, or a person the query matches has changed since that view (a rename moves their place in the order), so reading on could repeat or skip them; start the search again without after. */
 export const DirectoryErrorCode = {
   InvalidRequest: "invalid_request",
-  EnterpriseNotConfigured: "enterprise_not_configured",
-  EnterpriseUnavailable: "enterprise_unavailable",
+  NotSupported: "not_supported",
+  Unavailable: "unavailable",
   DirectoryViewTooOld: "directory_view_too_old",
-  DirectoryCursorStale: "directory_cursor_stale",
+  PageExpired: "page_expired",
 } as const
 export type DirectoryErrorCode =
   (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
 /** Why this gateway vouches for nobody in visitor.statement; nothing was sealed, and the refusal is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_person_session: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again. */
 export const VisitorStatementErrorCode = {
   NotActiveMember: "not_active_member",
-  NotPersonSession: "not_person_session",
+  NotAPerson: "not_a_person",
   SharingInOff: "sharing_in_off",
   TargetHasNoOrigin: "target_has_no_origin",
   TargetNotJoined: "target_not_joined",
@@ -11055,28 +11038,28 @@ export type VisitorStatementErrorCode =
 /** Why a chat's grants were not changed or read. capabilities_refused: the policy does not let this party comment or drive; details.policies are the ids of the policies that refused. conversation_deleted: a deleted chat takes no new grant; one can still be taken away. conversation_not_found: the caller has no such chat. conversation_storage_unavailable: the grants could not be read or saved; try again. conversations_not_configured: this gateway runs no chats. share_grant_changed: the grant is no longer at expectedPolicyRevision. share_target_not_paired: the credential is no active paired device, peer gateway or registered webhook of the chat's owner that may read. */
 export const DeviceGrantErrorCode = {
   CapabilitiesRefused: "capabilities_refused",
-  ConversationDeleted: "conversation_deleted",
-  ConversationNotFound: "conversation_not_found",
-  ConversationStorageUnavailable: "conversation_storage_unavailable",
-  ConversationsNotConfigured: "conversations_not_configured",
-  ShareGrantChanged: "share_grant_changed",
-  ShareTargetNotPaired: "share_target_not_paired",
+  SessionDeleted: "session_deleted",
+  SessionNotFound: "session_not_found",
+  Unavailable: "unavailable",
+  NotSupported: "not_supported",
+  RevisionMoved: "revision_moved",
+  DeviceNotPaired: "device_not_paired",
 } as const
 export type DeviceGrantErrorCode =
   (typeof DeviceGrantErrorCode)[keyof typeof DeviceGrantErrorCode]
 /** Why the gateway refused directory.share, directory.revoke or directory.grants. directory_unavailable: the grants or the pairing could not be read or saved, or the decision could not be recorded; when the answer says so, a change may have been saved. not_found: there is no such folder. not_a_file: the path is not a folder. unsupported: the folder's path is not text. request_conflict: the request id was used for something else. share_target_not_paired: no device is paired with that credential. */
 export const FolderGrantErrorCode = {
-  DirectoryUnavailable: "directory_unavailable",
-  NotAFile: "not_a_file",
-  NotFound: "not_found",
-  RequestConflict: "request_conflict",
-  ShareTargetNotPaired: "share_target_not_paired",
-  Unsupported: "unsupported",
+  Unavailable: "unavailable",
+  NotAFolder: "not_a_folder",
+  PathNotFound: "path_not_found",
+  RequestReused: "request_reused",
+  DeviceNotPaired: "device_not_paired",
+  FolderNotSupported: "folder_not_supported",
 } as const
 export type FolderGrantErrorCode =
   (typeof FolderGrantErrorCode)[keyof typeof FolderGrantErrorCode]
 /** Find people across the enterprise by name or email, a page at a time. */
-export interface DirectorySearchParams {
+export interface EnterpriseSearchPeopleParams {
   /** Text to find in a person's name or verified email, case ignored, surrounding spaces ignored; empty finds everyone. */
   query: string
   /** The after of the previous page, to read the next one; left out or null for the first page. A page always starts strictly after it in the view held then, so a person never comes back on a later page; every after of one search keeps the revision of the view its first page was read from, and when a person the query matches changed after that view, the page is refused with directory_cursor_stale. */
@@ -11103,14 +11086,14 @@ export interface DirectoryPerson {
   organizations: DirectoryOrganization[]
 }
 /** One page of directory.search, sorted by name and then person id, read from the enterprise view the gateway holds: only people that view holds (the caller's organization's members, members of Joined Listed organizations, and people the caller's organization shares with). */
-export interface DirectorySearchResult {
+export interface EnterpriseSearchPeopleResult {
   /** At most 32 people; fewer when the next would not fit one frame. */
-  people: DirectoryPerson[]
+  items: DirectoryPerson[]
   /** Pass it back as after for the next page; null on the last page. */
-  after: string | null
+  next: string | null
 }
 /** List one organization's teams. */
-export interface DirectoryTeamsParams {
+export interface EnterpriseListTeamsParams {
   /** The caller's own organization, or another organization of the enterprise. */
   organization: string
 }
@@ -11124,9 +11107,9 @@ export interface DirectoryTeam {
   members: string[] | null
 }
 /** An organization's teams, sorted by name. The caller's own organization's teams come from its registry; another organization's only while the held view names them, which it does while that organization is Joined and Listed, so a Hidden or unknown organization answers no teams. */
-export interface DirectoryTeamsResult {
+export interface EnterpriseListTeamsResult {
   /** The teams that fit the answer. */
-  teams: DirectoryTeam[]
+  items: DirectoryTeam[]
   /** False when teams were left out because the answer would not fit one frame. */
   complete: boolean
 }
@@ -11137,13 +11120,13 @@ export type ArtifactFolderId = string
 /** Why the gateway refused to read what an artifact holds, or to comment on it or record a new version. artifact_not_found and conversation_not_found also answer for one the caller may not reach, and conversation_not_found for a chat that was deleted. capabilities_refused: the chat is one another gateway shares, and it can't be changed from here. comment_target_gone: the artifact, or the comment that was answered, is no longer there. quota: the artifact holds as many comments, or the gateway as many bytes, as it keeps. rate_limited: the person wrote too many comments in a minute. idempotency_conflict: the request id was already used for something else. stale_version: a newer version came after baseVersion. replace_required: someone else changed the same text since baseVersion. not_a_document: only a markdown or HTML artifact can be revised. version_cap: the artifact has as many versions as the gateway keeps. attachment_not_found: the uploaded bytes are not held. */
 export const ArtifactErrorCode = {
   ArtifactNotFound: "artifact_not_found",
-  ConversationNotFound: "conversation_not_found",
+  SessionNotFound: "session_not_found",
   CapabilitiesRefused: "capabilities_refused",
   CommentTargetGone: "comment_target_gone",
   Quota: "quota",
   RateLimited: "rate_limited",
-  IdempotencyConflict: "idempotency_conflict",
-  StaleVersion: "stale_version",
+  RequestReused: "request_reused",
+  RevisionMoved: "revision_moved",
   ReplaceRequired: "replace_required",
   NotADocument: "not_a_document",
   VersionCap: "version_cap",
@@ -11156,16 +11139,16 @@ export const LibraryErrorCode = {
   ArtifactNotFound: "artifact_not_found",
   FolderNotFound: "folder_not_found",
   ProjectNotFound: "project_not_found",
-  ConversationNotFound: "conversation_not_found",
-  StaleChange: "stale_change",
+  SessionNotFound: "session_not_found",
+  RevisionMoved: "revision_moved",
   FolderCycle: "folder_cycle",
   DifferentOwner: "different_owner",
   TypeChanged: "type_changed",
   LibraryLimitReached: "library_limit_reached",
   ArtifactStorageFull: "artifact_storage_full",
-  LinksFull: "links_full",
-  RequestConflict: "request_conflict",
-  LibraryStorageUnavailable: "library_storage_unavailable",
+  LinkLimitReached: "link_limit_reached",
+  RequestReused: "request_reused",
+  Unavailable: "unavailable",
 } as const
 export type LibraryErrorCode = (typeof LibraryErrorCode)[keyof typeof LibraryErrorCode]
 /** Where an artifact or folder is: in a folder, or at the top of a project, or, with neither, at the top of the Library outside any project. Naming both is refused invalid_request, since a folder is already in one place. */
@@ -11173,7 +11156,7 @@ export interface ArtifactPlace {
   /** The folder it is directly in. */
   folderId?: ArtifactFolderId
   /** The project whose top it is at. */
-  channelId?: string
+  projectId?: string
 }
 /** An artifact's name and place after a change. */
 export interface ArtifactPlacement {
@@ -11186,10 +11169,10 @@ export interface ArtifactPlacement {
   /** Where it is. */
   place: ArtifactPlace
   /** The artifact's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
-  change: number
+  revision: number
 }
 /** Make an artifact without a chat. It is a document that holds one empty line, so only a Markdown name is allowed (invalid_request otherwise). It belongs to the owner of the folder or project it is made in, and to the caller elsewhere. The same request again answers the same artifact, as it is then. */
-export interface ArtifactCreateParams {
+export interface ArtifactsCreateBlankParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** Its file name. */
@@ -11198,18 +11181,18 @@ export interface ArtifactCreateParams {
   place: ArtifactPlace
 }
 /** Rename an artifact. Its id, versions, comments and links stay. */
-export interface ArtifactRenameParams {
+export interface ArtifactsRenameParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
   artifactId: ArtifactId
   /** The artifact's name when the caller began to type the new one. Another name since then refuses the call stale_change and changes nothing. */
-  expectedName: string
+  ifName: string
   /** The new name. */
   name: string
 }
 /** Put an artifact somewhere else. Two moves are ordered by the gateway, and the later one stands. */
-export interface ArtifactMoveParams {
+export interface ArtifactsMoveParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
@@ -11218,7 +11201,7 @@ export interface ArtifactMoveParams {
   place: ArtifactPlace
 }
 /** Delete an artifact with all its versions and comments, whichever chats link to it. A published page of it stays until page.takeDown. */
-export interface ArtifactDeleteParams {
+export interface ArtifactsDeleteParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
@@ -11232,29 +11215,29 @@ export interface LibraryChangeResult {
   applied: boolean
 }
 /** List the chats that link to an artifact and that the caller may read, the one that made it first. */
-export interface ArtifactChatsParams {
+export interface ArtifactsListSessionsParams {
   /** The artifact. */
   artifactId: ArtifactId
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One chat that links to an artifact. */
-export interface ArtifactChat {
+export interface ArtifactSession {
   /** The chat. */
-  conversationId: string
+  sessionId: string
   /** Its title. Absent when none is on record. */
   title?: string
   /** Whether the artifact was made in it. */
   made: boolean
   /** When it was linked, in milliseconds since the Unix epoch. */
-  linkedAt: number
+  linkedAtMs: number
 }
 /** One page of the chats that link to an artifact. Empty when every one was deleted. */
-export interface ArtifactChatsResult {
+export interface ArtifactsListSessionsResult {
   /** The artifact. */
   artifactId: ArtifactId
   /** This page's chats. */
-  chats: ArtifactChat[]
+  items: ArtifactSession[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
@@ -11265,22 +11248,22 @@ export interface ArtifactLinkParams {
   /** The artifact. */
   artifactId: ArtifactId
   /** The chat to link or unlink. */
-  conversationId: string
+  sessionId: string
 }
 /** Follow one artifact, without following a chat's messages. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
-export interface ArtifactFollowParams {
+export interface ArtifactsFollowParams {
   followId: FollowId
   /** The chat it is followed through, by whoever may read that chat. Absent, the gateway uses any way the caller may reach the artifact. Only a session signed in as a person on their own gateway may leave it out. */
-  conversationId?: string
+  sessionId?: string
   /** The artifact. */
   artifactId: ArtifactId
 }
 /** Where a followed artifact stands. Several changes made close together come as one. */
-export interface ArtifactFollowed {
+export interface ArtifactsFollowed {
   /** Its newest version. */
   version: ArtifactVersion
   /** The artifact's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
-  change: number
+  revision: number
 }
 /** One folder. */
 export interface ArtifactFolder {
@@ -11291,11 +11274,11 @@ export interface ArtifactFolder {
   /** Where it is. */
   place: ArtifactPlace
   /** The project it is in, however deep inside other folders. Absent outside every project. */
-  channelId?: string
+  projectId?: string
   /** Whose it is: own, or group for one a team of the caller has. It holds only what the same owner has. */
   reach: ArtifactReach
   /** The folder's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
-  change: number
+  revision: number
 }
 /** A folder's name and place after a change. */
 export interface FolderPlacement {
@@ -11306,24 +11289,24 @@ export interface FolderPlacement {
   /** Where it is. */
   place: ArtifactPlace
   /** The folder's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
-  change: number
+  revision: number
 }
 /** List the folders the caller may read, at any depth, everywhere or in one project. Each names where it is. A page can hold fewer folders while next is present: page on next, never on the count. */
-export interface FolderListParams {
+export interface FoldersListParams {
   /** Only folders in this project. */
-  channelId?: string
+  projectId?: string
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One page of folders, in the order they were made. */
-export interface FolderListResult {
+export interface FoldersListResult {
   /** This page's folders. */
-  folders: ArtifactFolder[]
+  items: ArtifactFolder[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
 /** Make a folder. */
-export interface FolderCreateParams {
+export interface FoldersCreateParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** Its name. */
@@ -11332,18 +11315,18 @@ export interface FolderCreateParams {
   place: ArtifactPlace
 }
 /** Rename a folder. */
-export interface FolderRenameParams {
+export interface FoldersRenameParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The folder. */
   folderId: ArtifactFolderId
   /** The folder's name when the caller began to type the new one. Another name since then refuses the call stale_change and changes nothing. */
-  expectedName: string
+  ifName: string
   /** The new name. */
   name: string
 }
 /** Put a folder, with everything in it, somewhere else. Two moves are ordered by the gateway, and the later one stands unless it would put a folder inside itself (folder_cycle). */
-export interface FolderMoveParams {
+export interface FoldersMoveParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The folder. */
@@ -11352,7 +11335,7 @@ export interface FolderMoveParams {
   place: ArtifactPlace
 }
 /** Delete a folder. What it held moves to where the folder was; no artifact is deleted. */
-export interface FolderDeleteParams {
+export interface FoldersDeleteParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The folder. */
@@ -11369,27 +11352,27 @@ export interface FolderChangeResult {
 export type DocLiveId = string
 /** Why the gateway refused a live doc method. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found also answers for one the caller may not open. not_a_document: only Markdown documents can be edited live. read_only: the caller may read this doc and not change it. missing_changes: the change builds on others the gateway does not have; join again with what you have. invalid_change: the bytes are not a Yjs update of this doc. too_large: the doc would be larger than a document may be. live_full: as many docs, or people in one doc, are joined as the gateway keeps. live_ended: this connection holds no such joined doc; join again. version_cap: the artifact holds as many versions as it may, or there is no storage left for another; what was typed stays in the doc. */
 export const DocErrorCode = {
-  NotAvailableYet: "not_available_yet",
+  NotSupported: "not_supported",
   ArtifactNotFound: "artifact_not_found",
   NotADocument: "not_a_document",
   ReadOnly: "read_only",
   MissingChanges: "missing_changes",
   InvalidChange: "invalid_change",
-  TooLarge: "too_large",
-  LiveFull: "live_full",
+  DocTooLarge: "doc_too_large",
+  LiveLimitReached: "live_limit_reached",
   LiveEnded: "live_ended",
-  VersionCap: "version_cap",
+  VersionLimitReached: "version_limit_reached",
 } as const
 export type DocErrorCode = (typeof DocErrorCode)[keyof typeof DocErrorCode]
 /** Join a doc on this connection, to see it change and to change it. */
-export interface DocJoinParams {
+export interface DocsJoinParams {
   /** The artifact. */
   artifactId: ArtifactId
   /** The Yjs state vector of what the caller already holds, when it joins again; the state then carries only what is missing. */
   have?: string
 }
 /** The joined doc. Read every part of its state with doc.part, then apply it whole. What changes meanwhile follows as doc.changed events. */
-export interface DocJoinResult {
+export interface DocsJoinResult {
   /** The joined doc. */
   liveId: DocLiveId
   /** The number the caller writes as, minted for this join. The window uses it as its Yjs client id. */
@@ -11402,38 +11385,38 @@ export interface DocJoinResult {
   parts: number
 }
 /** Ask whether the caller may keep a copy of one live doc on their computer, and for writer numbers to type with while there is no connection. */
-export interface DocKeepParams {
+export interface DocsKeepParams {
   /** The artifact. */
   artifactId: ArtifactId
   /** How many writer numbers the caller wants. None are given to someone who may only read. */
   numbers: number
 }
 /** The caller may read the doc. Someone who may not is refused with artifact_not_found. */
-export interface DocKeepResult {
+export interface DocsKeepResult {
   /** Whether the caller may change the doc. */
   canWrite: boolean
   /** Yjs client ids that were never given out before, for this caller only. */
   writers: number[]
 }
 /** The key that locks what the caller's computers keep of live docs. It is the same every time for one person, and nobody else gets it. It says nothing about which artifacts exist or may be opened. */
-export interface DocPersonKeyResult {
+export interface DocsGetPersonKeyResult {
   /** 32 bytes, standard base64 with padding. */
   key: string
 }
 /** Read one part of the state doc.join answered, as it was at head. */
-export interface DocPartParams {
+export interface DocsGetPartParams {
   /** The joined doc. */
   liveId: DocLiveId
   /** Which part, from 0. */
   part: number
 }
 /** One part of the state. */
-export interface DocPartResult {
+export interface DocsGetPartResult {
   /** The part, at most 32 KiB, standard base64 with padding. */
   data: string
 }
 /** Send a Yjs update, or the next piece of one. Wait for each piece's answer before the next. A refusal of any piece discards the pieces kept, so the update starts again from piece 0. The whole update is answered once saved, and sending a whole update twice is harmless. */
-export interface DocChangeParams {
+export interface DocsChangeParams {
   /** The joined doc. */
   liveId: DocLiveId
   /** At most 32 KiB of the update, standard base64 with padding. */
@@ -11444,7 +11427,7 @@ export interface DocChangeParams {
   more?: boolean
 }
 /** The change was saved, or the piece was kept. */
-export interface DocChangeResult {
+export interface DocsChangeResult {
   /** The saved change's place in the doc. The sender gets no doc.changed for it and counts this as that place. Absent when a piece was kept and more follow, or when the doc already held the whole change. */
   seq?: number
 }
@@ -11466,24 +11449,24 @@ export interface DocPerson {
   person?: string
 }
 /** Say where the caller's cursor or selection is. The others see it now, and it is never stored. */
-export interface DocPresenceParams {
+export interface DocsSetPresenceParams {
   /** The joined doc. */
   liveId: DocLiveId
   /** At most 1 KiB, standard base64 with padding. */
   data: string
 }
 /** Make a version of the doc as it is now, unless nothing changed since the newest one. */
-export interface DocDoneParams {
+export interface DocsSaveVersionParams {
   /** The joined doc. */
   liveId: DocLiveId
 }
 /** The doc's newest version. */
-export interface DocDoneResult {
+export interface DocsSaveVersionResult {
   /** Its newest version. */
   version: ArtifactVersion
 }
 /** Leave the doc on this connection. Changes already answered stay. */
-export interface DocLeaveParams {
+export interface DocsLeaveParams {
   /** The joined doc. */
   liveId: DocLiveId
 }
@@ -11534,25 +11517,25 @@ export type CloudPageId = string
 export type CloudReleaseId = string
 /** Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large: the version is bigger than one page may be. page_limit_reached: one of the account's limits does not allow it; details is a CloudLimitDetails when Nessa Cloud said which, and nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing, and details is a PublishingPausedDetails that says for whom; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not read or keep its own record; applied says whether anything changed. page_audit_unavailable: the change's record could not be written, so it was not made. */
 export const PageErrorCode = {
-  NotAvailableYet: "not_available_yet",
+  NotSupported: "not_supported",
   VaultLocked: "vault_locked",
-  NessaCloudNotConfigured: "nessa_cloud_not_configured",
-  NessaCloudNotConnected: "nessa_cloud_not_connected",
-  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
+  CloudNotSetUp: "cloud_not_set_up",
+  CloudNotConnected: "cloud_not_connected",
+  CloudUnreachable: "cloud_unreachable",
   AccountKeyMissing: "account_key_missing",
   UsernameNeeded: "username_needed",
   ArtifactNotFound: "artifact_not_found",
   FolderNotFound: "folder_not_found",
   ProjectNotFound: "project_not_found",
   LibraryLimitReached: "library_limit_reached",
-  VersionCap: "version_cap",
+  VersionLimitReached: "version_limit_reached",
   UnpublishedVersions: "unpublished_versions",
   PageNotFound: "page_not_found",
   ReleaseNotFound: "release_not_found",
   SaveNotFound: "save_not_found",
   PersonNotFound: "person_not_found",
   DraftNotFound: "draft_not_found",
-  StaleChange: "stale_change",
+  PageChanged: "page_changed",
   AccessChanged: "access_changed",
   SharedContentStays: "shared_content_stays",
   AddressTaken: "address_taken",
@@ -11563,13 +11546,13 @@ export const PageErrorCode = {
   PublishingPaused: "publishing_paused",
   PageStopped: "page_stopped",
   NotLive: "not_live",
-  NotAllowed: "not_allowed",
+  PageRoleTooLow: "page_role_too_low",
   AlreadyPublished: "already_published",
   AlreadyInvited: "already_invited",
   PublishUnconfirmed: "publish_unconfirmed",
-  RequestConflict: "request_conflict",
-  PageStorageUnavailable: "page_storage_unavailable",
-  PageAuditUnavailable: "page_audit_unavailable",
+  RequestReused: "request_reused",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
 } as const
 export type PageErrorCode = (typeof PageErrorCode)[keyof typeof PageErrorCode]
 /** public: anyone with the address can open it, and there is no key. link: anyone with its link can open it, and nobody finds it any other way; it is encrypted, and its key is only in the link. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it. */
@@ -11620,9 +11603,9 @@ export interface PageSummary {
   /** The version of artifactId that release holds. Absent when it was not published from here, such as by another builder. */
   artifactVersion?: ArtifactVersion
   /** When that release went live. Present with release, in milliseconds since the Unix epoch. */
-  publishedAt?: number
+  publishedAtMs?: number
   /** Counts changes to the page's release, access and options, and not to people, live settings, its draft or its keys at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
-  change: number
+  revision: number
   /** This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number. */
   seen: number
 }
@@ -11646,7 +11629,7 @@ export interface PageLive {
   /** What people who are not on the list may do. Absent when nothing, and always while private. A page has one address, which is also its invite link. */
   anyone?: PageAnyoneRole
   /** Counts changes to these settings alone at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
-  change: number
+  revision: number
 }
 /** One page as its owner and builders see it. */
 export interface Page {
@@ -11678,41 +11661,41 @@ export interface PageDraft {
   /** Who published it. Absent when they are not on the page's list any more, or the list could not be read. */
   by?: string
   /** When it was published, in milliseconds since the Unix epoch. */
-  at: number
+  atMs: number
   /** Whether it holds the release that is live now. One that does not is refused by page.restore (stale_change) until the live release is taken in. */
   hasLive: boolean
 }
 /** List the pages the signed-in Nessa Cloud account owns or builds. */
-export interface PageListParams {
+export interface PagesListParams {
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One page of the list, the newest page first. */
-export interface PageListResult {
+export interface PagesListResult {
   /** These pages. */
-  pages: PageSummary[]
+  items: PageSummary[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
 /** Find the page an artifact here was published as. */
-export interface PageFindParams {
+export interface PagesFindByArtifactParams {
   /** The artifact. */
   artifactId: ArtifactId
 }
 /** The artifact's page. Absent when it was never published, or its page was deleted. */
-export interface PageFindResult {
+export interface PagesFindByArtifactResult {
   /** The artifact. */
   artifactId: ArtifactId
   /** The page. */
   page?: Page
 }
 /** Read one page. */
-export interface PageReadParams {
+export interface PagesGetParams {
   /** The page. */
   pageId: CloudPageId
 }
 /** The page. */
-export interface PageResult {
+export interface PagesGetResult {
   /** The page as it is now. */
   page: Page
 }
@@ -11749,7 +11732,7 @@ export interface CloudLimitDetails {
   /** Whether it is this low only because the account is new. */
   whileNew: boolean
   /** When used starts again at 0, in milliseconds since the Unix epoch. Present for limits per day or month. */
-  resetsAt?: number
+  resetsAtMs?: number
 }
 /** Whose publishing is paused. */
 export interface PublishingPausedDetails {
@@ -11761,7 +11744,7 @@ export interface PageChangedDetails {
   /** This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number. */
   seen: number
   /** Counts changes to the page's release, access and options, and not to people, live settings, its draft or its keys at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
-  change: number
+  revision: number
   /** The release people see now. Absent when none is live. */
   release?: CloudReleaseId
   /** That person on the page's list. Absent when they are not on it any more. */
@@ -11769,7 +11752,7 @@ export interface PageChangedDetails {
   /** Who published that release. */
   by?: string
   /** When it went live, in milliseconds since the Unix epoch. */
-  at?: number
+  atMs?: number
 }
 /** What a first release needs besides the artifact. */
 export interface PageFirst {
@@ -11785,7 +11768,7 @@ export interface PageFirst {
   anyone?: PageAnyoneRole
 }
 /** Publish one version of an artifact as a whole release that replaces the live one at once. Exactly one of first, for an artifact with no page, and pageId with expectedChange, for a page that exists; anything else is refused invalid_request. Only the named version goes out: earlier versions and comments stay here. */
-export interface PagePublishParams {
+export interface PagesPublishParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
@@ -11799,14 +11782,14 @@ export interface PagePublishParams {
   /** The page to update. */
   pageId?: CloudPageId
   /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
-  expectedChange?: number
+  ifRevision?: number
 }
 /** List a page's releases, the newest first. Nessa pages removes old ones in time. */
-export interface PageReleasesParams {
+export interface PagesListReleasesParams {
   /** The page. */
   pageId: CloudPageId
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One release of a page. */
 export interface PageRelease {
@@ -11819,80 +11802,80 @@ export interface PageRelease {
   /** Who made it. Absent when they are not on the page's list any more, or the list could not be read. */
   by?: string
   /** When it was made, in milliseconds since the Unix epoch. */
-  at: number
+  atMs: number
   /** When it last went live. Absent for one that never did, in milliseconds since the Unix epoch. */
-  lastLiveAt?: number
+  lastLiveAtMs?: number
   /** Whether it is the one people see. */
   live: boolean
 }
 /** One page of releases. */
-export interface PageReleasesResult {
+export interface PagesListReleasesResult {
   /** These releases. */
-  releases: PageRelease[]
+  items: PageRelease[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
 /** Make an earlier release the one people see, or bring a page that was taken down back with it. What people saved in the page stays. */
-export interface PageRestoreParams {
+export interface PagesRestoreReleaseParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
   pageId: CloudPageId
   /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
-  expectedChange: number
+  ifRevision: number
   /** The release to show. */
   release: CloudReleaseId
   /** The release goes live because it is the page's draft. When someone closed or replaced that draft, the call is refused stale_change and changes nothing. */
   fromDraft?: boolean
 }
 /** Choose who can open a page and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a public page gets the name given, and any other a new random one. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
-export interface PageSetAccessParams {
+export interface PagesSetAccessParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
   pageId: CloudPageId
   /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
-  expectedChange: number
+  ifRevision: number
   /** Who can open it. */
   access: PageAccess
   /** As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request otherwise. */
   name?: string
 }
 /** Give a page that opens by its link a new link. The earlier one stops at once, also for people who have the page open and are not on its list. The page stays up and its key stays the same. Refused invalid_request when the page doesn't open by a link. The owner only. */
-export interface PageReplaceLinkParams {
+export interface PagesReplaceLinkParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
   pageId: CloudPageId
   /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
-  expectedChange: number
+  ifRevision: number
 }
 /** Change what the owner allows on a page. */
-export interface PageSetOptionsParams {
+export interface PagesSetOptionsParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
   pageId: CloudPageId
   /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
-  expectedChange: number
+  ifRevision: number
   /** All of them, as they should be. */
   options: PageOptions
 }
 /** Change how a page is used together. It holds for everyone who has it open before this is answered. */
-export interface PageSetLiveParams {
+export interface PagesSetLiveParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
   pageId: CloudPageId
   /** PageLive.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
-  expectedLiveChange: number
+  ifLiveRevision: number
   /** Whether people use it together, live. */
   together: boolean
   /** What people who are not on the list may do. Absent for nothing. Refused invalid_request when private. */
   anyone?: PageAnyoneRole
 }
 /** Let Nessa's servers unlock one private page, or stop it. The latest answer stands. Refused invalid_request while public. */
-export interface PageSetServerUnlockParams {
+export interface PagesSetServerUnlockParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
@@ -11903,25 +11886,25 @@ export interface PageSetServerUnlockParams {
   confirmed: boolean
 }
 /** Take a page down. Its address stops opening it for everyone at once. The artifact here stays, and publishing again brings the page back at the same address. The owner only. */
-export interface PageTakeDownParams {
+export interface PagesUnpublishParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
   pageId: CloudPageId
   /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
-  expectedChange: number
+  ifRevision: number
 }
 /** Delete a page for good, with everything people saved in it and all its releases. Its address is never used again. The artifact here stays. The owner only. */
-export interface PageDeleteParams {
+export interface PagesDeleteParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
   pageId: CloudPageId
   /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
-  expectedChange: number
+  ifRevision: number
 }
 /** The page is gone. */
-export interface PageDeleteResult {
+export interface PagesDeleteResult {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
@@ -11953,19 +11936,19 @@ export interface PagePerson {
   /** The number both people can compare to know the key went to the right person. Absent for a public page. */
   checkCode?: string
   /** This person's own change number: only changes to their role or state count. Of two answers about them, the higher number is newer; whether they are here comes from the list read last. */
-  change: number
+  revision: number
 }
 /** List who is on a page's list, the oldest invite first. */
-export interface PagePeopleParams {
+export interface PagesListPeopleParams {
   /** The page. */
   pageId: CloudPageId
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One page of people. */
-export interface PagePeopleResult {
+export interface PagesListPeopleResult {
   /** These people. */
-  people: PagePerson[]
+  items: PagePerson[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
@@ -11978,7 +11961,7 @@ export const PageInviteRole = {
 } as const
 export type PageInviteRole = (typeof PageInviteRole)[keyof typeof PageInviteRole]
 /** Invite someone by email. A Nessa user can open a private page once a device of the owner's has passed the key; anyone else is sent an invite to sign up first. The invitation never names a private page. The owner only. */
-export interface PageInviteParams {
+export interface PagesInviteParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
@@ -11989,7 +11972,7 @@ export interface PageInviteParams {
   role: PageInviteRole
 }
 /** Change what someone may do on a page. The owner only, and never the owner's own role. */
-export interface PageSetRoleParams {
+export interface PagesSetRoleParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
@@ -11997,12 +11980,12 @@ export interface PageSetRoleParams {
   /** Whose role. */
   personId: PagePersonId
   /** PagePerson.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
-  expectedPersonChange: number
+  ifPersonRevision: number
   /** What they may do. */
   role: PageInviteRole
 }
 /** Remove someone from a page's list. It is answered once it is closed for them. The owner only. */
-export interface PageRemovePersonParams {
+export interface PagesRemovePersonParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
@@ -12010,7 +11993,7 @@ export interface PageRemovePersonParams {
   /** Who to remove. */
   personId: PagePersonId
   /** PagePerson.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
-  expectedPersonChange: number
+  ifPersonRevision: number
 }
 /** The person after the change. */
 export interface PagePersonResult {
@@ -12020,14 +12003,14 @@ export interface PagePersonResult {
   person: PagePerson
 }
 /** They are no longer on the page. */
-export interface PageRemovePersonResult {
+export interface PagesRemovePersonResult {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** Who was removed. */
   personId: PagePersonId
 }
 /** Make an artifact here from a page whose owner allows copies. It is a separate app with no saved content, and publishing it makes a new page. */
-export interface PageCopyParams {
+export interface PagesCopyParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page's link. Whatever follows # is dropped before the link is sent, recorded or logged. */
@@ -12036,7 +12019,7 @@ export interface PageCopyParams {
   place: ArtifactPlace
 }
 /** Get a page's live release as an artifact here, to build on and publish back to the same page. An artifact already checked out here gets the release as a new version, unless it has versions that were never published (unpublished_versions). */
-export interface PageCheckOutParams {
+export interface PagesCreateArtifactParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
@@ -12058,7 +12041,7 @@ export interface PageArtifactResult {
   release: CloudReleaseId
 }
 /** Read how the artifact here stands to what is live on its page: before publishing, and to show that someone else published in between. */
-export interface PageStandingParams {
+export interface PagesGetStandingParams {
   /** The page. */
   pageId: CloudPageId
 }
@@ -12071,10 +12054,10 @@ export interface PageLiveRelease {
   /** Their name. Absent when it is not known. */
   by?: string
   /** When it went live, in milliseconds since the Unix epoch. Absent when the page is taken down. */
-  at?: number
+  atMs?: number
 }
 /** How the artifact here stands to its page. */
-export interface PageStandingResult {
+export interface PagesGetStandingResult {
   /** The page. */
   pageId: CloudPageId
   /** This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number. */
@@ -12095,7 +12078,7 @@ export interface PageStandingResult {
   you?: PagePersonId
 }
 /** Publish a version for builders and testers only, replacing the draft before it. The live page and what people saved in it are untouched. */
-export interface PagePublishDraftParams {
+export interface PagesPublishDraftParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
@@ -12105,10 +12088,10 @@ export interface PagePublishDraftParams {
   /** The version to try. */
   version: ArtifactVersion
   /** The draft it replaces, as the caller last read it; absent when none was open. Another draft opened since is refused stale_change. */
-  replaces?: CloudReleaseId
+  ifDraft?: CloudReleaseId
 }
 /** Close the draft and delete its test content. */
-export interface PageCloseDraftParams {
+export interface PagesCloseDraftParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
@@ -12119,30 +12102,30 @@ export interface PageCloseDraftParams {
 /** One earlier copy of what people saved in a page. */
 export type PageSaveId = string
 /** List the earlier copies of what people saved in a page, the newest first. Releases are separate: they hold the app, not its content. */
-export interface PageSavesParams {
+export interface PagesListSavesParams {
   /** The page. */
   pageId: CloudPageId
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One earlier copy of a page's saved content. */
 export interface PageSave {
   /** The copy. */
   saveId: PageSaveId
   /** When it was made, in milliseconds since the Unix epoch. */
-  at: number
+  atMs: number
   /** Who put another copy back, which made this one. Absent for one Nessa pages made by itself. */
   by?: string
 }
 /** One page of earlier copies. */
-export interface PageSavesResult {
+export interface PagesListSavesResult {
   /** These copies. */
-  saves: PageSave[]
+  items: PageSave[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
 /** Put an earlier copy of a page's saved content back, for everyone. The content as it is now is saved as a new copy first. The release people see stays. The owner only. */
-export interface PageRestoreSaveParams {
+export interface PagesRestoreSaveParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The page. */
@@ -12150,10 +12133,10 @@ export interface PageRestoreSaveParams {
   /** The copy to put back. */
   saveId: PageSaveId
   /** PageLive.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
-  expectedLiveChange: number
+  ifLiveRevision: number
 }
 /** The copy is back. */
-export interface PageRestoreSaveResult {
+export interface PagesRestoreSaveResult {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The copy made of the content it replaced, to put back in turn. Absent when the page held nothing. */
@@ -12162,11 +12145,11 @@ export interface PageRestoreSaveResult {
   page: Page
 }
 /** Count a page's visits by day. It says nothing about who visited. */
-export interface PageVisitsParams {
+export interface PagesListVisitsParams {
   /** The page. */
   pageId: CloudPageId
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One day's visits. */
 export interface PageVisitDay {
@@ -12176,26 +12159,26 @@ export interface PageVisitDay {
   visits: number
 }
 /** One page of days, the newest first. A day nobody visited is absent. */
-export interface PageVisitsResult {
+export interface PagesListVisitsResult {
   /** These days. */
-  days: PageVisitDay[]
+  items: PageVisitDay[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
 /** Why copies in Nessa Cloud were not read or changed. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_conflict: the request id was already used for something else. copy_unreadable: the copy does not open with this account's key or was changed. copies_storage_unavailable: this gateway could not read or keep its own record; applied says whether anything changed. */
 export const CopiesErrorCode = {
   VaultLocked: "vault_locked",
-  NessaCloudNotConfigured: "nessa_cloud_not_configured",
-  NessaCloudNotConnected: "nessa_cloud_not_connected",
-  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
+  CloudNotSetUp: "cloud_not_set_up",
+  CloudNotConnected: "cloud_not_connected",
+  CloudUnreachable: "cloud_unreachable",
   AccountKeyMissing: "account_key_missing",
   ArtifactNotFound: "artifact_not_found",
   ComputerNotFound: "computer_not_found",
   CopyNotFound: "copy_not_found",
   NotCopyable: "not_copyable",
-  RequestConflict: "request_conflict",
+  RequestReused: "request_reused",
   CopyUnreadable: "copy_unreadable",
-  CopiesStorageUnavailable: "copies_storage_unavailable",
+  Unavailable: "unavailable",
 } as const
 export type CopiesErrorCode = (typeof CopiesErrorCode)[keyof typeof CopiesErrorCode]
 /** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, the vault is locked, this computer has no account key yet, or storage failed; it goes on by itself once that ends. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
@@ -12222,7 +12205,7 @@ export interface CopiesStatus {
   /** How many artifacts can't be copied, such as one that is too large. */
   failed: number
   /** When a copy was last sent. Absent before the first, in milliseconds since the Unix epoch. */
-  lastCopiedAt?: number
+  lastCopiedAtMs?: number
 }
 /** Turn copies on or off for this computer. Off deletes this computer's copies from Nessa Cloud. */
 export interface CopiesSetParams {
@@ -12258,17 +12241,17 @@ export interface CopyComputer {
   /** How many artifacts it has copied. */
   copies: number
   /** When it last sent a copy. Absent before the first, or when Nessa Cloud does not say, in milliseconds since the Unix epoch. */
-  lastCopiedAt?: number
+  lastCopiedAtMs?: number
 }
 /** List the account's other computers that keep copies. */
-export interface CopiesComputersParams {
+export interface CopiesListComputersParams {
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One page of computers. */
-export interface CopiesComputersResult {
+export interface CopiesListComputersResult {
   /** These computers. */
-  computers: CopyComputer[]
+  items: CopyComputer[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
@@ -12279,7 +12262,7 @@ export interface CopyRow {
   /** Its file name. */
   name: string
   /** Its media type. */
-  mimeType: string
+  mediaType: string
   /** Its kind. */
   kind: ArtifactKind
   /** Its length in bytes. */
@@ -12287,21 +12270,21 @@ export interface CopyRow {
   /** The version copied, the newest one sent. */
   version: ArtifactVersion
   /** When that version was recorded, in milliseconds since the Unix epoch. */
-  recordedAt: number
+  recordedAtMs: number
   /** When it was copied, in milliseconds since the Unix epoch. */
-  copiedAt: number
+  copiedAtMs: number
 }
 /** List what one computer has copied, in a fixed order. It answers from Nessa Cloud, whether or not that computer is on. */
 export interface CopiesListParams {
   /** The computer. */
   computerId: CloudDeviceId
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One page of copies. */
 export interface CopiesListResult {
   /** These copies. */
-  copies: CopyRow[]
+  items: CopyRow[]
   /** How many copies in this part of the list could not be opened on this computer. They are left out of copies. */
   unreadable: number
   /** Present when later rows may remain: pass it as cursor for the next page. */
@@ -12352,11 +12335,11 @@ export interface CopiesReadParams {
 }
 /** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. account_key_replaced: somebody made a new key without the recovery code, and the person has to decide first. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_needed: only the recovery code can do this; ask for it and send it along. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. account_key_storage_unavailable: this device could not read or keep the key; applied says whether anything changed. account_key_audit_unavailable: the change's record could not be written, so it was not made. */
 export const AccountKeyErrorCode = {
-  NotAvailableYet: "not_available_yet",
+  NotSupported: "not_supported",
   VaultLocked: "vault_locked",
-  NessaCloudNotConfigured: "nessa_cloud_not_configured",
-  NessaCloudNotConnected: "nessa_cloud_not_connected",
-  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
+  CloudNotSetUp: "cloud_not_set_up",
+  CloudNotConnected: "cloud_not_connected",
+  CloudUnreachable: "cloud_unreachable",
   AccountKeyExists: "account_key_exists",
   AccountKeyMissing: "account_key_missing",
   AccountKeyReplaced: "account_key_replaced",
@@ -12368,9 +12351,9 @@ export const AccountKeyErrorCode = {
   DeviceNotFound: "device_not_found",
   LastDevice: "last_device",
   NotConfirmed: "not_confirmed",
-  RequestConflict: "request_conflict",
-  AccountKeyStorageUnavailable: "account_key_storage_unavailable",
-  AccountKeyAuditUnavailable: "account_key_audit_unavailable",
+  RequestReused: "request_reused",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
 } as const
 export type AccountKeyErrorCode =
   (typeof AccountKeyErrorCode)[keyof typeof AccountKeyErrorCode]
@@ -12395,7 +12378,7 @@ export interface AccountKeyRequest {
   /** Whether the person said here that the numbers match. */
   confirmed: boolean
   /** When the request ends, in milliseconds since the Unix epoch. */
-  expiresAt: number
+  expiresAtMs: number
 }
 /** The account key, seen from this device. It never holds the key. */
 export interface AccountKeyStatus {
@@ -12447,19 +12430,19 @@ export interface AccountApproval {
   /** The number that device shows too. The person checks that they match. */
   number: string
   /** When it asked, in milliseconds since the Unix epoch. */
-  askedAt: number
+  askedAtMs: number
   /** When the request ends, in milliseconds since the Unix epoch. */
-  expiresAt: number
+  expiresAtMs: number
 }
 /** List the devices asking for the account key. */
-export interface AccountKeyApprovalsParams {
+export interface AccountKeyListApprovalsParams {
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One page of requests, the oldest first. A request is listed once its number can be shown. */
-export interface AccountKeyApprovalsResult {
+export interface AccountKeyListApprovalsResult {
   /** These requests. */
-  approvals: AccountApproval[]
+  items: AccountApproval[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
   /** Present and true while a device asks and its number can't be shown yet. Ask again soon: the request is listed once the number is known. */
@@ -12475,7 +12458,7 @@ export interface AccountKeyApproveParams {
   number: string
 }
 /** Say on the device asking for the key that its number matches the approving device's. The key is taken only after both devices said so, so a dishonest server can't pass one of its own. */
-export interface AccountKeyConfirmParams {
+export interface AccountKeyConfirmRequestParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** This device's request. */
@@ -12506,14 +12489,14 @@ export interface AccountDevice {
   signedIn: boolean
 }
 /** List the account's devices: the ones that may hold its key first, then the others that are signed in. */
-export interface AccountKeyDevicesParams {
+export interface AccountKeyListDevicesParams {
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One page of devices: the ones that may hold the account key, the oldest first, and then the others, the newest sign-in first. */
-export interface AccountKeyDevicesResult {
+export interface AccountKeyListDevicesResult {
   /** These devices. */
-  devices: AccountDevice[]
+  items: AccountDevice[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
@@ -12559,7 +12542,7 @@ export interface AccountKeySetServerAccessParams {
 /** One time Nessa's servers unlocked something, or tried to. */
 export interface AccountKeyUnlock {
   /** When, in milliseconds since the Unix epoch. */
-  at: number
+  atMs: number
   /** What it was, by its name when this device can read it. */
   what: string
   /** The task it was for. */
@@ -12568,23 +12551,23 @@ export interface AccountKeyUnlock {
   allowed: boolean
 }
 /** List when Nessa's servers unlocked the account's things. */
-export interface AccountKeyUnlocksParams {
+export interface AccountKeyListUnlocksParams {
   /** The previous page's next; absent for the first page. */
-  cursor?: ListCursor
+  after?: ListCursor
 }
 /** One page of unlocks, the newest first. */
-export interface AccountKeyUnlocksResult {
+export interface AccountKeyListUnlocksResult {
   /** These unlocks. */
-  unlocks: AccountKeyUnlock[]
+  items: AccountKeyUnlock[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
 /** Why the account's usage could not be read. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here, or Nessa Cloud no longer takes its sign-in; sign in again. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer, its answer could not be read, or the account changed while it was asked. Show no numbers rather than old ones as new. */
 export const CloudUsageErrorCode = {
   VaultLocked: "vault_locked",
-  NessaCloudNotConfigured: "nessa_cloud_not_configured",
-  NessaCloudNotConnected: "nessa_cloud_not_connected",
-  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
+  CloudNotSetUp: "cloud_not_set_up",
+  CloudNotConnected: "cloud_not_connected",
+  CloudUnreachable: "cloud_unreachable",
 } as const
 export type CloudUsageErrorCode =
   (typeof CloudUsageErrorCode)[keyof typeof CloudUsageErrorCode]
@@ -12620,22 +12603,22 @@ export interface CloudUsage {
   /** The largest one page may be, in bytes. */
   pageBytes: number
   /** When Nessa Cloud was asked, in milliseconds since the Unix epoch. */
-  readAt: number
+  readAtMs: number
 }
 /** A kind of tab an installed app may ask for. page: a web page. chat: a chat in the app's own project. */
-export const TabKind = { Page: "page", Chat: "chat" } as const
+export const TabKind = { Page: "page", Session: "session" } as const
 export type TabKind = (typeof TabKind)[keyof typeof TabKind]
 /** Ask to open one tab beside the app, from an installed app's own session only. The gateway decides and opens nothing itself; the window opens the tab on a yes. Admitted when the person left workspace.change on, and what it names by app_call.shape. Exactly the field its kind needs is given, or the ask is invalid_request. A person's session is refused forbidden. */
-export interface TabOpenParams {
+export interface WindowOpenTabParams {
   /** What to open. */
   kind: TabKind
   /** For a page: an http or https address with no user name or password in it. */
   url?: string
   /** For a chat: the chat, in the app's own project. */
-  conversationId?: string
+  sessionId?: string
 }
 /** The app may open the tab it asked for. */
-export interface TabOpenResult {
+export interface WindowOpenTabResult {
   /** Every kind of tab the app may open now, each decided by the same policy as the one asked for. */
   opens: TabKind[]
 }
@@ -12646,10 +12629,10 @@ export type ProviderProbeErrorCode =
 /** Why an installed app's tab was refused. app_tabs_off: the app may not open tabs; the person turns that on in Settings. app_tab_not_its_own: the chat is not in the app's own project or does not exist, which are not told apart so an app cannot look for others. forbidden: policy refuses this kind of tab to the app. temporarily_unavailable: it could not be decided now. */
 export const TabErrorCode = {
   InvalidRequest: "invalid_request",
-  AppTabsOff: "app_tabs_off",
-  AppTabNotItsOwn: "app_tab_not_its_own",
-  Forbidden: "forbidden",
-  TemporarilyUnavailable: "temporarily_unavailable",
+  PluginTabsOff: "plugin_tabs_off",
+  PluginTabNotItsOwn: "plugin_tab_not_its_own",
+  NotAllowed: "not_allowed",
+  Busy: "busy",
 } as const
 export type TabErrorCode = (typeof TabErrorCode)[keyof typeof TabErrorCode]
 /** A provider that rents machines. boat is the account signed in for cloud boxes and has no GPUs. */
@@ -12698,7 +12681,7 @@ export interface ComputeAccount {
 /** Every provider and whether it is connected (compute.accounts, compute.connect, compute.disconnect). */
 export interface ComputeAccounts {
   /** One entry for each provider. */
-  accounts: ComputeAccount[]
+  items: ComputeAccount[]
   /** Every provider is included. */
   complete: true
 }
@@ -12739,7 +12722,7 @@ export interface ComputeOffer {
 /** What a provider rents now (compute.offers). */
 export interface ComputeOffers {
   /** The shapes. */
-  offers: ComputeOffer[]
+  items: ComputeOffer[]
   /** False when some were left out because the answer would not fit one frame. */
   complete: boolean
 }
@@ -12765,7 +12748,7 @@ export interface ComputePrices {
   /** The day someone last compared the list with the providers' pages, as YYYY-MM-DD. Left out when there is no list yet. */
   checkedOn?: string
   /** One for each shape. Empty when there is no list yet. */
-  prices: ComputePrice[]
+  items: ComputePrice[]
   /** False when some were left out because the answer would not fit one frame. */
   complete: boolean
 }
@@ -12791,7 +12774,7 @@ export interface ComputeMachine {
   /** Its state now. */
   state: ComputeMachineState
   /** When its time is up, in Unix seconds. 0 when its labels cannot be read. */
-  endsAt: number
+  endsAtSeconds: number
 }
 /** A group of equal machines, read from the provider. */
 export interface ComputeGroup {
@@ -12813,12 +12796,12 @@ export interface ComputeGroupSummary {
   /** Whether every machine is ready. */
   ready: boolean
   /** When the first of them runs out of time, in Unix seconds. */
-  endsAt: number
+  endsAtSeconds: number
 }
 /** The groups that run at a provider (compute.groups). */
 export interface ComputeGroups {
   /** By name. */
-  groups: ComputeGroupSummary[]
+  items: ComputeGroupSummary[]
   /** False when some were left out because the answer would not fit one frame. */
   complete: boolean
 }
@@ -12854,7 +12837,7 @@ export interface ComputeStopResult {
 /** The addresses a group's machines reach each other by (compute.addresses). */
 export interface ComputeAddresses {
   /** In the order of the machines. */
-  addresses: ComputeAddress[]
+  items: ComputeAddress[]
   /** False when some were left out because the answer would not fit one frame. */
   complete: boolean
 }
@@ -12967,7 +12950,7 @@ export const passiveReadTiming = {
   deliveryTimeoutMs: 30000,
   minRequestTimeoutMs: 45000,
 } as const
-/** How long an MCP App's calls can take the gateway: a destructive tool's review waits up to reviewDeadlineMs for the person, then the call itself up to callTimeoutMs; a resource read up to readTimeoutMs; clientAllowanceMs covers audit writes, the response and scheduling. callDeadlineMs is reviewDeadlineMs + callTimeoutMs + clientAllowanceMs. callDeadlineMs is the time limit of the methods, and a client waits the travel time longer, for mcp.callTool and mcp.sendMessage, each of which can wait on a review, and for mcp.readResource and mcp.updateModelContext too, whose own steps fit within it; giving up sooner would drop an answer the gateway may still send. These bound a request to an open conversation. A closed one is opened first, the agent's launch and startup, and only then does the request's own budget, a review's among them, begin. No published deadline covers that opening, so a client that gives up then may still drop an answer the gateway sends later. */
+/** How long an MCP App's calls can take the gateway: a destructive tool's review waits up to reviewDeadlineMs for the person, then the call itself up to callTimeoutMs; a resource read up to readTimeoutMs; clientAllowanceMs covers audit writes, the response and scheduling. callDeadlineMs is reviewDeadlineMs + callTimeoutMs + clientAllowanceMs. callDeadlineMs is the time limit of the methods, and a client waits the travel time longer, for mcpApps.callTool and mcpApps.sendMessage, each of which can wait on a review, and for mcpApps.getResource and mcpApps.setModelContext too, whose own steps fit within it; giving up sooner would drop an answer the gateway may still send. These bound a request to an open conversation. A closed one is opened first, the agent's launch and startup, and only then does the request's own budget, a review's among them, begin. No published deadline covers that opening, so a client that gives up then may still drop an answer the gateway sends later. */
 export const mcpAppCallTiming = {
   reviewDeadlineMs: 300000,
   callTimeoutMs: 60000,
@@ -12975,7 +12958,7 @@ export const mcpAppCallTiming = {
   clientAllowanceMs: 10000,
   callDeadlineMs: 370000,
 } as const
-/** How mcpServers.inspect is bounded: one inspection runs at most deadlineMs, reads at most maxToolPages pages of tools and maxUiReads UI resources, and at most maxConcurrent run at once. The method's time limit is requestDeadlineMs, the deadline plus clientAllowanceMs for stopping the server, the audit records and the response; a client waits the travel time longer. */
+/** How mcpServers.check is bounded: one inspection runs at most deadlineMs, reads at most maxToolPages pages of tools and maxUiReads UI resources, and at most maxConcurrent run at once. The method's time limit is requestDeadlineMs, the deadline plus clientAllowanceMs for stopping the server, the audit records and the response; a client waits the travel time longer. */
 export const mcpServerInspect = {
   deadlineMs: 30000,
   maxToolPages: 8,
@@ -12984,7 +12967,7 @@ export const mcpServerInspect = {
   clientAllowanceMs: 10000,
   requestDeadlineMs: 40000,
 } as const
-/** The SDK's rules for a stored MCP server, as x-mcpServerRules publishes them: at most maxServers servers, the managed one included; a name of 1 to nameMaxBytes bytes; at most maxArgs arguments of at most argMaxBytes bytes each; a variable name of 1 to environmentNameMaxBytes bytes. The gateway refuses past them (mcp_servers_invalid); a client may refuse early by reading these. */
+/** The SDK's rules for a stored MCP server, as x-mcpServerRules publishes them: at most maxServers servers, the managed one included; a name of 1 to nameMaxBytes bytes; at most maxArgs arguments of at most argMaxBytes bytes each; a variable name of 1 to environmentNameMaxBytes bytes. The gateway refuses past them (mcp_server_invalid); a client may refuse early by reading these. */
 export const mcpServerRules = {
   maxServers: 16,
   nameMaxBytes: 64,
@@ -12992,7 +12975,7 @@ export const mcpServerRules = {
   argMaxBytes: 8192,
   environmentNameMaxBytes: 256,
 } as const
-/** A channel's bounds, as x-channelRules publishes them: at most maxChannels per person; a name of 1 to maxNameChars characters once trimmed; notes of at most maxNotesBytes bytes; at most maxResources files and folders of at most maxResourceBytes bytes of paths in all; each path at most maxPathBytes bytes. The gateway refuses past them (invalid_request, channel_limit_reached); a client may refuse early by reading these. */
+/** A channel's bounds, as x-channelRules publishes them: at most maxChannels per person; a name of 1 to maxNameChars characters once trimmed; notes of at most maxNotesBytes bytes; at most maxResources files and folders of at most maxResourceBytes bytes of paths in all; each path at most maxPathBytes bytes. The gateway refuses past them (invalid_request, project_limit_reached); a client may refuse early by reading these. */
 export const channelRules = {
   maxChannels: 1000,
   maxNameChars: 80,
@@ -13115,11 +13098,11 @@ export const bounds = {
   maxMcpDomainBytes: 512,
   maxMcpRemoteMessageCharacters: 512,
 } as const
-/** Kind/metadata relationships derived from ConversationEvent's JSON Schema conditionals. */
+/** Kind/metadata relationships derived from SessionEvent's JSON Schema conditionals. */
 export const conversationEventMetadataRules = [
   {
     kind: "turn.accepted",
-    required: ["executionId", "status"],
+    required: ["turnId", "status"],
     forbidden: ["toolId", "name", "outcome"],
     values: {
       status: ["accepted"],
@@ -13135,7 +13118,7 @@ export const conversationEventMetadataRules = [
   },
   {
     kind: "turn.started",
-    required: ["executionId", "status"],
+    required: ["turnId", "status"],
     forbidden: ["toolId", "name", "outcome"],
     values: {
       status: ["running"],
@@ -13151,7 +13134,7 @@ export const conversationEventMetadataRules = [
   },
   {
     kind: "turn.ended",
-    required: ["executionId", "status", "outcome"],
+    required: ["turnId", "status", "outcome"],
     forbidden: ["toolId", "name"],
     values: {
       status: ["settled"],
@@ -13167,7 +13150,7 @@ export const conversationEventMetadataRules = [
   },
   {
     kind: "tool.updated",
-    required: ["executionId", "toolId"],
+    required: ["turnId", "toolId"],
     forbidden: ["outcome"],
     values: {
       status: ["pending", "running", "completed", "failed"],
@@ -13184,7 +13167,7 @@ export const conversationEventMetadataRules = [
   {
     kind: "state.changed",
     required: ["status"],
-    forbidden: ["executionId", "toolId", "name", "outcome"],
+    forbidden: ["turnId", "toolId", "name", "outcome"],
     values: {
       status: ["opened"],
       outcome: [
@@ -13199,7 +13182,7 @@ export const conversationEventMetadataRules = [
   },
   {
     kind: "state.changed",
-    required: ["executionId", "status", "outcome"],
+    required: ["turnId", "status", "outcome"],
     forbidden: ["toolId", "name"],
     values: {
       status: ["settlement_updated"],
@@ -13215,7 +13198,7 @@ export const conversationEventMetadataRules = [
   },
   {
     kind: "state.changed",
-    required: ["executionId", "status"],
+    required: ["turnId", "status"],
     forbidden: ["toolId", "name", "outcome"],
     values: {
       status: [
@@ -13244,488 +13227,488 @@ export const conversationEventMetadataRules = [
   },
 ] as const
 export const ProductMethod = {
-  SessionAuthenticate: "session.authenticate",
-  AuthSession: "auth.session",
-  SessionRefresh: "session.refresh",
-  ServerHealth: "server.health",
-  ServerReach: "server.reach",
-  ProvidersCloseIssue: "providers.closeIssue",
-  ProvidersProbe: "providers.probe",
-  ServerActivity: "server.activity",
-  ServerDrain: "server.drain",
-  ServerReopen: "server.reopen",
-  CredentialIssue: "credential.issue",
-  CredentialIssueWindow: "credential.issueWindow",
-  CredentialList: "credential.list",
-  CredentialRevoke: "credential.revoke",
-  GroupList: "group.list",
-  GroupMembers: "group.members",
-  GroupCreate: "group.create",
-  PersonRename: "person.rename",
-  PersonMembership: "person.membership",
-  PersonInvite: "person.invite",
-  PersonInvites: "person.invites",
-  PersonWithdrawInvite: "person.withdrawInvite",
-  PersonRemove: "person.remove",
-  PersonRestore: "person.restore",
-  PersonSetRole: "person.setRole",
-  GroupRename: "group.rename",
-  GroupMove: "group.move",
-  GroupDelete: "group.delete",
-  GroupAddMember: "group.addMember",
-  GroupRemoveMember: "group.removeMember",
-  BrowserLoginCode: "browser.loginCode",
-  ConversationCreate: "conversation.create",
-  ConversationRead: "conversation.read",
-  ConversationRecordsHead: "conversation.recordsHead",
-  ConversationRecordsPage: "conversation.recordsPage",
-  ConversationList: "conversation.list",
-  ConversationObserve: "conversation.observe",
-  ConversationSend: "conversation.send",
-  ConversationSteer: "conversation.steer",
-  ConversationRemove: "conversation.remove",
-  ConversationStop: "conversation.stop",
-  ConversationReceipt: "conversation.receipt",
-  ConversationMessage: "conversation.message",
-  ConversationMessageStatus: "conversation.messageStatus",
-  ConversationAnswer: "conversation.answer",
-  ConversationPermissionReview: "conversation.permissionReview",
-  ConversationQuestionReview: "conversation.questionReview",
-  ConversationAnswerQuestion: "conversation.answerQuestion",
-  ConversationCancel: "conversation.cancel",
-  ConversationClose: "conversation.close",
-  ConversationArchive: "conversation.archive",
-  ConversationUnarchive: "conversation.unarchive",
-  ConversationRename: "conversation.rename",
-  ConversationDecisions: "conversation.decisions",
-  ConversationPauseAutoPick: "conversation.pauseAutoPick",
-  DecisionExplain: "decision.explain",
-  DecisionLog: "decision.log",
-  DecisionOverview: "decision.overview",
-  DecisionHelperSettings: "decision.helperSettings",
-  DecisionSetHelper: "decision.setHelper",
-  DecisionHelperQueue: "decision.helperQueue",
-  DecisionShowAnyway: "decision.showAnyway",
-  DecisionForgetNote: "decision.forgetNote",
-  ProjectRules: "project.rules",
-  RuleChange: "rule.change",
-  ConversationDelete: "conversation.delete",
-  ConversationReorder: "conversation.reorder",
-  ArtifactRead: "artifact.read",
-  ArtifactGet: "artifact.get",
-  ArtifactVersions: "artifact.versions",
-  ArtifactLibrary: "artifact.library",
-  ArtifactOpened: "artifact.opened",
-  ArtifactRevise: "artifact.revise",
-  ArtifactSave: "artifact.save",
-  TabOpen: "tab.open",
-  RecordList: "record.list",
-  RecordRead: "record.read",
-  RecordWrite: "record.write",
-  RecordDelete: "record.delete",
-  ReferenceOpen: "reference.open",
-  ArtifactComments: "artifact.comments",
-  ArtifactReplies: "artifact.replies",
-  ArtifactComment: "artifact.comment",
-  ArtifactReply: "artifact.reply",
-  ArtifactResolve: "artifact.resolve",
-  AttachmentBegin: "attachment.begin",
-  AttachmentWrite: "attachment.write",
-  AgentAccountList: "agentAccount.list",
-  AgentAccountAdd: "agentAccount.add",
-  AgentAccountRename: "agentAccount.rename",
-  AgentAccountSetDefault: "agentAccount.setDefault",
-  AgentAccountSetKey: "agentAccount.setKey",
-  AgentAccountRemove: "agentAccount.remove",
-  AgentAccountSignInCommand: "agentAccount.signInCommand",
-  AwayKeyList: "awayKey.list",
-  AwayKeySave: "awayKey.save",
-  AwayKeyForget: "awayKey.forget",
-  AwayKeyLend: "awayKey.lend",
+  ConnectionAuthenticate: "connection.authenticate",
+  ConnectionGet: "connection.get",
+  ConnectionRefresh: "connection.refresh",
+  GatewayGetHealth: "gateway.getHealth",
+  GatewayGetReach: "gateway.getReach",
+  IssueProvidersCloseIssue: "issueProviders.closeIssue",
+  IssueProvidersCheck: "issueProviders.check",
+  GatewayGetActivity: "gateway.getActivity",
+  GatewayDrain: "gateway.drain",
+  GatewayReopen: "gateway.reopen",
+  CredentialsIssue: "credentials.issue",
+  CredentialsIssueForWindow: "credentials.issueForWindow",
+  CredentialsList: "credentials.list",
+  CredentialsRevoke: "credentials.revoke",
+  GroupsList: "groups.list",
+  GroupsListMembers: "groups.listMembers",
+  GroupsCreate: "groups.create",
+  PeopleRename: "people.rename",
+  OrganizationGetMembershipSource: "organization.getMembershipSource",
+  InvitesCreate: "invites.create",
+  InvitesList: "invites.list",
+  InvitesRevoke: "invites.revoke",
+  PeopleRemove: "people.remove",
+  PeopleRestore: "people.restore",
+  PeopleSetRole: "people.setRole",
+  GroupsRename: "groups.rename",
+  GroupsMove: "groups.move",
+  GroupsDelete: "groups.delete",
+  GroupsAddMember: "groups.addMember",
+  GroupsRemoveMember: "groups.removeMember",
+  CredentialsCreateLoginCode: "credentials.createLoginCode",
+  SessionsCreate: "sessions.create",
+  SessionsGet: "sessions.get",
+  SessionsGetRecordsHead: "sessions.getRecordsHead",
+  SessionsListRecords: "sessions.listRecords",
+  SessionsList: "sessions.list",
+  SessionsListAll: "sessions.listAll",
+  SessionsSend: "sessions.send",
+  SessionsSteer: "sessions.steer",
+  TurnsRemove: "turns.remove",
+  TurnsStop: "turns.stop",
+  SessionsGetReceipt: "sessions.getReceipt",
+  SessionsAddNote: "sessions.addNote",
+  SessionsGetNote: "sessions.getNote",
+  ReviewsAnswer: "reviews.answer",
+  ReviewsRead: "reviews.read",
+  QuestionsRead: "questions.read",
+  QuestionsAnswer: "questions.answer",
+  ReviewsCancel: "reviews.cancel",
+  SessionsClose: "sessions.close",
+  SessionsArchive: "sessions.archive",
+  SessionsUnarchive: "sessions.unarchive",
+  SessionsRename: "sessions.rename",
+  SessionsListDecisions: "sessions.listDecisions",
+  DecisionsSetAutoPick: "decisions.setAutoPick",
+  DecisionsExplain: "decisions.explain",
+  DecisionsListSettled: "decisions.listSettled",
+  DecisionsGetOverview: "decisions.getOverview",
+  DecisionsGetHelper: "decisions.getHelper",
+  DecisionsSetHelper: "decisions.setHelper",
+  DecisionsGetHelperQueue: "decisions.getHelperQueue",
+  DecisionsShowAnyway: "decisions.showAnyway",
+  DecisionsDeleteHelperNote: "decisions.deleteHelperNote",
+  ProjectsListRules: "projects.listRules",
+  ProjectsChangeRule: "projects.changeRule",
+  SessionsDelete: "sessions.delete",
+  SessionsReorderTurns: "sessions.reorderTurns",
+  ArtifactsRead: "artifacts.read",
+  ArtifactsGet: "artifacts.get",
+  ArtifactsListVersions: "artifacts.listVersions",
+  ArtifactsList: "artifacts.list",
+  ArtifactsMarkOpened: "artifacts.markOpened",
+  ArtifactsAddVersion: "artifacts.addVersion",
+  ArtifactsCreate: "artifacts.create",
+  WindowOpenTab: "window.openTab",
+  RecordsList: "records.list",
+  RecordsGet: "records.get",
+  RecordsSet: "records.set",
+  RecordsDelete: "records.delete",
+  WindowShow: "window.show",
+  ArtifactsListComments: "artifacts.listComments",
+  ArtifactsListReplies: "artifacts.listReplies",
+  ArtifactsAddComment: "artifacts.addComment",
+  ArtifactsAddReply: "artifacts.addReply",
+  ArtifactsResolveComment: "artifacts.resolveComment",
+  AttachmentsBeginUpload: "attachments.beginUpload",
+  AttachmentsWriteUpload: "attachments.writeUpload",
+  AgentAccountsList: "agentAccounts.list",
+  AgentAccountsAdd: "agentAccounts.add",
+  AgentAccountsRename: "agentAccounts.rename",
+  AgentAccountsSetDefault: "agentAccounts.setDefault",
+  AgentAccountsSetKey: "agentAccounts.setKey",
+  AgentAccountsDelete: "agentAccounts.delete",
+  AgentAccountsGetSignInCommand: "agentAccounts.getSignInCommand",
+  AwayKeysList: "awayKeys.list",
+  AwayKeysSet: "awayKeys.set",
+  AwayKeysDelete: "awayKeys.delete",
+  AwayKeysLend: "awayKeys.lend",
   AgentsList: "agents.list",
-  AgentsDescribe: "agents.describe",
+  AgentsListDetails: "agents.listDetails",
   AgentsApplyLaunchSources: "agents.applyLaunchSources",
   AgentsSetLaunchSource: "agents.setLaunchSource",
   AgentsSetNativeHooks: "agents.setNativeHooks",
   AgentsFollow: "agents.follow",
   FollowsStop: "follows.stop",
-  AgentsRuntimeStatus: "agents.runtimeStatus",
-  AgentsRecheckRuntimes: "agents.recheckRuntimes",
+  AgentsListRuntimes: "agents.listRuntimes",
+  AgentsCheckRuntimes: "agents.checkRuntimes",
   AgentsSetExecutablePath: "agents.setExecutablePath",
   AgentsSetEnabled: "agents.setEnabled",
-  ConversationSetApprovalMode: "conversation.setApprovalMode",
-  ConversationSetUsageLimitAutoContinue: "conversation.setUsageLimitAutoContinue",
-  ConversationCatalogueHead: "conversation.catalogueHead",
-  ConversationCatalogueManifest: "conversation.catalogueManifest",
-  ConversationCatalogueResolve: "conversation.catalogueResolve",
-  McpCallTool: "mcp.callTool",
-  McpReadResource: "mcp.readResource",
-  McpReleaseApp: "mcp.releaseApp",
-  McpSendMessage: "mcp.sendMessage",
-  McpUpdateModelContext: "mcp.updateModelContext",
+  SessionsSetApprovalMode: "sessions.setApprovalMode",
+  GatewaySetAutoContinue: "gateway.setAutoContinue",
+  SessionsGetCatalogHead: "sessions.getCatalogHead",
+  SessionsListCatalog: "sessions.listCatalog",
+  SessionsGetCatalogEntry: "sessions.getCatalogEntry",
+  McpAppsCallTool: "mcpApps.callTool",
+  McpAppsGetResource: "mcpApps.getResource",
+  McpAppsRelease: "mcpApps.release",
+  McpAppsSendMessage: "mcpApps.sendMessage",
+  McpAppsSetModelContext: "mcpApps.setModelContext",
   McpServersList: "mcpServers.list",
   McpServersSave: "mcpServers.save",
-  McpServersRemove: "mcpServers.remove",
-  McpServersInspect: "mcpServers.inspect",
+  McpServersDelete: "mcpServers.delete",
+  McpServersCheck: "mcpServers.check",
   McpServersAuthorize: "mcpServers.authorize",
   McpServersRevoke: "mcpServers.revoke",
-  AppsTrusted: "apps.trusted",
-  AppsUntrust: "apps.untrust",
-  AppsStarter: "apps.starter",
-  AppsReview: "apps.review",
-  AppsInstall: "apps.install",
-  AppsUpdate: "apps.update",
-  AppsInstalled: "apps.installed",
-  AppsRead: "apps.read",
-  AppsCatalogue: "apps.catalogue",
-  AppsCatalogueRead: "apps.catalogueRead",
-  AppsUninstall: "apps.uninstall",
-  AppsApproveVersion: "apps.approveVersion",
-  AppsBlockSource: "apps.blockSource",
-  AppsSetMounted: "apps.setMounted",
-  AppsPermissions: "apps.permissions",
-  AppsSetPermission: "apps.setPermission",
-  AppsIssueCredential: "apps.issueCredential",
-  AppsRevokeCredentials: "apps.revokeCredentials",
-  AppsStop: "apps.stop",
-  AppsTransferBegin: "apps.transferBegin",
-  AppsTransferWrite: "apps.transferWrite",
-  AppsTransferRead: "apps.transferRead",
-  PhoneEndpoint: "phone.endpoint",
-  PhoneAuthorize: "phone.authorize",
-  PhoneStatus: "phone.status",
-  PairingCreate: "pairing.create",
-  PairingPending: "pairing.pending",
-  PairingStatus: "pairing.status",
-  PairingApprove: "pairing.approve",
-  PairingDeny: "pairing.deny",
-  PairingCancel: "pairing.cancel",
-  PairingSetLinking: "pairing.setLinking",
-  PairingSetTunnel: "pairing.setTunnel",
-  PairingTunnel: "pairing.tunnel",
-  GithubLiveEvents: "github.liveEvents",
-  GithubStatus: "github.status",
+  PluginsListTrusted: "plugins.listTrusted",
+  PluginsRevokeTrust: "plugins.revokeTrust",
+  PluginsCreateStarter: "plugins.createStarter",
+  PluginsReview: "plugins.review",
+  PluginsInstall: "plugins.install",
+  PluginsUpdate: "plugins.update",
+  PluginsList: "plugins.list",
+  PluginsGetPackage: "plugins.getPackage",
+  PluginsListCatalog: "plugins.listCatalog",
+  PluginsGetCatalogPackage: "plugins.getCatalogPackage",
+  PluginsUninstall: "plugins.uninstall",
+  PluginsSetVersionApproved: "plugins.setVersionApproved",
+  PluginsSetSourceBlocked: "plugins.setSourceBlocked",
+  PluginsSetPinned: "plugins.setPinned",
+  PluginsGetPermissions: "plugins.getPermissions",
+  PluginsSetPermission: "plugins.setPermission",
+  PluginsIssueCredential: "plugins.issueCredential",
+  PluginsRevokeCredentials: "plugins.revokeCredentials",
+  PluginsStopSessions: "plugins.stopSessions",
+  PluginsBeginTransfer: "plugins.beginTransfer",
+  PluginsWriteTransfer: "plugins.writeTransfer",
+  PluginsReadTransfer: "plugins.readTransfer",
+  PhonesGetEndpoint: "phones.getEndpoint",
+  PhonesAuthorize: "phones.authorize",
+  PhonesGetAuthorization: "phones.getAuthorization",
+  PairingsCreate: "pairings.create",
+  PairingsList: "pairings.list",
+  PairingsGet: "pairings.get",
+  PairingsApprove: "pairings.approve",
+  PairingsDeny: "pairings.deny",
+  PairingsCancel: "pairings.cancel",
+  PairingsSetLinking: "pairings.setLinking",
+  PairingsSetTunnel: "pairings.setTunnel",
+  PairingsGetTunnel: "pairings.getTunnel",
+  GithubSetLiveEvents: "github.setLiveEvents",
+  GithubGetStatus: "github.getStatus",
   GithubConnect: "github.connect",
-  DevicesList: "devices.list",
-  GithubCancel: "github.cancel",
+  MachinesGetOverview: "machines.getOverview",
+  GithubCancelConnect: "github.cancelConnect",
   GithubDisconnect: "github.disconnect",
-  GithubRepositories: "github.repositories",
-  GithubFeed: "github.feed",
-  GithubComments: "github.comments",
+  GithubListRepositories: "github.listRepositories",
+  GithubGetFeed: "github.getFeed",
+  GithubListComments: "github.listComments",
   GithubAddComment: "github.addComment",
-  GithubReactComment: "github.reactComment",
-  GithubUnreactComment: "github.unreactComment",
-  PeerEnroll: "peer.enroll",
-  PeerList: "peer.list",
-  PeerForget: "peer.forget",
-  PeerRelay: "peer.relay",
-  PeerFollow: "peer.follow",
-  RemoteList: "remote.list",
-  RemoteAdd: "remote.add",
-  RemoteRemove: "remote.remove",
-  RemoteCredential: "remote.credential",
+  GithubAddReaction: "github.addReaction",
+  GithubRemoveReaction: "github.removeReaction",
+  PeerGatewaysAdd: "peerGateways.add",
+  PeerGatewaysList: "peerGateways.list",
+  PeerGatewaysRemove: "peerGateways.remove",
+  PeerGatewaysSetRelay: "peerGateways.setRelay",
+  PeerGatewaysSetCopied: "peerGateways.setCopied",
+  RemoteGatewaysList: "remoteGateways.list",
+  RemoteGatewaysAdd: "remoteGateways.add",
+  RemoteGatewaysRemove: "remoteGateways.remove",
+  RemoteGatewaysGetCredential: "remoteGateways.getCredential",
   GrantsFollow: "grants.follow",
-  ConversationFollowView: "conversation.followView",
-  ConversationFollowList: "conversation.followList",
-  ConversationShare: "conversation.share",
-  ConversationUnshare: "conversation.unshare",
-  ConversationShares: "conversation.shares",
-  DirectoryShare: "directory.share",
-  DirectoryRevoke: "directory.revoke",
-  DirectoryGrants: "directory.grants",
-  ConversationPermissionRules: "conversation.permissionRules",
-  ConversationRevokePermissionRule: "conversation.revokePermissionRule",
-  WorkspacePublish: "workspace.publish",
-  WorkspaceAnswer: "workspace.answer",
-  WorkspaceRead: "workspace.read",
-  WorkspaceArrange: "workspace.arrange",
-  WorkspaceClosePane: "workspace.closePane",
-  ChannelCreate: "channel.create",
-  OwnerTransfer: "owner.transfer",
-  OwnerChoices: "owner.choices",
-  OwnerPeople: "owner.people",
-  ChannelList: "channel.list",
-  ChannelSetCoordinator: "channel.setCoordinator",
-  ChannelSetDefaults: "channel.setDefaults",
-  ChannelSetHome: "channel.setHome",
-  ChannelFolderPack: "channel.folderPack",
-  ChannelFolderRead: "channel.folderRead",
-  ChannelIcon: "channel.icon",
-  ChannelFolderSeed: "channel.folderSeed",
-  ReplyStyleRead: "replyStyle.read",
-  ReplyStyleSet: "replyStyle.set",
-  ConversationFollowEvents: "conversation.followEvents",
-  ConversationReadEarlier: "conversation.readEarlier",
-  ConversationWhoami: "conversation.whoami",
-  ConversationReadTranscript: "conversation.readTranscript",
-  ConversationSearchTranscript: "conversation.searchTranscript",
-  ConversationReadAttachment: "conversation.readAttachment",
-  ConversationPeek: "conversation.peek",
-  ConversationSetModel: "conversation.setModel",
-  ConversationSwitchAgent: "conversation.switchAgent",
-  ConversationStartFresh: "conversation.startFresh",
-  ConversationFork: "conversation.fork",
-  VaultStatus: "vault.status",
-  VaultSetup: "vault.setup",
+  SessionsFollowView: "sessions.followView",
+  SessionsFollowList: "sessions.followList",
+  GrantsSet: "grants.set",
+  GrantsRevoke: "grants.revoke",
+  GrantsList: "grants.list",
+  FolderGrantsSet: "folderGrants.set",
+  FolderGrantsRevoke: "folderGrants.revoke",
+  FolderGrantsList: "folderGrants.list",
+  PermissionRulesList: "permissionRules.list",
+  PermissionRulesRevoke: "permissionRules.revoke",
+  WindowPublish: "window.publish",
+  WindowAnswer: "window.answer",
+  WindowGet: "window.get",
+  WindowArrange: "window.arrange",
+  WindowClosePane: "window.closePane",
+  ProjectsCreate: "projects.create",
+  OwnersSet: "owners.set",
+  OwnersList: "owners.list",
+  OwnersListPeople: "owners.listPeople",
+  ProjectsList: "projects.list",
+  ProjectsSetCoordinator: "projects.setCoordinator",
+  ProjectsSetDefaults: "projects.setDefaults",
+  ProjectsSetHome: "projects.setHome",
+  ProjectsPackFolder: "projects.packFolder",
+  ProjectsReadFolderPack: "projects.readFolderPack",
+  ProjectsGetIcon: "projects.getIcon",
+  ProjectsWriteFolderPack: "projects.writeFolderPack",
+  ReplyStylesGet: "replyStyles.get",
+  ReplyStylesSet: "replyStyles.set",
+  SessionsFollow: "sessions.follow",
+  SessionsGetEarlier: "sessions.getEarlier",
+  SessionsGetIdentity: "sessions.getIdentity",
+  SessionsGetTranscript: "sessions.getTranscript",
+  SessionsSearchTranscript: "sessions.searchTranscript",
+  AttachmentsRead: "attachments.read",
+  SessionsGetActiveTurn: "sessions.getActiveTurn",
+  SessionsSetModel: "sessions.setModel",
+  SessionsSetAgent: "sessions.setAgent",
+  SessionsStartFresh: "sessions.startFresh",
+  SessionsFork: "sessions.fork",
+  VaultGetStatus: "vault.getStatus",
+  VaultCreate: "vault.create",
   VaultUnlock: "vault.unlock",
-  VaultChangePassphrase: "vault.changePassphrase",
-  VaultMakeRecoveryCode: "vault.makeRecoveryCode",
+  VaultSetPassphrase: "vault.setPassphrase",
+  VaultCreateRecoveryCode: "vault.createRecoveryCode",
   VaultConfirmRecoveryCode: "vault.confirmRecoveryCode",
   VaultUnlockWithRecoveryCode: "vault.unlockWithRecoveryCode",
   VaultLock: "vault.lock",
-  BoatStatus: "boat.status",
-  BoatSave: "boat.save",
+  BoatGetStatus: "boat.getStatus",
+  BoatConnect: "boat.connect",
   BoatSignIn: "boat.signIn",
   BoatCancelSignIn: "boat.cancelSignIn",
   BoatDisconnect: "boat.disconnect",
-  Agent37Status: "agent37.status",
-  Agent37Save: "agent37.save",
+  Agent37GetStatus: "agent37.getStatus",
+  Agent37Connect: "agent37.connect",
   Agent37Disconnect: "agent37.disconnect",
-  CloudRead: "cloud.read",
-  CloudChoose: "cloud.choose",
-  PreviewOpen: "preview.open",
-  CloudAwsProfiles: "cloud.aws.profiles",
-  CloudAwsBegin: "cloud.aws.begin",
-  CloudAwsRead: "cloud.aws.read",
-  CloudAwsPlan: "cloud.aws.plan",
-  CloudAwsBack: "cloud.aws.back",
-  CloudAwsApprove: "cloud.aws.approve",
-  CloudAwsRemove: "cloud.aws.remove",
-  CloudAwsAgain: "cloud.aws.again",
-  CloudAwsClose: "cloud.aws.close",
-  CloudAwsGateway: "cloud.aws.gateway",
-  CloudBoxesList: "cloud.boxes.list",
-  CloudBoxesCreate: "cloud.boxes.create",
-  CloudBoxesEnsure: "cloud.boxes.ensure",
-  CloudBoxesWake: "cloud.boxes.wake",
-  CloudBoxesSleep: "cloud.boxes.sleep",
-  CloudBoxesRename: "cloud.boxes.rename",
-  CloudBoxesDelete: "cloud.boxes.delete",
-  CloudBoxesRemove: "cloud.boxes.remove",
-  ConversationWebhookCursor: "conversation.webhook.cursor",
-  ConversationWebhookReset: "conversation.webhook.reset",
-  ConversationResetSandbox: "conversation.resetSandbox",
-  VoiceStatus: "voice.status",
-  VoiceSaveKey: "voice.saveKey",
-  VoiceForgetKey: "voice.forgetKey",
+  BoxesGetProvider: "boxes.getProvider",
+  BoxesSetProvider: "boxes.setProvider",
+  PreviewsOpen: "previews.open",
+  AwsSetupListProfiles: "awsSetup.listProfiles",
+  AwsSetupBegin: "awsSetup.begin",
+  AwsSetupGet: "awsSetup.get",
+  AwsSetupPlan: "awsSetup.plan",
+  AwsSetupGoBack: "awsSetup.goBack",
+  AwsSetupApprove: "awsSetup.approve",
+  AwsSetupDelete: "awsSetup.delete",
+  AwsSetupRetry: "awsSetup.retry",
+  AwsSetupClose: "awsSetup.close",
+  AwsSetupGetGateway: "awsSetup.getGateway",
+  BoxesList: "boxes.list",
+  BoxesCreate: "boxes.create",
+  BoxesEnsure: "boxes.ensure",
+  BoxesWake: "boxes.wake",
+  BoxesSleep: "boxes.sleep",
+  BoxesRename: "boxes.rename",
+  BoxesDelete: "boxes.delete",
+  BoxesRemove: "boxes.remove",
+  SessionsGetWebhookCursor: "sessions.getWebhookCursor",
+  SessionsResetWebhookCursor: "sessions.resetWebhookCursor",
+  SessionsResetSandbox: "sessions.resetSandbox",
+  VoiceGetStatus: "voice.getStatus",
+  VoiceSetKey: "voice.setKey",
+  VoiceDeleteKey: "voice.deleteKey",
   VoiceStartCall: "voice.startCall",
-  VoiceRead: "voice.read",
+  VoiceCallTool: "voice.callTool",
   VoiceRenewCall: "voice.renewCall",
   VoiceEndCall: "voice.endCall",
-  TerminalOpen: "terminal.open",
-  TerminalList: "terminal.list",
-  TerminalAttach: "terminal.attach",
-  TerminalFocus: "terminal.focus",
-  TerminalFit: "terminal.fit",
-  TerminalDetach: "terminal.detach",
-  TerminalInput: "terminal.input",
-  TerminalHistory: "terminal.history",
-  TerminalRead: "terminal.read",
-  TerminalClose: "terminal.close",
-  TerminalRename: "terminal.rename",
-  TerminalResumeSettings: "terminal.resumeSettings",
-  TerminalSetResumeSettings: "terminal.setResumeSettings",
-  TerminalForgetSaved: "terminal.forgetSaved",
-  IssueCreate: "issue.create",
-  IssueList: "issue.list",
-  IssueRead: "issue.read",
-  IssueSlot: "issue.slot",
-  IssueSlotCall: "issue.slotCall",
-  IssueSlotClose: "issue.slotClose",
-  IssueReadText: "issue.readText",
-  IssueUpdate: "issue.update",
-  IssueSetStatus: "issue.setStatus",
-  IssueHandOff: "issue.handOff",
-  IssueSetHelper: "issue.setHelper",
-  IssueComment: "issue.comment",
-  IssueLinkExternal: "issue.linkExternal",
-  ChangesRead: "changes.read",
-  ChangesFile: "changes.file",
-  ChangesGuideRead: "changes.guide.read",
-  ChangesGuideSet: "changes.guide.set",
-  IssueReadSource: "issue.readSource",
-  IssueSetSource: "issue.setSource",
-  IssueSync: "issue.sync",
-  IssueReadGithub: "issue.readGithub",
-  IssueFollow: "issue.follow",
-  IssueChildren: "issue.children",
-  ShareGrant: "share.grant",
-  ShareRevoke: "share.revoke",
-  ShareList: "share.list",
-  ShareReceived: "share.received",
-  ShareChats: "share.chats",
-  ShareCandidates: "share.candidates",
-  OrgKeys: "org.keys",
-  OrgAttestGateway: "org.attestGateway",
-  OrgAttestSession: "org.attestSession",
-  ShareOffer: "share.offer",
-  ShareOfferRevoke: "share.offerRevoke",
-  ShareOffers: "share.offers",
-  OrgLink: "org.link",
-  OrgGatewayProof: "org.gatewayProof",
-  OrgUnlink: "org.unlink",
-  EnterpriseStatus: "enterprise.status",
+  TerminalsOpen: "terminals.open",
+  TerminalsList: "terminals.list",
+  TerminalsAttach: "terminals.attach",
+  TerminalsFocus: "terminals.focus",
+  TerminalsFit: "terminals.fit",
+  TerminalsDetach: "terminals.detach",
+  TerminalsWrite: "terminals.write",
+  TerminalsGetHistory: "terminals.getHistory",
+  TerminalsGetText: "terminals.getText",
+  TerminalsClose: "terminals.close",
+  TerminalsRename: "terminals.rename",
+  TerminalsGetResumeSettings: "terminals.getResumeSettings",
+  TerminalsSetResumeSettings: "terminals.setResumeSettings",
+  TerminalsDeleteSaved: "terminals.deleteSaved",
+  IssuesCreate: "issues.create",
+  IssuesList: "issues.list",
+  IssuesGet: "issues.get",
+  IssuesOpenSlot: "issues.openSlot",
+  IssuesCallSlot: "issues.callSlot",
+  IssuesCloseSlot: "issues.closeSlot",
+  IssuesGetText: "issues.getText",
+  IssuesUpdate: "issues.update",
+  IssuesSetStatus: "issues.setStatus",
+  IssuesSetLead: "issues.setLead",
+  IssuesSetHelper: "issues.setHelper",
+  IssuesAddComment: "issues.addComment",
+  IssuesSetExternalLink: "issues.setExternalLink",
+  ChangesList: "changes.list",
+  ChangesReadFile: "changes.readFile",
+  ChangesGetGuide: "changes.getGuide",
+  ChangesSetGuide: "changes.setGuide",
+  IssuesGetSource: "issues.getSource",
+  IssuesSetSource: "issues.setSource",
+  IssuesSyncSource: "issues.syncSource",
+  IssuesGetGithub: "issues.getGithub",
+  IssuesFollow: "issues.follow",
+  IssuesListChildren: "issues.listChildren",
+  SharesSet: "shares.set",
+  SharesRevoke: "shares.revoke",
+  SharesList: "shares.list",
+  SharesListReceived: "shares.listReceived",
+  SharesListSessions: "shares.listSessions",
+  SharesGetCandidates: "shares.getCandidates",
+  OrganizationListKeys: "organization.listKeys",
+  OrganizationAttestGateway: "organization.attestGateway",
+  OrganizationAttestGuest: "organization.attestGuest",
+  ShareOffersCreate: "shareOffers.create",
+  ShareOffersRevoke: "shareOffers.revoke",
+  ShareOffersList: "shareOffers.list",
+  OrganizationLink: "organization.link",
+  OrganizationProveGateway: "organization.proveGateway",
+  OrganizationUnlink: "organization.unlink",
+  EnterpriseGet: "enterprise.get",
   EnterpriseLeave: "enterprise.leave",
-  EnterpriseInspectInvite: "enterprise.inspectInvite",
+  EnterpriseGetInvite: "enterprise.getInvite",
   EnterpriseJoin: "enterprise.join",
-  EnterpriseRepin: "enterprise.repin",
-  EnterpriseInvites: "enterprise.invites",
-  EnterprisePrepareAdmin: "enterprise.prepareAdmin",
-  EnterpriseInvite: "enterprise.invite",
-  EnterpriseWithdrawInvite: "enterprise.withdrawInvite",
-  EnterpriseRemoveOrg: "enterprise.removeOrg",
+  EnterpriseRenewLink: "enterprise.renewLink",
+  EnterpriseListInvites: "enterprise.listInvites",
+  EnterprisePrepareChange: "enterprise.prepareChange",
+  EnterpriseCreateInvite: "enterprise.createInvite",
+  EnterpriseRevokeInvite: "enterprise.revokeInvite",
+  EnterpriseRemoveOrganization: "enterprise.removeOrganization",
   EnterpriseSetPolicy: "enterprise.setPolicy",
   EnterpriseSetIdentity: "enterprise.setIdentity",
-  EnterpriseAdminsSet: "enterprise.admins.set",
-  EnterprisePersonRename: "enterprise.person.rename",
-  EnterprisePersonSuspend: "enterprise.person.suspend",
-  EnterprisePersonRemove: "enterprise.person.remove",
-  EnterprisePersonRestore: "enterprise.person.restore",
-  EnterprisePeople: "enterprise.people",
-  OrgPolicyGet: "org.policy.get",
-  OrgPolicySet: "org.policy.set",
-  DirectorySearch: "directory.search",
-  DirectoryTeams: "directory.teams",
-  OrgLinkStatus: "org.linkStatus",
-  GuestRefresh: "guest.refresh",
-  GuestKey: "guest.key",
-  GuestDial: "guest.dial",
-  GuestHangUp: "guest.hangUp",
-  VisitorStatement: "visitor.statement",
-  BudgetList: "budget.list",
-  BudgetSet: "budget.set",
-  BudgetRemove: "budget.remove",
-  ModelUsageList: "modelUsage.list",
-  UsageSummary: "usage.summary",
-  ModelAccountGet: "modelAccount.get",
-  ModelAccountSetKey: "modelAccount.setKey",
-  ModelAccountClearKey: "modelAccount.clearKey",
-  ProfileList: "profile.list",
-  ProfileSave: "profile.save",
-  ProfileRemove: "profile.remove",
-  ProfileAttachConnector: "profile.attachConnector",
-  ProfileDetachConnector: "profile.detachConnector",
-  ConnectorList: "connector.list",
-  ConnectorCreate: "connector.create",
-  ConnectorRemove: "connector.remove",
-  ConversationSetProfile: "conversation.setProfile",
-  ConnectorAuthorize: "connector.authorize",
-  ConnectorRevoke: "connector.revoke",
-  GithubAppRead: "githubApp.read",
+  EnterpriseSetAdmins: "enterprise.setAdmins",
+  EnterpriseRenamePerson: "enterprise.renamePerson",
+  EnterpriseSuspendPerson: "enterprise.suspendPerson",
+  EnterpriseRemovePerson: "enterprise.removePerson",
+  EnterpriseRestorePerson: "enterprise.restorePerson",
+  EnterpriseListPeople: "enterprise.listPeople",
+  OrganizationGetPolicy: "organization.getPolicy",
+  OrganizationSetPolicy: "organization.setPolicy",
+  EnterpriseSearchPeople: "enterprise.searchPeople",
+  EnterpriseListTeams: "enterprise.listTeams",
+  OrganizationGetLink: "organization.getLink",
+  GuestsRefresh: "guests.refresh",
+  GuestsGetKey: "guests.getKey",
+  GuestsDial: "guests.dial",
+  GuestsHangUp: "guests.hangUp",
+  VisitorsAttest: "visitors.attest",
+  BudgetsList: "budgets.list",
+  BudgetsSet: "budgets.set",
+  BudgetsDelete: "budgets.delete",
+  UsageListModelRequests: "usage.listModelRequests",
+  UsageGetSummary: "usage.getSummary",
+  ModelKeysList: "modelKeys.list",
+  ModelKeysSet: "modelKeys.set",
+  ModelKeysDelete: "modelKeys.delete",
+  AgentProfilesList: "agentProfiles.list",
+  AgentProfilesSave: "agentProfiles.save",
+  AgentProfilesDelete: "agentProfiles.delete",
+  AgentProfilesAddConnector: "agentProfiles.addConnector",
+  AgentProfilesRemoveConnector: "agentProfiles.removeConnector",
+  ConnectorsList: "connectors.list",
+  ConnectorsCreate: "connectors.create",
+  ConnectorsDelete: "connectors.delete",
+  SessionsSetProfile: "sessions.setProfile",
+  ConnectorsAuthorize: "connectors.authorize",
+  ConnectorsRevoke: "connectors.revoke",
+  GithubAppGet: "githubApp.get",
   GithubAppRegister: "githubApp.register",
-  NessaCloudStatus: "nessaCloud.status",
-  NessaCloudSignIn: "nessaCloud.signIn",
-  NessaCloudCancelSignIn: "nessaCloud.cancelSignIn",
-  NessaCloudDisconnect: "nessaCloud.disconnect",
-  NessaCloudHooksList: "nessaCloudHooks.list",
-  NessaCloudHooksCreate: "nessaCloudHooks.create",
-  NessaCloudHooksSetSigningSecret: "nessaCloudHooks.setSigningSecret",
-  NessaCloudHooksRevoke: "nessaCloudHooks.revoke",
-  NessaCloudHooksDeadLetters: "nessaCloudHooks.deadLetters",
-  NessaCloudHooksDismissDeadLetter: "nessaCloudHooks.dismissDeadLetter",
-  ArtifactCreate: "artifact.create",
-  ArtifactRename: "artifact.rename",
-  ArtifactMove: "artifact.move",
-  ArtifactDelete: "artifact.delete",
-  ArtifactChats: "artifact.chats",
-  ArtifactLink: "artifact.link",
-  ArtifactUnlink: "artifact.unlink",
-  ArtifactFollow: "artifact.follow",
-  FolderList: "folder.list",
-  FolderCreate: "folder.create",
-  FolderRename: "folder.rename",
-  FolderMove: "folder.move",
-  FolderDelete: "folder.delete",
-  DocJoin: "doc.join",
-  DocKeep: "doc.keep",
-  DocPersonKey: "doc.personKey",
-  DocPart: "doc.part",
-  DocChange: "doc.change",
-  DocPresence: "doc.presence",
-  DocDone: "doc.done",
-  DocLeave: "doc.leave",
-  PageList: "page.list",
-  PageFind: "page.find",
-  PageRead: "page.read",
-  PageReleases: "page.releases",
-  PageSaves: "page.saves",
-  PageVisits: "page.visits",
-  PagePublish: "page.publish",
-  PageRestore: "page.restore",
-  PageRestoreSave: "page.restoreSave",
-  PageSetAccess: "page.setAccess",
-  PageReplaceLink: "page.replaceLink",
-  PageSetOptions: "page.setOptions",
-  PageSetLive: "page.setLive",
-  PageSetServerUnlock: "page.setServerUnlock",
-  PageTakeDown: "page.takeDown",
-  PageDelete: "page.delete",
-  PageInvite: "page.invite",
-  PageSetRole: "page.setRole",
-  PageRemovePerson: "page.removePerson",
-  PagePublishDraft: "page.publishDraft",
-  PageCloseDraft: "page.closeDraft",
-  PagePeople: "page.people",
-  PageCopy: "page.copy",
-  PageCheckOut: "page.checkOut",
-  PageStanding: "page.standing",
-  CopiesStatus: "copies.status",
+  CloudGetStatus: "cloud.getStatus",
+  CloudSignIn: "cloud.signIn",
+  CloudCancelSignIn: "cloud.cancelSignIn",
+  CloudDisconnect: "cloud.disconnect",
+  WebhooksList: "webhooks.list",
+  WebhooksCreate: "webhooks.create",
+  WebhooksSetSigningSecret: "webhooks.setSigningSecret",
+  WebhooksRevoke: "webhooks.revoke",
+  WebhooksListDeadLetters: "webhooks.listDeadLetters",
+  WebhooksRemoveDeadLetter: "webhooks.removeDeadLetter",
+  ArtifactsCreateBlank: "artifacts.createBlank",
+  ArtifactsRename: "artifacts.rename",
+  ArtifactsMove: "artifacts.move",
+  ArtifactsDelete: "artifacts.delete",
+  ArtifactsListSessions: "artifacts.listSessions",
+  ArtifactsLinkSession: "artifacts.linkSession",
+  ArtifactsUnlinkSession: "artifacts.unlinkSession",
+  ArtifactsFollow: "artifacts.follow",
+  FoldersList: "folders.list",
+  FoldersCreate: "folders.create",
+  FoldersRename: "folders.rename",
+  FoldersMove: "folders.move",
+  FoldersDelete: "folders.delete",
+  DocsJoin: "docs.join",
+  DocsKeep: "docs.keep",
+  DocsGetPersonKey: "docs.getPersonKey",
+  DocsGetPart: "docs.getPart",
+  DocsChange: "docs.change",
+  DocsSetPresence: "docs.setPresence",
+  DocsSaveVersion: "docs.saveVersion",
+  DocsLeave: "docs.leave",
+  PagesList: "pages.list",
+  PagesFindByArtifact: "pages.findByArtifact",
+  PagesGet: "pages.get",
+  PagesListReleases: "pages.listReleases",
+  PagesListSaves: "pages.listSaves",
+  PagesListVisits: "pages.listVisits",
+  PagesPublish: "pages.publish",
+  PagesRestoreRelease: "pages.restoreRelease",
+  PagesRestoreSave: "pages.restoreSave",
+  PagesSetAccess: "pages.setAccess",
+  PagesReplaceLink: "pages.replaceLink",
+  PagesSetOptions: "pages.setOptions",
+  PagesSetLive: "pages.setLive",
+  PagesSetServerUnlock: "pages.setServerUnlock",
+  PagesUnpublish: "pages.unpublish",
+  PagesDelete: "pages.delete",
+  PagesInvite: "pages.invite",
+  PagesSetRole: "pages.setRole",
+  PagesRemovePerson: "pages.removePerson",
+  PagesPublishDraft: "pages.publishDraft",
+  PagesCloseDraft: "pages.closeDraft",
+  PagesListPeople: "pages.listPeople",
+  PagesCopy: "pages.copy",
+  PagesCreateArtifact: "pages.createArtifact",
+  PagesGetStanding: "pages.getStanding",
+  CopiesGetStatus: "copies.getStatus",
   CopiesSet: "copies.set",
   CopiesSetArtifact: "copies.setArtifact",
-  CopiesComputers: "copies.computers",
+  CopiesListComputers: "copies.listComputers",
   CopiesList: "copies.list",
   CopiesFind: "copies.find",
   CopiesRead: "copies.read",
-  AccountKeyStatus: "accountKey.status",
+  AccountKeyGetStatus: "accountKey.getStatus",
   AccountKeyCreate: "accountKey.create",
   AccountKeyRequestApproval: "accountKey.requestApproval",
   AccountKeyConfirmRequest: "accountKey.confirmRequest",
   AccountKeyCancelRequest: "accountKey.cancelRequest",
-  AccountKeyApprovals: "accountKey.approvals",
+  AccountKeyListApprovals: "accountKey.listApprovals",
   AccountKeyApprove: "accountKey.approve",
   AccountKeyDeny: "accountKey.deny",
   AccountKeyRecover: "accountKey.recover",
-  AccountKeyDevices: "accountKey.devices",
+  AccountKeyListDevices: "accountKey.listDevices",
   AccountKeyRemoveDevice: "accountKey.removeDevice",
   AccountKeySignOutDevice: "accountKey.signOutDevice",
   AccountKeyReplaceCode: "accountKey.replaceCode",
   AccountKeyAcceptReplaced: "accountKey.acceptReplaced",
   AccountKeySetServerAccess: "accountKey.setServerAccess",
-  AccountKeyUnlocks: "accountKey.unlocks",
-  NessaCloudUsage: "nessaCloud.usage",
-  ComputeAccounts: "compute.accounts",
-  ComputeConnect: "compute.connect",
-  ComputeDisconnect: "compute.disconnect",
-  ComputePrices: "compute.prices",
-  ComputeOffers: "compute.offers",
-  ComputeGroups: "compute.groups",
-  ComputeGroup: "compute.group",
-  ComputeStart: "compute.start",
-  ComputeStop: "compute.stop",
-  ComputeAddresses: "compute.addresses",
-  ComputeRun: "compute.run",
-  ComputeStartJob: "compute.startJob",
-  ComputeReadJob: "compute.readJob",
-  ComputeStopJob: "compute.stopJob",
+  AccountKeyListUnlocks: "accountKey.listUnlocks",
+  CloudGetUsage: "cloud.getUsage",
+  ComputeAccountsList: "computeAccounts.list",
+  ComputeAccountsConnect: "computeAccounts.connect",
+  ComputeAccountsDisconnect: "computeAccounts.disconnect",
+  ComputePricesList: "computePrices.list",
+  ComputeOffersList: "computeOffers.list",
+  ComputeGroupsList: "computeGroups.list",
+  ComputeGroupsGet: "computeGroups.get",
+  ComputeGroupsStart: "computeGroups.start",
+  ComputeGroupsStop: "computeGroups.stop",
+  ComputeGroupsListAddresses: "computeGroups.listAddresses",
+  ComputeGroupsRunScript: "computeGroups.runScript",
+  ComputeJobsStart: "computeJobs.start",
+  ComputeJobsGet: "computeJobs.get",
+  ComputeJobsStop: "computeJobs.stop",
 } as const
 export const ProductEvent = {
-  SessionChallenge: "session.challenge",
-  SessionTerminated: "session.terminated",
+  ConnectionChallenged: "connection.challenged",
+  ConnectionEnded: "connection.ended",
   FollowsChanged: "follows.changed",
   FollowsEnded: "follows.ended",
-  PermissionReviewWaiting: "permission.reviewWaiting",
-  PairingWaiting: "pairing.waiting",
-  WorkspaceCommand: "workspace.command",
-  TerminalOutput: "terminal.output",
-  BrowserAgent: "browser.agent",
-  TerminalListed: "terminal.listed",
-  RuleChanged: "rule.changed",
-  DocChanged: "doc.changed",
-  DocPresence: "doc.presence",
-  DocEnded: "doc.ended",
+  ReviewsWaitingChanged: "reviews.waitingChanged",
+  PairingsWaitingChanged: "pairings.waitingChanged",
+  WindowAsked: "window.asked",
+  TerminalsOutputAdded: "terminals.outputAdded",
+  WindowAgentTabsChanged: "window.agentTabsChanged",
+  TerminalsListChanged: "terminals.listChanged",
+  ProjectsRuleChanged: "projects.ruleChanged",
+  DocsChanged: "docs.changed",
+  DocsPresenceChanged: "docs.presenceChanged",
+  DocsFollowEnded: "docs.followEnded",
 } as const
 /** Every right each right gives, itself among them. */
-export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> = {
+export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRight[]>> = {
   "chats.read": ["chats.read"],
   "chats.change": ["chats.read", "chats.change"],
   "chats.read.everywhere": ["chats.read", "chats.read.everywhere"],
@@ -13837,7 +13820,7 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
   ],
 }
 /** The rights that are off until the person turns them on. */
-export const appRightsStartOff: readonly AppRight[] = [
+export const appRightsStartOff: readonly PluginRight[] = [
   "chats.read.everywhere",
   "chats.change.everywhere",
   "issues.read.everywhere",
@@ -13937,934 +13920,934 @@ export const ownerPhonePermissions = [
 ] as const
 /** What a paired device or gateway that reads is given, in the order the gateway issues it. */
 export const pairedReaderPermissions = ["sessions.history", "artifacts.read"] as const
-export const ProductHandshakeMethod = "session.authenticate" as const
+export const ProductHandshakeMethod = "connection.authenticate" as const
 export const productReadyMethods = [
-  "auth.session",
-  "session.refresh",
-  "server.health",
-  "server.reach",
-  "providers.closeIssue",
-  "providers.probe",
-  "server.activity",
-  "server.drain",
-  "server.reopen",
-  "credential.issue",
-  "credential.issueWindow",
-  "credential.list",
-  "credential.revoke",
-  "group.list",
-  "group.members",
-  "group.create",
-  "person.rename",
-  "person.membership",
-  "person.invite",
-  "person.invites",
-  "person.withdrawInvite",
-  "person.remove",
-  "person.restore",
-  "person.setRole",
-  "group.rename",
-  "group.move",
-  "group.delete",
-  "group.addMember",
-  "group.removeMember",
-  "browser.loginCode",
-  "conversation.create",
-  "conversation.read",
-  "conversation.recordsHead",
-  "conversation.recordsPage",
-  "conversation.list",
-  "conversation.observe",
-  "conversation.send",
-  "conversation.steer",
-  "conversation.remove",
-  "conversation.stop",
-  "conversation.receipt",
-  "conversation.message",
-  "conversation.messageStatus",
-  "conversation.answer",
-  "conversation.permissionReview",
-  "conversation.questionReview",
-  "conversation.answerQuestion",
-  "conversation.cancel",
-  "conversation.close",
-  "conversation.archive",
-  "conversation.unarchive",
-  "conversation.rename",
-  "conversation.decisions",
-  "conversation.pauseAutoPick",
-  "decision.explain",
-  "decision.log",
-  "decision.overview",
-  "decision.helperSettings",
-  "decision.setHelper",
-  "decision.helperQueue",
-  "decision.showAnyway",
-  "decision.forgetNote",
-  "project.rules",
-  "rule.change",
-  "conversation.delete",
-  "conversation.reorder",
-  "artifact.read",
-  "artifact.get",
-  "artifact.versions",
-  "artifact.library",
-  "artifact.opened",
-  "artifact.revise",
-  "artifact.save",
-  "tab.open",
-  "record.list",
-  "record.read",
-  "record.write",
-  "record.delete",
-  "reference.open",
-  "artifact.comments",
-  "artifact.replies",
-  "artifact.comment",
-  "artifact.reply",
-  "artifact.resolve",
-  "attachment.begin",
-  "attachment.write",
-  "agentAccount.list",
-  "agentAccount.add",
-  "agentAccount.rename",
-  "agentAccount.setDefault",
-  "agentAccount.setKey",
-  "agentAccount.remove",
-  "agentAccount.signInCommand",
-  "awayKey.list",
-  "awayKey.save",
-  "awayKey.forget",
-  "awayKey.lend",
+  "connection.get",
+  "connection.refresh",
+  "gateway.getHealth",
+  "gateway.getReach",
+  "issueProviders.closeIssue",
+  "issueProviders.check",
+  "gateway.getActivity",
+  "gateway.drain",
+  "gateway.reopen",
+  "credentials.issue",
+  "credentials.issueForWindow",
+  "credentials.list",
+  "credentials.revoke",
+  "groups.list",
+  "groups.listMembers",
+  "groups.create",
+  "people.rename",
+  "organization.getMembershipSource",
+  "invites.create",
+  "invites.list",
+  "invites.revoke",
+  "people.remove",
+  "people.restore",
+  "people.setRole",
+  "groups.rename",
+  "groups.move",
+  "groups.delete",
+  "groups.addMember",
+  "groups.removeMember",
+  "credentials.createLoginCode",
+  "sessions.create",
+  "sessions.get",
+  "sessions.getRecordsHead",
+  "sessions.listRecords",
+  "sessions.list",
+  "sessions.listAll",
+  "sessions.send",
+  "sessions.steer",
+  "turns.remove",
+  "turns.stop",
+  "sessions.getReceipt",
+  "sessions.addNote",
+  "sessions.getNote",
+  "reviews.answer",
+  "reviews.read",
+  "questions.read",
+  "questions.answer",
+  "reviews.cancel",
+  "sessions.close",
+  "sessions.archive",
+  "sessions.unarchive",
+  "sessions.rename",
+  "sessions.listDecisions",
+  "decisions.setAutoPick",
+  "decisions.explain",
+  "decisions.listSettled",
+  "decisions.getOverview",
+  "decisions.getHelper",
+  "decisions.setHelper",
+  "decisions.getHelperQueue",
+  "decisions.showAnyway",
+  "decisions.deleteHelperNote",
+  "projects.listRules",
+  "projects.changeRule",
+  "sessions.delete",
+  "sessions.reorderTurns",
+  "artifacts.read",
+  "artifacts.get",
+  "artifacts.listVersions",
+  "artifacts.list",
+  "artifacts.markOpened",
+  "artifacts.addVersion",
+  "artifacts.create",
+  "window.openTab",
+  "records.list",
+  "records.get",
+  "records.set",
+  "records.delete",
+  "window.show",
+  "artifacts.listComments",
+  "artifacts.listReplies",
+  "artifacts.addComment",
+  "artifacts.addReply",
+  "artifacts.resolveComment",
+  "attachments.beginUpload",
+  "attachments.writeUpload",
+  "agentAccounts.list",
+  "agentAccounts.add",
+  "agentAccounts.rename",
+  "agentAccounts.setDefault",
+  "agentAccounts.setKey",
+  "agentAccounts.delete",
+  "agentAccounts.getSignInCommand",
+  "awayKeys.list",
+  "awayKeys.set",
+  "awayKeys.delete",
+  "awayKeys.lend",
   "agents.list",
-  "agents.describe",
+  "agents.listDetails",
   "agents.applyLaunchSources",
   "agents.setLaunchSource",
   "agents.setNativeHooks",
   "agents.follow",
   "follows.stop",
-  "agents.runtimeStatus",
-  "agents.recheckRuntimes",
+  "agents.listRuntimes",
+  "agents.checkRuntimes",
   "agents.setExecutablePath",
   "agents.setEnabled",
-  "conversation.setApprovalMode",
-  "conversation.setUsageLimitAutoContinue",
-  "conversation.catalogueHead",
-  "conversation.catalogueManifest",
-  "conversation.catalogueResolve",
-  "mcp.callTool",
-  "mcp.readResource",
-  "mcp.releaseApp",
-  "mcp.sendMessage",
-  "mcp.updateModelContext",
+  "sessions.setApprovalMode",
+  "gateway.setAutoContinue",
+  "sessions.getCatalogHead",
+  "sessions.listCatalog",
+  "sessions.getCatalogEntry",
+  "mcpApps.callTool",
+  "mcpApps.getResource",
+  "mcpApps.release",
+  "mcpApps.sendMessage",
+  "mcpApps.setModelContext",
   "mcpServers.list",
   "mcpServers.save",
-  "mcpServers.remove",
-  "mcpServers.inspect",
+  "mcpServers.delete",
+  "mcpServers.check",
   "mcpServers.authorize",
   "mcpServers.revoke",
-  "apps.trusted",
-  "apps.untrust",
-  "apps.starter",
-  "apps.review",
-  "apps.install",
-  "apps.update",
-  "apps.installed",
-  "apps.read",
-  "apps.catalogue",
-  "apps.catalogueRead",
-  "apps.uninstall",
-  "apps.approveVersion",
-  "apps.blockSource",
-  "apps.setMounted",
-  "apps.permissions",
-  "apps.setPermission",
-  "apps.issueCredential",
-  "apps.revokeCredentials",
-  "apps.stop",
-  "apps.transferBegin",
-  "apps.transferWrite",
-  "apps.transferRead",
-  "phone.endpoint",
-  "phone.authorize",
-  "phone.status",
-  "pairing.create",
-  "pairing.pending",
-  "pairing.status",
-  "pairing.approve",
-  "pairing.deny",
-  "pairing.cancel",
-  "pairing.setLinking",
-  "pairing.setTunnel",
-  "pairing.tunnel",
-  "github.liveEvents",
-  "github.status",
+  "plugins.listTrusted",
+  "plugins.revokeTrust",
+  "plugins.createStarter",
+  "plugins.review",
+  "plugins.install",
+  "plugins.update",
+  "plugins.list",
+  "plugins.getPackage",
+  "plugins.listCatalog",
+  "plugins.getCatalogPackage",
+  "plugins.uninstall",
+  "plugins.setVersionApproved",
+  "plugins.setSourceBlocked",
+  "plugins.setPinned",
+  "plugins.getPermissions",
+  "plugins.setPermission",
+  "plugins.issueCredential",
+  "plugins.revokeCredentials",
+  "plugins.stopSessions",
+  "plugins.beginTransfer",
+  "plugins.writeTransfer",
+  "plugins.readTransfer",
+  "phones.getEndpoint",
+  "phones.authorize",
+  "phones.getAuthorization",
+  "pairings.create",
+  "pairings.list",
+  "pairings.get",
+  "pairings.approve",
+  "pairings.deny",
+  "pairings.cancel",
+  "pairings.setLinking",
+  "pairings.setTunnel",
+  "pairings.getTunnel",
+  "github.setLiveEvents",
+  "github.getStatus",
   "github.connect",
-  "devices.list",
-  "github.cancel",
+  "machines.getOverview",
+  "github.cancelConnect",
   "github.disconnect",
-  "github.repositories",
-  "github.feed",
-  "github.comments",
+  "github.listRepositories",
+  "github.getFeed",
+  "github.listComments",
   "github.addComment",
-  "github.reactComment",
-  "github.unreactComment",
-  "peer.enroll",
-  "peer.list",
-  "peer.forget",
-  "peer.relay",
-  "peer.follow",
-  "remote.list",
-  "remote.add",
-  "remote.remove",
-  "remote.credential",
+  "github.addReaction",
+  "github.removeReaction",
+  "peerGateways.add",
+  "peerGateways.list",
+  "peerGateways.remove",
+  "peerGateways.setRelay",
+  "peerGateways.setCopied",
+  "remoteGateways.list",
+  "remoteGateways.add",
+  "remoteGateways.remove",
+  "remoteGateways.getCredential",
   "grants.follow",
-  "conversation.followView",
-  "conversation.followList",
-  "conversation.share",
-  "conversation.unshare",
-  "conversation.shares",
-  "directory.share",
-  "directory.revoke",
-  "directory.grants",
-  "conversation.permissionRules",
-  "conversation.revokePermissionRule",
-  "workspace.publish",
-  "workspace.answer",
-  "workspace.read",
-  "workspace.arrange",
-  "workspace.closePane",
-  "channel.create",
-  "owner.transfer",
-  "owner.choices",
-  "owner.people",
-  "channel.list",
-  "channel.setCoordinator",
-  "channel.setDefaults",
-  "channel.setHome",
-  "channel.folderPack",
-  "channel.folderRead",
-  "channel.icon",
-  "channel.folderSeed",
-  "replyStyle.read",
-  "replyStyle.set",
-  "conversation.followEvents",
-  "conversation.readEarlier",
-  "conversation.whoami",
-  "conversation.readTranscript",
-  "conversation.searchTranscript",
-  "conversation.readAttachment",
-  "conversation.peek",
-  "conversation.setModel",
-  "conversation.switchAgent",
-  "conversation.startFresh",
-  "conversation.fork",
-  "vault.status",
-  "vault.setup",
+  "sessions.followView",
+  "sessions.followList",
+  "grants.set",
+  "grants.revoke",
+  "grants.list",
+  "folderGrants.set",
+  "folderGrants.revoke",
+  "folderGrants.list",
+  "permissionRules.list",
+  "permissionRules.revoke",
+  "window.publish",
+  "window.answer",
+  "window.get",
+  "window.arrange",
+  "window.closePane",
+  "projects.create",
+  "owners.set",
+  "owners.list",
+  "owners.listPeople",
+  "projects.list",
+  "projects.setCoordinator",
+  "projects.setDefaults",
+  "projects.setHome",
+  "projects.packFolder",
+  "projects.readFolderPack",
+  "projects.getIcon",
+  "projects.writeFolderPack",
+  "replyStyles.get",
+  "replyStyles.set",
+  "sessions.follow",
+  "sessions.getEarlier",
+  "sessions.getIdentity",
+  "sessions.getTranscript",
+  "sessions.searchTranscript",
+  "attachments.read",
+  "sessions.getActiveTurn",
+  "sessions.setModel",
+  "sessions.setAgent",
+  "sessions.startFresh",
+  "sessions.fork",
+  "vault.getStatus",
+  "vault.create",
   "vault.unlock",
-  "vault.changePassphrase",
-  "vault.makeRecoveryCode",
+  "vault.setPassphrase",
+  "vault.createRecoveryCode",
   "vault.confirmRecoveryCode",
   "vault.unlockWithRecoveryCode",
   "vault.lock",
-  "boat.status",
-  "boat.save",
+  "boat.getStatus",
+  "boat.connect",
   "boat.signIn",
   "boat.cancelSignIn",
   "boat.disconnect",
-  "agent37.status",
-  "agent37.save",
+  "agent37.getStatus",
+  "agent37.connect",
   "agent37.disconnect",
-  "cloud.read",
-  "cloud.choose",
-  "preview.open",
-  "cloud.aws.profiles",
-  "cloud.aws.begin",
-  "cloud.aws.read",
-  "cloud.aws.plan",
-  "cloud.aws.back",
-  "cloud.aws.approve",
-  "cloud.aws.remove",
-  "cloud.aws.again",
-  "cloud.aws.close",
-  "cloud.aws.gateway",
-  "cloud.boxes.list",
-  "cloud.boxes.create",
-  "cloud.boxes.ensure",
-  "cloud.boxes.wake",
-  "cloud.boxes.sleep",
-  "cloud.boxes.rename",
-  "cloud.boxes.delete",
-  "cloud.boxes.remove",
-  "conversation.webhook.cursor",
-  "conversation.webhook.reset",
-  "conversation.resetSandbox",
-  "voice.status",
-  "voice.saveKey",
-  "voice.forgetKey",
+  "boxes.getProvider",
+  "boxes.setProvider",
+  "previews.open",
+  "awsSetup.listProfiles",
+  "awsSetup.begin",
+  "awsSetup.get",
+  "awsSetup.plan",
+  "awsSetup.goBack",
+  "awsSetup.approve",
+  "awsSetup.delete",
+  "awsSetup.retry",
+  "awsSetup.close",
+  "awsSetup.getGateway",
+  "boxes.list",
+  "boxes.create",
+  "boxes.ensure",
+  "boxes.wake",
+  "boxes.sleep",
+  "boxes.rename",
+  "boxes.delete",
+  "boxes.remove",
+  "sessions.getWebhookCursor",
+  "sessions.resetWebhookCursor",
+  "sessions.resetSandbox",
+  "voice.getStatus",
+  "voice.setKey",
+  "voice.deleteKey",
   "voice.startCall",
-  "voice.read",
+  "voice.callTool",
   "voice.renewCall",
   "voice.endCall",
-  "terminal.open",
-  "terminal.list",
-  "terminal.attach",
-  "terminal.focus",
-  "terminal.fit",
-  "terminal.detach",
-  "terminal.input",
-  "terminal.history",
-  "terminal.read",
-  "terminal.close",
-  "terminal.rename",
-  "terminal.resumeSettings",
-  "terminal.setResumeSettings",
-  "terminal.forgetSaved",
-  "issue.create",
-  "issue.list",
-  "issue.read",
-  "issue.slot",
-  "issue.slotCall",
-  "issue.slotClose",
-  "issue.readText",
-  "issue.update",
-  "issue.setStatus",
-  "issue.handOff",
-  "issue.setHelper",
-  "issue.comment",
-  "issue.linkExternal",
-  "changes.read",
-  "changes.file",
-  "changes.guide.read",
-  "changes.guide.set",
-  "issue.readSource",
-  "issue.setSource",
-  "issue.sync",
-  "issue.readGithub",
-  "issue.follow",
-  "issue.children",
-  "share.grant",
-  "share.revoke",
-  "share.list",
-  "share.received",
-  "share.chats",
-  "share.candidates",
-  "org.keys",
-  "org.attestGateway",
-  "org.attestSession",
-  "share.offer",
-  "share.offerRevoke",
-  "share.offers",
-  "org.link",
-  "org.gatewayProof",
-  "org.unlink",
-  "enterprise.status",
+  "terminals.open",
+  "terminals.list",
+  "terminals.attach",
+  "terminals.focus",
+  "terminals.fit",
+  "terminals.detach",
+  "terminals.write",
+  "terminals.getHistory",
+  "terminals.getText",
+  "terminals.close",
+  "terminals.rename",
+  "terminals.getResumeSettings",
+  "terminals.setResumeSettings",
+  "terminals.deleteSaved",
+  "issues.create",
+  "issues.list",
+  "issues.get",
+  "issues.openSlot",
+  "issues.callSlot",
+  "issues.closeSlot",
+  "issues.getText",
+  "issues.update",
+  "issues.setStatus",
+  "issues.setLead",
+  "issues.setHelper",
+  "issues.addComment",
+  "issues.setExternalLink",
+  "changes.list",
+  "changes.readFile",
+  "changes.getGuide",
+  "changes.setGuide",
+  "issues.getSource",
+  "issues.setSource",
+  "issues.syncSource",
+  "issues.getGithub",
+  "issues.follow",
+  "issues.listChildren",
+  "shares.set",
+  "shares.revoke",
+  "shares.list",
+  "shares.listReceived",
+  "shares.listSessions",
+  "shares.getCandidates",
+  "organization.listKeys",
+  "organization.attestGateway",
+  "organization.attestGuest",
+  "shareOffers.create",
+  "shareOffers.revoke",
+  "shareOffers.list",
+  "organization.link",
+  "organization.proveGateway",
+  "organization.unlink",
+  "enterprise.get",
   "enterprise.leave",
-  "enterprise.inspectInvite",
+  "enterprise.getInvite",
   "enterprise.join",
-  "enterprise.repin",
-  "enterprise.invites",
-  "enterprise.prepareAdmin",
-  "enterprise.invite",
-  "enterprise.withdrawInvite",
-  "enterprise.removeOrg",
+  "enterprise.renewLink",
+  "enterprise.listInvites",
+  "enterprise.prepareChange",
+  "enterprise.createInvite",
+  "enterprise.revokeInvite",
+  "enterprise.removeOrganization",
   "enterprise.setPolicy",
   "enterprise.setIdentity",
-  "enterprise.admins.set",
-  "enterprise.person.rename",
-  "enterprise.person.suspend",
-  "enterprise.person.remove",
-  "enterprise.person.restore",
-  "enterprise.people",
-  "org.policy.get",
-  "org.policy.set",
-  "directory.search",
-  "directory.teams",
-  "org.linkStatus",
-  "guest.refresh",
-  "guest.key",
-  "guest.dial",
-  "guest.hangUp",
-  "visitor.statement",
-  "budget.list",
-  "budget.set",
-  "budget.remove",
-  "modelUsage.list",
-  "usage.summary",
-  "modelAccount.get",
-  "modelAccount.setKey",
-  "modelAccount.clearKey",
-  "profile.list",
-  "profile.save",
-  "profile.remove",
-  "profile.attachConnector",
-  "profile.detachConnector",
-  "connector.list",
-  "connector.create",
-  "connector.remove",
-  "conversation.setProfile",
-  "connector.authorize",
-  "connector.revoke",
-  "githubApp.read",
+  "enterprise.setAdmins",
+  "enterprise.renamePerson",
+  "enterprise.suspendPerson",
+  "enterprise.removePerson",
+  "enterprise.restorePerson",
+  "enterprise.listPeople",
+  "organization.getPolicy",
+  "organization.setPolicy",
+  "enterprise.searchPeople",
+  "enterprise.listTeams",
+  "organization.getLink",
+  "guests.refresh",
+  "guests.getKey",
+  "guests.dial",
+  "guests.hangUp",
+  "visitors.attest",
+  "budgets.list",
+  "budgets.set",
+  "budgets.delete",
+  "usage.listModelRequests",
+  "usage.getSummary",
+  "modelKeys.list",
+  "modelKeys.set",
+  "modelKeys.delete",
+  "agentProfiles.list",
+  "agentProfiles.save",
+  "agentProfiles.delete",
+  "agentProfiles.addConnector",
+  "agentProfiles.removeConnector",
+  "connectors.list",
+  "connectors.create",
+  "connectors.delete",
+  "sessions.setProfile",
+  "connectors.authorize",
+  "connectors.revoke",
+  "githubApp.get",
   "githubApp.register",
-  "nessaCloud.status",
-  "nessaCloud.signIn",
-  "nessaCloud.cancelSignIn",
-  "nessaCloud.disconnect",
-  "nessaCloudHooks.list",
-  "nessaCloudHooks.create",
-  "nessaCloudHooks.setSigningSecret",
-  "nessaCloudHooks.revoke",
-  "nessaCloudHooks.deadLetters",
-  "nessaCloudHooks.dismissDeadLetter",
-  "artifact.create",
-  "artifact.rename",
-  "artifact.move",
-  "artifact.delete",
-  "artifact.chats",
-  "artifact.link",
-  "artifact.unlink",
-  "artifact.follow",
-  "folder.list",
-  "folder.create",
-  "folder.rename",
-  "folder.move",
-  "folder.delete",
-  "doc.join",
-  "doc.keep",
-  "doc.personKey",
-  "doc.part",
-  "doc.change",
-  "doc.presence",
-  "doc.done",
-  "doc.leave",
-  "page.list",
-  "page.find",
-  "page.read",
-  "page.releases",
-  "page.saves",
-  "page.visits",
-  "page.publish",
-  "page.restore",
-  "page.restoreSave",
-  "page.setAccess",
-  "page.replaceLink",
-  "page.setOptions",
-  "page.setLive",
-  "page.setServerUnlock",
-  "page.takeDown",
-  "page.delete",
-  "page.invite",
-  "page.setRole",
-  "page.removePerson",
-  "page.publishDraft",
-  "page.closeDraft",
-  "page.people",
-  "page.copy",
-  "page.checkOut",
-  "page.standing",
-  "copies.status",
+  "cloud.getStatus",
+  "cloud.signIn",
+  "cloud.cancelSignIn",
+  "cloud.disconnect",
+  "webhooks.list",
+  "webhooks.create",
+  "webhooks.setSigningSecret",
+  "webhooks.revoke",
+  "webhooks.listDeadLetters",
+  "webhooks.removeDeadLetter",
+  "artifacts.createBlank",
+  "artifacts.rename",
+  "artifacts.move",
+  "artifacts.delete",
+  "artifacts.listSessions",
+  "artifacts.linkSession",
+  "artifacts.unlinkSession",
+  "artifacts.follow",
+  "folders.list",
+  "folders.create",
+  "folders.rename",
+  "folders.move",
+  "folders.delete",
+  "docs.join",
+  "docs.keep",
+  "docs.getPersonKey",
+  "docs.getPart",
+  "docs.change",
+  "docs.setPresence",
+  "docs.saveVersion",
+  "docs.leave",
+  "pages.list",
+  "pages.findByArtifact",
+  "pages.get",
+  "pages.listReleases",
+  "pages.listSaves",
+  "pages.listVisits",
+  "pages.publish",
+  "pages.restoreRelease",
+  "pages.restoreSave",
+  "pages.setAccess",
+  "pages.replaceLink",
+  "pages.setOptions",
+  "pages.setLive",
+  "pages.setServerUnlock",
+  "pages.unpublish",
+  "pages.delete",
+  "pages.invite",
+  "pages.setRole",
+  "pages.removePerson",
+  "pages.publishDraft",
+  "pages.closeDraft",
+  "pages.listPeople",
+  "pages.copy",
+  "pages.createArtifact",
+  "pages.getStanding",
+  "copies.getStatus",
   "copies.set",
   "copies.setArtifact",
-  "copies.computers",
+  "copies.listComputers",
   "copies.list",
   "copies.find",
   "copies.read",
-  "accountKey.status",
+  "accountKey.getStatus",
   "accountKey.create",
   "accountKey.requestApproval",
   "accountKey.confirmRequest",
   "accountKey.cancelRequest",
-  "accountKey.approvals",
+  "accountKey.listApprovals",
   "accountKey.approve",
   "accountKey.deny",
   "accountKey.recover",
-  "accountKey.devices",
+  "accountKey.listDevices",
   "accountKey.removeDevice",
   "accountKey.signOutDevice",
   "accountKey.replaceCode",
   "accountKey.acceptReplaced",
   "accountKey.setServerAccess",
-  "accountKey.unlocks",
-  "nessaCloud.usage",
-  "compute.accounts",
-  "compute.connect",
-  "compute.disconnect",
-  "compute.prices",
-  "compute.offers",
-  "compute.groups",
-  "compute.group",
-  "compute.start",
-  "compute.stop",
-  "compute.addresses",
-  "compute.run",
-  "compute.startJob",
-  "compute.readJob",
-  "compute.stopJob",
+  "accountKey.listUnlocks",
+  "cloud.getUsage",
+  "computeAccounts.list",
+  "computeAccounts.connect",
+  "computeAccounts.disconnect",
+  "computePrices.list",
+  "computeOffers.list",
+  "computeGroups.list",
+  "computeGroups.get",
+  "computeGroups.start",
+  "computeGroups.stop",
+  "computeGroups.listAddresses",
+  "computeGroups.runScript",
+  "computeJobs.start",
+  "computeJobs.get",
+  "computeJobs.stop",
 ] as const
-/** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading what is stored of a chat asks for sessions.history; administration has its own permission for each thing too, such as plugins.manage or machines.manage. */
+/** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or connection.get. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading what is stored of a chat asks for sessions.history; administration has its own permission for each thing too, such as plugins.manage or machines.manage. */
 export const productMethodGrants = {
-  "session.authenticate": null,
-  "auth.session": null,
-  "session.refresh": null,
-  "server.health": "machines.read",
-  "server.reach": "machines.read",
-  "providers.closeIssue": "issues.change",
-  "providers.probe": "issues.manage",
-  "server.activity": "machines.manage",
-  "server.drain": "machines.manage",
-  "server.reopen": "machines.manage",
-  "credential.issue": "organization.manage",
-  "credential.issueWindow": "organization.manage",
-  "credential.list": "organization.manage",
-  "credential.revoke": "organization.manage",
-  "group.list": "organization.manage",
-  "group.members": "organization.manage",
-  "group.create": "organization.manage",
-  "person.rename": "organization.manage",
-  "person.membership": "organization.manage",
-  "person.invite": "organization.manage",
-  "person.invites": "organization.manage",
-  "person.withdrawInvite": "organization.manage",
-  "person.remove": "organization.manage",
-  "person.restore": "organization.manage",
-  "person.setRole": "organization.manage",
-  "group.rename": "organization.manage",
-  "group.move": "organization.manage",
-  "group.delete": "organization.manage",
-  "group.addMember": "organization.manage",
-  "group.removeMember": "organization.manage",
-  "browser.loginCode": "organization.manage",
-  "conversation.create": "sessions.change",
-  "conversation.read": "sessions.read",
-  "conversation.recordsHead": "sessions.history",
-  "conversation.recordsPage": "sessions.history",
-  "conversation.list": "sessions.read",
-  "conversation.observe": "sessions.read",
-  "conversation.send": "sessions.change",
-  "conversation.steer": "sessions.change",
-  "conversation.remove": "sessions.change",
-  "conversation.stop": "sessions.change",
-  "conversation.receipt": "sessions.read",
-  "conversation.message": "sessions.change",
-  "conversation.messageStatus": "sessions.read",
-  "conversation.answer": "sessions.change",
-  "conversation.permissionReview": "sessions.read",
-  "conversation.questionReview": "sessions.read",
-  "conversation.answerQuestion": "sessions.change",
-  "conversation.cancel": "sessions.change",
-  "conversation.close": "sessions.change",
-  "conversation.archive": "sessions.change",
-  "conversation.unarchive": "sessions.change",
-  "conversation.rename": "sessions.change",
-  "conversation.decisions": "sessions.read",
-  "conversation.pauseAutoPick": "sessions.change",
-  "decision.explain": "sessions.change",
-  "decision.log": "sessions.read",
-  "decision.overview": "sessions.read",
-  "decision.helperSettings": "sessions.read",
-  "decision.setHelper": "sessions.change",
-  "decision.helperQueue": "sessions.read",
-  "decision.showAnyway": "sessions.change",
-  "decision.forgetNote": "sessions.change",
-  "project.rules": "projects.read",
-  "rule.change": "projects.change",
-  "conversation.delete": "sessions.change",
-  "conversation.reorder": "sessions.change",
-  "artifact.read": "artifacts.read",
-  "artifact.get": "artifacts.read",
-  "artifact.versions": "artifacts.read",
-  "artifact.library": "artifacts.read",
-  "artifact.opened": "artifacts.read",
-  "artifact.revise": "artifacts.change",
-  "artifact.save": "artifacts.change",
-  "tab.open": "window.change",
-  "record.list": "records.read",
-  "record.read": "records.read",
-  "record.write": "records.change",
-  "record.delete": "records.change",
-  "reference.open": "window.change",
-  "artifact.comments": "artifacts.read",
-  "artifact.replies": "artifacts.read",
-  "artifact.comment": "artifacts.change",
-  "artifact.reply": "artifacts.change",
-  "artifact.resolve": "artifacts.change",
-  "attachment.begin": "artifacts.change",
-  "attachment.write": "artifacts.change",
-  "agentAccount.list": "agents.read",
-  "agentAccount.add": "agents.change",
-  "agentAccount.rename": "agents.change",
-  "agentAccount.setDefault": "agents.change",
-  "agentAccount.setKey": "agents.change",
-  "agentAccount.remove": "agents.change",
-  "agentAccount.signInCommand": "agents.change",
-  "awayKey.list": "machines.manage",
-  "awayKey.save": "machines.manage",
-  "awayKey.forget": "machines.manage",
-  "awayKey.lend": "machines.manage",
+  "connection.authenticate": null,
+  "connection.get": null,
+  "connection.refresh": null,
+  "gateway.getHealth": "machines.read",
+  "gateway.getReach": "machines.read",
+  "issueProviders.closeIssue": "issues.change",
+  "issueProviders.check": "issues.manage",
+  "gateway.getActivity": "machines.manage",
+  "gateway.drain": "machines.manage",
+  "gateway.reopen": "machines.manage",
+  "credentials.issue": "organization.manage",
+  "credentials.issueForWindow": "organization.manage",
+  "credentials.list": "organization.manage",
+  "credentials.revoke": "organization.manage",
+  "groups.list": "organization.manage",
+  "groups.listMembers": "organization.manage",
+  "groups.create": "organization.manage",
+  "people.rename": "organization.manage",
+  "organization.getMembershipSource": "organization.manage",
+  "invites.create": "organization.manage",
+  "invites.list": "organization.manage",
+  "invites.revoke": "organization.manage",
+  "people.remove": "organization.manage",
+  "people.restore": "organization.manage",
+  "people.setRole": "organization.manage",
+  "groups.rename": "organization.manage",
+  "groups.move": "organization.manage",
+  "groups.delete": "organization.manage",
+  "groups.addMember": "organization.manage",
+  "groups.removeMember": "organization.manage",
+  "credentials.createLoginCode": "organization.manage",
+  "sessions.create": "sessions.change",
+  "sessions.get": "sessions.read",
+  "sessions.getRecordsHead": "sessions.history",
+  "sessions.listRecords": "sessions.history",
+  "sessions.list": "sessions.read",
+  "sessions.listAll": "sessions.read",
+  "sessions.send": "sessions.change",
+  "sessions.steer": "sessions.change",
+  "turns.remove": "sessions.change",
+  "turns.stop": "sessions.change",
+  "sessions.getReceipt": "sessions.read",
+  "sessions.addNote": "sessions.change",
+  "sessions.getNote": "sessions.read",
+  "reviews.answer": "sessions.change",
+  "reviews.read": "sessions.read",
+  "questions.read": "sessions.read",
+  "questions.answer": "sessions.change",
+  "reviews.cancel": "sessions.change",
+  "sessions.close": "sessions.change",
+  "sessions.archive": "sessions.change",
+  "sessions.unarchive": "sessions.change",
+  "sessions.rename": "sessions.change",
+  "sessions.listDecisions": "sessions.read",
+  "decisions.setAutoPick": "sessions.change",
+  "decisions.explain": "sessions.change",
+  "decisions.listSettled": "sessions.read",
+  "decisions.getOverview": "sessions.read",
+  "decisions.getHelper": "sessions.read",
+  "decisions.setHelper": "sessions.change",
+  "decisions.getHelperQueue": "sessions.read",
+  "decisions.showAnyway": "sessions.change",
+  "decisions.deleteHelperNote": "sessions.change",
+  "projects.listRules": "projects.read",
+  "projects.changeRule": "projects.change",
+  "sessions.delete": "sessions.change",
+  "sessions.reorderTurns": "sessions.change",
+  "artifacts.read": "artifacts.read",
+  "artifacts.get": "artifacts.read",
+  "artifacts.listVersions": "artifacts.read",
+  "artifacts.list": "artifacts.read",
+  "artifacts.markOpened": "artifacts.read",
+  "artifacts.addVersion": "artifacts.change",
+  "artifacts.create": "artifacts.change",
+  "window.openTab": "window.change",
+  "records.list": "records.read",
+  "records.get": "records.read",
+  "records.set": "records.change",
+  "records.delete": "records.change",
+  "window.show": "window.change",
+  "artifacts.listComments": "artifacts.read",
+  "artifacts.listReplies": "artifacts.read",
+  "artifacts.addComment": "artifacts.change",
+  "artifacts.addReply": "artifacts.change",
+  "artifacts.resolveComment": "artifacts.change",
+  "attachments.beginUpload": "artifacts.change",
+  "attachments.writeUpload": "artifacts.change",
+  "agentAccounts.list": "agents.read",
+  "agentAccounts.add": "agents.change",
+  "agentAccounts.rename": "agents.change",
+  "agentAccounts.setDefault": "agents.change",
+  "agentAccounts.setKey": "agents.change",
+  "agentAccounts.delete": "agents.change",
+  "agentAccounts.getSignInCommand": "agents.change",
+  "awayKeys.list": "machines.manage",
+  "awayKeys.set": "machines.manage",
+  "awayKeys.delete": "machines.manage",
+  "awayKeys.lend": "machines.manage",
   "agents.list": "agents.read",
-  "agents.describe": "agents.read",
+  "agents.listDetails": "agents.read",
   "agents.applyLaunchSources": "agents.manage",
   "agents.setLaunchSource": "agents.manage",
   "agents.setNativeHooks": "agents.manage",
   "agents.follow": "agents.read",
   "follows.stop": null,
-  "agents.runtimeStatus": "agents.read",
-  "agents.recheckRuntimes": "agents.manage",
+  "agents.listRuntimes": "agents.read",
+  "agents.checkRuntimes": "agents.manage",
   "agents.setExecutablePath": "agents.manage",
   "agents.setEnabled": "agents.manage",
-  "conversation.setApprovalMode": "sessions.change",
-  "conversation.setUsageLimitAutoContinue": "machines.manage",
-  "conversation.catalogueHead": "sessions.history",
-  "conversation.catalogueManifest": "sessions.history",
-  "conversation.catalogueResolve": "sessions.history",
-  "mcp.callTool": "plugins.change",
-  "mcp.readResource": "plugins.change",
-  "mcp.releaseApp": "plugins.change",
-  "mcp.sendMessage": "plugins.change",
-  "mcp.updateModelContext": "plugins.change",
+  "sessions.setApprovalMode": "sessions.change",
+  "gateway.setAutoContinue": "machines.manage",
+  "sessions.getCatalogHead": "sessions.history",
+  "sessions.listCatalog": "sessions.history",
+  "sessions.getCatalogEntry": "sessions.history",
+  "mcpApps.callTool": "plugins.change",
+  "mcpApps.getResource": "plugins.change",
+  "mcpApps.release": "plugins.change",
+  "mcpApps.sendMessage": "plugins.change",
+  "mcpApps.setModelContext": "plugins.change",
   "mcpServers.list": "plugins.manage",
   "mcpServers.save": "plugins.manage",
-  "mcpServers.remove": "plugins.manage",
-  "mcpServers.inspect": "plugins.manage",
+  "mcpServers.delete": "plugins.manage",
+  "mcpServers.check": "plugins.manage",
   "mcpServers.authorize": "plugins.manage",
   "mcpServers.revoke": "plugins.manage",
-  "apps.trusted": "plugins.manage",
-  "apps.untrust": "plugins.manage",
-  "apps.starter": "plugins.manage",
-  "apps.review": "plugins.manage",
-  "apps.install": "plugins.manage",
-  "apps.update": "plugins.manage",
-  "apps.installed": "plugins.manage",
-  "apps.read": "plugins.manage",
-  "apps.catalogue": "plugins.manage",
-  "apps.catalogueRead": "plugins.manage",
-  "apps.uninstall": "plugins.manage",
-  "apps.approveVersion": "plugins.manage",
-  "apps.blockSource": "plugins.manage",
-  "apps.setMounted": "plugins.manage",
-  "apps.permissions": "plugins.manage",
-  "apps.setPermission": "plugins.manage",
-  "apps.issueCredential": "plugins.manage",
-  "apps.revokeCredentials": "plugins.manage",
-  "apps.stop": "plugins.manage",
-  "apps.transferBegin": "plugins.manage",
-  "apps.transferWrite": "plugins.manage",
-  "apps.transferRead": "plugins.read",
-  "phone.endpoint": "machines.read",
-  "phone.authorize": "machines.manage",
-  "phone.status": "machines.manage",
-  "pairing.create": "machines.manage",
-  "pairing.pending": "machines.manage",
-  "pairing.status": "machines.manage",
-  "pairing.approve": "machines.manage",
-  "pairing.deny": "machines.manage",
-  "pairing.cancel": "machines.manage",
-  "pairing.setLinking": "machines.manage",
-  "pairing.setTunnel": "machines.manage",
-  "pairing.tunnel": "machines.manage",
-  "github.liveEvents": "issues.manage",
-  "github.status": "issues.manage",
+  "plugins.listTrusted": "plugins.manage",
+  "plugins.revokeTrust": "plugins.manage",
+  "plugins.createStarter": "plugins.manage",
+  "plugins.review": "plugins.manage",
+  "plugins.install": "plugins.manage",
+  "plugins.update": "plugins.manage",
+  "plugins.list": "plugins.manage",
+  "plugins.getPackage": "plugins.manage",
+  "plugins.listCatalog": "plugins.manage",
+  "plugins.getCatalogPackage": "plugins.manage",
+  "plugins.uninstall": "plugins.manage",
+  "plugins.setVersionApproved": "plugins.manage",
+  "plugins.setSourceBlocked": "plugins.manage",
+  "plugins.setPinned": "plugins.manage",
+  "plugins.getPermissions": "plugins.manage",
+  "plugins.setPermission": "plugins.manage",
+  "plugins.issueCredential": "plugins.manage",
+  "plugins.revokeCredentials": "plugins.manage",
+  "plugins.stopSessions": "plugins.manage",
+  "plugins.beginTransfer": "plugins.manage",
+  "plugins.writeTransfer": "plugins.manage",
+  "plugins.readTransfer": "plugins.read",
+  "phones.getEndpoint": "machines.read",
+  "phones.authorize": "machines.manage",
+  "phones.getAuthorization": "machines.manage",
+  "pairings.create": "machines.manage",
+  "pairings.list": "machines.manage",
+  "pairings.get": "machines.manage",
+  "pairings.approve": "machines.manage",
+  "pairings.deny": "machines.manage",
+  "pairings.cancel": "machines.manage",
+  "pairings.setLinking": "machines.manage",
+  "pairings.setTunnel": "machines.manage",
+  "pairings.getTunnel": "machines.manage",
+  "github.setLiveEvents": "issues.manage",
+  "github.getStatus": "issues.manage",
   "github.connect": "issues.manage",
-  "devices.list": "machines.read",
-  "github.cancel": "issues.manage",
+  "machines.getOverview": "machines.read",
+  "github.cancelConnect": "issues.manage",
   "github.disconnect": "issues.manage",
-  "github.repositories": "issues.manage",
-  "github.feed": "issues.manage",
-  "github.comments": "issues.manage",
+  "github.listRepositories": "issues.manage",
+  "github.getFeed": "issues.manage",
+  "github.listComments": "issues.manage",
   "github.addComment": "issues.manage",
-  "github.reactComment": "issues.manage",
-  "github.unreactComment": "issues.manage",
-  "peer.enroll": "machines.manage",
-  "peer.list": "machines.manage",
-  "peer.forget": "machines.manage",
-  "peer.relay": "machines.manage",
-  "peer.follow": "machines.manage",
-  "remote.list": "machines.read",
-  "remote.add": "machines.manage",
-  "remote.remove": "machines.manage",
-  "remote.credential": "machines.manage",
+  "github.addReaction": "issues.manage",
+  "github.removeReaction": "issues.manage",
+  "peerGateways.add": "machines.manage",
+  "peerGateways.list": "machines.manage",
+  "peerGateways.remove": "machines.manage",
+  "peerGateways.setRelay": "machines.manage",
+  "peerGateways.setCopied": "machines.manage",
+  "remoteGateways.list": "machines.read",
+  "remoteGateways.add": "machines.manage",
+  "remoteGateways.remove": "machines.manage",
+  "remoteGateways.getCredential": "machines.manage",
   "grants.follow": "sharing.read",
-  "conversation.followView": "sessions.read",
-  "conversation.followList": "sessions.read",
-  "conversation.share": "sharing.manage",
-  "conversation.unshare": "sharing.manage",
-  "conversation.shares": "sharing.manage",
-  "directory.share": "sharing.manage",
-  "directory.revoke": "sharing.manage",
-  "directory.grants": "sharing.manage",
-  "conversation.permissionRules": "sessions.read",
-  "conversation.revokePermissionRule": "sessions.change",
-  "workspace.publish": "window.change",
-  "workspace.answer": "window.change",
-  "workspace.read": "window.read",
-  "workspace.arrange": "window.change",
-  "workspace.closePane": "window.change",
-  "channel.create": "projects.change",
-  "owner.transfer": "organization.change",
-  "owner.choices": "organization.read",
-  "owner.people": "organization.read",
-  "channel.list": "projects.read",
-  "channel.setCoordinator": "projects.change",
-  "channel.setDefaults": "projects.change",
-  "channel.setHome": "projects.change",
-  "channel.folderPack": "projects.change",
-  "channel.folderRead": "projects.read",
-  "channel.icon": "projects.read",
-  "channel.folderSeed": "projects.change",
-  "replyStyle.read": "projects.read",
-  "replyStyle.set": "projects.change",
-  "conversation.followEvents": "sessions.read",
-  "conversation.readEarlier": "sessions.read",
-  "conversation.whoami": "sessions.history",
-  "conversation.readTranscript": "sessions.history",
-  "conversation.searchTranscript": "sessions.history",
-  "conversation.readAttachment": "sessions.history",
-  "conversation.peek": "sessions.read",
-  "conversation.setModel": "sessions.change",
-  "conversation.switchAgent": "sessions.change",
-  "conversation.startFresh": "sessions.change",
-  "conversation.fork": "sessions.change",
-  "vault.status": "account.manage",
-  "vault.setup": "account.manage",
+  "sessions.followView": "sessions.read",
+  "sessions.followList": "sessions.read",
+  "grants.set": "sharing.manage",
+  "grants.revoke": "sharing.manage",
+  "grants.list": "sharing.manage",
+  "folderGrants.set": "sharing.manage",
+  "folderGrants.revoke": "sharing.manage",
+  "folderGrants.list": "sharing.manage",
+  "permissionRules.list": "sessions.read",
+  "permissionRules.revoke": "sessions.change",
+  "window.publish": "window.change",
+  "window.answer": "window.change",
+  "window.get": "window.read",
+  "window.arrange": "window.change",
+  "window.closePane": "window.change",
+  "projects.create": "projects.change",
+  "owners.set": "organization.change",
+  "owners.list": "organization.read",
+  "owners.listPeople": "organization.read",
+  "projects.list": "projects.read",
+  "projects.setCoordinator": "projects.change",
+  "projects.setDefaults": "projects.change",
+  "projects.setHome": "projects.change",
+  "projects.packFolder": "projects.change",
+  "projects.readFolderPack": "projects.read",
+  "projects.getIcon": "projects.read",
+  "projects.writeFolderPack": "projects.change",
+  "replyStyles.get": "projects.read",
+  "replyStyles.set": "projects.change",
+  "sessions.follow": "sessions.read",
+  "sessions.getEarlier": "sessions.read",
+  "sessions.getIdentity": "sessions.history",
+  "sessions.getTranscript": "sessions.history",
+  "sessions.searchTranscript": "sessions.history",
+  "attachments.read": "sessions.history",
+  "sessions.getActiveTurn": "sessions.read",
+  "sessions.setModel": "sessions.change",
+  "sessions.setAgent": "sessions.change",
+  "sessions.startFresh": "sessions.change",
+  "sessions.fork": "sessions.change",
+  "vault.getStatus": "account.manage",
+  "vault.create": "account.manage",
   "vault.unlock": "account.manage",
-  "vault.changePassphrase": "account.manage",
-  "vault.makeRecoveryCode": "account.manage",
+  "vault.setPassphrase": "account.manage",
+  "vault.createRecoveryCode": "account.manage",
   "vault.confirmRecoveryCode": "account.manage",
   "vault.unlockWithRecoveryCode": "account.manage",
   "vault.lock": "account.manage",
-  "boat.status": "machines.manage",
-  "boat.save": "machines.manage",
+  "boat.getStatus": "machines.manage",
+  "boat.connect": "machines.manage",
   "boat.signIn": "machines.manage",
   "boat.cancelSignIn": "machines.manage",
   "boat.disconnect": "machines.manage",
-  "agent37.status": "machines.manage",
-  "agent37.save": "machines.manage",
+  "agent37.getStatus": "machines.manage",
+  "agent37.connect": "machines.manage",
   "agent37.disconnect": "machines.manage",
-  "cloud.read": "machines.manage",
-  "cloud.choose": "machines.manage",
-  "preview.open": "window.manage",
-  "cloud.aws.profiles": "machines.manage",
-  "cloud.aws.begin": "machines.manage",
-  "cloud.aws.read": "machines.manage",
-  "cloud.aws.plan": "machines.manage",
-  "cloud.aws.back": "machines.manage",
-  "cloud.aws.approve": "machines.manage",
-  "cloud.aws.remove": "machines.manage",
-  "cloud.aws.again": "machines.manage",
-  "cloud.aws.close": "machines.manage",
-  "cloud.aws.gateway": "machines.manage",
-  "cloud.boxes.list": "machines.manage",
-  "cloud.boxes.create": "machines.manage",
-  "cloud.boxes.ensure": "machines.manage",
-  "cloud.boxes.wake": "machines.manage",
-  "cloud.boxes.sleep": "machines.manage",
-  "cloud.boxes.rename": "machines.manage",
-  "cloud.boxes.delete": "machines.manage",
-  "cloud.boxes.remove": "machines.manage",
-  "conversation.webhook.cursor": "sessions.manage",
-  "conversation.webhook.reset": "sessions.manage",
-  "conversation.resetSandbox": "sessions.change",
-  "voice.status": "voice.manage",
-  "voice.saveKey": "voice.manage",
-  "voice.forgetKey": "voice.manage",
+  "boxes.getProvider": "machines.manage",
+  "boxes.setProvider": "machines.manage",
+  "previews.open": "window.manage",
+  "awsSetup.listProfiles": "machines.manage",
+  "awsSetup.begin": "machines.manage",
+  "awsSetup.get": "machines.manage",
+  "awsSetup.plan": "machines.manage",
+  "awsSetup.goBack": "machines.manage",
+  "awsSetup.approve": "machines.manage",
+  "awsSetup.delete": "machines.manage",
+  "awsSetup.retry": "machines.manage",
+  "awsSetup.close": "machines.manage",
+  "awsSetup.getGateway": "machines.manage",
+  "boxes.list": "machines.manage",
+  "boxes.create": "machines.manage",
+  "boxes.ensure": "machines.manage",
+  "boxes.wake": "machines.manage",
+  "boxes.sleep": "machines.manage",
+  "boxes.rename": "machines.manage",
+  "boxes.delete": "machines.manage",
+  "boxes.remove": "machines.manage",
+  "sessions.getWebhookCursor": "sessions.manage",
+  "sessions.resetWebhookCursor": "sessions.manage",
+  "sessions.resetSandbox": "sessions.change",
+  "voice.getStatus": "voice.manage",
+  "voice.setKey": "voice.manage",
+  "voice.deleteKey": "voice.manage",
   "voice.startCall": "voice.change",
-  "voice.read": "voice.read",
+  "voice.callTool": "voice.read",
   "voice.renewCall": "voice.change",
   "voice.endCall": "voice.change",
-  "terminal.open": "terminals.manage",
-  "terminal.list": "terminals.manage",
-  "terminal.attach": "terminals.manage",
-  "terminal.focus": "terminals.manage",
-  "terminal.fit": "terminals.manage",
-  "terminal.detach": "terminals.manage",
-  "terminal.input": "terminals.manage",
-  "terminal.history": "terminals.manage",
-  "terminal.read": "terminals.manage",
-  "terminal.close": "terminals.manage",
-  "terminal.rename": "terminals.manage",
-  "terminal.resumeSettings": "terminals.manage",
-  "terminal.setResumeSettings": "terminals.manage",
-  "terminal.forgetSaved": "terminals.manage",
-  "issue.create": "issues.change",
-  "issue.list": "issues.read",
-  "issue.read": "issues.read",
-  "issue.slot": "issues.change",
-  "issue.slotCall": "issues.change",
-  "issue.slotClose": "issues.change",
-  "issue.readText": "issues.read",
-  "issue.update": "issues.change",
-  "issue.setStatus": "issues.change",
-  "issue.handOff": "issues.change",
-  "issue.setHelper": "issues.change",
-  "issue.comment": "issues.change",
-  "issue.linkExternal": "issues.change",
-  "changes.read": "projects.read",
-  "changes.file": "projects.read",
-  "changes.guide.read": "projects.read",
-  "changes.guide.set": "projects.change",
-  "issue.readSource": "issues.read",
-  "issue.setSource": "issues.change",
-  "issue.sync": "issues.change",
-  "issue.readGithub": "issues.read",
-  "issue.follow": "issues.read",
-  "issue.children": "issues.read",
-  "share.grant": "sharing.change",
-  "share.revoke": "sharing.change",
-  "share.list": "sharing.read",
-  "share.received": "sharing.read",
-  "share.chats": "sharing.read",
-  "share.candidates": "sharing.read",
-  "org.keys": "organization.read",
-  "org.attestGateway": "organization.change",
-  "org.attestSession": "organization.change",
-  "share.offer": "sharing.change",
-  "share.offerRevoke": "sharing.change",
-  "share.offers": "sharing.read",
-  "org.link": "organization.manage",
-  "org.gatewayProof": "organization.manage",
-  "org.unlink": "organization.manage",
-  "enterprise.status": "organization.read",
+  "terminals.open": "terminals.manage",
+  "terminals.list": "terminals.manage",
+  "terminals.attach": "terminals.manage",
+  "terminals.focus": "terminals.manage",
+  "terminals.fit": "terminals.manage",
+  "terminals.detach": "terminals.manage",
+  "terminals.write": "terminals.manage",
+  "terminals.getHistory": "terminals.manage",
+  "terminals.getText": "terminals.manage",
+  "terminals.close": "terminals.manage",
+  "terminals.rename": "terminals.manage",
+  "terminals.getResumeSettings": "terminals.manage",
+  "terminals.setResumeSettings": "terminals.manage",
+  "terminals.deleteSaved": "terminals.manage",
+  "issues.create": "issues.change",
+  "issues.list": "issues.read",
+  "issues.get": "issues.read",
+  "issues.openSlot": "issues.change",
+  "issues.callSlot": "issues.change",
+  "issues.closeSlot": "issues.change",
+  "issues.getText": "issues.read",
+  "issues.update": "issues.change",
+  "issues.setStatus": "issues.change",
+  "issues.setLead": "issues.change",
+  "issues.setHelper": "issues.change",
+  "issues.addComment": "issues.change",
+  "issues.setExternalLink": "issues.change",
+  "changes.list": "projects.read",
+  "changes.readFile": "projects.read",
+  "changes.getGuide": "projects.read",
+  "changes.setGuide": "projects.change",
+  "issues.getSource": "issues.read",
+  "issues.setSource": "issues.change",
+  "issues.syncSource": "issues.change",
+  "issues.getGithub": "issues.read",
+  "issues.follow": "issues.read",
+  "issues.listChildren": "issues.read",
+  "shares.set": "sharing.change",
+  "shares.revoke": "sharing.change",
+  "shares.list": "sharing.read",
+  "shares.listReceived": "sharing.read",
+  "shares.listSessions": "sharing.read",
+  "shares.getCandidates": "sharing.read",
+  "organization.listKeys": "organization.read",
+  "organization.attestGateway": "organization.change",
+  "organization.attestGuest": "organization.change",
+  "shareOffers.create": "sharing.change",
+  "shareOffers.revoke": "sharing.change",
+  "shareOffers.list": "sharing.read",
+  "organization.link": "organization.manage",
+  "organization.proveGateway": "organization.manage",
+  "organization.unlink": "organization.manage",
+  "enterprise.get": "organization.read",
   "enterprise.leave": "organization.manage",
-  "enterprise.inspectInvite": "organization.manage",
+  "enterprise.getInvite": "organization.manage",
   "enterprise.join": "organization.manage",
-  "enterprise.repin": "organization.manage",
-  "enterprise.invites": "organization.read",
-  "enterprise.prepareAdmin": "organization.read",
-  "enterprise.invite": "organization.change",
-  "enterprise.withdrawInvite": "organization.change",
-  "enterprise.removeOrg": "organization.change",
+  "enterprise.renewLink": "organization.manage",
+  "enterprise.listInvites": "organization.read",
+  "enterprise.prepareChange": "organization.read",
+  "enterprise.createInvite": "organization.change",
+  "enterprise.revokeInvite": "organization.change",
+  "enterprise.removeOrganization": "organization.change",
   "enterprise.setPolicy": "organization.change",
   "enterprise.setIdentity": "organization.change",
-  "enterprise.admins.set": "organization.change",
-  "enterprise.person.rename": "organization.change",
-  "enterprise.person.suspend": "organization.change",
-  "enterprise.person.remove": "organization.change",
-  "enterprise.person.restore": "organization.change",
-  "enterprise.people": "organization.read",
-  "org.policy.get": "organization.read",
-  "org.policy.set": "organization.manage",
-  "directory.search": "organization.read",
-  "directory.teams": "organization.read",
-  "org.linkStatus": "organization.read",
-  "guest.refresh": "sharing.change",
-  "guest.key": "sharing.manage",
-  "guest.dial": "sharing.manage",
-  "guest.hangUp": "sharing.manage",
-  "visitor.statement": "organization.visit",
-  "budget.list": "usage.manage",
-  "budget.set": "usage.manage",
-  "budget.remove": "usage.manage",
-  "modelUsage.list": "usage.manage",
-  "usage.summary": "usage.manage",
-  "modelAccount.get": "account.manage",
-  "modelAccount.setKey": "account.manage",
-  "modelAccount.clearKey": "account.manage",
-  "profile.list": "organization.read",
-  "profile.save": "organization.change",
-  "profile.remove": "organization.change",
-  "profile.attachConnector": "organization.change",
-  "profile.detachConnector": "organization.change",
-  "connector.list": "organization.read",
-  "connector.create": "organization.change",
-  "connector.remove": "organization.change",
-  "conversation.setProfile": "sessions.change",
-  "connector.authorize": "organization.change",
-  "connector.revoke": "organization.change",
-  "githubApp.read": "organization.read",
+  "enterprise.setAdmins": "organization.change",
+  "enterprise.renamePerson": "organization.change",
+  "enterprise.suspendPerson": "organization.change",
+  "enterprise.removePerson": "organization.change",
+  "enterprise.restorePerson": "organization.change",
+  "enterprise.listPeople": "organization.read",
+  "organization.getPolicy": "organization.read",
+  "organization.setPolicy": "organization.manage",
+  "enterprise.searchPeople": "organization.read",
+  "enterprise.listTeams": "organization.read",
+  "organization.getLink": "organization.read",
+  "guests.refresh": "sharing.change",
+  "guests.getKey": "sharing.manage",
+  "guests.dial": "sharing.manage",
+  "guests.hangUp": "sharing.manage",
+  "visitors.attest": "organization.visit",
+  "budgets.list": "usage.manage",
+  "budgets.set": "usage.manage",
+  "budgets.delete": "usage.manage",
+  "usage.listModelRequests": "usage.manage",
+  "usage.getSummary": "usage.manage",
+  "modelKeys.list": "account.manage",
+  "modelKeys.set": "account.manage",
+  "modelKeys.delete": "account.manage",
+  "agentProfiles.list": "organization.read",
+  "agentProfiles.save": "organization.change",
+  "agentProfiles.delete": "organization.change",
+  "agentProfiles.addConnector": "organization.change",
+  "agentProfiles.removeConnector": "organization.change",
+  "connectors.list": "organization.read",
+  "connectors.create": "organization.change",
+  "connectors.delete": "organization.change",
+  "sessions.setProfile": "sessions.change",
+  "connectors.authorize": "organization.change",
+  "connectors.revoke": "organization.change",
+  "githubApp.get": "organization.read",
   "githubApp.register": "organization.change",
-  "nessaCloud.status": "cloud.manage",
-  "nessaCloud.signIn": "cloud.manage",
-  "nessaCloud.cancelSignIn": "cloud.manage",
-  "nessaCloud.disconnect": "cloud.manage",
-  "nessaCloudHooks.list": "cloud.manage",
-  "nessaCloudHooks.create": "cloud.manage",
-  "nessaCloudHooks.setSigningSecret": "cloud.manage",
-  "nessaCloudHooks.revoke": "cloud.manage",
-  "nessaCloudHooks.deadLetters": "cloud.manage",
-  "nessaCloudHooks.dismissDeadLetter": "cloud.manage",
-  "artifact.create": "artifacts.change",
-  "artifact.rename": "artifacts.change",
-  "artifact.move": "artifacts.change",
-  "artifact.delete": "artifacts.change",
-  "artifact.chats": "artifacts.read",
-  "artifact.link": "artifacts.change",
-  "artifact.unlink": "artifacts.change",
-  "artifact.follow": "artifacts.read",
-  "folder.list": "artifacts.read",
-  "folder.create": "artifacts.change",
-  "folder.rename": "artifacts.change",
-  "folder.move": "artifacts.change",
-  "folder.delete": "artifacts.change",
-  "doc.join": "docs.read",
-  "doc.keep": "docs.read",
-  "doc.personKey": "docs.read",
-  "doc.part": "docs.read",
-  "doc.change": "docs.change",
-  "doc.presence": "docs.read",
-  "doc.done": "docs.change",
-  "doc.leave": "docs.read",
-  "page.list": "pages.read",
-  "page.find": "pages.read",
-  "page.read": "pages.read",
-  "page.releases": "pages.read",
-  "page.saves": "pages.read",
-  "page.visits": "pages.read",
-  "page.publish": "pages.publish",
-  "page.restore": "pages.publish",
-  "page.restoreSave": "pages.publish",
-  "page.setAccess": "pages.share",
-  "page.replaceLink": "pages.share",
-  "page.setOptions": "pages.share",
-  "page.setLive": "pages.share",
-  "page.setServerUnlock": "pages.share",
-  "page.takeDown": "pages.publish",
-  "page.delete": "pages.publish",
-  "page.invite": "pages.share",
-  "page.setRole": "pages.share",
-  "page.removePerson": "pages.share",
-  "page.publishDraft": "pages.publish",
-  "page.closeDraft": "pages.publish",
-  "page.people": "pages.read",
-  "page.copy": "pages.publish",
-  "page.checkOut": "pages.publish",
-  "page.standing": "pages.read",
-  "copies.status": "copies.read",
+  "cloud.getStatus": "cloud.manage",
+  "cloud.signIn": "cloud.manage",
+  "cloud.cancelSignIn": "cloud.manage",
+  "cloud.disconnect": "cloud.manage",
+  "webhooks.list": "cloud.manage",
+  "webhooks.create": "cloud.manage",
+  "webhooks.setSigningSecret": "cloud.manage",
+  "webhooks.revoke": "cloud.manage",
+  "webhooks.listDeadLetters": "cloud.manage",
+  "webhooks.removeDeadLetter": "cloud.manage",
+  "artifacts.createBlank": "artifacts.change",
+  "artifacts.rename": "artifacts.change",
+  "artifacts.move": "artifacts.change",
+  "artifacts.delete": "artifacts.change",
+  "artifacts.listSessions": "artifacts.read",
+  "artifacts.linkSession": "artifacts.change",
+  "artifacts.unlinkSession": "artifacts.change",
+  "artifacts.follow": "artifacts.read",
+  "folders.list": "artifacts.read",
+  "folders.create": "artifacts.change",
+  "folders.rename": "artifacts.change",
+  "folders.move": "artifacts.change",
+  "folders.delete": "artifacts.change",
+  "docs.join": "docs.read",
+  "docs.keep": "docs.read",
+  "docs.getPersonKey": "docs.read",
+  "docs.getPart": "docs.read",
+  "docs.change": "docs.change",
+  "docs.setPresence": "docs.read",
+  "docs.saveVersion": "docs.change",
+  "docs.leave": "docs.read",
+  "pages.list": "pages.read",
+  "pages.findByArtifact": "pages.read",
+  "pages.get": "pages.read",
+  "pages.listReleases": "pages.read",
+  "pages.listSaves": "pages.read",
+  "pages.listVisits": "pages.read",
+  "pages.publish": "pages.publish",
+  "pages.restoreRelease": "pages.publish",
+  "pages.restoreSave": "pages.publish",
+  "pages.setAccess": "pages.share",
+  "pages.replaceLink": "pages.share",
+  "pages.setOptions": "pages.share",
+  "pages.setLive": "pages.share",
+  "pages.setServerUnlock": "pages.share",
+  "pages.unpublish": "pages.publish",
+  "pages.delete": "pages.publish",
+  "pages.invite": "pages.share",
+  "pages.setRole": "pages.share",
+  "pages.removePerson": "pages.share",
+  "pages.publishDraft": "pages.publish",
+  "pages.closeDraft": "pages.publish",
+  "pages.listPeople": "pages.read",
+  "pages.copy": "pages.publish",
+  "pages.createArtifact": "pages.publish",
+  "pages.getStanding": "pages.read",
+  "copies.getStatus": "copies.read",
   "copies.set": "copies.change",
   "copies.setArtifact": "copies.change",
-  "copies.computers": "copies.read",
+  "copies.listComputers": "copies.read",
   "copies.list": "copies.read",
   "copies.find": "copies.read",
   "copies.read": "copies.read",
-  "accountKey.status": "accountKey.read",
+  "accountKey.getStatus": "accountKey.read",
   "accountKey.create": "accountKey.change",
   "accountKey.requestApproval": "accountKey.change",
   "accountKey.confirmRequest": "accountKey.change",
   "accountKey.cancelRequest": "accountKey.change",
-  "accountKey.approvals": "accountKey.read",
+  "accountKey.listApprovals": "accountKey.read",
   "accountKey.approve": "accountKey.change",
   "accountKey.deny": "accountKey.change",
   "accountKey.recover": "accountKey.change",
-  "accountKey.devices": "accountKey.read",
+  "accountKey.listDevices": "accountKey.read",
   "accountKey.removeDevice": "accountKey.change",
   "accountKey.signOutDevice": "accountKey.change",
   "accountKey.replaceCode": "accountKey.change",
   "accountKey.acceptReplaced": "accountKey.change",
   "accountKey.setServerAccess": "accountKey.change",
-  "accountKey.unlocks": "accountKey.read",
-  "nessaCloud.usage": "cloud.manage",
-  "compute.accounts": "compute.manage",
-  "compute.connect": "compute.manage",
-  "compute.disconnect": "compute.manage",
-  "compute.prices": "compute.manage",
-  "compute.offers": "compute.manage",
-  "compute.groups": "compute.manage",
-  "compute.group": "compute.manage",
-  "compute.start": "compute.manage",
-  "compute.stop": "compute.manage",
-  "compute.addresses": "compute.manage",
-  "compute.run": "compute.manage",
-  "compute.startJob": "compute.manage",
-  "compute.readJob": "compute.manage",
-  "compute.stopJob": "compute.manage",
+  "accountKey.listUnlocks": "accountKey.read",
+  "cloud.getUsage": "cloud.manage",
+  "computeAccounts.list": "compute.manage",
+  "computeAccounts.connect": "compute.manage",
+  "computeAccounts.disconnect": "compute.manage",
+  "computePrices.list": "compute.manage",
+  "computeOffers.list": "compute.manage",
+  "computeGroups.list": "compute.manage",
+  "computeGroups.get": "compute.manage",
+  "computeGroups.start": "compute.manage",
+  "computeGroups.stop": "compute.manage",
+  "computeGroups.listAddresses": "compute.manage",
+  "computeGroups.runScript": "compute.manage",
+  "computeJobs.start": "compute.manage",
+  "computeJobs.get": "compute.manage",
+  "computeJobs.stop": "compute.manage",
 } as const

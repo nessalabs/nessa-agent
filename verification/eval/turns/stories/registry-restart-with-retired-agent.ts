@@ -77,8 +77,8 @@ export default story(
       { requestId: randomUUID() },
     )
     const folders = await world.records.read<AccountFolder>(ACCOUNT_FOLDERS)
-    const workFolder = folders.find((row) => row.value.id === work.id)
-    assert.ok(workFolder, `${work.id} has no folder`)
+    const workFolder = folders.find((row) => row.value.id === work.accountId)
+    assert.ok(workFolder, `${work.accountId} has no folder`)
     const retiredFolder = join(
       dirname(dirname(workFolder.value.path)),
       RETIRED,
@@ -86,14 +86,14 @@ export default story(
     )
 
     await world.faults.kill("gateway", "SIGKILL")
-    plantRetiredRow(namespace, work.id)
+    plantRetiredRow(namespace, work.accountId)
     mkdirSync(retiredFolder, { recursive: true, mode: 0o700 })
     await world.faults.restart("gateway")
 
     const after = await people.owner.app()
-    const listed = (await after.agents.listAccounts()).accounts
+    const listed = (await after.agents.listAccounts()).items
     assert.ok(
-      listed.some((row) => row.id === work.id),
+      listed.some((row) => row.accountId === work.accountId),
       "the listed agent's account did not survive the restart",
     )
     assert.ok(
@@ -102,8 +102,8 @@ export default story(
     )
     const described = await after.agents.listDetails()
     assert.ok(
-      described.agents.every((agent) => agent.name !== RETIRED),
-      "agents.describe listed an agent the catalog does not",
+      described.items.every((agent) => agent.name !== RETIRED),
+      "agents.listDetails listed an agent the catalog does not",
     )
     assert.equal(retiredRows(namespace), 1, "the start dropped the retired agent's row")
     const kept = (await world.records.read<AccountFolder>(ACCOUNT_FOLDERS)).map(

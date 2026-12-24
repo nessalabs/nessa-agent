@@ -1,5 +1,5 @@
 use nessa_contract_sessions::shapes::{
-    DecisionHelperQueueResult, DecisionLogResult, DecisionOverviewResult,
+    DecisionsGetHelperQueueResult, DecisionsGetOverviewResult, DecisionsListSettledResult,
 };
 use nessa_conversation::application::DecisionLogPageResult;
 use nessa_product_values::SharedRefusal;
@@ -16,13 +16,13 @@ fn cursor_bytes(cursor: Option<&str>) -> Result<usize, SharedRefusal> {
 pub(super) fn log(
     frame: &str,
     page: DecisionLogPageResult,
-) -> Result<DecisionLogResult, SharedRefusal> {
-    let mut answer = DecisionLogResult {
-        rows: Vec::new(),
-        cursor: None,
+) -> Result<DecisionsListSettledResult, SharedRefusal> {
+    let mut answer = DecisionsListSettledResult {
+        items: Vec::new(),
+        next: None,
     };
     if page.rows.is_empty() {
-        answer.cursor = page.next_cursor;
+        answer.next = page.next_cursor;
         Room::beside(frame, &answer)?;
         return Ok(answer);
     }
@@ -40,10 +40,10 @@ pub(super) fn log(
             break;
         }
         room.takes_bytes(bytes);
-        answer.rows.push(row);
-        answer.cursor = cursor;
+        answer.items.push(row);
+        answer.next = cursor;
     }
-    if answer.rows.is_empty() {
+    if answer.items.is_empty() {
         return Err(SharedRefusal::TooLarge);
     }
     Ok(answer)
@@ -51,8 +51,8 @@ pub(super) fn log(
 
 pub(super) fn overview(
     frame: &str,
-    mut answer: DecisionOverviewResult,
-) -> Result<DecisionOverviewResult, SharedRefusal> {
+    mut answer: DecisionsGetOverviewResult,
+) -> Result<DecisionsGetOverviewResult, SharedRefusal> {
     let mut projects = std::mem::take(&mut answer.projects);
     let mut recent = Rows::of(&mut answer.recent);
     let mut proposals = Rows::of(&mut answer.proposals);
@@ -100,8 +100,8 @@ pub(super) fn overview(
 
 pub(super) fn queue(
     frame: &str,
-    mut answer: DecisionHelperQueueResult,
-) -> Result<DecisionHelperQueueResult, SharedRefusal> {
+    mut answer: DecisionsGetHelperQueueResult,
+) -> Result<DecisionsGetHelperQueueResult, SharedRefusal> {
     let mut returned = Rows::of(&mut answer.returned);
     let mut answered = Rows::of(&mut answer.answered);
     let mut room = Room::beside(frame, &answer)?;

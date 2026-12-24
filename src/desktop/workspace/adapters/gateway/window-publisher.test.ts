@@ -261,7 +261,7 @@ describe("publishing what the window shows", () => {
     expect(retries).toHaveLength(1)
     retries[0]()
     await settle()
-    await fake.fail(new NessaRpcError("temporarily_unavailable", "Busy"))
+    await fake.fail(new NessaRpcError("busy", "Busy"))
     expect(retries).toHaveLength(2)
     retries[1]()
     await settle()
@@ -270,7 +270,7 @@ describe("publishing what the window shows", () => {
     // Refused for good: what the gateway held before is withdrawn, and that is all.
     expect(fake.sent[3]).toEqual({ windowId: WINDOW, revision: 4, window: undefined })
     // The withdrawal fails for now, and is sent again, also on reconnecting.
-    await fake.fail(new NessaRpcError("temporarily_unavailable", "Busy"))
+    await fake.fail(new NessaRpcError("busy", "Busy"))
     expect(retries).toHaveLength(3)
     fake.connection("connected")
     await settle()

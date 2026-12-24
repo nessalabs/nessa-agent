@@ -25,18 +25,18 @@ import type { EventFrame, ReqFrame, ResFrame } from "../generated/protocol.js"
 export type Frame = ReqFrame | ResFrame | EventFrame
 
 export type {
-  ProductSessionReady,
-  SessionAuthenticateParams,
-  SessionChallenge,
+  ConnectionReady,
+  ConnectionAuthenticateParams,
+  ConnectionChallenge,
 } from "./product-types.js"
 export { ProductEvent, ProductMethod } from "./product-types.js"
 
 /** Server push events the client understands today. */
 export type ClientEventMap = {
-  "session.challenge": import("./product-types.js").SessionChallenge
+  "session.challenge": import("./product-types.js").ConnectionChallenge
   "permission.reviewWaiting": import("../generated/product.js").PermissionReviewWaiting
   "pairing.waiting": import("../generated/product.js").PairingWaiting
-  "workspace.command": import("../generated/product.js").WorkspaceCommand
+  "workspace.command": import("../generated/product.js").WindowAsk
   "terminal.output": import("../generated/product.js").TerminalOutput
   "terminal.listed": import("../generated/product.js").TerminalListed
   "rule.changed": import("../generated/product.js").RuleChanged

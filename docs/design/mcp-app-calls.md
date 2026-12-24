@@ -1,10 +1,10 @@
 # An MCP App's calls, held to policy and audited
 
 An MCP App ([ADR 344](../adr/done/344-mcp-ui.md)) reaches its own server
-through the gateway: `mcp.callTool` and `mcp.readResource`, on the
+through the gateway: `mcpApps.callTool` and `mcpApps.getResource`, on the
 conversation's own session of that server
 ([one connection per harness session](mcp-connections.md)). Its host releases
-one mount of it with `mcp.releaseApp`. It may also speak in its
+one mount of it with `mcpApps.release`. It may also speak in its
 conversation: write the person's next message and give the model context
 (#390, "An app in its conversation" below). The wire contract is
 [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls); this is what
@@ -27,8 +27,8 @@ the gateway does with it (#348, part b).
 - **Always allow this app** (`nessa_conversation_stores::infrastructure::trusted_apps`):
   a message review's `nessa.remember.allow` keeps the app's server in
   `trusted-apps.json`, and its later messages go unasked. Settings › Privacy &
-  Permissions › Access lists them (`apps.trusted`) and revokes one
-  (`apps.untrust`, written before it answers); a revoked app's next message is
+  Permissions › Access lists them (`plugins.listTrusted`) and revokes one
+  (`plugins.revokeTrust`, written before it answers); a revoked app's next message is
   reviewed again. Both need `plugins.manage`, as trust is gateway-wide.
   Each revoke is recorded in `conversations/audit/settings` as the caller's,
   before it changes anything and once it has; a revoke that cannot be
@@ -36,7 +36,7 @@ the gateway does with it (#348, part b).
 - **Reviews** (`conversation::application::app_reviews`): gateway-owned,
   shown in the conversation's `permissions` beside the agent's with
   `origin: {kind: "app", server, tool}`, and answered through
-  `conversation.answer` and `conversation.cancel`.
+  `reviews.answer` and `reviews.cancel`.
 - **Audit** (`nessa_conversation_stores::infrastructure::mcp_app_audit`): one durable
   record per step, keyed by a call id the gateway mints. What outlives the
   command that caused it is written by a recorder of its own, stopped after
@@ -46,9 +46,9 @@ the gateway does with it (#348, part b).
 - **Resource tickets** (`mcp_servers::infrastructure::resource_tickets`) and
   `GET /mcp-resources` (`mcp_servers::entrypoint::http`).
 - **The socket's app lane** (`product::socket`): 4 calls per socket —
-  `mcp.callTool`, `mcp.readResource`, `mcp.sendMessage` and
-  `mcp.updateModelContext` — at most 3 of them from one mount, and
-  `mcp.releaseApp` on the control lane.
+  `mcpApps.callTool`, `mcpApps.getResource`, `mcpApps.sendMessage` and
+  `mcpApps.setModelContext` — at most 3 of them from one mount, and
+  `mcpApps.release` on the control lane.
 - **An app's messages and model context** (#390): the same flow and state,
   [below](#an-app-in-its-conversation-the-gateway-390).
 - **The client** (`packages/nessa-client`, `client.plugins`).
@@ -60,7 +60,7 @@ the gateway does with it (#348, part b).
 
 ## Who the app is
 
-The app is the tool call whose UI it is (`executionId`, `toolId`), in the
+The app is the tool call whose UI it is (`turnId`, `toolId`), in the
 conversation the authenticated caller names, and the host's own `instanceId`
 for one mount of it. It is not authenticated beyond the caller's credential:
 every step is recorded as the app's, on behalf of that caller. A session token
@@ -72,9 +72,9 @@ Each step is recorded with who took it:
 
 | Who | Initiator |
 | --- | --- |
-| the app | the app, on behalf of the caller of `mcp.callTool`, `mcp.readResource`, `mcp.sendMessage` or `mcp.updateModelContext` |
+| the app | the app, on behalf of the caller of `mcpApps.callTool`, `mcpApps.getResource`, `mcpApps.sendMessage` or `mcpApps.setModelContext` |
 | the person who answered a review | that person, with their request |
-| the caller of `mcp.releaseApp` | that caller, with their request |
+| the caller of `mcpApps.release` | that caller, with their request |
 | the person who closed or deleted the conversation | that person, with their request |
 | a deadline, an automatic stop, the recovery of an approval-mode change that could not be applied, the gateway stopping | the system |
 | a refusal or failure because the mount was released, or the opening ended, before the call was admitted, sent or held | the system: the release or the end was another command, recorded as its caller's when it ended anything |
@@ -133,11 +133,11 @@ is opened again.
 
 | State | Event | Next | Effect, and what is recorded |
 | --- | --- | --- | --- |
-| — | 32 calls already running on the gateway | — | `temporarily_unavailable`; nothing recorded, nothing asked |
-| — | this mount already holds 3 of its socket's 4 app slots | — | `temporarily_unavailable`; nothing recorded |
+| — | 32 calls already running on the gateway | — | `busy`; nothing recorded, nothing asked |
+| — | this mount already holds 3 of its socket's 4 app slots | — | `busy`; nothing recorded |
 | — | the app is no MCP tool call with a UI in this conversation | — | `Refused(mcp_app_unknown)` |
 | — | another server than the app's | — | `Refused(mcp_server_mismatch)` |
-| — | no open session of that server | — | `Refused(mcp_session_unavailable)` |
+| — | no open session of that server | — | `Refused(mcp_server_unavailable)` |
 | — | its mount released, or the opening it resolved ended (checked after the rows above) | — | `Refused(mcp_cancelled)`, by the system |
 | — | the tool is not listed, or its `visibility` excludes `app` | — | `Refused(mcp_tool_not_for_app)` |
 | — | the call policy could not be evaluated | — | `Refused(mcp_server_mismatch)` when asking about the server, `Refused(mcp_tool_not_for_app)` when asking about the tool; logged at error. The bundle is validated at startup, so this is not expected |
@@ -147,13 +147,13 @@ is opened again.
 | — | a request the schema refuses — a name, identity or URI past its bound, a malformed reference | — | `invalid_request`, before the service; nothing recorded, as nothing names a call |
 | — | admitted, destructive (`readOnlyHint` not true and `destructiveHint` not false) | Waiting | `ApprovalRequested`, then the review is shown, its arguments the canonical encoding of what will be sent |
 | — | admitted, destructive, its review past 16 000 bytes encoded | — | `Refused(mcp_request_too_large)`; no review |
-| — | admitted, destructive, the open app reviews already hold 16 000 bytes, or 16 reviews | — | `Withdrawn(RequestCancelled)` by the system; `temporarily_unavailable` |
+| — | admitted, destructive, the open app reviews already hold 16 000 bytes, or 16 reviews | — | `Withdrawn(RequestCancelled)` by the system; `busy` |
 | — | admitted, destructive, its mount released or its opening ended meanwhile | — | `Withdrawn(AppTornDown)` or `Withdrawn(ConversationEnded)`, by the system; `mcp_cancelled` |
 | Waiting | the person allows | Checking | `Approved`, by that person and their request |
 | Waiting | the person denies, or cancels the review | — | `Denied`, by that person; `mcp_approval_denied` |
 | Waiting | `x-mcpAppCallTiming.reviewDeadlineMs` with no answer | — | `Expired`, by the system; `mcp_approval_expired` |
 | Waiting | the caller goes (its socket closes) | — | `Withdrawn(RequestCancelled)`, by the app; `mcp_cancelled` |
-| Waiting | `mcp.releaseApp` for its mount | — | `Withdrawn(AppTornDown)`, by the releaser; `mcp_cancelled` |
+| Waiting | `mcpApps.release` for its mount | — | `Withdrawn(AppTornDown)`, by the releaser; `mcp_cancelled` |
 | Waiting | the conversation is closed or deleted | — | `Withdrawn(ConversationEnded)`, by that person; `mcp_cancelled` |
 | Waiting | the conversation's agent is stopped otherwise — by the desktop, or to recover an approval-mode change that could not be applied — or the gateway stops | — | `Withdrawn(ConversationEnded)`, by the system; `mcp_cancelled` |
 | Waiting | an answer and the deadline at once | — | whichever ended the review first; an answer is never lost to the expiry |
@@ -162,21 +162,21 @@ is opened again.
 | Sending, before its last check (not destructive) | its mount released or its opening ended since it was admitted | — | `Refused(mcp_cancelled)`, by the system; nothing sent |
 | Sending, past its last check | its mount released or its opening ended | Sending | nothing of it ended: it may still reach the server, and its own `Completed` is recorded |
 | Checking | it is not | — | `Refused(mcp_tool_not_for_app)`; nothing sent |
-| Sending | the session cannot take another request now; nothing is sent | — | `Refused(temporarily_unavailable)` |
+| Sending | the session cannot take another request now; nothing is sent | — | `Refused(busy)` |
 | Sending | the server answers within 56 KiB, measured as the JSON string the wire carries | — | `Completed(Answered{isError, bytes})`; the answer, re-encoded |
 | Sending | past 56 KiB so measured | — | `Completed(Failed(mcp_result_too_large))` |
 | Sending | a JSON-RPC error | — | `Completed(Failed(mcp_remote_error))`; its code, if within ±(2^53−1), and message as details |
 | Sending | an answer that is no MCP answer | — | `Completed(Failed(mcp_remote_error))`, no details |
 | Sending | no answer within `x-mcpAppCallTiming.callTimeoutMs` | — | `Completed(Failed(mcp_timed_out))` |
-| Sending | the session ends | — | `Completed(Failed(mcp_session_unavailable))` |
+| Sending | the session ends | — | `Completed(Failed(mcp_server_unavailable))` |
 | Sending | the caller goes | Sending | the call finishes on its own task and is recorded; the answer goes nowhere |
 | any but Sending | a record cannot be written | — | `audit_unavailable`; the step it would have recorded is not taken |
 | Sending | `Completed` cannot be written | — | `audit_unavailable`: the call was made, and its answer is withheld |
 
 ### A review
 
-Its answer: `conversation.answer` with `allow` or `deny`, or
-`conversation.cancel` (a denial). An answer to a review that has ended, or
+Its answer: `reviews.answer` with `allow` or `deny`, or
+`reviews.cancel` (a denial). An answer to a review that has ended, or
 with an option it did not offer, or naming another execution, is
 `stale_permission` and changes nothing. An identity that names no open app
 review is the agent's to answer, so an agent's review is never mistaken for
@@ -207,13 +207,13 @@ any change in which are open or shown.
 | a URI that is no `ui://` resource, or past 2048 bytes | `Refused(invalid_request)` |
 | admitted | `Admitted`; the resource read |
 | admitted, its mount released or its opening ended before its last check | `Refused(mcp_cancelled)`, by the system; nothing read |
-| no open session, or it ends | `Completed(Failed(mcp_session_unavailable))` |
+| no open session, or it ends | `Completed(Failed(mcp_server_unavailable))` |
 | read, and not an app's HTML | `Completed(Failed(mcp_app_unknown))` |
 | no answer within `x-mcpAppCallTiming.readTimeoutMs` | `Completed(Failed(mcp_timed_out))` |
-| the session cannot take another request now; nothing is sent | `Refused(temporarily_unavailable)` |
+| the session cannot take another request now; nothing is sent | `Refused(busy)` |
 | read, its mount released or its opening ended meanwhile | `Completed(Failed(mcp_cancelled))`, by the system; nothing held |
 | read, its URI, CSP and domain past 48 KiB encoded, more than a response carries beside them | `Completed(Failed(mcp_result_too_large))`; nothing held |
-| read, no room to hold it: 16 MiB or 64 tickets per conversation | `Completed(Failed(temporarily_unavailable))` |
+| read, no room to hold it: 16 MiB or 64 tickets per conversation | `Completed(Failed(busy))` |
 | read and held, pending | `Completed(Answered)`, then `TicketIssued{digest, size, sha256}`, then the ticket is made redeemable and answered |
 | either record cannot be written | the pending ticket is discarded, unreported; `audit_unavailable` |
 | released between `TicketIssued` and being made redeemable | `TicketEnded` with that cause and initiator; `mcp_cancelled` |
@@ -408,8 +408,8 @@ was.
 
 ## An app in its conversation: the gateway (#390)
 
-`mcp.sendMessage` puts an app's text into its conversation as the person's
-turn, written by the app; `mcp.updateModelContext` holds what a mount gives
+`mcpApps.sendMessage` puts an app's text into its conversation as the person's
+turn, written by the app; `mcpApps.setModelContext` holds what a mount gives
 the model until a message carries it. Both run in the conversation service
 (`service/tools/app_calls.rs`, with the submission path in `service/sending/submit.rs`), and what
 a conversation's apps hold is `app_reviews.rs`'s, under its one lock. The
@@ -417,11 +417,11 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
 
 **Decisions.**
 
-- **Consent is asked per message.** Every `mcp.sendMessage` opens an app
+- **Consent is asked per message.** Every `mcpApps.sendMessage` opens an app
   review (`ReviewAsk::SendMessage`, `origin: {kind: "app", server, tool}`),
   titled "The `<tool>` app on `<server>` asks to send a message as you", with
   `argumentsJson` = `{"text": …}` — what the person is shown is what is
-  sent. It is answered with `conversation.answer` / `conversation.cancel`,
+  sent. It is answered with `reviews.answer` / `reviews.cancel`,
   whatever the approval mode. There is no consent set and no allowance
   between messages. The one exception: a retry whose turn the live agent
   already holds (`holds_turn`, read from the SDK snapshot) is not asked
@@ -442,7 +442,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
   `minLength`, `invalid_request` at the wire with nothing recorded (M3).
   Blank — whitespace only — is within it, and is the conversation's own
   rule: `invalid_request`, on record (M3). Past the schema's 8192 bytes —
-  held equal to `ConversationSendParams.text` by the generator, and published as the contract's `MAX_MCP_MESSAGE_BYTES`,
+  held equal to `SessionSendParams.text` by the generator, and published as the contract's `MAX_MCP_MESSAGE_BYTES`,
   which the gateway's configuration of `max_input_bytes` is held to too — it
   is `invalid_request` at the wire. Past the service's own `max_input_bytes`
   (never larger) it is `mcp_request_too_large`, on record. Both of the
@@ -454,7 +454,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
   review opens.
 - **One request at a time.** While a message is in review or being sent, the
   same derived execution — the same request from the same mount — is refused
-  `temporarily_unavailable`, by the system (M6b): one request opens one
+  `busy`, by the system (M6b): one request opens one
   review. The conversation's apps keep the executions in flight, each let go
   of by a guard however its call ends (answered, refused, its caller gone, a
   panic). Once the first settles, the same request is a retry (M6).
@@ -495,8 +495,8 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
 - **Who wrote it.** `McpAppSource` is built from the conversation view's own
   `tools` entry for the app's tool call, so it carries the harness-observed
   spelling the SDK compares; it goes on the message with `sent_by`. The view
-  projects it as an optional `app` on `ConversationMessage` and
-  `ConversationPending`, and the client refuses a view whose pending entry's
+  projects it as an optional `app` on `SessionMessage` and
+  `SessionPending`, and the client refuses a view whose pending entry's
   author differs from its message's (K10).
 - **Holding contexts.** Each mount holds one `AppModelContext`. A new update
   replaces it (given last, so the held order is the order given) and an
@@ -504,7 +504,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
   `AppModelContext::new` is the one judge of "one object", "neither part"
   and the 8 KiB bound. At most 4 mounts hold one (`MAX_HELD_CONTEXTS`, which
   is `UserMessage::MAX_APP_MODEL_CONTEXTS`); a fifth is refused
-  `temporarily_unavailable`. A conversation's updates take its one update
+  `busy`. A conversation's updates take its one update
   lock (`AppReviews::one_update`, a `tokio::sync::Mutex`, across openings),
   held across the room check, the record and the hold: the recorded order is
   the held order, with no reservation and no sequence number.
@@ -537,7 +537,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
   `finish_deletion`, whether its agent's stop or the delete itself drops
   them — so a repeat under another request, or the finish at a gateway
   start, drops as the first deleter.
-- **One owner of a drop's record.** A held context is the one MCP App
+- **One owner of a drop's records.** A held context is the one MCP App
   artifact that outlives its call with no call to record its end, so it has
   an owner of its own, as a resource ticket's end has. Whatever removes a
   context — `release_app`, `end`, `begin`, `delete`, or a `Taken` that went
@@ -560,7 +560,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
 - **A drop's record that fails.** The recorder logs it, by conversation and
   call; the context is dropped all the same. No command answers for it: a
   release, close or delete answers its own result, and `audit_unavailable`
-  keeps its one published meaning on `conversation.delete` — the deletion's
+  keeps its one published meaning on `sessions.delete` — the deletion's
   own record (`DeletionFailures.audit`). The person's own transitions still
   fail visibly when they cannot be recorded: the SDK's `SessionClosed`
   record, and the deletion record. This is the limit #348 accepted for a
@@ -570,11 +570,11 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
   digits of a SHA-256 over the length-prefixed conversation, app execution,
   tool call, mount and `requestId`. The same request from the same mount is
   the same turn, not asked again, and the SDK settles it: the same text
-  answers the first delivery, other text is `submission_conflict`. A retry
+  answers the first delivery, other text is `request_reused`. A retry
   carries what its saved record holds, never what is held now.
-- **Audit.** Phases `MessageSent { executionId, code? }` (`code` when its
-  admission evidence failed, M14), `MessageNotSent { executionId, code }`,
-  `MessageUnresolved { executionId, code }` — `code` the answer's, by the one
+- **Audit.** Phases `MessageSent { turnId, code? }` (`code` when its
+  admission evidence failed, M14), `MessageNotSent { turnId, code }`,
+  `MessageUnresolved { turnId, code }` — `code` the answer's, by the one
   mapping of conversation errors to codes (`application/error_code.rs`,
   which the wire answers by too) — `ContextHeld { bytes }`,
   `ContextCleared` and `ContextDropped { cause }` (`released`,
@@ -593,41 +593,41 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
 
 | # | State | Event | Next | Effect / record |
 |---|---|---|---|---|
-| M1 | — | the 32 gateway slots, the socket's 4, or this mount's 3 of those 4, are full | — | `temporarily_unavailable`; nothing recorded |
+| M1 | — | the 32 gateway slots, the socket's 4, or this mount's 3 of those 4, are full | — | `busy`; nothing recorded |
 | M2 | — | the app is not an MCP tool call with a UI here, or names another server | — | `Refused(mcp_app_unknown / mcp_server_mismatch)` |
 | M3 | — | empty text / blank text (whitespace only) | — | `invalid_request` at the wire (the schema's `minLength`), nothing recorded / `Refused(invalid_request)`, on record (the conversation's `blank_text`) |
 | M4 | — | text past the schema bound / past `max_input_bytes` | — | `invalid_request` at the wire, nothing recorded / `Refused(mcp_request_too_large)` |
 | M5 | — | the mount was released, or its opening ended | — | `Refused(mcp_cancelled)`, by the system |
 | M6 | — | the derived execution is a turn the live conversation holds (a retry) | Sending | `Admitted`; no review |
-| M6b | a message with this execution id in review or sending | the same request again | — | `Refused(temporarily_unavailable)`, by the system |
+| M6b | a message with this execution id in review or sending | the same request again | — | `Refused(busy)`, by the system |
 | M6c | — | Cedar's `app.sendUnreviewed` permits it: the conversation's approval mode is `full` (`app.message_full_access`), or the person chose "Always allow this app" for the app's server (`app.message_trusted_app`, kept in `<conversations>/trusted-apps.json`) | Sending | `Admitted`; no review |
 | M7 | — | otherwise, and the review fits | Waiting | `ApprovalRequested{permission_id}`; a message offers Allow, Always allow this app (`nessa.remember.allow`), Deny |
 | M7b | — | the review does not fit 16 000 bytes | — | `Refused(mcp_request_too_large)`; no review |
-| M7c | — | 16 app reviews open, or 16 000 bytes held | — | `Withdrawn(RequestCancelled)` by the system; `temporarily_unavailable` |
+| M7c | — | 16 app reviews open, or 16 000 bytes held | — | `Withdrawn(RequestCancelled)` by the system; `busy` |
 | M8 | Waiting | the person allows (once, or always for this app: the app's server is kept trusted before it is sent; a trust that cannot be kept is logged and only this message goes) | Sending | `Approved{permission_id}`, by that person; for always, then `AppTrusted{permission_id, kept}`, by that person |
 | M9 | Waiting | denied or cancelled / deadline / caller gone / release / close, delete, stop or gateway stop | — | `Denied` → `mcp_approval_denied` / `Expired` → `mcp_approval_expired` / `Withdrawn(cause)` → `mcp_cancelled` |
 | M10 | Sending, under the submission lock | the mount was released; the opening ended, was deleted, or the gateway stopped or retired it before the recheck; or another epoch; or the submission is refused before the agent was asked, and the writer's own apps say, as it is refused, that the opening had ended or the mount been released (`apps.admit(epoch, mount)`) | — | `Refused(mcp_cancelled)`, by the system; not sent; no opening started; nothing taken. Only a refusal while the message's own opening is still live is M13; a release or stop after the refusal leaves its code as it was |
 | M11 | Sending, under the lock | a turn runs or input waits (not for M6) | — | `Refused(turn_running)`; nothing taken |
-| M12 | Sending, under the lock | idle; the enqueue returns (`InputAccepted` saved) | — | carries the contexts it took (C9); `MessageSent{execution_id}`; answered `{executionId}`; the transcript shows the person's turn with `app` set |
+| M12 | Sending, under the lock | idle; the enqueue returns (`InputAccepted` saved) | — | carries the contexts it took (C9); `MessageSent{execution_id}`; answered `{turnId}`; the transcript shows the person's turn with `app` set |
 | M13 | Sending | the submission is refused while its opening is live (deadline, storage, invalid, conflict, …), or its task failed before the agent was asked | — | `MessageNotSent{execution_id, code}`, by the app — by the system for a task that failed; that code; what it took is C11 |
-| M13b | Sending, past the recheck | a desktop stop comes after the recheck and before the enqueue | — | the stop waits for the submission lock the message holds (#528): `MessageSent{execution_id}`, by the app, answered `{executionId}`. The stop then ends the opening, and the message settles on the stopped agent: it ran, or the close cancelled it or cut it short. Nothing is opened again for it. A message that takes the lock after the stop is M10 |
+| M13b | Sending, past the recheck | a desktop stop comes after the recheck and before the enqueue | — | the stop waits for the submission lock the message holds (#528): `MessageSent{execution_id}`, by the app, answered `{turnId}`. The stop then ends the opening, and the message settles on the stopped agent: it ran, or the close cancelled it or cut it short. Nothing is opened again for it. A message that takes the lock after the stop is M10 |
 | M14 | Sending | taken, admission evidence failed | — | `MessageSent{execution_id, code}`; the evidence failure's code |
 | M15 | Sending | `SubmissionUnresolved` (the agent's admission failed inside the enqueue), or the submission's own task failed once the agent was asked | — | `MessageUnresolved{execution_id, code}`, by the app — by the system for a task that failed; that code; what it took is C11b. Of a task that failed once the agent was asked, the gateway knows only that it asked: "unknown" is literally true, and the SDK's own record of the turn settles it |
 | M16 | before the send | a record cannot be written | — | `audit_unavailable`; the step not taken |
-| M16b | sent | `MessageSent` cannot be written | — | the agent has the turn; `audit_unavailable`; `executionId` withheld |
-| M17 | — | the same `requestId` from the same mount again, also after a reopening | M6 | the same execution; the same text gives the original delivery, other text `submission_conflict` |
+| M16b | sent | `MessageSent` cannot be written | — | the agent has the turn; `audit_unavailable`; `turnId` withheld |
+| M17 | — | the same `requestId` from the same mount again, also after a reopening | M6 | the same execution; the same text gives the original delivery, other text `request_reused` |
 | M18 | Sending, past the lock's check | a release lands | Sending | sent all the same, as a call past its last check is; what it took goes with it, and the release drops none of it |
 
 ### A context
 
 | # | State | Event | Next | Effect / record |
 |---|---|---|---|---|
-| C1 | — | the 32 gateway slots, the socket's 4, or this mount's 3 of those 4, are full | — | `temporarily_unavailable` |
+| C1 | — | the 32 gateway slots, the socket's 4, or this mount's 3 of those 4, are full | — | `busy` |
 | C2 | — | the app is unknown / another server / released / its opening ended | — | as M2, M5 |
 | C3 | — | a part past the schema bound / both parts together past `AppModelContext::MAX_BYTES` | — | `invalid_request` at the wire, nothing recorded / `Refused(mcp_request_too_large)` |
 | C4 | — | structured content that is not one JSON object | — | `Refused(invalid_request)` |
 | C5 | none / held | an update with content; this mount holds one, or fewer than 4 other mounts do | held | `ContextHeld{bytes}`; replaces the mount's context; its `update_id` is this call's id |
-| C6 | none | 4 other mounts hold one | none | `Refused(temporarily_unavailable)` |
+| C6 | none | 4 other mounts hold one | none | `Refused(busy)` |
 | C7 | any | neither part, or only an empty text | none | `ContextCleared` |
 | C8 | — | two updates in one conversation at once | — | one at a time under the conversation's update lock; the last one recorded stands |
 | C9 | held | a message admitted while idle (the person's or an app's) reads them under the submission lock | taken | they leave the mount at once and free its room; on the message, in the order given. Admitted: they went with the turn, and nothing more is recorded |
@@ -637,7 +637,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
 | C11b | taken | that submission's outcome is unknown (M15) | — | they follow the turn, with no drop record; the message's `MessageUnresolved` covers it (recorded limit) |
 | C12 | held | a retry of an execution the agent has | held | carries what its saved record holds |
 | C13 | carried | the turn fails, or never reaches the agent | — | lost: it went with the turn; the app may give it again (recorded limit) |
-| C14 | held | `mcp.releaseApp` for its mount | none | dropped unsent. The apps report `ContextDropped{released}`, by the releaser. The release answers its own result. A taken context belongs to its message (M18) |
+| C14 | held | `mcpApps.release` for its mount | none | dropped unsent. The apps report `ContextDropped{released}`, by the releaser. The release answers its own result. A taken context belongs to its message (M18) |
 | C15 | held | the opening ends (close, delete, stop, gateway stop), or another begins | none | everything still held is dropped before the stop's first await after it has the conversation (for a desktop stop, once it holds the submission lock, so after any message being admitted has taken what it took). `ContextDropped{conversation_ended}` for each, by the person who closed it, the deleter (read once from the tombstone), or the system. Nothing can lose it. A taken one belongs to its message |
 | C15b | — | a drop's record can't be written | done | the recorder logs it. Cleanup is already done, and no command answers for it (recorded limit, as for a ticket's end) |
 | C15c | held, the agent's opening not yet live | a delete's stop waits for it, and gives way to retirement before it reached the apps | none | the delete itself ends its apps for good: one `ContextDropped{conversation_ended}`, by the deleter its tombstone names; the gateway's own stop finds nothing more to drop |
@@ -653,14 +653,14 @@ sequenceDiagram
     participant Rec as Drop recorder
     participant Person
     participant SDK as SDK agent
-    App->>Svc: mcp.updateModelContext(app, text, structuredContentJson)
+    App->>Svc: mcpApps.setModelContext(app, text, structuredContentJson)
     Svc->>Apps: under the update lock, room for 4 mounts
     Svc->>Audit: ContextHeld or ContextCleared
     Svc->>Apps: hold in place of the mount's, or clear
     Svc-->>App: applied
-    App->>Svc: mcp.sendMessage(app, text)
+    App->>Svc: mcpApps.sendMessage(app, text)
     Svc->>Audit: ApprovalRequested
-    Person->>Svc: conversation.answer allow
+    Person->>Svc: reviews.answer allow
     Svc->>Audit: Approved by that person
     Svc->>Svc: under the submission lock, opening and mount still live, else mcp_cancelled
     alt a turn runs or input waits
@@ -671,7 +671,7 @@ sequenceDiagram
         alt admitted, InputAccepted saved
             SDK-->>Svc: receipt
             Svc->>Audit: MessageSent
-            Svc-->>App: executionId
+            Svc-->>App: turnId
         else refused
             SDK-->>Svc: error
             Svc->>Svc: the refusal re-arms the task's Taken, which goes
@@ -685,7 +685,7 @@ sequenceDiagram
             Svc-->>App: submission_unresolved
         end
     end
-    Person->>Svc: conversation.delete (or close, release)
+    Person->>Svc: sessions.delete (or close, release)
     Svc->>Apps: end the apps, by the person
     Apps-)Rec: ContextDropped{conversation_ended} per context still held
     Svc->>SDK: close the agent (may be cut short by retirement)
@@ -805,7 +805,7 @@ Each row has at least one test, named after it.
 - `crates/nessa-conversation/tests/conversation/error_code.rs`, beside
   `application/error_code.rs`: R1-8
   (`a_message_naming_an_app_the_session_never_saw_is_an_invalid_request`),
-  and each app refusal on the wire by the `ConversationErrorCode` audit names
+  and each app refusal on the wire by the `SessionErrorCode` audit names
   it with (`each_app_refusal_is_on_the_wire_by_the_code_audit_names_it_with`).
 - `crates/nessa-gateway/tests/mcp_servers/gateway.rs`: M3 at the wire, an
   empty message refused with nothing recorded and a blank one on record
@@ -850,7 +850,7 @@ gives up first gets the uncertain outcome a lost answer always is, as
 | K4 | a part not a string, past `MAX_MCP_CONTEXT_BYTES`, or ill-formed | the same, and the byte bound is checked first; both together, and the structure, are the gateway's (C3, C4) | 2b |
 | K5 | neither part given | sent with neither part: a clear (C7) | 2b |
 | K6 | a server name outside 1 to `maxMcpNameBytes` UTF-8 bytes | refused by the gateway | 2b |
-| K7 | a message answer without `executionId`, or one outside the schema | `CallFailed` with the reason `unreadable`, `applied: "unknown"` | 2b |
+| K7 | a message answer without `turnId`, or one outside the schema | `CallFailed` with the reason `unreadable`, `applied: "unknown"` | 2b |
 | K8 | an answer acknowledging another `requestId` | the same | 2b |
 | K9 | `turn_running` | a `Refusal` with that code and `applied: "no"`; each other code as the gateway's `applied` says | 2b |
 | K10 | a view's `messages[].app` / `pending[].app` malformed, or a pending entry's author differs from its message's | view refused | 2a |
@@ -889,12 +889,12 @@ bounds — stays the gateway's and the client's to say.
   adapter asks it first: an uncertain error that the table would read as
   refused, busy or server-gone is `{kind: "uncertain", serverGone}`, never a
   refusal, so an app does not send again a message that may already be the
-  conversation's turn. Only `temporarily_unavailable` (M15) and M14's codes
-  (`audit_unavailable`, `conversation_storage_unavailable`,
+  conversation's turn. Only `busy` (M15) and M14's codes
+  (`audit_unavailable`, `unavailable`,
   `agent_operation_failed`) can be answered after the agent may have the
-  message; each of these, `conversation_closed` and `mcp_session_unavailable`
+  message; each of these, `session_closed` and `mcp_server_unavailable`
   too, is certain when the gateway says nothing happened (CALL-011): a full
-  lane's `temporarily_unavailable` is a certain busy. Only
+  lane's `busy` is a certain busy. Only
   then is a code read through `outcomes` in `mcp-app-server.ts`, by
   `answerFor`, the same table `tools/call` reads, for its words and for
   whether the server is gone; `turn_running` is `{refused: "turn-running"}`,
@@ -908,7 +908,7 @@ bounds — stays the gateway's and the client's to say.
   | uncertain | `internal` "The request failed"; the notice too when the table places the code as server-gone | the same |
   | failed (no code, an answer not believed, a fault) | `internal` "The request failed", logged | the same |
 
-  So one code can be either, as the gateway says: `temporarily_unavailable`
+  So one code can be either, as the gateway says: `busy`
   from a full lane is certain, and from a call under way it is not.
 - **D-C. A context.** `text` from `contentText`, `structuredContentJson` as
   `JSON.stringify(structuredContent)`, absent parts left out: `{}`,
@@ -958,7 +958,7 @@ bounds — stays the gateway's and the client's to say.
   (`approvalReason`: the card, the row, and the peek) alike.
   `data-message-app` keeps the names as they came. A waiting app message
   has the label and no delivery state.
-- **D-I. The review says what it asks.** `ConversationPermission.ask` is
+- **D-I. The review says what it asks.** `SessionPermission.ask` is
   `"tool" | "message"`, owned by the gateway's `ReviewAsk` (`review_of`);
   the agent's reviews are `"tool"`. The client refuses a view whose review
   has no `ask` or one it does not know. The desktop carries it as
@@ -991,8 +991,8 @@ bounds — stays the gateway's and the client's to say.
 | D2 | live | a non-text block, no `role: user`, or an empty list | — | `invalidParams` when read; nothing sent |
 | D3 | live | text empty after the join, past `MAX_MCP_MESSAGE_BYTES`, or a lone surrogate | — | `invalidParams`, with the client's words; nothing sent |
 | D4 | live | `turn_running`, `mcp_approval_denied` / `_expired`, `mcp_cancelled`, `invalid_request`, `mcp_request_too_large`, `mcp_app_unknown`, `mcp_server_mismatch` | — | `{isError: true}`; nothing in the transcript |
-| D5 | live | `temporarily_unavailable`, which the gateway could not call certain | — | `internal` "The request failed": the agent may have the message, so it is not told as a refusal |
-| D6 | live | `conversation_not_found` / `_deleted` (certain); `conversation_closed` or `mcp_session_unavailable`, certain only when the gateway says so | — | certain: `{isError: true}`; uncertain: `internal` "The request failed"; either way the "server has stopped" notice |
+| D5 | live | `busy`, which the gateway could not call certain | — | `internal` "The request failed": the agent may have the message, so it is not told as a refusal |
+| D6 | live | `session_not_found` / `_deleted` (certain); `session_closed` or `mcp_server_unavailable`, certain only when the gateway says so | — | certain: `{isError: true}`; uncertain: `internal` "The request failed"; either way the "server has stopped" notice |
 | D7 | live | no code, an unbelieved answer, a fault | — | `internal` "The request failed", logged |
 | D8 | waiting | `within` passes | — | `internal` "timed out". A review still open may still be allowed, and its message lands labelled without the app being told (recorded limit, as for `tools/call`) |
 | D9 | message in review | each poll round while it waits | — | the card is drawn (origin app, ask message, `<tool> {"text":…}`). Allow → `{}`; Deny → `{isError: true}` |
@@ -1000,7 +1000,7 @@ bounds — stays the gateway's and the client's to say.
 | D11 | live | `ui/update-model-context` with text and/or `structuredContent` | — | `{text?, structuredContentJson?}` sent; `{}` |
 | D12 | live | `{}`, `content: []`, or only empty text blocks | — | `{}` sent (a clear); `{}` |
 | D13 | live | a part past `MAX_MCP_CONTEXT_BYTES`, or a lone surrogate | — | `invalidParams`; nothing sent |
-| D14 | live | `mcp_request_too_large`, `invalid_request`, `mcp_cancelled`, `mcp_app_unknown` (certain); `temporarily_unavailable`, `conversation_closed`, `mcp_session_unavailable` (certain only when the gateway says so) | — | certain: an error with the words, as for `tools/call`; uncertain: `internal` "The request failed", with the notice for a server gone |
+| D14 | live | `mcp_request_too_large`, `invalid_request`, `mcp_cancelled`, `mcp_app_unknown` (certain); `busy`, `session_closed`, `mcp_server_unavailable` (certain only when the gateway says so) | — | certain: an error with the words, as for `tools/call`; uncertain: `internal` "The request failed", with the notice for a server gone |
 | D15 | one update in flight for this mount | a second update, or a clear, from the same mount | queued | sent once the first answers, whatever it answered; dropped unsent if, when its turn comes, the bridge has answered it (a timeout too) or the mount is released; another mount's goes at once |
 | D16 | no conversation port | either request | — | `methodNotFound`; capabilities omit both |
 | D17 | — | a view message or pending entry with `app` | — | the label "Sent by `<tool>`, from `<server>`"; the person's own messages carry none |
@@ -1022,13 +1022,13 @@ sequenceDiagram
         Conv-->>Bridge: invalid with reason
         Bridge-->>App: error invalidParams
     else sent through appCall
-        Conv->>GW: mcp.sendMessage
+        Conv->>GW: mcpApps.sendMessage
         Src->>GW: read each round while it waits
         GW-->>Src: view with the review, ask message
         Src-->>Person: card, the app wants to send a message as you
-        Person->>GW: conversation.answer allow
+        Person->>GW: reviews.answer allow
         alt idle
-            GW-->>Conv: executionId
+            GW-->>Conv: turnId
             Bridge-->>App: result {}
             GW-->>Src: view with the message, app set
             Src-->>Person: bubble labelled Sent by tool, from server
@@ -1071,7 +1071,7 @@ Each row has at least one test, named after it.
   sent; a flood of timed-out updates sends no more than were live; settled
   requests leave no abort listener on the mount's signal).
 - `src/desktop/widgets/app/adapters/gateway/app-messages.test.ts`: D1, D3,
-  D4 (each code), D5 (`temporarily_unavailable` uncertain), D6 (each code,
+  D4 (each code), D5 (`busy` uncertain), D6 (each code,
   certain and uncertain), D7, D-B (certainty first: every certain code is
   the outcome a `tools/call` gets, every uncertain one never a refusal), D11,
   D12, D13, D14 (each code, certain and uncertain), D15 (the order, going on
@@ -1122,8 +1122,8 @@ Each row has at least one test, named after it.
 
 App calls have 4 slots on each socket, and one mount holds at most 3 of them
 (`one_mount_cannot_fill_the_app_lane`). A fourth call from that mount —
-`mcp.callTool`, `mcp.readResource`, `mcp.sendMessage` or
-`mcp.updateModelContext` — is refused `temporarily_unavailable` before it
+`mcpApps.callTool`, `mcpApps.getResource`, `mcpApps.sendMessage` or
+`mcpApps.setModelContext` — is refused `busy` before it
 takes a slot, so another mount can still use the lane. A refusal because the
 lane itself is full does not leave the mount at that cap
 (`a_lane_refusal_does_not_stick_to_the_mount`). The mount that is counted is
@@ -1131,8 +1131,8 @@ the one dispatch accepts: a canonical conversation id and the app reference
 (`counted_mount`). A frame that does not name that is not charged to a mount.
 A destructive call holds its
 slot while it waits, so held calls can fill a socket's lane, but never the
-lanes `conversation.read` and `conversation.answer` use, and their responses
-have room of their own in the socket's response queue. `mcp.releaseApp` is a
+lanes `sessions.get` and `reviews.answer` use, and their responses
+have room of their own in the socket's response queue. `mcpApps.release` is a
 control, so it still runs while the lane is full, and it fences a call that
 is still recording its admission
 (`a_release_during_admission_opens_no_review_and_issues_no_ticket`,
@@ -1154,9 +1154,9 @@ leave a release unread.
 
 | # | In flight | What arrives | Effect |
 | --- | --- | --- | --- |
-| L1 | 4 app reads, their `mcp.releaseApp` being written | 4 further reads | each further read is `temporarily_unavailable`; each release is answered; the socket stays up |
+| L1 | 4 app reads, their `mcpApps.release` being written | 4 further reads | each further read is `busy`; each release is answered; the socket stays up |
 | L2 | the same, with further reads still unread ahead of releases | those releases, and more reads than the lane | the reads are refused; the releases are answered; the socket stays up |
-| L3 | one app refusal waiting because the writer is inside a control frame, and a further read is held behind it | `mcp.releaseApp` | the release is admitted before the refusal is sent; the further read is not |
+| L3 | one app refusal waiting because the writer is inside a control frame, and a further read is held behind it | `mcpApps.release` | the release is admitted before the refusal is sent; the further read is not |
 
 ## Tests
 

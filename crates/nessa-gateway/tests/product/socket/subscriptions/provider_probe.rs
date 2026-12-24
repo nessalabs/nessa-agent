@@ -44,7 +44,10 @@ pub(super) fn registration(
 
 async fn start_client(role: MembershipRole, probe: Probe) -> (Client, Arc<Authority>) {
     let (state, authority) = fixture(role);
-    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     let session = authenticate(&state).await;
     (
         connect(state.with_provider_probe(probe), &session),
@@ -53,7 +56,7 @@ async fn start_client(role: MembershipRole, probe: Probe) -> (Client, Arc<Author
 }
 
 async fn call(client: &mut Client) -> Value {
-    client.send("check", "providers.probe", json!({}));
+    client.send("check", "issueProviders.check", json!({}));
     let (reply, events) = client.reply("check").await;
     assert!(events.is_empty());
     assert!(!reply.to_string().contains("synthetic"));
@@ -63,7 +66,11 @@ async fn call(client: &mut Client) -> Value {
 #[tokio::test]
 async fn spec_provider_007_admin_probe() {
     let (root, mut client, _) = configured(MembershipRole::Admin, "read").await;
-    client.send("bad", "providers.probe", json!({"command":"synthetic"}));
+    client.send(
+        "bad",
+        "issueProviders.check",
+        json!({"command":"synthetic"}),
+    );
     assert_eq!(
         client.reply("bad").await.0["error"]["code"],
         "invalid_request"
@@ -77,7 +84,7 @@ async fn spec_provider_007_admin_probe() {
 #[tokio::test]
 async fn spec_provider_007_denied_before_launch() {
     let (root, mut client, _) = configured(MembershipRole::Member, "read").await;
-    assert_eq!(call(&mut client).await["error"]["code"], "forbidden");
+    assert_eq!(call(&mut client).await["error"]["code"], "not_allowed");
     assert!(!root.path().join("started").exists());
     client.close().await;
 }
@@ -103,10 +110,7 @@ async fn spec_provider_007_restricted_reply() {
     for scenario in scenarios {
         fs::write(root.path().join("scenario"), scenario).unwrap();
         let reply = call(&mut client).await;
-        assert_eq!(
-            reply["error"]["code"], "temporarily_unavailable",
-            "{scenario}: {reply}"
-        );
+        assert_eq!(reply["error"]["code"], "busy", "{scenario}: {reply}");
         assert!(reply.get("payload").is_none_or(Value::is_null));
     }
     let mut failures = 0;
@@ -132,12 +136,12 @@ async fn spec_provider_007_restricted_reply() {
 #[tokio::test]
 async fn spec_provider_007_revoked_before_delivery() {
     let (root, mut client, authority) = configured(MembershipRole::Admin, "held").await;
-    client.send("held", "providers.probe", json!({}));
+    client.send("held", "issueProviders.check", json!({}));
     started(&root).await;
     grants(&authority, &["machines.read", "agents.read"]);
     fs::write(root.path().join("release"), "").unwrap();
     let (reply, _) = client.reply("held").await;
-    assert_eq!(reply["error"]["code"], "forbidden", "{reply}");
+    assert_eq!(reply["error"]["code"], "not_allowed", "{reply}");
     assert_eq!(reply["error"]["applied"], "unknown", "{reply}");
     client.close().await;
 }
@@ -145,13 +149,13 @@ async fn spec_provider_007_revoked_before_delivery() {
 #[tokio::test]
 async fn an_unconfigured_probe_is_unavailable() {
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     let session = authenticate(&state).await;
     let mut client = connect(state, &session);
-    assert_eq!(
-        call(&mut client).await["error"]["code"],
-        "temporarily_unavailable"
-    );
+    assert_eq!(call(&mut client).await["error"]["code"], "busy");
     client.close().await;
 }
 
@@ -171,10 +175,7 @@ async fn spec_provider_007_admin_must_match_both_registration_identifiers() {
     for (organization, principal) in [("other", "principal"), ("organization", "other")] {
         let (root, mut client, _) =
             bound(MembershipRole::Admin, "read", organization, principal).await;
-        assert_eq!(
-            call(&mut client).await["error"]["code"],
-            "temporarily_unavailable"
-        );
+        assert_eq!(call(&mut client).await["error"]["code"], "busy");
         assert!(!root.path().join("started").exists());
         client.close().await;
     }
@@ -195,10 +196,7 @@ async fn uncertain_cleanup_holds_the_registration_until_a_confirmed_retry() {
         let (root, probe) = registration(scenario, "organization", "principal");
         let (mut client, _) =
             start_client(MembershipRole::Admin, probe.uncertain_cleanups(1).0).await;
-        assert_eq!(
-            call(&mut client).await["error"]["code"],
-            "temporarily_unavailable"
-        );
+        assert_eq!(call(&mut client).await["error"]["code"], "busy");
         let evidence = records(&root);
         let ran = evidence
             .iter()
@@ -209,10 +207,7 @@ async fn uncertain_cleanup_holds_the_registration_until_a_confirmed_retry() {
             json!({"exchange":expected,"cleanup":"Uncertain"})
         );
         fs::remove_file(root.path().join("started")).unwrap();
-        assert_eq!(
-            call(&mut client).await["error"]["code"],
-            "temporarily_unavailable"
-        );
+        assert_eq!(call(&mut client).await["error"]["code"], "busy");
         assert!(!root.path().join("started").exists());
         assert!(records(&root).iter().any(|r| r["phase"]["Retry"]
             == json!({"original":ran["operation"],"cleanup":{"Confirmed":{"forced":true}}})));
@@ -235,7 +230,7 @@ async fn started(root: &TempDir) {
 #[tokio::test]
 async fn failed_final_audit_suppresses_the_readable_reply() {
     let (root, mut client, _) = configured(MembershipRole::Admin, "held").await;
-    client.send("held", "providers.probe", json!({}));
+    client.send("held", "issueProviders.check", json!({}));
     started(&root).await;
     fs::rename(root.path().join("audit"), root.path().join("original")).unwrap();
     fs::write(root.path().join("audit"), "occupied").unwrap();
@@ -250,7 +245,10 @@ async fn failed_final_audit_suppresses_the_readable_reply() {
 async fn dropping_the_waiter_keeps_the_child_owned_until_audited_cleanup() {
     let (root, probe) = registration("held", "organization", "principal");
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     let session = authenticate(&state).await;
     let state = state.with_provider_probe(probe);
     let mut client = connect(state.clone(), &session);
@@ -267,10 +265,7 @@ async fn dropping_the_waiter_keeps_the_child_owned_until_audited_cleanup() {
     started(&root).await;
     waiter.abort();
     assert!(waiter.await.is_err());
-    assert_eq!(
-        call(&mut client).await["error"]["code"],
-        "temporarily_unavailable"
-    );
+    assert_eq!(call(&mut client).await["error"]["code"], "busy");
     fs::write(root.path().join("release"), "").unwrap();
     timeout(EXPECTED, async {
         while records(&root).len() < 2 {
@@ -291,10 +286,7 @@ async fn audit_outage_blocks_launch_but_allows_cleanup_until_release() {
         let (root, probe) = registration("read", "organization", "principal");
         let (probe, cleanups) = probe.uncertain_cleanups(uncertain);
         let (mut client, _) = start_client(MembershipRole::Admin, probe).await;
-        assert_eq!(
-            call(&mut client).await["error"]["code"],
-            "temporarily_unavailable"
-        );
+        assert_eq!(call(&mut client).await["error"]["code"], "busy");
         fs::remove_file(root.path().join("started")).unwrap();
         let audit = root.path().join("audit");
         let original = root.path().join("original");
@@ -309,10 +301,7 @@ async fn audit_outage_blocks_launch_but_allows_cleanup_until_release() {
         fs::remove_file(&audit).unwrap();
         fs::rename(original, audit).unwrap();
         if uncertain == 2 {
-            assert_eq!(
-                call(&mut client).await["error"]["code"],
-                "temporarily_unavailable"
-            );
+            assert_eq!(call(&mut client).await["error"]["code"], "busy");
             assert!(!root.path().join("started").exists());
         }
         assert_eq!(call(&mut client).await["payload"], json!({"readable":true}));
@@ -360,17 +349,24 @@ async fn recovered(root: &TempDir, mut client: Client, previous: Uuid) {
 async fn spec_provider_007_lost_admission_after_intent_never_launches() {
     let (root, probe) = registration("read", "organization", "principal");
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     let session = authenticate(&state).await;
     let revoke = authority.clone();
-    let (probe, launches) = probe.observe_first_intent(move || grants(&revoke, &["machines.read", "agents.read"]));
+    let (probe, launches) =
+        probe.observe_first_intent(move || grants(&revoke, &["machines.read", "agents.read"]));
     let mut client = connect(state.with_provider_probe(probe), &session);
     let refused = call(&mut client).await;
-    assert_eq!(refused["error"]["code"], "forbidden");
+    assert_eq!(refused["error"]["code"], "not_allowed");
     assert_eq!(refused["error"]["applied"], "no");
     assert_eq!(launches.load(Ordering::SeqCst), 0);
     let operation = failed_attempt(&root, "NotLaunched");
-    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     recovered(&root, client, operation).await;
     assert_eq!(launches.load(Ordering::SeqCst), 1);
 }
@@ -400,7 +396,10 @@ fn signed_in_browser(
 async fn spec_workarea_043_a_browser_that_signs_out_meanwhile_launches_nothing() {
     let (root, probe) = registration("read", "organization", "principal");
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     let session = authenticate(&state).await;
     let present: Arc<std::sync::OnceLock<Arc<AtomicBool>>> = Arc::default();
     let leaving = present.clone();
@@ -429,7 +428,10 @@ async fn spec_workarea_043_a_browser_that_signs_out_meanwhile_launches_nothing()
 async fn spec_workarea_043_a_connection_that_ended_launches_nothing() {
     let (root, probe) = registration("read", "organization", "principal");
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     let session = authenticate(&state).await;
     let state = state.with_provider_probe(probe);
     let caller = nessa_gateway_frame::testing::owner(session);
@@ -447,10 +449,7 @@ async fn spec_provider_007_missing_executable_releases_registration_for_retry() 
     let program = root.path().join("provider");
     let saved = root.path().join("saved");
     fs::rename(&program, &saved).unwrap();
-    assert_eq!(
-        call(&mut client).await["error"]["code"],
-        "temporarily_unavailable"
-    );
+    assert_eq!(call(&mut client).await["error"]["code"], "busy");
     assert_eq!(launches.load(Ordering::SeqCst), 1);
     let operation = failed_attempt(&root, "StartFailed");
     fs::rename(saved, program).unwrap();
@@ -462,9 +461,16 @@ async fn spec_provider_007_missing_executable_releases_registration_for_retry() 
 async fn spec_provider_010_process_only() {
     let (_root, probe) = registration("local", "organization", "principal");
     let (state, authority) = fixture(MembershipRole::Admin);
-    grants(&authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    grants(
+        &authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     let session = authenticate(&state).await;
-    let current = || async { admit_now(&state, &session, "providers.probe").await.ok() };
+    let current = || async {
+        admit_now(&state, &session, "issueProviders.check")
+            .await
+            .ok()
+    };
     assert!(
         probe
             .observe_local_handshake(&session, Some("localOnly"), current())

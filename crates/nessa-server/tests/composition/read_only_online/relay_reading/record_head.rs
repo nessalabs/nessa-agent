@@ -15,7 +15,7 @@ use nessa_client_core::{
 };
 use nessa_contract_sessions::{
     limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
-    shapes::ConversationRecordsHeadParams,
+    shapes::SessionsGetRecordsHeadParams,
 };
 use nessa_device_client::{JoinedRetainedRoute, NativeSession};
 use nessa_local_database::rusqlite::{params, Connection, OpenFlags};
@@ -1349,13 +1349,13 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
         // Keep one separately authenticated Product connection open across
         // this attempt, rather than dialing again after interruption.
         let mut product = WireClient::connect(&device.root);
-        let params = ConversationRecordsHeadParams {
-            conversation_id: setup.conversation.clone(),
+        let params = SessionsGetRecordsHeadParams {
+            session_id: setup.conversation.clone(),
             receiver_id: device.receiver.clone(),
             access_epoch: device.access_epoch.to_string(),
         };
         let product_head = product.call(
-            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
+            nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
             &params,
         );
         assert_eq!(product_head["ok"], true, "{product_head}");
@@ -1373,7 +1373,7 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
         drop(retained);
 
         let surviving = product.call(
-            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
+            nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
             &params,
         );
         assert_eq!(surviving["ok"], true, "{surviving}");

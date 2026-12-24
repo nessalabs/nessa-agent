@@ -27,7 +27,7 @@ impl RulesOfProjects for ServiceProjectRules {
                 asked.with_history,
             )
             .await
-            .map_err(not_read(names::PROJECT_RULES))
+            .map_err(not_read(names::PROJECTS_LIST_RULES))
     }
 
     async fn change(
@@ -38,6 +38,6 @@ impl RulesOfProjects for ServiceProjectRules {
         self.0
             .change_rule(by, change)
             .await
-            .map_err(not_changed(names::RULE_CHANGE, ChatCommand::Other))
+            .map_err(not_changed(names::PROJECTS_CHANGE_RULE, ChatCommand::Other))
     }
 }

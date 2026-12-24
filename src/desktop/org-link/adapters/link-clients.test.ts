@@ -14,15 +14,15 @@ const linked = {
 
 it("asks the Mac for its link, its proof and to unlink", async () => {
   const { calls, asked } = answeringClient({
-    "org.linkStatus": () => ({ gatewayKey: key, link: linked }),
-    "org.unlink": () => ({ removedShares: 2 }),
-    "org.gatewayProof": () => ({
+    "organization.getLink": () => ({ gatewayKey: key, link: linked }),
+    "organization.unlink": () => ({ removedShares: 2 }),
+    "organization.proveGateway": () => ({
       gatewayKey: key,
       proof: "d".repeat(128),
       provedAtMs: 1,
     }),
-    "org.link": () => {
-      throw refusing("org_mismatch")
+    "organization.link": () => {
+      throw refusing("organization_mismatch")
     },
   })
   const { org } = macClient({ ...calls })
@@ -45,12 +45,12 @@ it("asks the Mac for its link, its proof and to unlink", async () => {
 
 it("reads and changes the person's own offers in the organization", async () => {
   const { calls, asked } = answeringClient({
-    "share.offers": () => ({ offers: [] }),
-    "share.offer": () => ({ offerId: "o1" }),
-    "share.offerRevoke": () => ({}),
-    "share.candidates": () => ({ people: [], teams: [], complete: true }),
+    "shareOffers.list": () => ({ items: [] }),
+    "shareOffers.create": () => ({ offerId: "o1" }),
+    "shareOffers.revoke": () => ({}),
+    "shares.getCandidates": () => ({ people: [], teams: [], complete: true }),
   })
-  const productSession = { principalId: "owner", methods: ["org.keys"] }
+  const productSession = { principalId: "owner", methods: ["organization.listKeys"] }
   const organization = organizationClient({ ...calls, productSession })
   expect(organization.productSession).toBe(productSession)
   await organization.shares.sentOffers()

@@ -74,16 +74,16 @@ stateDiagram-v2
   answers the newest and names it; the agent names that version for the next
   pages, so every page is of one version even when a newer one lands while
   it reads. Only a document or page is read, at most 8 MiB.
-- **Finding an artifact.** `list_artifacts` lists what the chat shows now,
+- **Finding an artifacts.** `list_artifacts` lists what the chat shows now,
   the most recently versioned first, each with its newest version and its
   open threads, so a later turn can find a document with no artifactId in
   the person's message. Its cursor is a place in that order (the newest
   version's time and the id), not a count.
-- **Comments.** `list_artifact_comments` pages threads as `artifact.comments`
+- **Comments.** `list_artifact_comments` pages threads as `artifacts.listComments`
   does and trims replies to fit one answer, naming `earlier` for the rest; a
   thread whose own text and passage are too long for one answer has them cut
   short and is marked `cut`, so no thread hides the ones after it.
-  `threadId` with `before` pages older replies as `artifact.replies` does.
+  `sessionId` with `before` pages older replies as `artifacts.listReplies` does.
 - **Replies are the agent's.** `reply_to_artifact_comment` writes a reply
   whose author is the agent, for the person who started the turn, with the
   turn's execution, through B's write path, so caps, rate and tombstones

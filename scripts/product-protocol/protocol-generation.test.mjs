@@ -52,7 +52,7 @@ test("[APPRIGHT-001|unit|right-declared-once] a right published for one method r
   fixture((path) => {
     edit(path, "protocol/product/manifest.json", (manifest) => {
       manifest.rightGroups.issues = { read: ["own"], change: ["own"] }
-      manifest.methods["issue.update"].right = "issues.change"
+      manifest.methods["issues.update"].right = "issues.change"
     })
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
@@ -76,7 +76,7 @@ test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while r
   fixture((path) => {
     edit(path, "protocol/product/manifest.json", (manifest) => {
       manifest.rightGroups.issues = { read: ["own"], change: ["everywhere"] }
-      manifest.methods["issue.create"].right = "issues.change.everywhere"
+      manifest.methods["issues.create"].right = "issues.change.everywhere"
     })
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
@@ -108,7 +108,8 @@ test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while r
   }))
 
 test("[APPRIGHT-001|unit|unknown-right-refused] an undeclared group, access or reach publishes nothing", () => {
-  const change = (right) => (manifest) => (manifest.methods["issue.update"].right = right)
+  const change = (right) => (manifest) =>
+    (manifest.methods["issues.update"].right = right)
   for (const [spoil, told] of [
     [change("vault.read"), /declared group/],
     [change("issues.write"), /declared group/],
@@ -249,20 +250,20 @@ test("[CONTRACT-023|test|a-method-changes-its-own-area-only] a new method leaves
       schema.$defs.FolderPeekParams = schema.$defs.FolderListParams
     })
     edit(path, "protocol/product/manifest.json", ({ methods }) => {
-      methods["folder.peek"] = { ...methods["folder.list"], params: "FolderPeekParams" }
+      methods["folder.peek"] = { ...methods["folders.list"], params: "FolderPeekParams" }
     })
     edit(path, "protocol/product/names.json", ({ methods }) => {
       methods["folder.peek"] = {
-        ...methods["folder.list"],
+        ...methods["folders.list"],
         name: "folders.get",
         client: "artifacts.peekFolders",
       }
     })
     edit(path, "protocol/product/method-facts.json", ({ methods }) => {
-      methods["folder.peek"] = methods["folder.list"]
+      methods["folder.peek"] = methods["folders.list"]
     })
     edit(path, "protocol/product/surface-hints.json", (hints) => {
-      hints["folder.peek"] = hints["folder.list"]
+      hints["folder.peek"] = hints["folders.list"]
     })
     const second = generate(path, "generate-product-protocol")
     assert.equal(second.status, 0, second.stderr)
@@ -326,7 +327,7 @@ test("[CONTRACT-025|test|a-method-without-an-answer] a method that does not name
   fixture((path) => {
     for (const nothing of [undefined, null]) {
       edit(path, "protocol/product/manifest.json", (manifest) => {
-        manifest.methods["server.health"].result = nothing
+        manifest.methods["gateway.getHealth"].result = nothing
       })
       const result = unchanged(path, productOutputs, () =>
         generate(path, "generate-product-protocol"),
@@ -338,7 +339,7 @@ test("[CONTRACT-025|test|a-method-without-an-answer] a method that does not name
 test("a method whose answer names no definition is refused before any artifact is written", () =>
   fixture((path) => {
     edit(path, "protocol/product/manifest.json", (manifest) => {
-      manifest.methods["server.health"].result = "NoSuchDefinition"
+      manifest.methods["gateway.getHealth"].result = "NoSuchDefinition"
     })
     const result = unchanged(path, productOutputs, () =>
       generate(path, "generate-product-protocol"),
@@ -360,7 +361,10 @@ test("a method with no surface entry is refused before any artifact is written",
       facts.methods["example.extra"] = { changes: false, repeat: "safe" }
     })
     edit(path, "protocol/product/names.json", ({ methods }) => {
-      methods["example.extra"] = { ...methods["server.health"], name: "example.extra" }
+      methods["example.extra"] = {
+        ...methods["gateway.getHealth"],
+        name: "example.extra",
+      }
     })
     const result = unchanged(path, productOutputs, () =>
       generate(path, "generate-product-protocol"),
@@ -374,7 +378,7 @@ test("a method with no surface entry is refused before any artifact is written",
 test("a method with no declared lane is refused before any artifact is written", () =>
   fixture((path) => {
     edit(path, "protocol/product/manifest.json", (manifest) => {
-      delete manifest.methods["conversation.cancel"].lane
+      delete manifest.methods["reviews.cancel"].lane
     })
     const result = unchanged(path, productOutputs, () =>
       generate(path, "generate-product-protocol"),
@@ -385,7 +389,7 @@ test("a method with no declared lane is refused before any artifact is written",
 test("a method in a lane the gateway does not have is refused", () =>
   fixture((path) => {
     edit(path, "protocol/product/manifest.json", (manifest) => {
-      manifest.methods["conversation.cancel"].lane = "urgent"
+      manifest.methods["reviews.cancel"].lane = "urgent"
     })
     const result = unchanged(path, productOutputs, () =>
       generate(path, "generate-product-protocol"),

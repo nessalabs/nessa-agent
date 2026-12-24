@@ -1,8 +1,8 @@
 use nessa_contract_desk::{
     limits::MAX_SAVED_TERMINAL_PROGRAMS,
     shapes::{
-        TerminalProgramStatus, TerminalResumeRule, TerminalResumeSettings, TerminalResumeState,
-        TerminalSavedProgram, TerminalSummary,
+        TerminalProgramStatus, TerminalResumeRule, TerminalResumeState, TerminalSavedProgram,
+        TerminalSummary, TerminalsSetResumeSettingsParams,
     },
 };
 use nessa_gateway_frame::Refused;
@@ -40,7 +40,7 @@ pub(super) fn resume_state(
     }
 }
 
-pub(super) fn settings_from_wire(wire: TerminalResumeSettings) -> ResumeSettings {
+pub(super) fn settings_from_wire(wire: TerminalsSetResumeSettingsParams) -> ResumeSettings {
     ResumeSettings {
         enabled: wire.enabled,
         rules: wire
@@ -60,8 +60,8 @@ pub(super) fn settings_from_wire(wire: TerminalResumeSettings) -> ResumeSettings
     }
 }
 
-fn settings_to_wire(settings: &ResumeSettings) -> TerminalResumeSettings {
-    TerminalResumeSettings {
+fn settings_to_wire(settings: &ResumeSettings) -> TerminalsSetResumeSettingsParams {
+    TerminalsSetResumeSettingsParams {
         enabled: settings.enabled,
         rules: settings
             .rules
@@ -87,9 +87,9 @@ pub(super) fn summary(entry: &TerminalEntry) -> TerminalSummary {
             TerminalKind::Shell => "shell".into(),
             TerminalKind::Run { .. } => "run".into(),
         },
-        channel_id: entry.channel_id.clone(),
-        conversation_id: entry.conversation_id.clone(),
-        request_id: entry.request_id.clone(),
+        project_id: entry.channel_id.clone(),
+        session_id: entry.conversation_id.clone(),
+        of_request_id: entry.request_id.clone(),
         folder: entry.folder.clone(),
         shell: entry.shell.clone(),
         runs_on: entry.runs_on.clone(),

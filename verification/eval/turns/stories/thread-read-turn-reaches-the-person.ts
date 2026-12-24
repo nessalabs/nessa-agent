@@ -40,7 +40,7 @@ export default story(
       "earlier person message before provenance",
       abort,
     )
-    const { conversationId: strangerId } = await newChat(client, {
+    const { sessionId: strangerId } = await newChat(client, {
       agent: "codex",
     })
 
@@ -68,7 +68,7 @@ export default story(
               tool: "subscribe",
               arguments: {
                 threadId: "${thread.threadId}",
-                executionId: "${thread.executionId}",
+                turnId: "${thread.turnId}",
               },
             },
             save: "waited",
@@ -120,8 +120,8 @@ export default story(
               server: "nessa-agents",
               tool: "read_turn",
               arguments: {
-                threadId: "${prompt.source.conversationId}",
-                executionId: "${prompt.source.executionId}",
+                threadId: "${prompt.source.sessionId}",
+                turnId: "${prompt.source.turnId}",
                 earlier: 3,
               },
             },

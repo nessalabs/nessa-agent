@@ -58,7 +58,7 @@ impl Followed for Grants {
         let receiver = paired_receiver(&self.state, session)
             .await
             .map_err(not_admitted)?
-            .ok_or_else(|| not_admitted("forbidden"))?;
+            .ok_or_else(|| not_admitted("not_allowed"))?;
         let read = grants
             .grant_log_since(&receiver, after.and_then(position))
             .await
@@ -67,10 +67,10 @@ impl Followed for Grants {
         let place = |position: u64| Place::new(format!("{incarnation}:{position}"));
         let changes = read.entries.iter().map(|entry| Row {
             change: GrantFollowed {
-                conversation_id: entry.conversation_id.clone(),
+                session_id: entry.conversation_id.clone(),
                 grant: entry.held.as_ref().map(|held| GrantHeld {
                     capabilities: held.capabilities.clone(),
-                    policy_revision: held.policy_revision.to_string(),
+                    revision: held.policy_revision.to_string(),
                 }),
             },
             place: entry.position.map(place),

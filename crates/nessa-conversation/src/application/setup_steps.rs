@@ -10,7 +10,7 @@
 //! machine's connector (`infrastructure::workspaces`) says when each machine
 //! step begins inside it. A step said with no opening under way (a command's
 //! link redialed while the agent works) is not setup, and is not recorded. Views
-//! read it (`ConversationView::setup`), and each change wakes their readers
+//! read it (`SessionView::setup`), and each change wakes their readers
 //! through [`LiveChanges`].
 //!
 //! It is kept in memory only: a step is about now, and the last finished

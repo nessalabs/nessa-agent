@@ -31,7 +31,7 @@ const recordRequest = {
   maxRecordBytes: bounds.maxPhysicalRecordPayloadBytes,
 }
 const recordsHead = {
-  conversationId: conversation,
+  sessionId: conversation,
   receiverId: "receiver",
   accessEpoch: "3",
 }
@@ -108,7 +108,7 @@ describe("passive read response deadlines", () => {
     const records = socket.sessions
     const head = records.getRecordsHead(recordsHead)
     const page = records.listRecords({
-      conversationId: conversation,
+      sessionId: conversation,
       accessEpoch: "3",
       request: recordRequest,
     })
@@ -132,11 +132,11 @@ describe("passive read response deadlines", () => {
     expect(socket.close).not.toHaveBeenCalled()
     expect(failures).not.toHaveBeenCalled()
     await expect(head).resolves.toEqual({ scope, head: "1" })
-    expect(atob((await page).records[0].payload)).toHaveLength(
+    expect(atob((await page).items[0].payload)).toHaveLength(
       bounds.maxPhysicalRecordPayloadBytes,
     )
     expect(socket.close).not.toHaveBeenCalled()
-    const health = socket.session.request("server.health", {})
+    const health = socket.session.request("gateway.getHealth", {})
     socket.reply(2, { uptimeMs: 1 })
     await expect(health).resolves.toEqual({ uptimeMs: 1 })
   })
@@ -176,8 +176,8 @@ describe("passive read response deadlines", () => {
     expect(failures).not.toHaveBeenCalled()
     socket.reply(0, { scope, head: "1" })
     await expect(pending).resolves.toEqual({ scope, head: "1" })
-    const ordinary = connection().session.request("server.health", {})
-    const failed = expect(ordinary).rejects.toThrow("request timeout: server.health")
+    const ordinary = connection().session.request("gateway.getHealth", {})
+    const failed = expect(ordinary).rejects.toThrow("request timeout: gateway.getHealth")
     await vi.advanceTimersByTimeAsync(30_001)
     await failed
   })
@@ -195,7 +195,7 @@ describe("passive read response deadlines", () => {
     expect(failures).not.toHaveBeenCalled()
     const failed = expect(pending).rejects.toMatchObject({
       name: "CallFailed",
-      method: "conversation.catalogueHead",
+      method: "sessions.getCatalogHead",
       reason: "timed_out",
     })
     await vi.advanceTimersByTimeAsync(1)

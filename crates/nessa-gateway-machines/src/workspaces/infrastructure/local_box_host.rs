@@ -298,7 +298,7 @@ impl LocalBoxHost {
         };
         match word.trim() {
             "funds" => Err(MachineError::Funds),
-            "unauthorized" => Err(MachineError::Unauthorized),
+            "not_signed_in" => Err(MachineError::Unauthorized),
             "image" => Err(MachineError::Missing),
             _ => Ok(Some(Refused {
                 cause: RefusalCause::Failed,

@@ -13,28 +13,28 @@ use serde_json::{json, Value};
 use crate::fixture::*;
 
 const METHODS: [&str; 9] = [
-    "issue.readText",
-    "issue.children",
-    "issue.readGithub",
-    "issue.update",
-    "issue.setStatus",
-    "issue.handOff",
-    "issue.setHelper",
-    "issue.comment",
-    "issue.linkExternal",
+    "issues.getText",
+    "issues.listChildren",
+    "issues.getGithub",
+    "issues.update",
+    "issues.setStatus",
+    "issues.setLead",
+    "issues.setHelper",
+    "issues.addComment",
+    "issues.setExternalLink",
 ];
 
 fn params(method: &str, issue: &Issue) -> Value {
     let named = json!({"issue": issue.id.as_str()});
     match method {
-        "issue.readText" | "issue.children" => named,
-        "issue.readGithub" => json!({"issue": issue.id.as_str(), "refresh": "cached"}),
-        "issue.update" => on(issue, json!({"title": "Renamed"})),
-        "issue.setStatus" => on(issue, json!({"action": "close"})),
-        "issue.handOff" => on(issue, json!({"threadId": "lead"})),
-        "issue.setHelper" => on(issue, json!({"threadId": "helper", "helping": true})),
-        "issue.comment" => json!({"issue": issue.id.as_str(), "body": "Seen"}),
-        "issue.linkExternal" => on(
+        "issues.getText" | "issues.listChildren" => named,
+        "issues.getGithub" => json!({"issue": issue.id.as_str(), "refresh": "cached"}),
+        "issues.update" => on(issue, json!({"title": "Renamed"})),
+        "issues.setStatus" => on(issue, json!({"action": "close"})),
+        "issues.setLead" => on(issue, json!({"sessionId": "lead"})),
+        "issues.setHelper" => on(issue, json!({"sessionId": "helper", "helping": true})),
+        "issues.addComment" => json!({"issue": issue.id.as_str(), "body": "Seen"}),
+        "issues.setExternalLink" => on(
             issue,
             json!({"external": {"source": "github", "reference": LINK}, "linked": true}),
         ),
@@ -49,7 +49,7 @@ async fn spec_workarea_027_an_edit_changes_what_it_names_and_leaves_the_rest() {
     let issue = fixture.open("Child", None).await;
     let edited = fixture
         .change(
-            "issue.update",
+            "issues.update",
             &issue,
             json!({"title": "Renamed", "priority": "high", "labels": ["gateway"]}),
         )
@@ -61,17 +61,17 @@ async fn spec_workarea_027_an_edit_changes_what_it_names_and_leaves_the_rest() {
 
     let number = parent.number.get().to_string();
     let under = fixture
-        .change("issue.update", &edited, json!({"parent": number}))
+        .change("issues.update", &edited, json!({"parent": number}))
         .await;
     assert_eq!(under.parent, Some(parent.id.clone()));
     assert_eq!(under.labels, edited.labels);
     let kept = fixture
-        .change("issue.update", &under, json!({"description": ""}))
+        .change("issues.update", &under, json!({"description": ""}))
         .await;
     assert_eq!(kept.parent, Some(parent.id.clone()));
     assert_eq!(kept.description.as_str(), "");
     let alone = fixture
-        .change("issue.update", &kept, json!({"parent": null}))
+        .change("issues.update", &kept, json!({"parent": null}))
         .await;
     assert_eq!(alone.parent, None);
 }
@@ -81,12 +81,12 @@ async fn spec_workarea_027_null_is_not_a_value_except_where_it_takes_away() {
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;
     for (method, field) in [
-        ("issue.update", "title"),
-        ("issue.update", "description"),
-        ("issue.update", "priority"),
-        ("issue.update", "labels"),
-        ("issue.handOff", "startLead"),
-        ("issue.comment", "intent"),
+        ("issues.update", "title"),
+        ("issues.update", "description"),
+        ("issues.update", "priority"),
+        ("issues.update", "labels"),
+        ("issues.setLead", "startLead"),
+        ("issues.addComment", "intent"),
     ] {
         let mut params = params(method, &issue);
         params[field] = Value::Null;
@@ -120,18 +120,18 @@ async fn spec_workarea_027_a_task_moves_where_the_person_says() {
         ("cancel", Status::Canceled),
     ] {
         issue = fixture
-            .change("issue.setStatus", &issue, json!({"action": action}))
+            .change("issues.setStatus", &issue, json!({"action": action}))
             .await;
         assert_eq!(issue.status, status, "{action}");
     }
     let again = on(&issue, json!({"action": "cancel"}));
     assert_eq!(
-        fixture.call("issue.setStatus", again).await,
+        fixture.call("issues.setStatus", again).await,
         no("issue_status_move")
     );
     let odd = on(&issue, json!({"action": "explode"}));
     assert_eq!(
-        fixture.call("issue.setStatus", odd).await,
+        fixture.call("issues.setStatus", odd).await,
         no("invalid_request")
     );
 }
@@ -140,17 +140,17 @@ async fn spec_workarea_027_a_task_moves_where_the_person_says() {
 async fn spec_workarea_027_threads_and_links_come_and_go() {
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;
-    let helper = |helping: bool| json!({"threadId": "helper", "helping": helping});
+    let helper = |helping: bool| json!({"sessionId": "helper", "helping": helping});
     let link = |linked: bool| json!({"external": {"source": "github", "reference": LINK}, "linked": linked});
     let helped = fixture
-        .change("issue.setHelper", &issue, helper(true))
+        .change("issues.setHelper", &issue, helper(true))
         .await;
     assert_eq!(helped.helpers.len(), 1);
     assert_eq!(
         fixture
-            .call("issue.setHelper", on(&helped, helper(true)))
+            .call("issues.setHelper", on(&helped, helper(true)))
             .await,
-        no("issue_already_there")
+        no("already_linked")
     );
     assert_eq!(
         fixture.door.asked(),
@@ -164,23 +164,23 @@ async fn spec_workarea_027_threads_and_links_come_and_go() {
         ]
     );
     let alone = fixture
-        .change("issue.setHelper", &helped, helper(false))
+        .change("issues.setHelper", &helped, helper(false))
         .await;
     assert!(alone.helpers.is_empty());
     assert_eq!(fixture.door.asked(), [Asked::Open, Asked::Issue]);
     let linked = fixture
-        .change("issue.linkExternal", &alone, link(true))
+        .change("issues.setExternalLink", &alone, link(true))
         .await;
     assert_eq!(linked.external.len(), 1);
     let loose = fixture
-        .change("issue.linkExternal", &linked, link(false))
+        .change("issues.setExternalLink", &linked, link(false))
         .await;
     assert!(loose.external.is_empty());
     assert_eq!(
         fixture
-            .call("issue.linkExternal", on(&loose, link(false)))
+            .call("issues.setExternalLink", on(&loose, link(false)))
             .await,
-        no("issue_not_there")
+        no("not_linked")
     );
 }
 
@@ -191,17 +191,17 @@ async fn spec_workarea_027_long_text_and_sub_tasks_are_read() {
     let first = fixture.open("First", Some(&parent)).await;
     let second = fixture.open("Second", Some(&parent)).await;
     let named = json!({"issue": parent.id.as_str()});
-    let text = fixture.call("issue.readText", named.clone()).await.unwrap();
+    let text = fixture.call("issues.getText", named.clone()).await.unwrap();
     assert_eq!(text, json!({"text": "As it was", "bytes": 9}));
     let said = fixture
         .call(
-            "issue.comment",
+            "issues.addComment",
             json!({"issue": parent.id.as_str(), "body": "Seen", "intent": "plan"}),
         )
         .await
         .unwrap();
     let entry = json!({"issue": parent.id.as_str(), "entryId": said["entryId"], "field": "body"});
-    let text = fixture.call("issue.readText", entry).await.unwrap();
+    let text = fixture.call("issues.getText", entry).await.unwrap();
     assert_eq!(text["text"], "Seen");
     for wrong in [json!({"field": "title"}), json!({"entryId": ""})] {
         let mut params = named.clone();
@@ -209,12 +209,15 @@ async fn spec_workarea_027_long_text_and_sub_tasks_are_read() {
             params[field] = value.clone();
         }
         assert_eq!(
-            fixture.call("issue.readText", params).await,
+            fixture.call("issues.getText", params).await,
             no("invalid_request")
         );
     }
 
-    let children = fixture.call("issue.children", named.clone()).await.unwrap();
+    let children = fixture
+        .call("issues.listChildren", named.clone())
+        .await
+        .unwrap();
     let shown: Vec<&Value> = children["issues"]
         .as_array()
         .unwrap()
@@ -225,12 +228,12 @@ async fn spec_workarea_027_long_text_and_sub_tasks_are_read() {
     assert_eq!(children["complete"], true);
     let mut after = named.clone();
     after["cursor"] = json!({"number": first.number.get()});
-    let rest = fixture.call("issue.children", after).await.unwrap();
+    let rest = fixture.call("issues.listChildren", after).await.unwrap();
     assert_eq!(rest["issues"].as_array().unwrap().len(), 1);
     let mut far = named;
     far["cursor"] = json!({"number": u64::from(u32::MAX) + 1});
     assert_eq!(
-        fixture.call("issue.children", far).await,
+        fixture.call("issues.listChildren", far).await,
         no("invalid_request")
     );
 }
@@ -240,23 +243,23 @@ async fn spec_workarea_027_the_lead_is_given_and_taken_back() {
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;
     let led = fixture
-        .change("issue.handOff", &issue, json!({"threadId": "lead"}))
+        .change("issues.setLead", &issue, json!({"sessionId": "lead"}))
         .await;
     assert_eq!(led.lead.as_ref().unwrap().thread.as_str(), "lead");
     assert_eq!(led.status, Status::Working);
     let back = fixture
-        .change("issue.handOff", &led, json!({"threadId": null}))
+        .change("issues.setLead", &led, json!({"sessionId": null}))
         .await;
     assert_eq!(back.lead, None);
     assert_eq!(
         fixture
-            .call("issue.handOff", on(&back, json!({"threadId": null})))
+            .call("issues.setLead", on(&back, json!({"sessionId": null})))
             .await,
-        no("issue_not_there")
+        no("not_linked")
     );
-    for neither in [json!({}), json!({"threadId": null, "startLead": {}})] {
+    for neither in [json!({}), json!({"sessionId": null, "startLead": {}})] {
         assert_eq!(
-            fixture.call("issue.handOff", on(&back, neither)).await,
+            fixture.call("issues.setLead", on(&back, neither)).await,
             no("invalid_request")
         );
     }
@@ -269,21 +272,24 @@ async fn spec_workarea_030_a_new_lead_is_started_only_for_a_task_that_can_take_i
     let start = json!({"startLead": {}});
     let mut old = on(&issue, start.clone());
     old["version"] = json!(issue.version + 7);
-    assert_eq!(fixture.call("issue.handOff", old).await, no("issue_stale"));
+    assert_eq!(
+        fixture.call("issues.setLead", old).await,
+        no("revision_moved")
+    );
     let closed = fixture
-        .change("issue.setStatus", &issue, json!({"action": "close"}))
+        .change("issues.setStatus", &issue, json!({"action": "close"}))
         .await;
     assert_eq!(
         fixture
-            .call("issue.handOff", on(&closed, start.clone()))
+            .call("issues.setLead", on(&closed, start.clone()))
             .await,
         no("issue_closed")
     );
     assert!(!fixture.door.asked().contains(&Asked::StartLead));
     let open = fixture
-        .change("issue.setStatus", &closed, json!({"action": "reopen"}))
+        .change("issues.setStatus", &closed, json!({"action": "reopen"}))
         .await;
-    let led = fixture.change("issue.handOff", &open, start).await;
+    let led = fixture.change("issues.setLead", &open, start).await;
     assert_eq!(led.lead.unwrap().thread.as_str(), STARTED);
     assert!(fixture.door.abandoned.lock().unwrap().is_empty());
 }
@@ -295,8 +301,8 @@ async fn spec_workarea_030_a_lead_started_for_a_refused_hand_off_is_taken_away()
     let start = on(&issue, json!({"startLead": {}}));
     *fixture.door.before_the_lead_starts.lock().unwrap() = Some(issue.clone());
     assert_eq!(
-        fixture.call("issue.handOff", start.clone()).await,
-        no("issue_stale")
+        fixture.call("issues.setLead", start.clone()).await,
+        no("revision_moved")
     );
     let abandoned = std::mem::take(&mut *fixture.door.abandoned.lock().unwrap());
     assert_eq!(abandoned, [ThreadId::new(STARTED).unwrap()]);
@@ -305,12 +311,9 @@ async fn spec_workarea_030_a_lead_started_for_a_refused_hand_off_is_taken_away()
     let issue = fixture.stored(&issue.id).await;
     let start = on(&issue, json!({"startLead": {}}));
     for (code, told) in [
-        (IssueErrorCode::IssuesUnavailable, "issues_unavailable"),
-        (
-            IssueErrorCode::IssueThreadNotStarted,
-            "issue_thread_not_started",
-        ),
-        (IssueErrorCode::IssueNotPermitted, "issue_not_permitted"),
+        (IssueErrorCode::Unavailable, "unavailable"),
+        (IssueErrorCode::SessionNotStarted, "session_not_started"),
+        (IssueErrorCode::NotAllowed, "not_allowed"),
     ] {
         fixture.shut(Asked::StartLead, code);
         for (may_have_started, happened) in [(false, "no"), (true, "unknown")] {
@@ -318,7 +321,7 @@ async fn spec_workarea_030_a_lead_started_for_a_refused_hand_off_is_taken_away()
             door.may_have_started
                 .store(may_have_started, Ordering::SeqCst);
             assert_eq!(
-                fixture.call("issue.handOff", start.clone()).await,
+                fixture.call("issues.setLead", start.clone()).await,
                 Err((told, happened))
             );
         }
@@ -343,14 +346,14 @@ async fn spec_workarea_029_a_save_that_failed_may_have_happened() {
     for method in METHODS.into_iter().skip(3) {
         assert_eq!(
             fixture.call(method, params(method, &issue)).await,
-            Err(("issues_unavailable", "unknown")),
+            Err(("unavailable", "unknown")),
             "{method}"
         );
     }
     let start = on(&issue, json!({"startLead": {}}));
     assert_eq!(
-        fixture.call("issue.handOff", start).await,
-        Err(("issues_unavailable", "unknown"))
+        fixture.call("issues.setLead", start).await,
+        Err(("unavailable", "unknown"))
     );
     assert_eq!(fixture.door.abandoned.lock().unwrap().len(), 1);
     assert_eq!(fixture.stored(&issue.id).await, issue);
@@ -365,7 +368,7 @@ async fn spec_workarea_028_a_comment_wakes_the_lead_only_when_the_owner_wrote_it
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;
     fixture
-        .change("issue.handOff", &issue, json!({"threadId": "lead"}))
+        .change("issues.setLead", &issue, json!({"sessionId": "lead"}))
         .await;
     fixture.door.shared.store(true, Ordering::SeqCst);
     let kai = admitted(
@@ -375,7 +378,7 @@ async fn spec_workarea_028_a_comment_wakes_the_lead_only_when_the_owner_wrote_it
         },
     );
     let comment = json!({"issue": issue.id.as_str(), "body": "From a share"});
-    let said = call(&fixture.area, &kai, "issue.comment", comment)
+    let said = call(&fixture.area, &kai, "issues.addComment", comment)
         .await
         .unwrap();
     assert_eq!(said["issueId"], issue.id.as_str());
@@ -394,7 +397,7 @@ async fn spec_workarea_028_a_comment_wakes_the_lead_only_when_the_owner_wrote_it
 
     fixture.door.shared.store(false, Ordering::SeqCst);
     let comment = json!({"issue": issue.id.as_str(), "body": "From the owner"});
-    fixture.call("issue.comment", comment).await.unwrap();
+    fixture.call("issues.addComment", comment).await.unwrap();
     let owed = owed(&fixture.store).await;
     assert_eq!(owed.len(), 1);
     assert_eq!(owed[0].actor_surface, fixture.caller.credential().as_str());
@@ -418,7 +421,7 @@ async fn spec_workarea_028_plugins_and_visitors_reach_no_task_here() {
         for method in METHODS {
             assert_eq!(
                 call(&fixture.area, &caller, method, params(method, &issue)).await,
-                no("issue_not_permitted"),
+                no("not_allowed"),
                 "{method}"
             );
         }
@@ -434,9 +437,9 @@ async fn spec_workarea_028_what_the_door_refuses_changes_nothing() {
     for (code, told) in [
         (IssueErrorCode::InvalidRequest, "invalid_request"),
         (IssueErrorCode::IssueNotFound, "issue_not_found"),
-        (IssueErrorCode::IssueNotPermitted, "issue_not_permitted"),
-        (IssueErrorCode::IssuesUnavailable, "issues_unavailable"),
-        (IssueErrorCode::IssueSourceNotFound, "issues_unavailable"),
+        (IssueErrorCode::NotAllowed, "not_allowed"),
+        (IssueErrorCode::Unavailable, "unavailable"),
+        (IssueErrorCode::IssueSourceNotFound, "unavailable"),
     ] {
         for at in [Asked::Open, Asked::Issue] {
             fixture.shut(at, code);
@@ -449,19 +452,19 @@ async fn spec_workarea_028_what_the_door_refuses_changes_nothing() {
             }
         }
     }
-    fixture.shut(Asked::Thread, IssueErrorCode::IssueThreadNotFound);
-    for method in ["issue.handOff", "issue.setHelper"] {
+    fixture.shut(Asked::Thread, IssueErrorCode::SessionNotFound);
+    for method in ["issues.setLead", "issues.setHelper"] {
         assert_eq!(
             fixture.call(method, params(method, &issue)).await,
-            no("issue_thread_not_found")
+            no("session_not_found")
         );
     }
-    fixture.shut(Asked::Project, IssueErrorCode::IssueNotPermitted);
+    fixture.shut(Asked::Project, IssueErrorCode::NotAllowed);
     assert_eq!(
         fixture
-            .call("issue.children", params("issue.children", &issue))
+            .call("issues.listChildren", params("issues.listChildren", &issue))
             .await,
-        no("issue_not_permitted")
+        no("not_allowed")
     );
     assert_eq!(fixture.stored(&issue.id).await, issue);
 }
@@ -471,8 +474,8 @@ async fn spec_workarea_029_a_change_waits_for_a_project_that_is_moving() {
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;
     let moving = fixture.area.moves.moving().await;
-    let close = params("issue.setStatus", &issue);
-    let mut change = Box::pin(fixture.call("issue.setStatus", close));
+    let close = params("issues.setStatus", &issue);
+    let mut change = Box::pin(fixture.call("issues.setStatus", close));
     let early = tokio::time::timeout(Duration::from_millis(50), &mut change).await;
     assert!(early.is_err());
     assert_eq!(fixture.stored(&issue.id).await, issue);
@@ -496,24 +499,27 @@ async fn spec_workarea_029_each_method_tells_its_own_refusals() {
         (&parent, json!({"title": ""}), "invalid_request"),
     ] {
         assert_eq!(
-            fixture.call("issue.update", on(issue, edit)).await,
+            fixture.call("issues.update", on(issue, edit)).await,
             no(code)
         );
     }
-    let mut stale = params("issue.update", &parent);
+    let mut stale = params("issues.update", &parent);
     stale["version"] = json!(parent.version + 3);
-    assert_eq!(fixture.call("issue.update", stale).await, no("issue_stale"));
+    assert_eq!(
+        fixture.call("issues.update", stale).await,
+        no("revision_moved")
+    );
     assert_eq!(
         fixture
-            .call("issue.readGithub", params("issue.readGithub", &parent))
+            .call("issues.getGithub", params("issues.getGithub", &parent))
             .await,
-        no("issue_not_permitted")
+        no("not_allowed")
     );
     fixture.area.issues = None;
     for method in METHODS {
         assert_eq!(
             fixture.call(method, params(method, &parent)).await,
-            no("issues_unavailable"),
+            no("unavailable"),
             "{method}"
         );
     }

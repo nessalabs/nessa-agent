@@ -34,7 +34,7 @@ use nessa_client_core::{
         ThreadPause, HANDSHAKE,
     },
 };
-use nessa_product_values::shapes::ConversationViewCursor;
+use nessa_product_values::shapes::SessionViewCursor;
 use nessa_protocol::{
     clock::Clock,
     nessa_cloud::fingerprint::short_fingerprint_of,
@@ -116,7 +116,7 @@ pub trait EnrollmentConnector: Send + Sync {
         relay: Option<(&RelayAddress, &[u8; 44])>,
     ) -> Result<TcpStream, NativeClientError>;
 }
-/// Dials the gateway directly, or through the relay its `server.reach`
+/// Dials the gateway directly, or through the relay its `gateway.getReach`
 /// named when the session pins the gateway; never through its web tunnel:
 /// the gateway answers only a product or environment opening there. A relay
 /// that says the gateway is offline makes the dial `Away`.
@@ -342,15 +342,15 @@ pub struct ViewPlace {
     /// The last saved position the view holds, as a decimal number.
     pub position: String,
 }
-impl From<ConversationViewCursor> for ViewPlace {
-    fn from(cursor: ConversationViewCursor) -> Self {
+impl From<SessionViewCursor> for ViewPlace {
+    fn from(cursor: SessionViewCursor) -> Self {
         Self {
             incarnation: cursor.incarnation,
             position: cursor.position,
         }
     }
 }
-impl From<ViewPlace> for ConversationViewCursor {
+impl From<ViewPlace> for SessionViewCursor {
     fn from(place: ViewPlace) -> Self {
         Self {
             incarnation: place.incarnation,
@@ -411,7 +411,7 @@ impl SessionArtifact {
 }
 
 /// One admitted live read. Status and binding selection match a refresh. The
-/// product call is `conversation.followView`, and only an authority refusal
+/// product call is `sessions.followView`, and only an authority refusal
 /// asks status again.
 #[derive(Debug)]
 pub struct SessionFollow {
@@ -494,7 +494,7 @@ struct Gate {
 }
 struct ProductDependencies {
     connector: Arc<dyn ProductConnector>,
-    /// The relay `server.reach` last named; `None` until the host remembers
+    /// The relay `gateway.getReach` last named; `None` until the host remembers
     /// one with [`NativeSession::remember_relay`], so no relay is dialed.
     relay: Arc<Mutex<Option<nessa_protocol::relay::RelayAddress>>>,
     wake: Arc<dyn ProductWake>,
@@ -836,7 +836,7 @@ impl Driver {
         });
         outcome
     }
-    /// Live read of one conversation through `conversation.followView`. The
+    /// Live read of one conversation through `sessions.followView`. The
     /// checkpoint pull stays on [`Self::refresh`].
     fn follow(
         &mut self,
@@ -1016,7 +1016,7 @@ impl NativeSession {
     /// Composition entry: open an existing private directory beneath a trusted
     /// root. Cache creation is lazy; no socket or pairing is performed here.
     /// `tunnel` is the gateway's web tunnel as it last named it
-    /// (`server.reach`): a product dial falls back on it when the direct one
+    /// (`gateway.getReach`): a product dial falls back on it when the direct one
     /// does not connect. `address` is the gateway's local address, absent
     /// for a gateway known only by its relay. Status and retained reads go
     /// through the remembered relay when there is no direct route; owner
@@ -1031,7 +1031,7 @@ impl NativeSession {
         Self::open_with_clock(root, directory, address, tunnel, Arc::new(Monotonic::new()))
     }
 
-    /// Remember the relay the paired gateway's `server.reach` last named, or
+    /// Remember the relay the paired gateway's `gateway.getReach` last named, or
     /// forget it with `None` because the answer named none. Product dials,
     /// retained reads, live follows and artifact fetches fall back on it when
     /// the direct dial does not connect. A session opens with none, so it
@@ -1358,7 +1358,7 @@ impl NativeSession {
         }
         Ok(operation.driver().refresh(&stop))
     }
-    /// One admitted live read of `conversation` through `conversation.followView`.
+    /// One admitted live read of `conversation` through `sessions.followView`.
     /// `shown` is the place of the whole view the caller already shows, so
     /// neither an unfinished one nor one behind it is returned. Views are read until one is whole, then
     /// the follow is stopped. A physical checkpoint is not advanced.
@@ -1609,8 +1609,8 @@ impl NativeSession {
     /// A stop the fetch itself observed does not ask. A dial or handshake
     /// that fails as `Away`, `Unreachable`, `Protocol`, or any other read
     /// failure keeps that failure beside the initial status and does not ask
-    /// again. A range that answers `conversation_deleted`,
-    /// `conversation_not_found`, `attachment_not_found`, or
+    /// again. A range that answers `session_deleted`,
+    /// `session_not_found`, `attachment_not_found`, or
     /// `attachment_unavailable` keeps that code and does not ask pinned
     /// status. A stop during the product handshake is
     /// [`SessionFailure::Stopped`], as a stop before the fetch starts is.

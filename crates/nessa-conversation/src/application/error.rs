@@ -6,7 +6,7 @@ use nessa_agent_ports::agent_execution::{
     sessions::StorageError,
 };
 use nessa_conversation_core::project_rules::RuleState;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use std::{error::Error, fmt};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -184,7 +184,7 @@ pub enum ConversationError {
     AskNotReturned,
     SelectionChanged,
     SelectionNotApplied {
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     },
     ModelChangeNotApplied,
     ModelChangeUncertain,

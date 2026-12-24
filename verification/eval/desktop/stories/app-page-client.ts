@@ -16,9 +16,9 @@ nessa.onContext(({ projectId, view, place }) => {
   document.getElementById("project").textContent = [projectId, view, place].join(" ")
 })
 press("start", async () => {
-  await client.sessions.create({ conversationId: chat, agent: ${JSON.stringify(AGENT)}, channelId: nessa.context.projectId, approvalMode: "auto" })
-  await client.sessions.send({ conversationId: chat, executionId: crypto.randomUUID(), text: "Measure the first run.", attachments: [], files: [] })
-  return "started with " + (await client.sessions.get({ conversationId: chat })).messages[0].userText
+  await client.sessions.create({ sessionId: chat, agent: ${JSON.stringify(AGENT)}, projectId: nessa.context.projectId, approvalMode: "auto" })
+  await client.sessions.send({ sessionId: chat, turnId: crypto.randomUUID(), text: "Measure the first run.", attachments: [], files: [] })
+  return "started with " + (await client.sessions.get({ sessionId: chat })).messages[0].userText
 })
 press("note", async () => "revision " + (await client.records.set({ key: "notes/1", json: "{}" })).revision)
 press("stale", async () => "revision " + (await client.records.set({ key: "notes/1", json: "1", ifRevision: 0 })).revision)
@@ -26,12 +26,12 @@ press("keys", () => new Promise((resolve) => {
   window.addEventListener("message", ({ source, data }) => {
     if (source === window.parent && data.id === "own") resolve([typeof client.keys, data.error?.data?.code, data.error?.data?.applied].join(" "))
   })
-  window.parent.postMessage({ jsonrpc: "2.0", id: "own", method: "nessa/call", params: { method: "credential.list", params: {} } }, "*")
+  window.parent.postMessage({ jsonrpc: "2.0", id: "own", method: "nessa/call", params: { method: "credentials.list", params: {} } }, "*")
 }))
 press("issue", async () => { await client.issues.create({ projectId: nessa.context.projectId, title: "Not allowed" }); return "opened an issue" })
 async function open(left) {
   try {
-    await nessa.open({ kind: "chat", conversationId: chat })
+    await nessa.open({ kind: "chat", sessionId: chat })
   } catch (cause) {
     if (nessa.refusal(cause) !== "not_found" || left === 0) throw cause
     await new Promise((resolve) => setTimeout(resolve, 200))
@@ -84,7 +84,7 @@ export default story(
     await press("Note", /^revision \d+$/, "PAGECLIENT-002: a record kept")
     await press(
       "Note again",
-      /^Refusal app_record_conflict (no|unknown) \{"revision":\d+\}$/,
+      /^Refusal revision_moved (no|unknown) \{"revision":\d+\}$/,
       "PAGECLIENT-003: the refusal to name the revision held",
     )
     await press(

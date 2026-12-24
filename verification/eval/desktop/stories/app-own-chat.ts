@@ -17,26 +17,18 @@ export default story(
     const { app } = await installedApp(world, owner, "maker")
     try {
       assert.equal(
-        await refusal(
-          newChat(app, { conversationId: randomUUID(), approvalMode: "full" }),
-        ),
-        "forbidden",
+        await refusal(newChat(app, { sessionId: randomUUID(), approvalMode: "full" })),
+        "not_allowed",
         "an app may not start a full-access chat",
       )
       const own = randomUUID()
-      await newChat(app, { conversationId: own, agent: AGENT })
+      await newChat(app, { sessionId: own, agent: AGENT })
       await sendText(app, own, "from an app")
       assert.equal(await settled(app, own, "from an app", abort), "completed")
-      assert.equal((await app.sessions.get({ conversationId: own })).approvalMode, "auto")
+      assert.equal((await app.sessions.get({ sessionId: own })).approvalMode, "auto")
+      assert.ok((await app.sessions.list()).items.some((row) => row.sessionId === own))
       assert.ok(
-        (await app.sessions.list()).conversations.some(
-          (row) => row.conversationId === own,
-        ),
-      )
-      assert.ok(
-        !(await owner.sessions.list()).conversations.some(
-          (row) => row.conversationId === own,
-        ),
+        !(await owner.sessions.list()).items.some((row) => row.sessionId === own),
         "the owner's list does not show the app's chat",
       )
     } finally {

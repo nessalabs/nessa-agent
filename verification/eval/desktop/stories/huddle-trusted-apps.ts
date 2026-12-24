@@ -29,7 +29,7 @@ export default story(
 
     const reviewKey = "4f1c0d2e9a8b7c6d5e4f3a2b1c0d9e8f"
     const initialTurn = {
-      executionId: "run-1",
+      turnId: "run-1",
       turn: 0,
       userText: "Open the talk board.",
       attachments: [],
@@ -42,21 +42,21 @@ export default story(
     }
 
     const buildView = () => ({
-      conversationId: CONVERSATION_ID,
+      sessionId: CONVERSATION_ID,
       revision: String(revision),
       serverNowMs: now(),
       messages: answeredAlways
         ? [
             initialTurn,
             {
-              executionId: "run-2",
+              turnId: "run-2",
               turn: 1,
               userText: "Hello from talk board.",
               attachments: [],
               files: [],
               status: "completed",
               app: {
-                executionId: "run-1",
+                turnId: "run-1",
                 toolId: "call-1",
                 server: SERVER_NAME,
                 tool: APP_TOOL,
@@ -76,7 +76,7 @@ export default story(
       pending: [],
       tools: [
         {
-          executionId: "run-1",
+          turnId: "run-1",
           toolId: "call-1",
           title: APP_TOOL,
           kind: "other",
@@ -117,7 +117,7 @@ export default story(
           elicitationForwarding: "unknown",
           preToolPolicy: "unknown",
           policyEndTurn: "unknown",
-          policyCloseSession: "unknown",
+          policyCloseAgentSession: "unknown",
           incomingElicitation: "unknown",
         },
       },
@@ -136,32 +136,32 @@ export default story(
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
         "follows.stop",
-        "conversation.read",
-        "conversation.followView",
-        "conversation.permissionReview",
-        "conversation.answer",
-        "apps.trusted",
-        "apps.untrust",
-        "channel.list",
+        "sessions.get",
+        "sessions.followView",
+        "reviews.read",
+        "reviews.answer",
+        "plugins.listTrusted",
+        "plugins.revokeTrust",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       conversations: [
         {
-          conversationId: CONVERSATION_ID,
+          sessionId: CONVERSATION_ID,
           title: "Talk board huddle",
           preview: "Talk board ready.",
           updatedAtMs: now(),
@@ -171,17 +171,17 @@ export default story(
         },
       ],
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.read") return { ok: true, payload: buildView() }
-        if (method === "conversation.followView") {
+        if (method === "sessions.get") return { ok: true, payload: buildView() }
+        if (method === "sessions.followView") {
           followId = params.followId
           queueMicrotask(() => tellView(emitEvent, followId, buildView(), revision))
           return { ok: true, payload: {} }
         }
-        if (method === "conversation.permissionReview") {
+        if (method === "reviews.read") {
           const encoded = Buffer.from(
             JSON.stringify({
               review: reviewKey,
-              executionId: "run-1",
+              turnId: "run-1",
               permissionId: "perm-huddle-1",
               toolId: "call-1",
               title: `The ${APP_TOOL} app on ${SERVER_NAME} asks to send a message as you`,
@@ -211,7 +211,7 @@ export default story(
             },
           }
         }
-        if (method === "conversation.answer") {
+        if (method === "reviews.answer") {
           if (params.optionId === "always") {
             answeredAlways = true
             trustedServers.add(SERVER_NAME)
@@ -229,10 +229,10 @@ export default story(
             },
           }
         }
-        if (method === "apps.trusted") {
+        if (method === "plugins.listTrusted") {
           return { ok: true, payload: { servers: [...trustedServers] } }
         }
-        if (method === "apps.untrust") {
+        if (method === "plugins.revokeTrust") {
           const server = String(params.server ?? "")
           trustedServers.delete(server)
           untrustedRequests.push(server)
@@ -297,7 +297,7 @@ export default story(
         () => untrustedRequests.length,
         (count) => count === 1,
         abort,
-        "apps.untrust RPC to fire on Revoke",
+        "plugins.revokeTrust RPC to fire on Revoke",
       )
       assert.deepEqual(untrustedRequests, [SERVER_NAME])
       await waitFor(

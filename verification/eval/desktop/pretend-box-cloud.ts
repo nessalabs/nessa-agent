@@ -19,7 +19,7 @@ import { systemProcesses } from "../src/process.ts"
 export type Trouble =
   "slow" | "away" | "lose-next-create" | "slow-stops" | "slow-removals" | "publishes"
 
-export type Refusal = "funds" | "unauthorized" | "image" | "failed"
+export type Refusal = "funds" | "not_signed_in" | "image" | "failed"
 
 export type PretendBoxCloud = {
   readonly environment: Readonly<Record<string, string>>

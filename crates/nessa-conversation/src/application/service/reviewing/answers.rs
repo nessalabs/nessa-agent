@@ -54,7 +54,7 @@ fn range_of(
     Ok((bytes[start..end].to_vec(), total))
 }
 
-/// Who answered an app's review: the caller of `conversation.answer`.
+/// Who answered an app's review: the caller of `reviews.answer`.
 /// Who answered a review: `owner` when the answer came as this computer's
 /// owner's, not a granted peer's.
 fn answerer_of(actor: &ActionContext, owner: bool) -> Result<ReviewAnswerer, ConversationError> {
@@ -281,7 +281,7 @@ impl ConversationService {
     }
 
     /// One range of what the waiting review a view lists under `review`
-    /// shows: the UTF-8 JSON of its [`ConversationPermission`], from the
+    /// shows: the UTF-8 JSON of its [`SessionPermission`], from the
     /// review's live owner — the app review store, or the agent's live
     /// invocation — never from history, and the review's total length.
     ///
@@ -332,7 +332,7 @@ impl ConversationService {
     }
 
     /// One range of all the waiting question a view lists under `question`
-    /// asks: the UTF-8 JSON of its [`ConversationQuestion`], from the
+    /// asks: the UTF-8 JSON of its [`SessionQuestion`], from the
     /// agent's live invocation, never from history, and its total length.
     ///
     /// # Errors

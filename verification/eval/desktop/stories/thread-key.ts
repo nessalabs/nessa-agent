@@ -69,7 +69,7 @@ export default story(
       })
       const waits = agentTool("subscribe", "waited", {
         threadId: "${thread.threadId}",
-        executionId: "${thread.executionId}",
+        turnId: "${thread.turnId}",
       })
       const [threadId, first] = await ask("start a thread on a new machine", [
         agentTool("create_thread", "thread", { ...AWAY_WORK, where: "new" }),
@@ -87,7 +87,7 @@ export default story(
         agentTool("send_message", "sent", { threadId, message: "and once more" }),
         agentTool("subscribe", "waited", {
           threadId,
-          executionId: "${sent.executionId}",
+          turnId: "${sent.turnId}",
         }),
         { do: "text", chunks: [TOLD, "${waited.turn.reply}"] },
       ])
@@ -100,7 +100,7 @@ export default story(
 
       await page.locator('[data-away-key-action="remove"]').click()
       await rowSays("missing")
-      assert.deepEqual((await client.agents.listAwayKeys()).keys, [
+      assert.deepEqual((await client.agents.listAwayKeys()).items, [
         { agent: "claude", saved: false },
       ])
       assert.deepEqual(window.errors(), [])

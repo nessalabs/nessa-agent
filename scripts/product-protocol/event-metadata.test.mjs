@@ -9,14 +9,12 @@ const schema = JSON.parse(
 )
 const ajv = new Ajv2020({ strict: false })
 ajv.addSchema(schema)
-const validate = ajv.getSchema(`${schema.$id}#/$defs/ConversationEvent`)
+const validate = ajv.getSchema(`${schema.$id}#/$defs/SessionEvent`)
 const rules = eventMetadataRules(schema)
 const base = { id: "one" }
 
 test("event filter schema distinguishes omitted options from malformed supplied values", () => {
-  const validateOptions = ajv.getSchema(
-    `${schema.$id}#/$defs/ConversationFollowEventsParams`,
-  )
+  const validateOptions = ajv.getSchema(`${schema.$id}#/$defs/SessionsFollowParams`)
   const asked = {
     followId: "f1",
     conversationId: "00000000-0000-4000-8000-000000000001",

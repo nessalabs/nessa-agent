@@ -189,7 +189,7 @@ export default story(
 
           const conversationId = randomUUID()
           await newChat(owner, {
-            conversationId,
+            sessionId: conversationId,
             agent: agents.codex.kind,
           })
           await replyTurn({

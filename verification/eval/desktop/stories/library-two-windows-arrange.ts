@@ -18,7 +18,7 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -91,7 +91,7 @@ export default story(
     )
     const kept = (await libraryRows(owner)).rows.map((row) => row.artifactId)
     assert.deepEqual(kept, [artifactId], "a deleted folder deletes no artifact")
-    const { folders } = await owner.artifacts.listFolders()
+    const { items: folders } = await owner.artifacts.listFolders()
     assert.deepEqual(
       folders.map(({ name, place }) => ({ name, place })),
       [{ name: "Inner", place: {} }],

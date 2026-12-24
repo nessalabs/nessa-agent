@@ -11,8 +11,8 @@ import { executionTargets, type ExecutionTarget } from "../domain/execution-targ
 const first = "00000000-0000-4000-8000-000000000001"
 const second = "00000000-0000-4000-8000-000000000002"
 const intent = {
-  conversationId: first,
-  executionId: "same-turn",
+  sessionId: first,
+  turnId: "same-turn",
   requestId: "action",
   mode: "steering" as const,
   text: "original",
@@ -23,7 +23,7 @@ it("captures message identities and copied references before any request (PS1)",
   const api = clientChat({ request } as never, 1_000)
   const image = {
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "image/png" as const,
+    mediaType: "image/png" as const,
     size: 1,
   }
   const file = { path: "/tmp/original" }
@@ -46,7 +46,7 @@ it("captures message identities and copied references before any request (PS1)",
   expect(receipt.conversationId).toBe(first)
   expect(receipt.target).toBe(prepared.target)
   expect(request).toHaveBeenCalledExactlyOnceWith(
-    "conversation.steer",
+    "sessions.steer",
     {
       conversationId: first,
       executionId: "same-turn",
@@ -61,8 +61,8 @@ it("captures message identities and copied references before any request (PS1)",
 })
 
 it.each([
-  ["queued", "conversation.send"],
-  ["steering", "conversation.steer"],
+  ["queued", "sessions.send"],
+  ["steering", "sessions.steer"],
 ] as const)(
   "keeps the original owner ask when submitting and retrying %s",
   async (mode, method) => {
@@ -71,7 +71,7 @@ it.each([
       disposition: "queued",
     }))
     const api = clientChat({ request } as never, 1_000)
-    const options = { ...intent, mode, expectedAskId: "a".repeat(32) }
+    const options = { ...intent, mode, ifAskId: "a".repeat(32) }
     const prepared = prepareSubmission({ ...options, text: "answer" })
     options.expectedAskId = "b".repeat(32)
     await api.send(prepared)
@@ -92,9 +92,9 @@ it.each(["queued", "steering"] as const)(
   async (mode) => {
     const request = vi.fn(async (_method: string, fields: Record<string, unknown>) => {
       throw new Refusal(
-        "conversation.send",
+        "sessions.send",
         "stale_permission",
-        fields.expectedAskId === undefined ? "unknown" : "no",
+        fields.ifAskId === undefined ? "unknown" : "no",
         { message: "question replaced", listed: true },
       )
     })
@@ -124,7 +124,7 @@ it.each(["queued", "steering"] as const)(
   "%s carries the decided question it follows up on, on every attempt",
   async (mode) => {
     const request = vi.fn(async (_method: string, fields: Record<string, unknown>) => ({
-      executionId: fields.executionId,
+      executionId: fields.turnId,
       disposition: "queued",
     }))
     const api = clientChat({ request } as never, 1_000)
@@ -151,7 +151,7 @@ it("rejects forged or copied prepared values before effects (PS3)", async () => 
   const prepared = prepareSubmission(intent)
   for (const copy of [
     { ...prepared },
-    { ...prepared, conversationId: second },
+    { ...prepared, sessionId: second },
     JSON.parse(JSON.stringify(prepared)),
   ])
     await expect(api.send(copy)).rejects.toThrow(TypeError)
@@ -160,9 +160,9 @@ it("rejects forged or copied prepared values before effects (PS3)", async () => 
 
 it("captures same execution names from each whole view without mixing conversations (PS4)", () => {
   const view = {
-    conversationId: first,
-    messages: [{ executionId: "same-turn" }],
-    pending: [{ executionId: "queued" }],
+    sessionId: first,
+    messages: [{ turnId: "same-turn" }],
+    pending: [{ turnId: "queued" }],
   }
   const targets = executionTargets(view)
   const other = executionTargets({ ...view, conversationId: second })
@@ -179,9 +179,9 @@ it("rejects mismatched receipt, and sends the original intent again (PS5)", asyn
   const answers = ["other", "same-turn"]
   const sent: unknown[] = []
   const client = answeringClient({
-    "conversation.steer": (params) => {
+    "sessions.steer": (params) => {
       sent.push(params)
-      return { executionId: answers.shift()!, disposition: "injected" }
+      return { turnId: answers.shift()!, disposition: "injected" }
     },
   })
   const api = client.chat
@@ -220,7 +220,7 @@ it("validates copied image references when source getters change (PS14)", () => 
   let reads = 0
   const image = {
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "image/png" as const,
+    mediaType: "image/png" as const,
     get size() {
       return ++reads <= 2 ? 1 : 99_999_999
     },
@@ -245,10 +245,10 @@ it("validates copied file paths when source getters change (PS14)", () => {
 
 it("captures enclosing conversation before reading its child execution identities (PS18)", () => {
   const view = {
-    conversationId: first,
+    sessionId: first,
     messages: [
       {
-        get executionId() {
+        get turnId() {
           view.conversationId = second
           return "captured"
         },
@@ -263,7 +263,7 @@ it("captures enclosing conversation before reading its child execution identitie
 it("captures owned arrays without calling caller slice, map, species or iterator (PS19)", async () => {
   const image = {
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "image/png" as const,
+    mediaType: "image/png" as const,
     size: 1,
   }
   const file = { path: "/original" }
@@ -320,7 +320,7 @@ it("rejects oversized source lists before reading their entries and accepts the 
   expect(() => prepareSubmission({ ...intent, attachments: images })).toThrow(TypeError)
   const image = {
     digest: `sha256:${"a".repeat(64)}`,
-    mimeType: "image/png" as const,
+    mediaType: "image/png" as const,
     size: 1,
   }
   expect(
@@ -353,10 +353,10 @@ it("publishes one validated receipt snapshot without rereading adapter getters (
   expect(dispositions).toBe(1)
 })
 
-it.each(["conversationId", "executionId", "requestId", "text"] as const)(
+it.each(["sessionId", "turnId", "requestId", "text"] as const)(
   "rejects caller-owned %s scalars while preparing (PS24)",
   (field) => {
-    const coercion = vi.fn(() => (field === "conversationId" ? first : "original"))
+    const coercion = vi.fn(() => (field === "sessionId" ? first : "original"))
     const caller = { trim: coercion, toString: coercion, toJSON: coercion }
     const value = caller as unknown as string
     expect(() => prepareSubmission({ ...intent, [field]: value })).toThrow(TypeError)
@@ -365,14 +365,14 @@ it.each(["conversationId", "executionId", "requestId", "text"] as const)(
   },
 )
 
-it.each(["conversationId", "executionId"] as const)(
+it.each(["sessionId", "turnId"] as const)(
   "rejects a nonprimitive %s in a trusted target projection (PS24)",
   (field) => {
     const value = { toString: () => first, toJSON: () => second } as unknown as string
     expect(() =>
       executionTargets({
-        conversationId: field === "conversationId" ? value : first,
-        messages: [{ executionId: field === "executionId" ? value : "execution" }],
+        conversationId: field === "sessionId" ? value : first,
+        messages: [{ executionId: field === "turnId" ? value : "execution" }],
         pending: [],
       }),
     ).toThrow(TypeError)

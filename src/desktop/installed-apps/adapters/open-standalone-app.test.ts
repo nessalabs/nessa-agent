@@ -36,7 +36,7 @@ vi.mock("../../../host", () => ({
 
 import {
   NessaRpcError,
-  type AppsIssueCredentialResult,
+  type PluginsIssueCredentialResult,
   type CheckedAppPackage,
 } from "@nessa/client/internal"
 import {
@@ -51,9 +51,9 @@ it("[PLUGIN-019|test|off-ends-its-reach] keeps the newest sign-in when two are a
   const gateway = {
     issueCredential: vi.fn(
       () =>
-        new Promise<AppsIssueCredentialResult>((resolve) =>
+        new Promise<PluginsIssueCredentialResult>((resolve) =>
           answers.push((credential) =>
-            resolve({ credential } as AppsIssueCredentialResult),
+            resolve({ credential } as PluginsIssueCredentialResult),
           ),
         ),
     ),
@@ -80,7 +80,7 @@ it("[PLUGIN-019|test|on-again-gives-it-back] restarts a running plugin with its 
         review: { digest: "d", server: {}, requestedCapabilities: ["chats.change"] },
       }) as unknown as CheckedAppPackage,
     issueCredential: vi.fn(
-      async () => ({ credential: "again" }) as AppsIssueCredentialResult,
+      async () => ({ credential: "again" }) as PluginsIssueCredentialResult,
     ),
   }
   await replaceAppCredential(gateway, "notes", () => "r")
@@ -113,7 +113,7 @@ function runningPlugin() {
         review: { digest: "d", server: {}, requestedCapabilities: ["chats.change"] },
       }) as unknown as CheckedAppPackage,
     issueCredential: vi.fn(
-      async () => ({ credential: "next" }) as AppsIssueCredentialResult,
+      async () => ({ credential: "next" }) as PluginsIssueCredentialResult,
     ),
   }
   return { gateway, replace: () => replaceAppCredential(gateway, "notes", () => "r") }
@@ -121,7 +121,7 @@ function runningPlugin() {
 
 it.each([
   ["another sign-in follows", undefined],
-  ["the last permission went off", "app_requests_nothing"],
+  ["the last permission went off", "plugin_requests_nothing"],
 ])(
   "[PLUGIN-019|test|on-again-gives-it-back] opens a plugin again that a change stopped and could not open, when %s",
   async (_when, refusal) => {

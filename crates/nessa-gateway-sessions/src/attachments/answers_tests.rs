@@ -16,7 +16,7 @@ fn spec_sessarea_068_a_stored_answer_carries_no_ticket_and_a_ticket_carries_no_r
         "a stored file needs no upload"
     );
     assert_eq!(stored.digest, Some(digest_of(b"kept").to_string()));
-    assert_eq!(stored.mime_type.as_deref(), Some("image/jpeg"));
+    assert_eq!(stored.media_type.as_deref(), Some("image/jpeg"));
     assert_eq!(stored.size, Some(4));
 
     let required = begun(
@@ -30,7 +30,7 @@ fn spec_sessarea_068_a_stored_answer_carries_no_ticket_and_a_ticket_carries_no_r
     assert_eq!(required.ticket, Some("ab".repeat(32)));
     assert_eq!(required.expires_at_ms, Some(9));
     assert_eq!(
-        (required.digest, required.mime_type, required.size),
+        (required.digest, required.media_type, required.size),
         (None, None, None),
         "nothing is stored yet, so there is nothing to refer to"
     );
@@ -47,12 +47,12 @@ fn spec_sessarea_068_each_reason_not_to_begin_has_its_code() {
         ),
         (
             BeginError::ConversationNotFound,
-            Code::ConversationNotFound,
+            Code::SessionNotFound,
             Applied::No,
         ),
         (
             BeginError::ConversationDeleted,
-            Code::ConversationDeleted,
+            Code::SessionDeleted,
             Applied::No,
         ),
         (
@@ -60,18 +60,14 @@ fn spec_sessarea_068_each_reason_not_to_begin_has_its_code() {
             Code::ImageInputUnsupported,
             Applied::No,
         ),
-        (BeginError::Capacity, Code::AttachmentCapacity, Applied::No),
         (
-            BeginError::Storage,
-            Code::AttachmentStorageUnavailable,
+            BeginError::Capacity,
+            Code::AttachmentLimitReached,
             Applied::No,
         ),
+        (BeginError::Storage, Code::Unavailable, Applied::No),
         (BeginError::Audit, Code::AuditUnavailable, Applied::Unknown),
-        (
-            BeginError::Unavailable,
-            Code::TemporarilyUnavailable,
-            Applied::No,
-        ),
+        (BeginError::Unavailable, Code::Busy, Applied::No),
     ] {
         assert_eq!(not_begun(error), (code, applied));
     }
@@ -96,10 +92,7 @@ fn spec_sessarea_069_a_refused_piece_kept_nothing_unless_its_record_is_missing()
         ),
         (UploadRejection::UnsupportedImage, Code::UnsupportedImage),
         (UploadRejection::ImageTooLarge, Code::ImageTooLarge),
-        (
-            UploadRejection::NormalizationFailed,
-            Code::AttachmentStorageUnavailable,
-        ),
+        (UploadRejection::NormalizationFailed, Code::Unavailable),
     ] {
         assert_eq!(
             rejected(reason, AuditDelivery::Recorded),
@@ -110,7 +103,7 @@ fn spec_sessarea_069_a_refused_piece_kept_nothing_unless_its_record_is_missing()
     }
     let storage = rejected(UploadRejection::StorageUnavailable, AuditDelivery::Recorded);
     let unknown = Applied::Unknown;
-    assert_eq!(storage, (Code::AttachmentStorageUnavailable, unknown));
+    assert_eq!(storage, (Code::Unavailable, unknown));
     let unresolved = rejected(UploadRejection::Unresolved, AuditDelivery::Recorded);
     assert_eq!(unresolved, (Code::UploadFailed, unknown));
     let expired =
@@ -128,11 +121,8 @@ fn spec_sessarea_069_a_refused_piece_kept_nothing_unless_its_record_is_missing()
             (Code::UploadTicketInvalid, unknown),
         ),
         (PieceError::OutOfOrder, (Code::UploadFailed, unknown)),
-        (PieceError::Busy, (Code::TemporarilyUnavailable, unknown)),
-        (
-            PieceError::Upload(UploadError::Busy),
-            (Code::TemporarilyUnavailable, unknown),
-        ),
+        (PieceError::Busy, (Code::Busy, unknown)),
+        (PieceError::Upload(UploadError::Busy), (Code::Busy, unknown)),
         (
             PieceError::Upload(UploadError::AuditUnavailable),
             (Code::AuditUnavailable, unknown),

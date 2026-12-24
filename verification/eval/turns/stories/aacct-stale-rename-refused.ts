@@ -17,9 +17,9 @@ export default story(
     )
     const renamed = await accounts.renameAccount({
       agent: "codex",
-      id: home.id,
+      accountId: home.accountId,
       label: "Personal",
-      expectedRevision: home.revision,
+      ifRevision: home.revision,
     })
     assert.equal(
       renamed.revision,
@@ -29,15 +29,17 @@ export default story(
     await assert.rejects(
       accounts.renameAccount({
         agent: "codex",
-        id: home.id,
+        accountId: home.accountId,
         label: "Old",
-        expectedRevision: home.revision,
+        ifRevision: home.revision,
       }),
       {
-        code: "revision_conflict",
+        code: "revision_moved",
       },
     )
-    const row = (await accounts.listAccounts()).accounts.find((one) => one.id === home.id)
+    const row = (await accounts.listAccounts()).items.find(
+      (one) => one.accountId === home.accountId,
+    )
     assert.equal(row?.label, "Personal", "a stale rename changed the label")
     assert.equal(row?.revision, renamed.revision, "a stale rename moved the revision")
 
@@ -48,18 +50,25 @@ export default story(
     assert.equal(key.keySet, false, "a new API key account says it has a key")
     const keyRenamed = await accounts.renameAccount({
       agent: "claude",
-      id: key.id,
+      accountId: key.accountId,
       label: "Team key",
-      expectedRevision: key.revision,
+      ifRevision: key.revision,
     })
     await assert.rejects(
       accounts.setAccountKey(
-        { agent: "claude", id: key.id, key: "sk-stale", expectedRevision: key.revision },
+        {
+          agent: "claude",
+          accountId: key.accountId,
+          key: "sk-stale",
+          ifRevision: key.revision,
+        },
         { requestId: randomUUID() },
       ),
-      { code: "revision_conflict" },
+      { code: "revision_moved" },
     )
-    const kept = (await accounts.listAccounts()).accounts.find((one) => one.id === key.id)
+    const kept = (await accounts.listAccounts()).items.find(
+      (one) => one.accountId === key.accountId,
+    )
     assert.equal(
       kept?.revision,
       keyRenamed.revision,

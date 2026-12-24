@@ -4,7 +4,7 @@ title: "An account's API key is the one last answered, and leaves with the accou
 kind: statechart
 status: proposed
 parent: gateway
-summary: "agentAccount.setKey keeps a Claude API key account's key in the Nessa
+summary: "agentAccounts.setKey keeps a Claude API key account's key in the Nessa
   keychain item and records the change on the account row. The registry is the
   only writer of that key. A key change and a removal of the same account take
   the registry's one change lock, a key change is refused once the account is
@@ -22,10 +22,10 @@ model:
   spec: tla/services/gateway/AgentAccountKeys.tla
   config: tla/services/gateway/AgentAccountKeys.cfg
   steps:
-    Begin: "The person's key change reads the account revision (agentAccount.list)."
+    Begin: "The person's key change reads the account revision (agentAccounts.list)."
     Replay: "A retry of a request already recorded answers its first result."
     Refuse: "The account is being removed: account_removing."
-    Stale: "The revision moved since the change read it: revision_conflict."
+    Stale: "The revision moved since the change read it: revision_moved."
     Go: "The change takes the registry's change lock at the revision it read, on an
       active account."
     Write: "The change writes the key into the account's keychain item."

@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 
 fn message(parts: Value, starts_at: Value) -> Message {
     serde_json::from_value(json!({
-        "executionId": "turn",
+        "turnId": "turn",
         "status": "running",
         "startsAt": starts_at,
         "parts": parts,
@@ -61,7 +61,7 @@ fn spec_away_008_a_tool_is_told_again_only_when_it_changed() {
     let now = message(json!([{"kind": "tool", "toolId": "t"}]), Value::Null);
     let tool = |status: &str| -> Vec<Tool> {
         serde_json::from_value(json!([{
-            "executionId": "turn", "toolId": "t", "title": "Run it",
+            "turnId": "turn", "toolId": "t", "title": "Run it",
             "kind": "execute", "status": status, "input": "ls", "details": "",
             "changes": [{"path": "/a", "after": "x"}],
         }]))

@@ -9,7 +9,7 @@ import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import type { SessionTransport } from "../ports/session-port.js"
-import type { ProductSessionReady } from "../protocol/product-types.js"
+import type { ConnectionReady } from "../protocol/product-types.js"
 import { longestWait } from "../domain/method-waits.js"
 import { systemClock } from "../transport/system-clock.js"
 import { systemIds } from "../transport/system-ids.js"
@@ -54,7 +54,7 @@ class Transport implements SessionTransport {
 }
 const connected = (wire = new Transport()): ConnectedSession & { wire: Transport } => ({
   wire,
-  ready: { sessionId: "fixture" } as unknown as ProductSessionReady,
+  ready: { sessionId: "fixture" } as unknown as ConnectionReady,
   profile: "product",
   url: "ws://127.0.0.1:7421/session",
 })
@@ -146,7 +146,7 @@ describe("persistent session", () => {
   it("stops immediately when fresh authentication is rejected", async () => {
     const first = connected(),
       connect = vi.fn(async () => {
-        throw new NessaRpcError("unauthorized", "denied")
+        throw new NessaRpcError("not_signed_in", "denied")
       })
     const client = new ManagedSession(first, config, connect, timing())
     first.wire.drop()
@@ -558,7 +558,7 @@ describe("shared event registration across recovery", () => {
     )
   const live = (wire: SessionTransport): ConnectedSession => ({
     wire,
-    ready: { sessionId: "duplicate-recovery" } as unknown as ProductSessionReady,
+    ready: { sessionId: "duplicate-recovery" } as unknown as ConnectionReady,
     profile: "product",
     url: "ws://127.0.0.1:7421/session",
   })
@@ -821,10 +821,10 @@ describe("request deadlines", () => {
     // connection's default while the gateway is still answering.
     const session = connected()
     const client = new ManagedSession(session, config, vi.fn(), timing())
-    const waits = { atLeastMs: longestWait("conversation.delete", {}) }
-    await client.request("conversation.delete", {}, waits).catch(() => {})
+    const waits = { atLeastMs: longestWait("sessions.delete", {}) }
+    await client.request("sessions.delete", {}, waits).catch(() => {})
     expect(session.wire.request).toHaveBeenCalledWith(
-      "conversation.delete",
+      "sessions.delete",
       expect.anything(),
       waits,
     )

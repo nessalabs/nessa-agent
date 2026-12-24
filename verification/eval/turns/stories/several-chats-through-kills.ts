@@ -75,7 +75,7 @@ export default story(
     needs: [
       "world.local",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
       "fault.kill",
       "world.window.chromium",
       "world.window.host",
@@ -139,7 +139,7 @@ export default story(
       const views = await waitFor(
         async () => {
           const read = await Promise.all(
-            chats.map((chat) => owner.sessions.get({ conversationId: chat })),
+            chats.map((chat) => owner.sessions.get({ sessionId: chat })),
           )
           const taken = (each: Sent, view: (typeof read)[number]) =>
             view.messages.some((message) => message.userText === promptOf(each))

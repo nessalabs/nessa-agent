@@ -39,18 +39,18 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["menu panel main ready"] }, { do: "end" }],
     })
-    await newChat(client, { conversationId: mainId, agent: agent.kind })
+    await newChat(client, { sessionId: mainId, agent: agent.kind })
     await sendText(client, mainId, "seed menu panel main chat")
     await waitFor(
       async () => {
-        const view = await client.sessions.get({ conversationId: mainId })
+        const view = await client.sessions.get({ sessionId: mainId })
         return view.messages.some((message) => message.status === "completed")
       },
       (done) => done,
       abort,
       "menu panel main chat to settle",
     )
-    await client.sessions.rename({ conversationId: mainId, title: mainTitle })
+    await client.sessions.rename({ sessionId: mainId, title: mainTitle })
 
     const credential = readFileSync(served.appTokenFile, "utf8").trim()
     const panelPage = await hostWindow.page.context().newPage()
@@ -132,8 +132,8 @@ export default story(
 
       const sentText = "hello from menu bar panel"
       const replyText = "echo from menu bar panel"
-      const beforeView = await client.sessions.get({ conversationId: mainId })
-      const seenTurns = new Set(beforeView.messages.map((message) => message.executionId))
+      const beforeView = await client.sessions.get({ sessionId: mainId })
+      const seenTurns = new Set(beforeView.messages.map((message) => message.turnId))
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [replyText] }, { do: "end" }],
       })
@@ -141,11 +141,10 @@ export default story(
       await panelPage.keyboard.type(sentText)
       await panelPage.keyboard.press("Enter")
       await waitFor(
-        () => client.sessions.get({ conversationId: mainId }),
+        () => client.sessions.get({ sessionId: mainId }),
         (view) =>
           view.messages.some(
-            (message) =>
-              !seenTurns.has(message.executionId) && message.status === "completed",
+            (message) => !seenTurns.has(message.turnId) && message.status === "completed",
           ),
         abort,
         "panel message turn to settle",
@@ -415,11 +414,11 @@ export default story(
       await agent.queueTurn({
         steps: [{ do: "text", chunks: ["archive ready"] }, { do: "end" }],
       })
-      await newChat(client, { conversationId: archiveId, agent: agent.kind })
+      await newChat(client, { sessionId: archiveId, agent: agent.kind })
       await sendText(client, archiveId, "seed archive chat")
       await waitFor(
         async () => {
-          const view = await client.sessions.get({ conversationId: archiveId })
+          const view = await client.sessions.get({ sessionId: archiveId })
           return view.messages.some((message) => message.status === "completed")
         },
         (done) => done,
@@ -427,7 +426,7 @@ export default story(
         "archive target chat to settle",
       )
       await client.sessions.rename({
-        conversationId: archiveId,
+        sessionId: archiveId,
         title: archiveTitle,
       })
 
@@ -495,8 +494,8 @@ export default story(
       )
       await waitFor(
         async () => {
-          const { conversations } = await client.sessions.list({ archived: true })
-          return conversations.some((each) => each.conversationId === archiveId)
+          const { items: conversations } = await client.sessions.list({ archived: true })
+          return conversations.some((each) => each.sessionId === archiveId)
         },
         (isArchived) => isArchived,
         abort,
@@ -505,8 +504,8 @@ export default story(
       await undoCard.getByRole("button", { name: /^Undo/ }).click()
       await waitFor(
         async () => {
-          const { conversations } = await client.sessions.list({ archived: true })
-          return conversations.some((each) => each.conversationId === archiveId)
+          const { items: conversations } = await client.sessions.list({ archived: true })
+          return conversations.some((each) => each.sessionId === archiveId)
         },
         (isArchived) => !isArchived,
         abort,

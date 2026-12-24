@@ -223,7 +223,7 @@ fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_def
         &catalog.current(),
     );
     let modes = |id: &str| {
-        offered.agents[0]
+        offered.items[0]
             .models
             .iter()
             .find(|model| model.model_id == id)
@@ -276,9 +276,9 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
             &nessa_catalog::infrastructure::baseline().unwrap(),
         ),
     );
-    assert_eq!(offered.agents.len(), 2);
+    assert_eq!(offered.items.len(), 2);
     assert_eq!(offered.default_agent, "codex");
-    for agent in &offered.agents {
+    for agent in &offered.items {
         let selected = agent
             .models
             .iter()
@@ -289,9 +289,9 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
         assert_eq!(selected.approval_modes[1].id, WireApprovalMode::Auto);
         assert_eq!(selected.approval_modes[2].id, WireApprovalMode::Full);
     }
-    assert_eq!(offered.agents[0].agent, "claude");
-    assert_eq!(offered.agents[1].agent, "codex");
-    for agent in &offered.agents {
+    assert_eq!(offered.items[0].agent, "claude");
+    assert_eq!(offered.items[1].agent, "codex");
+    for agent in &offered.items {
         for model in &agent.models {
             let ids: Vec<_> = model
                 .approval_modes
@@ -1075,7 +1075,7 @@ fn spec_catalog_010_each_listed_model_says_its_own_image_input() {
             &catalog,
         );
         let image_input = |id: &str| {
-            offered.agents[0]
+            offered.items[0]
                 .models
                 .iter()
                 .find(|model| model.model_id == id)
@@ -1370,7 +1370,7 @@ fn spec_agent_031_agents_list_offers_only_what_the_snapshot_lists() {
         &catalog(&[AgentId::CLAUDE, AgentId::CODEX]),
     );
     let names: Vec<&str> = both
-        .agents
+        .items
         .iter()
         .map(|option| option.agent.as_str())
         .collect();
@@ -1383,7 +1383,7 @@ fn spec_agent_031_agents_list_offers_only_what_the_snapshot_lists() {
         &catalog(&[AgentId::CODEX]),
     );
     let names: Vec<&str> = retired
-        .agents
+        .items
         .iter()
         .map(|option| option.agent.as_str())
         .collect();
@@ -1500,7 +1500,7 @@ async fn waiting_in_a_composed_server(settings: Option<&str>) -> Vec<&'static st
 async fn spec_gwcall_013_only_a_lent_key_waits_in_a_composed_server_that_pairs() {
     let pairs = r#"{"native":{"listenAddress":"127.0.0.1:0"}}"#;
     let waiting = waiting_in_a_composed_server(Some(pairs)).await;
-    assert_eq!(waiting, ["awayKey.lend"]);
+    assert_eq!(waiting, ["awayKeys.lend"]);
 }
 
 #[tokio::test]
@@ -1508,13 +1508,13 @@ async fn spec_gwcall_013_a_lent_key_and_the_organization_statements_wait_without
     assert_eq!(
         waiting_in_a_composed_server(None).await,
         [
-            "awayKey.lend",
-            "org.attestGateway",
-            "org.attestSession",
-            "org.keys",
-            "share.offer",
-            "share.offerRevoke",
-            "share.offers",
+            "awayKeys.lend",
+            "organization.attestGateway",
+            "organization.attestGuest",
+            "organization.listKeys",
+            "shareOffers.create",
+            "shareOffers.revoke",
+            "shareOffers.list",
         ]
     );
 }
@@ -1711,13 +1711,13 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     }))
     .unwrap();
     let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
-    let ids: Vec<&str> = offered.agents[0]
+    let ids: Vec<&str> = offered.items[0]
         .models
         .iter()
         .map(|m| m.model_id.as_str())
         .collect();
     assert_eq!(ids, ["gpt-6-astra", "new-choice"]);
-    let choice = offered.agents[0]
+    let choice = offered.items[0]
         .models
         .iter()
         .find(|m| m.model_id == "new-choice")
@@ -1767,7 +1767,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     }))
     .unwrap();
     let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
-    let codex = &offered.agents[0];
+    let codex = &offered.items[0];
     assert_eq!(codex.default_model, "global.openai.gpt-6.2-astra");
     let ids: Vec<&str> = codex.models.iter().map(|m| m.model_id.as_str()).collect();
     assert_eq!(ids, ["gpt-6-astra", "global.openai.gpt-6.2-astra"]);

@@ -12,11 +12,11 @@
 //! connection --> nessa_protocol::pairing (enrollment_channel, wire, socket)
 //! connection --> protected (framed tls_stream) --> ProtectedSessions (product)
 //! runtime  --> registration (one code registration at a time)
-//! linking_audit --> application's LinkingAudit (pairing.setLinking's records)
+//! linking_audit --> application's LinkingAudit (pairings.setLinking's records)
 //! announcer --> application's LinkingAnnouncer (multicast DNS-SD while listening on the network)
 //! announcer_macos --> application's LinkingAnnouncer (the system Bonjour responder, on macOS)
 //! owner_commands --> runtime (owner side only; the product socket's handle)
-//! runtime --> FenceCapture (after pairing.cancel commits; a failure leaves it)
+//! runtime --> FenceCapture (after pairings.cancel commits; a failure leaves it)
 //! receivers --> conversation receiver authority (application's PairingReceivers)
 //! runtime  --> owner_admission (every owner command's lease; drained at shutdown)
 //! ```

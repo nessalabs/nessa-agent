@@ -70,7 +70,7 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
         let mut client = ProductClient::connect(address, &token);
         let params = signed(&mut client, 72 + elapse_at as u8);
         let initial_effects = super::refusals::receiver_effects(&namespace);
-        let prior = client.ok("phone.authorize", params.clone());
+        let prior = client.ok("phones.authorize", params.clone());
         assert_eq!(prior["phase"], expected_prior, "{prior}");
         assert_eq!(prior["activationStopped"], "permanent");
         assert!(prior["expiresAtMs"].as_u64().unwrap() < clock.unix_milliseconds());
@@ -91,7 +91,7 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
         let before = std::fs::read(&path).unwrap();
         let before_effects = super::refusals::receiver_effects(&namespace);
         let status = client.ok(
-            "phone.status",
+            "phones.getAuthorization",
             json!({"requestId": prior["original"]["requestId"],
             "originalDigest": prior["originalDigest"]}),
         );
@@ -111,7 +111,7 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
                 Some(binding)
             );
         }
-        let resumed = client.ok("phone.authorize", params);
+        let resumed = client.ok("phones.authorize", params);
         assert_eq!(resumed["invitationId"], prior["invitationId"]);
         assert_eq!(resumed["originalDigest"], prior["originalDigest"]);
         assert_eq!(resumed["phase"], "terminal", "{resumed}");

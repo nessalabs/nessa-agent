@@ -9,9 +9,9 @@ export type AwayKeyRefusal =
   | "away_key_audit_unavailable"
   | "vault_locked"
   | "invalid_request"
-  | "forbidden"
-  | "unauthorized"
-  | "temporarily_unavailable"
+  | "not_allowed"
+  | "not_signed_in"
+  | "busy"
   | "unanswered"
 
 export type AwayKeysTold =
@@ -25,9 +25,9 @@ const words: Record<AwayKeyRefusal, string> = {
     "Couldn’t keep a record of this. Check whether the key changed, then try again.",
   vault_locked: "Nessa is locked. Unlock it, then try again.",
   invalid_request: "That doesn’t look like a whole API key. Copy it again.",
-  forbidden: "This window isn’t allowed to change keys.",
-  unauthorized: "This window isn’t allowed to change keys.",
-  temporarily_unavailable: "The gateway is busy. Try again.",
+  not_allowed: "This window isn’t allowed to change keys.",
+  not_signed_in: "This window isn’t allowed to change keys.",
+  busy: "The gateway is busy. Try again.",
   unanswered: "The gateway didn’t answer. Try again.",
 }
 

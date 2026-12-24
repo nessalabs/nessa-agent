@@ -142,7 +142,7 @@ fn problem(error: LocalProductError) -> CliError {
         LocalProductError::Unavailable => CliError::Unavailable,
         LocalProductError::Denied => CliError::Denied,
         LocalProductError::Capacity => CliError::Capacity,
-        LocalProductError::Vault(VaultErrorCode::VaultChangeNotConfirmed) => {
+        LocalProductError::Vault(VaultErrorCode::VaultChangeUnconfirmed) => {
             CliError::VaultChangeNotConfirmed
         }
         LocalProductError::Rejected | LocalProductError::Vault(_) => CliError::Rejected,
@@ -153,7 +153,7 @@ impl Gateway for LocalGateway {
         &self.identity
     }
     fn health(&mut self) -> Result<(), CliError> {
-        let health: Value = self.request("server.health", json!({}))?;
+        let health: Value = self.request("gateway.getHealth", json!({}))?;
         if health["ok"] != true {
             return Err(CliError::Unhealthy);
         }
@@ -171,16 +171,16 @@ impl Gateway for LocalGateway {
         outcome.map_err(|error| match error {
             ExchangeError::Refused { code } => GatewayCallError::Refused { code },
             ExchangeError::Session(LocalProductError::Vault(
-                VaultErrorCode::VaultChangeNotConfirmed,
+                VaultErrorCode::VaultChangeUnconfirmed,
             )) => GatewayCallError::Unconfirmed {
-                code: VaultErrorCode::VaultChangeNotConfirmed.as_str().to_owned(),
+                code: VaultErrorCode::VaultChangeUnconfirmed.as_str().to_owned(),
             },
             ExchangeError::Session(error) => GatewayCallError::Transport(problem(error)),
         })
     }
     fn issue(&mut self, request: TokenRequest) -> Result<BrowserToken, CliError> {
         let actions = browser_actions();
-        let result: Value = self.request("credential.issue", json!({
+        let result: Value = self.request("credentials.issue", json!({
             "requestId":request.request_id,
             "principal":{"id":request.principal_id,"kind":"integration"},
             "membership":{"id":request.membership_id,"principalId":request.principal_id,"organizationId":request.organization_id,"role":"member","state":"active"},
@@ -196,8 +196,8 @@ impl Gateway for LocalGateway {
             || metadata.principal_id != request.principal_id
             || metadata.organization_id != request.organization_id
             || metadata.audience_id != request.gateway_id
-            || metadata.expires_at != request.expires_at
-            || metadata.revoked_at.is_some()
+            || metadata.expires_at_seconds != request.expires_at
+            || metadata.revoked_at_seconds.is_some()
             || metadata.grants.len() != actions.len()
             || actions.iter().any(|action| {
                 !metadata.grants.iter().any(|grant| {

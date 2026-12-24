@@ -28,11 +28,11 @@ export function replyStyleGateway(
   return {
     read: async (channelId) =>
       (await connected()).projects.getReplyStyle(
-        channelId === undefined ? {} : { channelId },
+        channelId === undefined ? {} : { projectId: channelId },
       ),
     set: async (role, choice, channelId) =>
       (await connected()).projects.setReplyStyle({
-        ...(channelId === undefined ? {} : { channelId }),
+        ...(channelId === undefined ? {} : { projectId: channelId }),
         role,
         ...(choice === undefined ? { mode: "default" } : choice),
       }),

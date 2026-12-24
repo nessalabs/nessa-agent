@@ -51,7 +51,7 @@ const thrownBy = (call: Promise<unknown>) =>
 
 describe("spec_boxmachine_009 a refused call keeps its reason", () => {
   it("has words whichever call was refused", async () => {
-    for (const call of everyCall(failingWith(refusing("cloud_box_no_funds"))))
+    for (const call of everyCall(failingWith(refusing("box_no_funds"))))
       expect(cloudBoxRefusalWords(await thrownBy(call))).toMatch(/no money or room/)
   })
 
@@ -59,7 +59,7 @@ describe("spec_boxmachine_009 a refused call keeps its reason", () => {
     const said = async (applied: "no" | "unknown") =>
       cloudBoxRefusalWords(
         await thrownBy(
-          failingWith(refusing("cloud_box_not_offered", { applied })).ensure("boat"),
+          failingWith(refusing("box_not_offered", { applied })).ensure("boat"),
         ),
       )
     expect(await said("no")).toContain("Nothing was changed.")
@@ -67,7 +67,7 @@ describe("spec_boxmachine_009 a refused call keeps its reason", () => {
   })
 
   it("tells a Nessa without a cloud from a list that wasn't read", async () => {
-    for (const code of ["cloud_not_configured", "unknown_method"]) {
+    for (const code of ["box_provider_not_connected", "not_supported"]) {
       const without = failingWith(refusing(code))
       expect(hasNoCloudBoxes(await thrownBy(without.list()))).toBe(true)
     }
@@ -75,8 +75,8 @@ describe("spec_boxmachine_009 a refused call keeps its reason", () => {
 
   it("passes on a lost call and a code of something else as they are", async () => {
     for (const error of [
-      new CallFailed("cloud.boxes.list", "lost", "unknown"),
-      refusing("forbidden"),
+      new CallFailed("boxes.list", "lost", "unknown"),
+      refusing("not_allowed"),
     ])
       expect(await thrownBy(failingWith(error).list())).toBe(error)
   })

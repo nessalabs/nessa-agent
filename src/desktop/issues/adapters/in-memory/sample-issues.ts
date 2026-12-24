@@ -114,7 +114,7 @@ export function seedIssues(gateway: InMemoryIssues, projectId: string, count = 0
         reference,
       })),
       ...(sample.lead
-        ? { lead: { threadId: sample.lead, startedAt: 1_700_000_000_000 } }
+        ? { lead: { sessionId: sample.lead, startedAtMs: 1_700_000_000_000 } }
         : {}),
     })
     if (sample.comment) gateway.touch(issue.issueId, { comment: sample.comment })

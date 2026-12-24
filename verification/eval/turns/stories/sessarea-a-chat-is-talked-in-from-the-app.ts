@@ -44,20 +44,23 @@ export default story(
     await claude.queueTurn({ steps: [asks, { do: "end" }] })
     const message = await preparedMessage(conversationId, "plant the beans")
     const sent = await chat.send(message)
-    assert.equal(sent.executionId, message.target.executionId)
+    assert.equal(sent.turnId, message.target.executionId)
     const { executionId } = message.target
     const asked = await waitFor(
-      async () => (await sessions.get({ conversationId })).permissions?.[0],
+      async () => (await sessions.get({ sessionId: conversationId })).permissions?.[0],
       (found) => found !== undefined,
       abort,
       "the agent to ask",
     )
     assert.ok(asked)
     assert.equal(
-      (await sessions.getActiveTurn({ conversationId })).executionId,
+      (await sessions.getActiveTurn({ sessionId: conversationId })).turnId,
       executionId,
     )
-    const review = await chat.readReview({ conversationId, review: asked.review })
+    const review = await chat.readReview({
+      sessionId: conversationId,
+      reviewId: asked.reviewId,
+    })
     const [target] = permissionTargets({ conversationId, permissions: [review] })
     const allow = review.options.find((option) => option.id.includes("allow"))
     assert.ok(target && allow)
@@ -66,7 +69,7 @@ export default story(
       assert.equal(code(error), "stale_permission")
       return true
     })
-    const seen = new Set([firstTurn.executionId])
+    const seen = new Set([firstTurn.turnId])
     const { turn } = await waitForTurn(
       client,
       conversationId,
@@ -79,45 +82,47 @@ export default story(
     const stopped = await stopTurnOf(client, message.target)
     assert.equal(stopped.outcome, "already_final")
 
-    const earlier = await sessions.getEarlier({ conversationId, beforeTurn: 1 })
+    const earlier = await sessions.getEarlier({
+      sessionId: conversationId,
+      beforeTurn: 1,
+    })
     assert.deepEqual(
       earlier.messages.map((each) => each.userText),
       ["plan the garden"],
     )
-    const transcript = await sessions.getTranscript({ conversationId })
-    assert.equal(transcript.turns.length, 2)
-    const found = await sessions.searchTranscript({ conversationId, query: "beans" })
-    assert.equal(found.turns.length, 1)
-    const who = await sessions.getIdentity({ conversationId })
-    assert.equal(who.conversationId, conversationId)
-    const listed = (await sessions.list({})).conversations.map(
-      (each) => each.conversationId,
-    )
+    const transcript = await sessions.getTranscript({ sessionId: conversationId })
+    assert.equal(transcript.items.length, 2)
+    const found = await sessions.searchTranscript({
+      sessionId: conversationId,
+      query: "beans",
+    })
+    assert.equal(found.items.length, 1)
+    const who = await sessions.getIdentity({ sessionId: conversationId })
+    assert.equal(who.sessionId, conversationId)
+    const listed = (await sessions.list({})).items.map((each) => each.sessionId)
     assert.ok(listed.includes(conversationId))
-    const page = (await sessions.listAll({})).conversations.map(
-      (each) => each.conversationId,
-    )
+    const page = (await sessions.listAll({})).items.map((each) => each.sessionId)
     assert.ok(page.includes(conversationId))
 
-    const noted = { conversationId, text: "it rained", delivery: "record_only" } as const
+    const noted = { sessionId, text: "it rained", delivery: "record_only" } as const
     const noteRequest = { requestId: crypto.randomUUID() }
     const note = await chat.addNote(noted, noteRequest)
     assert.equal(note.deliveryState, "recorded")
-    const kept = await sessions.getNote({ conversationId, ...noteRequest })
+    const kept = await sessions.getNote({ sessionId: conversationId, ...noteRequest })
     assert.equal(kept.found, true)
 
     const copy = await forkChat(client, conversationId, { title: "Another garden" })
-    assert.notEqual(copy.conversationId, conversationId)
-    const copied = await sessions.get({ conversationId: copy.conversationId })
+    assert.notEqual(copy.sessionId, conversationId)
+    const copied = await sessions.get({ sessionId: copy.sessionId })
     assert.equal(copied.title, "Another garden")
     for (const ask of [
-      () => sessions.get({ conversationId: NOBODYS_CHAT }),
-      () => sessions.getIdentity({ conversationId: NOBODYS_CHAT }),
+      () => sessions.get({ sessionId: NOBODYS_CHAT }),
+      () => sessions.getIdentity({ sessionId: NOBODYS_CHAT }),
       () => forkChat(client, NOBODYS_CHAT),
       () => sendText(client, NOBODYS_CHAT, "hello"),
     ]) {
       await assert.rejects(ask, (error) => {
-        assert.equal(code(error), "conversation_not_found")
+        assert.equal(code(error), "session_not_found")
         return true
       })
     }

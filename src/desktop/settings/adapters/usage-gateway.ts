@@ -1,7 +1,7 @@
 import type {
-  BudgetSetParams,
+  BudgetsSetParams,
   ClientGroups,
-  UsageSummaryResult,
+  UsageGetSummaryResult,
 } from "@nessa/client/internal"
 import type {
   DayCost,
@@ -14,8 +14,8 @@ import type {
   UsageWindow,
 } from "../../usage"
 
-type BudgetScopeRef = BudgetSetParams["scope"]
-type WireUsageRow = UsageSummaryResult["total"]
+type BudgetScopeRef = BudgetsSetParams["scope"]
+type WireUsageRow = UsageGetSummaryResult["total"]
 
 export type UsageCalls = Pick<ClientGroups, "account">
 
@@ -50,7 +50,7 @@ function refOf(scope: LimitScope): BudgetScopeRef {
 function countsOf(row: WireUsageRow): UsageCounts {
   return {
     costMicros: row.costMicros,
-    chats: row.chatsCreated,
+    chats: row.sessionsCreated,
     created: row.issuesCreated,
     closed: row.issuesClosed,
   }
@@ -70,7 +70,7 @@ export function usageGateway({
   const account = async () => (await connected()).account
   return {
     async limits() {
-      const { revision, limits } = await (await account()).listBudgets()
+      const { revision, items: limits } = await (await account()).listBudgets()
       return {
         revision,
         limits: limits.flatMap((each) => {

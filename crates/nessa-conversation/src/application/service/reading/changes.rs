@@ -45,7 +45,7 @@ impl From<ChangesError> for ChangesFailure {
     }
 }
 
-/// What `changes.read` answers: the change, or why there is none.
+/// What `changes.list` answers: the change, or why there is none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationChanges {
     Read(ChangesRead),
@@ -64,10 +64,10 @@ impl ConversationService {
         let _ = self.inner.reading.changes.set(changes);
     }
 
-    /// `changes.read` for a person.
+    /// `changes.list` for a person.
     ///
     /// # Errors
-    /// `NotFound` when Cedar `changes.read` refuses or the conversation does
+    /// `NotFound` when Cedar `changes.list` refuses or the conversation does
     /// not exist; git failures as [`ChangesError`].
     /// `page` names a kept listing by its version; without one the change
     /// is listed afresh.
@@ -82,7 +82,7 @@ impl ConversationService {
         self.changes_of(id, page).await
     }
 
-    /// `changes.file` for a person.
+    /// `changes.readFile` for a person.
     pub async fn read_change_file(
         &self,
         caller: &ConversationCaller,
@@ -95,7 +95,7 @@ impl ConversationService {
         Ok(changes.file(&folder, request).await?)
     }
 
-    /// `changes.guide.read` for a person: `None` when the folder is in no
+    /// `changes.getGuide` for a person: `None` when the folder is in no
     /// repository, else its root and the guide kept for it.
     pub async fn read_change_guide(
         &self,
@@ -111,7 +111,7 @@ impl ConversationService {
         }
     }
 
-    /// `changes.guide.set` for a person.
+    /// `changes.setGuide` for a person.
     pub async fn set_change_guide(
         &self,
         caller: &ConversationCaller,
@@ -258,7 +258,7 @@ impl ConversationService {
                 conversation: id.clone(),
                 action: match action {
                     AccessAction::ChangesGuideWrite => "changes.guide_write",
-                    _ => "changes.read",
+                    _ => "changes.list",
                 },
                 organization: caller.organization_id.as_str().to_owned(),
                 principal: caller.principal_id.as_str().to_owned(),

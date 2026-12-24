@@ -3278,7 +3278,7 @@ fn a_version_5_database_is_refused_without_erasing_its_grants() {
     assert_eq!(kept, "drive");
 }
 
-/// A comment grant written through the store, past `conversation.share`, is
+/// A comment grant written through the store, past `grants.set`, is
 /// a legal capability set. Cedar lets the device and the gateway comment.
 /// Neither may drive: the set does not contain `drive`.
 #[tokio::test]

@@ -14,9 +14,9 @@ import {
   questionDetails,
   Refusal,
   reviewDetails,
-  type ConversationErrorCode,
-  type ConversationView as GatewayConversationView,
-  type ConversationViewCursor,
+  type SessionErrorCode,
+  type SessionView as GatewayConversationView,
+  type SessionViewCursor,
   type FollowState,
   type QuestionDetail,
   type ReviewDetail,
@@ -71,12 +71,14 @@ export function conversationView(
   // A listed review or question is shown once what it shows has been read
   // whole from its live owner (`reviewDetails`, `questionDetails`); until
   // then it waits, offering no answer.
-  const read = new Map(details.map((detail) => [detail.entry.review, detail]))
+  const read = new Map(details.map((detail) => [detail.entry.reviewId, detail]))
   const loaded = listed.flatMap((entry) => {
-    const detail = read.get(entry.review)
+    const detail = read.get(entry.reviewId)
     return detail?.state === "loaded" ? [detail.shown] : []
   })
-  const asked = new Map(questionDetails.map((detail) => [detail.entry.question, detail]))
+  const asked = new Map(
+    questionDetails.map((detail) => [detail.entry.questionSetId, detail]),
+  )
   return {
     ...value,
     messages: value.messages.map((message) => {
@@ -88,28 +90,28 @@ export function conversationView(
       }
     }),
     questionsWaiting: listedQuestions.flatMap((entry) => {
-      const detail = asked.get(entry.question)
+      const detail = asked.get(entry.questionSetId)
       return detail?.state === "loaded"
         ? []
         : [
             {
-              question: entry.question,
+              question: entry.questionSetId,
               message: entry.message,
               failed: detail?.state === "failed",
             },
           ]
     }),
     questions: listedQuestions.flatMap((entry) => {
-      const detail = asked.get(entry.question)
+      const detail = asked.get(entry.questionSetId)
       return detail?.state === "loaded" ? [detail.shown] : []
     }),
     reviewsWaiting: listed.flatMap((entry) => {
-      const detail = read.get(entry.review)
+      const detail = read.get(entry.reviewId)
       return detail?.state === "loaded"
         ? []
         : [
             {
-              review: entry.review,
+              review: entry.reviewId,
               toolName: entry.toolName,
               failed: detail?.state === "failed",
             },
@@ -135,18 +137,14 @@ export function conversationView(
     artifacts: value.artifacts.map((artifact) => ({
       name: artifact.name,
       digest: artifact.digest,
-      mimeType: artifact.mimeType,
+      mimeType: artifact.mediaType,
       size: artifact.size,
-      ...(artifact.executionId === undefined
-        ? {}
-        : { executionId: artifact.executionId }),
+      ...(artifact.turnId === undefined ? {} : { executionId: artifact.turnId }),
     })),
     notes: value.notes.map(shownNote),
     unreadable: value.unreadable.map((part) => ({
       id: part.id,
-      ...(part.afterExecutionId === undefined
-        ? {}
-        : { afterExecutionId: part.afterExecutionId }),
+      ...(part.afterTurnId === undefined ? {} : { afterExecutionId: part.afterTurnId }),
     })),
     unreadableTruncated: value.unreadableTruncated,
     capabilities: {
@@ -165,7 +163,7 @@ export function conversationView(
         elicitationForwarding: features.elicitationForwarding,
         preToolPolicy: features.preToolPolicy,
         policyEndTurn: features.policyEndTurn,
-        policyCloseSession: features.policyCloseSession,
+        policyCloseSession: features.policyCloseAgentSession,
         incomingElicitation: features.incomingElicitation,
       },
     },
@@ -187,14 +185,14 @@ export function conversationView(
  * closing a conversation — `ConversationError::AttachmentRelease` is built in
  * the close path alone, from the arm where the close itself succeeded.
  */
-const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
+const failures: Partial<Record<SessionErrorCode, CommandFailure>> = {
   image_input_unsupported: "image-input-unsupported",
   attachment_not_found: "attachment-not-found",
   attachment_unavailable: "attachment-unavailable",
   attachment_cleanup_unavailable: "attachment-cleanup-unavailable",
-  conversation_not_found: "conversation-not-found",
-  conversation_capacity: "conversation-capacity",
-  app_limit_reached: "app-limit-reached",
+  session_not_found: "conversation-not-found",
+  session_limit_reached: "conversation-capacity",
+  plugin_limit_reached: "app-limit-reached",
   sandbox_reset_denied: "invalid-request",
   agent_not_configured: "agent-not-configured",
   agent_unsupported: "agent-unsupported",
@@ -211,43 +209,43 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   explain_window_expired: "invalid-request",
   ask_not_settled: "invalid-request",
   rule_not_found: "invalid-request",
-  rule_stale: "invalid-request",
-  stale_rule_basis: "invalid-request",
+  revision_moved: "invalid-request",
+  rule_basis_moved: "invalid-request",
   rule_limit_reached: "invalid-request",
   rule_question_not_allowed: "invalid-request",
   ask_not_returned: "invalid-request",
-  approval_request_conflict: "approval-request-conflict",
+  request_reused: "approval-request-conflict",
   turn_running: "turn-running",
-  conversations_not_configured: "conversations-not-configured",
-  channel_not_found: "channel-not-found",
+  not_supported: "conversations-not-configured",
+  project_not_found: "channel-not-found",
   agent_startup_deadline: "agent-startup-deadline",
   agent_exited: "agent-exited",
   agent_sign_in_required: "agent-sign-in-required",
   sandbox_unavailable: "sandbox-unavailable",
   environment_not_configured: "environment-not-configured",
   environment_unavailable: "environment-unavailable",
-  conversation_state_unreadable: "conversation-state-unreadable",
+  session_unreadable: "conversation-state-unreadable",
   // Opening a restored conversation asks for its recorded version before any
   // message is taken. The source is gone, or it no longer matches, so the
   // command was not admitted.
   deferred_source_unavailable: "source-gone",
   deferred_source_changed: "source-changed",
   invalid_request: "invalid-request",
-  conversation_deleted: "conversation-deleted",
-  // Answer only `conversation.share` and `.unshare`, which the panel never
+  session_deleted: "conversation-deleted",
+  // Answer only `grants.set` and `.unshare`, which the panel never
   // sends; one that met a command would be a request this panel had no
   // business making.
-  share_target_not_paired: "invalid-request",
-  share_grant_changed: "invalid-request",
+  device_not_paired: "invalid-request",
+  revision_moved: "invalid-request",
   share_comment_only: "share-comment-only",
   // Cedar denied the capabilities a share would write. Nothing was written.
   // The panel does not send that share; one that met another command is a
   // request it had no business making.
   capabilities_refused: "invalid-request",
-  // Answer only `conversation.message`, which the panel does not send yet;
+  // Answer only `sessions.addNote`, which the panel does not send yet;
   // either meeting another command is a request it had no business making.
-  idempotency_conflict: "invalid-request",
-  message_quota_exceeded: "invalid-request",
+  request_reused: "invalid-request",
+  note_limit_reached: "invalid-request",
   // Answers only a Drive grant's send or steer, which the panel, as the
   // owner, never makes.
   drive_policy_unenforceable: "invalid-request",
@@ -264,16 +262,16 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   profile_not_usable: "invalid-request",
   model_account_missing: "invalid-request",
   owner_required: "invalid-request",
-  method_unavailable: "invalid-request",
+  not_supported: "invalid-request",
   artifact_not_found: "invalid-request",
-  stale_version: "invalid-request",
+  revision_moved: "invalid-request",
   replace_required: "invalid-request",
   edit_not_found: "invalid-request",
   edit_ambiguous: "invalid-request",
   not_a_document: "invalid-request",
-  version_cap: "invalid-request",
+  version_limit_reached: "invalid-request",
   quota: "invalid-request",
-  outputs_full: "invalid-request",
+  output_limit_reached: "invalid-request",
   comment_target_gone: "invalid-request",
   rate_limited: "invalid-request",
 }
@@ -290,7 +288,7 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
  * transport failure, a view the client would not validate, and any code this
  * build has never heard of — is `unavailable`.
  *
- * `temporarily_unavailable` and `agent_startup_deadline` are deliberately not
+ * `busy` and `agent_startup_deadline` are deliberately not
  * here, although both read as "not yet". The gateway retains a conversation's
  * slot when a failed launch could not be confirmed stopped, and answers every
  * later read from the cached failure without attempting the provider again, so
@@ -299,20 +297,20 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
  * ReadFailure} for the evidence. Nothing here may promise a recovery on their
  * behalf.
  */
-const readFailures: Record<ConversationErrorCode, ReadFailure> = {
-  conversation_configuration_changed: "configuration-changed",
+const readFailures: Record<SessionErrorCode, ReadFailure> = {
+  session_setup_changed: "configuration-changed",
   // Listed for the same reason as the one above it, and not for the reason the
   // two named below the table are left out: the gateway is certain about this
   // one. It could not read the saved state, it caches that, and every later
   // read is answered from the cache — so "it keeps trying" would be false and
   // the refresh it offers could only ever return this again.
-  conversation_state_unreadable: "state-unreadable",
+  session_unreadable: "state-unreadable",
   deferred_source_unavailable: "source-gone",
   deferred_source_changed: "source-changed",
   // Deleted, whether or not its erasure finished: the identity is refused for
   // good either way, so a read has nothing to wait for.
-  conversation_deleted: "deleted",
-  conversation_erasure_incomplete: "deleted",
+  session_deleted: "deleted",
+  session_erase_incomplete: "deleted",
   // Every other code, written out rather than defaulted. `Partial` would let
   // the next permanent failure join the vocabulary and land silently on "Nessa
   // keeps trying", which is the shape of the defect this very word caused a
@@ -331,7 +329,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   agent_unsupported: "unavailable",
   agent_unavailable: "unavailable",
   context_not_restored: "unavailable",
-  conversations_not_configured: "unavailable",
+  not_supported: "unavailable",
   agent_startup_deadline: "unavailable",
   agent_exited: "unavailable",
   // No lease was granted for the agent's run. Whether one will be later
@@ -340,10 +338,10 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   // The same for an SSH host: whether it answers later is the host's matter.
   environment_not_configured: "unavailable",
   environment_unavailable: "unavailable",
-  attachment_capacity: "unavailable",
+  attachment_limit_reached: "unavailable",
   attachment_cleanup_unavailable: "unavailable",
   attachment_not_found: "unavailable",
-  attachment_storage_unavailable: "unavailable",
+  unavailable: "unavailable",
   attachment_unavailable: "unavailable",
   // An upload's pieces' refusals; no read is ever answered with them.
   upload_ticket_invalid: "unavailable",
@@ -351,43 +349,43 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   unsupported_image: "unavailable",
   image_too_large: "unavailable",
   audit_unavailable: "unavailable",
-  conversation_capacity: "unavailable",
-  app_limit_reached: "unavailable",
+  session_limit_reached: "unavailable",
+  plugin_limit_reached: "unavailable",
   profile_required: "unavailable",
   profile_not_usable: "unavailable",
   model_account_missing: "unavailable",
   owner_required: "unavailable",
   sandbox_reset_denied: "unavailable",
-  conversation_closed: "unavailable",
-  conversation_not_found: "unavailable",
+  session_closed: "unavailable",
+  session_not_found: "unavailable",
   // A creation's refusal; no read is ever answered with it.
-  channel_not_found: "unavailable",
-  conversation_storage_unavailable: "unavailable",
+  project_not_found: "unavailable",
+  unavailable: "unavailable",
   image_input_unsupported: "unavailable",
   invalid_request: "unavailable",
   stale_permission: "unavailable",
-  submission_conflict: "unavailable",
+  request_reused: "unavailable",
   submission_unresolved: "unavailable",
-  temporarily_unavailable: "unavailable",
-  unknown_method: "unavailable",
+  busy: "unavailable",
+  not_supported: "unavailable",
   // A share is never a read; a read that met it would be no answer it knows.
-  share_target_not_paired: "unavailable",
-  share_grant_changed: "unavailable",
+  device_not_paired: "unavailable",
+  revision_moved: "unavailable",
   share_comment_only: "unavailable",
   capabilities_refused: "unavailable",
   // A note's refusals; no read is ever answered with them.
-  idempotency_conflict: "unavailable",
-  message_quota_exceeded: "unavailable",
-  method_unavailable: "unavailable",
+  request_reused: "unavailable",
+  note_limit_reached: "unavailable",
+  not_supported: "unavailable",
   artifact_not_found: "unavailable",
-  stale_version: "unavailable",
+  revision_moved: "unavailable",
   replace_required: "unavailable",
   edit_not_found: "unavailable",
   edit_ambiguous: "unavailable",
   not_a_document: "unavailable",
-  version_cap: "unavailable",
+  version_limit_reached: "unavailable",
   quota: "unavailable",
-  outputs_full: "unavailable",
+  output_limit_reached: "unavailable",
   comment_target_gone: "unavailable",
   rate_limited: "unavailable",
   // A Drive turn's refusal; no read is ever answered with it.
@@ -403,14 +401,14 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   model_change_not_applied: "unavailable",
   model_change_uncertain: "unavailable",
   agent_sign_in_required: "unavailable",
-  approval_request_conflict: "unavailable",
+  request_reused: "unavailable",
   turn_running: "unavailable",
   selection_changed: "unavailable",
   ask_not_settled: "unavailable",
   explain_window_expired: "unavailable",
   rule_not_found: "unavailable",
-  rule_stale: "unavailable",
-  stale_rule_basis: "unavailable",
+  revision_moved: "unavailable",
+  rule_basis_moved: "unavailable",
   rule_limit_reached: "unavailable",
   rule_question_not_allowed: "unavailable",
   ask_not_returned: "unavailable",
@@ -419,7 +417,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   mcp_app_unknown: "unavailable",
   mcp_server_mismatch: "unavailable",
   mcp_tool_not_for_app: "unavailable",
-  mcp_session_unavailable: "unavailable",
+  mcp_server_unavailable: "unavailable",
   mcp_unauthorized: "unavailable",
   mcp_unreachable: "unavailable",
   mcp_insufficient_scope: "unavailable",
@@ -432,7 +430,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   mcp_remote_error: "unavailable",
 }
 
-function codeOf(error: unknown): ConversationErrorCode | undefined {
+function codeOf(error: unknown): SessionErrorCode | undefined {
   const code = refusalCode(error)
   return code === undefined ? undefined : conversationErrorCode(code)
 }
@@ -532,7 +530,8 @@ export function gatewayEffects(
   return {
     async setApprovalMode(conversationId, mode) {
       try {
-        return (await sessions().setApprovalMode({ conversationId, mode })).mode
+        return (await sessions().setApprovalMode({ sessionId: conversationId, mode }))
+          .mode
       } catch (error) {
         throw controlFailure(error)
       }
@@ -565,7 +564,7 @@ export function gatewayEffects(
         .then(async (agent) => {
           try {
             return await sessions().create({
-              conversationId,
+              sessionId: conversationId,
               ...(agent === undefined ? {} : { agent }),
               ...(selection
                 ? { model: selection.model, approvalMode: selection.approvalMode }
@@ -587,9 +586,9 @@ export function gatewayEffects(
       // stale list and nothing more, in the same words a stale view uses.
       return Promise.resolve()
         .then(() => sessions().list({ archived }))
-        .then(({ conversations, complete }) => ({
+        .then(({ items: conversations, complete }) => ({
           conversations: conversations.map((row) => ({
-            conversationId: row.conversationId,
+            conversationId: row.sessionId,
             title: row.title,
             preview: row.preview,
             updatedAtMs: row.updatedAtMs,
@@ -644,7 +643,7 @@ export function gatewayEffects(
             receivedAtMs: number
           }
         | undefined
-      let whole: ConversationViewCursor | undefined
+      let whole: SessionViewCursor | undefined
       const refreshes = new Set<{ resolve(): void; reject(error: unknown): void }>()
       const settleRefreshes = (error?: unknown) => {
         const pending = [...refreshes]
@@ -656,12 +655,15 @@ export function gatewayEffects(
       }
       const reviews = reviewDetails({
         read: (review, signal) =>
-          chat().readReview({ conversationId, review }, { signal }),
+          chat().readReview({ sessionId: conversationId, reviewId: review }, { signal }),
         changed: () => show(),
       })
       const questions = questionDetails({
         read: (question, signal) =>
-          chat().readQuestion({ conversationId, question }, { signal }),
+          chat().readQuestion(
+            { sessionId: conversationId, questionSetId: question },
+            { signal },
+          ),
         changed: () => show(),
       })
       const show = () => {
@@ -748,8 +750,8 @@ export function gatewayEffects(
       try {
         return (
           await sessions().reorderTurns({
-            conversationId,
-            executionIds: [...executionIds],
+            sessionId: conversationId,
+            turnIds: [...executionIds],
           })
         ).outcome
       } catch (error) {
@@ -759,8 +761,8 @@ export function gatewayEffects(
     async remove(target) {
       try {
         await sessions().removeTurn({
-          conversationId: executionTargetConversation(target),
-          executionId: target.executionId,
+          sessionId: executionTargetConversation(target),
+          turnId: target.executionId,
         })
       } catch (error) {
         throw controlFailure(error)
@@ -798,7 +800,7 @@ export function gatewayEffects(
     },
     async close(conversationId) {
       try {
-        await sessions().close({ conversationId })
+        await sessions().close({ sessionId: conversationId })
       } catch (error) {
         throw controlFailure(error)
       }
@@ -806,8 +808,8 @@ export function gatewayEffects(
     async stop(target) {
       try {
         await sessions().stopTurn({
-          conversationId: executionTargetConversation(target),
-          executionId: target.executionId,
+          sessionId: executionTargetConversation(target),
+          turnId: target.executionId,
         })
       } catch (error) {
         throw controlFailure(error)
@@ -817,8 +819,8 @@ export function gatewayEffects(
       if (!reachable()) throw new ControlFailedError("not-connected", "refused")
       try {
         const answer = archived
-          ? await sessions().archive({ conversationId })
-          : await sessions().unarchive({ conversationId })
+          ? await sessions().archive({ sessionId: conversationId })
+          : await sessions().unarchive({ sessionId: conversationId })
         return answer.applied
       } catch (error) {
         throw controlFailure(error)
@@ -827,7 +829,7 @@ export function gatewayEffects(
     async delete(conversationId) {
       if (!reachable()) throw new ControlFailedError("not-connected", "refused")
       try {
-        await sessions().delete({ conversationId })
+        await sessions().delete({ sessionId: conversationId })
       } catch (error) {
         if (!endedCall(error)) throw error
         const cause = said(error, conversationControlUnanswered)
@@ -838,7 +840,7 @@ export function gatewayEffects(
             controlOutcome(error),
             cause,
           )
-        if (code === "conversation_erasure_incomplete")
+        if (code === "session_erase_incomplete")
           throw new ControlFailedError(
             "conversation-erasure-incomplete",
             controlOutcome(error),

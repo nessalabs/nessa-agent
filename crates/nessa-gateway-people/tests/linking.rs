@@ -13,8 +13,8 @@ use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, StatementRe
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_contract_people::methods::{
-    GuestDial, GuestHangUp, GuestKey, OrgGatewayProof, OrgLink as LinkOrganization, OrgLinkStatus,
-    OrgUnlink,
+    GuestsDial, GuestsGetKey, GuestsHangUp, OrganizationGetLink,
+    OrganizationLink as LinkOrganization, OrganizationProveGateway, OrganizationUnlink,
 };
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
@@ -261,7 +261,7 @@ impl World {
 
     async fn proof(&self, organization: &str, person: &str) -> Result<Value, Said> {
         let params = json!({ "organizationId": organization, "person": person });
-        ask::<OrgGatewayProof>(&self.area, &caller(), params).await
+        ask::<OrganizationProveGateway>(&self.area, &caller(), params).await
     }
 
     fn followed(&self) -> usize {
@@ -291,7 +291,7 @@ fn acme() -> Value {
 #[tokio::test]
 async fn a_gateway_links_says_so_and_unlinks() {
     let world = fresh();
-    let status = || async { ask::<OrgLinkStatus>(&world.area, &caller(), json!({})).await };
+    let status = || async { ask::<OrganizationGetLink>(&world.area, &caller(), json!({})).await };
     assert_eq!(
         status().await.unwrap(),
         json!({ "gatewayKey": key(HERE).hex() })
@@ -310,7 +310,7 @@ async fn a_gateway_links_says_so_and_unlinks() {
         })
     );
 
-    let unlinked = ask::<OrgUnlink>(&world.area, &caller(), json!({})).await;
+    let unlinked = ask::<OrganizationUnlink>(&world.area, &caller(), json!({})).await;
     assert_eq!(unlinked.unwrap(), json!({ "removedShares": 3 }));
     assert_eq!(world.followed(), 2);
     assert_eq!(
@@ -347,7 +347,7 @@ async fn a_link_that_does_not_fit_is_refused_and_changes_nothing() {
             with("keys", json!([key(2).hex()])),
             "statement_unknown_signer",
         ),
-        (with("renews", json!(NOW + LIFE)), "org_link_changed"),
+        (with("renews", json!(NOW + LIFE)), "revision_moved"),
         (
             Registration { gateway: 8, ..GOOD }.params(),
             "statement_other_gateway",
@@ -384,7 +384,7 @@ async fn a_linked_gateway_renews_only_for_the_same_organization_and_person() {
     };
     assert_eq!(
         world.link(elsewhere.params()).await,
-        nothing("org_mismatch")
+        nothing("organization_mismatch")
     );
     let someone = Registration {
         owner: "eve",
@@ -396,10 +396,7 @@ async fn a_linked_gateway_renews_only_for_the_same_organization_and_person() {
     );
     let mut renewal = later.params();
     renewal["renews"] = json!(NOW);
-    assert_eq!(
-        world.link(renewal.clone()).await,
-        nothing("org_link_changed")
-    );
+    assert_eq!(world.link(renewal.clone()).await, nothing("revision_moved"));
     renewal["renews"] = json!(NOW + LIFE);
     let renewed = world.link(renewal).await.unwrap();
     assert_eq!(renewed["link"]["registeredUntilMs"], NOW + 1 + LIFE);
@@ -413,10 +410,10 @@ async fn a_lost_answer_says_the_link_may_have_changed_and_the_bridges_look() {
     };
     let world = world(lost, Visits::default());
     let linked = world.link(GOOD.params()).await;
-    assert_eq!(linked, unknown("org_link_unavailable"));
+    assert_eq!(linked, unknown("unavailable"));
     assert_eq!(world.followed(), 1);
-    let unlinked = ask::<OrgUnlink>(&world.area, &caller(), json!({})).await;
-    assert_eq!(unlinked, unknown("org_link_unavailable"));
+    let unlinked = ask::<OrganizationUnlink>(&world.area, &caller(), json!({})).await;
+    assert_eq!(unlinked, unknown("unavailable"));
     assert_eq!(world.followed(), 2);
 }
 
@@ -435,7 +432,7 @@ async fn a_proof_is_signed_only_for_the_link_this_gateway_may_hold() {
     assert_eq!(world.proof("acme", "saurav").await.unwrap(), proof);
     assert_eq!(
         world.proof("other", "saurav").await,
-        nothing("org_mismatch")
+        nothing("organization_mismatch")
     );
     assert_eq!(world.proof("acme", "eve").await, nothing("person_mismatch"));
 }
@@ -447,9 +444,9 @@ async fn a_proof_that_cannot_be_made_is_refused() {
         ..Kept::default()
     };
     let world = world(unreadable, Visits::default());
-    let refused = nothing("org_link_unavailable");
+    let refused = nothing("unavailable");
     assert_eq!(world.proof("acme", "saurav").await, refused);
-    let status = ask::<OrgLinkStatus>(&world.area, &caller(), json!({})).await;
+    let status = ask::<OrganizationGetLink>(&world.area, &caller(), json!({})).await;
     assert_eq!(status, refused);
     let mut unable = fresh();
     let here = unable.area.this_gateway.as_mut().unwrap();
@@ -463,21 +460,21 @@ async fn a_gateway_without_visitors_still_reads_and_drops_its_link() {
     world.link(GOOD.params()).await.unwrap();
     world.area.this_gateway = None;
     world.area.visits = None;
-    let status = ask::<OrgLinkStatus>(&world.area, &caller(), json!({})).await;
+    let status = ask::<OrganizationGetLink>(&world.area, &caller(), json!({})).await;
     let status = status.unwrap();
     assert_eq!((&status["link"], status.get("gatewayKey")), (&acme(), None));
-    let refused = nothing("org_link_unavailable");
+    let refused = nothing("unavailable");
     assert_eq!(world.link(GOOD.params()).await, refused);
     assert_eq!(world.proof("acme", "saurav").await, refused);
-    let unlinked = ask::<OrgUnlink>(&world.area, &caller(), json!({})).await;
+    let unlinked = ask::<OrganizationUnlink>(&world.area, &caller(), json!({})).await;
     assert_eq!(unlinked.unwrap(), json!({ "removedShares": 3 }));
     world.area.links = None;
-    let status = ask::<OrgLinkStatus>(&world.area, &caller(), json!({})).await;
+    let status = ask::<OrganizationGetLink>(&world.area, &caller(), json!({})).await;
     assert_eq!(status, refused);
-    let unlinked = ask::<OrgUnlink>(&world.area, &caller(), json!({})).await;
+    let unlinked = ask::<OrganizationUnlink>(&world.area, &caller(), json!({})).await;
     assert_eq!(unlinked, refused);
-    let visited = ask::<GuestKey>(&world.area, &caller(), json!({})).await;
-    assert_eq!(visited, nothing("guest_unavailable"));
+    let visited = ask::<GuestsGetKey>(&world.area, &caller(), json!({})).await;
+    assert_eq!(visited, nothing("unavailable"));
 }
 
 fn visit() -> Value {
@@ -491,30 +488,30 @@ fn leave() -> Value {
 #[tokio::test]
 async fn a_guest_gets_a_key_dials_and_hangs_up() {
     let world = fresh();
-    let guest = ask::<GuestKey>(&world.area, &caller(), json!({})).await;
+    let guest = ask::<GuestsGetKey>(&world.area, &caller(), json!({})).await;
     assert_eq!(guest.unwrap(), json!({ "guestKey": key(5).hex() }));
-    let dialed = ask::<GuestDial>(&world.area, &caller(), visit()).await;
+    let dialed = ask::<GuestsDial>(&world.area, &caller(), visit()).await;
     assert_eq!(dialed.unwrap(), json!({ "path": "/bridge/6" }));
-    let left = ask::<GuestHangUp>(&world.area, &caller(), leave()).await;
+    let left = ask::<GuestsHangUp>(&world.area, &caller(), leave()).await;
     assert_eq!(left.unwrap(), json!({}));
     assert_eq!(
         *world.visits.asked.lock().unwrap(),
         ["key kai", "dial kai sealed", "hang up kai"]
     );
     let nowhere = json!({ "gatewayKey": "zz", "statement": "sealed" });
-    let dialed = ask::<GuestDial>(&world.area, &caller(), nowhere).await;
+    let dialed = ask::<GuestsDial>(&world.area, &caller(), nowhere).await;
     assert_eq!(dialed, nothing("invalid_request"));
     let nowhere = json!({ "gatewayKey": "zz" });
-    let left = ask::<GuestHangUp>(&world.area, &caller(), nowhere).await;
+    let left = ask::<GuestsHangUp>(&world.area, &caller(), nowhere).await;
     assert_eq!(left, nothing("invalid_request"));
 }
 
 #[tokio::test]
 async fn a_refused_visit_says_why_and_that_nothing_happened() {
     let everywhere = [
-        (VisitRefusal::NotTheLinker, "forbidden"),
-        (VisitRefusal::NotLinked, "org_not_linked"),
-        (VisitRefusal::Unavailable, "guest_unavailable"),
+        (VisitRefusal::NotTheLinker, "not_allowed"),
+        (VisitRefusal::NotLinked, "organization_not_linked"),
+        (VisitRefusal::Unavailable, "unavailable"),
     ];
     let statements = [
         (StatementRefusal::Malformed, "statement_malformed"),
@@ -533,7 +530,7 @@ async fn a_refused_visit_says_why_and_that_nothing_happened() {
         (StatementRefusal::Older, "statement_expired"),
     ];
     let statements = statements.map(|(refusal, code)| (VisitRefusal::Statement(refusal), code));
-    let dialing = [(VisitRefusal::Capacity, "guest_capacity")];
+    let dialing = [(VisitRefusal::Capacity, "guest_limit_reached")];
     let dialing = dialing.into_iter().chain(statements);
     for (refusal, code) in everywhere.into_iter().chain(dialing) {
         let refusing = Visits {
@@ -541,12 +538,12 @@ async fn a_refused_visit_says_why_and_that_nothing_happened() {
             ..Visits::default()
         };
         let world = world(Kept::default(), refusing);
-        let dialed = ask::<GuestDial>(&world.area, &caller(), visit()).await;
+        let dialed = ask::<GuestsDial>(&world.area, &caller(), visit()).await;
         assert_eq!(dialed, nothing(code));
         if everywhere.contains(&(refusal, code)) {
-            let guest = ask::<GuestKey>(&world.area, &caller(), json!({})).await;
+            let guest = ask::<GuestsGetKey>(&world.area, &caller(), json!({})).await;
             assert_eq!(guest, nothing(code));
-            let left = ask::<GuestHangUp>(&world.area, &caller(), leave()).await;
+            let left = ask::<GuestsHangUp>(&world.area, &caller(), leave()).await;
             assert_eq!(left, nothing(code));
         }
     }

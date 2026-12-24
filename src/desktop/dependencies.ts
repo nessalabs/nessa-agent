@@ -536,7 +536,7 @@ export function createDesktopDependencies(
             },
             state: async (boxId) => {
               const client = await source.connected()
-              const { boxes } = await client.machines.listBoxes()
+              const { items: boxes } = await client.machines.listBoxes()
               const box = boxes.find((each) => each.boxId === boxId)
               return box && recordedStateOf(box.state)
             },
@@ -572,8 +572,11 @@ export function createDesktopDependencies(
           registrations: async () =>
             (await (await source.connected()).machines.listRemoteGateways()).items,
           credential: async (id) =>
-            (await (await source.connected()).machines.getRemoteGatewayCredential({ id }))
-              .credential,
+            (
+              await (
+                await source.connected()
+              ).machines.getRemoteGatewayCredential({ remoteGatewayId: id })
+            ).credential,
           appVersion: async () => (await source.connected()).productSession?.buildVersion,
           registry: {
             syncSshHosts: (hosts) => gatewayRegistry.syncSshHosts?.(hosts),
@@ -637,7 +640,10 @@ export function createDesktopDependencies(
     followAgentTabs(
       windowClients.follow,
       (client, handler) =>
-        (client as unknown as BrowserAgentListener).on("browser.agent", handler),
+        (client as unknown as BrowserAgentListener).on(
+          "window.agentTabsChanged",
+          handler,
+        ),
       (client, handler) =>
         (client as unknown as BrowserAgentListener).onConnectionStateChange(handler),
     )

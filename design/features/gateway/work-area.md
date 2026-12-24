@@ -55,7 +55,7 @@ owns which crate may name which.
   Required scenarios: every-installation, a-long-list, long-comments, each-write
 - **WORKAREA-019**: A feed joins a pull request to the issue it closes, is told as long as one repository could be read, and says when it was cut.
   Required scenarios: joined, no-repositories-named, nothing-read, a-long-feed
-- **WORKAREA-020**: Only a plugin reaches `record.*`, and only its own records, whoever else the gate admits. A write or a delete that the store or the audit failed is unknown.
+- **WORKAREA-020**: Only a plugin reaches `records.*`, and only its own records, whoever else the gate admits. A write or a delete that the store or the audit failed is unknown.
   Required scenarios: only-a-plugin, no-plugins-here, a-full-store, who-is-audited, own-records, a-failed-audit, a-failed-write
 - **WORKAREA-021**: Listing, opening, making, renaming, moving, deleting and linking an artifact are the area's. They ask the conversation service through the port `Artifacts`, behind the same door as the folders.
   Required scenarios: each-method, link-and-unlink, opened-in-a-chat
@@ -111,21 +111,21 @@ owns which crate may name which.
 | Part | Crate | Layer |
 | --- | --- | --- |
 | Use cases of plugins, and the ports `AppStore`, `AppsAudit`, `AppCredentialAuthority`, `AppConversations`, `AppProjects` | `nessa-installed-apps` | use cases |
-| Handlers of `apps.*`, their port `TrustedApps`, and the parts one connection sends (`HeldTransfers`) | `nessa-gateway-work/src/installed_apps` | adapters |
+| Handlers of `plugins.*`, their port `TrustedApps`, and the parts one connection sends (`HeldTransfers`) | `nessa-gateway-work/src/installed_apps` | adapters |
 | The plugins' store and audit, their chats and projects | `nessa-gateway-work/src/installed_apps` | adapters |
 | GitHub sign-in, the team's app and its tokens, and the ports `GithubTokenStore`, `GithubAccess`, `GithubAudit`, `GithubAppRegistry`, `AppJwtSigner`, `Tasks` | `nessa-github-access` | use cases |
 | The sign-in in the vault, its audit, the app's RSA signature and background work | `nessa-gateway-work/src/github` | adapters |
-| Handlers of the Library's nine `artifact.*` methods, and their port `Artifacts` | `nessa-gateway-work/src/artifacts` | adapters |
+| Handlers of the Library's nine `artifacts.*` methods, and their port `Artifacts` | `nessa-gateway-work/src/artifacts` | adapters |
 | Handlers of an artifact's versions, comments and revisions, and their ports `Contents` and `ArtifactDoor` | `nessa-gateway-work/src/artifacts/contents` | adapters |
-| Handler of `artifact.save`, a plugin's own file, and its port `AppSaves` | `nessa-gateway-work/src/artifacts/saved.rs` | adapters |
+| Handler of `artifacts.create`, a plugin's own file, and its port `AppSaves` | `nessa-gateway-work/src/artifacts/saved.rs` | adapters |
 | Why a method that opens a chat was refused | `nessa-gateway-work/src/chat_refusals.rs` | adapters |
-| Handler of `artifact.read`, and its port `HeldFiles` | `nessa-gateway-work/src/artifacts/files.rs` | adapters |
-| Handlers of `issue.*` and `providers.*`, and their ports `IssueDoor` and `Trackers` | `nessa-gateway-work/src/issues` | adapters |
+| Handler of `artifacts.read`, and its port `HeldFiles` | `nessa-gateway-work/src/artifacts/files.rs` | adapters |
+| Handlers of `issues.*` and `issueProviders.*`, and their ports `IssueDoor` and `Trackers` | `nessa-gateway-work/src/issues` | adapters |
 | How issues are sent | `nessa-issues-wire` | use cases |
-| Handlers of `record.*` | `nessa-gateway-work/src/records.rs` | adapters |
+| Handlers of `records.*` | `nessa-gateway-work/src/records.rs` | adapters |
 | Handlers of `github.*`, and their port `LiveEvents` | `nessa-gateway-work/src/github` | adapters |
-| Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
-| Handlers of `mcp.*`, what a plugin's window asks, and their port `AppCalls` | `nessa-gateway-work/src/mcp_apps` | adapters |
+| Handlers of `folders.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
+| Handlers of `mcpApps.*`, what a plugin's window asks, and their port `AppCalls` | `nessa-gateway-work/src/mcp_apps` | adapters |
 | Handlers of `mcpServers.*`, and their ports `StoredServers` and `SignIns` | `nessa-gateway-work/src/mcp_servers` | adapters |
 | Putting them together | `nessa-server/src/composition/installed_apps.rs` and `work_area.rs` | composition |
 
@@ -166,7 +166,7 @@ read as its owner. That it is paired is known to the gateway's receiver bindings
 same check the methods of artifacts use, and `nessa-server` hands it to the area.
 
 A gateway without conversations has no Library, so after the door each method
-answers `unknown_method`: this gateway does not offer it. `artifact.read` does too.
+answers `not_supported`: this gateway does not offer it. `artifacts.read` does too.
 
 `mcp_servers/service.rs` is the only file of those handlers that names the two
 owners: `McpServerSettings` for the list, its changes and an inspection, and

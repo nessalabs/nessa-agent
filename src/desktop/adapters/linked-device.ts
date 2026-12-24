@@ -14,7 +14,7 @@ export function linkedDeviceOf(
   outdated: ReadonlySet<string>,
 ): LinkedDevice | undefined {
   if (
-    credential.revokedAt !== null ||
+    credential.revokedAtSeconds !== null ||
     credential.id === sessionId ||
     isOutsidePrincipal(credential.principalId)
   )
@@ -22,7 +22,13 @@ export function linkedDeviceOf(
   const access = outdated.has(credential.id)
     ? "outdated"
     : accessOf(credential.grants.map((grant) => grant.action))
-  return access && { credentialId: credential.id, issuedAt: credential.issuedAt, access }
+  return (
+    access && {
+      credentialId: credential.id,
+      issuedAt: credential.issuedAtSeconds,
+      access,
+    }
+  )
 }
 
 function accessOf(actions: readonly string[]): LinkedDevice["access"] | undefined {
@@ -43,7 +49,7 @@ export async function everyCredential({
   let after: string | undefined
   do {
     const page = await organization.listCredentials(after === undefined ? {} : { after })
-    credentials.push(...page.credentials)
+    credentials.push(...page.items)
     for (const id of page.outdated ?? []) outdated.add(id)
     after = page.next
   } while (after !== undefined)

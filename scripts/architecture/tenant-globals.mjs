@@ -187,7 +187,7 @@ export const TENANT_GLOBALS = {
     ),
     CALL: fixed(
       "std::sync::LazyLock<Option<Validator>>",
-      "the product IssueSlotCallParams schema, compiled once from the protocol file built into the binary",
+      "the product IssuesCallSlotParams schema, compiled once from the protocol file built into the binary",
     ),
   },
   "crates/nessa-gateway/src/product/passive_read/grants.rs": {

@@ -43,9 +43,9 @@ export interface PageGatewayAnswers {
 }
 
 const codes: Partial<Record<CloudRefusalKind, string>> = {
-  not_available: "not_available_yet",
-  unavailable: "nessa_cloud_upstream_unavailable",
-  signed_out: "nessa_cloud_not_connected",
+  not_available: "not_supported",
+  unavailable: "cloud_unreachable",
+  signed_out: "cloud_not_connected",
   username_needed: "username_needed",
   paused: "publishing_paused",
   page_stopped: "page_stopped",
@@ -56,7 +56,7 @@ const codes: Partial<Record<CloudRefusalKind, string>> = {
   limit_reached: "page_limit_reached",
   address_taken: "address_taken",
   address_not_allowed: "invalid_request",
-  changed_since: "stale_change",
+  changed_since: "page_changed",
   not_publishable: "not_publishable",
   unpublished_versions: "unpublished_versions",
   copies_off: "copies_off",
@@ -75,7 +75,7 @@ export const usedLittle: NessaCloudUsage = {
   publishesToday: { used: 1, limit: 50 },
   liveBytes: 10,
   pageBytes: 20,
-  readAt: 30,
+  readAtMs: 30,
 }
 
 export const signedIn: NessaCloudStatus = {
@@ -154,9 +154,9 @@ export function pageGateway(
       ? { artifactVersion: page.liveVersion }
       : {}),
     ...(page.state === "live" && page.publishedAt !== undefined
-      ? { publishedAt: page.publishedAt }
+      ? { publishedAtMs: page.publishedAt }
       : {}),
-    change: page.change,
+    revision: page.change,
     seen: 1,
   })
   const whole = (page: PublishedPage): Page => ({
@@ -164,7 +164,7 @@ export function pageGateway(
     options: page.options,
     live: {
       together: page.together.on,
-      change: page.together.change,
+      revision: page.together.change,
       ...(page.together.anyone ? { anyone: page.together.anyone } : {}),
     },
     badge: page.badge,
@@ -176,7 +176,7 @@ export function pageGateway(
             release: coded("release_", page.draft.releaseId),
             url: page.draft.url,
             by: page.draft.by,
-            at: page.draft.at,
+            atMs: page.draft.at,
             hasLive: page.draft.hasLive,
             ...(page.draft.artifact && page.draft.version !== undefined
               ? {
@@ -203,16 +203,16 @@ export function pageGateway(
   }
   const onPage = (params: Asked) => ({
     pageId: own(params.pageId),
-    over: Number(params.expectedChange),
+    over: Number(params.ifRevision),
   })
   const onTogether = (params: Asked) => ({
     pageId: own(params.pageId),
-    overTogether: Number(params.expectedLiveChange),
+    overTogether: Number(params.ifLiveRevision),
   })
   const onPerson = (params: Asked) => ({
     pageId: own(params.pageId),
     personId: own(params.personId),
-    overPerson: Number(params.expectedPersonChange),
+    overPerson: Number(params.ifPersonRevision),
   })
   const publish = async (params: Asked) => {
     const { version, first } = params as {
@@ -309,7 +309,7 @@ export function pageGateway(
     release: coded("release_", "brought"),
   })
   const methods: Readonly<Record<string, (params: Asked) => Promise<unknown>>> = {
-    "nessaCloud.usage": async () => answers.usage,
+    "cloud.getUsage": async () => answers.usage,
     "page.list": async (params) => {
       const { pages, next } = await source.pages(LOCAL_GATEWAY_ID, cursor(params))
       return { pages: pages.map(summary), ...(next ? { next } : {}) }
@@ -369,7 +369,7 @@ export function pageGateway(
         ...(params.fromDraft ? { fromDraft: true } : {}),
         ...onPage(params),
       }),
-    "page.setAccess": (params) =>
+    "pages.setAccess": (params) =>
       change(
         params,
         params.access === "public"
@@ -379,34 +379,35 @@ export function pageGateway(
               ...onPage(params),
             },
       ),
-    "page.replaceLink": (params) =>
+    "pages.replaceLink": (params) =>
       change(params, { kind: "renew_link", ...onPage(params) }),
-    "page.setOptions": (params) =>
+    "pages.setOptions": (params) =>
       change(params, {
         kind: "set_options",
         options: params.options as never,
         ...onPage(params),
       }),
-    "page.setLive": (params) =>
+    "pages.setLive": (params) =>
       change(params, {
         kind: "set_together",
         on: params.together === true,
         ...(params.anyone === undefined ? {} : { anyone: params.anyone as "view" }),
         ...onTogether(params),
       }),
-    "page.setServerUnlock": (params) =>
+    "pages.setServerUnlock": (params) =>
       change(params, {
         kind: "let_servers_read",
         pageId: own(params.pageId),
         on: params.on === true,
         understood: true,
       }),
-    "page.takeDown": (params) => change(params, { kind: "take_down", ...onPage(params) }),
+    "pages.unpublish": (params) =>
+      change(params, { kind: "take_down", ...onPage(params) }),
     "page.delete": async (params) => {
       await source.change(String(params.requestId), { kind: "delete", ...onPage(params) })
       return { requestId: params.requestId, pageId: params.pageId }
     },
-    "page.restoreSave": (params) =>
+    "pages.restoreSave": (params) =>
       change(params, {
         kind: "go_back_to_content",
         copyId: own(params.saveId),
@@ -419,7 +420,7 @@ export function pageGateway(
       await source.change(String(params.requestId), invite)
       return invited(params, (each) => each.email === email)
     },
-    "page.setRole": async (params) => {
+    "pages.setRole": async (params) => {
       const role = params.role as PersonRole
       await source.change(String(params.requestId), {
         kind: "set_role",
@@ -428,12 +429,12 @@ export function pageGateway(
       })
       return invited(params, (each) => each.personId === params.personId)
     },
-    "page.removePerson": async (params) => {
+    "pages.removePerson": async (params) => {
       const removing = { kind: "remove_person", ...onPerson(params) } as const
       await source.change(String(params.requestId), removing)
       return { requestId: params.requestId, personId: params.personId }
     },
-    "page.publishDraft": (params) =>
+    "pages.publishDraft": (params) =>
       change(params, {
         kind: "publish_draft",
         pageId: own(params.pageId),
@@ -441,7 +442,7 @@ export function pageGateway(
         version: Number(params.version),
         ...(params.replaces === undefined ? {} : { replaces: own(params.replaces) }),
       }),
-    "page.closeDraft": (params) =>
+    "pages.closeDraft": (params) =>
       change(params, {
         kind: "close_draft",
         pageId: own(params.pageId),
@@ -453,7 +454,7 @@ export function pageGateway(
       const { artifact, version } = await source.bring(String(params.requestId), asked)
       return broughtAnswer(params, artifact, version)
     },
-    "page.checkOut": checkOut,
+    "pages.createArtifact": checkOut,
   }
   const rowOf = async (artifact: ArtifactRef): Promise<ArtifactHere> => {
     const found = await source.standing(artifact)

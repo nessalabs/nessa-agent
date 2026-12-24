@@ -3,15 +3,15 @@
 //! on, and the notes and files every agent in it is told.
 //!
 //! ```text
-//! channel.create ──▶ channel.create on the caller's catalogue (Cedar) ── Deny ──▶ forbidden
+//! projects.create ──▶ projects.create on the caller's catalogue (Cedar) ── Deny ──▶ forbidden
 //!   ──▶ same requestId kept? ── same channel ──▶ it ; another ──▶ request conflict
 //!   ──▶ folder chosen? ── ChannelFolders::accept_folder (exists, a directory, not refused)
 //!                    └─ none ──▶ ChannelFolders::make(id) ──▶ <data>/channels/<id>
 //!   ──▶ each resource ──▶ ChannelFolders::accept_resource (exists)
 //!   ──▶ ChannelStore::create
-//! conversation.create { channelId } ──▶ channel.use (Cedar) ──▶ ChannelStore::place
+//! sessions.create { channelId } ──▶ channel.use (Cedar) ──▶ ChannelStore::place
 //! opening ──▶ ChannelStore::channel_of ──▶ AgentPlace { folder, instructions }
-//!   ──▶ AgentBrief { place, style, account } ──▶ ConversationAgentSource::resolve_briefed
+//!   ──▶ AgentBrief { place, style, account } ──▶ SessionAgentSource::resolve_briefed
 //! ```
 //!
 //! The folder is the one path a request may name, and only here: a
@@ -390,7 +390,7 @@ pub struct ChannelBinding {
 /// folder, every time.
 fn channel_id_for(owner: &Owner, request_id: &str) -> ChannelId {
     let mut digest = Sha256::new();
-    digest.update(b"nessa.channel.create\0");
+    digest.update(b"nessa.projects.create\0");
     for part in [
         owner.organization().as_str(),
         owner.subject().kind(),
@@ -420,7 +420,7 @@ fn request_kept_for(caller: &ConversationCaller, request_id: &str) -> String {
 }
 
 impl ConversationService {
-    /// The id `channel.create` gives the channel `caller` asks for under
+    /// The id `projects.create` gives the channel `caller` asks for under
     /// `request_id`, before it is made: a project's issue source is kept
     /// under it first (nessa-agent#1540).
     pub fn channel_id(caller: &ConversationCaller, owner: &Owner, request_id: &str) -> ChannelId {

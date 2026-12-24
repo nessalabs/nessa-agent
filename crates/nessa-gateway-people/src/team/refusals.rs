@@ -1,7 +1,8 @@
 use nessa_contract_people::methods::{
-    ConnectorAuthorizeError, ConnectorCreateError, ConnectorListError, ConnectorRemoveError,
-    ConnectorRevokeError, GithubAppReadError, GithubAppRegisterError, ProfileAttachConnectorError,
-    ProfileDetachConnectorError, ProfileListError, ProfileRemoveError, ProfileSaveError,
+    AgentProfilesAddConnectorError, AgentProfilesDeleteError, AgentProfilesListError,
+    AgentProfilesRemoveConnectorError, AgentProfilesSaveError, ConnectorsAuthorizeError,
+    ConnectorsCreateError, ConnectorsDeleteError, ConnectorsListError, ConnectorsRevokeError,
+    GithubAppGetError, GithubAppRegisterError,
 };
 use nessa_conversation::application::TeamRegistryError;
 use nessa_gateway_frame::Refused;
@@ -50,90 +51,90 @@ macro_rules! from_team {
 }
 
 from_team! {
-    ProfileListError / ProfileStoreUnavailable {
+    AgentProfilesListError / Unavailable {
     } never {
         Forbidden OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    ProfileSaveError / ProfileStoreUnavailable {
-        Forbidden => ProfileForbidden,
+    AgentProfilesSaveError / Unavailable {
+        Forbidden => NotAllowed,
         OwnerNotFound => ProfileOwnerNotFound,
         ProfileNotFound => ProfileNotFound,
         AgentUnsupported => ProfileAgentUnsupported,
         ModelUnknown => ProfileModelUnknown,
-        ProfileCapacity => ProfileCapacity,
+        ProfileCapacity => ProfileLimitReached,
     } never {
         NotAttachable ProfileInUse ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    ProfileRemoveError / ProfileStoreUnavailable {
-        Forbidden => ProfileForbidden,
+    AgentProfilesDeleteError / Unavailable {
+        Forbidden => NotAllowed,
         ProfileNotFound => ProfileNotFound,
         ProfileInUse => ProfileInUse,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileCapacity
         ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    ProfileAttachConnectorError / ProfileStoreUnavailable {
-        Forbidden => ProfileForbidden,
+    AgentProfilesAddConnectorError / Unavailable {
+        Forbidden => NotAllowed,
         ProfileNotFound => ProfileNotFound,
         ConnectorNotFound => ConnectorNotFound,
         NotAttachable => ConnectorNotAttachable,
-        ProfileCapacity => ProfileCapacity,
+        ProfileCapacity => ProfileLimitReached,
     } never {
         OwnerNotFound AgentUnsupported ModelUnknown ProfileInUse ConnectorInUse
         ConnectorCapacity
     }
-    ProfileDetachConnectorError / ProfileStoreUnavailable {
-        Forbidden => ProfileForbidden,
+    AgentProfilesRemoveConnectorError / Unavailable {
+        Forbidden => NotAllowed,
         ProfileNotFound => ProfileNotFound,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileInUse
         ProfileCapacity ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    ConnectorListError / ConnectorStoreUnavailable {
+    ConnectorsListError / Unavailable {
     } never {
         Forbidden OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    ConnectorCreateError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    ConnectorsCreateError / Unavailable {
+        Forbidden => NotAllowed,
         OwnerNotFound => ConnectorOwnerNotFound,
         ConnectorNotFound => ConnectorNotFound,
-        ConnectorCapacity => ConnectorCapacity,
+        ConnectorCapacity => ConnectorLimitReached,
     } never {
         NotAttachable AgentUnsupported ModelUnknown ProfileNotFound ProfileInUse
         ProfileCapacity ConnectorInUse
     }
-    ConnectorRemoveError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    ConnectorsDeleteError / Unavailable {
+        Forbidden => NotAllowed,
         ConnectorNotFound => ConnectorNotFound,
         ConnectorInUse => ConnectorInUse,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorCapacity
     }
-    ConnectorAuthorizeError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    ConnectorsAuthorizeError / Unavailable {
+        Forbidden => NotAllowed,
         ConnectorNotFound => ConnectorNotFound,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorInUse ConnectorCapacity
     }
-    ConnectorRevokeError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    ConnectorsRevokeError / Unavailable {
+        Forbidden => NotAllowed,
         ConnectorNotFound => ConnectorNotFound,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorInUse ConnectorCapacity
     }
-    GithubAppReadError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    GithubAppGetError / Unavailable {
+        Forbidden => NotAllowed,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorNotFound ConnectorInUse ConnectorCapacity
     }
-    GithubAppRegisterError / ConnectorStoreUnavailable {
-        Forbidden => ConnectorForbidden,
+    GithubAppRegisterError / Unavailable {
+        Forbidden => NotAllowed,
     } never {
         OwnerNotFound NotAttachable AgentUnsupported ModelUnknown ProfileNotFound
         ProfileInUse ProfileCapacity ConnectorNotFound ConnectorInUse ConnectorCapacity

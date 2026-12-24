@@ -32,7 +32,7 @@ sequenceDiagram
     participant L as logs/runs.log
     participant P as nessa.page
     Note over W: run 7K2MQ4RT9XWB
-    W->>G: page.publish, with that id
+    W->>G: pages.publish, with that id
     G->>L: page.change_requested
     G->>P: POST pages, x-request-id 7K2MQ4RT9XWB
     P-->>G: 503 (kept there under the same id)

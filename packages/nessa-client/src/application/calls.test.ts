@@ -24,7 +24,7 @@ type Sample = {
   "group.leave": { params: { groupId: string }; result: Record<string, never> }
   "group.count": { params: Record<string, never>; result: number }
 }
-type Shared = "forbidden" | "temporarily_unavailable"
+type Shared = "not_allowed" | "busy"
 
 const rules: MethodTable = {
   "group.read": { changes: false, repeat: "safe", requestId: false },
@@ -52,13 +52,13 @@ function client(connection = new FakeConnection(), readAnswer = readable) {
     clock,
     ids: countedIds(),
     rules,
-    sharedRefusals: ["forbidden", "temporarily_unavailable"],
+    sharedRefusals: ["not_allowed", "busy"],
     timeoutMs: TIME_LIMIT,
     longestWait: (method) => waits[method],
     readAnswer,
   })
   const rename = (options?: CallOptions) =>
-    calls.request("group.rename", { groupId: "g", name: "New" }, options)
+    calls.request("groups.rename", { groupId: "g", name: "New" }, options)
   const leave = (options?: Omit<CallOptions, "requestId">) =>
     calls.request("group.leave", { groupId: "g" }, options)
   const nothingLeft = () => {
@@ -473,7 +473,7 @@ describe("the two errors", () => {
     const refused = await refusal(renamed)
     expect(refused).toMatchObject({
       name: "Refusal",
-      method: "group.rename",
+      method: "groups.rename",
       code: "name_taken",
       message: "refused: name_taken",
       applied: "no",
@@ -485,17 +485,17 @@ describe("the two errors", () => {
   })
 
   it.each([
-    ["a change the gateway says nothing about", "group.rename", undefined, "unknown"],
-    ["a change that may have happened", "group.rename", "unknown", "unknown"],
-    ["a change that did not happen", "group.rename", "no", "no"],
+    ["a change the gateway says nothing about", "groups.rename", undefined, "unknown"],
+    ["a change that may have happened", "groups.rename", "unknown", "unknown"],
+    ["a change that did not happen", "groups.rename", "no", "no"],
     ["a read", "group.read", undefined, "no"],
   ] as const)("says for %s whether it happened", async (_what, method, applied, told) => {
     const { connection, calls } = client()
     const asked =
-      method === "group.rename"
+      method === "groups.rename"
         ? calls.request(method, { groupId: "g", name: "New" })
         : calls.request(method, { groupId: "g" })
-    connection.refuse("forbidden", { applied })
+    connection.refuse("not_allowed", { applied })
     expect((await refusal(asked)).applied).toBe(told)
   })
 
@@ -526,13 +526,13 @@ describe("the two errors", () => {
     const renamed = rename()
     connection.refuse("name_taken")
     const refused = await refusal(renamed)
-    expect(isRefusal(refused, "group.rename")).toBe(true)
+    expect(isRefusal(refused, "groups.rename")).toBe(true)
     expect(isRefusal(refused, "group.leave")).toBe(false)
     const left = leave()
     connection.lose()
     expect(isRefusal(await failure(left), "group.leave")).toBe(false)
-    expect(isRefusal(new Error("name_taken"), "group.rename")).toBe(false)
-    expect(isRefusal(undefined, "group.rename")).toBe(false)
+    expect(isRefusal(new Error("name_taken"), "groups.rename")).toBe(false)
+    expect(isRefusal(undefined, "groups.rename")).toBe(false)
   })
 
   it("[CALL-006|test|unknown-code] keeps a code the contract doesn't name out of the narrowing", async () => {
@@ -541,10 +541,10 @@ describe("the two errors", () => {
     connection.refuse("something_new")
     const refused = await refusal(renamed)
     expect(refused.code).toBe("something_new")
-    expect(isRefusal(refused, "group.rename")).toBe(false)
+    expect(isRefusal(refused, "groups.rename")).toBe(false)
     const shared = rename()
-    connection.refuse("forbidden")
-    expect(isRefusal(await refusal(shared), "group.rename")).toBe(true)
+    connection.refuse("not_allowed")
+    expect(isRefusal(await refusal(shared), "groups.rename")).toBe(true)
     const left = leave()
     connection.refuse("something_new")
     expect(isRefusal(await refusal(left), "group.leave")).toBe(true)
@@ -576,7 +576,7 @@ describe("the two errors", () => {
 
   it("[CALL-006|test|too-large] says a request over the limit did nothing", async () => {
     const { connection, rename } = client()
-    const error = new NessaRequestTooLargeError("group.rename", 70_000)
+    const error = new NessaRequestTooLargeError("groups.rename", 70_000)
     connection.nextSend = { type: "not_sent", reason: "too_large", error }
     expect(await failure(rename())).toMatchObject({
       reason: "too_large",
@@ -592,37 +592,40 @@ describe("the gateway's own methods", () => {
 
   it("take a request id that names something else as a field", () => {
     typed(() =>
-      product.request("conversation.messageStatus", {
-        conversationId: "c",
-        requestId: "earlier",
+      product.request("sessions.getNote", {
+        sessionId: "c",
+        ofRequestId: "earlier",
       }),
     )
     // @ts-expect-error: the id to look up is missing
-    typed(() => product.request("conversation.messageStatus", { conversationId: "c" }))
+    typed(() => product.request("sessions.getNote", { sessionId: "c" }))
     typed(() =>
       product.request(
-        "conversation.messageStatus",
-        { conversationId: "c", requestId: "earlier" },
+        "sessions.getNote",
+        { sessionId: "c", ofRequestId: "earlier" },
         // @ts-expect-error: this method has no id of its own
         { requestId: "mine" },
       ),
     )
     typed(() =>
-      product.request("phone.status", { requestId: [1, 2], originalDigest: [3] }),
+      product.request("phones.getAuthorization", {
+        ofRequestId: [1, 2],
+        originalDigest: [3],
+      }),
     )
   })
 
   it("take and answer what the contract says", () => {
     typed(async () => {
-      const { groups, revision } = await product.request("group.list", {})
-      return product.request("group.rename", {
-        groupId: groups[0].id,
+      const { items: groups, revision } = await product.request("groups.list", {})
+      return product.request("groups.rename", {
+        groupId: groups[0].groupId,
         name: "New",
-        revision,
+        ifRevision: revision,
       })
     })
     // @ts-expect-error: no such field
-    typed(() => product.request("group.list", { all: true }))
+    typed(() => product.request("groups.list", { all: true }))
     // @ts-expect-error: no such method
     typed(() => product.request("group.paint", {}))
   })
@@ -646,7 +649,7 @@ describe("what doesn't compile", () => {
     typed(() => calls.request("group.read", { groupId: "g", grupId: "g" }))
     typed(() =>
       // @ts-expect-error: the id goes in the options
-      calls.request("group.rename", { groupId: "g", name: "New", requestId: "mine" }),
+      calls.request("groups.rename", { groupId: "g", name: "New", requestId: "mine" }),
     )
     typed(async () => {
       const { name } = await calls.request("group.read", { groupId: "g" })
@@ -659,8 +662,8 @@ describe("what doesn't compile", () => {
   it("[CALL-007|test|wrong-code] a code the method can't give", () => {
     typed(() => {
       const error: unknown = undefined
-      if (!isRefusal(error, "group.rename")) return
-      if (error.code === "name_taken" || error.code === "forbidden") return
+      if (!isRefusal(error, "groups.rename")) return
+      if (error.code === "name_taken" || error.code === "not_allowed") return
       // @ts-expect-error: not a code of this method
       return error.code === "issue_not_found"
     })

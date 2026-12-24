@@ -1,30 +1,30 @@
 import type {
-  ConversationPeekResult,
-  ConversationListFollowed,
-  ConversationViewFollowed,
-  ConversationListResult,
-  ConversationPlanProgress,
-  ConversationMessageReceipt,
-  ConversationMessageStatusResult,
-  ConversationObserveResult,
-  ConversationSummary,
-  ConversationDecisionsResult,
+  SessionsGetActiveTurnResult,
+  SessionsListFollowed,
+  SessionViewFollowed,
+  SessionsListResult,
+  SessionPlanProgress,
+  SessionMessageReceipt,
+  SessionsGetNoteResult,
+  SessionsListAllResult,
+  SessionSummary,
+  SessionsListDecisionsResult,
   DecisionAgentGuess,
   DecisionChangeNote,
   DecisionDayBucket,
-  DecisionExplainResult,
+  DecisionsExplainResult,
   DecisionHelperFlags,
   DecisionHelperNote,
   DecisionHelperSettingsState,
-  DecisionLogResult,
+  DecisionsListSettledResult,
   DecisionLogRow,
-  DecisionOverviewResult,
+  DecisionsGetOverviewResult,
   DecisionOverviewTotals,
   DecisionProjectSummary,
   DecisionRecentActor,
   DecisionRecentRow,
   DecisionRuleQuestion,
-  DecisionShowAnywayResult,
+  DecisionsShowAnywayResult,
   OwnerAsk,
   OwnerAskRuleRef,
   OwnerDecision,
@@ -33,24 +33,24 @@ import type {
   ProjectRuleProposal,
   ProjectRuleRecord,
   ProjectRuleSource,
-  ProjectRulesResult,
-  ConversationView,
-  ConversationEarlier,
-  ConversationPermission,
-  ConversationQuestion,
-  ConversationLease,
-  ConversationSharesResult,
+  ProjectsListRulesResult,
+  SessionView,
+  SessionEarlier,
+  SessionPermission,
+  SessionQuestion,
+  SessionLease,
+  GrantsListResult,
   ImageAttachment,
   LinkedFile,
 } from "../generated/product.js"
 import {
   bounds,
   CompactionReportingSupport,
-  ConversationPermissionAsk,
-  ConversationPermissionOptionEffect,
-  ConversationCapability,
-  ConversationStartupFailureCode,
-  ConversationToolPreset,
+  SessionPermissionAsk,
+  SessionPermissionOptionEffect,
+  SessionCapability,
+  SessionStartupFailureCode,
+  SessionToolPreset,
   ElicitationForwardingSupport,
   IncomingElicitationSupport,
   ModelSwitchReportingSupport,
@@ -58,7 +58,7 @@ import {
   NativeHooksChoice,
   PermissionDeferralSupport,
   PermissionDenialSupport,
-  PolicyCloseSessionSupport,
+  PolicyCloseAgentSessionSupport,
   PolicyEndTurnSupport,
   PreToolPolicySupport,
   transcriptStates,
@@ -101,12 +101,12 @@ function deadlineOf(value: unknown) {
   if (typeof dueAtMs !== "number" || !Number.isSafeInteger(dueAtMs) || dueAtMs < 1)
     throw new Error("Invalid conversation dueAtMs")
   const effect = text(deadline, "effect", 16)
-  oneOf(effect, Object.values(ConversationPermissionOptionEffect))
+  oneOf(effect, Object.values(SessionPermissionOptionEffect))
   const reason = text(deadline, "reason", 512, false)
   if (!reason.trim() || /\p{Cc}/u.test(reason))
     throw new Error("Invalid conversation reason")
   flag(deadline, "stopsTurn")
-  if (effect === ConversationPermissionOptionEffect.Allow && deadline.stopsTurn === true)
+  if (effect === SessionPermissionOptionEffect.Allow && deadline.stopsTurn === true)
     throw new Error("Invalid conversation stopsTurn")
 }
 function record(value: unknown): Record<string, unknown> {
@@ -147,10 +147,12 @@ function identity(item: Record<string, unknown>, key: string) {
 }
 /** Field order is the serializer's business; compare what the images are. */
 function imagesKey(images: readonly ImageAttachment[]) {
-  return JSON.stringify(images.map((image) => [image.digest, image.mimeType, image.size]))
+  return JSON.stringify(
+    images.map((image) => [image.digest, image.mediaType, image.size]),
+  )
 }
 /**
- * The app that wrote a turn (`ConversationMessageApp`), checked against the
+ * The app that wrote a turn (`SessionMessageMcpApp`), checked against the
  * schema, as a key: absent is the person's own.
  */
 function messageAppKey(value: unknown, what: string): string {
@@ -158,14 +160,14 @@ function messageAppKey(value: unknown, what: string): string {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error(`Invalid ${what}`)
   const app = value as Record<string, unknown>
-  identity(app, "executionId")
+  identity(app, "turnId")
   identity(app, "toolId")
   if (
     !boundedName(app.server, bounds.maxMcpNameBytes) ||
     !boundedName(app.tool, bounds.maxMcpNameBytes)
   )
     throw new Error(`Invalid ${what} name`)
-  return JSON.stringify([app.executionId, app.toolId, app.server, app.tool])
+  return JSON.stringify([app.turnId, app.toolId, app.server, app.tool])
 }
 
 function pluginKey(value: unknown, otherWriter: boolean): string {
@@ -179,8 +181,8 @@ function pluginKey(value: unknown, otherWriter: boolean): string {
 function agentSourceKey(value: unknown, what: string): string {
   if (value === undefined) return ""
   const source = record(value)
-  const conversation = identity(source, "conversationId")
-  const execution = identity(source, "executionId")
+  const conversation = identity(source, "sessionId")
+  const execution = identity(source, "turnId")
   if (!conversationIdPattern.test(conversation) || !execution)
     throw new Error(`Invalid ${what}`)
   return JSON.stringify([conversation, execution])
@@ -199,7 +201,7 @@ export function conversationId(
   expected: string,
 ): { conversationId: string } {
   const item = record(value)
-  if (identity(item, "conversationId") !== expected)
+  if (identity(item, "sessionId") !== expected)
     throw new Error("Conversation response belongs to another conversation")
   return { conversationId: expected }
 }
@@ -209,15 +211,15 @@ export const reviewKeyPattern = /^[0-9a-f]{32}$/
  * What one waiting review shows, read whole with `permissionReview`: who
  * asked, what it asks, its whole input, every choice, and any deadline.
  */
-export function conversationPermission(value: unknown): ConversationPermission {
+export function conversationPermission(value: unknown): SessionPermission {
   const permission = record(value)
   if (!reviewKeyPattern.test(text(permission, "review", 32)))
     throw new Error("Invalid conversation review key")
-  for (const key of ["executionId", "permissionId", "toolId"]) identity(permission, key)
+  for (const key of ["turnId", "permissionId", "toolId"]) identity(permission, key)
   // What it asks the person to allow, a closed set: a surface words its
   // review by it, so a value this build does not know refuses the review.
   const ask = text(permission, "ask", 16)
-  oneOf(ask, Object.values(ConversationPermissionAsk))
+  oneOf(ask, Object.values(SessionPermissionAsk))
   // Who asked: the agent, or an MCP App naming the tool it asked to call.
   const origin = record(permission.origin)
   const kind = text(origin, "kind", 16)
@@ -227,7 +229,7 @@ export function conversationPermission(value: unknown): ConversationPermission {
     text(origin, "tool", bounds.maxMcpNameBytes, false)
   } else if (origin.server !== undefined || origin.tool !== undefined) {
     throw new Error("A review the agent asked for names no app tool")
-  } else if (ask === ConversationPermissionAsk.Message) {
+  } else if (ask === SessionPermissionAsk.Message) {
     // Only an app sends a message as the person; the agent asks to run tools.
     throw new Error("A review the agent asked for asks to send a message")
   }
@@ -246,11 +248,11 @@ export function conversationPermission(value: unknown): ConversationPermission {
     if (ids.has(id)) throw new Error("Permission response repeats an option")
     ids.add(id)
     text(option, "label", bounds.maxReviewOptionLabelBytes, false)
-    oneOf(text(option, "effect"), Object.values(ConversationPermissionOptionEffect))
+    oneOf(text(option, "effect"), Object.values(SessionPermissionOptionEffect))
     flag(option, "remembers")
   }
   if (permission.deadline !== undefined) deadlineOf(permission.deadline)
-  return permission as unknown as ConversationPermission
+  return permission as unknown as SessionPermission
 }
 /**
  * All one waiting question asks, read whole with `questionReview`: the
@@ -259,11 +261,11 @@ export function conversationPermission(value: unknown): ConversationPermission {
  * input. It is checked as strictly all the same, because the panel renders
  * whatever survives this.
  */
-export function conversationQuestion(value: unknown): ConversationQuestion {
+export function conversationQuestion(value: unknown): SessionQuestion {
   const question = record(value)
   if (!reviewKeyPattern.test(text(question, "question", 32)))
     throw new Error("Invalid conversation question key")
-  for (const key of ["executionId", "questionId"]) identity(question, key)
+  for (const key of ["turnId", "questionId"]) identity(question, key)
   text(question, "message", 1024)
   const asked = items(question, "questions", 16)
   if (!asked.length) throw new Error("Question response asks nothing")
@@ -289,7 +291,7 @@ export function conversationQuestion(value: unknown): ConversationQuestion {
         text(option, "description", 1024)
     }
   }
-  return question as unknown as ConversationQuestion
+  return question as unknown as SessionQuestion
 }
 /**
  * One range of what a waiting review or question shows, held to the range asked: its
@@ -324,14 +326,14 @@ export function permissionReviewRange(
 export function conversationPeek(
   value: unknown,
   expected: string,
-): ConversationPeekResult {
+): SessionsGetActiveTurnResult {
   const item = record(value)
-  if (identity(item, "conversationId") !== expected)
+  if (identity(item, "sessionId") !== expected)
     throw new Error("Conversation response belongs to another conversation")
-  const executionId = item.executionId === null ? null : text(item, "executionId", 256)
+  const executionId = item.turnId === null ? null : text(item, "turnId", 256)
   if (executionId !== null && !executionId.trim())
     throw new Error("Invalid active execution ID")
-  return { conversationId: expected, executionId }
+  return { sessionId: expected, turnId: executionId }
 }
 /**
  * The least policy revision a share answers or a grant is listed at: a
@@ -359,7 +361,7 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
   const toolPartIds = new Set<string>()
   const noticePartIds = new Set<string>()
   for (const [index, message] of messages.entries()) {
-    const executionId = identity(message, "executionId")
+    const executionId = identity(message, "turnId")
     // Only the first turn listed can start partway: what comes before it is
     // read as earlier turns.
     if (message.startsAt !== undefined) {
@@ -399,13 +401,13 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       }
       if (limit.autoResuming !== undefined && typeof limit.autoResuming !== "boolean")
         throw new Error("Conversation usage limit has invalid autoResuming")
-      const planShape = productShape("ConversationUsageLimit")?.properties ?? {}
+      const planShape = productShape("SessionUsageLimit")?.properties ?? {}
       for (const field of ["planName", "upgradeUrl"] as const) {
         const rule = planShape[field]
         if (
           limit[field] !== undefined &&
           (rule === undefined ||
-            mismatch(limit[field], rule, `ConversationUsageLimit.${field}`) !== undefined)
+            mismatch(limit[field], rule, `SessionUsageLimit.${field}`) !== undefined)
         )
           throw new Error(`Conversation usage limit has an invalid ${field}`)
       }
@@ -560,7 +562,7 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
     messageUploads.set(
       executionId,
       JSON.stringify(
-        uploaded.map((file) => [file.digest, file.mimeType, file.size, file.name]),
+        uploaded.map((file) => [file.digest, file.mediaType, file.size, file.name]),
       ),
     )
     messageFiles.set(executionId, filesKey(linked))
@@ -608,7 +610,7 @@ function transcriptTools(
       if (nativeHooks !== "off" && nativeHooks !== "on")
         throw new Error("Invalid native hooks choice")
     }
-    const executionId = identity(tool, "executionId")
+    const executionId = identity(tool, "turnId")
     if (Object.hasOwn(tool, "nativeHooks")) {
       const recorded = executionHooks.get(executionId)
       if (recorded !== undefined && recorded !== tool.nativeHooks)
@@ -616,7 +618,7 @@ function transcriptTools(
       executionHooks.set(executionId, tool.nativeHooks as string)
     }
     identity(tool, "toolId")
-    const toolKey = JSON.stringify([tool.executionId, tool.toolId])
+    const toolKey = JSON.stringify([tool.turnId, tool.toolId])
     if (toolIds.has(toolKey)) throw new Error("Conversation response repeats a tool")
     toolIds.add(toolKey)
     text(tool, "title", 2048)
@@ -714,9 +716,9 @@ function transcriptTools(
   return toolIds
 }
 
-export function conversationView(value: unknown, expected: string): ConversationView {
+export function conversationView(value: unknown, expected: string): SessionView {
   const item = record(value)
-  if (identity(item, "conversationId") !== expected)
+  if (identity(item, "sessionId") !== expected)
     throw new Error("Conversation response belongs to another conversation")
   identity(item, "revision")
   // The gateway's time the view was sent at: what each deadline's `dueAtMs`
@@ -775,7 +777,7 @@ export function conversationView(value: unknown, expected: string): Conversation
   } = transcriptTurns(item, !item.truncated && !item.earlier)
   const pendingIds = new Set<string>()
   for (const pending of items(item, "pending", 128)) {
-    const executionId = identity(pending, "executionId")
+    const executionId = identity(pending, "turnId")
     if (pendingIds.has(executionId))
       throw new Error("Conversation response repeats a pending execution")
     const status = messageStatuses.get(executionId)
@@ -796,7 +798,7 @@ export function conversationView(value: unknown, expected: string): Conversation
     )
       throw new Error("Too many pending files")
     const pendingUploads = JSON.stringify(
-      uploaded.map((file) => [file.digest, file.mimeType, file.size, file.name]),
+      uploaded.map((file) => [file.digest, file.mediaType, file.size, file.name]),
     )
     const pendingApp = messageAppKey(pending.app, "pending app")
     const pendingAgent = agentSourceKey(pending.agent, "pending agent")
@@ -917,7 +919,7 @@ export function conversationView(value: unknown, expected: string): Conversation
     elicitationForwarding: ElicitationForwardingSupport,
     preToolPolicy: PreToolPolicySupport,
     policyEndTurn: PolicyEndTurnSupport,
-    policyCloseSession: PolicyCloseSessionSupport,
+    policyCloseAgentSession: PolicyCloseAgentSessionSupport,
     incomingElicitation: IncomingElicitationSupport,
   } as const
   for (const [key, values] of Object.entries(featureValues))
@@ -931,10 +933,7 @@ export function conversationView(value: unknown, expected: string): Conversation
     return text(failure, "code")
   }
   if (phase === "failed") {
-    oneOf(
-      attachmentFailure(lifecycle.failure),
-      Object.values(ConversationStartupFailureCode),
-    )
+    oneOf(attachmentFailure(lifecycle.failure), Object.values(SessionStartupFailureCode))
   } else if (lifecycle.failure !== undefined) {
     throw new Error("Conversation lifecycle failure contradicts its phase")
   }
@@ -945,7 +944,7 @@ export function conversationView(value: unknown, expected: string): Conversation
     record(lifecycle.evidenceFailure).code !== "audit"
   )
     throw new Error("Conversation lifecycle evidence has an invalid cause")
-  return item as unknown as ConversationView
+  return item as unknown as SessionView
 }
 
 // Each set is checked against the generated type both ways: a value the schema
@@ -958,16 +957,16 @@ const leaseValues = {
     interrupted: true,
     refused: true,
     unreadable: true,
-  } satisfies Record<ConversationLease["state"], true>,
+  } satisfies Record<SessionLease["state"], true>,
   environment: {
     here: true,
     ssh: true,
     peer: true,
     boat: true,
     org_sandbox: true,
-  } satisfies Record<NonNullable<ConversationLease["environment"]>, true>,
+  } satisfies Record<NonNullable<SessionLease["environment"]>, true>,
   sandbox: { harness_default: true, none: true } satisfies Record<
-    NonNullable<ConversationLease["sandbox"]>,
+    NonNullable<SessionLease["sandbox"]>,
     true
   >,
   cause: {
@@ -977,9 +976,9 @@ const leaseValues = {
     expired: true,
     lost: true,
     idle: true,
-  } satisfies Record<NonNullable<ConversationLease["cause"]>, true>,
+  } satisfies Record<NonNullable<SessionLease["cause"]>, true>,
   cleanup: { confirmed: true, forced: true, not_held: true } satisfies Record<
-    NonNullable<ConversationLease["cleanup"]>,
+    NonNullable<SessionLease["cleanup"]>,
     true
   >,
   refusal: {
@@ -990,7 +989,7 @@ const leaseValues = {
     agent_unavailable: true,
     environment_platform_unsupported: true,
     environment_install_failed: true,
-  } satisfies Record<NonNullable<ConversationLease["refusal"]>, true>,
+  } satisfies Record<NonNullable<SessionLease["refusal"]>, true>,
 }
 
 type LeaseField = "required" | "optional" | "absent"
@@ -1056,13 +1055,13 @@ const leaseShapes = {
     commands: "absent",
     dropped: false,
   },
-} satisfies Record<ConversationLease["state"], LeaseShape>
+} satisfies Record<SessionLease["state"], LeaseShape>
 
 /** Getting the conversation's cloud machine ready: its steps, in order. */
 function machineSetup(item: Record<string, unknown>) {
   if (!word(item, "state", ["running", "ready", "failed"]))
     throw new Error("Invalid conversation setup state")
-  if (item.executionId !== undefined) identity(item, "executionId")
+  if (item.turnId !== undefined) identity(item, "turnId")
   const steps = items(item, "steps", 8)
   if (!steps.length) throw new Error("Invalid conversation setup steps")
   for (const step of steps) {
@@ -1098,7 +1097,7 @@ function lease(value: unknown) {
     if ((item.commands as number) > 4)
       throw new Error("Invalid conversation lease commands")
   }
-  const shape: LeaseShape = leaseShapes[item.state as ConversationLease["state"]]
+  const shape: LeaseShape = leaseShapes[item.state as SessionLease["state"]]
   for (const key of [
     "revision",
     "environment",
@@ -1162,25 +1161,21 @@ function conversationArtifact(item: Record<string, unknown>) {
     [...text(actor, "personName", 256, false)].length > 64
   )
     throw new Error("Invalid conversation artifact actor personName")
-  if (
-    acting === "agent"
-      ? actor.executionId !== item.executionId
-      : actor.executionId !== undefined
-  )
+  if (acting === "agent" ? actor.turnId !== item.turnId : actor.turnId !== undefined)
     throw new Error("Invalid conversation artifact actor")
-  if (actor.executionId !== undefined) identity(actor, "executionId")
+  if (actor.turnId !== undefined) identity(actor, "turnId")
   if (
-    typeof item.recordedAt !== "number" ||
-    !Number.isSafeInteger(item.recordedAt) ||
-    item.recordedAt < 0
+    typeof item.recordedAtMs !== "number" ||
+    !Number.isSafeInteger(item.recordedAtMs) ||
+    item.recordedAtMs < 0
   )
-    throw new Error("Invalid conversation artifact recordedAt")
-  if (item.executionId !== undefined) identity(item, "executionId")
+    throw new Error("Invalid conversation artifact recordedAtMs")
+  if (item.turnId !== undefined) identity(item, "turnId")
   text(item, "name", 255, false)
   if (item.title !== undefined) text(item, "title", 255, false)
   if (!validDigest(item.digest)) throw new Error("Invalid conversation artifact digest")
-  if (!validMediaType(item.mimeType))
-    throw new Error("Invalid conversation artifact mimeType")
+  if (!validMediaType(item.mediaType))
+    throw new Error("Invalid conversation artifact mediaType")
   if (!validSize(item.size, MAX_UPLOAD_BYTES))
     throw new Error("Invalid conversation artifact size")
   if (
@@ -1195,9 +1190,9 @@ function conversationArtifact(item: Record<string, unknown>) {
 function noteState(item: Record<string, unknown>) {
   const state = text(item, "deliveryState")
   oneOf(state, ["recorded", "pending", "assigned", "retired"])
-  if ((state === "assigned") !== (item.executionId !== undefined))
-    throw new Error("Invalid conversation note executionId")
-  if (item.executionId !== undefined) identity(item, "executionId")
+  if ((state === "assigned") !== (item.turnId !== undefined))
+    throw new Error("Invalid conversation note turnId")
+  if (item.turnId !== undefined) identity(item, "turnId")
   if ((state === "retired") !== (item.retiredReason !== undefined))
     throw new Error("Invalid conversation note retiredReason")
   if (item.retiredReason !== undefined)
@@ -1219,7 +1214,7 @@ function noteAccepted(item: Record<string, unknown>) {
 function conversationUnreadable(item: Record<string, unknown>): string {
   const id = text(item, "id", 20, false)
   if (!/^(0|[1-9][0-9]*)$/.test(id)) throw new Error("Invalid conversation unreadable id")
-  if (item.afterExecutionId !== undefined) identity(item, "afterExecutionId")
+  if (item.afterTurnId !== undefined) identity(item, "afterTurnId")
   return id
 }
 
@@ -1232,7 +1227,7 @@ function conversationHandoff(item: Record<string, unknown>): string {
   const kind = text(item, "kind")
   oneOf(kind, ["switch", "restart", "fork"])
   time(item, "atMs")
-  if (item.afterExecutionId !== undefined) identity(item, "afterExecutionId")
+  if (item.afterTurnId !== undefined) identity(item, "afterTurnId")
   const switched = kind === "switch"
   for (const key of ["from", "to"]) {
     if ((item[key] !== undefined) !== (switched || (key === "to" && kind === "restart")))
@@ -1268,7 +1263,7 @@ function conversationNote(item: Record<string, unknown>) {
   text(item, "text", 8192, false)
   oneOf(text(item, "delivery"), ["record_only", "next_turn"])
   noteState(item)
-  if (item.afterExecutionId !== undefined) identity(item, "afterExecutionId")
+  if (item.afterTurnId !== undefined) identity(item, "afterTurnId")
   const author = record(item.author)
   const kind = text(author, "kind")
   oneOf(kind, ["owner", "grant", "agent"])
@@ -1278,28 +1273,26 @@ function conversationNote(item: Record<string, unknown>) {
   agentSourceKey(author.agent, "note agent")
 }
 
-export function conversationMessageReceipt(value: unknown): ConversationMessageReceipt {
+export function conversationMessageReceipt(value: unknown): SessionMessageReceipt {
   const item = record(value)
   noteAccepted(item)
   noteState(item)
-  return item as unknown as ConversationMessageReceipt
+  return item as unknown as SessionMessageReceipt
 }
 
-export function conversationMessageStatus(
-  value: unknown,
-): ConversationMessageStatusResult {
+export function conversationMessageStatus(value: unknown): SessionsGetNoteResult {
   const item = record(value)
   flag(item, "found")
   if (item.found) {
     noteAccepted(item)
     noteState(item)
   } else if (
-    ["messageId", "acceptedAtMs", "deliveryState", "executionId", "retiredReason"].some(
+    ["messageId", "acceptedAtMs", "deliveryState", "turnId", "retiredReason"].some(
       (key) => item[key] !== undefined,
     )
   )
     throw new Error("Conversation status describes a note it did not find")
-  return item as unknown as ConversationMessageStatusResult
+  return item as unknown as SessionsGetNoteResult
 }
 
 /** Null, or text of 1 to `max` UTF-8 bytes: what a summary has not got is null, never "". */
@@ -1340,35 +1333,35 @@ function summaryRow(
   archived: boolean,
   seen: Set<string>,
   filter: string,
-): ConversationSummary {
-  const conversationId = identity(row, "conversationId")
+): SessionSummary {
+  const conversationId = identity(row, "sessionId")
   if (!conversationIdPattern.test(conversationId) || seen.has(conversationId))
-    throw new Error("Invalid conversation conversationId")
+    throw new Error("Invalid conversation sessionId")
   seen.add(conversationId)
   flag(row, "running")
   flag(row, "archived")
   if (row.archived !== archived) throw new Error(filter)
-  // A conversation in the default channel carries no channelId; one in a made
+  // A conversation in the default channel carries no projectId; one in a made
   // channel names it, and naming "default" would be a second way to say none.
   if (
-    Object.hasOwn(row, "channelId") &&
-    (typeof row.channelId !== "string" || !madeChannelIdPattern.test(row.channelId))
+    Object.hasOwn(row, "projectId") &&
+    (typeof row.projectId !== "string" || !madeChannelIdPattern.test(row.projectId))
   )
-    throw new Error("Invalid conversation channelId")
+    throw new Error("Invalid conversation projectId")
   const since = Object.hasOwn(row, "runningSinceMs")
     ? time(row, "runningSinceMs")
     : undefined
   if (since !== undefined && row.running !== true)
     throw new Error("Invalid conversation runningSinceMs")
   return {
-    conversationId,
+    sessionId: conversationId,
     title: optionalText(row, "title", bounds.maxConversationTitleBytes),
     preview: optionalText(row, "preview", bounds.maxConversationPreviewBytes),
     createdAtMs: time(row, "createdAtMs"),
     updatedAtMs: time(row, "updatedAtMs"),
     running: row.running as boolean,
     archived: row.archived as boolean,
-    ...(Object.hasOwn(row, "channelId") ? { channelId: row.channelId as string } : {}),
+    ...(Object.hasOwn(row, "projectId") ? { projectId: row.projectId as string } : {}),
     ...(Object.hasOwn(row, "ask") ? { ask: ownerAsk(row.ask) } : {}),
     ...(Object.hasOwn(row, "questions") ? { questions: questionEntries(row) } : {}),
     ...(since === undefined ? {} : { runningSinceMs: since }),
@@ -1376,7 +1369,7 @@ function summaryRow(
   }
 }
 
-function planProgress(value: unknown): ConversationPlanProgress {
+function planProgress(value: unknown): SessionPlanProgress {
   const plan = record(value)
   const [completed, inProgress, total] = [plan.completed, plan.inProgress, plan.total]
   if (
@@ -1505,7 +1498,7 @@ function assumptions(ask: Record<string, unknown>): NonNullable<OwnerAsk["assump
       if (rev < 1) throw new Error("Invalid conversation assumption rule rev")
       rule = {
         id: schemaText(rawRule, "id", "OwnerAskRuleRef"),
-        rev,
+        revision: rev,
       }
     } else if (Object.hasOwn(assumption, "rule")) {
       throw new Error("Unexpected rule reference on non-rule assumption")
@@ -1597,7 +1590,7 @@ function lines(
 }
 
 /**
- * A conversation's decisions as `conversation.decisions` listed them, newest
+ * A conversation's decisions as `sessions.listDecisions` listed them, newest
  * first: each ask held to `ownerAsk`'s bounds, and its outcome to the
  * schema's. A decided one carries the answer's text and, when it names one,
  * a choice the ask has; a replaced one names a different ask that took its
@@ -1685,7 +1678,7 @@ function decisionOutcome(ask: OwnerAsk, rawOutcome: unknown): OwnerDecisionOutco
   throw new Error("Invalid conversation decision state")
 }
 
-export function conversationDecisions(value: unknown): ConversationDecisionsResult {
+export function conversationDecisions(value: unknown): SessionsListDecisionsResult {
   const item = record(value)
   const seen = new Set<string>()
   const decisions = items(item, "decisions", 100).map((entry): OwnerDecision => {
@@ -1715,7 +1708,7 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
   })
   if (typeof item.complete !== "boolean")
     throw new Error("Invalid conversation decisions complete")
-  return { decisions, complete: item.complete }
+  return { items: decisions, complete: item.complete }
 }
 
 function count(item: Record<string, unknown>, key: string): number {
@@ -1768,82 +1761,85 @@ function optionalSchemaText(
   return schemaText(item, key, shape)
 }
 
-export function decisionExplain(value: unknown): DecisionExplainResult {
+export function decisionExplain(value: unknown): DecisionsExplainResult {
   const item = record(value)
-  const askId = schemaText(item, "askId", "DecisionExplainResult")
-  const reason = schemaText(item, "reason", "DecisionExplainResult")
+  const askId = schemaText(item, "askId", "DecisionsExplainResult")
+  const reason = schemaText(item, "reason", "DecisionsExplainResult")
   const explainedAtMs = time(item, "explainedAtMs")
   return { askId, reason, explainedAtMs }
 }
 
-export function decisionLog(value: unknown): DecisionLogResult {
+export function decisionLog(value: unknown): DecisionsListSettledResult {
   const item = record(value)
-  const rows = items(item, "rows", shapeMaxItems("DecisionLogResult", "rows")).map(
-    (entry): DecisionLogRow => {
-      const ask = ownerAsk(entry.ask)
-      const askId = schemaText(entry, "askId", "DecisionLogRow")
-      if (askId !== ask.askId) throw new Error("Invalid decision log askId")
-      const projectId = schemaText(entry, "projectId", "DecisionLogRow")
-      const convId = optionalSchemaText(entry, "conversationId", "DecisionLogRow")
-      const outcome =
-        entry.outcome === undefined ? undefined : decisionOutcome(ask, entry.outcome)
-      flag(entry, "againstRecommendation")
-      const reason = optionalSchemaText(entry, "reason", "DecisionLogRow")
-      const explainedAtMs =
-        entry.explainedAtMs === undefined ? undefined : time(entry, "explainedAtMs")
-      const helperReason = optionalSchemaText(entry, "helperReason", "DecisionLogRow")
-      const changes = items(
-        entry,
-        "changes",
-        shapeMaxItems("DecisionLogRow", "changes"),
-      ).map((change): DecisionChangeNote => ({
-        text: schemaText(change, "text", "DecisionChangeNote"),
-        atMs: time(change, "atMs"),
-      }))
-      const askedAtMs = time(entry, "askedAtMs")
-      const shownAtMs =
-        entry.shownAtMs === undefined ? undefined : time(entry, "shownAtMs")
-      const decidedAtMs =
-        entry.decidedAtMs === undefined ? undefined : time(entry, "decidedAtMs")
-      return {
-        askId,
-        projectId,
-        ...(convId === undefined ? {} : { conversationId: convId }),
-        ask,
-        ...(outcome === undefined ? {} : { outcome }),
-        againstRecommendation: entry.againstRecommendation as boolean,
-        ...(reason === undefined ? {} : { reason }),
-        ...(explainedAtMs === undefined ? {} : { explainedAtMs }),
-        ...(helperReason === undefined ? {} : { helperReason }),
-        changes,
-        askedAtMs,
-        ...(shownAtMs === undefined ? {} : { shownAtMs }),
-        ...(decidedAtMs === undefined ? {} : { decidedAtMs }),
-      }
-    },
-  )
-  const cursor = optionalSchemaText(item, "cursor", "DecisionLogResult")
+  const rows = items(
+    item,
+    "rows",
+    shapeMaxItems("DecisionsListSettledResult", "rows"),
+  ).map((entry): DecisionLogRow => {
+    const ask = ownerAsk(entry.ask)
+    const askId = schemaText(entry, "askId", "DecisionLogRow")
+    if (askId !== ask.askId) throw new Error("Invalid decision log askId")
+    const projectId = schemaText(entry, "projectId", "DecisionLogRow")
+    const convId = optionalSchemaText(entry, "sessionId", "DecisionLogRow")
+    const outcome =
+      entry.outcome === undefined ? undefined : decisionOutcome(ask, entry.outcome)
+    flag(entry, "againstRecommendation")
+    const reason = optionalSchemaText(entry, "reason", "DecisionLogRow")
+    const explainedAtMs =
+      entry.explainedAtMs === undefined ? undefined : time(entry, "explainedAtMs")
+    const helperReason = optionalSchemaText(entry, "helperReason", "DecisionLogRow")
+    const changes = items(
+      entry,
+      "changes",
+      shapeMaxItems("DecisionLogRow", "changes"),
+    ).map((change): DecisionChangeNote => ({
+      text: schemaText(change, "text", "DecisionChangeNote"),
+      atMs: time(change, "atMs"),
+    }))
+    const askedAtMs = time(entry, "askedAtMs")
+    const shownAtMs = entry.shownAtMs === undefined ? undefined : time(entry, "shownAtMs")
+    const decidedAtMs =
+      entry.decidedAtMs === undefined ? undefined : time(entry, "decidedAtMs")
+    return {
+      askId,
+      projectId,
+      ...(convId === undefined ? {} : { sessionId: convId }),
+      ask,
+      ...(outcome === undefined ? {} : { outcome }),
+      againstRecommendation: entry.againstRecommendation as boolean,
+      ...(reason === undefined ? {} : { reason }),
+      ...(explainedAtMs === undefined ? {} : { explainedAtMs }),
+      ...(helperReason === undefined ? {} : { helperReason }),
+      changes,
+      askedAtMs,
+      ...(shownAtMs === undefined ? {} : { shownAtMs }),
+      ...(decidedAtMs === undefined ? {} : { decidedAtMs }),
+    }
+  })
+  const cursor = optionalSchemaText(item, "cursor", "DecisionsListSettledResult")
   return {
-    rows,
-    ...(cursor === undefined ? {} : { cursor }),
+    items: rows,
+    ...(cursor === undefined ? {} : { next: cursor }),
   }
 }
 
-export function decisionOverview(value: unknown): DecisionOverviewResult {
+export function decisionOverview(value: unknown): DecisionsGetOverviewResult {
   const item = record(value)
-  const projectId = optionalSchemaText(item, "projectId", "DecisionOverviewResult")
-  const days = items(item, "days", shapeMaxItems("DecisionOverviewResult", "days")).map(
-    (entry): DecisionDayBucket => ({
-      dayMs: time(entry, "dayMs"),
-      byYou: count(entry, "byYou"),
-      byHelper: count(entry, "byHelper"),
-    }),
-  )
+  const projectId = optionalSchemaText(item, "projectId", "DecisionsGetOverviewResult")
+  const days = items(
+    item,
+    "days",
+    shapeMaxItems("DecisionsGetOverviewResult", "days"),
+  ).map((entry): DecisionDayBucket => ({
+    dayMs: time(entry, "dayMs"),
+    byYou: count(entry, "byYou"),
+    byHelper: count(entry, "byHelper"),
+  }))
   const totals = decisionTotals(item.totals)
   const projects = items(
     item,
     "projects",
-    shapeMaxItems("DecisionOverviewResult", "projects"),
+    shapeMaxItems("DecisionsGetOverviewResult", "projects"),
   ).map((entry): DecisionProjectSummary => {
     flag(entry, "vision")
     return {
@@ -1856,7 +1852,7 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
   const recent = items(
     item,
     "recent",
-    shapeMaxItems("DecisionOverviewResult", "recent"),
+    shapeMaxItems("DecisionsGetOverviewResult", "recent"),
   ).map((entry): DecisionRecentRow => {
     const by = entry.by
     if (by !== "you" && by !== "helper" && by !== "sent-back")
@@ -1864,9 +1860,9 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
     flag(entry, "against")
     flag(entry, "canShowAnyway")
     const taught = optionalSchemaText(entry, "taught", "DecisionRecentRow")
-    const convId = optionalSchemaText(entry, "conversationId", "DecisionRecentRow")
+    const convId = optionalSchemaText(entry, "sessionId", "DecisionRecentRow")
     if (convId !== undefined && !conversationIdPattern.test(convId)) {
-      throw new Error("Invalid decision recent conversationId")
+      throw new Error("Invalid decision recent sessionId")
     }
     return {
       askId: schemaText(entry, "askId", "DecisionRecentRow"),
@@ -1876,26 +1872,26 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
       against: entry.against as boolean,
       canShowAnyway: entry.canShowAnyway as boolean,
       ...(taught === undefined ? {} : { taught }),
-      ...(convId === undefined ? {} : { conversationId: convId }),
+      ...(convId === undefined ? {} : { sessionId: convId }),
     }
   })
   const seenProposals = new Set<string>()
   const proposals = items(
     item,
     "proposals",
-    shapeMaxItems("DecisionOverviewResult", "proposals"),
+    shapeMaxItems("DecisionsGetOverviewResult", "proposals"),
   ).map((entry) => {
     const proposal = projectRuleProposal(entry)
-    if (seenProposals.has(proposal.id)) {
+    if (seenProposals.has(proposal.proposalId)) {
       throw new Error("Repeated project rule proposal id")
     }
-    seenProposals.add(proposal.id)
+    seenProposals.add(proposal.proposalId)
     return proposal
   })
   const guesses = items(
     item,
     "guesses",
-    shapeMaxItems("DecisionOverviewResult", "guesses"),
+    shapeMaxItems("DecisionsGetOverviewResult", "guesses"),
   ).map((entry): DecisionAgentGuess => {
     const guessCount = count(entry, "count")
     if (guessCount < 1) throw new Error("Invalid decision guess count")
@@ -1912,13 +1908,13 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
   const notes = items(
     item,
     "notes",
-    shapeMaxItems("DecisionOverviewResult", "notes"),
+    shapeMaxItems("DecisionsGetOverviewResult", "notes"),
   ).map((entry) => {
     const note = decisionHelperNote(entry)
-    if (seenNotes.has(note.id)) {
+    if (seenNotes.has(note.noteId)) {
       throw new Error("Repeated decision helper note id")
     }
-    seenNotes.add(note.id)
+    seenNotes.add(note.noteId)
     return note
   })
   flag(item, "truncated")
@@ -1977,13 +1973,13 @@ function projectRuleProposal(value: unknown): ProjectRuleProposal {
   const ruleId = optionalSchemaText(entry, "ruleId", "ProjectRuleProposal")
   flag(entry, "stale")
   return {
-    id: schemaText(entry, "id", "ProjectRuleProposal"),
+    proposalId: schemaText(entry, "id", "ProjectRuleProposal"),
     projectId: schemaText(entry, "projectId", "ProjectRuleProposal"),
     text: schemaText(entry, "text", "ProjectRuleProposal"),
     proposer: schemaText(entry, "proposer", "ProjectRuleProposal"),
     source: projectRuleSource(entry.source),
     ...(ruleId === undefined ? {} : { ruleId }),
-    baseRev: count(entry, "baseRev"),
+    baseRevision: count(entry, "baseRev"),
     stale: entry.stale as boolean,
     createdAtMs: time(entry, "createdAtMs"),
   }
@@ -1991,16 +1987,16 @@ function projectRuleProposal(value: unknown): ProjectRuleProposal {
 
 function decisionRuleQuestion(value: unknown): DecisionRuleQuestion {
   const entry = record(value)
-  const conversationId = schemaText(entry, "conversationId", "DecisionRuleQuestion")
+  const conversationId = schemaText(entry, "sessionId", "DecisionRuleQuestion")
   if (!conversationIdPattern.test(conversationId)) {
-    throw new Error("Invalid decision rule question conversationId")
+    throw new Error("Invalid decision rule question sessionId")
   }
   const askId = schemaText(entry, "askId", "DecisionRuleQuestion")
   if (!validOwnerAskId(askId)) {
     throw new Error("Invalid decision rule question askId")
   }
   return {
-    conversationId,
+    sessionId: conversationId,
     askId,
     question: schemaText(entry, "question", "DecisionRuleQuestion"),
   }
@@ -2041,7 +2037,7 @@ function decisionHelperNote(value: unknown): DecisionHelperNote {
     ruleRev = parsed
   }
   return {
-    id: schemaText(entry, "id", "DecisionHelperNote"),
+    noteId: schemaText(entry, "id", "DecisionHelperNote"),
     text: schemaText(entry, "text", "DecisionHelperNote"),
     source: schemaText(entry, "source", "DecisionHelperNote"),
     ...(projectId === undefined ? {} : { projectId }),
@@ -2058,7 +2054,7 @@ export function decisionHelperSettingsState(value: unknown): DecisionHelperSetti
   return {
     defaults: decisionHelperFlags(entry.defaults),
     ...(own === undefined ? {} : { own }),
-    rev,
+    revision: rev,
   }
 }
 
@@ -2069,7 +2065,7 @@ function projectRuleHistoryEntry(value: unknown): ProjectRuleHistoryEntry {
   const action = word(entry, "action", ["confirm", "edit", "retire", "decline"] as const)
   if (action === undefined) throw new Error("Invalid project rule history action")
   return {
-    rev,
+    revision: rev,
     action,
     actor: schemaText(entry, "actor", "ProjectRuleHistoryEntry"),
     atMs: time(entry, "atMs"),
@@ -2089,46 +2085,48 @@ function projectRuleRecord(value: unknown): ProjectRuleRecord {
       )
     : undefined
   return {
-    id: schemaText(entry, "id", "ProjectRuleRecord"),
+    ruleId: schemaText(entry, "id", "ProjectRuleRecord"),
     projectId: schemaText(entry, "projectId", "ProjectRuleRecord"),
     text: schemaText(entry, "text", "ProjectRuleRecord"),
     state,
-    rev,
+    revision: rev,
     source: projectRuleSource(entry.source),
     updatedAtMs: time(entry, "updatedAtMs"),
     ...(history === undefined ? {} : { history }),
   }
 }
 
-export function projectRules(value: unknown): ProjectRulesResult {
+export function projectRules(value: unknown): ProjectsListRulesResult {
   const item = record(value)
-  const projectId = schemaText(item, "projectId", "ProjectRulesResult")
+  const projectId = schemaText(item, "projectId", "ProjectsListRulesResult")
   const seenRules = new Set<string>()
-  const rules = items(item, "rules", shapeMaxItems("ProjectRulesResult", "rules")).map(
-    (entry) => {
-      const rule = projectRuleRecord(entry)
-      if (seenRules.has(rule.id)) throw new Error("Repeated project rule id")
-      seenRules.add(rule.id)
-      return rule
-    },
-  )
+  const rules = items(
+    item,
+    "rules",
+    shapeMaxItems("ProjectsListRulesResult", "rules"),
+  ).map((entry) => {
+    const rule = projectRuleRecord(entry)
+    if (seenRules.has(rule.ruleId)) throw new Error("Repeated project rule id")
+    seenRules.add(rule.ruleId)
+    return rule
+  })
   const seenProposals = new Set<string>()
   const proposals = items(
     item,
     "proposals",
-    shapeMaxItems("ProjectRulesResult", "proposals"),
+    shapeMaxItems("ProjectsListRulesResult", "proposals"),
   ).map((entry) => {
     const proposal = projectRuleProposal(entry)
-    if (seenProposals.has(proposal.id))
+    if (seenProposals.has(proposal.proposalId))
       throw new Error("Repeated project rule proposal id")
-    seenProposals.add(proposal.id)
+    seenProposals.add(proposal.proposalId)
     return proposal
   })
   flag(item, "truncated")
-  return { projectId, rules, proposals, truncated: item.truncated as boolean }
+  return { projectId, items: rules, proposals, truncated: item.truncated as boolean }
 }
 
-export function decisionShowAnyway(value: unknown): DecisionShowAnywayResult {
+export function decisionShowAnyway(value: unknown): DecisionsShowAnywayResult {
   const item = record(value)
   return {
     ask: ownerAsk(item.ask),
@@ -2143,10 +2141,7 @@ export function decisionShowAnyway(value: unknown): DecisionShowAnywayResult {
  * — archived or not — since a row on the wrong side of the filter is a list
  * that contradicts its own request.
  */
-export function conversationList(
-  value: unknown,
-  archived: boolean,
-): ConversationListResult {
+export function conversationList(value: unknown, archived: boolean): SessionsListResult {
   const item = record(value)
   flag(item, "complete")
   const serverNowMs = time(item, "serverNowMs")
@@ -2160,22 +2155,22 @@ export function conversationList(
         "Conversation list row contradicts the archived filter",
       ),
   )
-  if (!Object.hasOwn(item, "sharedConversationIds"))
-    return { conversations, complete: item.complete as boolean, serverNowMs }
-  const shared = item.sharedConversationIds
+  if (!Object.hasOwn(item, "sharedSessionIds"))
+    return { items: conversations, complete: item.complete as boolean, serverNowMs }
+  const shared = item.sharedSessionIds
   if (!Array.isArray(shared) || shared.length > bounds.maxCataloguePageEntries)
-    throw new Error("Invalid conversation sharedConversationIds")
+    throw new Error("Invalid conversation sharedSessionIds")
   const sharedSeen = new Set<string>()
   const sharedConversationIds = shared.map((id) => {
     if (typeof id !== "string" || !conversationIdPattern.test(id) || sharedSeen.has(id))
-      throw new Error("Invalid conversation sharedConversationIds")
+      throw new Error("Invalid conversation sharedSessionIds")
     sharedSeen.add(id)
     return id
   })
   return {
-    conversations,
+    items: conversations,
     complete: item.complete as boolean,
-    sharedConversationIds,
+    sharedSessionIds: sharedConversationIds,
     serverNowMs,
   }
 }
@@ -2183,22 +2178,19 @@ export function conversationList(
 export function conversationViewFollowed(
   value: unknown,
   conversationId: string,
-): ConversationViewFollowed {
+): SessionViewFollowed {
   const { cursor, view } = checkedChange(
-    "conversation.followView",
+    "sessions.followView",
     value,
-  ) as ConversationViewFollowed
+  ) as SessionViewFollowed
   return { cursor, view: conversationView(view, conversationId) }
 }
 
 export function conversationListFollowed(
   value: unknown,
   archived: boolean,
-): ConversationListFollowed {
-  const change = checkedChange(
-    "conversation.followList",
-    value,
-  ) as ConversationListFollowed
+): SessionsListFollowed {
+  const change = checkedChange("sessions.followList", value) as SessionsListFollowed
   const { rows, removed, live, shared } = change
   const told = [rows, removed, live, shared].filter((one) => one !== undefined)
   if (told.length !== 1) throw new Error("Invalid conversation list change")
@@ -2206,15 +2198,11 @@ export function conversationListFollowed(
   const seen = new Set<string>()
   for (const row of rows ?? [])
     summaryRow({ ...row, running: false }, archived, seen, mixed)
-  for (const row of shared?.conversations ?? [])
-    summaryRow({ ...row }, archived, seen, mixed)
-  for (const one of live?.conversations ?? []) {
-    if (
-      seen.has(one.conversationId) ||
-      (one.runningSinceMs !== undefined && !one.running)
-    )
+  for (const row of shared?.sessions ?? []) summaryRow({ ...row }, archived, seen, mixed)
+  for (const one of live?.sessions ?? []) {
+    if (seen.has(one.sessionId) || (one.runningSinceMs !== undefined && !one.running))
       throw new Error("Invalid conversation live")
-    seen.add(one.conversationId)
+    seen.add(one.sessionId)
     if (one.plan) planProgress(one.plan)
     if (one.questions) questionEntries({ ...one })
   }
@@ -2224,14 +2212,14 @@ export function conversationListFollowed(
 }
 
 /**
- * One page of `conversation.observe`. The row checks are the list's. A page
+ * One page of `sessions.listAll`. The row checks are the list's. A page
  * longer than the catalogue bound is refused. `complete: false` is kept,
  * including when the page has no cursor: that page is not every stored summary.
  */
 export function conversationObserve(
   value: unknown,
   archived: boolean,
-): ConversationObserveResult {
+): SessionsListAllResult {
   const item = record(value)
   flag(item, "complete")
   const seen = new Set<string>()
@@ -2245,7 +2233,7 @@ export function conversationObserve(
       ),
   )
   if (!Object.hasOwn(item, "cursor"))
-    return { conversations, complete: item.complete as boolean }
+    return { items: conversations, complete: item.complete as boolean }
   const cursor = record(item.cursor)
   const incarnation = text(cursor, "incarnation", bounds.maxSyncIdBytes, false)
   if (!decimal(cursor.boundary) || !decimal(cursor.creation))
@@ -2254,9 +2242,9 @@ export function conversationObserve(
   if (!conversationIdPattern.test(id))
     throw new Error("Invalid conversation observe cursor")
   return {
-    conversations,
+    items: conversations,
     complete: item.complete as boolean,
-    cursor: {
+    next: {
       incarnation,
       boundary: cursor.boundary,
       creation: cursor.creation,
@@ -2299,12 +2287,12 @@ export const viewEntryBounds = {
 } as const
 
 /**
- * How `conversation.shares` is read: one answer holds at most `pageSize`
+ * How `grants.list` is read: one answer holds at most `limit`
  * grants, and a conversation holds at most `grants`. A later page echoes the
  * cursor the previous page returned.
  */
 export const sharePage = {
-  pageSize: bounds.maxSharePage,
+  limit: bounds.maxSharePage,
   grants: bounds.maxShareGrants,
 } as const
 
@@ -2325,13 +2313,13 @@ function policyNames(
   return value as string[]
 }
 
-/** A Drive grant's tool policy as `conversation.shares` lists it, within the published bounds. */
+/** A Drive grant's tool policy as `grants.list` lists it, within the published bounds. */
 function toolPolicy(value: unknown) {
   const policy = record(value)
   if (policy.preset !== undefined) {
     if (policy.allow !== undefined || policy.deny !== undefined)
       throw new Error("Invalid conversation share policy")
-    oneOf(text(policy, "preset", 32), Object.values(ConversationToolPreset))
+    oneOf(text(policy, "preset", 32), Object.values(SessionToolPreset))
   } else {
     const patterns =
       policyNames(
@@ -2351,37 +2339,37 @@ function toolPolicy(value: unknown) {
 }
 
 /** The three cumulative capability sets, in any order, each name once. */
-function capabilitySet(item: Record<string, unknown>): ConversationCapability[] {
+function capabilitySet(item: Record<string, unknown>): SessionCapability[] {
   const value = item.capabilities
   if (!Array.isArray(value)) throw new Error("Invalid conversation capabilities")
   const names = value.map((name) => {
     if (typeof name !== "string") throw new Error("Invalid conversation capabilities")
-    oneOf(name, Object.values(ConversationCapability))
+    oneOf(name, Object.values(SessionCapability))
     return name
   })
   if (new Set(names).size !== names.length)
     throw new Error("Invalid conversation capabilities")
   const held = new Set(names)
   const legal =
-    (held.size === 1 && held.has(ConversationCapability.Read)) ||
+    (held.size === 1 && held.has(SessionCapability.Read)) ||
     (held.size === 2 &&
-      held.has(ConversationCapability.Read) &&
-      held.has(ConversationCapability.Comment)) ||
+      held.has(SessionCapability.Read) &&
+      held.has(SessionCapability.Comment)) ||
     (held.size === 3 &&
-      held.has(ConversationCapability.Read) &&
-      held.has(ConversationCapability.Comment) &&
-      held.has(ConversationCapability.Drive))
+      held.has(SessionCapability.Read) &&
+      held.has(SessionCapability.Comment) &&
+      held.has(SessionCapability.Drive))
   if (!legal) throw new Error("Invalid conversation capabilities")
-  return names as ConversationCapability[]
+  return names as SessionCapability[]
 }
 
 /**
- * Validate one page of `conversation.shares`: each grant once, a policy
+ * Validate one page of `grants.list`: each grant once, a policy
  * exactly when the capability set includes drive, the catalogue revision the
  * page was read at, and a cursor only when it names this page's last grant.
  * A page holds at most the published page size.
  */
-export function conversationShares(value: unknown): ConversationSharesResult {
+export function conversationShares(value: unknown): GrantsListResult {
   const result = record(value)
   // Read with the grants. A later page belongs to the same read only when it
   // names the same revision.
@@ -2393,11 +2381,11 @@ export function conversationShares(value: unknown): ConversationSharesResult {
     if (seen.has(credential)) throw new Error("Repeated conversation share")
     seen.add(credential)
     const granted = capabilitySet(item)
-    if (granted.includes(ConversationCapability.Drive) !== (item.policy !== undefined))
+    if (granted.includes(SessionCapability.Drive) !== (item.policy !== undefined))
       throw new Error("Invalid conversation share policy")
     if (item.policy !== undefined) toolPolicy(item.policy)
     // A listed grant holds a revision the journal gave, never 0 (no grant held).
-    if (time(item, "policyRevision") < minPolicyRevision)
+    if (time(item, "revision") < minPolicyRevision)
       throw new Error("Invalid conversation share policy revision")
     last = { credentialId: credential, grantedAtMs: time(item, "grantedAtMs") }
   }
@@ -2410,20 +2398,17 @@ export function conversationShares(value: unknown): ConversationSharesResult {
     )
       throw new Error("Invalid conversation shares cursor")
   }
-  return result as unknown as ConversationSharesResult
+  return result as unknown as GrantsListResult
 }
 
 /**
- * A page of earlier turns (`conversation.readEarlier`): its turns and tool
+ * A page of earlier turns (`sessions.getEarlier`): its turns and tool
  * calls checked as a view's, the fork it may end on, and whether more came
  * before. A steering message's target may be earlier still.
  */
-export function conversationEarlier(
-  value: unknown,
-  expected: string,
-): ConversationEarlier {
+export function conversationEarlier(value: unknown, expected: string): SessionEarlier {
   const item = record(value)
-  if (identity(item, "conversationId") !== expected)
+  if (identity(item, "sessionId") !== expected)
     throw new Error("Conversation response belongs to another conversation")
   flag(item, "more")
   flag(item, "truncated")
@@ -2435,5 +2420,5 @@ export function conversationEarlier(
     if (handoffIds.has(id)) throw new Error("Repeated conversation handoff id")
     handoffIds.add(id)
   }
-  return item as unknown as ConversationEarlier
+  return item as unknown as SessionEarlier
 }

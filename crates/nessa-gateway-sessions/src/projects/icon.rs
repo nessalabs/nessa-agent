@@ -1,13 +1,13 @@
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use nessa_contract_sessions::shapes::ChannelIcon;
+use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_images::{normalize, Encoding, Limits};
 
 const ICON_BYTES: u64 = 64 * 1024;
 const ICON_EDGE_PX: u32 = 128;
 
-pub(super) fn fitted(bytes: Vec<u8>) -> Option<ChannelIcon> {
+pub(super) fn fitted(bytes: Vec<u8>) -> Option<ProjectIcon> {
     if is_svg(&bytes) {
-        return (bytes.len() as u64 <= ICON_BYTES).then(|| ChannelIcon {
+        return (bytes.len() as u64 <= ICON_BYTES).then(|| ProjectIcon {
             media_type: "image/svg+xml".to_owned(),
             data: STANDARD.encode(&bytes),
         });
@@ -15,7 +15,7 @@ pub(super) fn fitted(bytes: Vec<u8>) -> Option<ChannelIcon> {
     let encodings = vec![Encoding::Png, Encoding::Jpeg];
     let limits = Limits::new(encodings, ICON_BYTES, ICON_EDGE_PX).ok()?;
     let fitted = normalize(&bytes, &limits).ok()?;
-    matches!(fitted.encoding, Encoding::Png | Encoding::Jpeg).then(|| ChannelIcon {
+    matches!(fitted.encoding, Encoding::Png | Encoding::Jpeg).then(|| ProjectIcon {
         media_type: fitted.encoding.media_type().to_owned(),
         data: STANDARD.encode(&fitted.bytes),
     })
@@ -80,7 +80,7 @@ mod tests {
         let schema: serde_json::Value =
             serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
         let data = schema
-            .pointer("/$defs/ChannelIcon/properties/data/maxLength")
+            .pointer("/$defs/ProjectIcon/properties/data/maxLength")
             .and_then(serde_json::Value::as_u64)
             .unwrap();
         assert_eq!(ICON_BYTES.div_ceil(3) * 4, data);

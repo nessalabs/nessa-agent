@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_machines::methods::DevicesList;
-use nessa_contract_machines::methods::DevicesListError;
-use nessa_contract_machines::shapes::{DeviceDisk, DeviceMachine, DevicesListResult};
+use nessa_contract_machines::methods::MachinesGetOverview;
+use nessa_contract_machines::methods::MachinesGetOverviewError;
+use nessa_contract_machines::shapes::{DeviceDisk, DeviceMachine, MachinesGetOverviewResult};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::NoParams;
 use nessa_protocol::lease::MachineReport;
@@ -16,19 +16,19 @@ pub struct ThisComputerArea {
 
 impl ThisComputerArea {
     pub fn routes(self) -> Routes {
-        Routes::new().on::<DevicesList, _>(&Arc::new(self))
+        Routes::new().on::<MachinesGetOverview, _>(&Arc::new(self))
     }
 }
 
 #[async_trait]
-impl Handle<DevicesList> for ThisComputerArea {
+impl Handle<MachinesGetOverview> for ThisComputerArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<DevicesListResult, Refused<DevicesListError>> {
+    ) -> Result<MachinesGetOverviewResult, Refused<MachinesGetOverviewError>> {
         let found = self.devices.list().await;
-        Ok(DevicesListResult {
+        Ok(MachinesGetOverviewResult {
             hub: found.hub.map(machine),
             listening: found.listening.map(|address| address.to_string()),
         })

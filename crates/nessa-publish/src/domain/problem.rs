@@ -82,8 +82,8 @@ impl PageProblem {
     pub fn cause(&self) -> &'static str {
         match self {
             Self::Locked => "vault_locked",
-            Self::NotConnected => "nessa_cloud_not_connected",
-            Self::Unavailable => "nessa_cloud_upstream_unavailable",
+            Self::NotConnected => "cloud_not_connected",
+            Self::Unavailable => "cloud_unreachable",
             Self::Unconfirmed => "publish_unconfirmed",
             Self::AccountKeyMissing => "account_key_missing",
             Self::UsernameNeeded => "username_needed",
@@ -97,16 +97,16 @@ impl PageProblem {
             Self::Paused { .. } => "publishing_paused",
             Self::Stopped => "page_stopped",
             Self::NotLive => "not_live",
-            Self::NotAllowed => "not_allowed",
+            Self::NotAllowed => "page_role_too_low",
             Self::TurnEnded => "lease_ended",
-            Self::RequestConflict => "request_conflict",
+            Self::RequestConflict => "request_reused",
             Self::InvalidRequest => "invalid_request",
             Self::AccessChanged => "access_changed",
             Self::SharedContentStays => "shared_content_stays",
-            Self::Stale(_) => "stale_change",
+            Self::Stale(_) => "page_changed",
             Self::AlreadyPublished(_) => "already_published",
-            Self::StorageUnavailable => "page_storage_unavailable",
-            Self::AuditUnavailable => "page_audit_unavailable",
+            Self::StorageUnavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }

@@ -5,7 +5,7 @@ import { followed } from "./testing/followed.js"
 
 const id = (at: number) => `00000000-0000-4000-8000-00000000000${at}`
 const row = (at: number) => ({
-  conversationId: id(at),
+  sessionId: id(at),
   title: "t",
   preview: "p",
   createdAtMs: 1,
@@ -21,10 +21,10 @@ describe("following the list of chats", () => {
     const list = clientFollows(follower).sessions.followList({ archived: false })
     const first = list.next()
     expect(connection.sends).toMatchObject([
-      { method: "conversation.followList", params: { followId: "f1", archived: false } },
+      { method: "sessions.followList", params: { followId: "f1", archived: false } },
     ])
     const changes = [
-      { live: { ...live, conversations: [{ conversationId: id(1), running: true }] } },
+      { live: { ...live, conversations: [{ sessionId: id(1), running: true }] } },
       { shared },
       { rows: [row(1), row(2)] },
       { removed: id(1) },
@@ -44,13 +44,13 @@ describe("following the list of chats", () => {
   })
 
   it("[FOLLOW-032|test|read-in-the-client] throws what it cannot read", async () => {
-    const one = { conversationId: id(1), running: false }
+    const one = { sessionId: id(1), running: false }
     for (const change of [
       {},
       { removed: id(1), live },
       { rows: [{ ...row(1), archived: true }] },
       { rows: [row(1), row(1)] },
-      { rows: [{ ...row(1), conversationId: "elsewhere" }] },
+      { rows: [{ ...row(1), sessionId: "elsewhere" }] },
       { live: { ...live, part: 1 } },
       { live: { ...live, conversations: [one, one] } },
       { live: { ...live, conversations: [{ ...one, runningSinceMs: 1 }] } },
@@ -73,7 +73,7 @@ it("[ARTSTORE-028|test|read-as-it-stands] follows one artifact as it stands, and
     connection.say("changed", { followId: "f1", whole: true, change })
   const first = follow.next()
   expect(connection.sends).toMatchObject([
-    { method: "artifact.follow", params: { followId: "f1", artifactId } },
+    { method: "artifacts.follow", params: { followId: "f1", artifactId } },
   ])
   tell({ version: 2, change: 4 })
   expect((await first).value).toEqual({
@@ -152,14 +152,14 @@ function card(issueId: string, changeSeq: number): IssueCard {
     labels: [],
     external: [],
     createdBy: { kind: "person", id: "owner" },
-    createdAt: 1,
-    updatedAt: 1,
-    version: 1,
+    createdAtMs: 1,
+    updatedAtMs: 1,
+    revision: 1,
     changeSeq,
     helpers: [],
     helperCount: 0,
     entryCount: 0,
-    lastEntryAt: 1,
+    lastEntryAtMs: 1,
     childCount: 0,
     doneChildren: 0,
   } as IssueCard
@@ -182,7 +182,7 @@ describe("following issues", () => {
     const issues = clientFollows(follower).issues.follow(what)
     const first = issues.next()
     expect(connection.sends).toMatchObject([
-      { method: "issue.follow", params: { followId: "f1", ...what } },
+      { method: "issues.follow", params: { followId: "f1", ...what } },
     ])
     const changes = [
       { issue: card("1", 3) },

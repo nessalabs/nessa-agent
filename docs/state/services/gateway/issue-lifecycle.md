@@ -61,7 +61,7 @@ stateDiagram-v2
 Each accepted change moves the issue's version on by one. A thread reads the
 issue and writes based on the version it read. The store takes the write only
 when that version is still current **and** the thread still holds an open
-assignment. Otherwise it answers `issue_stale`, a code with nothing else on
+assignment. Otherwise it answers `revision_moved`, a code with nothing else on
 it, and the thread reads the issue again before deciding anything.
 
 That covers the late write: a lead that read the issue, was replaced, and
@@ -71,7 +71,7 @@ about a different round of work.
 
 Every write, by a person or by a thread, goes through that one commit. A
 person's write names the version too, so two windows open on the same issue
-cannot undo each other: the second one is told `issue_stale`.
+cannot undo each other: the second one is told `revision_moved`.
 
 A write that is taken is never answered as a failure. Its answer is built
 only from parts whose size is bounded, so it always fits one frame (see
@@ -93,7 +93,7 @@ reads the issue and asks Cedar whether this thread may split it. That answer
 is only good for the moment it was given, so the store checks again in the
 transaction that inserts the child: the parent's version is still the one
 named, this thread still leads it, and it is still open. If any of those
-moved, nothing is inserted and the answer is `issue_stale`.
+moved, nothing is inserted and the answer is `revision_moved`.
 
 ```mermaid
 sequenceDiagram
@@ -110,7 +110,7 @@ sequenceDiagram
         Service-->>Lead: the child
     else any one moved
         Store-->>Service: refused, nothing written
-        Service-->>Lead: issue_stale - read again
+        Service-->>Lead: revision_moved - read again
     end
 ```
 
@@ -136,7 +136,7 @@ split under a parent already 8 levels deep is refused
 - **Opening with a lead.** An issue opened with a lead thread is inserted
   with its lead in one transaction. Opening it first and handing it over in a
   second write would let another write land in between, and the caller would
-  be told `issue_stale` about an issue that was in fact opened.
+  be told `revision_moved` about an issue that was in fact opened.
 - **Edit evidence.** An issue's `opened` entry carries the values it opened
   with, and every edit records what the field was and what it became:
   title, priority, description, labels and parent each get `from` and `to`.
@@ -149,7 +149,7 @@ split under a parent already 8 levels deep is refused
   edit them (`issue_mirror_field`); only the tracker does, from GitHub's text
   cleaned on that path (see [the sync](issue-source-sync.md) and
   [Save a provider's issues as mirrors](provider-mirror-sync.md)).
-- **Parent links stay a tree, at most 8 levels deep, in one project.** The
+- **Parent links stay a tree, at most 8 levels deep, in one projects.** The
   rules and why each check sits inside the store's transaction are in
   [Place an issue under another](issue-tree.md).
 

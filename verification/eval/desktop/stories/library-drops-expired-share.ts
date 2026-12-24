@@ -11,7 +11,7 @@ export default story(
   {
     rule: "LIBRARY-005",
     scenario: "drops-expired-share",
-    needs: ["world.local", "people.many", "agent.mock", "artifact.library"],
+    needs: ["world.local", "people.many", "agent.mock", "artifacts.list"],
     world: {
       gateway: gateway.local(),
       people: { owner: person({ role: "owner" }), reader: person() },

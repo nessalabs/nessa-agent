@@ -18,7 +18,7 @@ pub enum CliError {
     Denied,
     Capacity,
     Rejected,
-    /// `vault.changePassphrase` was sent and the answer never arrived.
+    /// `vault.setPassphrase` was sent and the answer never arrived.
     /// The change may already have taken effect.
     VaultChangeNotConfirmed,
     Unhealthy,

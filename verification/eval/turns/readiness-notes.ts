@@ -1,9 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type {
-  AgentRuntimeStatus,
-  AgentsRuntimeStatusResult,
-} from "@nessa/client/internal"
+import type { AgentRuntimeStatus, AgentsListRuntimesResult } from "@nessa/client/internal"
 import { waitFor, type PersonClient, type World } from "../src/index.ts"
 import { MOCK_AGENT_COMMANDS } from "../src/gateway-env.ts"
 
@@ -47,16 +44,16 @@ export async function claudeWithNotes(
   client: PersonClient,
   abort: AbortSignal,
 ): Promise<{
-  readonly answer: AgentsRuntimeStatusResult
+  readonly answer: AgentsListRuntimesResult
   readonly claude: AgentRuntimeStatus
 }> {
-  const claudeOf = (answer: AgentsRuntimeStatusResult) =>
-    answer.agents.find((each) => each.agent === "claude")
+  const claudeOf = (answer: AgentsListRuntimesResult) =>
+    answer.items.find((each) => each.agent === "claude")
   const answer = await waitFor(
     () => client.agents.listRuntimes(),
     (each) =>
       (claudeOf(each)?.notes?.length ?? 0) > 0 &&
-      each.agents.every((status) => status.state !== "resolving" && !status.provisional),
+      each.items.every((status) => status.state !== "resolving" && !status.provisional),
     abort,
     "claude's readiness notes, every agent settled",
   )

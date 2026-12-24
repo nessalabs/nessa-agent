@@ -10,7 +10,7 @@ export default story(
   {
     rule: "ARTSTORE-028",
     scenario: "an-artifact-across-cuts-and-restarts",
-    needs: ["world.local", "agent.mock", "fault.kill", "fault.proxy", "artifact.library"],
+    needs: ["world.local", "agent.mock", "fault.kill", "fault.proxy", "artifacts.list"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   ({ world, seed, abort }) => {
@@ -28,7 +28,7 @@ export default story(
         let named = 0
         const name = () => `plan ${named}.md`
         const made = { requestId: randomUUID(), name: name(), place: {} }
-        const { artifactId, change: first } = await client.artifacts.createBlank(
+        const { artifactId, revision: first } = await client.artifacts.createBlank(
           ...sameAsk(made),
         )
         const following = (async () => {
@@ -36,7 +36,7 @@ export default story(
           for await (const { changes } of client.artifacts.follow(artifactId, {
             onState,
           }))
-            for (const { change } of changes) {
+            for (const { revision: change } of changes) {
               told.push(change)
               statesBefore.push(states.length)
             }
@@ -55,13 +55,13 @@ export default story(
         const change = async () => {
           const expectedName = name()
           named += 1
-          const ask = { requestId: randomUUID(), artifactId, expectedName, name: name() }
+          const ask = { requestId: randomUUID(), artifactId, ifName, name: name() }
           const placed = await answered(
             () => client.artifacts.rename(...sameAsk(ask)),
             "a rename",
           )
-          assert.ok(placed.change > newest)
-          newest = placed.change
+          assert.ok(placed.revision > newest)
+          newest = placed.revision
         }
         const cut = async () => {
           await world.faults.proxy.drop()

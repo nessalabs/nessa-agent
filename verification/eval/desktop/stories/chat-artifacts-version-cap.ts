@@ -29,7 +29,7 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.versions",
+      "artifacts.listVersions",
       "artifact.window",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -55,10 +55,10 @@ export default story(
       await refusal(
         revise(owner, chat, log.artifactId, MAX_VERSIONS, `# ${TITLE}\n\nmore\n`),
       ),
-      "version_cap",
+      "version_limit_reached",
     )
     const { versions } = await everyVersion(owner, {
-      conversationId: chat,
+      sessionId: chat,
       artifactId: log.artifactId,
     })
     assert.deepEqual(
@@ -76,7 +76,7 @@ export default story(
     await page.keyboard.type(" more")
     await artifact.locator('[data-artifact-action="edit"]').click()
     await waitFor(
-      () => artifact.locator('[data-artifact-refusal="version_cap"]').count(),
+      () => artifact.locator('[data-artifact-refusal="version_limit_reached"]').count(),
       (count) => count === 1,
       abort,
       "the window to say the artifact holds all the versions it can",

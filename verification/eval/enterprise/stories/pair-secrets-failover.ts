@@ -38,12 +38,12 @@ export default story(
         let teamId: string | undefined
         try {
           const listed = await admin.organization.listGroups()
-          const root = listed.groups.find((group) => group.parentId === null)
+          const root = listed.items.find((group) => group.parentId === null)
           assert.ok(root, "root group exists")
           teamId = (
             await admin.organization.createGroup({
-              revision: listed.revision,
-              parentId: root.id,
+              ifRevision: listed.revision,
+              parentId: root.groupId,
               name: `${tag} team`,
             })
           ).groupId
@@ -54,7 +54,7 @@ export default story(
           const outage = await refusalCode(
             admin.account.setModelKey(
               {
-                revision: empty.revision,
+                ifRevision: empty.revision,
                 groupId: teamId,
                 provider: "anthropic",
                 apiKey: key,
@@ -62,16 +62,16 @@ export default story(
               { requestId: `${tag}-outage` },
             ),
           )
-          assert.equal(outage, "model_account_store_unavailable")
+          assert.equal(outage, "unavailable")
           const untouched = await admin.account.listModelKeys({ groupId: teamId })
           assert.equal(untouched.revision, empty.revision)
-          assert.equal(untouched.keys.length, 0)
+          assert.equal(untouched.items.length, 0)
           await cell.kms.up(abort)
 
           const callsBeforeSet = await cell.kms.calls(abort)
           const set = await admin.account.setModelKey(
             {
-              revision: untouched.revision,
+              ifRevision: untouched.revision,
               groupId: teamId,
               provider: "anthropic",
               apiKey: key,
@@ -109,18 +109,18 @@ export default story(
 
           successor = await cell.connect(next)
           const held = await successor.account.listModelKeys({ groupId: teamId })
-          assert.deepEqual(held.keys, ["anthropic"])
+          assert.deepEqual(held.items, ["anthropic"])
 
           const callsBeforeClear = await cell.kms.calls(abort)
           const cleared = await successor.account.deleteModelKey(
-            { revision: held.revision, groupId: teamId, provider: "anthropic" },
+            { ifRevision: held.revision, groupId: teamId, provider: "anthropic" },
             { requestId: `${tag}-clear` },
           )
           assert.equal(cleared.applied, true)
           assert.ok((await cell.kms.calls(abort)) > callsBeforeClear)
 
           const after = await successor.account.listModelKeys({ groupId: teamId })
-          assert.equal(after.keys.length, 0)
+          assert.equal(after.items.length, 0)
         } finally {
           await cell.kms.up(AbortSignal.timeout(10_000)).catch(() => {})
           const client = successor ?? admin
@@ -131,7 +131,7 @@ export default story(
                 .catch(() => ({ revision: 0 }))
               if (revision > 0) {
                 await client.organization
-                  .deleteGroup({ revision, groupId: teamId })
+                  .deleteGroup({ ifRevision: revision, groupId: teamId })
                   .catch(() => {})
               }
             }

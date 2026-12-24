@@ -10,7 +10,7 @@ summary: create_thread may ask the thread it makes to start at an access (ask,
   at, read in the call's admission; higher makes nothing. Without one, a thread
   starts as before. A retry of a creation already made, with the same arguments,
   is answered by it; another access or text under that requestId is refused as
-  request_conflict.
+  request_reused.
 sources:
   - docs/state/tla/services/gateway/CreateThreadAccess.tla
   - crates/nessa-conversation/src/application/service/tools/agent_tools.rs
@@ -25,7 +25,7 @@ model:
       the asking chat's access; a retry of a thread already made asks nothing.
     Create: The first creation saves the thread at the chosen access; a retry with
       the same arguments answers it; other arguments are refused as
-      request_conflict.
+      request_reused.
     Crash: The gateway restarts; every call in flight ends.
     Retry: The agent calls again with the same requestId and arguments.
 diagramLinks: {}
@@ -85,7 +85,7 @@ admission allowed. A retry finds it through the SDK's record of the spawn,
 the owner `close_thread` asks too, and asks the policy nothing, so lowering
 the chat between a lost call and its retry never leaves a made thread with
 no message. The requested access is part of the creation's digest: a retry
-asking another access under the same `requestId` is `request_conflict`.
+asking another access under the same `requestId` is `request_reused`.
 
 A thread keeps the access it started at. Lowering the asking chat later
 does not lower threads it already started, as with a channel's preset.

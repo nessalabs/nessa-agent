@@ -20,7 +20,10 @@ export function outputsGateway({
       if (sessionId === undefined) return
       const conversationId = parseQualifiedId(sessionId).rawId
       await found(
-        artifacts.unlinkSession({ artifactId, conversationId }, { requestId: newId() }),
+        artifacts.unlinkSession(
+          { artifactId, sessionId: conversationId },
+          { requestId: newId() },
+        ),
       )
     },
   }

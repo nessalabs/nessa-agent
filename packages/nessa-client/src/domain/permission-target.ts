@@ -1,4 +1,4 @@
-import type { ConversationView } from "../generated/product.js"
+import type { SessionView } from "../generated/product.js"
 
 declare const permissionTarget: unique symbol
 
@@ -18,7 +18,7 @@ export type PermissionTarget = {
 }
 
 type PermissionView = {
-  readonly conversationId: ConversationView["conversationId"]
+  readonly conversationId: SessionView["sessionId"]
   readonly permissions: readonly {
     readonly review: string
     readonly executionId: string
@@ -64,5 +64,5 @@ export function permissionFields(target: PermissionTarget, optionId?: string) {
   if (optionId !== undefined && !options.has(optionId))
     throw new TypeError("Select a choice offered by the captured review")
   const { conversationId, review, executionId, permissionId } = target
-  return { conversationId, review, executionId, permissionId }
+  return { sessionId, review, turnId, permissionId }
 }

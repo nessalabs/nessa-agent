@@ -26,7 +26,7 @@ told, with their own words, so that they can use them elsewhere.
 
 - One document and one open editor make one delivery. Several documents share
   the window's connection.
-- A join is one `doc.join` and the reading of its state. Its live id is good on
+- A join is one `docs.join` and the reading of its state. Its live id is good on
   that connection only, and each join gives a new number to write as.
 - An answer can arrive after changes that others made later, or before changes
   that others made earlier.
@@ -100,7 +100,7 @@ sequenceDiagram
 | The document's bytes on the wire: base64, 32 KiB pieces, the parts of a state | `src/desktop/live-docs/adapters/gateway/gateway-docs.ts` |
 | What is unsent, its order, and what of it is on disk | the engine's `Outbox`, one for each open editor |
 | Which window may send what a closed one left | the engine, through Web Locks |
-| The key that locks what one person typed | the gateway, `doc.personKey` ([LIVEDOC-021](../gateway/live-docs.md)). The system's keychain remembers it, for [opening without a connection](live-doc-offline.md). |
+| The key that locks what one person typed | the gateway, `docs.getPersonKey` ([LIVEDOC-021](../gateway/live-docs.md)). The system's keychain remembers it, for [opening without a connection](live-doc-offline.md). |
 | Sending what closed windows left | `adapters/gateway/courier.ts`, when the app has started and its code has loaded, and when a document is opened. It looks again after two seconds, then less and less often, down to every five minutes |
 | Whether the window is connected | the client, read by `adapters/gateway/doc-link.ts` |
 | The text, its merge and the caret | the editor behind `DocSession` |

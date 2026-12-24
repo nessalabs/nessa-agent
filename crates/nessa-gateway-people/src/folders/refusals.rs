@@ -1,5 +1,5 @@
 use nessa_contract_people::methods::{
-    DirectoryGrantsError, DirectoryRevokeError, DirectoryShareError,
+    FolderGrantsListError, FolderGrantsRevokeError, FolderGrantsSetError,
 };
 use nessa_conversation::application::{FolderGrantError, WalkRefusal};
 use nessa_gateway_frame::Refused;
@@ -31,14 +31,14 @@ pub(super) trait NamesADevice: FromFolders {
     const NOT_PAIRED: Self;
 }
 
-impl FromFolders for DirectoryShareError {
-    const UNAVAILABLE: Self = Self::DirectoryUnavailable;
+impl FromFolders for FolderGrantsSetError {
+    const UNAVAILABLE: Self = Self::Unavailable;
 
     fn unusable(folder: WalkRefusal) -> Option<Self> {
         match folder {
-            WalkRefusal::Missing => Some(Self::NotFound),
-            WalkRefusal::Special => Some(Self::NotAFile),
-            WalkRefusal::Unsupported => Some(Self::Unsupported),
+            WalkRefusal::Missing => Some(Self::PathNotFound),
+            WalkRefusal::Special => Some(Self::NotAFolder),
+            WalkRefusal::Unsupported => Some(Self::FolderNotSupported),
             WalkRefusal::Leaves
             | WalkRefusal::NotFolder
             | WalkRefusal::TooLarge
@@ -47,32 +47,32 @@ impl FromFolders for DirectoryShareError {
     }
 
     fn conflict() -> Option<Self> {
-        Some(Self::RequestConflict)
+        Some(Self::RequestReused)
     }
 }
 
-impl NamesADevice for DirectoryShareError {
-    const NOT_PAIRED: Self = Self::ShareTargetNotPaired;
+impl NamesADevice for FolderGrantsSetError {
+    const NOT_PAIRED: Self = Self::DeviceNotPaired;
 }
 
-impl FromFolders for DirectoryRevokeError {
-    const UNAVAILABLE: Self = Self::DirectoryUnavailable;
+impl FromFolders for FolderGrantsRevokeError {
+    const UNAVAILABLE: Self = Self::Unavailable;
 
     fn unusable(_: WalkRefusal) -> Option<Self> {
         None
     }
 
     fn conflict() -> Option<Self> {
-        Some(Self::RequestConflict)
+        Some(Self::RequestReused)
     }
 }
 
-impl NamesADevice for DirectoryRevokeError {
-    const NOT_PAIRED: Self = Self::ShareTargetNotPaired;
+impl NamesADevice for FolderGrantsRevokeError {
+    const NOT_PAIRED: Self = Self::DeviceNotPaired;
 }
 
-impl FromFolders for DirectoryGrantsError {
-    const UNAVAILABLE: Self = Self::DirectoryUnavailable;
+impl FromFolders for FolderGrantsListError {
+    const UNAVAILABLE: Self = Self::Unavailable;
 
     fn unusable(_: WalkRefusal) -> Option<Self> {
         None

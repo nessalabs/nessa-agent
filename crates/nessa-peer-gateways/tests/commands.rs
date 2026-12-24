@@ -514,7 +514,7 @@ impl PeerConnector for Dials {
 
 /// MAJOR 1 of the shutdown review: an enroll and a forget whose intents were
 /// handed over before shutdown closes the commands. Closing waits for both;
-/// each then finds the turn closed and answers `peer_unavailable` with its
+/// each then finds the turn closed and answers `unavailable` with its
 /// outcome kept, having read, dialed and removed nothing. When `close`
 /// returns, both outcomes are already with the audit, so closing the audit
 /// after it leaves no effect without its outcome.
@@ -584,8 +584,8 @@ async fn a_command_admitted_before_shutdown_ends_with_its_outcome_and_no_effect(
     assert_eq!(
         finished,
         [
-            (PeerState::NotRead, Err("peer_unavailable")),
-            (PeerState::NotRead, Err("peer_unavailable"))
+            (PeerState::NotRead, Err("unavailable")),
+            (PeerState::NotRead, Err("unavailable"))
         ],
         "both outcomes kept before close returned, neither read a record"
     );

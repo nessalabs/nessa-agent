@@ -1,14 +1,14 @@
 use super::session::{follow_refusal, strict_decode};
 use crate::read_only_sync::application::GatewayError;
 use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded};
-use nessa_contract_sessions::{limits::TRANSCRIPT_STATES, shapes::ConversationViewFollowed};
-use nessa_product_values::shapes::ConversationViewCursor;
+use nessa_contract_sessions::{limits::TRANSCRIPT_STATES, shapes::SessionViewFollowed};
+use nessa_product_values::shapes::SessionViewCursor;
 use nessa_protocol::product::passive_read::{conforming_view_cursor, view_cursor_behind};
 
 pub(super) const VIEW_FOLLOW_ID: &str = "view";
 
 pub(crate) struct FollowedView {
-    pub followed: Box<ConversationViewFollowed>,
+    pub followed: Box<SessionViewFollowed>,
     pub more: bool,
 }
 
@@ -20,13 +20,13 @@ pub(crate) enum ViewDelivery {
 
 pub(super) struct ViewFollow {
     conversation: String,
-    shown: Option<ConversationViewCursor>,
+    shown: Option<SessionViewCursor>,
     waiting: Option<FollowedView>,
     ended: Option<FollowsEnded>,
 }
 
 impl ViewFollow {
-    pub fn new(conversation: String, shown: Option<ConversationViewCursor>) -> Self {
+    pub fn new(conversation: String, shown: Option<SessionViewCursor>) -> Self {
         Self {
             conversation,
             shown,
@@ -40,9 +40,9 @@ impl ViewFollow {
         if self.ended.is_some() || told.whole != Some(true) {
             return Err(GatewayError::Protocol);
         }
-        let followed: Box<ConversationViewFollowed> = strict_decode(change)?;
+        let followed: Box<SessionViewFollowed> = strict_decode(change)?;
         let view = &followed.view;
-        if view.conversation_id != self.conversation
+        if view.session_id != self.conversation
             || !TRANSCRIPT_STATES.contains(&view.transcript_state.as_str())
             || !conforming_view_cursor(&followed.cursor)
         {
@@ -55,7 +55,7 @@ impl ViewFollow {
             }
         }
         if !more {
-            self.shown = Some(ConversationViewCursor {
+            self.shown = Some(SessionViewCursor {
                 incarnation: followed.cursor.incarnation.clone(),
                 position: followed.cursor.position.clone(),
             });

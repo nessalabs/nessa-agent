@@ -117,10 +117,10 @@ would fail that positive control. No Product socket proves a local display.
 - **PROVIDER-012**: An owner can select the configured registration on a personal project after a shareable read handshake. The selection is visible with sync off. It grants no item access.
   Required scenarios: source-selection, restricted-selection, stale-selection
 
-Use `issue.setSource` with `projectId`, the current `sourceVersion` and
+Use `issues.setSource` with `projectId`, the current `sourceVersion` and
 `source: {kind: "provider", providerId}`. The project and public identifier
 must match the registration. Its opaque scope stays in the gateway. Ordinary
-`providers.probe` still checks an empty project. Selection also accepts a
+`issueProviders.check` still checks an empty project. Selection also accepts a
 versioned Nessa or provider source. Switch an existing GitHub source back to
 Nessa explicitly first. Leaving a provider requires a versioned release to
 Nessa under registry and owner guards before choosing GitHub. Channel creation accepts no provider selection.
@@ -160,8 +160,8 @@ replacing an adapter or switching its account. The registration incorporates
 the UUID, executable path, organization, principal, project, provider and scope.
 It does not attest executable bytes or the account behind provider-held auth.
 
-Pass `projectId` and `providerSourceVersion` to `issue.sync` or
-`issue.list`. The latter returns an additional `providerBoard` with
+Pass `projectId` and `ifSourceRevision` to `issues.syncSource` or
+`issues.list`. The latter returns an additional `providerBoard` with
 `sourceVersion`, `more` and read-only cards. Call sync again for each
 paging outcome. Each committed page wakes the project's follows. The `source` they tell has a
 `boardRevision`, so it differs also when the outcome repeats. Several commits
@@ -204,7 +204,7 @@ commit and delivery even if a classification changes at the same version.
 - **PROVIDER-014**: A personal project offers a configured durable provider through the existing Tasks picker. The owner can sync one page and see read-only cards in the existing task list and board.
   Required scenarios: picker-admission, source-order, provider-board, not-known-now-is-not-the-same-as-none-on-offer
 
-Only a direct, authorized `issue.readSource` can offer the public provider
+Only a direct, authorized `issues.getSource` can offer the public provider
 identifier. This is a configuration hint. It launches no child, contains
 no provider credential or scope and grants nothing. The gateway still
 checks the current binding and Cedar at selection, polling and delivery.
@@ -239,7 +239,7 @@ pages with more results suppress totals and offer Load next page.
   Required scenarios: linked-reviews
 
 Use Check linked reviews on any such task. The action itself reveals
-nothing about links. Desktop requests `issue.list` with `providerReviewsFor`
+nothing about links. Desktop requests `issues.list` with `providerReviewsFor`
 set to the host issue ID on the configured project and source version.
 Only the selected card can include summaries. The existing pull request
 row shows title, lifecycle and revision count. The row makes no readiness inference and supplies no provider navigation target. Dismissal drops summaries.
@@ -439,9 +439,9 @@ budget, so the board saves what the GitHub mirror saves. Saurav chose this on
 | Restart with a page in flight | Cursor unchanged, the page is read again |
 | Release, then select the same registration again, or `cursorExpired` | Full scan while saved mirrors keep serving. Each scan page saves its puts and stages their handles; the final page closes the scope's mirrors the scan did not put and saves the scan's cursor: same ids, the scan's addresses |
 | List | One scope check, release of mirrors in scopes no longer configured, then saved mirrors. Revoked serves none and records the outcome |
-| A scope answers `revoked` to a list or a sync | Its mirrors are withdrawn in one commit, keeping their ids, with no provider title, body or labels left in the issue row; the source records `unauthorized`. Access back scans the scope in full and shares the same ids again |
-| Opening a mirror's discussion | One scope check, then `provider_read` of the mirror's saved handle and version and a final `provider_visible`, served on that card, which is added to the answer when it lies past the board's first 100 cards. Revoked, gone or local-only answers `forbidden`; a changed version or a failed read answers unavailable |
-| A list or sync ends | Its outcome (`complete`, `paging`, `unauthorized`, `unreachable`) is saved on the source under the source version |
+| A scope answers `revoked` to a list or a sync | Its mirrors are withdrawn in one commit, keeping their ids, with no provider title, body or labels left in the issue row; the source records `not_signed_in`. Access back scans the scope in full and shares the same ids again |
+| Opening a mirror's discussion | One scope check, then `provider_read` of the mirror's saved handle and version and a final `provider_visible`, served on that card, which is added to the answer when it lies past the board's first 100 cards. Revoked, gone or local-only answers `not_allowed`; a changed version or a failed read answers unavailable |
+| A list or sync ends | Its outcome (`complete`, `paging`, `not_signed_in`, `unreachable`) is saved on the source under the source version |
 | Provider-specific fields | Saved as the provider sent them in `native` and rendered by provider kind. Never interpreted by the gateway |
 | Nessa closes or reopens a mirror | Stands until the provider changes the item's status; the provider's change moves the issue through the person moves, never into `working` or `review` |
 
@@ -531,7 +531,7 @@ lists the page, and opening it reads the item (`provider_visible`, then
 goes through the PROVIDER-026 writer, so it is journalled and sent at most
 once. A new provider version renews the issue's version, so the window opens a
 new page instance with the new input. The renew keeps the issue's update time,
-but a local write based on the older issue version answers `issue_stale`, as
+but a local write based on the older issue version answers `revision_moved`, as
 it would after any other change.
 
 | Input | Expected |
@@ -539,11 +539,11 @@ it would after any other change.
 | Shared mirror, provider lists an `issue.details` page | Page shown with that issue's scope, handle, version and `native` |
 | Provider lists no page, or has moved past the mirror's version | Plain issue, no item or page read |
 | Comment or reaction from the page | Sent once through the writer, aimed at the page's own issue |
-| The page's own comment moved the item | Next call `issue_stale`, page kept; after the sync the old page ends and a reopened one shows the new version |
+| The page's own comment moved the item | Next call `revision_moved`, page kept; after the sync the old page ends and a reopened one shows the new version |
 | Page closed while its call waits on the provider | `issue_slot_closed`, receipt denied with `refused:issue_slot_closed`, nothing sent |
 | Page closed while the receipt is being journalled | `issue_slot_closed`, receipt failed `withdrawn`, nothing sent |
 | Provider description classified local-only | No page offered |
-| Policy refuses the owner's provider or slot actions | `issue_not_permitted` on open and on calls |
+| Policy refuses the owner's provider or slot actions | `not_allowed` on open and on calls |
 | Second reaction while one is in flight | Refused, nothing sent; the MCP path never answers `pending` |
 | Scope revoked, item gone or now local-only | Call refused and the page instance ended |
 | Reaction reply lost | `unknown`, nothing resent |

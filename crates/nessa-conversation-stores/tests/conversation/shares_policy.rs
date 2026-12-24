@@ -1196,7 +1196,7 @@ const MUTANTS: &[(&str, &str, &str, &str)] = &[
     ("share.comment", "comment-needs-comment", "contains(\"comment\")", "contains(\"read\")"),
     ("share.comment", "comment-needs-comment", "context.nowMs < context.share.endsAtMs", "true"),
     ("share.comment", "comment-needs-comment", "    !resource.deleted &&\n", ""),
-    ("share.comment", "artifact-comments-follow-comment", "NessaConversation::Action::\"artifact.comment\"", "NessaConversation::Action::\"conversation.comment\""),
+    ("share.comment", "artifact-comments-follow-comment", "NessaConversation::Action::\"artifacts.addComment\"", "NessaConversation::Action::\"conversation.comment\""),
     ("share.drive", "drive-needs-use-and-a-key", "    context.agentCredential == \"api_key\" &&\n", ""),
     ("share.drive", "drive-needs-use-and-a-key", "contains(\"drive\")", "contains(\"comment\")"),
     ("share.drive", "drive-needs-use-and-a-key", "context.nowMs < context.share.endsAtMs", "true"),

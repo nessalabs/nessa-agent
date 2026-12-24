@@ -17,7 +17,7 @@ const voiceOver = (answers: Answers) => {
 }
 
 it("says a locked vault is fixed by unlocking", async () => {
-  const { key } = keyOver({ "voice.status": refuses("vault_locked") })
+  const { key } = keyOver({ "voice.getStatus": refuses("vault_locked") })
   expect(await key.read()).toEqual({
     kind: "refused",
     sentence: "Nessa is locked.",
@@ -26,14 +26,14 @@ it("says a locked vault is fixed by unlocking", async () => {
 })
 
 it("offers no fix for a refusal the person cannot clear in place", async () => {
-  const { key } = keyOver({ "voice.status": refuses("forbidden") })
+  const { key } = keyOver({ "voice.getStatus": refuses("not_allowed") })
   expect(await key.read()).toMatchObject({ kind: "refused", fix: null })
 })
 
 it("saves and forgets the key, and says when nobody answered", async () => {
   const { key, asked } = keyOver({
-    "voice.saveKey": () => ({ keySaved: true, model: "voice" }),
-    "voice.forgetKey": () => {
+    "voice.setKey": () => ({ keySaved: true, model: "voice" }),
+    "voice.deleteKey": () => {
       throw losing()
     },
   })
@@ -44,15 +44,15 @@ it("saves and forgets the key, and says when nobody answered", async () => {
     fix: null,
   })
   expect(asked).toEqual([
-    { method: "voice.saveKey", params: { key: "sk-one" } },
-    { method: "voice.forgetKey", params: {} },
+    { method: "voice.setKey", params: { key: "sk-one" } },
+    { method: "voice.deleteKey", params: {} },
   ])
 })
 
 it("answers a decision call's read, or says why it was refused", async () => {
   const askId = "a".repeat(32)
   const { voice, asked } = voiceOver({
-    "voice.read": () => ({ text: "notes.md", next: 16_000 }),
+    "voice.callTool": () => ({ text: "notes.md", next: 16_000 }),
   })
   expect(await voice.read("g", askId, "list_files", {})).toEqual({
     kind: "read",
@@ -65,7 +65,7 @@ it("answers a decision call's read, or says why it was refused", async () => {
     tool: "list_files",
     arguments: {},
   })
-  const ended = voiceOver({ "voice.read": refuses("voice_grant_unknown") })
+  const ended = voiceOver({ "voice.callTool": refuses("voice_grant_unknown") })
   expect(await ended.voice.read("g", askId, "list_files", {})).toEqual({
     kind: "refused",
     sentence: "This call can’t read anymore.",
@@ -75,7 +75,7 @@ it("answers a decision call's read, or says why it was refused", async () => {
 it("starts a call about a chat or about decisions, and names a refusal's fix", async () => {
   const { voice, asked } = voiceOver({
     "voice.startCall": refuses("voice_key_missing"),
-    "voice.renewCall": () => ({ expiresAt: 9 }),
+    "voice.renewCall": () => ({ expiresAtMs: 9 }),
     "voice.endCall": () => ({}),
   })
   await expect(voice.startCall("chat")).rejects.toMatchObject({ fix: "key" })

@@ -3,24 +3,24 @@ use std::sync::Arc;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_contract_sessions::methods::{
-    ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
+    SessionsArchive, SessionsDelete, SessionsRename, SessionsUnarchive,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationArchiveParams, ConversationDeleteParams, ConversationRenameParams,
+    SessionsArchiveParams, SessionsDeleteParams, SessionsRenameParams,
 };
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{Asked, Chat, Fault, KeptUpkeep, StandInDoor};
 use nessa_gateway_sessions::{NoConversations, Shut, UpkeepArea};
-use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_product_values::shapes::SessionMutationResult;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 
 const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 
-type Changed = Result<ConversationMutationResult, Refused<ConversationErrorCode>>;
+type Changed = Result<SessionMutationResult, Refused<SessionErrorCode>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Method {
@@ -83,31 +83,31 @@ async fn call(area: &UpkeepArea, method: Method, principal: &str, id: &str) -> C
     let request_id = "request".to_owned();
     match method {
         Method::Rename => {
-            let params = ConversationRenameParams {
-                conversation_id,
+            let params = SessionsRenameParams {
+                session_id: conversation_id,
                 request_id,
                 title: "Named".to_owned(),
             };
-            Handle::<ConversationRename>::handle(area, &caller, params).await
+            Handle::<SessionsRename>::handle(area, &caller, params).await
         }
         Method::Archive | Method::Unarchive => {
-            let params = ConversationArchiveParams {
-                conversation_id,
+            let params = SessionsArchiveParams {
+                session_id: conversation_id,
                 request_id,
             };
             if method == Method::Archive {
-                Handle::<ConversationArchive>::handle(area, &caller, params).await
+                Handle::<SessionsArchive>::handle(area, &caller, params).await
             } else {
-                Handle::<ConversationUnarchive>::handle(area, &caller, params).await
+                Handle::<SessionsUnarchive>::handle(area, &caller, params).await
             }
         }
         Method::Delete => {
-            let params = ConversationDeleteParams {
-                conversation_id,
+            let params = SessionsDeleteParams {
+                session_id: conversation_id,
                 request_id,
                 delete_artifacts: Some(true),
             };
-            Handle::<ConversationDelete>::handle(area, &caller, params).await
+            Handle::<SessionsDelete>::handle(area, &caller, params).await
         }
     }
 }
@@ -156,12 +156,12 @@ async fn unarchive_brings_an_archived_chat_back() {
 async fn spec_sessarea_005_not_said_or_said_no() {
     for asked in [None, Some(false)] {
         let setup = setup(StandInDoor::default());
-        let params = ConversationDeleteParams {
-            conversation_id: CHAT.to_owned(),
+        let params = SessionsDeleteParams {
+            session_id: CHAT.to_owned(),
             request_id: "request".to_owned(),
             delete_artifacts: asked,
         };
-        Handle::<ConversationDelete>::handle(&setup.area, &caller("person"), params)
+        Handle::<SessionsDelete>::handle(&setup.area, &caller("person"), params)
             .await
             .unwrap();
         let (_, artifacts) = setup.upkeep.chat(&chat()).unwrap().deleted.unwrap();
@@ -178,10 +178,10 @@ async fn spec_sessarea_001_asked_once() {
             setup.door.asked(),
             [Asked {
                 method: match method {
-                    Method::Rename => "conversation.rename",
-                    Method::Archive => "conversation.archive",
-                    Method::Unarchive => "conversation.unarchive",
-                    Method::Delete => "conversation.delete",
+                    Method::Rename => "sessions.rename",
+                    Method::Archive => "sessions.archive",
+                    Method::Unarchive => "sessions.unarchive",
+                    Method::Delete => "sessions.delete",
                 },
                 principal: "person".to_owned(),
                 chat: chat(),
@@ -198,7 +198,7 @@ async fn spec_sessarea_001_asked_once() {
 
 #[tokio::test]
 async fn spec_sessarea_001_shut() {
-    let because = ConversationErrorCode::CapabilitiesRefused;
+    let because = SessionErrorCode::CapabilitiesRefused;
     for (shut, told) in [
         (Shut::NotAllowed, Refused::Shared(SharedRefusal::NotAllowed)),
         (
@@ -239,8 +239,8 @@ async fn spec_sessarea_002_bad_id() {
 
 #[tokio::test]
 async fn spec_sessarea_002_bad_title() {
-    let params = || ConversationRenameParams {
-        conversation_id: CHAT.to_owned(),
+    let params = || SessionsRenameParams {
+        session_id: CHAT.to_owned(),
         request_id: "request".to_owned(),
         title: " two\nlines ".to_owned(),
     };
@@ -255,11 +255,10 @@ async fn spec_sessarea_002_bad_title() {
         ),
     ] {
         let setup = setup(door);
-        let refused =
-            Handle::<ConversationRename>::handle(&setup.area, &caller("person"), params())
-                .await
-                .err()
-                .unwrap();
+        let refused = Handle::<SessionsRename>::handle(&setup.area, &caller("person"), params())
+            .await
+            .err()
+            .unwrap();
         assert_eq!(refused, told);
         assert_eq!(setup.upkeep.calls(), 0);
     }
@@ -274,10 +273,7 @@ async fn a_chat_of_someone_else_is_not_found_and_stays_as_it_was() {
             .await
             .err()
             .unwrap();
-        assert_eq!(
-            refused,
-            Refused::Because(ConversationErrorCode::ConversationNotFound)
-        );
+        assert_eq!(refused, Refused::Because(SessionErrorCode::SessionNotFound));
         assert_eq!(setup.upkeep.chat(&chat()), before);
     }
 }
@@ -295,7 +291,7 @@ async fn spec_sessarea_003_lost_answer() {
                 .unwrap();
             assert_eq!(
                 refused,
-                Refused::Unknown(ConversationErrorCode::ConversationStorageUnavailable),
+                Refused::Unknown(SessionErrorCode::Unavailable),
                 "{method:?} {fault:?}"
             );
             assert_eq!(setup.upkeep.chat(&chat()) != before, happened);
@@ -307,10 +303,10 @@ async fn spec_sessarea_003_lost_answer() {
 fn the_area_answers_its_four_methods() {
     let routes = setup(StandInDoor::default()).area.routes();
     for method in [
-        "conversation.rename",
-        "conversation.archive",
-        "conversation.unarchive",
-        "conversation.delete",
+        "sessions.rename",
+        "sessions.archive",
+        "sessions.unarchive",
+        "sessions.delete",
     ] {
         assert!(routes.answers(method), "{method}");
     }
@@ -337,7 +333,7 @@ async fn spec_sessarea_012_no_chats() {
     for method in ALL {
         assert_eq!(
             call(&area, method, "person", CHAT).await.err().unwrap(),
-            Refused::Because(ConversationErrorCode::ConversationsNotConfigured),
+            Refused::Because(SessionErrorCode::NotSupported),
             "{method:?}"
         );
     }
@@ -346,13 +342,10 @@ async fn spec_sessarea_012_no_chats() {
 #[test]
 fn spec_sessarea_001_a_door_tells_why() {
     for (told, shut) in [
-        ("forbidden", Shut::NotAllowed),
-        ("unauthorized", Shut::NotSignedIn),
-        ("temporarily_unavailable", Shut::Unavailable),
-        (
-            "conversation_not_found",
-            Shut::Because("conversation_not_found"),
-        ),
+        ("not_allowed", Shut::NotAllowed),
+        ("not_signed_in", Shut::NotSignedIn),
+        ("busy", Shut::Unavailable),
+        ("session_not_found", Shut::Because("session_not_found")),
     ] {
         assert_eq!(Shut::told(told), shut);
     }

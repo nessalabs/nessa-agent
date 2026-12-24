@@ -41,7 +41,7 @@ impl Reviews for ServiceAnswers {
             }
             Err(error) => Err(error),
         };
-        answered.map_err(not_run(names::CONVERSATION_ANSWER))
+        answered.map_err(not_run(names::REVIEWS_ANSWER))
     }
 
     async fn cancel(&self, by: Commanded, review: Asked, reason: String) -> Result<(), NotRun> {
@@ -61,7 +61,7 @@ impl Reviews for ServiceAnswers {
             }
             Err(error) => Err(error),
         };
-        cancelled.map_err(not_run(names::CONVERSATION_CANCEL))
+        cancelled.map_err(not_run(names::REVIEWS_CANCEL))
     }
 
     async fn show(&self, chat: Opened, key: String, range: Range) -> Result<Shown, NotRun> {
@@ -69,7 +69,7 @@ impl Reviews for ServiceAnswers {
             .permission_review(chat.chat, chat.acting, key, range.offset, range.most)
             .await
             .map(shown)
-            .map_err(not_answered(names::CONVERSATION_PERMISSION_REVIEW))
+            .map_err(not_answered(names::REVIEWS_READ))
     }
 }
 
@@ -97,7 +97,7 @@ impl Questions for ServiceAnswers {
             }
             Err(error) => Err(error),
         };
-        answered.map_err(not_run(names::CONVERSATION_ANSWER_QUESTION))
+        answered.map_err(not_run(names::QUESTIONS_ANSWER))
     }
 
     async fn show(&self, chat: Opened, key: String, range: Range) -> Result<Shown, NotRun> {
@@ -105,6 +105,6 @@ impl Questions for ServiceAnswers {
             .question_review(chat.chat, chat.acting, key, range.offset, range.most)
             .await
             .map(shown)
-            .map_err(not_answered(names::CONVERSATION_QUESTION_REVIEW))
+            .map_err(not_answered(names::QUESTIONS_READ))
     }
 }

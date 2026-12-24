@@ -3,9 +3,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::ports::{AccessAdmission, AccessHold};
 use nessa_auth::domain::{Owner, OwnerRef};
-use nessa_contract_people::methods::OwnerTransfer;
-use nessa_contract_people::methods::OwnerTransferError;
-use nessa_contract_people::shapes::{OwnerTransferParams, OwnerTransferResult};
+use nessa_contract_people::methods::OwnersSet;
+use nessa_contract_people::methods::OwnersSetError;
+use nessa_contract_people::shapes::{OwnersSetParams, OwnersSetResult};
 use nessa_conversation::application::{
     ChannelError, ConversationCaller, ConversationService, OwnerTransferred, TransferredWork,
 };
@@ -47,14 +47,14 @@ pub struct TransferArea {
 
 impl TransferArea {
     pub fn routes(self) -> Routes {
-        Routes::new().on::<OwnerTransfer, _>(&Arc::new(self))
+        Routes::new().on::<OwnersSet, _>(&Arc::new(self))
     }
 
     async fn membership_held(
         &self,
         caller: &Caller,
         to: &OwnerRef,
-    ) -> Result<Option<AccessHold>, Refused<OwnerTransferError>> {
+    ) -> Result<Option<AccessHold>, Refused<OwnersSetError>> {
         let OwnerRef::Group(_) = to else {
             return Ok(None);
         };
@@ -68,15 +68,15 @@ impl TransferArea {
 }
 
 #[async_trait]
-impl Handle<OwnerTransfer> for TransferArea {
+impl Handle<OwnersSet> for TransferArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: OwnerTransferParams,
-    ) -> Result<OwnerTransferResult, Refused<OwnerTransferError>> {
-        let not_here = Refused::Because(OwnerTransferError::ConversationsNotConfigured);
+        params: OwnersSetParams,
+    ) -> Result<OwnersSetResult, Refused<OwnersSetError>> {
+        let not_here = Refused::Because(OwnersSetError::NotSupported);
         let transfers = self.transfers.as_deref().ok_or(not_here)?;
-        let work = well_formed(work(params.channel_id, params.conversation_id))?;
+        let work = well_formed(work(params.project_id, params.session_id))?;
         let to = well_formed(OwnerRef::parse(&params.to.kind, &params.to.id))?;
         let profile = match params.profile_id {
             Some(profile) => Some(well_formed(ProfileId::new(&profile))?),
@@ -87,10 +87,10 @@ impl Handle<OwnerTransfer> for TransferArea {
         let by = ConversationCaller::signed_in(caller.session(), params.request_id);
         let moved = transfers.transfer(by, work, to, profile).await;
         let moved = moved.map_err(refused)?;
-        Ok(OwnerTransferResult {
+        Ok(OwnersSetResult {
             from: owner(&moved.from),
             to: owner(&moved.to),
-            conversations: u64::try_from(moved.conversations).unwrap_or(u64::MAX),
+            sessions: u64::try_from(moved.conversations).unwrap_or(u64::MAX),
         })
     }
 }
@@ -116,21 +116,21 @@ fn owner(owner: &Owner) -> WorkOwner {
     }
 }
 
-fn well_formed<T>(value: Option<T>) -> Result<T, Refused<OwnerTransferError>> {
+fn well_formed<T>(value: Option<T>) -> Result<T, Refused<OwnersSetError>> {
     value.ok_or(Refused::Shared(SharedRefusal::InvalidRequest))
 }
 
-fn refused(error: ChannelError) -> Refused<OwnerTransferError> {
-    use OwnerTransferError as Code;
+fn refused(error: ChannelError) -> Refused<OwnersSetError> {
+    use OwnersSetError as Code;
     Refused::Because(match error {
         ChannelError::InvalidInput => return Refused::Shared(SharedRefusal::InvalidRequest),
         ChannelError::Forbidden => return Refused::Shared(SharedRefusal::NotAllowed),
-        ChannelError::NotConfigured => Code::ConversationsNotConfigured,
-        ChannelError::RequestConflict => Code::ChannelRequestConflict,
-        ChannelError::HoldsIssues => Code::ChannelHoldsIssues,
+        ChannelError::NotConfigured => Code::NotSupported,
+        ChannelError::RequestConflict => Code::RequestReused,
+        ChannelError::HoldsIssues => Code::ProjectHoldsIssues,
         ChannelError::OwnerRequired => Code::OwnerRequired,
         ChannelError::ProfileNotUsable => Code::ProfileNotUsable,
-        ChannelError::Storage => return Refused::Unknown(Code::ChannelStorageUnavailable),
+        ChannelError::Storage => return Refused::Unknown(Code::Unavailable),
         ChannelError::Unavailable
         | ChannelError::Folder(_)
         | ChannelError::ResourceNotFound

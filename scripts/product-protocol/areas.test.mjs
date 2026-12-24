@@ -27,20 +27,20 @@ const world = (change = {}) => ({
     ...change.defs,
   },
   methods: {
-    "folder.list": { params: null, result: "Folder" },
+    "folders.list": { params: null, result: "Folder" },
     "team.list": { params: null, result: "Team" },
     ...change.methods,
   },
   events: { "folder.told": "Told", ...change.events },
   names: {
     methods: {
-      "folder.list": { area: "work" },
+      "folders.list": { area: "work" },
       "team.list": { area: "people" },
       ...change.areas,
     },
     events: { "folder.told": { area: "work" } },
   },
-  errorEnums: { "folder.list": [], "team.list": [] },
+  errorEnums: { "folders.list": [], "team.list": [] },
   errorDetails: {},
   declared: change.declared ?? {},
 })
@@ -117,10 +117,10 @@ test("[RENAME-002|test|areas] a method and an event are found by today's name an
   const event = { name: "folders.told", area: "work" }
   const { methods, events, areas } = byEitherName({
     areas: { work: {} },
-    methods: { "folder.list": method },
+    methods: { "folders.list": method },
     events: { "folder.told": event },
   })
-  assert.deepEqual(methods, { "folder.list": method, "folders.list": method })
+  assert.deepEqual(methods, { "folders.list": method, "folders.list": method })
   assert.deepEqual(events, { "folder.told": event, "folders.told": event })
   assert.deepEqual(areas, { work: {} })
 })

@@ -1,5 +1,5 @@
 import { backoffMs } from "../domain/model/backoff.js"
-import type { ProductSessionReady } from "../protocol/product-types.js"
+import type { ConnectionReady } from "../protocol/product-types.js"
 import type {
   RequestDeadline,
   RpcRequester,
@@ -18,7 +18,7 @@ export type ConnectionState =
 
 export type ConnectedSession = {
   wire: SessionTransport
-  ready: ProductSessionReady
+  ready: ConnectionReady
   profile: "product"
   /** Authenticated socket URL owned by this exact transport. */
   url: string
@@ -81,7 +81,7 @@ export class ManagedSession implements RpcRequester, Connection {
   get state(): ConnectionState {
     return this.value
   }
-  get ready(): ProductSessionReady | undefined {
+  get ready(): ConnectionReady | undefined {
     return this.current?.ready
   }
   get url(): string | undefined {

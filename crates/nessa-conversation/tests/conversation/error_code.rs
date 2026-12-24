@@ -14,7 +14,7 @@ use nessa_agent_ports::agent_execution::{
     sessions::UnknownApp,
 };
 use nessa_agent_ports::agent_execution::{providers::ImageInputRefusal, sessions::StorageError};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 
 #[test]
 fn configuration_mismatch_is_not_a_transient_outage() {
@@ -22,14 +22,11 @@ fn configuration_mismatch_is_not_a_transient_outage() {
         ConversationError::Storage(StorageError::IdentityMismatch),
         ConversationError::Agent(AgentError::Storage(StorageError::IdentityMismatch)),
     ] {
-        assert_eq!(
-            error_code(&error),
-            ConversationErrorCode::ConversationConfigurationChanged
-        );
+        assert_eq!(error_code(&error), SessionErrorCode::SessionSetupChanged);
     }
     assert_eq!(
         error_code(&ConversationError::Unavailable),
-        ConversationErrorCode::TemporarilyUnavailable
+        SessionErrorCode::Busy
     );
 }
 
@@ -39,47 +36,47 @@ fn a_remote_hosts_refusals_are_unavailable_and_never_this_gateways_configuration
     for (refusal, code) in [
         (
             LeaseRefusal::EnvironmentUnreachable,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::EnvironmentBusy,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::AgentUnavailable,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::EnvironmentNotGranted,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::EnvironmentVersionMismatch,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::EnvironmentPlatformUnsupported,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::EnvironmentInstallFailed,
-            ConversationErrorCode::EnvironmentUnavailable,
+            SessionErrorCode::EnvironmentUnavailable,
         ),
         (
             LeaseRefusal::SandboxUnavailable,
-            ConversationErrorCode::SandboxUnavailable,
+            SessionErrorCode::SandboxUnavailable,
         ),
     ] {
         assert_eq!(error_code(&ConversationError::LeaseRefused(refusal)), code);
     }
     assert_eq!(
         error_code(&ConversationError::EnvironmentNotConfigured),
-        ConversationErrorCode::EnvironmentNotConfigured
+        SessionErrorCode::EnvironmentNotConfigured
     );
     // Where it runs cannot be read: the same as any unreadable saved state.
     assert_eq!(
         error_code(&ConversationError::PlacementUnreadable),
-        ConversationErrorCode::ConversationStateUnreadable
+        SessionErrorCode::SessionUnreadable
     );
 }
 
@@ -94,7 +91,7 @@ fn startup_deadline_is_distinguished_from_other_agent_failures() {
             let code = error_code(&ConversationError::Agent(AgentError::StartupDeadline(
                 AgentStartupStep::new(phase, context),
             )));
-            assert_eq!(code, ConversationErrorCode::AgentStartupDeadline);
+            assert_eq!(code, SessionErrorCode::AgentStartupDeadline);
             assert_eq!(code.as_str(), "agent_startup_deadline");
         }
     }
@@ -102,7 +99,7 @@ fn startup_deadline_is_distinguished_from_other_agent_failures() {
     // about whether the command was admitted.
     assert_eq!(
         error_code(&ConversationError::Agent(AgentError::Deadline)),
-        ConversationErrorCode::AgentOperationFailed
+        SessionErrorCode::AgentOperationFailed
     );
 }
 
@@ -117,7 +114,7 @@ fn attachment_readiness_and_stale_internal_authority_have_stable_codes() {
             error_code(&ConversationError::Agent(
                 AgentError::AttachmentUnavailable(phase)
             )),
-            ConversationErrorCode::TemporarilyUnavailable
+            SessionErrorCode::Busy
         );
     }
     for error in [
@@ -127,7 +124,7 @@ fn attachment_readiness_and_stale_internal_authority_have_stable_codes() {
     ] {
         assert_eq!(
             error_code(&ConversationError::Agent(error)),
-            ConversationErrorCode::AgentOperationFailed
+            SessionErrorCode::AgentOperationFailed
         );
     }
 }
@@ -168,7 +165,7 @@ fn a_close_that_failed_twice_is_named_for_the_conversation_that_did_not_close() 
     ] {
         assert_eq!(
             error_code(&closed),
-            ConversationErrorCode::AttachmentCleanupUnavailable
+            SessionErrorCode::AttachmentCleanupUnavailable
         );
     }
     // Not closed and not cleaned up: what the caller must act on is the close,
@@ -176,11 +173,11 @@ fn a_close_that_failed_twice_is_named_for_the_conversation_that_did_not_close() 
     for (agent, code) in [
         (
             ConversationError::Capacity,
-            ConversationErrorCode::ConversationCapacity,
+            SessionErrorCode::SessionLimitReached,
         ),
         (
             ConversationError::Agent(AgentError::Deadline),
-            ConversationErrorCode::AgentOperationFailed,
+            SessionErrorCode::AgentOperationFailed,
         ),
     ] {
         let both = ConversationError::CloseIncomplete {
@@ -199,40 +196,40 @@ fn an_image_message_refused_before_acceptance_says_which_kind_of_refusal_it_was(
     for (error, code) in [
         (
             AgentError::ImageInputRefused(ImageInputRefusal::AgentDoesNotAccept),
-            ConversationErrorCode::ImageInputUnsupported,
+            SessionErrorCode::ImageInputUnsupported,
         ),
         (
             AgentError::ImageInputRefused(ImageInputRefusal::NotOffered),
-            ConversationErrorCode::ImageInputUnsupported,
+            SessionErrorCode::ImageInputUnsupported,
         ),
         (
             AgentError::ImageInputRefused(ImageInputRefusal::MediaType(ImageMediaType::Webp)),
-            ConversationErrorCode::InvalidRequest,
+            SessionErrorCode::InvalidRequest,
         ),
         (
             AgentError::ImageInputRefused(ImageInputRefusal::ImageTooLarge {
                 size: 9,
                 max_bytes: 6,
             }),
-            ConversationErrorCode::InvalidRequest,
+            SessionErrorCode::InvalidRequest,
         ),
         (
             AgentError::MessageTooLarge {
                 encoded_bytes: 17,
                 max_bytes: 16,
             },
-            ConversationErrorCode::InvalidRequest,
+            SessionErrorCode::InvalidRequest,
         ),
         (
             AgentError::UserImage(UserImageError::Missing),
-            ConversationErrorCode::AttachmentUnavailable,
+            SessionErrorCode::AttachmentUnavailable,
         ),
     ] {
         assert_eq!(error_code(&ConversationError::Agent(error)), code);
     }
     assert_eq!(
         error_code(&ConversationError::ImagesUnsupported),
-        ConversationErrorCode::ImageInputUnsupported
+        SessionErrorCode::ImageInputUnsupported
     );
 }
 
@@ -258,7 +255,7 @@ fn state_this_gateway_cannot_read_is_permanent_and_says_so_on_the_wire() {
         // in the service, which these two are named in.
         assert_eq!(
             error_code(&ConversationError::Agent(failure)),
-            ConversationErrorCode::ConversationStateUnreadable
+            SessionErrorCode::SessionUnreadable
         );
     }
 
@@ -269,11 +266,11 @@ fn state_this_gateway_cannot_read_is_permanent_and_says_so_on_the_wire() {
     ] {
         assert_eq!(
             error_code(&ConversationError::Storage(unreadable.clone())),
-            ConversationErrorCode::ConversationStateUnreadable
+            SessionErrorCode::SessionUnreadable
         );
         assert_eq!(
             error_code(&ConversationError::Agent(AgentError::Storage(unreadable))),
-            ConversationErrorCode::ConversationStateUnreadable
+            SessionErrorCode::SessionUnreadable
         );
     }
 
@@ -284,7 +281,7 @@ fn state_this_gateway_cannot_read_is_permanent_and_says_so_on_the_wire() {
         error_code(&ConversationError::Agent(AgentError::Storage(
             StorageError::IdentityMismatch
         ))),
-        ConversationErrorCode::ConversationConfigurationChanged
+        SessionErrorCode::SessionSetupChanged
     );
 
     // Storage failures that are *not* about unreadable state keep the general
@@ -299,11 +296,11 @@ fn state_this_gateway_cannot_read_is_permanent_and_says_so_on_the_wire() {
             error_code(&ConversationError::Agent(AgentError::Storage(
                 transient.clone()
             ))),
-            ConversationErrorCode::AgentOperationFailed
+            SessionErrorCode::AgentOperationFailed
         );
         assert_eq!(
             error_code(&ConversationError::Storage(transient)),
-            ConversationErrorCode::ConversationStorageUnavailable
+            SessionErrorCode::Unavailable
         );
     }
 }
@@ -312,7 +309,7 @@ fn state_this_gateway_cannot_read_is_permanent_and_says_so_on_the_wire() {
 fn a_deleted_conversation_and_an_unfinished_deletion_have_their_own_codes() {
     assert_eq!(
         error_code(&ConversationError::Deleted),
-        ConversationErrorCode::ConversationDeleted
+        SessionErrorCode::SessionDeleted
     );
     let unfinished = |failures: DeletionFailures| {
         error_code(&ConversationError::DeletionIncomplete(Box::new(failures)))
@@ -393,7 +390,7 @@ fn a_deleted_conversation_and_an_unfinished_deletion_have_their_own_codes() {
     ] {
         assert_eq!(
             unfinished(failures.clone()),
-            ConversationErrorCode::ConversationErasureIncomplete,
+            SessionErrorCode::SessionEraseIncomplete,
             "{failures:?}"
         );
     }
@@ -416,7 +413,7 @@ fn a_deleted_conversation_and_an_unfinished_deletion_have_their_own_codes() {
     ] {
         assert_eq!(
             unfinished(failures.clone()),
-            ConversationErrorCode::AuditUnavailable,
+            SessionErrorCode::AuditUnavailable,
             "{failures:?}"
         );
     }
@@ -460,7 +457,7 @@ fn a_message_naming_an_app_the_session_never_saw_is_an_invalid_request() {
     for unknown in [UnknownApp::NoMcpToolCall, UnknownApp::DifferentMcpTool] {
         assert_eq!(
             error_code(&ConversationError::Agent(AgentError::UnknownApp(unknown))),
-            ConversationErrorCode::InvalidRequest
+            SessionErrorCode::InvalidRequest
         );
     }
 }
@@ -474,11 +471,11 @@ fn spec_agent_031_an_agent_no_longer_offered_is_agent_unavailable_wherever_it_wa
             AttachmentFailureCode::AgentUnavailable,
         ))),
     ] {
-        assert_eq!(error_code(&error), ConversationErrorCode::AgentUnavailable);
+        assert_eq!(error_code(&error), SessionErrorCode::AgentUnavailable);
     }
     assert_eq!(
         error_code(&ConversationError::AgentNotConfigured),
-        ConversationErrorCode::AgentNotConfigured
+        SessionErrorCode::AgentNotConfigured
     );
     assert_eq!(
         error_code(&ConversationError::Agent(
@@ -486,6 +483,6 @@ fn spec_agent_031_an_agent_no_longer_offered_is_agent_unavailable_wherever_it_wa
                 AttachmentFailureCode::Provider,
             ),)
         )),
-        ConversationErrorCode::AgentOperationFailed
+        SessionErrorCode::AgentOperationFailed
     );
 }

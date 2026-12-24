@@ -1,7 +1,7 @@
 use nessa_contract_cloud::shapes::{
-    PageChangeResult, PageDeleteParams, PageDeleteResult, PagePublishParams, PageReplaceLinkParams,
-    PageRestoreParams, PageSetAccessParams, PageSetLiveParams, PageSetOptionsParams,
-    PageTakeDownParams,
+    PageChangeResult, PagesDeleteParams, PagesDeleteResult, PagesPublishParams,
+    PagesReplaceLinkParams, PagesRestoreReleaseParams, PagesSetAccessParams, PagesSetLiveParams,
+    PagesSetOptionsParams, PagesUnpublishParams,
 };
 use nessa_gateway_frame::Caller;
 use nessa_publish::application::{LiveSettings, PageView, Restore, SetAccess};
@@ -22,7 +22,7 @@ fn changed(request_id: String, view: &PageView) -> Changed {
 pub(super) async fn publish(
     area: &PagesArea,
     caller: &Caller,
-    asked: PagePublishParams,
+    asked: PagesPublishParams,
 ) -> Changed {
     let pages = area.pages()?;
     let publish = publish_of(asked)?;
@@ -33,10 +33,10 @@ pub(super) async fn publish(
 pub(super) async fn restore(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageRestoreParams,
+    asked: PagesRestoreReleaseParams,
 ) -> Changed {
     let pages = area.pages()?;
-    let ask = ask(asked.request_id, asked.page_id, asked.expected_change)?;
+    let ask = ask(asked.request_id, asked.page_id, asked.if_revision)?;
     let back = Restore {
         release: release_id(&asked.release)?.to_owned(),
         from_draft: asked.from_draft.unwrap_or(false),
@@ -48,11 +48,11 @@ pub(super) async fn restore(
 pub(super) async fn set_access(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageSetAccessParams,
+    asked: PagesSetAccessParams,
 ) -> Changed {
     let pages = area.pages()?;
     let set = SetAccess {
-        ask: ask(asked.request_id, asked.page_id, asked.expected_change)?,
+        ask: ask(asked.request_id, asked.page_id, asked.if_revision)?,
         access: access(asked.access, asked.name)?,
     };
     let done = pages.set_access(&person(caller.session()), &set).await;
@@ -62,10 +62,10 @@ pub(super) async fn set_access(
 pub(super) async fn replace_link(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageReplaceLinkParams,
+    asked: PagesReplaceLinkParams,
 ) -> Changed {
     let pages = area.pages()?;
-    let ask = ask(asked.request_id, asked.page_id, asked.expected_change)?;
+    let ask = ask(asked.request_id, asked.page_id, asked.if_revision)?;
     let done = pages.replace_link(&person(caller.session()), &ask).await;
     changed(ask.request, &done.map_err(refused)?)
 }
@@ -73,10 +73,10 @@ pub(super) async fn replace_link(
 pub(super) async fn set_options(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageSetOptionsParams,
+    asked: PagesSetOptionsParams,
 ) -> Changed {
     let pages = area.pages()?;
-    let ask = ask(asked.request_id, asked.page_id, asked.expected_change)?;
+    let ask = ask(asked.request_id, asked.page_id, asked.if_revision)?;
     let wanted = options(&asked.options);
     let by = person(caller.session());
     let done = pages.set_options(&by, &ask, &wanted).await;
@@ -86,10 +86,10 @@ pub(super) async fn set_options(
 pub(super) async fn set_live(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageSetLiveParams,
+    asked: PagesSetLiveParams,
 ) -> Changed {
     let pages = area.pages()?;
-    let ask = ask(asked.request_id, asked.page_id, asked.expected_live_change)?;
+    let ask = ask(asked.request_id, asked.page_id, asked.if_live_revision)?;
     let settings = LiveSettings {
         together: asked.together,
         anyone: asked.anyone.map(anyone),
@@ -103,10 +103,10 @@ pub(super) async fn set_live(
 pub(super) async fn take_down(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageTakeDownParams,
+    asked: PagesUnpublishParams,
 ) -> Changed {
     let pages = area.pages()?;
-    let ask = ask(asked.request_id, asked.page_id, asked.expected_change)?;
+    let ask = ask(asked.request_id, asked.page_id, asked.if_revision)?;
     let done = pages.take_down(&person(caller.session()), &ask).await;
     changed(ask.request, &done.map_err(refused)?)
 }
@@ -114,13 +114,13 @@ pub(super) async fn take_down(
 pub(super) async fn delete(
     area: &PagesArea,
     caller: &Caller,
-    asked: PageDeleteParams,
-) -> Result<PageDeleteResult, Refusal> {
+    asked: PagesDeleteParams,
+) -> Result<PagesDeleteResult, Refusal> {
     let pages = area.pages()?;
-    let ask = ask(asked.request_id, asked.page_id, asked.expected_change)?;
+    let ask = ask(asked.request_id, asked.page_id, asked.if_revision)?;
     let deleted = pages.delete(&person(caller.session()), &ask).await;
     deleted.map_err(refused)?;
-    Ok(PageDeleteResult {
+    Ok(PagesDeleteResult {
         request_id: ask.request,
         page_id: ask.page,
     })

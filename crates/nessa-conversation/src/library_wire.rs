@@ -4,13 +4,13 @@ use nessa_product_values::shapes::{ArtifactKind, ArtifactPlace};
 use crate::application::{library_place, ArtifactKind as Kind};
 
 pub fn place_asked(place: &ArtifactPlace) -> Option<Place> {
-    library_place(place.folder_id.as_deref(), place.channel_id.as_deref())
+    library_place(place.folder_id.as_deref(), place.project_id.as_deref())
 }
 
 pub fn place_told(place: &Place) -> ArtifactPlace {
     ArtifactPlace {
         folder_id: place.folder().map(|id| id.to_string()),
-        channel_id: place.project().map(|project| project.as_str().to_owned()),
+        project_id: place.project().map(|project| project.as_str().to_owned()),
     }
 }
 
@@ -44,7 +44,7 @@ mod tests {
     fn asked(folder: Option<&str>, channel: Option<&str>) -> ArtifactPlace {
         ArtifactPlace {
             folder_id: folder.map(str::to_owned),
-            channel_id: channel.map(str::to_owned),
+            project_id: channel.map(str::to_owned),
         }
     }
 
@@ -53,7 +53,7 @@ mod tests {
         for (folder, channel) in [(None, None), (Some(FOLDER), None), (None, Some(PROJECT))] {
             let read = place_told(&place_asked(&asked(folder, channel)).unwrap());
             assert_eq!(
-                (read.folder_id.as_deref(), read.channel_id.as_deref()),
+                (read.folder_id.as_deref(), read.project_id.as_deref()),
                 (folder, channel)
             );
         }

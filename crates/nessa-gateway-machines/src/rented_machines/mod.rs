@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use nessa_contract_machines::methods::{
-    ComputeAccounts, ComputeAddresses, ComputeConnect, ComputeDisconnect, ComputeGroup,
-    ComputeGroups, ComputeOffers, ComputePrices, ComputeReadJob, ComputeRun, ComputeStart,
-    ComputeStartJob, ComputeStop, ComputeStopJob,
+    ComputeAccountsConnect, ComputeAccountsDisconnect, ComputeAccountsList, ComputeGroupsGet,
+    ComputeGroupsList, ComputeGroupsListAddresses, ComputeGroupsRunScript, ComputeGroupsStart,
+    ComputeGroupsStop, ComputeJobsGet, ComputeJobsStart, ComputeJobsStop, ComputeOffersList,
+    ComputePricesList,
 };
 use nessa_gateway_frame::{Caller, Routes};
 
@@ -24,20 +25,20 @@ impl RentedMachinesArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ComputeAccounts, _>(&area)
-            .on::<ComputeConnect, _>(&area)
-            .on::<ComputeDisconnect, _>(&area)
-            .on::<ComputeOffers, _>(&area)
-            .on::<ComputePrices, _>(&area)
-            .on::<ComputeGroups, _>(&area)
-            .on::<ComputeGroup, _>(&area)
-            .on::<ComputeStart, _>(&area)
-            .on::<ComputeStop, _>(&area)
-            .on::<ComputeAddresses, _>(&area)
-            .on::<ComputeRun, _>(&area)
-            .on::<ComputeStartJob, _>(&area)
-            .on::<ComputeReadJob, _>(&area)
-            .on::<ComputeStopJob, _>(&area)
+            .on::<ComputeAccountsList, _>(&area)
+            .on::<ComputeAccountsConnect, _>(&area)
+            .on::<ComputeAccountsDisconnect, _>(&area)
+            .on::<ComputeOffersList, _>(&area)
+            .on::<ComputePricesList, _>(&area)
+            .on::<ComputeGroupsList, _>(&area)
+            .on::<ComputeGroupsGet, _>(&area)
+            .on::<ComputeGroupsStart, _>(&area)
+            .on::<ComputeGroupsStop, _>(&area)
+            .on::<ComputeGroupsListAddresses, _>(&area)
+            .on::<ComputeGroupsRunScript, _>(&area)
+            .on::<ComputeJobsStart, _>(&area)
+            .on::<ComputeJobsGet, _>(&area)
+            .on::<ComputeJobsStop, _>(&area)
     }
 }
 

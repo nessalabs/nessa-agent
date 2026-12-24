@@ -27,7 +27,7 @@ describe("native vault transport", () => {
   })
   it("drops arbitrary native failure messages", async () => {
     host.vaultCommand.mockResolvedValue({ ok: false, code: "bad private payload" })
-    await expect(nativeVault.status()).rejects.toThrow("vault_unavailable")
+    await expect(nativeVault.status()).rejects.toThrow("unavailable")
   })
   it.each([
     { state: "locked" },
@@ -37,7 +37,7 @@ describe("native vault transport", () => {
   ])("refuses a status that is not exactly one", async (status) => {
     host.vaultCommand.mockResolvedValueOnce({ ok: true, status })
     await expect(nativeVault.status()).rejects.toMatchObject({
-      code: "vault_unavailable",
+      code: "unavailable",
     })
   })
   it("does not replay a change after native timeout or malformed response", async () => {
@@ -45,17 +45,17 @@ describe("native vault transport", () => {
     host.vaultCommand.mockRejectedValueOnce(new Error("synthetic lost response"))
     await expect(
       nativeVault.changePassphrase("synthetic replacement phrase"),
-    ).rejects.toThrow("vault_change_not_confirmed")
+    ).rejects.toThrow("vault_change_unconfirmed")
     host.vaultCommand.mockResolvedValueOnce({ ok: true, status: { state: "unknown" } })
     await expect(
       nativeVault.changePassphrase("synthetic replacement phrase"),
-    ).rejects.toThrow("vault_change_not_confirmed")
+    ).rejects.toThrow("vault_change_unconfirmed")
     expect(host.vaultCommand).toHaveBeenCalledTimes(2)
   })
   it.each([
-    ["vault_busy", "vault_busy"],
-    ["forbidden", "vault_forbidden"],
-    ["vault_unavailable", "vault_unavailable"],
+    ["busy", "busy"],
+    ["not_allowed", "vault_forbidden"],
+    ["unavailable", "unavailable"],
   ])("preserves known pre-dispatch rejection %s", async (native, expected) => {
     host.vaultCommand.mockClear()
     host.vaultCommand.mockRejectedValueOnce(native)
@@ -69,25 +69,25 @@ describe("native vault transport", () => {
     { ok: true },
     { ok: true, status: { state: "unlocked" } },
     { ok: true, status: { state: "locked", key: "synthetic" } },
-    { ok: false, code: "vault_busy", status: { state: "locked" } },
-    { ok: true, status: { state: "locked" }, code: "vault_busy" },
+    { ok: false, code: "busy", status: { state: "locked" } },
+    { ok: true, status: { state: "locked" }, code: "busy" },
   ])("rejects malformed or unsealed change success without replay", async (reply) => {
     host.vaultCommand.mockClear()
     host.vaultCommand.mockResolvedValueOnce(reply)
     await expect(
       nativeVault.changePassphrase("synthetic replacement phrase"),
-    ).rejects.toMatchObject({ code: "vault_change_not_confirmed" })
+    ).rejects.toMatchObject({ code: "vault_change_unconfirmed" })
     expect(host.vaultCommand).toHaveBeenCalledTimes(1)
   })
   it("rejects a prototype-supplied refusal discriminator", async () => {
     const reply = Object.assign(Object.create({ ok: false }), {
-      code: "vault_busy",
+      code: "busy",
       extra: true,
     })
     host.vaultCommand.mockResolvedValueOnce(reply)
     await expect(
       nativeVault.changePassphrase("synthetic replacement phrase"),
-    ).rejects.toMatchObject({ code: "vault_change_not_confirmed" })
+    ).rejects.toMatchObject({ code: "vault_change_unconfirmed" })
   })
 })
 describe("native Touch ID transport", () => {
@@ -114,7 +114,7 @@ describe("native Touch ID transport", () => {
       host.vaultBiometrics.mockResolvedValueOnce(odd)
     for (let i = 0; i < 3; i += 1)
       expect(await biometrics.status()).toEqual({ available: false, saved: false })
-    host.vaultBiometrics.mockRejectedValueOnce("forbidden")
+    host.vaultBiometrics.mockRejectedValueOnce("not_allowed")
     expect(await biometrics.status()).toEqual({ available: false, saved: false })
   })
   it("answers a fingerprint unlock as the vault's reply, and keeps only known refusals", async () => {
@@ -135,12 +135,16 @@ describe("native Touch ID transport", () => {
       code: "biometric_cancelled",
     })
     host.vaultBiometrics.mockRejectedValueOnce("a private native message")
-    await expect(biometrics.unlock()).rejects.toMatchObject({ code: "vault_unavailable" })
+    await expect(biometrics.unlock()).rejects.toMatchObject({ code: "unavailable" })
   })
 })
 
 describe("the recovery code", () => {
-  const status = { state: "unlocked", ...standing, recoveryCodeSetAt: 1_798_000_000_000 }
+  const status = {
+    state: "unlocked",
+    ...standing,
+    recoveryCodeSetAtMs: 1_798_000_000_000,
+  }
   it("[VAULTSCREEN-008|test|native-operations] passes each step to the app once", async () => {
     host.vaultCommand.mockClear()
     host.vaultCommand.mockResolvedValueOnce({ ok: true, made: { code: "AAAA-BBBB" } })
@@ -174,7 +178,7 @@ describe("the recovery code", () => {
     expect(host.vaultCommand).toHaveBeenCalledTimes(2)
     host.vaultCommand.mockResolvedValueOnce({ ok: true, made: {} })
     await expect(nativeVault.makeRecoveryCode()).rejects.toMatchObject({
-      code: "vault_unavailable",
+      code: "unavailable",
     })
   })
 })
@@ -183,7 +187,7 @@ it("[VAULTSCREEN-008|test|native-one-at-a-time] a read and a command never overl
   let using = 0
   host.vaultCommand.mockReset()
   host.vaultCommand.mockImplementation(async ({ operation }: { operation: string }) => {
-    if (using > 0) throw "vault_busy"
+    if (using > 0) throw "busy"
     using += 1
     await new Promise((done) => setTimeout(done, 2))
     using -= 1
@@ -200,6 +204,6 @@ it("[VAULTSCREEN-008|test|native-one-at-a-time] a read and a command never overl
   expect(await again).toBe("AAAA")
   expect((await after).state).toBe("unlocked")
   const first = nativeVault.unlock("one")
-  await expect(nativeVault.unlock("two")).rejects.toMatchObject({ code: "vault_busy" })
+  await expect(nativeVault.unlock("two")).rejects.toMatchObject({ code: "busy" })
   expect(await first).toBe("unlocked")
 })

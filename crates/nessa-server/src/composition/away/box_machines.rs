@@ -25,10 +25,10 @@ use workspace_sdk::{
 use zeroize::Zeroizing;
 
 const CALL_WAIT: Duration = Duration::from_secs(90);
-const LEND: &str = "awayKey.lend";
+const LEND: &str = "awayKeys.lend";
 const FITS_IN_A_PIPE: usize = 4096;
 const UNSENT: &str = "transport";
-const NO_SESSION: [&str; 2] = ["conversation_not_found", "conversation_deleted"];
+const NO_SESSION: [&str; 2] = ["session_not_found", "session_deleted"];
 const CONNECT: &str = "connect Boat or another cloud in Settings first";
 
 pub(super) struct BoxMachines {
@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn spec_away_013_only_the_gateways_own_answer_says_that_a_session_is_gone() {
-        let gone = r#"{"ok":false,"code":"conversation_not_found"}"#;
+        let gone = r#"{"ok":false,"code":"session_not_found"}"#;
         assert_eq!(not_done(gone, ""), AwayError::NoSession);
         let refused = r#"{"ok":false,"code":"model_unavailable"}"#;
         assert_eq!(

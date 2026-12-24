@@ -14,7 +14,7 @@ const LOOSE = '.issues-side [data-space^="~general/"]'
 
 const project = {
   owner: { kind: "person", id: "owner" },
-  channelId: PROJECT_ID,
+  projectId: PROJECT_ID,
   name: PROJECT_NAME,
   folder: "/tmp/one-terminal",
   folderMade: true,
@@ -23,7 +23,7 @@ const project = {
   approvalMode: "ask",
   notes: "",
   createdAtMs: 1_000,
-  coordinatorConversationId: "11111111-2222-4333-8444-555555555553",
+  coordinatorSessionId: "11111111-2222-4333-8444-555555555553",
   coordinatorOn: false,
   place: { version: 1, homeBox: null, twins: [] },
   twinOf: null,
@@ -31,7 +31,7 @@ const project = {
 
 const terminal = {
   terminalId: TERMINAL_ID,
-  channelId: PROJECT_ID,
+  projectId: PROJECT_ID,
   title: "Build shell",
   kind: "shell",
   requestId: "req-one-terminal",
@@ -43,10 +43,10 @@ const terminal = {
 }
 
 const answer: ScriptedGatewayHandler = (method) => {
-  if (method === "channel.list")
+  if (method === "projects.list")
     return { ok: true, payload: { channels: [project], complete: true } }
-  if (method === "terminal.list") return { ok: true, payload: { terminals: [terminal] } }
-  if (method.startsWith("terminal.")) return { ok: true, payload: {} }
+  if (method === "terminals.list") return { ok: true, payload: { terminals: [terminal] } }
+  if (method.startsWith("terminals.")) return { ok: true, payload: {} }
   return undefined
 }
 
@@ -99,21 +99,21 @@ export default story(
       now: () => 1_700_000_200_000,
       desktopHost: true,
       methods: [
-        "server.health",
-        "channel.list",
-        "conversation.followList",
-        "terminal.list",
-        "terminal.attach",
-        "terminal.focus",
-        "terminal.fit",
-        "terminal.detach",
-        "terminal.input",
-        "agents.describe",
+        "gateway.getHealth",
+        "projects.list",
+        "sessions.followList",
+        "terminals.list",
+        "terminals.attach",
+        "terminals.focus",
+        "terminals.fit",
+        "terminals.detach",
+        "terminals.write",
+        "agents.listDetails",
         "agents.list",
         "agents.follow",
         "follows.stop",
-        "remote.list",
-        "voice.status",
+        "remoteGateways.list",
+        "voice.getStatus",
       ],
       handle: answer,
       beforeGoto: async (page) => {

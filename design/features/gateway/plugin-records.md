@@ -63,7 +63,7 @@ Sources:
 
 | Order | Result |
 | --- | --- |
-| Two writers expect the same revision | The first lands; the second is refused `app_record_conflict` with the revision held now |
+| Two writers expect the same revision | The first lands; the second is refused `revision_moved` with the revision held now |
 | A write lands while a list is being paged | The record is on a later page, once |
 | A deletion lands while a list is being paged | The next page starts again and says so |
 | The app is uninstalled while an agent works | The write is refused; nothing is kept |
@@ -89,7 +89,7 @@ Sources:
 ## Verification
 
 - PLUGREC-001, 002: `proof_plugrec_*` in `crates/nessa-apps-core/src/record_proofs.rs`.
-- PLUGREC-003: `spec_plugrec_003_*` in `crates/nessa-gateway-work/tests/records.rs`, and the `record.*` rows of `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`.
+- PLUGREC-003: `spec_plugrec_003_*` in `crates/nessa-gateway-work/tests/records.rs`, and the `records.*` rows of `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`.
 - PLUGREC-004, 005: `spec_plugrec_004_*`, `spec_plugrec_005_*` in `crates/nessa-app-package/tests/records.rs`; the frame sizes in `crates/nessa-gateway-work/tests/records.rs`.
 - PLUGREC-006: `spec_plugrec_006_*` in `crates/nessa-conversation-stores/tests/conversation/access_policy.rs` (every subject, chat and holding), `agent_tools.rs` beside it (admission and its audit), and `crates/nessa-server/tests/composition/record_tools.rs` (what the tools answer).
 - PLUGREC-007: `spec_plugrec_007_*` in `crates/nessa-gateway-work/tests/records.rs`.

@@ -41,7 +41,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 /// The refusal an opening on an account it may not use gets.
 pub const ACCOUNT_UNAVAILABLE: &str = "account_unavailable";
 /// The refusal an opening gets when the registry could not record it.
-pub const ACCOUNT_STORE_UNAVAILABLE: &str = "account_store_unavailable";
+pub const ACCOUNT_STORE_UNAVAILABLE: &str = "unavailable";
 
 /// One process record: what the registry wrote at admission.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,12 +1,13 @@
 use async_trait::async_trait;
 use nessa_contract_people::methods::{
-    EnterpriseInvites, EnterpriseInvitesError, EnterprisePeople, EnterprisePeopleError,
-    EnterpriseStatus, EnterpriseStatusError,
+    EnterpriseGet, EnterpriseGetError, EnterpriseListInvites, EnterpriseListInvitesError,
+    EnterpriseListPeople, EnterpriseListPeopleError,
 };
 use nessa_contract_people::shapes::{
-    EnterpriseInviteIssuer, EnterpriseInvitesResult, EnterpriseOpenInvite, EnterpriseOrganization,
-    EnterprisePeopleOrg, EnterprisePeopleParams, EnterprisePeoplePerson, EnterprisePeopleResult,
-    EnterpriseRole, EnterpriseStatusResult, EnterpriseViewAge,
+    EnterpriseGetResult, EnterpriseInviteIssuer, EnterpriseListInvitesResult,
+    EnterpriseListPeopleParams, EnterpriseListPeopleResult, EnterpriseOpenInvite,
+    EnterpriseOrganization, EnterprisePeopleOrg, EnterprisePeoplePerson, EnterpriseRole,
+    EnterpriseViewAge,
 };
 use nessa_enterprise::application::{
     AdminPeopleAnswer, AdminPerson, MAX_ADMIN_PEOPLE_PAGE, MAX_ADMIN_PEOPLE_QUERY_BYTES,
@@ -26,24 +27,22 @@ use super::{view_of, well_formed, EnterpriseArea};
 const CURSOR_ROOM: usize = 256;
 
 #[async_trait]
-impl Handle<EnterpriseStatus> for EnterpriseArea {
+impl Handle<EnterpriseGet> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<EnterpriseStatusResult, Refused<EnterpriseStatusError>> {
+    ) -> Result<EnterpriseGetResult, Refused<EnterpriseGetError>> {
         let linked = self.linked()?;
         let admin = self.is_admin_here(caller).await?;
         let status = status_of(&linked.link, admin, self.clock.unix_milliseconds());
-        let status = status.ok_or(Refused::Because(
-            EnterpriseStatusError::EnterpriseUnavailable,
-        ))?;
+        let status = status.ok_or(Refused::Because(EnterpriseGetError::Unavailable))?;
         Ok(told(status, LISTED_ROOM_BYTES))
     }
 }
 
-pub(super) fn told(status: Status, room: usize) -> EnterpriseStatusResult {
-    let mut answer = EnterpriseStatusResult {
+pub(super) fn told(status: Status, room: usize) -> EnterpriseGetResult {
+    let mut answer = EnterpriseGetResult {
         enterprise_id: status.enterprise.as_str().to_owned(),
         name: status.name,
         of_one: status.of_one,
@@ -86,12 +85,12 @@ fn organization(row: StatusRow) -> EnterpriseOrganization {
 }
 
 #[async_trait]
-impl Handle<EnterpriseInvites> for EnterpriseArea {
+impl Handle<EnterpriseListInvites> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<EnterpriseInvitesResult, Refused<EnterpriseInvitesError>> {
+    ) -> Result<EnterpriseListInvitesResult, Refused<EnterpriseListInvitesError>> {
         let linked = self.linked()?;
         let may_list = if view_of(linked)?.of_one() {
             self.is_admin_here(caller).await?
@@ -101,12 +100,12 @@ impl Handle<EnterpriseInvites> for EnterpriseArea {
         if !may_list {
             return Err(Refused::Shared(SharedRefusal::NotAllowed));
         }
-        let open = linked.invites().ok_or(Refused::Because(
-            EnterpriseInvitesError::EnterpriseUnavailable,
-        ))?;
+        let open = linked
+            .invites()
+            .ok_or(Refused::Because(EnterpriseListInvitesError::Unavailable))?;
         let open = open.into_iter().map(open_invite).collect();
         let (invites, complete) = fit(open, MAX_OPEN_INVITES, LISTED_ROOM_BYTES);
-        Ok(EnterpriseInvitesResult { invites, complete })
+        Ok(EnterpriseListInvitesResult { items, complete })
     }
 }
 
@@ -123,12 +122,12 @@ fn open_invite(open: OpenInvite) -> EnterpriseOpenInvite {
 }
 
 #[async_trait]
-impl Handle<EnterprisePeople> for EnterpriseArea {
+impl Handle<EnterpriseListPeople> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: EnterprisePeopleParams,
-    ) -> Result<EnterprisePeopleResult, Refused<EnterprisePeopleError>> {
+        params: EnterpriseListPeopleParams,
+    ) -> Result<EnterpriseListPeopleResult, Refused<EnterpriseListPeopleError>> {
         let query = params.query.as_deref();
         well_formed(
             query
@@ -148,12 +147,12 @@ impl Handle<EnterprisePeople> for EnterpriseArea {
         let page = match found {
             AdminPeopleAnswer::Page(page) => page,
             AdminPeopleAnswer::Refused(refusal) => {
-                return Err(Refused::Because(EnterprisePeopleError::because(refusal)))
+                return Err(Refused::Because(EnterpriseListPeopleError::because(
+                    refusal,
+                )))
             }
             AdminPeopleAnswer::Unavailable => {
-                return Err(Refused::Because(
-                    EnterprisePeopleError::EnterpriseUnavailable,
-                ))
+                return Err(Refused::Because(EnterpriseListPeopleError::Unavailable))
             }
         };
         let rows = page.people.into_iter().map(person).collect();
@@ -167,7 +166,7 @@ impl Handle<EnterprisePeople> for EnterpriseArea {
         } else {
             people.last().map(|last| last.person.clone())
         };
-        Ok(EnterprisePeopleResult { people, after })
+        Ok(EnterpriseListPeopleResult { items, next })
     }
 }
 

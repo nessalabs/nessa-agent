@@ -236,7 +236,7 @@ export default story(
         "--client",
         "laptop",
       )
-      assert.equal(wrong.receipt?.refusal, "wrongGateway")
+      assert.equal(wrong.receipt?.refusal, "wrong_gateway")
 
       const firstFile = join(scratch, "first.credential")
       writeFileSync(firstFile, issued.receipt?.credential ?? "", { mode: 0o600 })
@@ -275,7 +275,7 @@ export default story(
       const [tcpHost, tcpPort] = listening.tcp.split(":")
       const listed = processes.run(
         nessa,
-        ["call", "credential.list", "--params", "{}", "--credential-file", secondFile],
+        ["call", "credentials.list", "--params", "{}", "--credential-file", secondFile],
         {
           ...environment,
           NESSA_HOST: tcpHost,

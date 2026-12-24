@@ -29,14 +29,14 @@ export default story(
     }
     await Promise.all(
       ids.map(async (conversationId, index) => {
-        await newChat(client, { conversationId, agent: agent.kind })
+        await newChat(client, { sessionId: conversationId, agent: agent.kind })
         await sendText(client, conversationId, `alpha perf seeded turn ${index + 1}`)
       }),
     )
     await waitFor(
       async () => {
         const views = await Promise.all(
-          ids.map((id) => client.sessions.get({ conversationId: id })),
+          ids.map((id) => client.sessions.get({ sessionId: id })),
         )
         return views.every(
           (view) =>

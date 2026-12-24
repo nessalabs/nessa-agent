@@ -1,5 +1,5 @@
 /**
- * The AWS setup's words: what `cloud.aws.*` says of the open setup, read
+ * The AWS setup's words: what `awsSetup.*` says of the open setup, read
  * into the page that shows it (`docs/state/services/gateway/aws-team-gateway-setup.md`).
  * The gateway owns the setup and every step of it; this only says which page
  * a view is, which of two answers is the later one, and how a change set

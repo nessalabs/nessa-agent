@@ -27,7 +27,7 @@ these classes is a process-wide mutable singleton.
 
 ```mermaid
 classDiagram
-    class ConversationRuntime {
+    class SessionRuntime {
         describeBinding()
         createConversation()
         loadConversation()
@@ -67,14 +67,14 @@ classDiagram
         surfaceInstanceId
         causeReference
     }
-    ConversationRuntime "1" *-- "many" ConversationCoordinator : owns
-    ConversationRuntime --> EffectiveCapabilities : builds from parsed metadata
+    SessionRuntime "1" *-- "many" ConversationCoordinator : owns
+    SessionRuntime --> EffectiveCapabilities : builds from parsed metadata
     ConversationCoordinator --> EffectiveCapabilities : local validation
     ConversationCoordinator --> Conversation : loads and commits decisions
     Conversation "1" *-- "many" Turn : owns turn identities and active slot
-    ConversationCoordinator --> ConversationEvent : commits proposed facts
-    Conversation ..> ConversationEvent : returns decisions
-    class ConversationEvent {
+    ConversationCoordinator --> SessionEvent : commits proposed facts
+    Conversation ..> SessionEvent : returns decisions
+    class SessionEvent {
         domain facts
     }
     ConversationCoordinator --> RunHealthPolicy : evaluates observations
@@ -83,11 +83,11 @@ classDiagram
 
 | Role and layer | What its functions do |
 | --- | --- |
-| `ConversationRuntime` — application | `describeBinding` returns the current capability snapshot and setup status. `createConversation` resolves retries, saves creation, and supervises initialization. `loadConversation` rebuilds existing state without starting a provider. `routeCommand` locates the owning coordinator. `shutdown` stops new work and closes owned resources in order |
+| `SessionRuntime` — application | `describeBinding` returns the current capability snapshot and setup status. `createConversation` resolves retries, saves creation, and supervises initialization. `loadConversation` rebuilds existing state without starting a provider. `routeCommand` locates the owning coordinator. `shutdown` stops new work and closes owned resources in order |
 | `ConversationCoordinator` — application | `acceptPrompt` saves one accepted turn before execution. `acceptSteer` saves guidance for the same active turn when supported. `requestStop` starts the shared cleanup flow. `answerInteraction` resolves the exact pending interaction. `applyProviderUpdate` checks ownership and saves normalized results. `applyHealthDecision` records and applies an allowed policy action. `reconcile` restores known state without repeating uncertain work |
 | `EffectiveCapabilities` — SDK immutable value | Carries boolean features and applicable constraints from the configured execution path. Pure `validate` checks command requirements locally. It knows no authorization policy or turn lifecycle |
 | `ModelMetadata` — descriptive data | JSON entries parsed at startup and keyed by provider/model ID. Required feature fields are booleans; missing models are configuration errors. No provider request logic or mutable turn state |
-| `Conversation` — domain aggregate root | `decide` checks invariants and returns proposed ConversationEvent values, or a domain rejection. It owns the single active-turn slot, exact-turn controls, and interaction validity. `apply` applies committed domain events. `currentTurn` exposes the relevant domain state. It does not load an entire transcript into memory |
+| `Conversation` — domain aggregate root | `decide` checks invariants and returns proposed SessionEvent values, or a domain rejection. It owns the single active-turn slot, exact-turn controls, and interaction validity. `apply` applies committed domain events. `currentTurn` exposes the relevant domain state. It does not load an entire transcript into memory |
 | `Turn` — domain entity inside Conversation | Owns its identity and canonical state transitions. `canApply`, `transition`, and `isFinal` implement those pure rules for the aggregate. Callers cannot bypass Conversation to mutate a Turn independently. No provider, transport, UI, or application DTO imports |
 | `RunHealthPolicy` — domain decision using domain observations/config | `assess` derives healthy/quiet/suspected-stuck/unknown. `decideAction` recommends report, probe, or Stop under the effective configuration. It never changes a turn, starts a replacement, or kills a process itself |
 | `ActionContext` — application value | Carries verified actor, surface, optional instance, and cause. It is immutable for the accepted action. The record adds its IDs, time, input, and receipt. Domain code receives translated domain values where needed |
@@ -149,7 +149,7 @@ imply one crate or package per box.
 
 ## Domain events and durable records
 
-Use a small typed `ConversationEvent` family for facts decided by the aggregate.
+Use a small typed `SessionEvent` family for facts decided by the aggregate.
 Commands express intent; domain events express the resulting domain decision.
 A returned event is pending until its durable commit is confirmed. It must not be
 published as an accepted fact or trigger external work before then.

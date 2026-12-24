@@ -265,7 +265,7 @@ export default story(
       assert.equal(added.receipt?.ok, true)
       assert.equal(added.receipt?.version, "0.0.1")
       const gatewayId = added.receipt?.gatewayId as string
-      const rows = (call("remote.list").items ?? []) as readonly RemoteRow[]
+      const rows = (call("remoteGateways.list").items ?? []) as readonly RemoteRow[]
       assert.equal(rows.length, 1)
       assert.equal(rows[0].sshAlias, "box")
       assert.equal(rows[0].gatewayId, gatewayId)
@@ -283,7 +283,10 @@ export default story(
       )
       const alias = nessaHost("add", "box-alt", "--bundle", bundle("0.0.1"))
       assert.equal(alias.receipt?.refusal, "already_added")
-      assert.equal(((call("remote.list").items ?? []) as readonly unknown[]).length, 1)
+      assert.equal(
+        ((call("remoteGateways.list").items ?? []) as readonly unknown[]).length,
+        1,
+      )
 
       const updated = nessaHost("update", "box", "--bundle", bundle("0.0.3"))
       assert.equal(updated.receipt?.ok, true)
@@ -294,7 +297,10 @@ export default story(
 
       const again = nessaHost("add", "box", "--bundle", bundle("0.0.3"))
       assert.equal(again.receipt?.ok, true)
-      assert.equal(((call("remote.list").items ?? []) as readonly unknown[]).length, 1)
+      assert.equal(
+        ((call("remoteGateways.list").items ?? []) as readonly unknown[]).length,
+        1,
+      )
 
       assert.ok(existsSync(holder), `no hold example at ${holder}`)
       await heldForward(rows[0])
@@ -339,7 +345,10 @@ export default story(
       assert.equal(walled.receipt?.refusal, "forwarding_disabled")
       const stranger = nessaHost("add", "stranger", "--bundle", bundle("0.0.3"))
       assert.equal(stranger.receipt?.refusal, "needs_interactive_auth")
-      assert.equal(((call("remote.list").items ?? []) as readonly unknown[]).length, 1)
+      assert.equal(
+        ((call("remoteGateways.list").items ?? []) as readonly unknown[]).length,
+        1,
+      )
 
       const hostsDir = fakes.laptop.NESSA_FAKE_SSH_HOSTS
       const boxEnvironment = readFileSync(
@@ -352,8 +361,11 @@ export default story(
       )
       const elsewhere = nessaHost("remove", "box", "--uninstall")
       writeFileSync(join(hostsDir, "box", "environment.json"), boxEnvironment)
-      assert.equal(elsewhere.receipt?.refusal, "wrongGateway")
-      assert.equal(((call("remote.list").items ?? []) as readonly unknown[]).length, 1)
+      assert.equal(elsewhere.receipt?.refusal, "wrong_gateway")
+      assert.equal(
+        ((call("remoteGateways.list").items ?? []) as readonly unknown[]).length,
+        1,
+      )
       assert.equal(
         existsSync(join(boxHome, ".config/systemd/user/nessa-host.service")),
         true,
@@ -361,7 +373,10 @@ export default story(
 
       const removed = nessaHost("remove", "box", "--uninstall")
       assert.equal(removed.receipt?.ok, true)
-      assert.equal(((call("remote.list").items ?? []) as readonly unknown[]).length, 0)
+      assert.equal(
+        ((call("remoteGateways.list").items ?? []) as readonly unknown[]).length,
+        0,
+      )
       assert.equal(
         existsSync(join(boxHome, ".config/systemd/user/nessa-host.service")),
         false,

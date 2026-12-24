@@ -12,7 +12,7 @@ export function sharesGateway({ connected }) {
   return {
     async readChat(conversationId) {
       const { conversation } = await connected()
-      return conversation.read(conversationId)
+      return sessions.get(conversationId)
     },
     followChat(conversationId) {
       void (async () => {
@@ -37,12 +37,12 @@ test("each way of opening a conversation is caught on its own", () => {
   for (const line of [
     "connected.sessions.followView(id, { signal })",
     "connected().sessions.followList({ archived })",
-    "await conversation.readEarlier(id, before, after)",
+    "await sessions.getEarlier(id, before, after)",
     "client.sessions.follow(id)",
-    'request({ method: "conversation.followView" })',
-    'request({ method: "conversation.followEvents" })',
-    "method: 'conversation.observe'",
-    'send({ method: "conversation.read", params })',
+    'request({ method: "sessions.followView" })',
+    'request({ method: "sessions.follow" })',
+    "method: 'sessions.listAll'",
+    'send({ method: "sessions.get", params })',
   ])
     assert.ok(
       streamOwnerViolations("src/desktop/voice/adapters/chat.ts", line).some((v) =>
@@ -55,7 +55,7 @@ test("each way of opening a conversation is caught on its own", () => {
 test("a second follower of one artifact is refused", () => {
   for (const line of [
     "client.artifacts.follow(id, { signal })",
-    'request({ method: "artifact.follow" })',
+    'request({ method: "artifacts.follow" })',
   ]) {
     const refused = (path) =>
       streamOwnerViolations(path, line).some((v) =>
@@ -162,8 +162,8 @@ test("reaching a chat another way is refused too", () => {
     "const { read } = c.conversation",
     "createConversationReadTools({ conversation })",
     'readonly sessions: Pick<ClientGroups["sessions"], "rename" | "get">',
-    'import "./a.css"\nconst x = await gw.conversation.read(id)\n' + importLine,
-    'const ui = import("./ui")\nconst x = await gw.conversation.read(id)\n' + importLine,
+    'import "./a.css"\nconst x = await gw.sessions.get(id)\n' + importLine,
+    'const ui = import("./ui")\nconst x = await gw.sessions.get(id)\n' + importLine,
   ])
     assert.ok(
       streamOwnerViolations("src/desktop/shares/adapters/x.ts", line).length > 0,
@@ -175,7 +175,7 @@ test("store subscriptions and code outside src are not gateway streams", () => {
   for (const [path, text] of [
     ["src/desktop/workspace/ui/overview/overview.tsx", "store.subscribe(listener)"],
     ["src/desktop/voice/application/call-chat.ts", "chats.subscribe(onChange)"],
-    ["src/desktop/installed-apps/model/outside-keys.ts", 'chats: ["conversation.read"]'],
+    ["src/desktop/installed-apps/model/outside-keys.ts", 'chats: ["sessions.get"]'],
     [
       "src/desktop/settings/adapters/rules.ts",
       'sessions: Pick<ClientGroups["sessions"], "rename">',
@@ -223,7 +223,7 @@ test("a second issue view, chat view or composer is refused, and so is a second 
     ],
     [
       "src/desktop/shares/adapters/shares-gateway.ts",
-      'await conversation.message(id, text, "record_only", {})',
+      'await sessions.addNote(id, text, "record_only", {})',
       /a conversation's messages and notes/,
     ],
     [
@@ -264,7 +264,7 @@ test("the one views and their data owners may draw and write them", () => {
     ],
     [
       "src/desktop/workspace/adapters/gateway/gateway-source.ts",
-      'conversation.message(id, t, "record_only", {})',
+      'sessions.addNote(id, t, "record_only", {})',
     ],
     ["src/panel/ui/app.tsx", "<Transcript messages={messages} />"],
   ]
@@ -274,7 +274,7 @@ test("the one views and their data owners may draw and write them", () => {
 
 test("the waiting phones have one reader in the window", () => {
   for (const line of [
-    'client.on("pairing.waiting", heard)',
+    'client.on("pairings.waitingChanged", heard)',
     "const items = pairingWaiting(payload).items",
   ]) {
     assert.ok(
@@ -293,8 +293,8 @@ test("the waiting phones have one reader in the window", () => {
 test("the plugins the person could add have one reader in the window", () => {
   for (const line of [
     "const entries = await gateway.catalogue()",
-    "await client.apps.catalogueRead(appId, digest)",
-    'await session.request("apps.catalogue", {})',
+    "await client.plugins.getCatalogPackage(appId, digest)",
+    'await session.request("plugins.listCatalog", {})',
   ]) {
     assert.ok(
       streamOwnerViolations("src/desktop/settings/ui/plugins-tab.tsx", line).some(

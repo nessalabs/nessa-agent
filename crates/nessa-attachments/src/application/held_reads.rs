@@ -1,8 +1,8 @@
 //! Reading a file a conversation holds back to a surface, one bounded range
-//! at a time (`artifact.read`, slice D2 of #701).
+//! at a time (`artifacts.read`, slice D2 of #701).
 //!
 //! ```text
-//! product socket --artifact.read--> HeldReads --owns--> ConversationOwnership
+//! product socket --artifacts.read--> HeldReads --owns--> ConversationOwnership
 //!   (conversation admitted first)        └--read_held--> AttachmentArtifacts --> bytes
 //!                                             the hold for exactly that file, now
 //! ```
@@ -71,7 +71,7 @@ impl HeldReads {
     /// one record read and one range's disk read.
     pub const BUSY_WAIT: Duration = Duration::from_secs(2);
     /// How many ranges the gateway reads, or waits to read, at once, across
-    /// every surface; one more is answered `temporarily_unavailable` at once.
+    /// every surface; one more is answered `busy` at once.
     /// A surface reads its ranges one after another.
     pub const CONCURRENT_READS: usize = 4;
 
@@ -108,7 +108,7 @@ impl HeldReads {
     }
 
     /// The range `read` returns, after the caller has already admitted
-    /// `artifact.read`. A peer gateway is not the conversation's owner, so
+    /// `artifacts.read`. A peer gateway is not the conversation's owner, so
     /// the owner check would refuse a file its grant allows.
     pub async fn read_admitted(
         &self,

@@ -4,7 +4,7 @@
 
 Switching between seeded conversations in the desktop window opens each
 conversation's transcript without repeatedly re-fetching the entire
-`conversation.list` catalogue on every click.
+`sessions.list` catalogue on every click.
 
 Sources, each quoted where a rule below rests on it:
 
@@ -19,7 +19,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **LISTCOST-001**: Switching across multiple conversations in the desktop window triggers at most bounded `conversation.list` traffic and zero page errors.
+- **LISTCOST-001**: Switching across multiple conversations in the desktop window triggers at most bounded `sessions.list` traffic and zero page errors.
   Required scenarios: chat-list-websocket-frame-ledger-and-bounded-open-traffic
 
 ## Plan

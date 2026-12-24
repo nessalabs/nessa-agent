@@ -185,7 +185,7 @@ async fn wire_control_budget(
     )
     .unwrap();
     let mut listed = state.agents.listed().unwrap();
-    listed.agents[0].models[0].model_id = model.as_str().to_owned();
+    listed.items[0].models[0].model_id = model.as_str().to_owned();
     state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
         listed,
     ));

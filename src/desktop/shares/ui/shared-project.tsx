@@ -29,7 +29,7 @@ const tabs: readonly SharedTab[] = ["chats", "tasks"]
  * A project someone shared with the person, as the owner's project page
  * shows it with only the tabs a share gives: Chats, with the lead chat as
  * its coordinator, and Tasks, the owner's board for this project. Chats are
- * the guest chats `share.chats` listed and open in the window's one chat
+ * the guest chats `shares.listSessions` listed and open in the window's one chat
  * view; tasks open in the one issue view at the share's access. New chats,
  * new tabs and browser tabs are the owner's and are not offered. Everything
  * is read from the gateway that shared it (`gatewayId`, the window's own

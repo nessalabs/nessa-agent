@@ -6,17 +6,17 @@ import type {
   IssueEntry,
   IssueEntryAck,
   IssueGithubRefresh,
-  IssueReadGithubResult,
-  IssueReadResult,
-  IssueChildrenResult,
-  IssueFollowed,
+  IssuesGetGithubResult,
+  IssuesGetResult,
+  IssuesListChildrenResult,
+  IssuesFollowed,
   IssueProjectCount,
   FollowOptions,
   IssueSourceResult,
   ProviderBoard,
-  GithubRepositoriesResult,
+  GithubListRepositoriesResult,
   IssueSlotCall,
-  IssueSlotCallResult,
+  IssuesCallSlotResult,
   IssueSlotRead,
 } from "@nessa/client/internal"
 import type { McpAppPorts } from "../../widgets"
@@ -39,7 +39,7 @@ import type { IssueTextBounds } from "../model/issue-text"
 
 export interface Followed {
   readonly start: boolean
-  readonly changes: readonly IssueFollowed[]
+  readonly changes: readonly IssuesFollowed[]
 }
 
 export interface IssuesGateway {
@@ -51,8 +51,8 @@ export interface IssuesGateway {
       closedSince: number
     },
   ): AsyncIterable<Followed>
-  children(issueId: string, cursor?: number): Promise<IssueChildrenResult>
-  read(issueId: string, options?: { before?: string }): Promise<IssueReadResult>
+  children(issueId: string, cursor?: number): Promise<IssuesListChildrenResult>
+  read(issueId: string, options?: { before?: string }): Promise<IssuesGetResult>
   readText(params: {
     issue: string
     entryId?: string
@@ -94,10 +94,10 @@ export interface IssuesGateway {
     poll: boolean,
     open?: ProviderOpen,
   ): Promise<ProviderBoard | undefined>
-  repositories(): Promise<GithubRepositoriesResult>
-  readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
+  repositories(): Promise<GithubListRepositoriesResult>
+  readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssuesGetGithubResult>
   slot?(issueId: string): Promise<IssueSlotRead>
-  slotCall?(params: { page: string; call: IssueSlotCall }): Promise<IssueSlotCallResult>
+  slotCall?(params: { page: string; call: IssueSlotCall }): Promise<IssuesCallSlotResult>
   slotClose?(pageId: string): Promise<void>
 }
 

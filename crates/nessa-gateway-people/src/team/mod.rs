@@ -12,9 +12,9 @@ use nessa_auth::application::ports::{AccessAdmission, AccessHold, AccessReader, 
 use nessa_auth::application::session::ReadCurrentSession;
 use nessa_auth::domain::MembershipRole;
 use nessa_contract_people::methods::{
-    ConnectorAuthorize, ConnectorCreate, ConnectorList, ConnectorRemove, ConnectorRevoke,
-    GithubAppRead, GithubAppRegister, ProfileAttachConnector, ProfileDetachConnector, ProfileList,
-    ProfileRemove, ProfileSave,
+    AgentProfilesAddConnector, AgentProfilesDelete, AgentProfilesList,
+    AgentProfilesRemoveConnector, AgentProfilesSave, ConnectorsAuthorize, ConnectorsCreate,
+    ConnectorsDelete, ConnectorsList, ConnectorsRevoke, GithubAppGet, GithubAppRegister,
 };
 use nessa_conversation::application::{ConversationCaller, RegistryCaller};
 use nessa_gateway_frame::{Caller, Refused, Routes};
@@ -59,17 +59,17 @@ impl TeamArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ProfileList, _>(&area)
-            .on::<ProfileSave, _>(&area)
-            .on::<ProfileRemove, _>(&area)
-            .on::<ProfileAttachConnector, _>(&area)
-            .on::<ProfileDetachConnector, _>(&area)
-            .on::<ConnectorList, _>(&area)
-            .on::<ConnectorCreate, _>(&area)
-            .on::<ConnectorRemove, _>(&area)
-            .on::<ConnectorAuthorize, _>(&area)
-            .on::<ConnectorRevoke, _>(&area)
-            .on::<GithubAppRead, _>(&area)
+            .on::<AgentProfilesList, _>(&area)
+            .on::<AgentProfilesSave, _>(&area)
+            .on::<AgentProfilesDelete, _>(&area)
+            .on::<AgentProfilesAddConnector, _>(&area)
+            .on::<AgentProfilesRemoveConnector, _>(&area)
+            .on::<ConnectorsList, _>(&area)
+            .on::<ConnectorsCreate, _>(&area)
+            .on::<ConnectorsDelete, _>(&area)
+            .on::<ConnectorsAuthorize, _>(&area)
+            .on::<ConnectorsRevoke, _>(&area)
+            .on::<GithubAppGet, _>(&area)
             .on::<GithubAppRegister, _>(&area)
     }
 

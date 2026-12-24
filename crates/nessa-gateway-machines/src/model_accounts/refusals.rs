@@ -1,5 +1,5 @@
 use nessa_contract_machines::methods::{
-    ModelAccountClearKeyError, ModelAccountGetError, ModelAccountSetKeyError,
+    ModelKeysDeleteError, ModelKeysListError, ModelKeysSetError,
 };
 use nessa_deployment::application::Revision;
 use nessa_gateway_frame::Refused;
@@ -29,30 +29,28 @@ pub(super) fn unread(error: TeamStoreError) -> NotRead {
     NotRead::Unavailable
 }
 
-impl From<NotRead> for Refused<ModelAccountGetError> {
+impl From<NotRead> for Refused<ModelKeysListError> {
     fn from(why: NotRead) -> Self {
         Self::Because(match why {
-            NotRead::NoSuchGroup => ModelAccountGetError::GroupNotFound,
-            NotRead::Unavailable => ModelAccountGetError::ModelAccountStoreUnavailable,
+            NotRead::NoSuchGroup => ModelKeysListError::GroupNotFound,
+            NotRead::Unavailable => ModelKeysListError::Unavailable,
         })
     }
 }
 
-impl From<NotRead> for Refused<ModelAccountSetKeyError> {
+impl From<NotRead> for Refused<ModelKeysSetError> {
     fn from(why: NotRead) -> Self {
         Self::Because(match why {
-            NotRead::NoSuchGroup => ModelAccountSetKeyError::GroupNotFound,
-            NotRead::Unavailable => ModelAccountSetKeyError::ModelAccountStoreUnavailable,
+            NotRead::NoSuchGroup => ModelKeysSetError::GroupNotFound,
+            NotRead::Unavailable => ModelKeysSetError::Unavailable,
         })
     }
 }
 
-impl From<NotRead> for Refused<ModelAccountClearKeyError> {
+impl From<NotRead> for Refused<ModelKeysDeleteError> {
     fn from(why: NotRead) -> Self {
         match why {
-            NotRead::Unavailable => {
-                Self::Because(ModelAccountClearKeyError::ModelAccountStoreUnavailable)
-            }
+            NotRead::Unavailable => Self::Because(ModelKeysDeleteError::Unavailable),
             NotRead::NoSuchGroup => Self::UnknownShared(SharedRefusal::Unavailable),
         }
     }
@@ -76,5 +74,5 @@ macro_rules! from_not_changed {
 }
 
 from_not_changed! {
-    ModelAccountSetKeyError ModelAccountClearKeyError
+    ModelKeysSetError ModelKeysDeleteError
 }

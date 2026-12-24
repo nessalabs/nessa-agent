@@ -1,9 +1,9 @@
 import { issueExecutionTarget, type ExecutionTarget } from "../domain/execution-target.js"
 import { bounds, ProductMethod } from "../generated/product.js"
 import type {
-  ConversationArtifactReference,
-  ConversationExpectedSelection,
-  ConversationReceipt,
+  SessionArtifactReference,
+  SessionExpectedSelection,
+  SessionReceipt,
   ImageAttachment,
   LinkedFile,
   UploadedFileAttachment,
@@ -19,7 +19,7 @@ import { boundedText, validConversationId } from "./command-arguments.js"
 
 const utf8 = new TextEncoder()
 
-export type ConversationSubmission = Readonly<ConversationReceipt> & {
+export type ConversationSubmission = Readonly<SessionReceipt> & {
   readonly conversationId: string
   readonly target: ExecutionTarget
   readonly requestId: string
@@ -30,7 +30,7 @@ export type SubmissionInput = {
   readonly returnsAsk?: true
   readonly followUpOf?: string
   readonly voiceGrantId?: string
-  readonly expectedSelection?: Readonly<ConversationExpectedSelection>
+  readonly expectedSelection?: Readonly<SessionExpectedSelection>
   readonly conversationId: string
   readonly executionId: string
   readonly requestId: string
@@ -40,7 +40,7 @@ export type SubmissionInput = {
   readonly files?: readonly LinkedFile[]
   readonly uploads?: readonly UploadedFileAttachment[]
   readonly spoken?: boolean
-  readonly artifact?: ConversationArtifactReference
+  readonly artifact?: SessionArtifactReference
 }
 declare const preparedSubmission: unique symbol
 export type PreparedSubmission = Omit<
@@ -138,7 +138,7 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   const expectedSelection = input.expectedSelection
   const expected =
     expectedSelection === undefined ? undefined : Object.freeze({ ...expectedSelection })
-  if (expected && !fitsProductShape(expected, "ConversationExpectedSelection"))
+  if (expected && !fitsProductShape(expected, "SessionExpectedSelection"))
     throw new TypeError("Invalid expected conversation selection")
   const prepared = Object.freeze({
     ...(expectedAskId === undefined ? {} : { expectedAskId }),
@@ -179,16 +179,14 @@ export function submissionCall(prepared: PreparedSubmission) {
   } = preparedSubmissionFields(prepared)
   return {
     method:
-      mode === "steering"
-        ? ProductMethod.ConversationSteer
-        : ProductMethod.ConversationSend,
+      mode === "steering" ? ProductMethod.SessionsSteer : ProductMethod.SessionsSend,
     params: { ...message, ...(uploads.length ? { uploads } : {}) },
   }
 }
 
 export const submissionReceipt = (
   prepared: PreparedSubmission,
-  receipt: ConversationReceipt,
+  receipt: SessionReceipt,
 ): ConversationSubmission =>
   Object.freeze({
     ...receipt,

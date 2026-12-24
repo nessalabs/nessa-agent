@@ -315,7 +315,7 @@ pub const MAX_RELAY_ADDRESS: usize = 255;
 
 /// The Nessa zero-knowledge relay a gateway names in its `config.json` when
 /// native linking is turned on from Settings and no `relay` key is saved.
-/// A paired device never assumes it: it dials the relay `server.reach` names.
+/// A paired device never assumes it: it dials the relay `gateway.getReach` names.
 pub const DEFAULT_NATIVE_RELAY: &str = "relay.nessalabs.ai:443";
 
 const RELAY_URL_SCHEME: &str = "tcp://";

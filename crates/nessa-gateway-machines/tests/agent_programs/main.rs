@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use nessa_catalog::application::CatalogSnapshot;
 use nessa_contract_machines::methods::{
-    AgentsApplyLaunchSources, AgentsDescribe, AgentsList, AgentsRecheckRuntimes,
-    AgentsRuntimeStatus, AgentsSetEnabled, AgentsSetExecutablePath, AgentsSetLaunchSource,
+    AgentsApplyLaunchSources, AgentsCheckRuntimes, AgentsList, AgentsListDetails,
+    AgentsListRuntimes, AgentsSetEnabled, AgentsSetExecutablePath, AgentsSetLaunchSource,
     AgentsSetNativeHooks,
 };
 use nessa_contract_machines::shapes::AgentsListResult;

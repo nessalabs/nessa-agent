@@ -43,7 +43,7 @@ export default story(
       await owner.account.createVault({ passphrase: PASSPHRASE })
       assert.equal(
         await refusal(owner.cloud.getAccountKeyStatus()),
-        "nessa_cloud_not_connected",
+        "cloud_not_connected",
       )
 
       const { signIn } = await owner.cloud.signIn()
@@ -71,7 +71,7 @@ export default story(
       await owner.account.confirmVaultRecoveryCode({ code })
       const made = await owner.cloud.createAccountKey({}, { requestId: "make" })
       assert.equal(made.status.state, "ready")
-      const { devices } = await owner.cloud.listAccountKeyDevices()
+      const { items: devices } = await owner.cloud.listAccountKeyDevices()
       assert.deepEqual(
         devices.map((device) => device.thisDevice),
         [true],
@@ -126,7 +126,7 @@ export default story(
       assert.equal(await refusal(replaces("mistyped", next)), "recovery_code_wrong")
       await replaces("replace", code)
       await getsReady()
-      const thisDevice = (await owner.cloud.listAccountKeyDevices()).devices[0]
+      const thisDevice = (await owner.cloud.listAccountKeyDevices()).items[0]
       assert.ok(thisDevice !== undefined)
       assert.equal(
         await refusal(

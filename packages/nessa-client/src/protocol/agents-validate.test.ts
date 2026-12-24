@@ -71,7 +71,7 @@ describe("runtime status notes", () => {
     const notes = [
       { kind: "provider_credentials_in_shell", names: ["AWS_ACCESS_KEY_ID"] },
     ]
-    expect(agentsRuntimeStatus(answer(notes)).agents[0]?.notes).toEqual(notes)
+    expect(agentsRuntimeStatus(answer(notes)).items[0]?.notes).toEqual(notes)
     expect(() =>
       agentsRuntimeStatus(answer([{ kind: "later_kind", names: ["A"] }])),
     ).toThrow()

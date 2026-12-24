@@ -1,4 +1,4 @@
-import type { ClientGroups, PageStandingResult } from "@nessa/client/internal"
+import type { ClientGroups, PagesGetStandingResult } from "@nessa/client/internal"
 import { CloudRefused } from "../../../cloud/model/refusal"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import type { FirstPublish, PageChange } from "../../model/page-change"
@@ -71,7 +71,7 @@ async function artifactOf(cloud: PageCalls, pageId: string): Promise<string> {
   return artifactId
 }
 
-function seenClash(standing: PageStandingResult, overClash: number): number {
+function seenClash(standing: PagesGetStandingResult, overClash: number): number {
   const clashing = clashingVersion(standing)
   if (clashing?.change !== overClash) throw new CloudRefused({ kind: "changed_since" })
   return clashing.over
@@ -130,13 +130,16 @@ export async function pageCall(
       const { version, over: expectedChange } = change
       const artifactId = await artifactOf(client.cloud, pageId)
       return (cloud, requestId) =>
-        cloud.publishPage({ artifactId, version, pageId, expectedChange }, { requestId })
+        cloud.publishPage(
+          { artifactId, version, pageId, ifRevision: expectedChange },
+          { requestId },
+        )
     }
     case "make_live": {
       const { releaseId: release, over: expectedChange, fromDraft } = change
       const back = {
         pageId,
-        expectedChange,
+        ifRevision,
         release,
         ...(fromDraft ? { fromDraft } : {}),
       }
@@ -146,7 +149,7 @@ export async function pageCall(
       const { name, over: expectedChange } = change
       return (cloud, requestId) =>
         cloud.setPageAccess(
-          { pageId, expectedChange, access: "public", name },
+          { pageId, ifRevision: expectedChange, access: "public", name },
           { requestId },
         )
     }
@@ -154,25 +157,25 @@ export async function pageCall(
     case "make_private": {
       const access = change.kind === "make_private" ? "private" : "link"
       return (cloud, requestId) =>
-        cloud.setPageAccess(
-          { pageId, expectedChange: change.over, access },
-          { requestId },
-        )
+        cloud.setPageAccess({ pageId, ifRevision: change.over, access }, { requestId })
     }
     case "renew_link":
       return (cloud, requestId) =>
-        cloud.replacePageLink({ pageId, expectedChange: change.over }, { requestId })
+        cloud.replacePageLink({ pageId, ifRevision: change.over }, { requestId })
     case "set_options": {
       const { options, over: expectedChange } = change
       return (cloud, requestId) =>
-        cloud.setPageOptions({ pageId, expectedChange, options }, { requestId })
+        cloud.setPageOptions(
+          { pageId, ifRevision: expectedChange, options },
+          { requestId },
+        )
     }
     case "take_down":
       return (cloud, requestId) =>
-        cloud.unpublishPage({ pageId, expectedChange: change.over }, { requestId })
+        cloud.unpublishPage({ pageId, ifRevision: change.over }, { requestId })
     case "delete":
       return (cloud, requestId) =>
-        cloud.deletePage({ pageId, expectedChange: change.over }, { requestId })
+        cloud.deletePage({ pageId, ifRevision: change.over }, { requestId })
     case "set_together": {
       const { on: together, overTogether: expectedLiveChange } = change
       const anyone =
@@ -181,7 +184,7 @@ export async function pageCall(
         cloud.setPageLive(
           {
             pageId,
-            expectedLiveChange,
+            ifLiveRevision: expectedLiveChange,
             together,
             ...(anyone === undefined ? {} : { anyone }),
           },
@@ -191,7 +194,10 @@ export async function pageCall(
     case "go_back_to_content": {
       const { copyId: saveId, overTogether: expectedLiveChange } = change
       return (cloud, requestId) =>
-        cloud.restorePageSave({ pageId, saveId, expectedLiveChange }, { requestId })
+        cloud.restorePageSave(
+          { pageId, saveId, ifLiveRevision: expectedLiveChange },
+          { requestId },
+        )
     }
     case "let_servers_read": {
       const { on, understood: confirmed } = change
@@ -206,12 +212,18 @@ export async function pageCall(
     case "set_role": {
       const { personId, role, overPerson: expectedPersonChange } = change
       return (cloud, requestId) =>
-        cloud.setPageRole({ pageId, personId, role, expectedPersonChange }, { requestId })
+        cloud.setPageRole(
+          { pageId, personId, role, ifPersonRevision: expectedPersonChange },
+          { requestId },
+        )
     }
     case "remove_person": {
       const { personId, overPerson: expectedPersonChange } = change
       return (cloud, requestId) =>
-        cloud.removePagePerson({ pageId, personId, expectedPersonChange }, { requestId })
+        cloud.removePagePerson(
+          { pageId, personId, ifPersonRevision: expectedPersonChange },
+          { requestId },
+        )
     }
     case "publish_draft": {
       const { version, replaces } = change
@@ -222,7 +234,7 @@ export async function pageCall(
             pageId,
             artifactId,
             version,
-            ...(replaces === undefined ? {} : { replaces }),
+            ...(replaces === undefined ? {} : { ifDraft: replaces }),
           },
           { requestId },
         )

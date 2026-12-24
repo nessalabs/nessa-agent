@@ -30,10 +30,10 @@ export default story(
           startLead: { agent: LEAD_AGENT },
         })
       ).issue
-      const leadId = created.lead?.threadId
+      const leadId = created.lead?.sessionId
       assert.ok(leadId, "created issue has no lead thread")
       const briefView = await waitForBrief(client, leadId, created, abort)
-      const seen = new Set(briefView.messages.map((each) => each.executionId))
+      const seen = new Set(briefView.messages.map((each) => each.turnId))
 
       await agent.queueTurn({
         steps: [
@@ -90,7 +90,7 @@ export default story(
       const again = said.again as { issue?: { status?: string } } | undefined
       assert.equal(again?.issue?.status, "review")
 
-      const readBack = await client.issues.get({ issue: created.issueId })
+      const readBack = await client.issues.get({ issueId: created.issueId })
       assert.equal(readBack.issue.status, "review")
       assert.equal(readBack.issue.childCount, 1)
       const planned = readBack.entries.find((each) => each.entryId === plan?.entryId)

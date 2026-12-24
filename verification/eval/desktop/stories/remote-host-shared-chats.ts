@@ -275,7 +275,7 @@ rl.on("line", (line) => {
         "restarted box service to answer /health",
       )
 
-      const rows = (call("remote.list").items ?? []) as readonly RemoteRow[]
+      const rows = (call("remoteGateways.list").items ?? []) as readonly RemoteRow[]
       assert.equal(rows.length, 1)
       const boxGatewayId = rows[0].gatewayId
       const laptopPanelToken = readFileSync(
@@ -283,7 +283,7 @@ rl.on("line", (line) => {
         "utf8",
       ).trim()
       const laptopSession = await openSocket({
-        url: `ws://127.0.0.1:${port}/session`,
+        url: `ws://127.0.0.1:${port}/connection`,
         credential: laptopPanelToken,
         clientId: "nessa-desktop",
         surfaceKind: "desktop",
@@ -292,12 +292,16 @@ rl.on("line", (line) => {
       let desktopCredential: unknown
       try {
         desktopCredential = (
-          await laptopSession.request("remote.credential", { id: rows[0].id })
+          await laptopSession.request("remoteGateways.getCredential", { id: rows[0].id })
         ).credential
       } finally {
         laptopSession.close()
       }
-      assert.equal(typeof desktopCredential, "string", "remote.credential returns secret")
+      assert.equal(
+        typeof desktopCredential,
+        "string",
+        "remoteGateways.getCredential returns secret",
+      )
 
       const opener = processes.spawn({
         command: nessa,
@@ -337,7 +341,7 @@ rl.on("line", (line) => {
         )
 
         const boxSession = await openSocket({
-          url: `ws://${openUrl.host}/session`,
+          url: `ws://${openUrl.host}/connection`,
           credential: desktopCredential as string,
           clientId: "nessa-desktop-remote",
           surfaceKind: "desktop",
@@ -402,7 +406,7 @@ rl.on("line", (line) => {
 
           const browserChatId = await waitFor(
             async () => {
-              const listed = (await boxSession.request("conversation.list", {}))
+              const listed = (await boxSession.request("sessions.list", {}))
                 .conversations as readonly {
                 readonly conversationId: string
                 readonly title?: string | null
@@ -509,7 +513,7 @@ rl.on("line", (line) => {
 
           const desktopChatId = await waitFor(
             async () => {
-              const listed = (await boxSession.request("conversation.list", {}))
+              const listed = (await boxSession.request("sessions.list", {}))
                 .conversations as readonly {
                 readonly conversationId: string
                 readonly title?: string | null
@@ -537,7 +541,7 @@ rl.on("line", (line) => {
             "host open browser to list chat started in desktop app",
           )
 
-          const listedCredentials = (await boxSession.request("credential.list", {}))
+          const listedCredentials = (await boxSession.request("credentials.list", {}))
             .credentials as readonly {
             readonly id: string
             readonly principalId: string

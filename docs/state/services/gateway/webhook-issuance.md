@@ -85,7 +85,7 @@ modelCheck:
 
 The auth boundary can issue a read-only integration credential through the
 existing registry. Private startup seeds select a principal on the existing
-owner `credential.issue` command. The runtime retains registration work and
+owner `credentials.issue` command. The runtime retains registration work and
 returns actual metadata with `secretUnavailable`, while ordinary principals keep
 their existing one-time-secret behavior. Application installation (#1052) remains
 separate. Canonical source, queue and signed sender are mounted with isolated
@@ -190,7 +190,7 @@ admission. A lost auth or installation acknowledgement retains the
 intent for retry. Initial success and matching replay both return a secret-free
 RegisteredWebhook with registration ID and credential metadata. The auth port's
 new bearer is consumed and discarded inside registration. It is not returned,
-logged or stored in its intent. Ordinary credential.issue retains its existing
+logged or stored in its intent. Ordinary credentials.issue retains its existing
 one-time-secret and unavailable-on-replay behavior. Replaying a retired receipt
 cannot resurrect a destination; the auth owner must prove the newly proposed selected
 ID was not issued before that uninstalled proposal can be discarded.
@@ -411,7 +411,7 @@ At source `c790639702213d79bad32aaa148e2744ca7a9d1d`, exact-delivery protection 
 installed under the native connection mutex before Sending and survives physical
 work, captured response/unposted reconciliation, publication and consumed
 acknowledgement. During that interval ordinary webhook-native mutations can
-promptly return Unavailable, except an ordinary person's credential.issue: it
+promptly return Unavailable, except an ordinary person's credentials.issue: it
 must read the retained intents to tell a person from a webhook principal, so it
 waits for the attempt to be acknowledged (bounded by two POST deadlines) rather
 than refuse the person's credential; canonical revoke and unshare independently retain

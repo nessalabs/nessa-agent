@@ -142,17 +142,17 @@ export async function createClaudeTeamChat(
 ): Promise<string> {
   const { provider, name, model } = options
   const listed = await client.organization.listGroups()
-  const root = listed.groups.find((each) => each.parentId === null)
+  const root = listed.items.find((each) => each.parentId === null)
   assert.ok(root, "root group exists")
   const team = await client.organization.createGroup({
-    revision: listed.revision,
-    parentId: root.id,
+    ifRevision: listed.revision,
+    parentId: root.groupId,
     name: `${name} team`,
   })
   const session = await client.connection.get()
   assert.ok(session.membershipId)
   await client.organization.addGroupMember({
-    revision: (await client.organization.listGroups()).revision,
+    ifRevision: (await client.organization.listGroups()).revision,
     groupId: team.groupId,
     membershipId: session.membershipId,
   })
@@ -160,7 +160,7 @@ export async function createClaudeTeamChat(
     ownerId: team.groupId,
   })
   const profile = await client.organization.saveAgentProfile({
-    revision: profiles.revision,
+    ifRevision: profiles.revision,
     ownerId: team.groupId,
     name: `${name} profile`,
     agent: "claude",
@@ -169,7 +169,7 @@ export async function createClaudeTeamChat(
   const account = await client.account.listModelKeys({ groupId: team.groupId })
   await client.account.setModelKey(
     {
-      revision: account.revision,
+      ifRevision: account.revision,
       groupId: team.groupId,
       provider: "anthropic",
       apiKey: provider.key(name),
@@ -181,10 +181,10 @@ export async function createClaudeTeamChat(
       { name: `${name} project`, agent: "claude", model, coordinator: false },
       { requestId: `${name}-channel` },
     )
-  ).channel
+  ).project
   await client.organization.setOwner(
     {
-      channelId: channel.channelId,
+      projectId: channel.projectId,
       to: { kind: "group", id: team.groupId },
       profileId: profile.profileId,
     },
@@ -192,10 +192,13 @@ export async function createClaudeTeamChat(
   )
   const conversationId = randomUUID()
   await newChat(client, {
-    conversationId,
+    sessionId: conversationId,
     agent: "claude",
-    channelId: channel.channelId,
+    projectId: channel.projectId,
   })
-  await client.sessions.setProfile({ conversationId, profileId: profile.profileId })
+  await client.sessions.setProfile({
+    sessionId: conversationId,
+    profileId: profile.profileId,
+  })
   return conversationId
 }

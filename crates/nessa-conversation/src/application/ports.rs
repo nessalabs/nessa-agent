@@ -13,7 +13,7 @@ use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_conversation_core::decision_helper::EasyChoices;
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
@@ -391,7 +391,7 @@ pub trait ConversationRepository: Send + Sync {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest>;
     /// Persist an admitted switch to another agent before the agent it runs
     /// on is stopped. The same request is returned as it was saved; another
@@ -410,7 +410,7 @@ pub trait ConversationRepository: Send + Sync {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()>;
     fn hand_off_model_request(
         &self,
@@ -1671,7 +1671,7 @@ pub struct SubmittedFile {
 /// became permanently unsendable while reporting a sink failure that had not
 /// happened.
 ///
-/// Nothing is lost by it. `conversation.send` carries `requestId` and
+/// Nothing is lost by it. `sessions.send` carries `requestId` and
 /// `executionId` together, so a stored record still joins to the requests that
 /// produced it — through the submission they were all attempts at, rather than
 /// through whichever attempt happened to be the one that wrote. That is the

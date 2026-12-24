@@ -86,12 +86,12 @@ export async function changedStarter(
     runtime === undefined
       ? await openedPackage(
           owner,
-          owner.plugins.createStarter({ appId, packageVersion: version }),
+          owner.plugins.createStarter({ pluginId: appId, packageVersion: version }),
         )
       : await openedPackage(
           owner,
           owner.plugins.createStarter({
-            appId,
+            pluginId: appId,
             packageVersion: version,
             server: runtime,
           }),
@@ -132,7 +132,7 @@ export async function installedApp(
 }> {
   await install(owner, appId, capabilities)
   const issued = await owner.plugins.issueCredential(
-    { appId },
+    { pluginId: appId },
     { requestId: randomUUID() },
   )
   const app = await connectApp(world, issued.credential)
@@ -181,7 +181,10 @@ export async function openPagePlugin(
     },
     { requestId: randomUUID() },
   )
-  await owner.plugins.setPinned({ appId, sidebar: true }, { requestId: randomUUID() })
+  await owner.plugins.setPinned(
+    { pluginId: appId, sidebar: true },
+    { requestId: randomUUID() },
+  )
   await page.locator(".sidebar-mounted-app").filter({ hasText: title }).click()
   return page
     .frameLocator(`iframe[data-mounted-app-frame="${appId}"]`)
@@ -235,5 +238,5 @@ export async function startLongTurn(
 }
 
 export async function activity(owner: PersonClient, appId: string) {
-  return (await owner.plugins.list()).apps.find((each) => each.appId === appId)
+  return (await owner.plugins.list()).items.find((each) => each.pluginId === appId)
 }

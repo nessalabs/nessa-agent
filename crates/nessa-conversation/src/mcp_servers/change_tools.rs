@@ -1,6 +1,6 @@
 //! `read_changes` and `set_change_guide`: the agent's side of change review
 //! (#1568, `docs/design/change-review.md`), bound to the conversation its
-//! turn runs in and admitted under Cedar `changes.read` and
+//! turn runs in and admitted under Cedar `changes.list` and
 //! `changes.guide_write`.
 use crate::application::{
     AgentToolRequest, ChangesFailure, ConversationChanges, ConversationService, READ_CHANGES_TOOL,

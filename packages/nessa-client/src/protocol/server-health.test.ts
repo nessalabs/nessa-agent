@@ -8,7 +8,7 @@ const webhook = {
   nativeMutations: "temporarily-unavailable",
   lastRefusal: "destination-refused",
 }
-const answering = (answer: unknown) => checkedAnswer("server.health", answer, {})
+const answering = (answer: unknown) => checkedAnswer("gateway.getHealth", answer, {})
 
 it("reads the health a gateway tells, with or without a webhook", () => {
   expect(answering(health)).toEqual(health)
@@ -30,5 +30,5 @@ it("refuses health outside its schema", () => {
       { ...webhook, lastRefusal: "revoked" },
     ].map((bad) => ({ ...health, webhook: bad })),
   ])
-    expect(() => answering(bad)).toThrow("server.health")
+    expect(() => answering(bad)).toThrow("gateway.getHealth")
 })

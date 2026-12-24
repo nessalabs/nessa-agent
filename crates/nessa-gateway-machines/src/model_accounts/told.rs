@@ -22,7 +22,7 @@ pub(super) fn view(accounts: &ModelAccounts, group: &GroupId, root: &GroupId) ->
     ModelAccountView {
         group_id: group.as_str().to_owned(),
         revision: accounts.revision.get(),
-        keys: keys.into_iter().map(provider_name).collect(),
+        items: keys.into_iter().map(provider_name).collect(),
         falls_back_to_organization: accounts.falls_back(group, root),
     }
 }

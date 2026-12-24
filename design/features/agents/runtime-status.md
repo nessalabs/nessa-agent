@@ -25,9 +25,9 @@ A launch the status does not admit is refused with
 
 ### Methods (P0 wire, P1-U behaviour)
 
-- **RUNUPD-001**: Only an active admin may call `agents.recheckRuntimes` or `agents.setExecutablePath`: the permission `agents.manage`, which counts only for an active admin; a member, paired phone, peer gateway and guest are refused `forbidden` before the handler. A plugin is admitted by its own right instead ([APPRIGHT-011](../gateway/plugin-rights.md)), never by this action. `agents.runtimeStatus` is a read under `server.read`.
+- **RUNUPD-001**: Only an active admin may call `agents.checkRuntimes` or `agents.setExecutablePath`: the permission `agents.manage`, which counts only for an active admin; a member, paired phone, peer gateway and guest are refused `not_allowed` before the handler. A plugin is admitted by its own right instead ([APPRIGHT-011](../gateway/plugin-rights.md)), never by this action. `agents.listRuntimes` is a read under `server.read`.
   Required scenarios: only-an-admin-reaches-the-runtime-commands
-- **RUNUPD-002**: `agents.runtimeStatus`, the `runtimes` of `agents.list` and every change told by `agents.follow` return HostRuntimes' published status and generation, never a copy, with the snapshot and gateway process it came from; they start no runtime check and no new generation (the sign-in reads a status read may start belong to readiness, HOSTRT-009, and to a standard agent's sign-in check, AGENT-038), and `agents.follow` tells them again each time HostRuntimes publishes.
+- **RUNUPD-002**: `agents.listRuntimes`, the `runtimes` of `agents.list` and every change told by `agents.follow` return HostRuntimes' published status and generation, never a copy, with the snapshot and gateway process it came from; they start no runtime check and no new generation (the sign-in reads a status read may start belong to readiness, HOSTRT-009, and to a standard agent's sign-in check, AGENT-038), and `agents.follow` tells them again each time HostRuntimes publishes.
   Model rules: gateway-agent-runtime-status#StatusCurrent
   Required scenarios: status-starts-no-runtime-check, catalog-carries-published-status
 - **RUNUPD-003**: `agents.setExecutablePath` refuses an invalid candidate with `agent_executable_invalid` and its reason and stores nothing; a valid one is stored as the path it was asked for (HOSTRT-042: the program runs by that path, which resolves to the file that was checked) in `launch-sources.json`, beside the mock choice and without changing it, with requested and outcome records, and HostRuntimes starts a new generation before it answers; the same request id for another path or setting is `request_reused`, judged by that agent's setting alone; a path that cannot be kept (not absolute, too long, a control character) is `invalid_request` and nothing is checked or stored; `null` clears the pin.
@@ -73,7 +73,7 @@ A launch the status does not admit is refused with
   `crates/nessa-gateway-machines/tests/agent_programs/runtimes.rs` (status reads
   admit, re-check and validate nothing and start no generation).
   Review decision (2026-12-17): RUNUPD-002 said a status read starts "no
-  process", which was never true: an `agents.runtimeStatus` read refreshes
+  process", which was never true: an `agents.listRuntimes` read refreshes
   readiness (HOSTRT-009) and may start a standard agent's sign-in check
   (AGENT-038). The rule now says what it owns: no runtime check and no new
   generation.

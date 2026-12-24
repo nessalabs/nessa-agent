@@ -17,7 +17,7 @@ pub(super) async fn waiting(
         .commands
         .as_ref()
         .ok_or(WaitingRefusal::Stop)?;
-    super::socket::admit_action(state, session, "pairing.pending")
+    super::socket::admit_action(state, session, "pairings.list")
         .await
         .map_err(waiting_admission)?;
     let mut records: Vec<_> = pairing
@@ -39,8 +39,7 @@ pub(super) async fn waiting(
 }
 
 pub(super) fn waiting_admission(code: &'static str) -> WaitingRefusal {
-    if code == nessa_product_values::shapes::ConversationErrorCode::TemporarilyUnavailable.as_str()
-    {
+    if code == nessa_product_values::shapes::SessionErrorCode::Busy.as_str() {
         WaitingRefusal::Retry
     } else {
         WaitingRefusal::Stop
@@ -84,15 +83,12 @@ mod tests {
 
     #[test]
     fn spec_ndev_060_an_admission_that_could_not_be_verified_is_retried() {
-        assert_eq!(
-            waiting_admission("temporarily_unavailable"),
-            WaitingRefusal::Retry
-        );
+        assert_eq!(waiting_admission("busy"), WaitingRefusal::Retry);
     }
 
     #[test]
     fn spec_ndev_060_a_refused_admission_stops() {
-        for code in ["unauthorized", "forbidden", "unknown_method"] {
+        for code in ["not_signed_in", "not_allowed", "not_supported"] {
             assert_eq!(waiting_admission(code), WaitingRefusal::Stop, "{code}");
         }
     }

@@ -37,22 +37,25 @@ export type TerminalCalls = Pick<
 
 export interface TerminalClient {
   readonly window: TerminalCalls
-  on(event: "terminal.output", handler: (output: TerminalOutput) => void): () => void
   on(
-    event: "terminal.listed",
+    event: "terminals.outputAdded",
+    handler: (output: TerminalOutput) => void,
+  ): () => void
+  on(
+    event: "terminals.listChanged",
     handler: (listed: { terminals: TerminalSummary[] }) => void,
   ): () => void
   onConnectionStateChange(handler: (state: { status: string }) => void): () => void
 }
 
-/** Every refusal `terminal.open` may answer, as the window says it. */
+/** Every refusal `terminals.open` may answer, as the window says it. */
 const openFailures: Readonly<Record<string, TerminalOpenFailure>> = {
-  terminal_unavailable: "unavailable",
-  terminal_limit: "limit",
+  unavailable: "unavailable",
+  terminal_limit_reached: "limit",
   terminal_folder_missing: "folder-missing",
   terminal_start_failed: "start-failed",
-  channel_not_found: "not-found",
-  conversation_not_found: "not-found",
+  project_not_found: "not-found",
+  session_not_found: "not-found",
 }
 
 function openFailure(error: unknown): TerminalOpenFailure {
@@ -70,11 +73,9 @@ export function terminalEntry(summary: TerminalSummary): TerminalEntry {
     id: summary.terminalId,
     title: summary.title,
     kind: summary.kind,
-    channelId: channelIdFrom(summary.channelId),
-    ...(summary.conversationId === undefined
-      ? {}
-      : { conversationId: summary.conversationId }),
-    requestId: summary.requestId,
+    channelId: channelIdFrom(summary.projectId),
+    ...(summary.sessionId === undefined ? {} : { conversationId: summary.sessionId }),
+    requestId: summary.ofRequestId,
     folder: summary.folder,
     shell: summary.shell,
     runsOn: summary.runsOn,
@@ -134,12 +135,12 @@ export function terminalGateway(options: {
     const newest = () =>
       bound === client && revision === connectionRevision && changes === listChanges
     void client.window.listTerminals().then(
-      ({ terminals }) => {
+      ({ items: terminals }) => {
         if (newest()) tell(terminals)
       },
       (error: unknown) => {
         const code = refusalCode(error)
-        if (code === "terminal_unavailable" || code === "method_not_found") {
+        if (code === "unavailable" || code === "method_not_found") {
           if (newest()) tell([])
           return
         }
@@ -193,7 +194,7 @@ export function terminalGateway(options: {
     bound = next
     let lastStatus = "connected"
     const stops = [
-      next.on("terminal.output", (output) => {
+      next.on("terminals.outputAdded", (output) => {
         const view = views.get(route(output.terminalId, output.viewId))
         if (!view) return
         let message: TerminalProtocolMessage
@@ -204,7 +205,7 @@ export function terminalGateway(options: {
         }
         for (const listener of view.listeners) listener(message)
       }),
-      next.on("terminal.listed", (listed) => {
+      next.on("terminals.listChanged", (listed) => {
         listChanges++
         tell(listed.terminals)
       }),
@@ -303,7 +304,7 @@ export function terminalGateway(options: {
           {
             ...(request.kind === "shell"
               ? shellChannel(request.channelId)
-              : { conversationId: request.conversationId, command: request.command }),
+              : { sessionId: request.conversationId, command: request.command }),
             cols: fit.cols,
             rows: fit.rows,
           },

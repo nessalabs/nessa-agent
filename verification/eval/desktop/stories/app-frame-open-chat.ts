@@ -30,16 +30,16 @@ addEventListener("message", function (event) {
   else asked.resolve(message.result)
 })
 document.getElementById("start").onclick = function () {
-  answer(ask("nessa/call", { method: "conversation.create", params: { conversationId: chat, requestId: crypto.randomUUID(), agent: ${JSON.stringify(AGENT)}, channelId: project, approvalMode: "auto" } })
+  answer(ask("nessa/call", { method: "sessions.create", params: { sessionId: chat, requestId: crypto.randomUUID(), agent: ${JSON.stringify(AGENT)}, projectId: project, approvalMode: "auto" } })
     .then(function () {
-      return ask("nessa/call", { method: "conversation.send", params: { conversationId: chat, requestId: crypto.randomUUID(), executionId: crypto.randomUUID(), text: "Measure the first run.", attachments: [], files: [] } })
+      return ask("nessa/call", { method: "sessions.send", params: { sessionId: chat, requestId: crypto.randomUUID(), turnId: crypto.randomUUID(), text: "Measure the first run.", attachments: [], files: [] } })
     }), "started")
 }
 function openChat(left) {
-  ask("nessa/open", { kind: "chat", conversationId: chat }).then(function () {
+  ask("nessa/open", { kind: "chat", sessionId: chat }).then(function () {
     say("opened")
     setTimeout(function () {
-      ask("nessa/open", { kind: "chat", conversationId: chat }).then(later, function (cause) { later(cause.message) })
+      ask("nessa/open", { kind: "chat", sessionId: chat }).then(later, function (cause) { later(cause.message) })
     }, 1000)
   }, function (cause) {
     if (cause.message === "not_found" && left > 0) setTimeout(openChat, 200, left - 1)
@@ -48,7 +48,7 @@ function openChat(left) {
 }
 function later(text) { document.getElementById("later").textContent = typeof text === "string" ? text : "opened" }
 document.getElementById("open").onclick = function () { openChat(50) }
-document.getElementById("other").onclick = function () { answer(ask("nessa/open", { kind: "chat", conversationId: crypto.randomUUID() }), "opened") }
+document.getElementById("other").onclick = function () { answer(ask("nessa/open", { kind: "chat", sessionId: crypto.randomUUID() }), "opened") }
 parent.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
 </script></body></html>`
 
@@ -93,7 +93,7 @@ export default story(
       { requestId: randomUUID() },
     )
     await owner.plugins.setPinned(
-      { appId: APP, sidebar: true },
+      { pluginId: APP, sidebar: true },
       { requestId: randomUUID() },
     )
 

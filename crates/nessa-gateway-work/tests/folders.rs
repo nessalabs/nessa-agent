@@ -23,12 +23,12 @@ use nessa_product_values::SharedRefusal;
 use serde_json::{json, Value};
 
 const ABSENT: &str = "0123456789abcdef0123456789abcdef";
-const STORE: &str = "library_storage_unavailable";
+const STORE: &str = "unavailable";
 const CHANGES: [&str; 4] = [
-    "folder.create",
-    "folder.rename",
-    "folder.move",
-    "folder.delete",
+    "folders.create",
+    "folders.rename",
+    "folders.move",
+    "folders.delete",
 ];
 
 struct Gateway {
@@ -91,12 +91,12 @@ impl Gateway {
 
     async fn made(&self, name: &str, place: Value) -> String {
         let params = json!({"requestId": format!("make {name}"), "name": name, "place": place});
-        let made = self.answer("folder.create", params).await;
+        let made = self.answer("folders.create", params).await;
         made["folder"]["folderId"].as_str().unwrap().to_owned()
     }
 
     async fn shown(&self) -> Vec<Value> {
-        let page = self.answer("folder.list", json!({})).await;
+        let page = self.answer("folders.list", json!({})).await;
         page["folders"].as_array().unwrap().clone()
     }
 }
@@ -122,11 +122,11 @@ fn refused(told: Told) -> (&'static str, Happened) {
 
 fn changing(method: &str, folder: &str) -> Value {
     match method {
-        "folder.create" => json!({"requestId": "change", "name": "New", "place": {}}),
-        "folder.rename" => {
-            json!({"requestId": "change", "folderId": folder, "expectedName": "Trips", "name": "Travel"})
+        "folders.create" => json!({"requestId": "change", "name": "New", "place": {}}),
+        "folders.rename" => {
+            json!({"requestId": "change", "folderId": folder, "ifName": "Trips", "name": "Travel"})
         }
-        "folder.move" => json!({"requestId": "change", "folderId": folder, "place": {}}),
+        "folders.move" => json!({"requestId": "change", "folderId": folder, "place": {}}),
         _ => json!({"requestId": "change", "folderId": folder}),
     }
 }
@@ -204,19 +204,20 @@ async fn spec_workarea_004_each_method_does_its_work() {
             json!({"folderId": paris, "name": "Paris", "place": {"folderId": trips}, "reach": "own", "change": 1}),
         ]
     );
-    let renamed = json!({"requestId": "rename", "folderId": trips, "expectedName": "Trips", "name": "Travel"});
+    let renamed =
+        json!({"requestId": "rename", "folderId": trips, "ifName": "Trips", "name": "Travel"});
     assert_eq!(
-        gateway.answer("folder.rename", renamed).await,
+        gateway.answer("folders.rename", renamed).await,
         json!({"requestId": "rename", "folder": {"folderId": trips, "name": "Travel", "place": {}, "change": 2}})
     );
     let moved = json!({"requestId": "move", "folderId": paris, "place": {}});
     assert_eq!(
-        gateway.answer("folder.move", moved).await,
+        gateway.answer("folders.move", moved).await,
         json!({"requestId": "move", "folder": {"folderId": paris, "name": "Paris", "place": {}, "change": 2}})
     );
     let deleted = json!({"requestId": "delete", "folderId": trips});
     assert_eq!(
-        gateway.answer("folder.delete", deleted).await,
+        gateway.answer("folders.delete", deleted).await,
         json!({"requestId": "delete", "applied": true})
     );
     let left = gateway.shown().await;
@@ -230,10 +231,10 @@ async fn spec_workarea_004_a_list_goes_on_where_it_stopped() {
     for number in 0..51 {
         gateway.made(&format!("folder {number}"), json!({})).await;
     }
-    let first = gateway.answer("folder.list", json!({})).await;
+    let first = gateway.answer("folders.list", json!({})).await;
     assert_eq!(first["folders"].as_array().unwrap().len(), 50);
     let rest = gateway
-        .answer("folder.list", json!({"cursor": first["next"]}))
+        .answer("folders.list", json!({"cursor": first["next"]}))
         .await;
     assert_eq!(rest["folders"][0]["name"], "folder 50");
     assert_eq!(rest.get("next"), None);
@@ -258,15 +259,15 @@ async fn spec_workarea_004_a_list_shows_a_teams_folder_and_the_project_it_is_in(
         asked: Mutex::default(),
     });
     let gateway = Gateway::over(library.clone());
-    let asked = json!({"channelId": PROJECT, "cursor": "7"});
+    let asked = json!({"projectId": PROJECT, "cursor": "7"});
     assert_eq!(
-        gateway.answer("folder.list", asked).await,
+        gateway.answer("folders.list", asked).await,
         json!({
             "folders": [{
                 "folderId": ABSENT,
                 "name": "Trips",
-                "place": {"channelId": PROJECT},
-                "channelId": PROJECT,
+                "place": {"projectId": PROJECT},
+                "projectId": PROJECT,
                 "reach": "group",
                 "change": 3
             }],
@@ -292,79 +293,79 @@ async fn spec_workarea_005_a_refused_change_says_why_and_that_nothing_happened()
     let nowhere = "ch_abcdefghij";
     for (method, params, code) in [
         (
-            "folder.create",
+            "folders.create",
             json!({"name": "New", "place": {"folderId": ABSENT}}),
             "folder_not_found",
         ),
         (
-            "folder.create",
-            json!({"name": "New", "place": {"channelId": nowhere}}),
+            "folders.create",
+            json!({"name": "New", "place": {"projectId": nowhere}}),
             "project_not_found",
         ),
         (
-            "folder.create",
+            "folders.create",
             json!({"name": "New", "place": {"folderId": inside}}),
             "library_limit_reached",
         ),
         (
-            "folder.create",
+            "folders.create",
             json!({"requestId": "make Trips", "name": "New", "place": {}}),
-            "request_conflict",
+            "request_reused",
         ),
         (
-            "folder.rename",
-            json!({"folderId": ABSENT, "expectedName": "Trips", "name": "New"}),
+            "folders.rename",
+            json!({"folderId": ABSENT, "ifName": "Trips", "name": "New"}),
             "folder_not_found",
         ),
         (
-            "folder.rename",
-            json!({"folderId": trips, "expectedName": "Old", "name": "New"}),
+            "folders.rename",
+            json!({"folderId": trips, "ifName": "Old", "name": "New"}),
             "stale_change",
         ),
         (
-            "folder.rename",
-            json!({"requestId": "make Trips", "folderId": trips, "expectedName": "Trips", "name": "New"}),
-            "request_conflict",
+            "folders.rename",
+            json!({"requestId": "make Trips", "folderId": trips, "ifName": "Trips", "name": "New"}),
+            "request_reused",
         ),
         (
-            "folder.move",
+            "folders.move",
             json!({"folderId": ABSENT, "place": {}}),
             "folder_not_found",
         ),
         (
-            "folder.move",
+            "folders.move",
             json!({"folderId": paris, "place": {"folderId": ABSENT}}),
             "folder_not_found",
         ),
         (
-            "folder.move",
-            json!({"folderId": paris, "place": {"channelId": nowhere}}),
+            "folders.move",
+            json!({"folderId": paris, "place": {"projectId": nowhere}}),
             "project_not_found",
         ),
         (
-            "folder.move",
+            "folders.move",
             json!({"folderId": trips, "place": {"folderId": paris}}),
             "folder_cycle",
         ),
         (
-            "folder.move",
+            "folders.move",
             json!({"folderId": paris, "place": {"folderId": inside}}),
             "library_limit_reached",
         ),
         (
-            "folder.move",
+            "folders.move",
             json!({"requestId": "make Trips", "folderId": paris, "place": {}}),
-            "request_conflict",
+            "request_reused",
         ),
         (
-            "folder.delete",
+            "folders.delete",
             json!({"folderId": ABSENT}),
             "folder_not_found",
         ),
         (
-            "folder.delete",
+            "folders.delete",
             json!({"requestId": "make Trips", "folderId": paris}),
-            "request_conflict",
+            "request_reused",
         ),
     ] {
         let mut params = params;
@@ -384,22 +385,22 @@ async fn spec_workarea_005_a_refused_change_says_why_and_that_nothing_happened()
 async fn spec_workarea_005_what_is_not_a_folder_a_name_or_a_place_is_a_bad_request() {
     let library = Answers::arranging(NotArranged::Lost);
     let gateway = Gateway::over(library.clone());
-    let both = json!({"folderId": ABSENT, "channelId": "ch_abcdefghij"});
+    let both = json!({"folderId": ABSENT, "projectId": "ch_abcdefghij"});
     for (method, field, bad) in [
-        ("folder.create", "name", json!("a/b")),
-        ("folder.create", "place", both.clone()),
-        ("folder.rename", "folderId", json!("no folder")),
-        ("folder.rename", "expectedName", json!("a/b")),
-        ("folder.rename", "name", json!("")),
-        ("folder.move", "folderId", json!("no folder")),
-        ("folder.move", "place", both),
-        ("folder.delete", "folderId", json!("no folder")),
-        ("folder.list", "cursor", json!("0")),
-        ("folder.list", "cursor", json!("next")),
-        ("folder.list", "channelId", json!("no project")),
+        ("folders.create", "name", json!("a/b")),
+        ("folders.create", "place", both.clone()),
+        ("folders.rename", "folderId", json!("no folder")),
+        ("folders.rename", "ifName", json!("a/b")),
+        ("folders.rename", "name", json!("")),
+        ("folders.move", "folderId", json!("no folder")),
+        ("folders.move", "place", both),
+        ("folders.delete", "folderId", json!("no folder")),
+        ("folders.list", "cursor", json!("0")),
+        ("folders.list", "cursor", json!("next")),
+        ("folders.list", "projectId", json!("no project")),
     ] {
         let mut params = match method {
-            "folder.list" => json!({}),
+            "folders.list" => json!({}),
             _ => changing(method, ABSENT),
         };
         params[field] = bad;
@@ -438,7 +439,7 @@ async fn spec_workarea_005_each_rule_of_the_library_has_its_code_on_each_method(
                 STORE,
             ],
         ),
-        (LibraryRule::RequestReused, ["request_conflict"; 4]),
+        (LibraryRule::RequestReused, ["request_reused"; 4]),
         (LibraryRule::Malformed, ["invalid_request"; 4]),
         (LibraryRule::KindChanged, [STORE; 4]),
     ] {
@@ -467,7 +468,7 @@ async fn spec_workarea_006_a_change_whose_answer_is_lost_is_unknown_and_answered
         let shelf = gateway.made("Shelf", json!({})).await;
         let trips = gateway.made("Trips", json!({"folderId": shelf})).await;
         let before = gateway.shown().await;
-        let reads = if method == "folder.create" { 1 } else { 2 };
+        let reads = if method == "folders.create" { 1 } else { 2 };
         for _ in 0..reads {
             faults.next(passes());
         }
@@ -506,13 +507,13 @@ async fn spec_workarea_006_a_list_that_can_not_be_read_changed_nothing() {
     let (gateway, faults) = real();
     faults.next(RecordsFault::Offline);
     assert_eq!(
-        gateway.refusal("folder.list", json!({})).await,
+        gateway.refusal("folders.list", json!({})).await,
         (STORE, Happened::No)
     );
     let (without_a_library, ..) = fixture(ConversationLimits::default());
     let gateway = over(without_a_library);
     assert_eq!(
-        gateway.refusal("folder.list", json!({})).await,
+        gateway.refusal("folders.list", json!({})).await,
         (STORE, Happened::No)
     );
 }
@@ -520,14 +521,14 @@ async fn spec_workarea_006_a_list_that_can_not_be_read_changed_nothing() {
 #[tokio::test]
 async fn spec_workarea_007_whoever_the_door_refuses_reaches_nothing() {
     for (why, code) in [
-        (SharedRefusal::NotAllowed, "forbidden"),
-        (SharedRefusal::Unavailable, "temporarily_unavailable"),
+        (SharedRefusal::NotAllowed, "not_allowed"),
+        (SharedRefusal::Unavailable, "busy"),
     ] {
         let library = Answers::arranging(NotArranged::Lost);
         let gateway = Gateway::behind(Door(Err(why)), Some(library.clone()));
-        for method in CHANGES.into_iter().chain(["folder.list"]) {
+        for method in CHANGES.into_iter().chain(["folders.list"]) {
             let params = match method {
-                "folder.list" => json!({}),
+                "folders.list" => json!({}),
                 _ => changing(method, "no folder"),
             };
             assert_eq!(
@@ -543,13 +544,13 @@ async fn spec_workarea_007_whoever_the_door_refuses_reaches_nothing() {
 #[tokio::test]
 async fn spec_workarea_007_a_gateway_without_a_library_offers_no_folders() {
     for (door, code) in [
-        (Ok(()), "unknown_method"),
-        (Err(SharedRefusal::NotAllowed), "forbidden"),
+        (Ok(()), "not_supported"),
+        (Err(SharedRefusal::NotAllowed), "not_allowed"),
     ] {
         let gateway = Gateway::behind(Door(door), None);
-        for method in CHANGES.into_iter().chain(["folder.list"]) {
+        for method in CHANGES.into_iter().chain(["folders.list"]) {
             let params = match method {
-                "folder.list" => json!({}),
+                "folders.list" => json!({}),
                 _ => changing(method, ABSENT),
             };
             assert_eq!(
@@ -566,7 +567,7 @@ async fn spec_workarea_007_a_change_is_made_as_its_caller_under_its_request() {
     let library = Answers::arranging(NotArranged::Lost);
     let gateway = Gateway::over(library.clone());
     gateway
-        .asked_by("ben", "folder.create", changing("folder.create", ABSENT))
+        .asked_by("ben", "folders.create", changing("folders.create", ABSENT))
         .await;
     let asked = library.asked.lock().unwrap().clone();
     assert_eq!(asked.len(), 1);
@@ -579,7 +580,7 @@ async fn spec_workarea_007_a_change_is_made_as_its_caller_under_its_request() {
     let (gateway, _) = real();
     let trips = gateway.made("Trips", json!({})).await;
     let theirs = gateway
-        .asked_by("ben", "folder.delete", changing("folder.delete", &trips))
+        .asked_by("ben", "folders.delete", changing("folders.delete", &trips))
         .await;
     assert_eq!(refused(theirs), ("folder_not_found", Happened::No));
 }

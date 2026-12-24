@@ -51,8 +51,8 @@ export default story(
       "named chat that calls ask_owner",
       abort,
     )
-    const listed = (await client.sessions.list()).conversations.find(
-      (each) => each.conversationId === askedId,
+    const listed = (await client.sessions.list()).items.find(
+      (each) => each.sessionId === askedId,
     )
     const title = listed?.title
     assert.ok(title, "seeded conversation must have a title")
@@ -82,8 +82,8 @@ export default story(
         ],
       })
       const beforeAsk = new Set(
-        (await client.sessions.get({ conversationId: askedId })).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: askedId })).messages.map(
+          (each) => each.turnId,
         ),
       )
       const askPrompt = "ask owner one decision"
@@ -99,8 +99,8 @@ export default story(
       assert.equal(askTurn.status, "completed")
 
       const rowAsk = async () => {
-        const { conversations } = await client.sessions.list()
-        return conversations.find((each) => each.conversationId === askedId)?.ask
+        const { items: conversations } = await client.sessions.list()
+        return conversations.find((each) => each.sessionId === askedId)?.ask
       }
       const ask = await waitFor(
         rowAsk,
@@ -172,7 +172,7 @@ export default story(
       await codex.queueTurn({
         steps: [{ do: "text", chunks: [`Answered: ${other}`] }, { do: "end" }],
       })
-      const seenBeforeAnswer = new Set(afterAsk.messages.map((each) => each.executionId))
+      const seenBeforeAnswer = new Set(afterAsk.messages.map((each) => each.turnId))
       await decide.locator("[data-decisions-send]").click({ timeout: STEP_MS })
 
       const { turn: answerTurn } = await waitForTurn(

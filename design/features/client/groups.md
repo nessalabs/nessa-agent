@@ -45,7 +45,7 @@ Sources:
 - How long a method may take comes from the contract's table
   ([CONTRACT-022](../gateway/method-contract.md)), read in
   `domain/method-waits.ts`. The groups read it.
-- Whether `conversation.send` has to start a workspace first is not in its
+- Whether `sessions.send` has to start a workspace first is not in its
   parameters, so its wait is always the long one. A caller who knows that no
   workspace has to start can pass a shorter `timeoutMs`.
 - What travels as bytes stands beside the groups at `client.files`. Sending a
@@ -63,7 +63,7 @@ Sources:
   ([CALL-011](calls.md)), so it is made once for each client.
 - The upload route does not say whether anything was stored, so a refused upload
   says `applied: "unknown"` until it does. The one refusal that leaves the ticket
-  unspent is `temporarily_unavailable`.
+  unspent is `busy`.
 - A plugin's page has `upload` and `read` of the same `files`. It sends a file in
   pieces over its session, because it has no network.
 

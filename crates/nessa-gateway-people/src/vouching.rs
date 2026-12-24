@@ -9,9 +9,9 @@ use nessa_auth::application::session::{
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
-use nessa_contract_people::methods::VisitorStatement;
-use nessa_contract_people::methods::VisitorStatementError;
-use nessa_contract_people::shapes::{VisitorStatementParams, VisitorStatementResult};
+use nessa_contract_people::methods::VisitorsAttest;
+use nessa_contract_people::methods::VisitorsAttestError;
+use nessa_contract_people::shapes::{VisitorsAttestParams, VisitorsAttestResult};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
     fresh, vouch_facts, EnterpriseView, PersonId, Sharing, VisitorVouchFacts, VouchFacts,
@@ -36,7 +36,7 @@ pub struct VouchingArea {
 
 impl VouchingArea {
     pub fn routes(self) -> Routes {
-        Routes::new().on::<VisitorStatement, _>(&Arc::new(self))
+        Routes::new().on::<VisitorsAttest, _>(&Arc::new(self))
     }
 }
 
@@ -53,12 +53,12 @@ struct Known {
 }
 
 #[async_trait]
-impl Handle<VisitorStatement> for VouchingArea {
+impl Handle<VisitorsAttest> for VouchingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: VisitorStatementParams,
-    ) -> Result<VisitorStatementResult, Refused<VisitorStatementError>> {
+        params: VisitorsAttestParams,
+    ) -> Result<VisitorsAttestResult, Refused<VisitorsAttestError>> {
         let malformed = Refused::Shared(SharedRefusal::InvalidRequest);
         let toward = OrganizationId::new(params.toward).ok();
         let key = DeviceKey::from_hex(&params.window_key);
@@ -151,7 +151,7 @@ impl Known {
             principal: Some(caller.principal().clone()),
             organization: Some(signer.clone()),
             initiator: Some(caller.principal().clone()),
-            method: Some(VisitorStatement::NAME.to_owned()),
+            method: Some(VisitorsAttest::NAME.to_owned()),
             guest: None,
             visitor: Some(VisitorRecordFacts {
                 signer: signer.clone(),
@@ -185,7 +185,7 @@ impl Voucher {
         visit: &Visit,
         known: &Known,
         rule: &str,
-    ) -> Refused<VisitorStatementError> {
+    ) -> Refused<VisitorsAttestError> {
         let code = refusing(rule);
         let told = code.as_ref().map_or("denied", ErrorCode::code);
         let signer = self.linked.link.organization();
@@ -201,7 +201,7 @@ impl Voucher {
         caller: &Caller,
         visit: Visit,
         known: Known,
-    ) -> Result<VisitorStatementResult, Refused<VisitorStatementError>> {
+    ) -> Result<VisitorsAttestResult, Refused<VisitorsAttestError>> {
         let signer = self.linked.link.organization();
         let view = known.view.as_ref().ok_or(unavailable())?;
         let person = known.person.as_ref().ok_or(unavailable())?;
@@ -227,7 +227,7 @@ impl Voucher {
         let record = known.record(caller, &visit, signer, Outcome::Vouched { until_ms });
         let written = self.journal.record(record).await;
         written.map_err(|_| unavailable())?;
-        Ok(VisitorStatementResult {
+        Ok(VisitorsAttestResult {
             statement: sealed,
             until_ms,
             origin,
@@ -235,10 +235,10 @@ impl Voucher {
     }
 }
 
-fn refusing(rule: &str) -> Option<VisitorStatementError> {
-    use VisitorStatementError as Code;
+fn refusing(rule: &str) -> Option<VisitorsAttestError> {
+    use VisitorsAttestError as Code;
     Some(match rule {
-        "not_person_session" => Code::NotPersonSession,
+        "not_a_person" => Code::NotAPerson,
         "view_too_old" => Code::ViewTooOld,
         "target_not_joined" => Code::TargetNotJoined,
         "not_active_member" => Code::NotActiveMember,
@@ -248,6 +248,6 @@ fn refusing(rule: &str) -> Option<VisitorStatementError> {
     })
 }
 
-fn unavailable() -> Refused<VisitorStatementError> {
+fn unavailable() -> Refused<VisitorsAttestError> {
     Refused::Shared(SharedRefusal::Unavailable)
 }

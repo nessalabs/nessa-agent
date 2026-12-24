@@ -220,7 +220,7 @@ export type CommandFailure =
  * about. What a read failure decides is narrower — which sentence appears under
  * a transcript that has stopped moving, and whether a retry is worth offering —
  * and it answers for codes a command never meets
- * (`conversation_configuration_changed`) while having nothing to say about most
+ * (`session_setup_changed`) while having nothing to say about most
  * of the ones a command does. Folding the two together would make every switch
  * over a command's reasons answer for a read's, and the other way round.
  *
@@ -236,7 +236,7 @@ export type CommandFailure =
  *   view and a panel still asking.
  *
  * A third word for a *transient* failure was written and then withdrawn, because
- * no code the gateway sends means that. `temporarily_unavailable` and
+ * no code the gateway sends means that. `busy` and
  * `agent_startup_deadline` look like "not yet", and usually are — but when a
  * failed launch cannot be confirmed stopped, `ConversationService` deliberately
  * retains the conversation's slot (`retryable` is false at
@@ -247,13 +247,13 @@ export type CommandFailure =
  * text this panel's client is generated from says it too — "a launch whose
  * process could not be confirmed stopped keeps that conversation blocked" — and
  * an adapter panic during opening takes the same road to
- * `temporarily_unavailable`. The gateway cannot tell the two apart in the code
+ * `busy`. The gateway cannot tell the two apart in the code
  * it sends, so neither can the panel, and promising that a conversation which
  * may be blocked until the gateway restarts "catches up in a moment" would be a
  * confident falsehood where the honest sentence costs nothing: `unavailable`
  * already says the panel keeps trying, which is true of all of them.
  *
- * `conversation_not_found` and `agent_not_configured` were weighed too, and left
+ * `session_not_found` and `agent_not_configured` were weighed too, and left
  * with the rest: neither is permanent — a re-authenticated session or a
  * reconfigured gateway makes both succeed — and neither changes what somebody
  * does next. `unavailable` is also the word a code this build has never heard of

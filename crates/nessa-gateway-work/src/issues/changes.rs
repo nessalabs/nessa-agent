@@ -1,15 +1,15 @@
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
-    IssueComment, IssueCommentError, IssueHandOff, IssueHandOffError, IssueLinkExternal,
-    IssueLinkExternalError, IssueSetHelper, IssueSetHelperError, IssueSetStatus,
-    IssueSetStatusError, IssueUpdate, IssueUpdateError,
+    IssuesAddComment, IssuesAddCommentError, IssuesSetExternalLink, IssuesSetExternalLinkError,
+    IssuesSetHelper, IssuesSetHelperError, IssuesSetLead, IssuesSetLeadError, IssuesSetStatus,
+    IssuesSetStatusError, IssuesUpdate, IssuesUpdateError,
 };
 use nessa_contract_work::shapes::Issue as ToldIssue;
 use nessa_contract_work::shapes::{
-    IssueCommentParams, IssueCommentResult, IssueErrorCode, IssueHandOffParams, IssueHandOffResult,
-    IssueLinkExternalParams, IssueLinkExternalResult, IssueSetHelperParams, IssueSetHelperResult,
-    IssueSetStatusParams, IssueSetStatusResult, IssueStartLead, IssueUpdateParams,
-    IssueUpdateResult,
+    IssueErrorCode, IssueStartLead, IssuesAddCommentParams, IssuesAddCommentResult,
+    IssuesSetExternalLinkParams, IssuesSetExternalLinkResult, IssuesSetHelperParams,
+    IssuesSetHelperResult, IssuesSetLeadParams, IssuesSetLeadResult, IssuesSetStatusParams,
+    IssuesSetStatusResult, IssuesUpdateParams, IssuesUpdateResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_issues::application::{CommentFrom, IssueRef, PersonChange};
@@ -60,10 +60,10 @@ impl IssuesArea {
         issue: &str,
         version: u64,
         start: &IssueStartLead,
-    ) -> Result<ToldIssue, Refused<IssueHandOffError>> {
+    ) -> Result<ToldIssue, Refused<IssuesSetLeadError>> {
         let found = opened.issue(issue).await?;
         if found.version != version {
-            return Err(refused(IssueErrorCode::IssueStale));
+            return Err(refused(IssueErrorCode::RevisionMoved));
         }
         if found.status.is_closed() {
             return Err(refused(IssueErrorCode::IssueClosed));
@@ -82,12 +82,12 @@ impl IssuesArea {
 }
 
 #[async_trait]
-impl Handle<IssueUpdate> for IssuesArea {
+impl Handle<IssuesUpdate> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueUpdateParams,
-    ) -> Result<IssueUpdateResult, Refused<IssueUpdateError>> {
+        params: IssuesUpdateParams,
+    ) -> Result<IssuesUpdateResult, Refused<IssuesUpdateError>> {
         let title = params.title.as_deref().map(Title::new).transpose();
         let description = params
             .description
@@ -102,12 +102,12 @@ impl Handle<IssueUpdate> for IssuesArea {
             parent: None,
         };
         let parent = params
-            .parent
+            .parent_issue_id
             .map(|parent| parent.as_deref().map(issue_ref).transpose())
             .transpose()
             .map_err(malformed)?;
         let (opened, _held) = self
-            .open(IssueUpdate::NAME, caller, params.owner.as_ref())
+            .open(IssuesUpdate::NAME, caller, params.owner.as_ref())
             .await?;
         edit.parent = match parent {
             None => None,
@@ -121,19 +121,19 @@ impl Handle<IssueUpdate> for IssuesArea {
         };
         let change = PersonChange::Edit(edit);
         let issue = self
-            .change(&opened, &params.issue, params.version, change)
+            .change(&opened, &params.issue_id, params.if_revision, change)
             .await?;
-        Ok(IssueUpdateResult { issue })
+        Ok(IssuesUpdateResult { issue })
     }
 }
 
 #[async_trait]
-impl Handle<IssueSetStatus> for IssuesArea {
+impl Handle<IssuesSetStatus> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueSetStatusParams,
-    ) -> Result<IssueSetStatusResult, Refused<IssueSetStatusError>> {
+        params: IssuesSetStatusParams,
+    ) -> Result<IssuesSetStatusResult, Refused<IssuesSetStatusError>> {
         let to = match params.action.as_str() {
             "close" => PersonMove::Close,
             "cancel" => PersonMove::Cancel,
@@ -143,86 +143,86 @@ impl Handle<IssueSetStatus> for IssuesArea {
             _ => return Err(malformed(Malformed)),
         };
         let (opened, _held) = self
-            .open(IssueSetStatus::NAME, caller, params.owner.as_ref())
+            .open(IssuesSetStatus::NAME, caller, params.owner.as_ref())
             .await?;
         let issue = self
             .change(
                 &opened,
-                &params.issue,
-                params.version,
+                &params.issue_id,
+                params.if_revision,
                 PersonChange::Move(to),
             )
             .await?;
-        Ok(IssueSetStatusResult { issue })
+        Ok(IssuesSetStatusResult { issue })
     }
 }
 
 #[async_trait]
-impl Handle<IssueHandOff> for IssuesArea {
+impl Handle<IssuesSetLead> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueHandOffParams,
-    ) -> Result<IssueHandOffResult, Refused<IssueHandOffError>> {
-        if params.thread_id.is_some() == params.start_lead.is_some() {
+        params: IssuesSetLeadParams,
+    ) -> Result<IssuesSetLeadResult, Refused<IssuesSetLeadError>> {
+        if params.session_id.is_some() == params.start_lead.is_some() {
             return Err(malformed(Malformed));
         }
         let (opened, _held) = self
-            .open(IssueHandOff::NAME, caller, params.owner.as_ref())
+            .open(IssuesSetLead::NAME, caller, params.owner.as_ref())
             .await?;
         let issue = if let Some(start) = &params.start_lead {
-            self.hand_to_a_new_thread(&opened, &params.issue, params.version, start)
+            self.hand_to_a_new_thread(&opened, &params.issue_id, params.if_revision, start)
                 .await?
         } else {
-            let change = match params.thread_id.flatten() {
+            let change = match params.session_id.flatten() {
                 Some(thread) => {
                     let thread = opened.door.thread(caller, &thread).await;
                     PersonChange::HandTo(thread.map_err(refused)?)
                 }
                 None => PersonChange::RemoveLead,
             };
-            self.change(&opened, &params.issue, params.version, change)
+            self.change(&opened, &params.issue_id, params.if_revision, change)
                 .await?
         };
-        Ok(IssueHandOffResult { issue })
+        Ok(IssuesSetLeadResult { issue })
     }
 }
 
 #[async_trait]
-impl Handle<IssueSetHelper> for IssuesArea {
+impl Handle<IssuesSetHelper> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueSetHelperParams,
-    ) -> Result<IssueSetHelperResult, Refused<IssueSetHelperError>> {
+        params: IssuesSetHelperParams,
+    ) -> Result<IssuesSetHelperResult, Refused<IssuesSetHelperError>> {
         let (opened, _held) = self
-            .open(IssueSetHelper::NAME, caller, params.owner.as_ref())
+            .open(IssuesSetHelper::NAME, caller, params.owner.as_ref())
             .await?;
         let change = if params.helping {
-            let thread = opened.door.thread(caller, &params.thread_id).await;
+            let thread = opened.door.thread(caller, &params.session_id).await;
             PersonChange::AddHelper(thread.map_err(refused)?)
         } else {
-            PersonChange::RemoveHelper(ThreadId::new(&params.thread_id).map_err(wrong)?)
+            PersonChange::RemoveHelper(ThreadId::new(&params.session_id).map_err(wrong)?)
         };
         let issue = self
-            .change(&opened, &params.issue, params.version, change)
+            .change(&opened, &params.issue_id, params.if_revision, change)
             .await?;
-        Ok(IssueSetHelperResult { issue })
+        Ok(IssuesSetHelperResult { issue })
     }
 }
 
 #[async_trait]
-impl Handle<IssueComment> for IssuesArea {
+impl Handle<IssuesAddComment> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueCommentParams,
-    ) -> Result<IssueCommentResult, Refused<IssueCommentError>> {
+        params: IssuesAddCommentParams,
+    ) -> Result<IssuesAddCommentResult, Refused<IssuesAddCommentError>> {
         let body = CommentBody::new(&params.body).map_err(wrong)?;
         let (opened, _held) = self
-            .open(IssueComment::NAME, caller, params.owner.as_ref())
+            .open(IssuesAddComment::NAME, caller, params.owner.as_ref())
             .await?;
-        let issue = opened.issue(&params.issue).await?;
+        let issue = opened.issue(&params.issue_id).await?;
         let from = if opened.board.shared {
             CommentFrom::Share
         } else {
@@ -242,21 +242,21 @@ impl Handle<IssueComment> for IssuesArea {
             )
             .await
             .map_err(unchanged)?;
-        Ok(IssueCommentResult {
+        Ok(IssuesAddCommentResult {
             entry_id: entry.id.as_str().to_owned(),
             issue_id: entry.issue.as_str().to_owned(),
-            at: millis(entry.at),
+            at_ms: millis(entry.at),
         })
     }
 }
 
 #[async_trait]
-impl Handle<IssueLinkExternal> for IssuesArea {
+impl Handle<IssuesSetExternalLink> for IssuesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: IssueLinkExternalParams,
-    ) -> Result<IssueLinkExternalResult, Refused<IssueLinkExternalError>> {
+        params: IssuesSetExternalLinkParams,
+    ) -> Result<IssuesSetExternalLinkResult, Refused<IssuesSetExternalLinkError>> {
         let link = external(&params.external).map_err(malformed)?;
         let change = if params.linked {
             PersonChange::Link(link)
@@ -264,11 +264,11 @@ impl Handle<IssueLinkExternal> for IssuesArea {
             PersonChange::Unlink(link)
         };
         let (opened, _held) = self
-            .open(IssueLinkExternal::NAME, caller, params.owner.as_ref())
+            .open(IssuesSetExternalLink::NAME, caller, params.owner.as_ref())
             .await?;
         let issue = self
-            .change(&opened, &params.issue, params.version, change)
+            .change(&opened, &params.issue_id, params.if_revision, change)
             .await?;
-        Ok(IssueLinkExternalResult { issue })
+        Ok(IssuesSetExternalLinkResult { issue })
     }
 }

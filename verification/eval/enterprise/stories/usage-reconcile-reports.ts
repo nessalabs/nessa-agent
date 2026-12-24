@@ -42,7 +42,7 @@ export default story(
         const before = await admin.account.getUsageSummary(range)
         assert.ok(
           Number.isSafeInteger(before.unattributedMicros),
-          "usage.summary by organization carries integer unattributedMicros",
+          "usage.getSummary by organization carries integer unattributedMicros",
         )
 
         provider.reportCosts("anthropic", scope, { [yesterday]: "12345.5" })

@@ -16,7 +16,7 @@ export default story(
   async ({ people, abort }) => {
     await asOwner(people, async (client) => {
       const threadId = randomUUID()
-      await newChat(client, { conversationId: threadId, agent: LEAD_AGENT })
+      await newChat(client, { sessionId: threadId, agent: LEAD_AGENT })
       await sendAndSettle(
         client,
         threadId,
@@ -24,8 +24,8 @@ export default story(
         new Set(),
         abort,
       )
-      const beforeTitle = (await client.sessions.list()).conversations.find(
-        (each) => each.conversationId === threadId,
+      const beforeTitle = (await client.sessions.list()).items.find(
+        (each) => each.sessionId === threadId,
       )?.title
       assert.ok(beforeTitle, "existing thread has no title before hand-off")
       const opened = (
@@ -36,15 +36,15 @@ export default story(
       ).issue
       const handed = (
         await client.issues.setLead({
-          issue: opened.issueId,
-          version: opened.version,
-          threadId,
+          issueId: opened.issueId,
+          ifRevision: opened.revision,
+          sessionId: threadId,
         })
       ).issue
-      assert.equal(handed.lead?.threadId, threadId)
+      assert.equal(handed.lead?.sessionId, threadId)
       await waitForBrief(client, threadId, handed, abort)
-      const afterTitle = (await client.sessions.list()).conversations.find(
-        (each) => each.conversationId === threadId,
+      const afterTitle = (await client.sessions.list()).items.find(
+        (each) => each.sessionId === threadId,
       )?.title
       assert.equal(
         afterTitle,

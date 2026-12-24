@@ -16,10 +16,11 @@ use nessa_contract_work::limits::{
     MAX_APP_REQUEST_ID_BYTES as LONGEST_REQUEST,
 };
 use nessa_contract_work::methods::{
-    AppsApproveVersion, AppsBlockSource, AppsCatalogue, AppsCatalogueRead, AppsInstall,
-    AppsInstalled, AppsIssueCredential, AppsPermissions, AppsRead, AppsReview,
-    AppsRevokeCredentials, AppsSetMounted, AppsSetPermission, AppsStarter, AppsStop,
-    AppsTransferBegin, AppsTransferRead, AppsTransferWrite, AppsUninstall, AppsUpdate,
+    PluginsBeginTransfer, PluginsCreateStarter, PluginsGetCatalogPackage, PluginsGetPackage,
+    PluginsGetPermissions, PluginsInstall, PluginsIssueCredential, PluginsList, PluginsListCatalog,
+    PluginsReadTransfer, PluginsReview, PluginsRevokeCredentials, PluginsSetPermission,
+    PluginsSetPinned, PluginsSetSourceBlocked, PluginsSetVersionApproved, PluginsStopSessions,
+    PluginsUninstall, PluginsUpdate, PluginsWriteTransfer,
 };
 use nessa_gateway_frame::{Refused, Routes};
 use nessa_installed_apps::application::{AppConversations, InstalledApps};
@@ -54,26 +55,26 @@ impl InstalledAppsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<AppsStarter, _>(&area)
-            .on::<AppsReview, _>(&area)
-            .on::<AppsRead, _>(&area)
-            .on::<AppsCatalogue, _>(&area)
-            .on::<AppsCatalogueRead, _>(&area)
-            .on::<AppsTransferBegin, _>(&area)
-            .on::<AppsTransferWrite, _>(&area)
-            .on::<AppsTransferRead, _>(&area)
-            .on::<AppsInstalled, _>(&area)
-            .on::<AppsInstall, _>(&area)
-            .on::<AppsUpdate, _>(&area)
-            .on::<AppsUninstall, _>(&area)
-            .on::<AppsApproveVersion, _>(&area)
-            .on::<AppsBlockSource, _>(&area)
-            .on::<AppsSetMounted, _>(&area)
-            .on::<AppsPermissions, _>(&area)
-            .on::<AppsSetPermission, _>(&area)
-            .on::<AppsIssueCredential, _>(&area)
-            .on::<AppsRevokeCredentials, _>(&area)
-            .on::<AppsStop, _>(&area)
+            .on::<PluginsCreateStarter, _>(&area)
+            .on::<PluginsReview, _>(&area)
+            .on::<PluginsGetPackage, _>(&area)
+            .on::<PluginsListCatalog, _>(&area)
+            .on::<PluginsGetCatalogPackage, _>(&area)
+            .on::<PluginsBeginTransfer, _>(&area)
+            .on::<PluginsWriteTransfer, _>(&area)
+            .on::<PluginsReadTransfer, _>(&area)
+            .on::<PluginsList, _>(&area)
+            .on::<PluginsInstall, _>(&area)
+            .on::<PluginsUpdate, _>(&area)
+            .on::<PluginsUninstall, _>(&area)
+            .on::<PluginsSetVersionApproved, _>(&area)
+            .on::<PluginsSetSourceBlocked, _>(&area)
+            .on::<PluginsSetPinned, _>(&area)
+            .on::<PluginsGetPermissions, _>(&area)
+            .on::<PluginsSetPermission, _>(&area)
+            .on::<PluginsIssueCredential, _>(&area)
+            .on::<PluginsRevokeCredentials, _>(&area)
+            .on::<PluginsStopSessions, _>(&area)
     }
 
     fn apps<E: Told>(&self) -> Result<&InstalledApps, Refused<E>> {

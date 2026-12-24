@@ -1,11 +1,12 @@
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    BoatCancelSignIn, BoatDisconnect, BoatSave, BoatSignIn, BoatStatus,
+    BoatCancelSignIn, BoatConnect, BoatDisconnect, BoatGetStatus, BoatSignIn,
 };
 use nessa_contract_machines::methods::{
-    BoatCancelSignInError, BoatDisconnectError, BoatSaveError, BoatSignInError, BoatStatusError,
+    BoatCancelSignInError, BoatConnectError, BoatDisconnectError, BoatGetStatusError,
+    BoatSignInError,
 };
-use nessa_contract_machines::shapes::{BoatSaveParams, BoatSignInState, BoatStatus as Status};
+use nessa_contract_machines::shapes::{BoatConnectParams, BoatSignInState, BoatStatus as Status};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{ErrorCode, NoParams};
 
@@ -15,7 +16,7 @@ use crate::workspaces::application::{SignInFailure, SignInState};
 use crate::workspaces::domain::{Cloud, CloudConnection, Failure};
 
 fn saving_failed(failure: Failure) -> &'static str {
-    match Refused::<BoatSaveError>::from(failure) {
+    match Refused::<BoatConnectError>::from(failure) {
         Refused::Because(code) | Refused::Unknown(code) => code.code(),
         Refused::Shared(code) | Refused::UnknownShared(code) => code.code(),
     }
@@ -83,19 +84,19 @@ impl CloudAccountsArea {
 }
 
 #[async_trait]
-impl Handle<BoatStatus> for CloudAccountsArea {
-    async fn handle(&self, _: &Caller, _: NoParams) -> Result<Status, Refused<BoatStatusError>> {
+impl Handle<BoatGetStatus> for CloudAccountsArea {
+    async fn handle(&self, _: &Caller, _: NoParams) -> Result<Status, Refused<BoatGetStatusError>> {
         Ok(self.boat().await?)
     }
 }
 
 #[async_trait]
-impl Handle<BoatSave> for CloudAccountsArea {
+impl Handle<BoatConnect> for CloudAccountsArea {
     async fn handle(
         &self,
         _: &Caller,
-        params: BoatSaveParams,
-    ) -> Result<Status, Refused<BoatSaveError>> {
+        params: BoatConnectParams,
+    ) -> Result<Status, Refused<BoatConnectError>> {
         self.workspaces.save_token(params.token).await?;
         let now = self.boat().await;
         now.map_err(|failure| already_changed(failure.into()))

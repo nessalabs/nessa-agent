@@ -583,8 +583,8 @@ impl Shared {
     }
     /// Take a read place if this wave does not already hold one. `false` once
     /// the poller is stopping, this peer's cycle is stopped, or the semaphore
-    /// is closed. The wait does not outlive `peer.forget`, `peer.follow`, or
-    /// `peer.relay` for this peer.
+    /// is closed. The wait does not outlive `peerGateways.remove`, `peerGateways.setCopied`, or
+    /// `peerGateways.setRelay` for this peer.
     async fn hold_place(
         &self,
         place: &ReadPlace,
@@ -887,7 +887,7 @@ impl Shared {
             },
             before,
             after,
-            recovered.outcome.map_err(|_| "peer_unavailable"),
+            recovered.outcome.map_err(|_| "unavailable"),
         ));
         success
     }
@@ -1014,7 +1014,7 @@ impl Shared {
         let after = self.commands.holding(key).await;
         let outcome = match removed {
             Ok(Ok(())) => Ok(()),
-            _ => Err("peer_unavailable"),
+            _ => Err("unavailable"),
         };
         tracing::warn!(peer = %hex(&key), cause = ?cause, removed = outcome.is_ok(),
             "peer gateway cache cannot continue against what the peer serves; emptied, reading again");
@@ -1576,7 +1576,7 @@ fn status_cause(
 fn status_outcome(landed: Option<SlotOutcome>) -> Result<(), &'static str> {
     match landed {
         Some(SlotOutcome::Landed) => Ok(()),
-        Some(SlotOutcome::NotLanded) | None => Err("peer_unavailable"),
+        Some(SlotOutcome::NotLanded) | None => Err("unavailable"),
     }
 }
 
@@ -1602,7 +1602,7 @@ fn spawn_read(
 }
 
 /// One range of a file the peer holds. The bytes come from that peer's
-/// `artifact.read`. Nothing is written to the retained cache. The peer is
+/// `artifacts.read`. Nothing is written to the retained cache. The peer is
 /// dialed for this one range.
 pub fn read_granted_artifact(
     records: &Arc<PeerRecords>,

@@ -72,7 +72,7 @@ const LOG_TAIL: u64 = 2 * 1024;
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppCredentialRecord {
-    /// The credential `apps.issueCredential` gave, secret.
+    /// The credential `plugins.issueCredential` gave, secret.
     pub credential: String,
     /// The Nessa stage the gateway runs as (`prod`, `dev`, ...).
     pub stage: String,

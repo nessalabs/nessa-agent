@@ -1,10 +1,10 @@
 use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
 use nessa_contract_sessions::shapes::{
-    ConversationPermissionAnswerErrorDetails, ConversationPermissionSelectionState,
-    ConversationSelectionErrorDetails, ConversationSelectionOutcome,
+    SessionPermissionAnswerErrorDetails, SessionPermissionSelectionState,
+    SessionSelectionErrorDetails, SessionSelectionOutcome,
 };
 use nessa_gateway_frame::Refused;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::{Applied, ErrorCode, ReadBack, SharedRefusal};
 use nessa_session_view::view::ConversationAgentExit;
 use serde_json::{json, Value};
@@ -18,7 +18,7 @@ pub enum Beside {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotRun {
-    pub code: ConversationErrorCode,
+    pub code: SessionErrorCode,
     pub applied: Applied,
     pub beside: Option<Beside>,
 }
@@ -26,16 +26,16 @@ pub struct NotRun {
 fn said(beside: Beside) -> Value {
     match beside {
         Beside::AgentExit(exit) => json!(exit),
-        Beside::SelectionNotApplied => json!(ConversationSelectionErrorDetails {
-            selection_outcome: ConversationSelectionOutcome::NotApplied,
+        Beside::SelectionNotApplied => json!(SessionSelectionErrorDetails {
+            selection_outcome: SessionSelectionOutcome::NotApplied,
         }),
-        Beside::Permission(state) => json!(ConversationPermissionAnswerErrorDetails {
+        Beside::Permission(state) => json!(SessionPermissionAnswerErrorDetails {
             selection_state: match state {
-                PermissionSelectionState::Pending => ConversationPermissionSelectionState::Pending,
+                PermissionSelectionState::Pending => SessionPermissionSelectionState::Pending,
                 PermissionSelectionState::Consumed => {
-                    ConversationPermissionSelectionState::Consumed
+                    SessionPermissionSelectionState::Consumed
                 }
-                PermissionSelectionState::Unknown => ConversationPermissionSelectionState::Unknown,
+                PermissionSelectionState::Unknown => SessionPermissionSelectionState::Unknown,
             },
         }),
     }

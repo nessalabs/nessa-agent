@@ -5,15 +5,15 @@ import {
   NessaConnectionClosedError,
   NessaRpcError,
   NessaSessionUnavailableError,
-  type ConversationListResult,
-  type ConversationView,
+  type SessionsListResult,
+  type SessionView,
 } from "../index.js"
 import type { ClientGroups } from "./client-groups.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
 
 const conversationId = "00000000-0000-4000-8000-000000000001"
-const listed: ConversationListResult = {
-  conversations: [],
+const listed: SessionsListResult = {
+  items: [],
   complete: false,
   serverNowMs: 0,
 }
@@ -43,14 +43,14 @@ it("publishes two immutable JSON Schema descriptors using the UUID owner's patte
     for (const property of Object.values(tool.inputSchema.properties))
       expect(Object.isFrozen(property)).toBe(true)
     const validate = ajv.compile(tool.inputSchema)
-    const args = tool.name === "nessa_conversations_list" ? {} : { conversationId }
+    const args = tool.name === "nessa_conversations_list" ? {} : { sessionId }
     expect(validate(args)).toBe(true)
     expect(validate({ ...args, url: "ws://elsewhere" })).toBe(false)
     if (tool.name === "nessa_conversation_read") {
-      expect(tool.inputSchema.properties.conversationId.pattern).toBe(
+      expect(tool.inputSchema.properties.sessionId.pattern).toBe(
         conversationIdPattern.source,
       )
-      expect(validate({ conversationId: "invalid" })).toBe(false)
+      expect(validate({ sessionId: "invalid" })).toBe(false)
       expect(validate({})).toBe(false)
     } else {
       expect(validate({ archived: "true" })).toBe(false)
@@ -72,9 +72,9 @@ it("dispatches both reads once and preserves results including incomplete eviden
     [{ archived: true }],
     [{}],
   ])
-  expect(await adapter.call("nessa_conversation_read", { conversationId })).toBe(view)
+  expect(await adapter.call("nessa_conversation_read", { sessionId })).toBe(view)
   expect(read.mock.calls).toEqual([[{ conversationId }]])
-  expect(await adapter.call("nessa_conversation_read", { conversationId })).toBe(view)
+  expect(await adapter.call("nessa_conversation_read", { sessionId })).toBe(view)
   expect(read).toHaveBeenCalledTimes(2)
 })
 
@@ -128,7 +128,7 @@ describe("rejects malformed arguments before API effects", () => {
   it("rejects credentials, endpoints, prototype names, hidden fields and symbols", async () => {
     const { adapter, list, read } = setup()
     for (const name of ["nessa_conversations_list", "nessa_conversation_read"]) {
-      const base = name === "nessa_conversation_read" ? { conversationId } : {}
+      const base = name === "nessa_conversation_read" ? { sessionId } : {}
       for (const field of [
         "url",
         "credential",
@@ -169,7 +169,7 @@ it.each([
   "constructor",
   "toString",
   "__proto__",
-  "conversation.read",
+  "sessions.get",
   "nessa_conversation_delete",
 ])("rejects unknown tool %s before effects", async (name) => {
   const { adapter, list, read } = setup()
@@ -193,16 +193,16 @@ it.each(failures)(
     expect(await adapter.call("nessa_conversations_list", {})).toBe(listed)
     expect(list).toHaveBeenCalledTimes(2)
     read.mockRejectedValueOnce(error)
-    await expect(
-      adapter.call("nessa_conversation_read", { conversationId }),
-    ).rejects.toBe(error)
+    await expect(adapter.call("nessa_conversation_read", { sessionId })).rejects.toBe(
+      error,
+    )
     expect(read).toHaveBeenCalledTimes(1)
-    expect(await adapter.call("nessa_conversation_read", { conversationId })).toBe(view)
+    expect(await adapter.call("nessa_conversation_read", { sessionId })).toBe(view)
     expect(read).toHaveBeenCalledTimes(2)
   },
 )
-const view: ConversationView = {
-  conversationId,
+const view: SessionView = {
+  sessionId: conversationId,
   artifacts: [],
   artifactsTotal: 0,
   notes: [],
@@ -242,7 +242,7 @@ const view: ConversationView = {
       elicitationForwarding: "unknown",
       preToolPolicy: "unsupported_not_implemented",
       policyEndTurn: "unsupported",
-      policyCloseSession: "unsupported",
+      policyCloseAgentSession: "unsupported",
       incomingElicitation: "unsupported",
     },
   },

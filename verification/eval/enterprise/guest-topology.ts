@@ -266,7 +266,7 @@ export async function startPersonalGateway(
       const { connectWindow } = await loadClient()
       return connectWindow({
         stage: "ci",
-        url: `${url.replace(/^http/, "ws")}/session`,
+        url: `${url.replace(/^http/, "ws")}/connection`,
         role: "surface",
         surface: { kind: "panel", instance: options.instance },
         client: { id: options.instance, version: "0.1.0", platform: "node" },
@@ -287,7 +287,7 @@ export async function startPersonalGateway(
       client,
       connectConfig: () => ({
         stage: "ci",
-        url: `${url.replace(/^http/, "ws")}/session`,
+        url: `${url.replace(/^http/, "ws")}/connection`,
         role: "surface",
         surface: { kind: "panel", instance: `${options.instance}-window` },
         client: {

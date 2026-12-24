@@ -1,13 +1,13 @@
 //! App package bytes held for one socket connection in parts, past one frame.
 //!
 //! ```text
-//! apps.transferBegin {size, digest} ──▶ Receiving (room taken)
-//! apps.transferWrite at the offset it stands at ──▶ Receiving
+//! plugins.beginTransfer {size, digest} ──▶ Receiving (room taken)
+//! plugins.writeTransfer at the offset it stands at ──▶ Receiving
 //!     last part, size and SHA-256 match ──▶ Complete
 //!     out of order, too long, or a mismatch ──▶ ended
 //! an answer too large for one frame ──▶ Complete (the gateway's own bytes)
 //! Complete ──▶ read in ranges; the read of its last range ends it
-//! Complete ──▶ used by apps.starter / review / install, which ends it
+//! Complete ──▶ used by plugins.createStarter / review / install, which ends it
 //! untouched for TRANSFER_IDLE, its connection closes, or the gateway
 //!     restarts ──▶ ended
 //! ```

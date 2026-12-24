@@ -48,7 +48,7 @@ describe("counts of every project", () => {
     const copy = open()
     const refused = feedRefused(
       countsArrived(copy, { feed: copy.feed, projects: [{ projectId: "a", open: 1 }] }),
-      { feed: copy.feed, code: "issue_not_permitted" },
+      { feed: copy.feed, code: "not_allowed" },
     )
     expect(refused.counts).toBeUndefined()
     expect(countsArrived(refused, { feed: refused.feed, projects: [] })).toBe(refused)

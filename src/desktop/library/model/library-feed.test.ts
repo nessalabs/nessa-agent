@@ -126,7 +126,7 @@ describe("the Library feed's refusals", () => {
       asked,
       { type: "fetching", asked: 1, gatewayId: "a" },
       { type: "fetching", asked: 1, gatewayId: "b" },
-      { type: "refused", asked: 1, gatewayId: "a", refusal: "forbidden" },
+      { type: "refused", asked: 1, gatewayId: "a", refusal: "not_allowed" },
       {
         type: "answered",
         asked: 1,
@@ -257,7 +257,7 @@ describe("the kinds the Type menu offers", () => {
       fetching("a"),
       fetching("b"),
       answer("a", ["image"]),
-      { type: "refused", asked: 1, gatewayId: "b", refusal: "forbidden" },
+      { type: "refused", asked: 1, gatewayId: "b", refusal: "not_allowed" },
     ])
     expect(refused.kinds).toEqual(["image"])
   })
@@ -333,7 +333,7 @@ describe("the kinds the Type menu offers", () => {
       fetching("a"),
       fetching("b"),
       named("a", ["notes"]),
-      { type: "refused", asked: 1, gatewayId: "b", refusal: "forbidden" },
+      { type: "refused", asked: 1, gatewayId: "b", refusal: "not_allowed" },
     ])
     expect(refused.apps).toEqual(["notes"])
     const unknown = run([

@@ -37,7 +37,7 @@ export default story(
       gatewayId: GATEWAY_ID,
       buildVersion: "0.0.3",
       localPort: LOCAL_PORT,
-      addedAt: Math.floor(now() / 1000),
+      addedAtSeconds: Math.floor(now() / 1000),
     }
     let registered = true
 
@@ -48,27 +48,27 @@ export default story(
         { url: new RegExp(`127\\.0\\.0\\.1:${LOCAL_PORT}`), gatewayId: GATEWAY_ID },
       ],
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
         "follows.stop",
-        "channel.list",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
-        "devices.list",
-        "boat.status",
-        "remote.list",
-        "remote.credential",
-        "remote.remove",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
+        "machines.getOverview",
+        "boat.getStatus",
+        "remoteGateways.list",
+        "remoteGateways.getCredential",
+        "remoteGateways.remove",
       ],
       beforeGoto: async (page) => {
         await page.exposeFunction(
@@ -111,9 +111,9 @@ export default story(
         )
       },
       handle: (method, params) => {
-        if (method === "remote.list")
+        if (method === "remoteGateways.list")
           return { ok: true, payload: { items: registered ? [remoteEntry] : [] } }
-        if (method === "remote.credential")
+        if (method === "remoteGateways.getCredential")
           return {
             ok: true,
             payload: {
@@ -121,12 +121,12 @@ export default story(
               credential: "eval-remote-credential",
             },
           }
-        if (method === "remote.remove") {
+        if (method === "remoteGateways.remove") {
           registered = false
           return { ok: true, payload: remoteEntry }
         }
-        if (method === "devices.list") return { ok: true, payload: {} }
-        if (method === "boat.status")
+        if (method === "machines.getOverview") return { ok: true, payload: {} }
+        if (method === "boat.getStatus")
           return { ok: true, payload: { state: "disconnected" } }
         return undefined
       },

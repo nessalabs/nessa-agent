@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_desk::methods::ReferenceOpen;
-use nessa_contract_desk::methods::ReferenceOpenError;
-use nessa_contract_desk::shapes::{ReferenceOpenParams, ReferenceOpenResult};
+use nessa_contract_desk::methods::WindowShow;
+use nessa_contract_desk::methods::WindowShowError;
+use nessa_contract_desk::shapes::{WindowShowParams, WindowShowResult};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
@@ -27,20 +27,17 @@ impl ReferencesArea {
     }
 
     pub fn routes(self: &Arc<Self>) -> Routes {
-        Routes::new().on::<ReferenceOpen, _>(self)
+        Routes::new().on::<WindowShow, _>(self)
     }
 }
 
 #[async_trait]
-impl Handle<ReferenceOpen> for ReferencesArea {
+impl Handle<WindowShow> for ReferencesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        ReferenceOpenParams {
-            kind,
-            conversation_id,
-        }: ReferenceOpenParams,
-    ) -> Result<ReferenceOpenResult, Refused<ReferenceOpenError>> {
+        WindowShowParams { kind, session_id }: WindowShowParams,
+    ) -> Result<WindowShowResult, Refused<WindowShowError>> {
         if !matches!(caller.admitted_as(), AdmittedAs::App { .. }) {
             return Err(Refused::Shared(SharedRefusal::NotAllowed));
         }
@@ -50,12 +47,9 @@ impl Handle<ReferenceOpen> for ReferencesArea {
             .may_see(caller, &chat)
             .await
             .map_err(|why| match why {
-                MayNotSee::NoSuchChat => Refused::Because(ReferenceOpenError::NotFound),
+                MayNotSee::NoSuchChat => Refused::Because(WindowShowError::NotFound),
                 MayNotSee::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
             })?;
-        Ok(ReferenceOpenResult {
-            kind,
-            conversation_id,
-        })
+        Ok(WindowShowResult { kind, session_id })
     }
 }

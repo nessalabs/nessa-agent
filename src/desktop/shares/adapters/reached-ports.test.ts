@@ -8,17 +8,17 @@ const kais = "b".repeat(64)
 
 function clients(
   methods: readonly string[] = [
-    ProductMethod.OrgKeys,
-    ProductMethod.OrgAttestGateway,
-    ProductMethod.OrgAttestSession,
-    ProductMethod.ShareOffers,
+    ProductMethod.OrganizationListKeys,
+    ProductMethod.OrganizationAttestGateway,
+    ProductMethod.OrganizationAttestGuest,
+    ProductMethod.ShareOffersList,
   ],
 ) {
   let notify = () => {}
   const world = { organizations: ["acme-gw"] as string[] }
   const { calls: organization, asked } = answeringClient({
-    "share.offers": () => ({
-      offers: [
+    "shareOffers.list": () => ({
+      items: [
         {
           offerId: "o1",
           gatewayKey: mine,
@@ -42,7 +42,7 @@ function clients(
   } as unknown as WindowClient
   const laptop = {
     sessionUrl: "ws://127.0.0.1:1/session",
-    ...answeringClient({ "org.linkStatus": () => ({ gatewayKey: mine }) }).calls,
+    ...answeringClient({ "organization.getLink": () => ({ gatewayKey: mine }) }).calls,
   } as unknown as WindowClient
   const ports = reachedPorts({
     organization: async () => ({
@@ -71,19 +71,23 @@ describe("the reaches over the window's clients", () => {
     const { ports } = clients()
     const organization = await ports.organization()
     if (typeof organization === "string") throw new Error(organization)
-    const { offers } = await organization.offers()
+    const { items: offers } = await organization.offers()
     expect(organization.organizationId).toBe("acme")
     expect(offers).toMatchObject([{ gatewayKey: kais, from: "kai" }])
   })
 
-  it("returns unlinked without calling share.offers when share.offers or org.attestSession is unadvertised", async () => {
+  it("returns unlinked without calling shareOffers.list when shareOffers.list or organization.attestGuest is unadvertised", async () => {
     for (const methods of [
-      [ProductMethod.OrgKeys, ProductMethod.OrgAttestGateway],
-      [ProductMethod.OrgKeys, ProductMethod.OrgAttestGateway, ProductMethod.ShareOffers],
+      [ProductMethod.OrganizationListKeys, ProductMethod.OrganizationAttestGateway],
       [
-        ProductMethod.OrgKeys,
-        ProductMethod.OrgAttestGateway,
-        ProductMethod.OrgAttestSession,
+        ProductMethod.OrganizationListKeys,
+        ProductMethod.OrganizationAttestGateway,
+        ProductMethod.ShareOffersList,
+      ],
+      [
+        ProductMethod.OrganizationListKeys,
+        ProductMethod.OrganizationAttestGateway,
+        ProductMethod.OrganizationAttestGuest,
       ],
     ]) {
       const { ports, asked } = clients(methods)
@@ -109,8 +113,8 @@ describe("the reaches over the window's clients", () => {
   it("reads what a reached gateway shares over a session the reach alone can end", async () => {
     const { ports } = clients()
     const { calls, asked } = answeringClient({
-      "share.received": () => ({ shares: [], serverNowMs: 3 }),
-      "share.chats": () => ({ chats: [], complete: true }),
+      "shares.listReceived": () => ({ items: [], serverNowMs: 3 }),
+      "shares.listSessions": () => ({ items: [], complete: true }),
     })
     let closed = 0
     const session = { ...calls, close: () => (closed += 1) } as unknown as WindowClient
@@ -120,8 +124,8 @@ describe("the reaches over the window's clients", () => {
     expect(await ports.received(lent, 1)).toEqual({ shares: [], nowMs: 3 })
     expect(await ports.chats(lent, "p")).toEqual({ rows: [], complete: true })
     expect(asked).toEqual([
-      { method: "share.received", params: {} },
-      { method: "share.chats", params: { channelId: "p" } },
+      { method: "shares.listReceived", params: {} },
+      { method: "shares.listSessions", params: { channelId: "p" } },
     ])
   })
 })

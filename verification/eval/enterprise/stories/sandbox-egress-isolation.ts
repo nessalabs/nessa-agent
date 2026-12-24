@@ -164,7 +164,7 @@ export default story(
             const waitSettled = async (conversationId: string, userText: string) => {
               const found = await waitFor(
                 async () => {
-                  const view = await client!.sessions.get({ conversationId })
+                  const view = await client!.sessions.get({ sessionId: conversationId })
                   const turn = view.messages.find((each) => each.userText === userText)
                   return turn && ENDED_STATES.has(turn.status) ? turn : null
                 },
@@ -311,7 +311,7 @@ export default story(
               realToken.startsWith("nt1."),
               `real turn token minted: ${JSON.stringify(realToken)}`,
             )
-            assert.equal(claimsOf(realToken)?.turn, tokenTurn.executionId)
+            assert.equal(claimsOf(realToken)?.turn, tokenTurn.turnId)
             assert.equal(tokenKv.status, "200")
             assert.ok(
               probe

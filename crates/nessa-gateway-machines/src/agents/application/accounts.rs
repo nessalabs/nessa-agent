@@ -4,7 +4,7 @@
 //! docs/state/services/gateway/agent-accounts.md).
 //!
 //! ```text
-//! agentAccount.add ──▶ AgentAccounts::add ──▶ folder made ──▶ row committed
+//! agentAccounts.add ──▶ AgentAccounts::add ──▶ folder made ──▶ row committed
 //! gateway start   ──▶ AgentAccounts::start ──▶ older runs' processes ended
 //!                 ──▶ folders with no row deleted ──▶ serve
 //! each process    ──▶ AgentAccounts::admit ──▶ record + lease ──▶ runs ──▶ lease dropped

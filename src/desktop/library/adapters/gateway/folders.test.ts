@@ -46,7 +46,7 @@ function scriptedGateway(count = 1) {
     const wanted = JSON.stringify([method, params])
     const before = done.get(String(params["requestId"]))
     if (before && before.asked !== wanted)
-      throw new NessaRpcError("request_conflict", "No.")
+      throw new NessaRpcError("request_reused", "No.")
     const gave = before ? before.gave : run()
     done.set(String(params["requestId"]), { asked: wanted, gave })
     return gave
@@ -61,8 +61,7 @@ function scriptedGateway(count = 1) {
   const artifactOf = (params: Params) =>
     keptIn(artifacts, params["artifactId"], "artifact_not_found")
   const rename = (kept: Kept, params: Params) => {
-    if (kept.name !== params["expectedName"])
-      throw new NessaRpcError("stale_change", "No.")
+    if (kept.name !== params["ifName"]) throw new NessaRpcError("stale_change", "No.")
     kept.name = String(params["name"])
     kept.change += 1
   }
@@ -133,10 +132,10 @@ function scriptedGateway(count = 1) {
       version: 1,
       name,
       digest: `sha256:${"0".repeat(64)}`,
-      mimeType: "text/markdown",
+      mediaType: "text/markdown",
       size: 1,
       author: { kind: "person", person: "you" },
-      recordedAt: 7,
+      recordedAtMs: 7,
     } as const
     return { version, change, edits: [], editable: false }
   }
@@ -145,7 +144,7 @@ function scriptedGateway(count = 1) {
     asked.push({ method, params })
     if (weather.kind === "slow")
       await new Promise<void>((resolve) => void ports.after(1, resolve))
-    if (weather.kind === "absent") throw refusing("unknown_method")
+    if (weather.kind === "absent") throw refusing("not_supported")
     const answer = answers[method]
     const gave =
       "requestId" in params
@@ -153,8 +152,7 @@ function scriptedGateway(count = 1) {
         : answer?.(params)
     if (weather.kind === "malformed") return { nonsense: true }
     if (weather.kind === "lost") throw losing()
-    if (weather.kind === "outage")
-      throw new NessaRpcError("library_storage_unavailable", "No.")
+    if (weather.kind === "outage") throw new NessaRpcError("unavailable", "No.")
     return gave
   }
   const { calls } = answeringClient(
@@ -208,7 +206,7 @@ partContract<FolderChange>("the gateway's folders", (): PartWorld<FolderChange> 
     setWeather: gateway.setWeather,
     passTime: gateway.passTime,
     changeElsewhere: async () => {
-      await gateway.request("folder.delete", { requestId: "elsewhere", folderId: id(1) })
+      await gateway.request("folders.delete", { requestId: "elsewhere", folderId: id(1) })
     },
   }
 })
@@ -237,12 +235,12 @@ describe("the gateway's folders", () => {
       })
       return refusalFrom(part.change("one", { kind: "delete", folder: ref(1) }))
     }
-    expect(await refusedWith(outOf("library_storage_unavailable"))).toEqual({
+    expect(await refusedWith(outOf("unavailable"))).toEqual({
       kind: "unavailable",
       runId: "7K2MQ4RT9XWB",
     })
     expect(await refusedWith(outOf("folder_not_found"))).toEqual({ kind: "gone" })
-    const late = new CallFailed("folder.delete", "timed_out", "unknown", {
+    const late = new CallFailed("folders.delete", "timed_out", "unknown", {
       runId: "7K2MQ4RT9XWB",
     })
     expect(await refusedWith(late)).toEqual({ kind: "unanswered", runId: "7K2MQ4RT9XWB" })
@@ -291,7 +289,7 @@ describe("the gateway's folders", () => {
     let name = "Old"
     const clientOf = async (gatewayId: string): Promise<LibraryCalls> =>
       answeringClient({
-        "folder.list": async () => {
+        "folders.list": async () => {
           const folder = {
             folderId: id(1),
             name,
@@ -302,7 +300,7 @@ describe("the gateway's folders", () => {
           await new Promise<void>((resolve) =>
             held[gatewayId === "box" ? "box" : "local"].push(resolve),
           )
-          return { folders: [folder] }
+          return { items: [folder] }
         },
       }).calls
     let localAway = false
@@ -341,10 +339,10 @@ describe("the gateway's folders", () => {
     const gateway = scriptedGateway()
     const part = foldersOf(gateway)
     const [{ name: from } = { name: "" }] = await part.folders()
-    await gateway.request("folder.rename", {
+    await gateway.request("folders.rename", {
       requestId: "elsewhere",
       folderId: id(1),
-      expectedName: from,
+      ifName: from,
       name: "Theirs",
     })
     await part.folders()

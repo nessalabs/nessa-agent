@@ -1,6 +1,6 @@
 use nessa_contract_people::methods::{
-    ShareCandidatesError, ShareChatsError, ShareGrantError, ShareListError, ShareReceivedError,
-    ShareRevokeError,
+    SharesGetCandidatesError, SharesListError, SharesListReceivedError, SharesListSessionsError,
+    SharesRevokeError, SharesSetError,
 };
 use nessa_gateway_frame::Refused;
 
@@ -37,22 +37,22 @@ macro_rules! from_shares {
 }
 
 from_shares! {
-    ShareGrantError {
+    SharesSetError {
         NotFound => ShareNotFound,
-        Changed => ShareChanged,
-        Full => ShareCapacity,
+        Changed => RevisionMoved,
+        Full => ShareLimitReached,
     } never { Invalid Unavailable }
-    ShareRevokeError {
+    SharesRevokeError {
         NotFound => ShareNotFound,
-        Changed => ShareChanged,
+        Changed => RevisionMoved,
     } never { Invalid Full Unavailable }
-    ShareListError {
+    SharesListError {
         NotFound => ShareNotFound,
     } never { Invalid Changed Full Unavailable }
-    ShareReceivedError {
+    SharesListReceivedError {
     } never { Invalid NotFound Changed Full Unavailable }
-    ShareChatsError {
+    SharesListSessionsError {
     } never { Invalid NotFound Changed Full Unavailable }
-    ShareCandidatesError {
+    SharesGetCandidatesError {
     } never { Invalid NotFound Changed Full Unavailable }
 }

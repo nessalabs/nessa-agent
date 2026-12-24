@@ -1,24 +1,22 @@
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::{
-    ConversationClose, ConversationRemove, ConversationReorder, ConversationResetSandbox,
-    ConversationSetApprovalMode, ConversationSetModel, ConversationStartFresh,
-    ConversationSwitchAgent,
+    SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
+    SessionsSetApprovalMode, SessionsSetModel, SessionsStartFresh, TurnsRemove,
 };
 use nessa_contract_sessions::methods::{
-    ConversationCloseError, ConversationRemoveError, ConversationReorderError,
-    ConversationResetSandboxError, ConversationStartFreshError,
+    SessionsCloseError, SessionsReorderTurnsError, SessionsResetSandboxError,
+    SessionsStartFreshError, TurnsRemoveError,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationCloseParams, ConversationRemoveParams, ConversationReorderOutcome as WireOutcome,
-    ConversationReorderParams, ConversationReorderResult, ConversationResetSandboxParams,
-    ConversationResetSandboxResult, ConversationSandbox, ConversationSetApprovalModeParams,
-    ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
-    ConversationStartFreshParams, ConversationSwitchAgentParams, ConversationSwitchAgentResult,
-    ModelChangeEffect,
+    ModelChangeEffect, SessionReorderOutcome as WireOutcome, SessionSandbox, SessionsCloseParams,
+    SessionsReorderTurnsParams, SessionsReorderTurnsResult, SessionsResetSandboxParams,
+    SessionsResetSandboxResult, SessionsSetAgentParams, SessionsSetAgentResult,
+    SessionsSetApprovalModeParams, SessionsSetApprovalModeResult, SessionsSetModelParams,
+    SessionsSetModelResult, SessionsStartFreshParams, TurnsRemoveParams,
 };
 use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::shapes::{ApprovalMode as WireMode, ConversationMutationResult};
+use nessa_product_values::shapes::{ApprovalMode as WireMode, SessionMutationResult};
 use nessa_product_values::{Method, ReadBack, SharedRefusal};
 
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -31,10 +29,10 @@ use crate::refusals::refused;
 
 type Answer<M> = Result<<M as Method>::Answer, Refused<<M as Method>::Error>>;
 
-type Changed<E> = Result<ConversationMutationResult, Refused<E>>;
+type Changed<E> = Result<SessionMutationResult, Refused<E>>;
 
 fn changed<E>(request_id: String, applied: bool) -> Changed<E> {
-    Ok(ConversationMutationResult {
+    Ok(SessionMutationResult {
         request_id,
         applied,
     })
@@ -76,8 +74,8 @@ fn wire_mode(mode: ConversationApprovalMode) -> WireMode {
 fn switched_to(
     request_id: String,
     mode: Option<ConversationApprovalMode>,
-) -> ConversationSwitchAgentResult {
-    ConversationSwitchAgentResult {
+) -> SessionsSetAgentResult {
+    SessionsSetAgentResult {
         request_id,
         applied: mode.is_some(),
         approval_mode: mode.map(wire_mode),
@@ -111,15 +109,15 @@ impl RunningArea {
 }
 
 #[async_trait]
-impl Handle<ConversationSetModel> for RunningArea {
+impl Handle<SessionsSetModel> for RunningArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationSetModelParams,
-    ) -> Answer<ConversationSetModel> {
-        let (chat, request) = (&params.conversation_id, params.request_id);
+        params: SessionsSetModelParams,
+    ) -> Answer<SessionsSetModel> {
+        let (chat, request) = (&params.session_id, params.request_id);
         let chat = self
-            .opened::<ConversationSetModel>(caller, chat, &request)
+            .opened::<SessionsSetModel>(caller, chat, &request)
             .await?;
         let only_on = params.agent.as_deref().map(agent).transpose()?;
         let set = self
@@ -127,7 +125,7 @@ impl Handle<ConversationSetModel> for RunningArea {
             .set_model(chat, only_on, model(params.model)?)
             .await;
         let selected = set.map_err(refused)?;
-        Ok(ConversationSetModelResult {
+        Ok(SessionsSetModelResult {
             request_id: request,
             model: selected.model.as_str().to_owned(),
             approval_mode: wire_mode(selected.approval_mode),
@@ -137,15 +135,15 @@ impl Handle<ConversationSetModel> for RunningArea {
 }
 
 #[async_trait]
-impl Handle<ConversationSwitchAgent> for RunningArea {
+impl Handle<SessionsSetAgent> for RunningArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationSwitchAgentParams,
-    ) -> Answer<ConversationSwitchAgent> {
-        let (chat, request) = (&params.conversation_id, params.request_id);
+        params: SessionsSetAgentParams,
+    ) -> Answer<SessionsSetAgent> {
+        let (chat, request) = (&params.session_id, params.request_id);
         let chat = self
-            .opened::<ConversationSwitchAgent>(caller, chat, &request)
+            .opened::<SessionsSetAgent>(caller, chat, &request)
             .await?;
         let (agent, model) = (agent(&params.agent)?, model(params.model)?);
         let switched = self.runs.switch_agent(chat, agent, model).await;
@@ -154,18 +152,18 @@ impl Handle<ConversationSwitchAgent> for RunningArea {
 }
 
 #[async_trait]
-impl Handle<ConversationSetApprovalMode> for RunningArea {
+impl Handle<SessionsSetApprovalMode> for RunningArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationSetApprovalModeParams,
-    ) -> Answer<ConversationSetApprovalMode> {
-        let (chat, request) = (&params.conversation_id, params.request_id);
+        params: SessionsSetApprovalModeParams,
+    ) -> Answer<SessionsSetApprovalMode> {
+        let (chat, request) = (&params.session_id, params.request_id);
         let chat = self
-            .opened::<ConversationSetApprovalMode>(caller, chat, &request)
+            .opened::<SessionsSetApprovalMode>(caller, chat, &request)
             .await?;
         let set = self.runs.set_approval_mode(chat, mode(params.mode)).await;
-        Ok(ConversationSetApprovalModeResult {
+        Ok(SessionsSetApprovalModeResult {
             request_id: request,
             mode: wire_mode(set.map_err(refused)?),
         })
@@ -173,36 +171,36 @@ impl Handle<ConversationSetApprovalMode> for RunningArea {
 }
 
 #[async_trait]
-impl Handle<ConversationStartFresh> for RunningArea {
+impl Handle<SessionsStartFresh> for RunningArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationStartFreshParams,
-    ) -> Changed<ConversationStartFreshError> {
-        let (chat, request) = (&params.conversation_id, params.request_id);
+        params: SessionsStartFreshParams,
+    ) -> Changed<SessionsStartFreshError> {
+        let (chat, request) = (&params.session_id, params.request_id);
         let chat = self
-            .opened::<ConversationStartFresh>(caller, chat, &request)
+            .opened::<SessionsStartFresh>(caller, chat, &request)
             .await?;
         changed(request, self.runs.start_fresh(chat).await.map_err(refused)?)
     }
 }
 
 #[async_trait]
-impl Handle<ConversationResetSandbox> for RunningArea {
+impl Handle<SessionsResetSandbox> for RunningArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationResetSandboxParams,
-    ) -> Result<ConversationResetSandboxResult, Refused<ConversationResetSandboxError>> {
-        let (chat, request) = (&params.conversation_id, params.request_id);
+        params: SessionsResetSandboxParams,
+    ) -> Result<SessionsResetSandboxResult, Refused<SessionsResetSandboxError>> {
+        let (chat, request) = (&params.session_id, params.request_id);
         let chat = self
-            .opened::<ConversationResetSandbox>(caller, chat, &request)
+            .opened::<SessionsResetSandbox>(caller, chat, &request)
             .await?;
-        let reset = self.runs.reset_sandbox(chat, params.expected_lease).await;
+        let reset = self.runs.reset_sandbox(chat, params.if_lease).await;
         let sandbox = reset.map_err(refused)?;
-        Ok(ConversationResetSandboxResult {
+        Ok(SessionsResetSandboxResult {
             request_id: request,
-            sandbox: ConversationSandbox {
+            sandbox: SessionSandbox {
                 state: sandbox.state.to_owned(),
                 generation: sandbox.generation,
                 since_ms: sandbox.since_ms,
@@ -213,18 +211,18 @@ impl Handle<ConversationResetSandbox> for RunningArea {
 }
 
 #[async_trait]
-impl Handle<ConversationReorder> for RunningArea {
+impl Handle<SessionsReorderTurns> for RunningArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationReorderParams,
-    ) -> Result<ConversationReorderResult, Refused<ConversationReorderError>> {
-        let (chat, request) = (&params.conversation_id, params.request_id);
+        params: SessionsReorderTurnsParams,
+    ) -> Result<SessionsReorderTurnsResult, Refused<SessionsReorderTurnsError>> {
+        let (chat, request) = (&params.session_id, params.request_id);
         let chat = self
-            .opened::<ConversationReorder>(caller, chat, &request)
+            .opened::<SessionsReorderTurns>(caller, chat, &request)
             .await?;
-        let moved = self.turns.reorder(chat, params.execution_ids).await;
-        Ok(ConversationReorderResult {
+        let moved = self.turns.reorder(chat, params.turn_ids).await;
+        Ok(SessionsReorderTurnsResult {
             request_id: request,
             outcome: wire_outcome(moved.map_err(refused)?),
         })
@@ -232,32 +230,28 @@ impl Handle<ConversationReorder> for RunningArea {
 }
 
 #[async_trait]
-impl Handle<ConversationRemove> for RunningArea {
+impl Handle<TurnsRemove> for RunningArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationRemoveParams,
-    ) -> Changed<ConversationRemoveError> {
-        let (chat, request) = (&params.conversation_id, params.request_id);
-        let chat = self
-            .opened::<ConversationRemove>(caller, chat, &request)
-            .await?;
-        let removed = self.turns.remove(chat, params.execution_id).await;
+        params: TurnsRemoveParams,
+    ) -> Changed<TurnsRemoveError> {
+        let (chat, request) = (&params.session_id, params.request_id);
+        let chat = self.opened::<TurnsRemove>(caller, chat, &request).await?;
+        let removed = self.turns.remove(chat, params.turn_id).await;
         changed(request, removed.map_err(refused)?)
     }
 }
 
 #[async_trait]
-impl Handle<ConversationClose> for RunningArea {
+impl Handle<SessionsClose> for RunningArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationCloseParams,
-    ) -> Changed<ConversationCloseError> {
-        let (chat, request) = (&params.conversation_id, params.request_id);
-        let chat = self
-            .opened::<ConversationClose>(caller, chat, &request)
-            .await?;
+        params: SessionsCloseParams,
+    ) -> Changed<SessionsCloseError> {
+        let (chat, request) = (&params.session_id, params.request_id);
+        let chat = self.opened::<SessionsClose>(caller, chat, &request).await?;
         self.turns.close(chat).await.map_err(refused)?;
         changed(request, true)
     }

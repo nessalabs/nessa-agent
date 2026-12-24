@@ -16,7 +16,7 @@ use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_local_database::OpenError;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::ConversationModelChangeEffect;
 use nessa_types::agents::AgentId;
@@ -360,7 +360,7 @@ pub(super) fn finish<'a>(
     id: &ConversationId,
     request_id: &str,
     state: ConversationModelRequestState,
-    terminal_failure_code: Option<ConversationErrorCode>,
+    terminal_failure_code: Option<SessionErrorCode>,
 ) -> ConversationFuture<'a, ConversationModelRequest> {
     let id = id.clone();
     let request_id = request_id.to_owned();
@@ -439,7 +439,7 @@ pub(super) fn finish<'a>(
                 unreachable!()
             }
         };
-        transaction.execute("UPDATE model_requests SET state=?1,terminal_failure_code=?4 WHERE conversation_id=?2 AND request_id=?3 AND state='pending'", params![terminal, id.to_string(), request_id,terminal_failure_code.map(ConversationErrorCode::as_str)]).map_err(failed)?;
+        transaction.execute("UPDATE model_requests SET state=?1,terminal_failure_code=?4 WHERE conversation_id=?2 AND request_id=?3 AND state='pending'", params![terminal, id.to_string(), request_id,terminal_failure_code.map(SessionErrorCode::as_str)]).map_err(failed)?;
         transaction.commit().map_err(failed)?;
         if state == ConversationModelRequestState::Applied {
             changes.publish(current.owner());

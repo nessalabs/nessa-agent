@@ -18,7 +18,7 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const { conversationId } = await newChat(owner, {
+    const { sessionId: conversationId } = await newChat(owner, {
       agent: "codex",
       approvalMode: "full",
     })
@@ -59,7 +59,7 @@ export default story(
       "Sent by Week helper, a plugin",
       "APPCHATS-005 sender-is-the-plugin: the chat names the plugin above its message",
     )
-    const seen = await owner.sessions.get({ conversationId })
+    const seen = await owner.sessions.get({ sessionId: conversationId })
     const writers = [
       ...seen.messages.map((message) => [message.userText, message.plugin]),
       ...seen.pending.map((message) => [message.text, message.plugin]),
@@ -74,7 +74,7 @@ export default story(
     )
 
     await owner.plugins.setPermission(
-      { appId: WEEK_HELPER, permission: "chats.change.everywhere", on: false },
+      { pluginId: WEEK_HELPER, permission: "chats.change.everywhere", on: false },
       { requestId: randomUUID() },
     )
     await inside.locator("#send").click()
@@ -82,7 +82,7 @@ export default story(
       .locator("#said")
       .filter({ hasText: /^(?!sent$).+/ })
       .waitFor()
-    const { messages, pending } = await owner.sessions.get({ conversationId })
+    const { messages, pending } = await owner.sessions.get({ sessionId: conversationId })
     assert.equal(
       [
         ...messages.map((message) => message.userText),

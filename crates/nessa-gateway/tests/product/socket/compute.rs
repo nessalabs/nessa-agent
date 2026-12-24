@@ -14,8 +14,13 @@ async fn spec_compute_020_only_who_manages_the_gateway_rents_machines() {
         .collect();
     assert_eq!(methods.len(), 14);
     for method in methods {
-        assert_eq!(code_of(dispatch(&state, &session, request("1", method)).await), "forbidden", "{method}");
-        let takes_a_key = ["compute.connect", "compute.disconnect"].contains(&method);
+        assert_eq!(
+            code_of(dispatch(&state, &session, request("1", method)).await),
+            "not_allowed",
+            "{method}"
+        );
+        let takes_a_key =
+            ["computeAccounts.connect", "computeAccounts.disconnect"].contains(&method);
         let right = ProductMethod::parse(method).unwrap().right();
         assert_eq!(right.is_none(), takes_a_key, "{method}");
     }

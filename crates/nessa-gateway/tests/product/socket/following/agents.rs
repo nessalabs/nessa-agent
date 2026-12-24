@@ -1,18 +1,18 @@
 use super::*;
+use crate::product::following::Agents;
 use async_trait::async_trait;
+use nessa_catalog::application::CatalogSnapshot;
+use nessa_contract_desk::shapes::FollowsChanged;
+use nessa_contract_machines::shapes::AgentsListResult;
+use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
+use nessa_gateway_follows::{Followed, Limits, Place};
 use nessa_gateway_machines::agent_programs::{AgentsListing, ShownAgents};
 use nessa_gateway_machines::agents::{
     application::{NativeHooksAgent, NativeHooksChange},
     infrastructure::NativeHooksPreferences,
 };
-use crate::product::following::Agents;
-use nessa_catalog::application::CatalogSnapshot;
-use nessa_gateway_follows::{Followed, Limits, Place};
-use std::sync::atomic::AtomicUsize;
-use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
-use nessa_contract_desk::shapes::FollowsChanged;
-use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_product_values::limits::MAX_CONNECTION_FOLLOWS;
+use std::sync::atomic::AtomicUsize;
 
 struct AgentsFixture {
     inner: SubscriptionFixture,
@@ -111,7 +111,10 @@ async fn spec_follow_022_as_they_are_listed_and_again_only_when_they_change() {
     let listed = fixture.inner.call("agents.list", json!({})).await;
     assert_eq!(on["payload"]["change"], listed["payload"]);
     let told: FollowsChanged = serde_json::from_value(on["payload"].clone()).unwrap();
-    assert_eq!((told.whole, told.more, told.place), (Some(true), None, None));
+    assert_eq!(
+        (told.whole, told.more, told.place),
+        (Some(true), None, None)
+    );
     serde_json::from_value::<AgentsListResult>(told.change.unwrap()).unwrap();
     fixture.switch(true).await;
     client.nothing_told("agents").await;
@@ -127,7 +130,10 @@ async fn spec_follow_023_review_notices_and_follows_share_one_numbering() {
     let state = fixture.state.clone().with_permission_rules(board.clone());
     let mut client = connect(state, &fixture.session);
     let snapshot = client.next().await;
-    assert_eq!(snapshot["event"], nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING);
+    assert_eq!(
+        snapshot["event"],
+        nessa_contract_sessions::events::REVIEWS_WAITING_CHANGED
+    );
     assert_eq!(snapshot["seq"], CHALLENGE_EVENT_SEQUENCE + 1);
     client.send("follow", "agents.follow", json!({"followId": "agents"}));
     let told = client.told("agents").await;
@@ -144,7 +150,10 @@ async fn spec_follow_023_review_notices_and_follows_share_one_numbering() {
             break message;
         }
     };
-    assert_eq!(changed["event"], nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING);
+    assert_eq!(
+        changed["event"],
+        nessa_contract_sessions::events::REVIEWS_WAITING_CHANGED
+    );
     assert_eq!(changed["seq"], CHALLENGE_EVENT_SEQUENCE + 3, "{changed}");
     client.close().await;
 }
@@ -156,7 +165,10 @@ async fn spec_follow_023_a_stopped_follow_says_nothing_more() {
     grants(&fixture.inner.authority, &["machines.read", "agents.read"]);
     let stop = json!({"followId": "agents"});
     let stopped = client.ask("follows.stop", stop.clone()).await;
-    assert_eq!((&stopped["ok"], &stopped["payload"]), (&json!(true), &json!({})));
+    assert_eq!(
+        (&stopped["ok"], &stopped["payload"]),
+        (&json!(true), &json!({}))
+    );
     fixture.switch(true).await;
     client.nothing_told("agents").await;
     assert_eq!(client.ask("follows.stop", stop).await["ok"], true);
@@ -195,7 +207,10 @@ async fn spec_follow_023_a_client_that_takes_nothing_follows_again() {
     client.gate.open();
     let ended = client.told("agents").await;
     assert_eq!(ended["event"], "follows.ended", "{ended}");
-    assert_eq!(ended["payload"], json!({"followId": "agents", "again": true}));
+    assert_eq!(
+        ended["payload"],
+        json!({"followId": "agents", "again": true})
+    );
     client.close().await;
 }
 
@@ -229,10 +244,11 @@ async fn spec_follow_022_agents_that_can_not_be_listed_now_are_asked_for_again()
 #[tokio::test]
 async fn spec_follow_022_a_gateway_without_agents_says_so_for_good() {
     let mut fixture = AgentsFixture::new().await;
-    fixture.inner.state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default());
+    fixture.inner.state.agents =
+        Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default());
     let mut client = fixture.inner.connect();
     assert_eq!(client.follow_agents("agents").await["ok"], true);
-    assert_eq!(refusal(&client.told("agents").await), "unknown_method");
+    assert_eq!(refusal(&client.told("agents").await), "not_supported");
 }
 
 #[tokio::test]
@@ -318,7 +334,7 @@ async fn spec_follow_022_access_that_is_taken_away_ends_the_follow() {
     let mut client = fixture.followed().await;
     grants(&fixture.inner.authority, &["agents.change"]);
     fixture.switch(true).await;
-    assert_eq!(refusal(&client.told("agents").await), "forbidden");
+    assert_eq!(refusal(&client.told("agents").await), "not_allowed");
     client.close().await;
 }
 

@@ -62,7 +62,7 @@ const gateway: IssuesGateway = {
       }
   },
   slot: async (issueId) => ({
-    issueVersion: slotIssue?.version ?? 1,
+    issueVersion: slotIssue?.revision ?? 1,
     sourceVersion: 1,
     ...(issueId === slotIssue?.issueId
       ? {
@@ -95,7 +95,7 @@ const gateway: IssuesGateway = {
     const reviewsFor = open && "reviews" in open ? open.reviews : undefined
     if (view === "unavailable" && (open || poll)) throw new Error()
     return {
-      sourceVersion: 1,
+      sourceRevision: 1,
       more: view === "empty" || (view === "search" && !poll),
       issues:
         view === "empty"

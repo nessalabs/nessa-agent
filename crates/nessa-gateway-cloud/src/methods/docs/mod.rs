@@ -5,9 +5,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_contract_cloud::shapes::{
-    DocChangeParams, DocChangeResult, DocDoneParams, DocDoneResult, DocErrorCode, DocJoinParams,
-    DocJoinResult, DocKeepParams, DocKeepResult, DocLeaveParams, DocPartParams, DocPartResult,
-    DocPersonKeyResult, DocPresenceParams,
+    DocErrorCode, DocsChangeParams, DocsChangeResult, DocsGetPartParams, DocsGetPartResult,
+    DocsGetPersonKeyResult, DocsJoinParams, DocsJoinResult, DocsKeepParams, DocsKeepResult,
+    DocsLeaveParams, DocsSaveVersionParams, DocsSaveVersionResult, DocsSetPresenceParams,
 };
 use nessa_docs::application::{Piece, MAX_KEPT_NUMBERS};
 use nessa_docs::domain::DocRefusal;
@@ -33,14 +33,14 @@ pub struct DocsArea {
 
 answers! {
     DocsArea {
-        DocJoin => join,
-        DocKeep => keep,
-        DocPersonKey => person_key,
-        DocPart => part,
-        DocChange => change,
-        DocPresence => presence,
-        DocDone => done,
-        DocLeave => leave,
+        DocsJoin => join,
+        DocsKeep => keep,
+        DocsGetPersonKey => person_key,
+        DocsGetPart => part,
+        DocsChange => change,
+        DocsSetPresence => presence,
+        DocsSaveVersion => done,
+        DocsLeave => leave,
     }
 }
 
@@ -70,7 +70,7 @@ impl OnConnection for DocsArea {
 }
 
 fn not_available_yet() -> Refusal {
-    own(DocErrorCode::NotAvailableYet)
+    own(DocErrorCode::NotSupported)
 }
 
 fn own(code: DocErrorCode) -> Refusal {
@@ -84,10 +84,12 @@ fn refused(refusal: DocRefusal) -> Refusal {
         DocRefusal::ReadOnly => DocErrorCode::ReadOnly,
         DocRefusal::MissingChanges => DocErrorCode::MissingChanges,
         DocRefusal::InvalidChange => DocErrorCode::InvalidChange,
-        DocRefusal::TooLarge => DocErrorCode::TooLarge,
-        DocRefusal::Full => DocErrorCode::LiveFull,
+        DocRefusal::TooLarge => DocErrorCode::DocTooLarge,
+        DocRefusal::Full => DocErrorCode::LiveLimitReached,
         DocRefusal::Ended => DocErrorCode::LiveEnded,
-        DocRefusal::NoRoom(_) | DocRefusal::SavedWithoutVersion => DocErrorCode::VersionCap,
+        DocRefusal::NoRoom(_) | DocRefusal::SavedWithoutVersion => {
+            DocErrorCode::VersionLimitReached
+        }
         DocRefusal::Edit(_)
         | DocRefusal::Stale
         | DocRefusal::ReplaceRequired
@@ -110,13 +112,13 @@ fn bytes(data: &str) -> Result<Vec<u8>, Refusal> {
 async fn join(
     area: &DocsArea,
     caller: &Caller,
-    asked: DocJoinParams,
-) -> Result<DocJoinResult, Refusal> {
+    asked: DocsJoinParams,
+) -> Result<DocsJoinResult, Refusal> {
     let desk = area.desk(caller).await?;
     let have = asked.have.as_deref().map(bytes).transpose()?;
     let joined = desk.join(&asked.artifact_id, have.as_deref()).await;
     let joined = joined.map_err(not_changed)?;
-    Ok(DocJoinResult {
+    Ok(DocsJoinResult {
         live_id: joined.live_id,
         writer_id: joined.writer.into(),
         can_write: joined.can_write,
@@ -128,8 +130,8 @@ async fn join(
 async fn keep(
     area: &DocsArea,
     caller: &Caller,
-    asked: DocKeepParams,
-) -> Result<DocKeepResult, Refusal> {
+    asked: DocsKeepParams,
+) -> Result<DocsKeepResult, Refusal> {
     let desk = area.desk(caller).await?;
     let numbers = usize::try_from(asked.numbers)
         .ok()
@@ -137,7 +139,7 @@ async fn keep(
         .ok_or(Refusal::INVALID)?;
     let kept = desk.keep(&asked.artifact_id, numbers).await;
     let kept = kept.map_err(not_changed)?;
-    Ok(DocKeepResult {
+    Ok(DocsKeepResult {
         can_write: kept.can_write,
         writers: kept.writers.iter().map(|one| one.get().into()).collect(),
     })
@@ -147,10 +149,10 @@ async fn person_key(
     area: &DocsArea,
     caller: &Caller,
     _: NoParams,
-) -> Result<DocPersonKeyResult, Refusal> {
+) -> Result<DocsGetPersonKeyResult, Refusal> {
     let desk = area.desk(caller).await?;
     let key = desk.person_key().ok_or_else(not_available_yet)?;
-    Ok(DocPersonKeyResult {
+    Ok(DocsGetPersonKeyResult {
         key: STANDARD.encode(key),
     })
 }
@@ -158,12 +160,12 @@ async fn person_key(
 async fn part(
     area: &DocsArea,
     caller: &Caller,
-    asked: DocPartParams,
-) -> Result<DocPartResult, Refusal> {
+    asked: DocsGetPartParams,
+) -> Result<DocsGetPartResult, Refusal> {
     let desk = area.desk(caller).await?;
     let part = usize::try_from(asked.part).map_err(|_| Refusal::INVALID)?;
     let read = desk.part(&asked.live_id, part).map_err(refused)?;
-    Ok(DocPartResult {
+    Ok(DocsGetPartResult {
         data: STANDARD.encode(read.ok_or(Refusal::INVALID)?),
     })
 }
@@ -171,8 +173,8 @@ async fn part(
 async fn change(
     area: &DocsArea,
     caller: &Caller,
-    asked: DocChangeParams,
-) -> Result<DocChangeResult, Refusal> {
+    asked: DocsChangeParams,
+) -> Result<DocsChangeResult, Refusal> {
     let desk = area.desk(caller).await?;
     let data = bytes(&asked.data)?;
     let piece = Piece {
@@ -181,7 +183,7 @@ async fn change(
         more: asked.more.unwrap_or_default(),
     };
     let seq = desk.change(&asked.live_id, piece).await;
-    Ok(DocChangeResult {
+    Ok(DocsChangeResult {
         seq: seq.map_err(not_changed)?,
     })
 }
@@ -189,7 +191,7 @@ async fn change(
 async fn presence(
     area: &DocsArea,
     caller: &Caller,
-    asked: DocPresenceParams,
+    asked: DocsSetPresenceParams,
 ) -> Result<EmptyResult, Refusal> {
     let desk = area.desk(caller).await?;
     let shown = desk.presence(&asked.live_id, bytes(&asked.data)?).await;
@@ -200,11 +202,11 @@ async fn presence(
 async fn done(
     area: &DocsArea,
     caller: &Caller,
-    asked: DocDoneParams,
-) -> Result<DocDoneResult, Refusal> {
+    asked: DocsSaveVersionParams,
+) -> Result<DocsSaveVersionResult, Refusal> {
     let desk = area.desk(caller).await?;
     let version = desk.done(&asked.live_id).await.map_err(not_changed)?;
-    Ok(DocDoneResult {
+    Ok(DocsSaveVersionResult {
         version: version.into(),
     })
 }
@@ -212,7 +214,7 @@ async fn done(
 async fn leave(
     area: &DocsArea,
     caller: &Caller,
-    asked: DocLeaveParams,
+    asked: DocsLeaveParams,
 ) -> Result<EmptyResult, Refusal> {
     area.desk(caller).await?.leave(&asked.live_id).await;
     Ok(EmptyResult {})

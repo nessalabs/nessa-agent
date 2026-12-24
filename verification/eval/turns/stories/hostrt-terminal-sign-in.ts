@@ -20,12 +20,18 @@ async function expectSignIn(
   program: string | undefined,
 ): Promise<readonly string[]> {
   if (program === undefined) {
-    await assert.rejects(accounts.getAccountSignInCommand({ agent: "codex", id }), {
-      code: "agent_not_installed",
-    })
+    await assert.rejects(
+      accounts.getAccountSignInCommand({ agent: "codex", accountId: id }),
+      {
+        code: "agent_not_installed",
+      },
+    )
     return []
   }
-  const command = await accounts.getAccountSignInCommand({ agent: "codex", id })
+  const command = await accounts.getAccountSignInCommand({
+    agent: "codex",
+    accountId: id,
+  })
   assert.equal(command.program, program, "sign-in runs the program the gateway resolved")
   assert.deepEqual(command.args, ["login"])
   return command.environment.map((variable) => variable.name)
@@ -40,7 +46,7 @@ export default story(
   },
   async ({ world, people }) => {
     const client = await people.owner.app()
-    const runtime = (await client.agents.listRuntimes()).agents.find(
+    const runtime = (await client.agents.listRuntimes()).items.find(
       (each) => each.agent === "codex",
     )
     const program = runtime?.state === "ready" ? runtime.path : undefined
@@ -51,18 +57,18 @@ export default story(
       { agent: "codex", label: "Work", kind: "folder" },
       { requestId: randomUUID() },
     )
-    const folderVariables = await expectSignIn(accounts, work.id, program)
+    const folderVariables = await expectSignIn(accounts, work.accountId, program)
     if (program !== undefined) assert.deepEqual(folderVariables, ["CODEX_HOME"])
 
     const home = join(world.server.directory, "home", ".codex")
     mkdirSync(home, { recursive: true })
     writeFileSync(join(home, "config.toml"), CUSTOM_PROVIDER)
     await assert.rejects(
-      accounts.getAccountSignInCommand({ agent: "codex", id: "default" }),
+      accounts.getAccountSignInCommand({ agent: "codex", accountId: "default" }),
       {
         code: "agent_signs_in_with_its_provider",
       },
     )
-    await expectSignIn(accounts, work.id, program)
+    await expectSignIn(accounts, work.accountId, program)
   },
 )

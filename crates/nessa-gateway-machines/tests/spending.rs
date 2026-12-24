@@ -10,7 +10,7 @@ use nessa_auth::application::group_admin::{
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::domain::{Group, GroupId, GroupName, GroupStatus, OrganizationId, PrincipalId};
 use nessa_contract_machines::methods::{
-    BudgetList, BudgetRemove, BudgetSet, ModelAccountClearKey, ModelAccountSetKey,
+    BudgetsDelete, BudgetsList, BudgetsSet, ModelKeysDelete, ModelKeysSet,
 };
 use nessa_conversation::application::model_accounts::{
     ModelAccountApplied, ModelAccountChange, ModelAccountStore, ModelAccounts,
@@ -181,15 +181,11 @@ async fn a_budget_change_says_whether_it_may_have_been_saved() {
     let whole = || json!({"kind": "organization"});
     let moved = |code| (Happened::Nothing, code, Some(json!({"revision": 9})));
     for (save, set, removed) in [
-        (
-            Save::Fails,
-            unknown("budget_store_unavailable"),
-            unknown("budget_store_unavailable"),
-        ),
+        (Save::Fails, unknown("unavailable"), unknown("unavailable")),
         (
             Save::Answers(LimitApplied::Stale { revision: 9 }),
-            moved("revision_conflict"),
-            moved("revision_conflict"),
+            moved("revision_moved"),
+            moved("revision_moved"),
         ),
         (
             Save::Answers(LimitApplied::Reused),
@@ -198,14 +194,14 @@ async fn a_budget_change_says_whether_it_may_have_been_saved() {
         ),
         (
             Save::Answers(LimitApplied::Full),
-            nothing("budget_capacity"),
-            unknown("temporarily_unavailable"),
+            nothing("budget_limit_reached"),
+            unknown("busy"),
         ),
     ] {
         let area = budgets(&Arc::new(Limits::answering(save)));
-        let refused = ask::<BudgetSet>(&area, &ada, limit(whole())).await;
+        let refused = ask::<BudgetsSet>(&area, &ada, limit(whole())).await;
         assert_eq!(refused.unwrap_err(), set);
-        let refused = ask::<BudgetRemove>(&area, &ada, unlimited(whole())).await;
+        let refused = ask::<BudgetsDelete>(&area, &ada, unlimited(whole())).await;
         assert_eq!(refused.unwrap_err(), removed);
     }
 }
@@ -216,7 +212,7 @@ async fn a_budget_is_set_in_the_callers_name_once() {
     let applied = Save::Answers(LimitApplied::Applied { revision: 5 });
     let limits = Arc::new(Limits::answering(applied));
     let team = json!({"kind": "team", "id": "design"});
-    let set = ask::<BudgetSet>(&budgets(&limits), &ada, limit(team)).await;
+    let set = ask::<BudgetsSet>(&budgets(&limits), &ada, limit(team)).await;
     assert_eq!(set.unwrap(), json!({"revision": 5}));
     assert_eq!(*limits.put.lock().unwrap(), ["r1 at 4 by ada"]);
     let repeated = Arc::new(Limits {
@@ -224,7 +220,7 @@ async fn a_budget_is_set_in_the_callers_name_once() {
         ..Limits::answering(Save::Fails)
     });
     let gone = json!({"kind": "team", "id": "gone"});
-    let again = ask::<BudgetSet>(&budgets(&repeated), &ada, limit(gone)).await;
+    let again = ask::<BudgetsSet>(&budgets(&repeated), &ada, limit(gone)).await;
     assert_eq!(again.unwrap(), json!({"revision": 5}));
     assert!(repeated.put.lock().unwrap().is_empty());
 }
@@ -239,22 +235,22 @@ async fn a_budget_that_was_never_tried_changed_nothing_unless_its_request_may_be
         json!({"kind": "team", "id": "gone"}),
         json!({"kind": "person", "id": "zoe"}),
     ] {
-        let refused = ask::<BudgetSet>(&area, &ada, limit(scope)).await;
+        let refused = ask::<BudgetsSet>(&area, &ada, limit(scope)).await;
         assert_eq!(refused.unwrap_err(), nothing("budget_subject_not_found"));
     }
     for scope in [json!({"kind": "team"}), json!({"kind": "planet"})] {
-        let refused = ask::<BudgetSet>(&area, &ada, limit(scope)).await;
+        let refused = ask::<BudgetsSet>(&area, &ada, limit(scope)).await;
         assert_eq!(refused.unwrap_err(), nothing("invalid_request"));
     }
-    let list = ask::<BudgetList>(&area, &ada, json!({})).await;
-    assert_eq!(list.unwrap_err(), nothing("budget_store_unavailable"));
+    let list = ask::<BudgetsList>(&area, &ada, json!({})).await;
+    assert_eq!(list.unwrap_err(), nothing("unavailable"));
     let unread = Arc::new(Limits {
         replay_fails: true,
         ..Limits::answering(Save::Fails)
     });
     let whole = json!({"kind": "organization"});
-    let refused = ask::<BudgetSet>(&budgets(&unread), &ada, limit(whole)).await;
-    assert_eq!(refused.unwrap_err(), unknown("budget_store_unavailable"));
+    let refused = ask::<BudgetsSet>(&budgets(&unread), &ada, limit(whole)).await;
+    assert_eq!(refused.unwrap_err(), unknown("unavailable"));
     assert!(limits.put.lock().unwrap().is_empty());
     assert!(unread.put.lock().unwrap().is_empty());
 }
@@ -267,11 +263,8 @@ async fn a_key_request_that_may_be_saved_already_never_says_that_nothing_happene
     let unread = Err(TeamStoreError::Deposed);
     accounts.recorded.lock().unwrap().push(unread);
     let area = model_keys(accounts, &keys, KeyProbe::Accepted);
-    let refused = ask::<ModelAccountSetKey>(&area, &ada, set_key("design", 4)).await;
-    assert_eq!(
-        refused.unwrap_err(),
-        unknown("model_account_store_unavailable")
-    );
+    let refused = ask::<ModelKeysSet>(&area, &ada, set_key("design", 4)).await;
+    assert_eq!(refused.unwrap_err(), unknown("unavailable"));
     assert_eq!(keys.of_design().as_deref(), Some(OLD));
 }
 
@@ -433,7 +426,7 @@ async fn a_key_the_provider_did_not_take_is_never_written() {
     ] {
         let keys = holding_a_key();
         let area = model_keys(Accounts::applying(None), &keys, probe);
-        let refused = ask::<ModelAccountSetKey>(&area, &ada, set_key("design", 4)).await;
+        let refused = ask::<ModelKeysSet>(&area, &ada, set_key("design", 4)).await;
         assert_eq!(refused.unwrap_err(), nothing(code));
         assert_eq!(keys.of_design().as_deref(), Some(OLD));
     }
@@ -444,7 +437,7 @@ async fn a_key_change_that_was_not_made_leaves_the_old_key_and_says_so() {
     let ada = owner(person("ada", "acme"));
     let stale = (
         Happened::Nothing,
-        "revision_conflict",
+        "revision_moved",
         Some(json!({"revision": 9})),
     );
     let moved = Some(ModelAccountApplied::Stale(Revision::new(9)));
@@ -452,17 +445,17 @@ async fn a_key_change_that_was_not_made_leaves_the_old_key_and_says_so() {
     for (applied, said) in [(moved, stale), (reused, nothing("request_reused"))] {
         let keys = holding_a_key();
         let area = model_keys(Accounts::applying(applied), &keys, KeyProbe::Accepted);
-        let refused = ask::<ModelAccountSetKey>(&area, &ada, set_key("design", 4)).await;
+        let refused = ask::<ModelKeysSet>(&area, &ada, set_key("design", 4)).await;
         assert_eq!(refused.unwrap_err(), said);
         assert_eq!(keys.of_design().as_deref(), Some(OLD));
     }
     let keys = holding_a_key();
     let area = model_keys(Accounts::applying(None), &keys, KeyProbe::Accepted);
-    let early = ask::<ModelAccountSetKey>(&area, &ada, set_key("design", 3)).await;
+    let early = ask::<ModelKeysSet>(&area, &ada, set_key("design", 3)).await;
     let at_four = Some(json!({"revision": 4}));
-    let conflict = (Happened::Nothing, "revision_conflict", at_four);
+    let conflict = (Happened::Nothing, "revision_moved", at_four);
     assert_eq!(early.unwrap_err(), conflict);
-    let gone = ask::<ModelAccountSetKey>(&area, &ada, set_key("gone", 4)).await;
+    let gone = ask::<ModelKeysSet>(&area, &ada, set_key("gone", 4)).await;
     assert_eq!(gone.unwrap_err(), nothing("group_not_found"));
     assert_eq!(keys.of_design().as_deref(), Some(OLD));
 }
@@ -472,11 +465,8 @@ async fn spec_macc_001_a_commit_without_an_answer_puts_the_key_back_and_may_have
     let ada = owner(person("ada", "acme"));
     let keys = holding_a_key();
     let area = model_keys(Accounts::applying(None), &keys, KeyProbe::Accepted);
-    let lost = ask::<ModelAccountSetKey>(&area, &ada, set_key("design", 4)).await;
-    assert_eq!(
-        lost.unwrap_err(),
-        unknown("model_account_store_unavailable")
-    );
+    let lost = ask::<ModelKeysSet>(&area, &ada, set_key("design", 4)).await;
+    assert_eq!(lost.unwrap_err(), unknown("unavailable"));
     assert_eq!(keys.of_design().as_deref(), Some(OLD));
 }
 
@@ -490,11 +480,8 @@ async fn a_commit_that_turns_out_to_be_recorded_keeps_the_new_key() {
         let answers = vec![after_the_commit, Ok(None), Ok(None)];
         *accounts.recorded.lock().unwrap() = answers;
         let area = model_keys(accounts, &keys, KeyProbe::Accepted);
-        let lost = ask::<ModelAccountSetKey>(&area, &ada, set_key("design", 4)).await;
-        assert_eq!(
-            lost.unwrap_err(),
-            unknown("model_account_store_unavailable")
-        );
+        let lost = ask::<ModelKeysSet>(&area, &ada, set_key("design", 4)).await;
+        assert_eq!(lost.unwrap_err(), unknown("unavailable"));
         assert_eq!(keys.of_design().as_deref(), Some(NEW));
     }
 }
@@ -512,10 +499,7 @@ async fn a_key_that_could_not_be_put_back_may_be_in_use() {
         "groupId": "design",
         "provider": "anthropic",
     });
-    let refused = ask::<ModelAccountClearKey>(&area, &ada, cleared).await;
-    assert_eq!(
-        refused.unwrap_err(),
-        unknown("model_account_store_unavailable")
-    );
+    let refused = ask::<ModelKeysDelete>(&area, &ada, cleared).await;
+    assert_eq!(refused.unwrap_err(), unknown("unavailable"));
     assert_eq!(keys.of_design(), None);
 }

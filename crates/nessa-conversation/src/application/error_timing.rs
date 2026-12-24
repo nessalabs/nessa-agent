@@ -1,5 +1,5 @@
 use super::{error_code, ConversationError};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 
 impl ConversationError {
     pub(crate) fn sounds_early(&self) -> bool {
@@ -29,47 +29,47 @@ impl ConversationError {
     }
 }
 
-pub fn comes_before_the_work(code: ConversationErrorCode) -> bool {
-    use ConversationErrorCode as Code;
+pub fn comes_before_the_work(code: SessionErrorCode) -> bool {
+    use SessionErrorCode as Code;
     match code {
         Code::AgentNotConfigured
         | Code::AgentUnsupported
         | Code::AgentUnavailable
         | Code::ContextNotRestored
-        | Code::ConversationsNotConfigured
+        | Code::NotSupported
         | Code::InvalidRequest
         | Code::AgentStartupDeadline
         | Code::AgentExited
         | Code::AgentSignInRequired
-        | Code::ConversationNotFound
-        | Code::ChannelNotFound
-        | Code::ConversationCapacity
+        | Code::SessionNotFound
+        | Code::ProjectNotFound
+        | Code::SessionLimitReached
         | Code::ImageInputUnsupported
         | Code::AttachmentNotFound
         | Code::AttachmentUnavailable
         | Code::ModelUnavailable
         | Code::ModelNotOfferedByProvider
         | Code::ApprovalModeUnavailable
-        | Code::ApprovalRequestConflict
+        | Code::RequestReused
         | Code::ModelChangeNotApplied
         | Code::SelectionChanged
         | Code::TurnRunning
         | Code::SandboxUnavailable
         | Code::EnvironmentNotConfigured
         | Code::EnvironmentUnavailable
-        | Code::ConversationStateUnreadable
+        | Code::SessionUnreadable
         | Code::DeferredSourceUnavailable
         | Code::DeferredSourceChanged
-        | Code::ConversationDeleted
+        | Code::SessionDeleted
         | Code::ShareTargetNotPaired
         | Code::CapabilitiesRefused
-        | Code::ShareGrantChanged
+        | Code::RevisionMoved
         | Code::ShareCommentOnly
-        | Code::IdempotencyConflict
-        | Code::MessageQuotaExceeded
+        | Code::RequestReused
+        | Code::NoteLimitReached
         | Code::DrivePolicyUnenforceable
         | Code::Revoked
-        | Code::AppLimitReached
+        | Code::PluginLimitReached
         | Code::ProfileRequired
         | Code::ProfileNotUsable
         | Code::ModelAccountMissing
@@ -77,7 +77,7 @@ pub fn comes_before_the_work(code: ConversationErrorCode) -> bool {
         | Code::SandboxResetDenied
         | Code::AskNotSettled
         | Code::ExplainWindowExpired
-        | Code::MethodUnavailable
+        | Code::NotSupported
         | Code::McpAppUnknown
         | Code::McpServerMismatch
         | Code::McpToolNotForApp
@@ -89,47 +89,47 @@ pub fn comes_before_the_work(code: ConversationErrorCode) -> bool {
         | Code::McpUnreachable
         | Code::McpInsufficientScope
         | Code::RuleNotFound
-        | Code::RuleStale
-        | Code::StaleRuleBasis
+        | Code::RevisionMoved
+        | Code::RuleBasisMoved
         | Code::RuleLimitReached
         | Code::RuleQuestionNotAllowed
         | Code::AskNotReturned => true,
-        Code::UnknownMethod
-        | Code::ConversationClosed
-        | Code::ConversationConfigurationChanged
-        | Code::ConversationStorageUnavailable
-        | Code::TemporarilyUnavailable
+        Code::NotSupported
+        | Code::SessionClosed
+        | Code::SessionSetupChanged
+        | Code::Unavailable
+        | Code::Busy
         | Code::AuditUnavailable
-        | Code::SubmissionConflict
+        | Code::RequestReused
         | Code::SubmissionUnresolved
         | Code::RevokedAfterSave
         | Code::UnavailableAfterSave
         | Code::SteeringUnconfirmed
         | Code::ArtifactNotFound
-        | Code::StaleVersion
+        | Code::RevisionMoved
         | Code::ReplaceRequired
         | Code::EditNotFound
         | Code::EditAmbiguous
         | Code::NotADocument
-        | Code::VersionCap
-        | Code::Quota
-        | Code::OutputsFull
+        | Code::VersionLimitReached
+        | Code::ArtifactLimitReached
+        | Code::OutputLimitReached
         | Code::CommentTargetGone
         | Code::RateLimited
         | Code::StalePermission
         | Code::AgentOperationFailed
-        | Code::AttachmentCapacity
-        | Code::AttachmentStorageUnavailable
+        | Code::AttachmentLimitReached
+        | Code::Unavailable
         | Code::AttachmentCleanupUnavailable
         | Code::UploadTicketInvalid
         | Code::UploadFailed
         | Code::UnsupportedImage
         | Code::ImageTooLarge
-        | Code::ConversationErasureIncomplete
+        | Code::SessionEraseIncomplete
         | Code::ApprovalModeNotApplied
         | Code::ApprovalModeUncertain
         | Code::ModelChangeUncertain
-        | Code::McpSessionUnavailable
+        | Code::McpServerUnavailable
         | Code::McpTimedOut
         | Code::McpRemoteError
         | Code::McpResultTooLarge => false,

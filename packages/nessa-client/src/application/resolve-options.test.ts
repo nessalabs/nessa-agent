@@ -13,7 +13,7 @@ describe("resolveConnectOptions", () => {
   it("defaults dev URL to the authenticated session endpoint", () => {
     const result = resolveConnectOptions(base, defaultUrl)
     expect(result.stage).toBe("dev")
-    expect(result.url).toBe(`${defaultUrl}/session`)
+    expect(result.url).toBe(`${defaultUrl}/connection`)
     expect(result.auth.credential).toBe("assigned-credential")
   })
   it("requires a loaded credential in every stage", () => {

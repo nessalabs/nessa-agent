@@ -2,8 +2,10 @@ use async_trait::async_trait;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{NoParams, SharedRefusal};
 
-use nessa_contract_sessions::methods::{VoiceForgetKey, VoiceSaveKey, VoiceStatus};
-use nessa_contract_sessions::methods::{VoiceForgetKeyError, VoiceSaveKeyError, VoiceStatusError};
+use nessa_contract_sessions::methods::{VoiceDeleteKey, VoiceGetStatus, VoiceSetKey};
+use nessa_contract_sessions::methods::{
+    VoiceDeleteKeyError, VoiceGetStatusError, VoiceSetKeyError,
+};
 
 use super::application::{VoiceError, VoiceStatus as Kept};
 use super::domain::VoiceKey;
@@ -17,58 +19,54 @@ fn answer(kept: Kept) -> nessa_contract_sessions::shapes::VoiceStatus {
 }
 
 #[async_trait]
-impl Handle<VoiceStatus> for VoiceArea {
+impl Handle<VoiceGetStatus> for VoiceArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<nessa_contract_sessions::shapes::VoiceStatus, Refused<VoiceStatusError>> {
-        let calls = self.calls(VoiceStatusError::VoiceNotConfigured)?;
+    ) -> Result<nessa_contract_sessions::shapes::VoiceStatus, Refused<VoiceGetStatusError>> {
+        let calls = self.calls(VoiceGetStatusError::NotSupported)?;
         calls.status().map(answer).map_err(|error| {
             Refused::Because(match error {
-                VoiceError::VaultLocked => VoiceStatusError::VaultLocked,
-                _ => VoiceStatusError::VoiceStorageUnavailable,
+                VoiceError::VaultLocked => VoiceGetStatusError::VaultLocked,
+                _ => VoiceGetStatusError::Unavailable,
             })
         })
     }
 }
 
 #[async_trait]
-impl Handle<VoiceSaveKey> for VoiceArea {
+impl Handle<VoiceSetKey> for VoiceArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: nessa_contract_sessions::shapes::VoiceSaveKeyParams,
-    ) -> Result<nessa_contract_sessions::shapes::VoiceStatus, Refused<VoiceSaveKeyError>> {
-        let calls = self.calls(VoiceSaveKeyError::VoiceNotConfigured)?;
+        params: nessa_contract_sessions::shapes::VoiceSetKeyParams,
+    ) -> Result<nessa_contract_sessions::shapes::VoiceStatus, Refused<VoiceSetKeyError>> {
+        let calls = self.calls(VoiceSetKeyError::NotSupported)?;
         let key = VoiceKey::parse(params.key.as_bytes())
             .ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         let saved = calls.save_key(who(caller), key).await;
         saved.map(answer).map_err(|error| match error {
-            VoiceError::VaultLocked => Refused::Because(VoiceSaveKeyError::VaultLocked),
-            VoiceError::AuditUnavailable => {
-                Refused::Unknown(VoiceSaveKeyError::VoiceAuditUnavailable)
-            }
-            _ => Refused::Unknown(VoiceSaveKeyError::VoiceStorageUnavailable),
+            VoiceError::VaultLocked => Refused::Because(VoiceSetKeyError::VaultLocked),
+            VoiceError::AuditUnavailable => Refused::Unknown(VoiceSetKeyError::AuditUnavailable),
+            _ => Refused::Unknown(VoiceSetKeyError::Unavailable),
         })
     }
 }
 
 #[async_trait]
-impl Handle<VoiceForgetKey> for VoiceArea {
+impl Handle<VoiceDeleteKey> for VoiceArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<nessa_contract_sessions::shapes::VoiceStatus, Refused<VoiceForgetKeyError>> {
-        let calls = self.calls(VoiceForgetKeyError::VoiceNotConfigured)?;
+    ) -> Result<nessa_contract_sessions::shapes::VoiceStatus, Refused<VoiceDeleteKeyError>> {
+        let calls = self.calls(VoiceDeleteKeyError::NotSupported)?;
         let forgotten = calls.forget_key(who(caller)).await;
         forgotten.map(answer).map_err(|error| match error {
-            VoiceError::VaultLocked => Refused::Because(VoiceForgetKeyError::VaultLocked),
-            VoiceError::AuditUnavailable => {
-                Refused::Unknown(VoiceForgetKeyError::VoiceAuditUnavailable)
-            }
-            _ => Refused::Unknown(VoiceForgetKeyError::VoiceStorageUnavailable),
+            VoiceError::VaultLocked => Refused::Because(VoiceDeleteKeyError::VaultLocked),
+            VoiceError::AuditUnavailable => Refused::Unknown(VoiceDeleteKeyError::AuditUnavailable),
+            _ => Refused::Unknown(VoiceDeleteKeyError::Unavailable),
         })
     }
 }

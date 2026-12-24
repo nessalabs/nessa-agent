@@ -4,7 +4,7 @@ title: "A model key change is in force once it is answered"
 kind: statechart
 status: proposed
 parent: gateway
-summary: "modelAccount.setKey and clearKey change two stores, the key row the
+summary: "modelKeys.set and clearKey change two stores, the key row the
   egress reads and the account flags the leader reads at turn admission. One
   change of an organization runs at a time, and each writes or deletes the key
   before it records its request, so an answered change is the key in use and a
@@ -21,10 +21,10 @@ model:
   spec: tla/services/gateway/ModelAccountKeys.tla
   config: tla/services/gateway/ModelAccountKeys.cfg
   steps:
-    Begin: "An admin's change reads the account revision (modelAccount.get); a set
+    Begin: "An admin's change reads the account revision (modelKeys.list); a set
       probes the provider with the key."
     Replay: "A retry of a request already recorded answers its first result."
-    Stale: "The revision moved since the change read it: revision_conflict."
+    Stale: "The revision moved since the change read it: revision_moved."
     Go: "The change takes the leader's key lock (one for every key change) at the
       revision it read."
     Write: "The change writes the key (set) or deletes it (clear)."

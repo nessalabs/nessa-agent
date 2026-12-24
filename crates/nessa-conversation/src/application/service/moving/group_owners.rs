@@ -3,7 +3,7 @@
 //! and never kept here. Whether a row may be shown or acted on is still
 //! Cedar's, which reads the closure again for every question.
 //!
-//! Work moves between owners with `owner.transfer`: the caller must be in
+//! Work moves between owners with `owners.set`: the caller must be in
 //! the owner it leaves and the owner it goes to, both asked of the policy.
 //! A channel moves with every conversation in it; a conversation moves alone
 //! only from a default channel, to the new owner's.
@@ -38,7 +38,7 @@ use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_types::app_identity::ExtensionAppId;
 use std::sync::Arc;
 
-/// What `owner.transfer` moves.
+/// What `owners.set` moves.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TransferredWork {
     Conversation(ConversationId),

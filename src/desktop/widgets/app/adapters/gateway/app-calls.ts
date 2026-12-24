@@ -1,6 +1,6 @@
 /**
  * The tool calls an app's widgets name, read from a gateway conversation's
- * view (`ConversationTool`): the `McpAppCalls` of each server's app plugin,
+ * view (`SessionTool`): the `McpAppCalls` of each server's app plugin,
  * from the transcript's real MCP tool calls (the state table on #384, rows
  * C1–C11). The transcript names a call's widget with the same identities
  * (`workspace/adapters/gateway/tool-widget.ts`, `appWidget`), so the widget a
@@ -28,10 +28,10 @@
  * gateway source calls when a read says it was deleted); a forgotten
  * conversation is not brought back by a view of it arriving late. The order
  * of a conversation's views is its source's to keep (`gateway-source.ts`
- * tells them in the order read): `ConversationView.revision` is for
+ * tells them in the order read): `SessionView.revision` is for
  * equality, not order.
  */
-import type { ConversationTool, ConversationView } from "@nessa/client/internal"
+import type { SessionTool, SessionView } from "@nessa/client/internal"
 import type { CallRead, McpAppCalls } from "../../application/ports"
 import { appWidget } from "../../model/app-ref"
 import { isObject, type Json, type JsonObject } from "../../model/json-rpc"
@@ -59,7 +59,7 @@ export interface GatewayAppCalls {
 }
 
 /** What of a conversation's view the calls are read from: its own id, and its tools. */
-export type AppCallsView = Pick<ConversationView, "conversationId" | "tools">
+export type AppCallsView = Pick<SessionView, "sessionId" | "tools">
 
 const missing: CallRead = { kind: "missing" }
 
@@ -79,13 +79,13 @@ function jsonObject(text: string | undefined): JsonObject | undefined {
  * encoding wins over a permission review's `input`. Either missing, or not
  * one JSON object, is not yet known.
  */
-function argumentsOf(tool: ConversationTool): JsonObject | undefined {
+function argumentsOf(tool: SessionTool): JsonObject | undefined {
   const carried = tool.mcp?.argumentsJson
   if (carried !== undefined) return jsonObject(carried)
   return jsonObject(tool.input)
 }
 
-function phaseOf(tool: ConversationTool): CallPhase {
+function phaseOf(tool: SessionTool): CallPhase {
   const args = argumentsOf(tool)
   if (tool.status !== "completed" && tool.status !== "failed")
     return args === undefined ? { kind: "running" } : { kind: "running", arguments: args }
@@ -98,19 +98,19 @@ function phaseOf(tool: ConversationTool): CallPhase {
   return { kind: "done", arguments: args ?? {}, result }
 }
 
-/** The app call `tool` is, in conversation `conversationId`, or `null` for a call with no UI (C1, C2). */
+/** The app call `tool` is, in conversation `sessionId`, or `null` for a call with no UI (C1, C2). */
 export function gatewayAppCall(
   conversationId: string,
-  tool: ConversationTool,
+  tool: SessionTool,
 ): { readonly server: string; readonly widgetId: string; readonly call: AppCall } | null {
   const mcp = tool.mcp
   if (!mcp?.resourceUri) return null
   return {
     server: mcp.server,
-    widgetId: appWidget(mcp.server, conversationId, tool.executionId, tool.toolId).id,
+    widgetId: appWidget(mcp.server, conversationId, tool.turnId, tool.toolId).id,
     call: {
       sessionId: conversationId,
-      executionId: tool.executionId,
+      executionId: tool.turnId,
       toolId: tool.toolId,
       tool: mcp.tool,
       resourceUri: mcp.resourceUri,
@@ -128,7 +128,7 @@ export function gatewayAppCalls(): GatewayAppCalls {
   // Each conversation's calls, by server and widget id (`keyOf`).
   const conversations = new Map<string, Map<string, Known>>()
   // Conversations deleted. Their ids are never used again (the protocol's
-  // `conversation_deleted`), so a view of one arriving late is ignored rather
+  // `session_deleted`), so a view of one arriving late is ignored rather
   // than bringing its calls back: kept as ids alone.
   const forgotten = new Set<string>()
   const listeners = new Map<string, Set<() => void>>()
@@ -142,7 +142,7 @@ export function gatewayAppCalls(): GatewayAppCalls {
   }
 
   return {
-    observe({ conversationId, tools }) {
+    observe({ sessionId: conversationId, tools }) {
       if (forgotten.has(conversationId)) return []
       let calls = conversations.get(conversationId)
       const servers = new Set<string>()

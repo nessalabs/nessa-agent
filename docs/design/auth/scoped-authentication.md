@@ -10,7 +10,7 @@ acceptance criteria. It is reference material, not the active work queue.
 - **Dependency on external stream crate:** none for credential storage.
 
 **Superseded assumptions in the original plan below:** preserving the serving
-spike route was rejected during the gateway review. Only `/session` now serves
+spike route was rejected during the gateway review. Only `/connection` now serves
 authenticated WebSockets; `/` returns 404. Legacy protocol code, SDK profiles, and
 the shared token setting have been removed.
 The independent server data-root adapter and product schemas already exist under
@@ -51,12 +51,12 @@ The code currently offers connect/hello in every configured stage, not only dev;
 only `server.ping` is dev-gated. This plan does not change that policy. “Existing
 spike path” below refers to its purpose, not an invented stage restriction.
 
-Add `/session` for actual product work. It has mandatory authentication and
+Add `/connection` for actual product work. It has mandatory authentication and
 per-command authorization middleware in every stage, including dev and tests.
 Tests substitute a deterministic credential provider, never remove middleware or
 set an `allow_all` switch. No migration of the old hello encoder is needed.
 Each Nessa client instance selects one path; no second socket is added to a surface
-and no failure on `/session` falls back to the spike.
+and no failure on `/connection` falls back to the spike.
 
 | Area | Plan |
 | --- | --- |
@@ -64,10 +64,10 @@ and no failure on `/session` falls back to the spike.
 | Original `connect/middleware/auth.rs` (removed) | Leave the spike's token comparison and hello flow unchanged |
 | Original `server/entrypoint/session.rs` (removed) | Keep spike state; introduce separate product connection state |
 | [Existing hello encoder](../../../crates/nessa-protocol/src/protocol/encode.rs) | Leave `HelloOk`, its scopes, and challenge semantics unchanged |
-| [HTTP router](../../../crates/nessa-gateway/src/server/entrypoint/http.rs) | Compose a separate `/session` route with route-local middleware dependencies |
+| [HTTP router](../../../crates/nessa-gateway/src/server/entrypoint/http.rs) | Compose a separate `/connection` route with route-local middleware dependencies |
 | New product middleware | Authenticate, construct AuthContext, check current grants, guard dispatch/output, and handle invalidation |
 | New credential provider | Production local-registry implementation or deterministic test implementation of the same contract |
-| [SDK options](../../../packages/nessa-client/src/application/options.ts) | Explicit product mode selects `/session`, requires a credential, and uses the new session handshake |
+| [SDK options](../../../packages/nessa-client/src/application/options.ts) | Explicit product mode selects `/connection`, requires a credential, and uses the new session handshake |
 | [SDK validation](../../../packages/nessa-client/src/protocol/validate.ts) | Keep spike validation; add product-profile validation and credential responses |
 | [Protocol generator](../../../scripts/generate-protocol-types.mjs) | Separate spike/product profiles and catalogs, reusing the frame envelope |
 | [Server composition](../../../crates/nessa-server/src/composition/root.rs) | Construct product route state and inject provider/service; no auth decisions in generic AppState |
@@ -110,7 +110,7 @@ must establish provider-independent contracts before a hosted adapter is added.
 ```mermaid
 flowchart TD
     Root[Composition root] --> Spike[Existing spike route / unchanged]
-    Root --> Product[Product route /session]
+    Root --> Product[Product route /connection]
     Product --> Guard[Always-installed connection and command middleware]
     Guard --> Provider[CredentialProvider interface]
     Provider --> Local[Production local registry]
@@ -119,7 +119,7 @@ flowchart TD
     Context --> Handler[Authorized product handler]
 ```
 
-`ProductRouteState` is narrowly scoped to `/session`. It holds references to the
+`ProductRouteState` is narrowly scoped to `/connection`. It holds references to the
 middleware's credential provider, credential lifecycle service, clock, and method
 policy catalog. It is dependency wiring, not a second global AppState. The
 middleware owns enforcement; handlers receive only a verified context and typed
@@ -152,12 +152,12 @@ but is not a prerequisite for native browser-compatible clients.
 
 ```mermaid
 sequenceDiagram
-    participant Client as Nessa client on /session
+    participant Client as Nessa client on /connection
     participant MW as Mandatory product middleware
     participant CP as CredentialProvider
     participant Handler as Product handler
-    MW-->>Client: session.challenge with nonce and supported versions
-    Client->>MW: session.authenticate with token and nonce
+    MW-->>Client: connection.challenged with nonce and supported versions
+    Client->>MW: connection.authenticate with token and nonce
     MW->>CP: Verify credential for this gateway
     CP-->>MW: Credential identity and current grant
     MW-->>Client: SessionReady with verified identity
@@ -332,7 +332,7 @@ Membership
 
 Credential
   id, principalId, organizationId, gatewayId, secretVerifier
-  createdAt, expiresAt, revokedAt, issuedByCredentialId
+  createdAt, expiresAt, revokedAtSeconds, issuedByCredentialId
   grants[], issueRequestId
 
 Grant
@@ -354,14 +354,14 @@ Initial method policy:
 
 | Method | Gate |
 | --- | --- |
-| `session.authenticate` | Product protocol/metadata/challenge validation and credential verification |
-| `auth.session` | Valid scoped connection, returns only the caller's identity and grants |
-| `server.health` | `machines.read` for this gateway |
-| `credential.issue` | Active organization admin with `organization.manage`, plus issuance policy |
-| `credential.list` | Active organization admin with `organization.manage`, metadata only and paginated |
-| `credential.revoke` | Active organization admin with `organization.manage`, exact credential ID |
+| `connection.authenticate` | Product protocol/metadata/challenge validation and credential verification |
+| `connection.get` | Valid scoped connection, returns only the caller's identity and grants |
+| `gateway.getHealth` | `machines.read` for this gateway |
+| `credentials.issue` | Active organization admin with `organization.manage`, plus issuance policy |
+| `credentials.list` | Active organization admin with `organization.manage`, metadata only and paginated |
+| `credentials.revoke` | Active organization admin with `organization.manage`, exact credential ID |
 
-Retired spike methods and legacy `connect` are not installed on `/session`.
+Retired spike methods and legacy `connect` are not installed on `/connection`.
 “Owner” below means the locally bootstrapped personal-organization admin, not a
 global role or enterprise administrator. The initial owner credential has the explicit supported
 administrative scope set. An owner may issue only currently supported grants,
@@ -433,7 +433,7 @@ its own client, and invokes typed credential APIs. It has no local direct
 registry mutation path while the server is serving. This is a narrow admin CLI,
 not implementation of all ADR 0012 product tools.
 
-`credential.issue` commits verifier/metadata before returning a secret once.
+`credentials.issue` commits verifier/metadata before returning a secret once.
 Persist an issuance receipt keyed by issuer principal + `requestId` + canonical
 request. Retrying does not mint a second credential. If the original secret was
 lost with its response, return `secret_unavailable` plus that credential's public
@@ -446,8 +446,8 @@ there is no assumed transaction across registry and token-output files.
 Revoke is idempotent. Persist its state before success; a write failure returns
 `credential_store_unavailable` and does not claim revocation. Unknown IDs produce
 safe typed errors only after administrator authorization. Token secrets never
-appear in list, auth.session, test snapshots, audit metadata, or tool results.
-The trusted product credential.issue response is the sole online one-time secret
+appear in list, connection.get, test snapshots, audit metadata, or tool results.
+The trusted product credentials.issue response is the sole online one-time secret
 delivery path. It is not part of the spike hello.
 
 ## Separate product handshake, unchanged spike handshake
@@ -462,10 +462,10 @@ frame I/O, and SDK correlation logic; do not fork those implementations.
 | Path/profile | Handshake | Credentials | Reachable operations |
 | --- | --- | --- | --- |
 | `/` existing spike | `connect.challenge` → `connect` → existing `HelloOk` | Existing shared/dev token behavior | Exactly the existing spike composition |
-| `/session` product | `session.challenge` → `session.authenticate` → `SessionReady` | Explicit scoped credential, mandatory provider verification | Product catalog behind mandatory middleware |
+| `/connection` product | `connection.challenged` → `connection.authenticate` → `SessionReady` | Explicit scoped credential, mandatory provider verification | Product catalog behind mandatory middleware |
 
-`session.challenge` declares supported product min/max versions and a fresh nonce.
-`session.authenticate` carries a compatible version range, client metadata,
+`connection.challenged` declares supported product min/max versions and a fresh nonce.
+`connection.authenticate` carries a compatible version range, client metadata,
 optional surface metadata, and token/nonce. It accepts no caller-supplied trusted
 principal or role. A surface claim is checked against the verified principal.
 `SessionReady` returns negotiated product version, gateway/principal/credential
@@ -482,7 +482,7 @@ verified context. The product catalog includes permission descriptors plus typed
 resource resolution; handlers without policy fail composition/catalog checks.
 
 `connect` gains an explicit product selection, such as
-`mode: "session"`, requiring a token. Its default product URL uses `/session`;
+`mode: "session"`, requiring a token. Its default product URL uses `/connection`;
 explicit URLs must identify the product endpoint and are not silently rewritten.
 Old calls retain the existing spike behavior and `client.session` HelloOk view.
 Use typed overloads/facades so the product connection exposes `SessionReady` and
@@ -491,7 +491,7 @@ Nessa client SDK implementation. Add `client.connection.get()` and owner-only
 `client.organization.issueCredential`, `listCredentials` and `revokeCredential`
 on the product connection.
 
-There is no automatic downgrade or shared-token fallback on `/session`. Scoped
+There is no automatic downgrade or shared-token fallback on `/connection`. Scoped
 credentials are never turned into spike identities, and the spike router has no
 route to product handlers. Client mode is an API selection, not a permission:
 server-side route and middleware isolation enforce the boundary. A product-mode
@@ -534,9 +534,9 @@ sequenceDiagram
 The new product connection uses an authenticated session enum; the old spike
 WsSession remains unchanged. Every post-authentication product request resolves current expiry/revocation and method/resource
 permission before reaching a handler. Uninstalled methods still return
-`unknown_method` (including ping/echo on the product path). Bad/expired/revoked credentials
-return generic `unauthorized` during connect, without revealing token validity;
-valid credentials missing a permission get `forbidden`.
+`not_supported` (including ping/echo on the product path). Bad/expired/revoked credentials
+return generic `not_signed_in` during connect, without revealing token validity;
+valid credentials missing a permission get `not_allowed`.
 
 The socket loop selects between incoming frames, auth-state revision
 notifications, and an expiry deadline. Use a revision/watch signal so updates can
@@ -591,14 +591,14 @@ a custom policy language, or the external event-stream crate into this slice.
 
 ## Implementation sequence and completion checkpoints
 
-1. **Contract:** define the `/session` profile and method policies, isolation fixtures, default
+1. **Contract:** define the `/connection` profile and method policies, isolation fixtures, default
    expiry/capacity constants, and error/result shapes. Generate both language
    outputs and pass protocol checks. V1 fixtures remain unchanged.
 2. **Core and storage:** implement verifier, personal-org bootstrap, membership records, Cedar schema/policies
    and evaluation, registry
    transactions/locking, init/recovery, and issuance/revocation. Test write failure,
    restart, exclusive ownership, and one-time secret behavior before networking.
-3. **Gateway:** compose mandatory middleware on `/session` with production/test provider seams,
+3. **Gateway:** compose mandatory middleware on `/connection` with production/test provider seams,
    expose credential/auth methods, handle idle expiry/revocation. Run real WebSocket
    tests for positive/negative requests and races, not just policy unit tests.
 4. **SDK and admin CLI:** connect as isolated principals, issue/read/revoke with
@@ -613,8 +613,8 @@ a custom policy language, or the external event-stream crate into this slice.
 | Scenario | Required observable result |
 | --- | --- |
 | Owner issues read credential, client calls health | Successful RPC with correct principal and grant |
-| Same read client calls credential.issue/list | `forbidden`, handler never called |
-| Product client calls legacy connect, echo, or ping | `unknown_method`, no bridge into spike handlers |
+| Same read client calls credentials.issue/list | `not_allowed`, handler never called |
+| Product client calls legacy connect, echo, or ping | `not_supported`, no bridge into spike handlers |
 | Forged owner role/client ID/surface metadata | No authority increase |
 | Wrong secret, gateway audience, stage/instance or protocol | Rejected, no fallback and no secret in errors |
 | Credential expires while connected and idle | Socket closes within defined deadline tolerance |
@@ -658,7 +658,7 @@ limits, snapshot lifecycle, and latency checks above are Nessa design decisions.
 ## Definition of done
 
 A user can bootstrap local administrative access, mint a limited credential,
-connect to `/session` through Nessa client, observe only allowed operations, revoke it while the
+connect to `/connection` through Nessa client, observe only allowed operations, revoke it while the
 client stays attached, and verify denial survives restart. Compatibility fixtures
 and the acceptance matrix pass. No stream runtime or conversation placeholder was
 built to get there. Existing spike routes/hello remain unchanged, and tests replace

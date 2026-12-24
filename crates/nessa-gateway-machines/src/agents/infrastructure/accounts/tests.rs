@@ -330,8 +330,8 @@ fn every_label_the_domain_accepts_fits_the_wire() {
     assert!(crate::agents::domain::accounts::AccountLabel::parse(&longest).is_ok());
     for shape in [
         "AgentAccount",
-        "AgentAccountAddParams",
-        "AgentAccountRenameParams",
+        "AgentAccountsAddParams",
+        "AgentAccountsRenameParams",
     ] {
         let label = &schema["$defs"][shape]["properties"]["label"];
         assert_eq!(

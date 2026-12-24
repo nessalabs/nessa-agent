@@ -33,8 +33,8 @@ export default story(
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
     const agent = world.agent(AGENT)
-    const shipped = (await owner.plugins.listCatalog()).entries.find(
-      (app) => app.appId === EXPERIMENTS,
+    const shipped = (await owner.plugins.listCatalog()).items.find(
+      (app) => app.pluginId === EXPERIMENTS,
     )
     assert.ok(shipped, "EXPERIMENTS-001 ships-with-nessa")
 
@@ -76,14 +76,14 @@ export default story(
     await app.locator(".big-ask").fill(GOAL)
     await press("Continue")
     await app.getByRole("heading", { name: "Who works on it?" }).waitFor()
-    const { conversations } = await waitFor(
+    const { items: conversations } = await waitFor(
       () => owner.sessions.list(),
-      (list) => list.conversations.length === 1,
+      (list) => list.items.length === 1,
       abort,
       "the lead's chat to be made",
     )
-    const lead = conversations[0].conversationId
-    const [first] = (await owner.sessions.get({ conversationId: lead })).messages
+    const lead = conversations[0].sessionId
+    const [first] = (await owner.sessions.get({ sessionId: lead })).messages
     const id = /experiments\/([0-9a-f]{8})\/questions/.exec(first.userText)?.[1]
     assert.ok(id, "EXPERIMENTS-001 lead-told-the-goal: with the record keys to use")
     assert.ok(first.userText.includes(GOAL))
@@ -116,7 +116,7 @@ export default story(
         outcome: "kept",
         summary: "Ask which order",
         reason: "Up 6 points.",
-        startedAt: "2026-12-01T10:00:00Z",
+        startedAtMs: "2026-12-01T10:00:00Z",
         settledAt: "2026-12-01T10:05:00Z",
         score: 68,
         area: "prompt",
@@ -126,7 +126,7 @@ export default story(
       write(`${at}/runs/2`, {
         outcome: "running",
         summary: "Quote the policy",
-        startedAt: "2026-12-01T10:06:00Z",
+        startedAtMs: "2026-12-01T10:06:00Z",
         area: "prompt",
         agent: "wren",
         parent: 1,
@@ -165,7 +165,7 @@ export default story(
       .waitFor()
 
     const running = async () =>
-      (await owner.sessions.list()).conversations.filter((each) => each.running).length
+      (await owner.sessions.list()).items.filter((each) => each.running).length
     await waitFor(
       running,
       (count) => count === 2,

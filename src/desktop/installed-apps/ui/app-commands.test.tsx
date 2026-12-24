@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { InstalledApp } from "@nessa/client/internal"
+import type { InstalledPlugin } from "@nessa/client/internal"
 import { isMac } from "../../adapters/platform"
 import { chordEvent, chordLabel, type Chord } from "../../model/keyboard"
 import { chooseForCommand } from "../adapters/command-choices"
@@ -18,7 +18,7 @@ const app = {
   appId,
   views: [{ id: "main", places: ["pane"], opens: "here" }],
   commands: ids.map((id) => ({ id, title: `Do ${id}`, on: ["chat"], view: "main" })),
-} as unknown as InstalledApp
+} as unknown as InstalledPlugin
 
 const y: Chord = { code: "KeyY", command: true, shift: true }
 const label = chordLabel(y, isMac)

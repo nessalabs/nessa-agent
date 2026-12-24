@@ -1,7 +1,8 @@
 use nessa_auth::application::org_link::LinkRefusal;
 use nessa_auth::domain::org_statement::StatementRefusal;
 use nessa_contract_people::methods::{
-    GuestDialError, GuestHangUpError, GuestKeyError, OrgGatewayProofError, OrgLinkError,
+    GuestsDialError, GuestsGetKeyError, GuestsHangUpError, OrganizationLinkError,
+    OrganizationProveGatewayError,
 };
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
@@ -9,30 +10,32 @@ use nessa_product_values::SharedRefusal;
 use super::{NotLinked, VisitRefusal};
 use crate::statement_code::statement_code;
 
-pub(super) fn statement(refusal: StatementRefusal) -> OrgLinkError {
-    statement_code!(OrgLinkError, refusal, StatementOlder)
+pub(super) fn statement(refusal: StatementRefusal) -> OrganizationLinkError {
+    statement_code!(OrganizationLinkError, refusal, StatementOlder)
 }
 
-pub(super) fn not_linked(refusal: NotLinked) -> Refused<OrgLinkError> {
+pub(super) fn not_linked(refusal: NotLinked) -> Refused<OrganizationLinkError> {
     Refused::Because(match refusal {
         NotLinked::Refused(LinkRefusal::Malformed) => {
             return Refused::Shared(SharedRefusal::InvalidRequest)
         }
-        NotLinked::OutcomeUnknown => return Refused::Unknown(OrgLinkError::OrgLinkUnavailable),
-        NotLinked::HeldLinkUnreadable => OrgLinkError::OrgLinkUnavailable,
-        NotLinked::Refused(LinkRefusal::OtherOrganization) => OrgLinkError::OrgMismatch,
-        NotLinked::Refused(LinkRefusal::OtherPerson) => OrgLinkError::PersonMismatch,
-        NotLinked::Refused(LinkRefusal::Changed) => OrgLinkError::OrgLinkChanged,
+        NotLinked::OutcomeUnknown => return Refused::Unknown(OrganizationLinkError::Unavailable),
+        NotLinked::HeldLinkUnreadable => OrganizationLinkError::Unavailable,
+        NotLinked::Refused(LinkRefusal::OtherOrganization) => {
+            OrganizationLinkError::OrganizationMismatch
+        }
+        NotLinked::Refused(LinkRefusal::OtherPerson) => OrganizationLinkError::PersonMismatch,
+        NotLinked::Refused(LinkRefusal::Changed) => OrganizationLinkError::RevisionMoved,
         NotLinked::Refused(LinkRefusal::Statement(refusal)) => statement(refusal),
     })
 }
 
-pub(super) fn may_not_hold(refusal: LinkRefusal) -> Refused<OrgGatewayProofError> {
+pub(super) fn may_not_hold(refusal: LinkRefusal) -> Refused<OrganizationProveGatewayError> {
     Refused::Because(match refusal {
-        LinkRefusal::OtherOrganization => OrgGatewayProofError::OrgMismatch,
-        LinkRefusal::OtherPerson => OrgGatewayProofError::PersonMismatch,
+        LinkRefusal::OtherOrganization => OrganizationProveGatewayError::OrganizationMismatch,
+        LinkRefusal::OtherPerson => OrganizationProveGatewayError::PersonMismatch,
         LinkRefusal::Malformed | LinkRefusal::Changed | LinkRefusal::Statement(_) => {
-            OrgGatewayProofError::OrgLinkUnavailable
+            OrganizationProveGatewayError::Unavailable
         }
     })
 }
@@ -53,16 +56,16 @@ macro_rules! from_visits {
     )*};
 }
 
-from_visits! { GuestKeyError GuestHangUpError }
+from_visits! { GuestsGetKeyError GuestsHangUpError }
 
-pub(super) fn not_dialed(refusal: VisitRefusal) -> Refused<GuestDialError> {
+pub(super) fn not_dialed(refusal: VisitRefusal) -> Refused<GuestsDialError> {
     Refused::Because(match refusal {
         VisitRefusal::NotTheLinker => return Refused::Shared(SharedRefusal::NotAllowed),
-        VisitRefusal::NotLinked => GuestDialError::OrgNotLinked,
-        VisitRefusal::Capacity => GuestDialError::GuestCapacity,
-        VisitRefusal::Unavailable => GuestDialError::GuestUnavailable,
+        VisitRefusal::NotLinked => GuestsDialError::OrganizationNotLinked,
+        VisitRefusal::Capacity => GuestsDialError::GuestLimitReached,
+        VisitRefusal::Unavailable => GuestsDialError::Unavailable,
         VisitRefusal::Statement(refusal) => {
-            statement_code!(GuestDialError, refusal, StatementExpired)
+            statement_code!(GuestsDialError, refusal, StatementExpired)
         }
     })
 }

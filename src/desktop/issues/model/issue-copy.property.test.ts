@@ -182,7 +182,7 @@ class World {
         return this.apply(detailRead(this.copy, { ...flight!, data: flight!.card }))
       case "refused":
         return this.apply(
-          feedRefused(this.copy, { feed: flight!.feed, code: "issue_not_permitted" }),
+          feedRefused(this.copy, { feed: flight!.feed, code: "not_allowed" }),
         )
     }
   }

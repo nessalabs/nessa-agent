@@ -38,7 +38,7 @@ Sources:
 
 - **DVOICE-001**: A Decisions voice session is minted from `{ place: "decisions" }` as one call grant over the person's waiting, already-shown (`shown_at_ms` set) asks without freezing the queue at mint; every tool call re-checks the grant and whether the named ask still waits (`decision_not_waiting`).
   Required scenarios: queue-brief-in-stakes-order, settled-ask-refused
-- **DVOICE-002**: Every read tool (`read_chat`, `list_changes`, `read_change`, `list_files`, `read_file`, `search_files`) names its `askId` and reads only through the live Decisions grant for that person while that ask waits, inside the asking chat's folder, never a secret file or binary, with bounded answers.
+- **DVOICE-002**: Every read tool (`read_session`, `list_changes`, `read_change`, `list_files`, `read_file`, `search_files`) names its `askId` and reads only through the live Decisions grant for that person while that ask waits, inside the asking chat's folder, never a secret file or binary, with bounded answers.
   Required scenarios: reads-stay-in-the-chat, reads-end-with-the-ask, file-rules
 - **DVOICE-003**: Every action tool names its `askId` (`open_decision`, `pick_choice`, `decide`, `undo`, `later`, `rethink`). `decide(askId)` sends only an easy-to-undo named choice after read-back, through the window's 4-second Undo hold and `decision.settle` with actor `voice` and the live grant in Cedar context (`decision.voice_only_easy`: kind `decided`, choice `undo == easy`, never own words, never an access ask, live grant for this person). Costly choices, own words, and `rethink` only fill the draft; `undo(askId)` cancels only a hold matching `askId` and tells the voice when already sent.
   Required scenarios: voice-sends-easy-after-readback, costly-choice-only-filled, undo-in-and-after-hold, cedar-voice-only-easy
@@ -53,7 +53,7 @@ Sources:
 
 - [x] Model `docs/state/tla/services/desktop/workspace/DecisionVoiceSession.tla`
   with its controls in `scripts/state-docs/probes/decision-call.mjs`.
-- [ ] Protocol changes (`voice.startCall({ place: "decisions" })`, `voice.read`
+- [ ] Protocol changes (`voice.startCall({ place: "decisions" })`, `voice.callTool`
   with `askId`, `voice.renewCall`, `voice.endCall`, `voiceGrantId` on message
   sends, `VoiceToolName` additions) and Cedar `decision.voice_only_easy`.
 - [ ] Gateway Decisions brief, queue grant, 30-second call lease + expiry

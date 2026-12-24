@@ -1,15 +1,15 @@
 use async_trait::async_trait;
 use nessa_contract_desk::methods::{
-    TerminalClose, TerminalForgetSaved, TerminalRename, TerminalResumeSettings,
-    TerminalSetResumeSettings,
+    TerminalsClose, TerminalsDeleteSaved, TerminalsGetResumeSettings, TerminalsRename,
+    TerminalsSetResumeSettings,
 };
 use nessa_contract_desk::methods::{
-    TerminalCloseError, TerminalForgetSavedError, TerminalRenameError, TerminalResumeSettingsError,
-    TerminalSetResumeSettingsError,
+    TerminalsCloseError, TerminalsDeleteSavedError, TerminalsGetResumeSettingsError,
+    TerminalsRenameError, TerminalsSetResumeSettingsError,
 };
 use nessa_contract_desk::shapes::{
-    TerminalCloseParams, TerminalForgetSavedParams, TerminalRenameParams,
-    TerminalResumeSettings as SettingsOnTheWire, TerminalResumeState,
+    TerminalResumeState, TerminalsCloseParams, TerminalsDeleteSavedParams, TerminalsRenameParams,
+    TerminalsSetResumeSettingsParams as SettingsOnTheWire,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::EmptyResult;
@@ -27,12 +27,12 @@ fn state(link: &TerminalLink) -> Option<TerminalResumeState> {
 }
 
 #[async_trait]
-impl Handle<TerminalClose> for TerminalsArea {
+impl Handle<TerminalsClose> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        TerminalCloseParams { terminal_id }: TerminalCloseParams,
-    ) -> Result<EmptyResult, Refused<TerminalCloseError>> {
+        TerminalsCloseParams { terminal_id }: TerminalsCloseParams,
+    ) -> Result<EmptyResult, Refused<TerminalsCloseError>> {
         let by = caller.principal().as_str().to_owned();
         self.on_its_link(caller, move |link| {
             link.close(&terminal_id).map_err(not_closed)?;
@@ -45,53 +45,51 @@ impl Handle<TerminalClose> for TerminalsArea {
             Ok(EmptyResult {})
         })
         .await
-        .unwrap_or(Err(Refused::Because(
-            TerminalCloseError::TerminalUnavailable,
-        )))
+        .unwrap_or(Err(Refused::Because(TerminalsCloseError::Unavailable)))
     }
 }
 
 #[async_trait]
-impl Handle<TerminalRename> for TerminalsArea {
+impl Handle<TerminalsRename> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: TerminalRenameParams,
-    ) -> Result<EmptyResult, Refused<TerminalRenameError>> {
+        params: TerminalsRenameParams,
+    ) -> Result<EmptyResult, Refused<TerminalsRenameError>> {
         let title = named(&params.title).ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         self.on_its_link(caller, move |link| link.rename(&params.terminal_id, title))
             .await
-            .ok_or(Refused::Because(TerminalRenameError::TerminalUnavailable))?
+            .ok_or(Refused::Because(TerminalsRenameError::Unavailable))?
             .map_err(not_renamed)?;
         Ok(EmptyResult {})
     }
 }
 
 #[async_trait]
-impl Handle<TerminalResumeSettings> for TerminalsArea {
+impl Handle<TerminalsGetResumeSettings> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<TerminalResumeState, Refused<TerminalResumeSettingsError>> {
+    ) -> Result<TerminalResumeState, Refused<TerminalsGetResumeSettingsError>> {
         self.on_its_link(caller, state)
             .await
             .flatten()
             .ok_or(Refused::Because(
-                TerminalResumeSettingsError::TerminalUnavailable,
+                TerminalsGetResumeSettingsError::Unavailable,
             ))
     }
 }
 
 #[async_trait]
-impl Handle<TerminalSetResumeSettings> for TerminalsArea {
+impl Handle<TerminalsSetResumeSettings> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: SettingsOnTheWire,
-    ) -> Result<TerminalResumeState, Refused<TerminalSetResumeSettingsError>> {
-        const UNAVAILABLE: TerminalSetResumeSettingsError =
-            TerminalSetResumeSettingsError::TerminalUnavailable;
+    ) -> Result<TerminalResumeState, Refused<TerminalsSetResumeSettingsError>> {
+        const UNAVAILABLE: TerminalsSetResumeSettingsError =
+            TerminalsSetResumeSettingsError::Unavailable;
         self.on_its_link(caller, move |link| {
             let hub = link.hub().map_err(|_| Refused::Because(UNAVAILABLE))?;
             hub.set_resume_settings(link.owner(), settings_from_wire(params))
@@ -104,13 +102,13 @@ impl Handle<TerminalSetResumeSettings> for TerminalsArea {
 }
 
 #[async_trait]
-impl Handle<TerminalForgetSaved> for TerminalsArea {
+impl Handle<TerminalsDeleteSaved> for TerminalsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        TerminalForgetSavedParams { terminal_id }: TerminalForgetSavedParams,
-    ) -> Result<TerminalResumeState, Refused<TerminalForgetSavedError>> {
-        const UNAVAILABLE: TerminalForgetSavedError = TerminalForgetSavedError::TerminalUnavailable;
+        TerminalsDeleteSavedParams { terminal_id }: TerminalsDeleteSavedParams,
+    ) -> Result<TerminalResumeState, Refused<TerminalsDeleteSavedError>> {
+        const UNAVAILABLE: TerminalsDeleteSavedError = TerminalsDeleteSavedError::Unavailable;
         self.on_its_link(caller, move |link| {
             let hub = link.hub().map_err(|_| Refused::Because(UNAVAILABLE))?;
             hub.forget_saved(link.owner(), &terminal_id)

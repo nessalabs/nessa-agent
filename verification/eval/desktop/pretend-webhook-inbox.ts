@@ -155,7 +155,7 @@ export class PretendWebhookInbox {
     })
     if (this.isAway) {
       this.runsRefused.push(String(request.headers["x-request-id"]))
-      return refuses(503, "temporarily_unavailable")
+      return refuses(503, "busy")
     }
     const path = asked.pathname.slice(WEBHOOKS.length)
     const [, , hookId = ""] = path.split("/")

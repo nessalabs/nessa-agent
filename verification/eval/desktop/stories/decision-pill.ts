@@ -60,7 +60,7 @@ export default story(
       socket.on("framesent", (frame) => {
         const text =
           typeof frame.payload === "string" ? frame.payload : frame.payload.toString()
-        if (text.includes("expectedAskId")) answers.push(text)
+        if (text.includes("ifAskId")) answers.push(text)
       })
     })
     try {
@@ -82,8 +82,8 @@ export default story(
         ],
       })
       const before = new Set(
-        (await client.sessions.get({ conversationId })).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
         ),
       )
       const prompt = "ask how to retry webhooks"
@@ -97,8 +97,8 @@ export default story(
         "ask_owner turn to complete",
       )
       const rowAsk = async () =>
-        (await client.sessions.list()).conversations.find(
-          (each) => each.conversationId === conversationId,
+        (await client.sessions.list()).items.find(
+          (each) => each.sessionId === conversationId,
         )?.ask
       const ask = await waitFor(
         rowAsk,
@@ -149,7 +149,7 @@ export default story(
       })
       await window.page.keyboard.press("a")
       await page.locator("[data-decisions-send]").click({ timeout: STEP_MS })
-      const seen = new Set(asked.messages.map((each) => each.executionId))
+      const seen = new Set(asked.messages.map((each) => each.turnId))
       const { turn } = await waitForTurn(
         client,
         conversationId,

@@ -5,14 +5,15 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_contract_desk::methods::{
-    ServerActivity, ServerDrain, ServerHealth, ServerReach, ServerReopen,
+    GatewayDrain, GatewayGetActivity, GatewayGetHealth, GatewayGetReach, GatewayReopen,
 };
 use nessa_contract_desk::methods::{
-    ServerActivityError, ServerDrainError, ServerHealthError, ServerReachError, ServerReopenError,
+    GatewayDrainError, GatewayGetActivityError, GatewayGetHealthError, GatewayGetReachError,
+    GatewayReopenError,
 };
 use nessa_contract_desk::shapes::{
-    GatewayRuntimeStatus, ServerActivityResult, ServerDrainResult, ServerHealthResult,
-    ServerReachResult, WebhookStatus,
+    GatewayDrainResult, GatewayGetActivityResult, GatewayGetReachResult, GatewayRuntimeStatus,
+    ServerHealthResult, WebhookStatus,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::shapes::EmptyResult;
@@ -49,18 +50,18 @@ impl GatewayArea {
 
     pub fn routes(self: &Arc<Self>) -> Routes {
         Routes::new()
-            .on::<ServerHealth, _>(self)
-            .on::<ServerReach, _>(self)
-            .on::<ServerActivity, _>(self)
-            .on::<ServerDrain, _>(self)
-            .on::<ServerReopen, _>(self)
+            .on::<GatewayGetHealth, _>(self)
+            .on::<GatewayGetReach, _>(self)
+            .on::<GatewayGetActivity, _>(self)
+            .on::<GatewayDrain, _>(self)
+            .on::<GatewayReopen, _>(self)
     }
 
-    async fn activity(&self) -> ServerActivityResult {
+    async fn activity(&self) -> GatewayGetActivityResult {
         let open = self.work.open().await;
-        ServerActivityResult {
+        GatewayGetActivityResult {
             busy: open.busy(),
-            running_conversations: open.chats.running as u64,
+            running_sessions: open.chats.running as u64,
             background_commands: open.chats.commands as u64,
             app_calls: open.chats.app_calls as u64,
             open_terminals: open.terminals as u64,
@@ -69,12 +70,12 @@ impl GatewayArea {
 }
 
 #[async_trait]
-impl Handle<ServerHealth> for GatewayArea {
+impl Handle<GatewayGetHealth> for GatewayArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerHealthResult, Refused<ServerHealthError>> {
+    ) -> Result<ServerHealthResult, Refused<GatewayGetHealthError>> {
         Ok(ServerHealthResult {
             ok: true,
             runtime_status: GatewayRuntimeStatus::Ready,
@@ -85,13 +86,13 @@ impl Handle<ServerHealth> for GatewayArea {
 }
 
 #[async_trait]
-impl Handle<ServerReach> for GatewayArea {
+impl Handle<GatewayGetReach> for GatewayArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerReachResult, Refused<ServerReachError>> {
-        Ok(ServerReachResult {
+    ) -> Result<GatewayGetReachResult, Refused<GatewayGetReachError>> {
+        Ok(GatewayGetReachResult {
             tunnel: self.about.tunnel(),
             relay: self.about.relay(),
         })
@@ -99,24 +100,24 @@ impl Handle<ServerReach> for GatewayArea {
 }
 
 #[async_trait]
-impl Handle<ServerActivity> for GatewayArea {
+impl Handle<GatewayGetActivity> for GatewayArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerActivityResult, Refused<ServerActivityError>> {
+    ) -> Result<GatewayGetActivityResult, Refused<GatewayGetActivityError>> {
         Ok(self.activity().await)
     }
 }
 
 #[async_trait]
-impl Handle<ServerDrain> for GatewayArea {
+impl Handle<GatewayDrain> for GatewayArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerDrainResult, Refused<ServerDrainError>> {
-        Ok(ServerDrainResult {
+    ) -> Result<GatewayDrainResult, Refused<GatewayDrainError>> {
+        Ok(GatewayDrainResult {
             drained: self.work.close_if_idle().await,
             activity: self.activity().await,
         })
@@ -124,12 +125,12 @@ impl Handle<ServerDrain> for GatewayArea {
 }
 
 #[async_trait]
-impl Handle<ServerReopen> for GatewayArea {
+impl Handle<GatewayReopen> for GatewayArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<EmptyResult, Refused<ServerReopenError>> {
+    ) -> Result<EmptyResult, Refused<GatewayReopenError>> {
         self.work.reopen().await;
         Ok(EmptyResult {})
     }

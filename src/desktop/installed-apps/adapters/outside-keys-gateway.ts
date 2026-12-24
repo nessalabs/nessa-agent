@@ -74,7 +74,7 @@ export function outsideKeysGateway(
               role: "member",
               state: "active",
             },
-            expiresAt: null,
+            expiresAtSeconds: null,
             grants: grantsFor(
               scopeActions[scope],
               session.organizationId,

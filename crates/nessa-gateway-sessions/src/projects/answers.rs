@@ -1,7 +1,7 @@
 use nessa_auth::domain::Owner;
 use nessa_contract_sessions::shapes::{
-    Channel as WireChannel, ChannelPlace as WirePlace, ChannelTwin as WireTwin,
-    ChannelTwinOf as WireTwinOf,
+    Project as WireChannel, ProjectPlace as WirePlace, ProjectTwin as WireTwin,
+    ProjectTwinOf as WireTwinOf,
 };
 use nessa_conversation::application::{ChannelListing, DefaultChannel, PlacedChannel};
 use nessa_conversation::domain::{Channel, ChannelId, ChannelPlace};
@@ -13,14 +13,14 @@ const DEFAULT_NAME: &str = "Conversations";
 
 fn place(place: &ChannelPlace) -> WirePlace {
     WirePlace {
-        version: place.version(),
+        revision: place.version(),
         home_box: place.home().map(|home| home.as_str().to_owned()),
         twins: place
             .twins()
             .iter()
             .map(|twin| WireTwin {
                 r#box: twin.box_id().as_str().to_owned(),
-                channel: twin.channel().as_str().to_owned(),
+                project: twin.channel().as_str().to_owned(),
             })
             .collect(),
     }
@@ -44,7 +44,7 @@ fn owner(owner: &Owner) -> WorkOwner {
 pub(super) fn made(project: &Channel, at: &ChannelPlace) -> WireChannel {
     let defaults = project.defaults();
     WireChannel {
-        channel_id: project.id().as_str().to_owned(),
+        project_id: project.id().as_str().to_owned(),
         name: project.name().as_str().to_owned(),
         folder: project.folder().path.as_str().to_owned(),
         folder_made: project.folder().made,
@@ -52,14 +52,14 @@ pub(super) fn made(project: &Channel, at: &ChannelPlace) -> WireChannel {
         model: Some(defaults.model.as_str().to_owned()),
         approval_mode: mode(defaults.mode),
         notes: project.notes().as_str().to_owned(),
-        coordinator_conversation_id: Some(project.coordinator_id().to_string()),
+        coordinator_session_id: Some(project.coordinator_id().to_string()),
         coordinator_on: project.coordinator_on(),
         created_at_ms: project.created_at_ms(),
         place: place(at),
         owner: owner(project.owner()),
         twin_of: project.twin_of().map(|root| WireTwinOf {
             gateway: root.gateway().to_owned(),
-            channel: root.channel().as_str().to_owned(),
+            project: root.channel().as_str().to_owned(),
             coordinator: root.coordinator().map(ToString::to_string),
         }),
     }
@@ -69,7 +69,7 @@ fn default_one(default: &DefaultChannel, whose: &Owner) -> WireChannel {
     let coordinator = default.coordinator.as_ref();
     WireChannel {
         owner: owner(whose),
-        channel_id: ChannelId::DEFAULT.to_owned(),
+        project_id: ChannelId::DEFAULT.to_owned(),
         name: DEFAULT_NAME.to_owned(),
         folder: default.folder.clone(),
         folder_made: false,
@@ -77,7 +77,7 @@ fn default_one(default: &DefaultChannel, whose: &Owner) -> WireChannel {
         model: None,
         approval_mode: ApprovalMode::Ask,
         notes: String::new(),
-        coordinator_conversation_id: coordinator
+        coordinator_session_id: coordinator
             .map(|coordinator| coordinator.coordinator_id().to_string()),
         coordinator_on: coordinator.is_some_and(|coordinator| coordinator.coordinator_on()),
         created_at_ms: 0,

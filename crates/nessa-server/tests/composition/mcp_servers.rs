@@ -1495,7 +1495,7 @@ async fn spec_devrun_010_a_change_of_the_mcp_servers_is_told_in_the_run_of_its_r
             "mcp_server.save_requested",
             "mcp_server.saved live_set=replaced durable=yes",
             "mcp_server.save_requested",
-            "mcp_server.save_refused failure=revision_conflict",
+            "mcp_server.save_refused failure=revision_moved",
             "mcp_server.inspect_requested",
             "mcp_server.inspect_failed failure=gone started=yes",
             "mcp_server.remove_requested",

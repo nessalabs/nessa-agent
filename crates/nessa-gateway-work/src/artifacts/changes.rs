@@ -3,14 +3,15 @@ use nessa_agent_ports::agent_execution::sessions::ArtifactName;
 use nessa_artifacts::application::Arranged;
 use nessa_artifacts::domain::Place;
 use nessa_contract_work::methods::{
-    ArtifactCreate, ArtifactCreateError, ArtifactDelete, ArtifactDeleteError, ArtifactLink,
-    ArtifactLinkError, ArtifactMove, ArtifactMoveError, ArtifactOpened, ArtifactOpenedError,
-    ArtifactRename, ArtifactRenameError, ArtifactUnlink, ArtifactUnlinkError,
+    ArtifactsCreateBlank, ArtifactsCreateBlankError, ArtifactsDelete, ArtifactsDeleteError,
+    ArtifactsLinkSession, ArtifactsLinkSessionError, ArtifactsMarkOpened, ArtifactsMarkOpenedError,
+    ArtifactsMove, ArtifactsMoveError, ArtifactsRename, ArtifactsRenameError,
+    ArtifactsUnlinkSession, ArtifactsUnlinkSessionError,
 };
 use nessa_contract_work::shapes::{
-    ArtifactCreateParams, ArtifactDeleteParams, ArtifactLinkParams, ArtifactMoveParams,
-    ArtifactOpenedParams, ArtifactOpenedResult, ArtifactPlacement, ArtifactRenameParams,
-    LibraryChangeResult,
+    ArtifactLinkParams, ArtifactPlacement, ArtifactsCreateBlankParams, ArtifactsDeleteParams,
+    ArtifactsMarkOpenedParams, ArtifactsMarkOpenedResult, ArtifactsMoveParams,
+    ArtifactsRenameParams, LibraryChangeResult,
 };
 use nessa_conversation::application::{ArtifactReach, CommentReader, LibraryChange};
 use nessa_conversation::library_wire::{place_asked, place_told};
@@ -34,17 +35,17 @@ fn placed(request_id: String, arranged: Arranged) -> ArtifactPlacement {
         artifact_id: arranged.item,
         name: arranged.name.as_str().to_owned(),
         place: place_told(&arranged.place),
-        change: arranged.change,
+        revision: arranged.change,
     }
 }
 
 #[async_trait]
-impl Handle<ArtifactCreate> for ArtifactsArea {
+impl Handle<ArtifactsCreateBlank> for ArtifactsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactCreateParams,
-    ) -> Result<ArtifactPlacement, Refused<ArtifactCreateError>> {
+        params: ArtifactsCreateBlankParams,
+    ) -> Result<ArtifactPlacement, Refused<ArtifactsCreateBlankError>> {
         let (by, artifacts) = self.acting(caller, &params.request_id).await?;
         let made = artifacts
             .create(by, name(params.name)?, place(&params.place)?)
@@ -55,22 +56,22 @@ impl Handle<ArtifactCreate> for ArtifactsArea {
             artifact_id: made.id.to_string(),
             name: made.name.as_str().to_owned(),
             place: place_told(&made.place),
-            change: made.change,
+            revision: made.change,
         })
     }
 }
 
 #[async_trait]
-impl Handle<ArtifactRename> for ArtifactsArea {
+impl Handle<ArtifactsRename> for ArtifactsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactRenameParams,
-    ) -> Result<ArtifactPlacement, Refused<ArtifactRenameError>> {
+        params: ArtifactsRenameParams,
+    ) -> Result<ArtifactPlacement, Refused<ArtifactsRenameError>> {
         let (by, artifacts) = self.acting(caller, &params.request_id).await?;
         let change = LibraryChange::RenameArtifact {
             id: artifact(&params.artifact_id)?,
-            expected: name(params.expected_name)?,
+            expected: name(params.if_name)?,
             name: name(params.name)?,
         };
         let arranged = artifacts.arrange(by, change).await.map_err(unchanged)?;
@@ -79,12 +80,12 @@ impl Handle<ArtifactRename> for ArtifactsArea {
 }
 
 #[async_trait]
-impl Handle<ArtifactMove> for ArtifactsArea {
+impl Handle<ArtifactsMove> for ArtifactsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactMoveParams,
-    ) -> Result<ArtifactPlacement, Refused<ArtifactMoveError>> {
+        params: ArtifactsMoveParams,
+    ) -> Result<ArtifactPlacement, Refused<ArtifactsMoveError>> {
         let (by, artifacts) = self.acting(caller, &params.request_id).await?;
         let change = LibraryChange::MoveArtifact {
             id: artifact(&params.artifact_id)?,
@@ -96,12 +97,12 @@ impl Handle<ArtifactMove> for ArtifactsArea {
 }
 
 #[async_trait]
-impl Handle<ArtifactDelete> for ArtifactsArea {
+impl Handle<ArtifactsDelete> for ArtifactsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactDeleteParams,
-    ) -> Result<LibraryChangeResult, Refused<ArtifactDeleteError>> {
+        params: ArtifactsDeleteParams,
+    ) -> Result<LibraryChangeResult, Refused<ArtifactsDeleteError>> {
         let (by, artifacts) = self.acting(caller, &params.request_id).await?;
         artifacts
             .delete(by, artifact(&params.artifact_id)?)
@@ -115,18 +116,18 @@ impl Handle<ArtifactDelete> for ArtifactsArea {
 }
 
 #[async_trait]
-impl Handle<ArtifactLink> for ArtifactsArea {
+impl Handle<ArtifactsLinkSession> for ArtifactsArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: ArtifactLinkParams,
-    ) -> Result<LibraryChangeResult, Refused<ArtifactLinkError>> {
+    ) -> Result<LibraryChangeResult, Refused<ArtifactsLinkSessionError>> {
         let (by, artifacts) = self.acting(caller, &params.request_id).await?;
         let applied = artifacts
             .link(
                 by,
                 artifact(&params.artifact_id)?,
-                chat(&params.conversation_id)?,
+                chat(&params.session_id)?,
             )
             .await
             .map_err(unchanged)?;
@@ -138,18 +139,18 @@ impl Handle<ArtifactLink> for ArtifactsArea {
 }
 
 #[async_trait]
-impl Handle<ArtifactUnlink> for ArtifactsArea {
+impl Handle<ArtifactsUnlinkSession> for ArtifactsArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: ArtifactLinkParams,
-    ) -> Result<LibraryChangeResult, Refused<ArtifactUnlinkError>> {
+    ) -> Result<LibraryChangeResult, Refused<ArtifactsUnlinkSessionError>> {
         let (by, artifacts) = self.acting(caller, &params.request_id).await?;
         let applied = artifacts
             .unlink(
                 by,
                 artifact(&params.artifact_id)?,
-                chat(&params.conversation_id)?,
+                chat(&params.session_id)?,
             )
             .await
             .map_err(unchanged)?;
@@ -161,14 +162,14 @@ impl Handle<ArtifactUnlink> for ArtifactsArea {
 }
 
 #[async_trait]
-impl Handle<ArtifactOpened> for ArtifactsArea {
+impl Handle<ArtifactsMarkOpened> for ArtifactsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactOpenedParams,
-    ) -> Result<ArtifactOpenedResult, Refused<ArtifactOpenedError>> {
+        params: ArtifactsMarkOpenedParams,
+    ) -> Result<ArtifactsMarkOpenedResult, Refused<ArtifactsMarkOpenedError>> {
         let (reader, artifacts) = self.acting(caller, caller.frame()).await?;
-        let reach = match params.conversation_id.as_deref() {
+        let reach = match params.session_id.as_deref() {
             Some(id) => ArtifactReach::Chat(chat(id)?, CommentReader::Checked),
             None => ArtifactReach::Artifact,
         };
@@ -176,6 +177,6 @@ impl Handle<ArtifactOpened> for ArtifactsArea {
             .opened(reader, reach, artifact(&params.artifact_id)?)
             .await
             .map_err(unchanged)?;
-        Ok(ArtifactOpenedResult { marked })
+        Ok(ArtifactsMarkOpenedResult { marked })
     }
 }

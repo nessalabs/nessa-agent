@@ -7,11 +7,10 @@ use crate::read_only_sync::application::{
 };
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_contract_sessions::shapes::{
-    CatalogueManifestRequest, ConversationCatalogueHeadParams, ConversationCatalogueHeadResult,
-    ConversationCatalogueManifestParams, ConversationCatalogueManifestResult,
-    ConversationCatalogueResolveParams, ConversationCatalogueResolveResult,
-    ConversationRecordsHeadParams, ConversationRecordsHeadResult, ConversationRecordsPageParams,
-    ConversationRecordsPageResult,
+    CatalogueManifestRequest, SessionsGetCatalogEntryParams, SessionsGetCatalogEntryResult,
+    SessionsGetCatalogHeadParams, SessionsGetCatalogHeadResult, SessionsGetRecordsHeadParams,
+    SessionsGetRecordsHeadResult, SessionsListCatalogParams, SessionsListCatalogResult,
+    SessionsListRecordsParams, SessionsListRecordsResult,
 };
 use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
 use nessa_product_codecs::{catalogue_read, record_read};
@@ -273,10 +272,10 @@ impl GatewaySource {
     fn discover_inner(&self) -> Result<(Scope, u64), GatewayError> {
         let (scope, head) = match &self.target {
             Target::Record(conversation) => {
-                let wire: ConversationRecordsHeadResult = self.rpc(
-                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
-                    &ConversationRecordsHeadParams {
-                        conversation_id: conversation.to_string(),
+                let wire: SessionsGetRecordsHeadResult = self.rpc(
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
+                    &SessionsGetRecordsHeadParams {
+                        session_id: conversation.to_string(),
                         receiver_id: self.receiver.as_str().to_owned(),
                         access_epoch: self.epoch.to_string(),
                     },
@@ -285,9 +284,9 @@ impl GatewaySource {
                 record_read::decode_head(wire).map_err(wire_error)?
             }
             Target::Catalogue(_) => {
-                let wire: ConversationCatalogueHeadResult = self.rpc(
-                    nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD,
-                    &ConversationCatalogueHeadParams {
+                let wire: SessionsGetCatalogHeadResult = self.rpc(
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD,
+                    &SessionsGetCatalogHeadParams {
                         receiver_id: self.receiver.as_str().to_owned(),
                         access_epoch: self.epoch.to_string(),
                     },
@@ -348,10 +347,10 @@ impl ScopeAuthorizer for GatewaySource {
             Ok((actual, _)) => Access::Allowed(actual),
             Err(
                 GatewayError::Record(
-                    RecordReadErrorCode::Unauthorized | RecordReadErrorCode::Forbidden,
+                    RecordReadErrorCode::NotSignedIn | RecordReadErrorCode::NotAllowed,
                 )
                 | GatewayError::Catalogue(
-                    CatalogueReadErrorCode::Unauthorized | CatalogueReadErrorCode::Forbidden,
+                    CatalogueReadErrorCode::NotSignedIn | CatalogueReadErrorCode::NotAllowed,
                 ),
             ) => Access::Denied,
             Err(_) => Access::Unverifiable,
@@ -372,11 +371,11 @@ impl RecordSource for GatewaySource {
             self.check_scope(&request.scope)?;
             let wire = record_read::wire_request(request);
             record_read::decode_page_request(&wire).map_err(|_| GatewayError::InvalidRequest)?;
-            let wire: ConversationRecordsPageResult = self.rpc(
-                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
-                &ConversationRecordsPageParams {
+            let wire: SessionsListRecordsResult = self.rpc(
+                nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS,
+                &SessionsListRecordsParams {
                     request: wire,
-                    conversation_id: match &self.target {
+                    session_id: match &self.target {
                         Target::Record(conversation) => conversation.to_string(),
                         Target::Catalogue(_) => return Err(GatewayError::Correlation),
                     },
@@ -406,9 +405,9 @@ impl CatalogueSource for GatewaySource {
             validate_manifest_request(request, MAX_CATALOGUE_ENTRIES)
                 .map_err(|_| GatewayError::InvalidRequest)?;
             self.check_scope(&request.pass.scope)?;
-            let wire: ConversationCatalogueManifestResult = self.rpc(
-                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_MANIFEST,
-                &ConversationCatalogueManifestParams {
+            let wire: SessionsListCatalogResult = self.rpc(
+                nessa_contract_sessions::methods::names::SESSIONS_LIST_CATALOG,
+                &SessionsListCatalogParams {
                     access_epoch: self.epoch.to_string(),
                     request: CatalogueManifestRequest {
                         pass: catalogue_read::wire_pass(&request.pass),
@@ -443,9 +442,9 @@ impl CatalogueSource for GatewaySource {
                 .iter()
                 .find(|entry| &entry.key.id == id)
                 .ok_or(GatewayError::Correlation)?;
-            let wire: ConversationCatalogueResolveResult = self.rpc(
-                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_RESOLVE,
-                &ConversationCatalogueResolveParams {
+            let wire: SessionsGetCatalogEntryResult = self.rpc(
+                nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_ENTRY,
+                &SessionsGetCatalogEntryParams {
                     access_epoch: self.epoch.to_string(),
                     pass: catalogue_read::wire_pass(pass),
                     descriptor: catalogue_read::wire_descriptor(descriptor),

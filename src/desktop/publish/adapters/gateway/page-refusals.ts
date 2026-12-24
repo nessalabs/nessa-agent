@@ -27,25 +27,25 @@ type Plain = Exclude<
 
 const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLimit }>> =
   {
-    [PageErrorCode.NotAvailableYet]: "not_available",
+    [PageErrorCode.NotSupported]: "not_available",
     [PageErrorCode.VaultLocked]: "locked",
-    [PageErrorCode.NessaCloudNotConfigured]: "not_available",
-    [PageErrorCode.NessaCloudNotConnected]: "signed_out",
-    [PageErrorCode.NessaCloudUpstreamUnavailable]: "unavailable",
+    [PageErrorCode.CloudNotSetUp]: "not_available",
+    [PageErrorCode.CloudNotConnected]: "signed_out",
+    [PageErrorCode.CloudUnreachable]: "unavailable",
     [PageErrorCode.AccountKeyMissing]: "account_key_missing",
     [PageErrorCode.UsernameNeeded]: "username_needed",
     [PageErrorCode.ArtifactNotFound]: "gone",
     [PageErrorCode.FolderNotFound]: "place_gone",
     [PageErrorCode.ProjectNotFound]: "place_gone",
     [PageErrorCode.LibraryLimitReached]: { limit: "library" },
-    [PageErrorCode.VersionCap]: { limit: "saved_versions" },
+    [PageErrorCode.VersionLimitReached]: { limit: "saved_versions" },
     [PageErrorCode.UnpublishedVersions]: "unpublished_versions",
     [PageErrorCode.PageNotFound]: "gone",
     [PageErrorCode.ReleaseNotFound]: "gone",
     [PageErrorCode.SaveNotFound]: "gone",
     [PageErrorCode.PersonNotFound]: "gone",
     [PageErrorCode.DraftNotFound]: "gone",
-    [PageErrorCode.StaleChange]: "changed_since",
+    [PageErrorCode.PageChanged]: "changed_since",
     [PageErrorCode.AccessChanged]: "access_changed",
     [PageErrorCode.SharedContentStays]: "shared_content_stays",
     [PageErrorCode.AddressTaken]: "address_taken",
@@ -56,20 +56,20 @@ const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLi
     [PageErrorCode.PublishingPaused]: "paused",
     [PageErrorCode.PageStopped]: "page_stopped",
     [PageErrorCode.NotLive]: "not_allowed",
-    [PageErrorCode.NotAllowed]: "not_allowed",
+    [PageErrorCode.PageRoleTooLow]: "not_allowed",
     [PageErrorCode.AlreadyPublished]: "changed_since",
     [PageErrorCode.AlreadyInvited]: "already_invited",
     [PageErrorCode.PublishUnconfirmed]: "unanswered",
-    [PageErrorCode.RequestConflict]: "not_allowed",
-    [PageErrorCode.PageStorageUnavailable]: "unavailable",
-    [PageErrorCode.PageAuditUnavailable]: "unavailable",
+    [PageErrorCode.RequestReused]: "not_allowed",
+    [PageErrorCode.Unavailable]: "unavailable",
+    [PageErrorCode.AuditUnavailable]: "unavailable",
   }
 
 const beforePages: ReadonlyMap<string | undefined, Plain> = new Map([
-  ["forbidden", "not_allowed"],
+  ["not_allowed", "not_allowed"],
   ["invalid_request", "not_allowed"],
-  ["unknown_method", "not_available"],
-  ["temporarily_unavailable", "unavailable"],
+  ["not_supported", "not_available"],
+  ["busy", "unavailable"],
 ])
 
 const unanswered: CloudRefusal = { kind: "unanswered" }
@@ -108,7 +108,7 @@ function saidBy(cause: unknown): CloudRefusal {
     return plainly(beforePages.get(refusalCode(cause)) ?? "unanswered")
   const reached = cloudLimitOf(cause)
   if (reached) {
-    const { allowed: most, limit, tierHelps, whileNew, resetsAt } = reached
+    const { allowed: most, limit, tierHelps, whileNew, resetsAtMs: resetsAt } = reached
     return {
       kind: "limit_reached",
       limit,
@@ -140,7 +140,7 @@ export function firstPublishLimit({
   pages,
   publishesToday,
   tier,
-  readAt,
+  readAtMs: readAt,
 }: NessaCloudUsage): LimitReached | undefined {
   if (isFull(pages))
     return {

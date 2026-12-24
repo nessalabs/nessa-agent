@@ -9,7 +9,7 @@ export default story(
   {
     rule: "ARTIFACT-009",
     scenario: "comment-share-holder-comments",
-    needs: ["world.local", "people.many", "agent.mock", "artifact.comments"],
+    needs: ["world.local", "people.many", "agent.mock", "artifacts.listComments"],
     world: {
       gateway: gateway.local(),
       people: { owner: person({ role: "owner" }), commenter: person(), reader: person() },
@@ -43,7 +43,7 @@ export default story(
       )
     }
     const ask = {
-      conversationId: chat,
+      sessionId: chat,
       artifactId: plan.artifactId,
       version: 1,
       text: "From a comment share.",
@@ -67,11 +67,11 @@ export default story(
       await refusalCode(
         reader.artifacts.addComment({ ...ask }, { requestId: randomUUID() }),
       ),
-      "forbidden",
+      "not_allowed",
       "a read share does not comment",
     )
-    const { comments } = await reader.artifacts.listComments({
-      conversationId: chat,
+    const { items: comments } = await reader.artifacts.listComments({
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.equal(comments.length, 2, "a read share reads the comments")

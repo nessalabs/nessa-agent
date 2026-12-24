@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_artifacts::application::Written;
-use nessa_contract_work::methods::{ArtifactSave, ArtifactSaveError};
-use nessa_contract_work::shapes::{ArtifactSaveParams, ArtifactSaveResult};
+use nessa_contract_work::methods::{ArtifactsCreate, ArtifactsCreateError};
+use nessa_contract_work::shapes::{ArtifactsCreateParams, ArtifactsCreateResult};
 use nessa_conversation::application::{
     AppArtifactSave, ConversationCaller, ConversationError, ConversationService,
     RequestedConversation,
@@ -59,25 +59,25 @@ pub struct SavedArea {
 
 impl SavedArea {
     pub fn routes(self) -> Routes {
-        Routes::new().on::<ArtifactSave, _>(&Arc::new(self))
+        Routes::new().on::<ArtifactsCreate, _>(&Arc::new(self))
     }
 }
 
 told_of_an_opened_chat! {
-    ArtifactSaveError {
-        AgentStartupDeadline AgentSignInRequired ChannelNotFound OwnerRequired MethodUnavailable
-        AppLimitReached Revoked SubmissionConflict SubmissionUnresolved IdempotencyConflict
-        ReplaceRequired VersionCap Quota OutputsFull
+    ArtifactsCreateError {
+        AgentStartupDeadline AgentSignInRequired ProjectNotFound OwnerRequired NotSupported
+        PluginLimitReached Revoked RequestReused SubmissionUnresolved RequestReused
+        ReplaceRequired VersionLimitReached ArtifactLimitReached OutputLimitReached
     } => [exit: AgentExited]
 }
 
 #[async_trait]
-impl Handle<ArtifactSave> for SavedArea {
+impl Handle<ArtifactsCreate> for SavedArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactSaveParams,
-    ) -> Result<ArtifactSaveResult, Refused<ArtifactSaveError>> {
+        params: ArtifactsCreateParams,
+    ) -> Result<ArtifactsCreateResult, Refused<ArtifactsCreateError>> {
         let AdmittedAs::App { app, person, .. } = caller.admitted_as() else {
             return Err(Refused::Shared(SharedRefusal::NotAllowed));
         };
@@ -106,9 +106,9 @@ impl Handle<ArtifactSave> for SavedArea {
             file,
         };
         let written = saves.save(saved).await.map_err(refused)?;
-        Ok(ArtifactSaveResult {
+        Ok(ArtifactsCreateResult {
             request_id: params.request_id,
-            conversation_id: chat.to_string(),
+            session_id: chat.to_string(),
             artifact_id: written.id.to_string(),
             version: u64::from(written.version),
         })
@@ -117,7 +117,7 @@ impl Handle<ArtifactSave> for SavedArea {
 
 fn chat_of<E>(caller: &Caller, request_id: &str) -> Result<ConversationId, Refused<E>> {
     let (organization, app) = (caller.organization().as_str(), caller.principal().as_str());
-    let asked = format!("artifact.save\n{organization}\n{app}\n{request_id}");
+    let asked = format!("artifacts.create\n{organization}\n{app}\n{request_id}");
     let mut id = [0u8; 16];
     id.copy_from_slice(&Sha256::digest(asked.as_bytes())[..16]);
     ConversationId::new(&Uuid::from_bytes(id).to_string())

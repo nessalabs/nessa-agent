@@ -31,13 +31,13 @@ afterEach(async () => {
 const ok = <T,>(value: T): Told<T> => ({ ok: true, value })
 const no = (refusal: Refused["refusal"]) => ({ ok: false, refused: { refusal } }) as const
 const accounts = (modal: boolean, lambda: boolean): ComputeAccounts => ({
-  accounts: [
+  items: [
     { cloud: "modal", connected: modal, endsMachinesItself: true },
     { cloud: "lambda", connected: lambda, endsMachinesItself: false },
   ],
   complete: true,
 })
-const none: ComputeGroups = { groups: [], complete: true }
+const none: ComputeGroups = { items: [], complete: true }
 
 function fake<T extends Partial<RentedMachinesGateway> = object>(over?: T) {
   return {
@@ -96,7 +96,7 @@ const escape = () =>
 const look = () => act(async () => void window.dispatchEvent(new Event("focus")))
 const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 const running = (...names: string[]): ComputeGroups => ({
-  groups: names.map((group) => ({
+  items: names.map((group) => ({
     group,
     machines: 2,
     ready: true,
@@ -116,7 +116,7 @@ it("[COMPUTE-021|test|each-state-has-its-words-and-one-button] never offers to c
     ],
     [fake({ accounts: async () => no("vault_locked") }), "locked", "unlock", "Locked"],
     [
-      fake({ accounts: async () => no("forbidden") }),
+      fake({ accounts: async () => no("not_allowed") }),
       "unread",
       "retry",
       "Only someone who manages",
@@ -255,7 +255,9 @@ it("[COMPUTE-022|test|the-overrun-is-said-before-and-after-connecting] warns whe
 
 it("[COMPUTE-023|test|a-running-group-is-stopped-after-one-question] lists a group and stops it only when told", async () => {
   let groups: ComputeGroups = {
-    groups: [{ group: "sweep", machines: 2, ready: true, endsAt: NOW / 1000 + 3600 }],
+    items: [
+      { group: "sweep", machines: 2, ready: true, endsAtSeconds: NOW / 1000 + 3600 },
+    ],
     complete: true,
   }
   const gateway = fake({
@@ -283,7 +285,7 @@ it("[COMPUTE-023|test|machines-at-boat-are-listed-and-stopped] shows Boat's mach
   const boat = { cloud: "boat", connected: true, endsMachinesItself: true } as const
   const base = accounts(false, false)
   const gateway = fake({
-    accounts: async () => ok({ ...base, accounts: [boat, ...base.accounts] }),
+    accounts: async () => ok({ ...base, accounts: [boat, ...base.items] }),
     groups: vi.fn(async () => ok(running("xp-1"))),
   })
   await render(gateway)

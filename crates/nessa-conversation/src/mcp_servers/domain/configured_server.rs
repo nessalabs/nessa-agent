@@ -1,6 +1,6 @@
 //! A user's MCP server as the gateway stores it — the SDK's server, whether it
 //! is on, and the variables it is given — and the edits `mcpServers.save` and
-//! `mcpServers.remove` make to the stored list.
+//! `mcpServers.delete` make to the stored list.
 //!
 //! ```text
 //! stored list ──ServerEdit::apply──▶ edited list (or an EditRefusal)

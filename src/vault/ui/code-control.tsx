@@ -41,7 +41,7 @@ function MountedCodeControl({ source }: { source: VaultSource }) {
       const before = await read(source)
       if (!(await ensure())) return false
       const now = await read(source)
-      const hasCode = now?.recoveryCodeSetAt !== undefined
+      const hasCode = now?.recoveryCodeSetAtMs !== undefined
       setReplaces(hasCode)
       return !(hasCode && before?.state === "unconfigured")
     },
@@ -50,7 +50,7 @@ function MountedCodeControl({ source }: { source: VaultSource }) {
     setShown(false)
     end()
   }
-  const setAt = standing?.recoveryCodeSetAt
+  const setAt = standing?.recoveryCodeSetAtMs
   return (
     <>
       <span className="vault-code-row">

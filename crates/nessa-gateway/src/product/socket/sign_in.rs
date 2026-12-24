@@ -17,13 +17,13 @@ use nessa_auth::application::session::{
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::AudienceId;
 use nessa_product_codecs::owner_pairing::product_grant;
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_product_values::{
     limits::{
         MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
         PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION,
     },
-    shapes::{ProductSessionReady, SessionAuthenticateParams, SessionChallenge},
+    shapes::{ConnectionAuthenticateParams, ConnectionChallenge, ConnectionReady},
 };
 use nessa_protocol::product::handshake::{authentication_close_reason, supports_product_version};
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
@@ -111,19 +111,25 @@ where
         .unix_milliseconds()
         .saturating_add(state.settings.handshake_timeout().as_millis() as u64)
         .div_ceil(1000);
-    let challenge = SessionChallenge {
+    let challenge = ConnectionChallenge {
         min_version: PRODUCT_VERSION,
         max_version: PRODUCT_VERSION,
         nonce: nonce.clone(),
-        expires_at: challenge_expires_at,
+        expires_at_seconds: challenge_expires_at,
     };
     let challenge = OutgoingMessage::Event(
-        EventFrame::push("session.challenge", &challenge, CHALLENGE_EVENT_SEQUENCE, 0).ok()?,
+        EventFrame::push(
+            "connection.challenged",
+            &challenge,
+            CHALLENGE_EVENT_SEQUENCE,
+            0,
+        )
+        .ok()?,
     );
     let authenticated = timeout_at(deadline, async {
         send(state.settings.write_timeout(), socket, challenge)
             .await
-            .map_err(|_| (String::new(), "temporarily_unavailable"))?;
+            .map_err(|_| (String::new(), "busy"))?;
         receive_authentication(socket, state, &nonce, deadline, proof).await
     })
     .await;
@@ -141,7 +147,7 @@ where
             close_session(
                 state.settings.write_timeout(),
                 socket,
-                SessionCloseReason::HandshakeTimeout,
+                ConnectionCloseReason::HandshakeTimeout,
             )
             .await;
             return None;
@@ -276,22 +282,22 @@ pub(super) fn record_authenticated_surface(principal_id: &str, handshake: &Recor
 }
 
 pub(super) fn bounded_surface(
-    params: &SessionAuthenticateParams,
+    params: &ConnectionAuthenticateParams,
 ) -> Result<RecordedHandshake, &'static str> {
     let characters = params.surface.instance.chars().count();
     if characters == 0 {
-        return Err("unauthorized");
+        return Err("not_signed_in");
     }
     if characters > MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS {
         note_limit("product.max_surface_instance_characters");
-        return Err("unauthorized");
+        return Err("not_signed_in");
     }
     Ok(RecordedHandshake {
         client_id: params.client.id.clone(),
         surface_kind: params.surface.kind.as_str(),
         surface_instance: params.surface.instance.clone(),
-        client: serde_json::to_value(&params.client).map_err(|_| "unauthorized")?,
-        surface: serde_json::to_value(&params.surface).map_err(|_| "unauthorized")?,
+        client: serde_json::to_value(&params.client).map_err(|_| "not_signed_in")?,
+        surface: serde_json::to_value(&params.surface).map_err(|_| "not_signed_in")?,
     })
 }
 
@@ -307,16 +313,16 @@ where
     P: SessionProof<S>,
 {
     let Some(Ok(Message::Text(text))) = socket.next().await else {
-        return Err((String::new(), "unauthorized"));
+        return Err((String::new(), "not_signed_in"));
     };
     if clock::now() >= deadline {
         return Err((String::new(), "handshake_timeout"));
     }
     if text.len() > MAX_PAYLOAD_BYTES as usize {
         note_limit("product.max_payload_bytes");
-        return Err((String::new(), "unauthorized"));
+        return Err((String::new(), "not_signed_in"));
     }
-    let frame = RequestFrame::decode(&text).map_err(|_| (String::new(), "unauthorized"))?;
+    let frame = RequestFrame::decode(&text).map_err(|_| (String::new(), "not_signed_in"))?;
     if frame.kind != "req"
         || frame.id.is_empty()
         || frame.id.len() > 256
@@ -324,17 +330,17 @@ where
     {
         return Err((frame.id, "authentication_required"));
     }
-    let params: SessionAuthenticateParams =
-        serde_json::from_value(frame.params).map_err(|_| (frame.id.clone(), "unauthorized"))?;
+    let params: ConnectionAuthenticateParams =
+        serde_json::from_value(frame.params).map_err(|_| (frame.id.clone(), "not_signed_in"))?;
     if !supports_product_version(params.min_version, params.max_version) {
         return Err((frame.id, "protocol_incompatible"));
     }
     if params.nonce != nonce || params.client.id.is_empty() {
-        return Err((frame.id, "unauthorized"));
+        return Err((frame.id, "not_signed_in"));
     }
     if params.client.id.len() > MAX_PRODUCT_CLIENT_ID_CHARACTERS {
         note_limit("product.max_client_id_characters");
-        return Err((frame.id, "unauthorized"));
+        return Err((frame.id, "not_signed_in"));
     }
     let handshake = match bounded_surface(&params) {
         Ok(handshake) => handshake,
@@ -346,32 +352,32 @@ where
                 == nessa_auth::domain::org_statement::StatementKind::VisitorSession
         })
     {
-        return Err((frame.id, "unauthorized"));
+        return Err((frame.id, "not_signed_in"));
     }
     if let Some(id) = &state.browser.session_id {
         if !params.credential.is_empty() {
-            return Err((frame.id, "unauthorized"));
+            return Err((frame.id, "not_signed_in"));
         }
         let store = state
             .browser
             .sessions
             .as_ref()
-            .ok_or_else(|| (frame.id.clone(), "unauthorized"))?;
+            .ok_or_else(|| (frame.id.clone(), "not_signed_in"))?;
         let expected_origin = state
             .browser
             .session_origin
             .as_deref()
-            .ok_or_else(|| (frame.id.clone(), "unauthorized"))?;
+            .ok_or_else(|| (frame.id.clone(), "not_signed_in"))?;
         let _verified_record = ReadBrowserSession {
             store: store.as_ref(),
         }
         .execute(id, state.clock.unix_seconds())
         .await
-        .map_err(|_| (frame.id.clone(), "temporarily_unavailable"))?
+        .map_err(|_| (frame.id.clone(), "busy"))?
         .filter(|session| session.origin() == expected_origin)
-        .ok_or_else(|| (frame.id.clone(), "unauthorized"))?;
+        .ok_or_else(|| (frame.id.clone(), "not_signed_in"))?;
         let evidence = SessionEvidence::new(id.as_bytes().to_vec())
-            .map_err(|_| (frame.id.clone(), "unauthorized"))?;
+            .map_err(|_| (frame.id.clone(), "not_signed_in"))?;
         let verifier = BrowserSessionVerifier {
             store: store.as_ref(),
             expected_origin,
@@ -393,7 +399,7 @@ where
                     store
                         .remove(id.clone(), state.clock.unix_seconds(), reason, None)
                         .await
-                        .map_err(|_| (frame.id.clone(), "temporarily_unavailable"))?;
+                        .map_err(|_| (frame.id.clone(), "busy"))?;
                 }
                 return Err((frame.id, admission_code(error)));
             }
@@ -412,7 +418,7 @@ where
         };
     }
     let evidence = CredentialEvidence::new(params.credential.into_bytes())
-        .map_err(|_| (frame.id.clone(), "unauthorized"))?;
+        .map_err(|_| (frame.id.clone(), "not_signed_in"))?;
     let verifier = proof.verifier(socket, state);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
@@ -428,19 +434,19 @@ where
             match crate::product::app_session::authenticate(state, &evidence).await {
                 Some(Ok(app)) => Entered::App(Box::new(app)),
                 Some(Err(SignInRefused::Credential(error))) if error.is_momentary() => {
-                    return Err((frame.id, "temporarily_unavailable"));
+                    return Err((frame.id, "busy"));
                 }
                 Some(Err(SignInRefused::App(app, code))) => {
                     crate::product::session_journal::refused_app(state, &app, code);
-                    return Err((frame.id, "unauthorized"));
+                    return Err((frame.id, "not_signed_in"));
                 }
                 _ => {
                     crate::product::session_journal::refused_sign_in(state, &refused);
-                    return Err((frame.id, "unauthorized"));
+                    return Err((frame.id, "not_signed_in"));
                 }
             }
         }
-        Err(_) => return Err((frame.id, "temporarily_unavailable")),
+        Err(_) => return Err((frame.id, "busy")),
     };
     if clock::now() >= deadline {
         return Err((frame.id, "handshake_timeout"));
@@ -454,7 +460,7 @@ pub(in crate::product) fn session_ready(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     standing: &Standing,
-) -> ProductSessionReady {
+) -> ConnectionReady {
     let Standing::Registry(snapshot) = standing else {
         return ready_frame(
             state.gateway_id().as_str(),

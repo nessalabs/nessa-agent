@@ -102,11 +102,11 @@ async function runs(
   abort: AbortSignal,
 ) {
   await handle.queueTurn({ steps: [{ do: "text", chunks: ["in band"] }, { do: "end" }] })
-  const { conversationId } = await newChat(client, { agent: handle.kind })
+  const { sessionId: conversationId } = await newChat(client, { agent: handle.kind })
   await sendText(client, conversationId, prompt)
   const turn = await waitFor(
     async () =>
-      (await client.sessions.get({ conversationId })).messages.find(
+      (await client.sessions.get({ sessionId: conversationId })).messages.find(
         (each) => each.userText === prompt,
       ),
     (turn) => turn?.status === "completed" || turn?.status === "failed",

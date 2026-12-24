@@ -806,7 +806,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "artifact.versions": {
     phase: "artifacts-A",
     means:
-      "artifact ids, versions, receipts, edit_artifact, replacement and artifact.revise",
+      "artifact ids, versions, receipts, edit_artifact, replacement and artifacts.addVersion",
     absence: localWorld,
   },
   "artifact.comments": {
@@ -827,13 +827,13 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "artifact.library": {
     phase: "library-3a",
     means:
-      "the Library listing of every chat's artifacts, artifact.library and artifact.opened",
+      "the Library listing of every chat's artifacts, artifacts.list and artifacts.markOpened",
     absence: localWorld,
   },
   "enterprise.status": {
     phase: "enterprise-E2",
     means:
-      "a gateway with native enrollment holds an enterprise of one and answers enterprise.status from its view (a gateway without it has no organization key yet and answers enterprise_not_configured)",
+      "a gateway with native enrollment holds an enterprise of one and answers enterprise.get from its view (a gateway without it has no organization key yet and answers not_supported)",
     absence: localWorld,
   },
   "enterprise.link": {

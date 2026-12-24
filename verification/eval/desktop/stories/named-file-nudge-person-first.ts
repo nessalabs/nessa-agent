@@ -20,7 +20,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const { conversationId } = await newChat(client, { agent: "codex" })
+    const { sessionId: conversationId } = await newChat(client, { agent: "codex" })
 
     await codex.queueTurn({
       steps: [
@@ -45,12 +45,7 @@ export default story(
     )
     assert.equal(turn.status, "completed")
 
-    const decision = await decisionFor(
-      world.records,
-      conversationId,
-      turn.executionId,
-      abort,
-    )
+    const decision = await decisionFor(world.records, conversationId, turn.turnId, abort)
     assert.equal(decision.decision, "person_spoke")
     assert.match(String(decision.because), /^person input /)
     const next = await waitForTurn(client, conversationId, seen, follow, abort, follow)

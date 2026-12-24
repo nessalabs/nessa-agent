@@ -1,11 +1,11 @@
 use nessa_contract_people::methods::{
-    DirectorySearchError, DirectoryTeamsError, EnterpriseAdminsSetError,
-    EnterpriseInspectInviteError, EnterpriseInviteError, EnterpriseInvitesError,
-    EnterpriseJoinError, EnterpriseLeaveError, EnterprisePeopleError, EnterprisePersonRemoveError,
-    EnterprisePersonRenameError, EnterprisePersonRestoreError, EnterprisePersonSuspendError,
-    EnterprisePrepareAdminError, EnterpriseRemoveOrgError, EnterpriseRepinError,
-    EnterpriseSetIdentityError, EnterpriseSetPolicyError, EnterpriseStatusError,
-    EnterpriseWithdrawInviteError,
+    EnterpriseCreateInviteError, EnterpriseGetError, EnterpriseGetInviteError, EnterpriseJoinError,
+    EnterpriseLeaveError, EnterpriseListInvitesError, EnterpriseListPeopleError,
+    EnterpriseListTeamsError, EnterprisePrepareChangeError, EnterpriseRemoveOrganizationError,
+    EnterpriseRemovePersonError, EnterpriseRenamePersonError, EnterpriseRenewLinkError,
+    EnterpriseRestorePersonError, EnterpriseRevokeInviteError, EnterpriseSearchPeopleError,
+    EnterpriseSetAdminsError, EnterpriseSetIdentityError, EnterpriseSetPolicyError,
+    EnterpriseSuspendPersonError,
 };
 use nessa_contract_people::shapes::EnterpriseRefusedDetails;
 use nessa_enterprise::domain::Refusal;
@@ -55,30 +55,30 @@ macro_rules! of_admin {
 }
 
 of_enterprise! {
-    EnterpriseStatusError
-    EnterpriseInspectInviteError
-    EnterpriseRepinError
-    EnterpriseInvitesError
-    EnterprisePrepareAdminError
-    DirectorySearchError
-    DirectoryTeamsError
+    EnterpriseGetError
+    EnterpriseGetInviteError
+    EnterpriseRenewLinkError
+    EnterpriseListInvitesError
+    EnterprisePrepareChangeError
+    EnterpriseSearchPeopleError
+    EnterpriseListTeamsError
 }
 
 refused_by_enterprise! {
     EnterpriseLeaveError
     EnterpriseJoinError
-    EnterprisePeopleError
+    EnterpriseListPeopleError
 }
 
 of_admin! {
-    EnterpriseInviteError
-    EnterpriseWithdrawInviteError
-    EnterpriseRemoveOrgError
+    EnterpriseCreateInviteError
+    EnterpriseRevokeInviteError
+    EnterpriseRemoveOrganizationError
     EnterpriseSetPolicyError
     EnterpriseSetIdentityError
-    EnterpriseAdminsSetError
-    EnterprisePersonRenameError
-    EnterprisePersonSuspendError
-    EnterprisePersonRemoveError
-    EnterprisePersonRestoreError
+    EnterpriseSetAdminsError
+    EnterpriseRenamePersonError
+    EnterpriseSuspendPersonError
+    EnterpriseRemovePersonError
+    EnterpriseRestorePersonError
 }

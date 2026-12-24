@@ -2,7 +2,7 @@
 //! each cloud and each box's receipt; the SDK owns the VM mechanisms behind
 //! infrastructure ports.
 //!
-//! cloud.boxes.* -> application::CloudBoxes -> Settings / Provider
+//! boxes.* -> application::CloudBoxes -> Settings / Provider
 //!                                           infrastructure -> workspace-sdk / Boat / Agent37
 pub mod application;
 pub mod domain;

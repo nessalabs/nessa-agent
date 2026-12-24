@@ -68,7 +68,7 @@ async fn spec_boxmachine_006_a_removal_that_fails_is_recorded() {
     let (world, id) = World::made().await;
     world.trouble(Step::Delete, Trouble::Refuse);
     world.boxes.delete(&id, WHO).await.unwrap_err();
-    assert_eq!(world.event("remove_failed").failure, Some("unauthorized"));
+    assert_eq!(world.event("remove_failed").failure, Some("not_signed_in"));
 }
 
 #[tokio::test]

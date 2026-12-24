@@ -1,8 +1,5 @@
 import assert from "node:assert/strict"
-import type {
-  ConversationExpectedSelection,
-  ConversationView,
-} from "@nessa/client/internal"
+import type { SessionExpectedSelection, SessionView } from "@nessa/client/internal"
 import type { Locator } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { answerReviewCard, chat, openChat, pickModel } from "../../turns/pages/chat.ts"
@@ -75,7 +72,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const catalog = (await client.agents.list()).agents.find(
+    const catalog = (await client.agents.list()).items.find(
       (agent) => agent.agent === "codex",
     )
     assert.ok(catalog)
@@ -88,7 +85,7 @@ export default story(
         abort,
         "ask",
       )
-      const view: ConversationView = await client.sessions.get({ conversationId })
+      const view: SessionView = await client.sessions.get({ sessionId: conversationId })
       type ListedModel = { modelId: string; displayName: string }
       const current: ListedModel | undefined = catalog.models.find(
         (model) => model.modelId === view.model,
@@ -97,20 +94,26 @@ export default story(
         (model) => model.modelId !== view.model,
       )
       assert.ok(current && target)
-      const to: ConversationExpectedSelection = { agent: "codex", model: current.modelId }
-      const afterExecutionId = firstTurn.executionId
+      const to: SessionExpectedSelection = { agent: "codex", model: current.modelId }
+      const afterExecutionId = firstTurn.turnId
       const atMs = view.serverNowMs
-      const handoffs: ConversationView["handoffs"] = [
+      const handoffs: SessionView["handoffs"] = [
         { handoffId: "fork", kind: "fork", atMs, omittedTurns: 1 },
         {
           handoffId: "switch",
           kind: "switch",
           atMs,
-          afterExecutionId,
+          afterTurnId: afterExecutionId,
           from: { agent: "codex", model: target.modelId },
           to,
         },
-        { handoffId: "restart", kind: "restart", atMs, afterExecutionId, to },
+        {
+          handoffId: "restart",
+          kind: "restart",
+          atMs,
+          afterTurnId: afterExecutionId,
+          to,
+        },
       ]
       const window = await people.owner.window(engine)
       const page = window.page
@@ -123,14 +126,14 @@ export default story(
         const teamId = "group-rows"
         let frames = 0
         const sentAfter: number[] = []
-        await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
+        await page.routeWebSocket(/\/connection(?:\?|$)/, (socket) => {
           const server = socket.connectToServer()
           socket.onMessage((raw) => {
             const frame = JSON.parse(String(raw))
             if (
               teamModel &&
-              frame.method === "profile.list" &&
-              frame.params.conversationId === conversationId
+              frame.method === "agentProfiles.list" &&
+              frame.params.sessionId === conversationId
             ) {
               const profileId = "pf_aaaaaaaaaa"
               socket.send(
@@ -140,7 +143,7 @@ export default story(
                   ok: true,
                   payload: {
                     revision: teamModel === current.modelId ? 1 : 2,
-                    conversationProfileId: profileId,
+                    sessionProfileId: profileId,
                     profiles: [
                       {
                         profileId,
@@ -150,7 +153,7 @@ export default story(
                         model: teamModel,
                         approvalMode: "ask",
                         connectorIds: [],
-                        boundConversations: 1,
+                        boundSessions: 1,
                       },
                     ],
                   },
@@ -158,11 +161,8 @@ export default story(
               )
               return
             }
-            if (
-              frame.method === "conversation.send" ||
-              frame.method === "conversation.steer"
-            ) {
-              const { executionId, text, expectedAskId } = frame.params
+            if (frame.method === "sessions.send" || frame.method === "sessions.steer") {
+              const { turnId, text, ifAskId } = frame.params
               if (expectedAskId) {
                 answers.push({ executionId, expectedAskId, text })
                 const refuse = (code: string, applied: "no" | "unknown") =>
@@ -178,7 +178,7 @@ export default story(
                 else loseAnswer = () => refuse("submission_unresolved", "unknown")
                 return
               }
-              sent.push(frame.params.expectedSelection)
+              sent.push(frame.params.ifSelection)
               messages.push({ executionId, text })
               sentAfter.push(frames)
               socket.send(
@@ -204,7 +204,7 @@ export default story(
             }
             if (
               frame.event === "follows.changed" &&
-              frame.payload.change?.view?.conversationId === conversationId
+              frame.payload.change?.view?.sessionId === conversationId
             ) {
               frames++
               frame.payload.change.view.handoffs = handoffs
@@ -369,8 +369,8 @@ export default story(
           "Review the format",
         )
         const replaced = await waitFor(
-          () => client.sessions.listDecisions({ conversationId }),
-          ({ decisions }) =>
+          () => client.sessions.listDecisions({ sessionId: conversationId }),
+          ({ items: decisions }) =>
             decisions.some(
               ({ ask, outcome }) =>
                 ask.askId === original && outcome?.state === "replaced",
@@ -378,7 +378,7 @@ export default story(
           abort,
           "the new question to replace the queued answer’s original ask",
         )
-        const replacement = replaced.decisions.find(({ ask }) => ask.askId === original)
+        const replacement = replaced.items.find(({ ask }) => ask.askId === original)
           ?.outcome?.by
         assert.ok(replacement)
         await pane
@@ -391,9 +391,11 @@ export default story(
         assert.equal(await changed.locator("[data-unsent-retry]").count(), 0)
         await changed.locator("[data-unsent-dismiss]").click()
         await dock.getByRole("button", { name: "Stop", exact: true }).click()
-        const afterStop = await client.sessions.listDecisions({ conversationId })
+        const afterStop = await client.sessions.listDecisions({
+          sessionId: conversationId,
+        })
         assert.ok(
-          afterStop.decisions.some(
+          afterStop.items.some(
             ({ ask, outcome }) => ask.askId === replacement && !outcome,
           ),
         )

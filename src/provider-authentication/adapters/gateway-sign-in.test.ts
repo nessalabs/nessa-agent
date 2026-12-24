@@ -23,17 +23,17 @@ function accounts(kind: "default" | "folder", answer: () => SignInCommand) {
     revision: 1,
   })
   const { calls, asked } = answeringClient({
-    "agentAccount.list": () => ({
-      accounts: [
+    "agentAccounts.list": () => ({
+      items: [
         account("claude", kind, claudeAccount),
         account("codex", "default", "acct_bbbbbbbbbb"),
       ],
     }),
-    "agentAccount.signInCommand": answer,
+    "agentAccounts.getSignInCommand": answer,
   })
   const commands = () =>
     asked
-      .filter(({ method }) => method === "agentAccount.signInCommand")
+      .filter(({ method }) => method === "agentAccounts.getSignInCommand")
       .map(({ params }) => params)
   return { calls, commands }
 }

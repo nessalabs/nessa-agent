@@ -23,7 +23,7 @@ import { moveCard } from "./move-card"
 import { everyProject } from "../../model/feed-key"
 
 const refusal = (code: string) =>
-  new Refusal("issue.follow", code, "no", { message: code, listed: true })
+  new Refusal("issues.follow", code, "no", { message: code, listed: true })
 
 const settle = async (rounds = 20) => {
   for (let i = 0; i < rounds; i += 1) await new Promise((done) => setTimeout(done, 0))
@@ -159,9 +159,7 @@ describe("following a project's issues", () => {
     await settle()
     expect(copy().phase).toBe("ended")
     expect(copy().held).toEqual({})
-    expect(store.getState().issues.copies.notices.default?.code).toBe(
-      "issue_not_permitted",
-    )
+    expect(store.getState().issues.copies.notices.default?.code).toBe("not_allowed")
     expect(gateway.calls.filter((c) => c === "follow")).toHaveLength(1)
   })
 
@@ -212,7 +210,7 @@ describe("following a project's issues", () => {
     await stale
     await settle()
     expect(copy().held.iss_2?.status).toBe("todo")
-    expect(store.getState().issues.copies.notices.default?.code).toBe("issue_stale")
+    expect(store.getState().issues.copies.notices.default?.code).toBe("revision_moved")
     expect(gateway.calls.filter((c) => c.startsWith("setStatus"))).toHaveLength(2)
   })
 
@@ -251,12 +249,12 @@ describe("following a project's issues", () => {
 
   it("[IFEED-015|test|asks-again-only-when-it-may-pass] does not follow again after a refusal for good, and does after one that may pass", async () => {
     for (const [thrown, asked] of [
-      [refusal("issue_not_permitted"), 1],
+      [refusal("not_allowed"), 1],
       [refusal("not_supported"), 1],
-      [new CallFailed("issue.follow", "too_large", "no"), 1],
+      [new CallFailed("issues.follow", "too_large", "no"), 1],
       [refusal("follow_limit_reached"), 2],
-      [refusal("temporarily_unavailable"), 2],
-      [new CallFailed("issue.follow", "not_connected", "no"), 2],
+      [refusal("busy"), 2],
+      [new CallFailed("issues.follow", "not_connected", "no"), 2],
       [new Error("the client closed"), 2],
     ] as const) {
       const gateway = seeded(2)
@@ -288,12 +286,12 @@ describe("following a project's issues", () => {
     const seen = (
       ["waiting", "catching up", "waiting", "catching up", "live"] as const
     ).map((state, at) => {
-      tell?.(state, at === 0 ? "temporarily_unavailable" : undefined)
+      tell?.(state, at === 0 ? "busy" : undefined)
       return [copy().phase, copy().downBecause]
     })
     expect(seen).toEqual([
-      ["down", "temporarily_unavailable"],
-      ["catchingUp", "temporarily_unavailable"],
+      ["down", "busy"],
+      ["catchingUp", "busy"],
       ["down", undefined],
       ["catchingUp", undefined],
       ["live", undefined],
@@ -746,9 +744,7 @@ describe("another owner's project board, shared with the person", () => {
     gateway.revoke(project)
     await settle()
     expect(copy().phase).toBe("ended")
-    expect(store.getState().issues.copies.notices[project]?.code).toBe(
-      "issue_not_permitted",
-    )
+    expect(store.getState().issues.copies.notices[project]?.code).toBe("not_allowed")
     const endedFeed = copy().feed
     first.stop()
     const still = start(true)
@@ -785,7 +781,7 @@ describe("another owner's board, reached through an issue shared with the person
     let refuse = false
     gateway.read = (...args: Parameters<typeof read>) => {
       reads += 1
-      return refuse ? Promise.reject(refusal("forbidden")) : read(...args)
+      return refuse ? Promise.reject(refusal("not_allowed")) : read(...args)
     }
     const project = "shared:person:p1@local"
     const store = configureStore({ reducer: { issues: issuesReducer } })

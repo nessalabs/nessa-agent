@@ -80,7 +80,7 @@ export function boatMachines(machines: PretendMachines) {
     const home = machines.homeOf(machine.id)
     const file = resolve(home, String(path))
     if (!file.startsWith(home + sep) && !file.startsWith(SHARED))
-      return refused(403, "forbidden", "That path is outside the machine")
+      return refused(403, "not_allowed", "That path is outside the machine")
     const bytes = Buffer.from(String(content), encoding === "base64" ? "base64" : "utf8")
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, bytes, { mode: 0o600 })

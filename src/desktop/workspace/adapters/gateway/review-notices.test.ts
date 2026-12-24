@@ -29,7 +29,7 @@ describe("waitingReviews", () => {
     expect(waitingReviews({ reviews: [review("p1")] })).toEqual([review("p1")])
     expect(waitingReviews({ reviews: [] })).toEqual([])
     expect(waitingReviews({})).toBeNull()
-    expect(waitingReviews({ reviews: [{ conversationId: "c" }] })).toBeNull()
+    expect(waitingReviews({ reviews: [{ sessionId: "c" }] })).toBeNull()
     expect(waitingReviews({ reviews: "p1" })).toBeNull()
   })
 

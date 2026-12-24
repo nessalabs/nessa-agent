@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { expect, it, vi } from "vitest"
 
 import { bounds } from "../generated/product.js"
-import type { ArtifactReadParams } from "../generated/product.js"
+import type { ArtifactsReadParams } from "../generated/product.js"
 import { ManualClock } from "../ports/testing/manual-clock.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { UPLOAD_DEADLINE_MS } from "./attachment-upload.js"
@@ -19,11 +19,11 @@ import { NessaSessionUnavailableError } from "./managed-session.js"
 const ticket = "cd".repeat(32)
 const pageTicket = "a".repeat(43)
 const bytes = new Blob(["raw"])
-const stored = { digest: `sha256:${"ef".repeat(32)}`, mimeType: "image/jpeg", size: 2 }
+const stored = { digest: `sha256:${"ef".repeat(32)}`, mediaType: "image/jpeg", size: 2 }
 const page = new TextEncoder().encode("<!doctype html>")
 const sha256 = (value: Uint8Array) => createHash("sha256").update(value).digest("hex")
 const described = { ticket: pageTicket, size: page.byteLength, sha256: sha256(page) }
-const image = { ticket, mimeType: "image/heic", bytes }
+const image = { ticket, mediaType: "image/heic", bytes }
 
 const artifactId = "ab".repeat(16)
 const sized = (size: number) =>
@@ -54,23 +54,23 @@ const failure = (work: Promise<unknown>) =>
 const content = (count: number) =>
   Uint8Array.from({ length: count }, (_, index) => (index * 7 + 3) % 251)
 const named = (value: Uint8Array) => ({
-  conversationId: "00000000-0000-4000-8000-000000000001",
+  sessionId: "00000000-0000-4000-8000-000000000001",
   digest: `sha256:${sha256(value)}`,
-  mimeType: "application/pdf",
+  mediaType: "application/pdf",
   size: value.byteLength,
 })
 const holding = (value: Uint8Array) =>
-  vi.fn(async ({ offset, maxBytes }: ArtifactReadParams) => ({
+  vi.fn(async ({ offset, maxBytes }: ArtifactsReadParams) => ({
     offset,
     data: Buffer.from(value.subarray(offset, offset + maxBytes)).toString("base64"),
   }))
 const refusedRead = (code: string) =>
-  new Refusal("artifact.read", code, "no", {
+  new Refusal("artifacts.read", code, "no", {
     message: code,
     listed: true,
     cause: new NessaRpcError(code, code),
   })
-const busy = () => refusedRead("temporarily_unavailable")
+const busy = () => refusedRead("busy")
 
 it("[GROUPS-009|test|upload-ends-once] sends the bytes with their ticket and answers what was stored", async () => {
   const put = vi.fn(async () => ({ status: 200, body: stored }))
@@ -97,7 +97,7 @@ it("[GROUPS-009|test|upload-ends-once] tells a refusal by its code, and `applied
     details: { status: 413 },
   })
   expect(refusalCode(large)).toBe("image_too_large")
-  const unnamed = new Refusal("issue.follow", "", "no", { message: "", listed: false })
+  const unnamed = new Refusal("issues.follow", "", "no", { message: "", listed: false })
   expect(refusalCode(unnamed)).toBeUndefined()
   expect(refusalCode(new Error("Not added", { cause: large }))).toBe("image_too_large")
   expect(await refused(503, { code: "audit_unavailable", applied: "no" })).toMatchObject({
@@ -169,12 +169,12 @@ it("[GROUPS-009|test|refused-before-sending] sends nothing that could not be wha
     client.upload({ ...image, mimeType: "image/png; q=1" }),
     client.upload({ ...image, bytes: new Blob([]) }),
     client.upload({ ...image, bytes: sized(bounds.maxUploadBytes + 1) }),
-    client.read({ ...held, conversationId: "x" }),
+    client.read({ ...held, sessionId: "x" }),
     client.read({ ...held, artifactId }),
-    client.read({ ...held, conversationId: undefined }),
-    client.read({ ...held, conversationId: undefined, artifactId: "x" }),
+    client.read({ ...held, sessionId: undefined }),
+    client.read({ ...held, sessionId: undefined, artifactId: "x" }),
     client.read({ ...held, digest: "nope" }),
-    client.read({ ...held, mimeType: "image/png; q=1" }),
+    client.read({ ...held, mediaType: "image/png; q=1" }),
     client.read({ ...held, size: 0 }),
     client.read({ ...held, size: bounds.maxUploadBytes + 1 }),
     client.readAppResource({ ...described, ticket: `${pageTicket}\n` }),
@@ -308,7 +308,7 @@ it("[GROUPS-009|test|held-file-as-named] hands over nothing when the bytes are n
   const other = { ...named(value), digest: `sha256:${"0".repeat(64)}` }
   const error = await failure(files({ readRange: holding(value) }).files.read(other))
   expect(error).toBeInstanceOf(CallFailed)
-  expect(error).toMatchObject({ method: "artifact.read", reason: "unreadable" })
+  expect(error).toMatchObject({ method: "artifacts.read", reason: "unreadable" })
   expect((error as Error).cause).toBeInstanceOf(FileMismatch)
 })
 
@@ -316,7 +316,7 @@ it("[GROUPS-009|test|busy-range-asked-again] asks a busy range again after each 
   const value = content(HELD_FILE_RANGE_BYTES + 1)
   const held = holding(value)
   const answers = [busy, busy, busy, undefined, busy, busy, busy, undefined]
-  const readRange = vi.fn(async (range: ArtifactReadParams) => {
+  const readRange = vi.fn(async (range: ArtifactsReadParams) => {
     const refusal = answers.shift()
     if (refusal) throw refusal()
     return held(range)
@@ -344,7 +344,7 @@ it("[GROUPS-009|test|busy-range-asked-again] ends as busy after the last wait, a
     await vi.waitFor(() => expect(clock.waiting).toBe(1))
     await clock.advance(wait)
   }
-  expect(await ended).toMatchObject({ code: "temporarily_unavailable" })
+  expect(await ended).toMatchObject({ code: "busy" })
   expect(always).toHaveBeenCalledTimes(HELD_FILE_BUSY_RETRY_DELAYS_MS.length + 1)
 
   const gone = refusedRead("attachment_not_found")
@@ -373,7 +373,7 @@ it("[GROUPS-009|test|held-file-as-named] hands over nothing to a caller who left
   const value = content(10)
   const held = holding(value)
   const caller = new AbortController()
-  const readRange = (range: ArtifactReadParams) => {
+  const readRange = (range: ArtifactsReadParams) => {
     caller.abort()
     return held(range)
   }

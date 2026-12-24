@@ -589,13 +589,13 @@ fn typed_saved_records_refuse_duplicate_keys_and_explicit_null_retirement_fields
     .unwrap();
     assert!(decode(retired.as_bytes()).is_some());
     for value in [
-        "\"cause\":\"conversation_closed\",\"cause\":\"conversation_deleted\"",
-        "\"cause\":\"conversation_deleted\",\"cause\":\"conversation_closed\"",
-        "\"cause\":\"conversation_closed\",\"cause\":\"conversation_closed\"",
+        "\"cause\":\"session_closed\",\"cause\":\"session_deleted\"",
+        "\"cause\":\"session_deleted\",\"cause\":\"session_closed\"",
+        "\"cause\":\"session_closed\",\"cause\":\"session_closed\"",
     ] {
         assert!(decode(
             retired
-                .replacen("\"cause\":\"conversation_closed\"", value, 1)
+                .replacen("\"cause\":\"session_closed\"", value, 1)
                 .as_bytes()
         )
         .is_none());
@@ -845,7 +845,7 @@ async fn retry_retirement_case(kept: bool, reopen: bool, audit_refuses: bool, re
             } else {
                 &record
             };
-            assert_eq!(fact["target"]["conversationId"], CONVERSATION);
+            assert_eq!(fact["target"]["sessionId"], CONVERSATION);
             assert_eq!(
                 fact["transition"]["before"],
                 if kept { "held" } else { "pending" }
@@ -859,7 +859,7 @@ async fn retry_retirement_case(kept: bool, reopen: bool, audit_refuses: bool, re
                 assert_eq!(fact["requestedAtMs"], hold.ticket_issued_at_ms());
             } else {
                 assert_eq!(fact["kind"], "attachment_hold_released");
-                assert_eq!(fact["cause"], "conversation_closed");
+                assert_eq!(fact["cause"], "session_closed");
                 assert_eq!(fact["initiator"]["principalId"], "owner");
                 assert_eq!(fact["initiator"]["surfaceId"], "panel");
                 assert_eq!(fact["correlationId"], "release-1");
@@ -1045,9 +1045,9 @@ async fn mixed_media_digest_cleanup_keeps_all_original_retirements_in_actual_dur
             assert_eq!(
                 release["cause"],
                 if all_prior {
-                    "conversation_closed"
+                    "session_closed"
                 } else {
-                    "conversation_deleted"
+                    "session_deleted"
                 }
             );
             assert_eq!(
@@ -1196,11 +1196,11 @@ async fn transiently_confirmed_shared_digest_retirements_all_reach_actual_cleanu
                         if reversal {
                             "confirmation_failed"
                         } else {
-                            "conversation_closed"
+                            "session_closed"
                         },
                         if reversal { "begin-1" } else { "release-1" },
                     ),
-                    ("image/png", "held", "conversation_closed", "release-1"),
+                    ("image/png", "held", "session_closed", "release-1"),
                 ] {
                     let fact = contributors
                         .iter()
@@ -1319,7 +1319,7 @@ async fn confirmed_retirement_survives_conservative_real_primary_reread_failure(
             records[0]["transition"]["before"],
             if kept { "held" } else { "pending" }
         );
-        assert_eq!(records[0]["cause"], "conversation_closed");
+        assert_eq!(records[0]["cause"], "session_closed");
         assert_eq!(records[0]["correlationId"], "release-1");
         let blob = root
             .path()
@@ -1341,7 +1341,7 @@ async fn confirmed_retirement_survives_conservative_real_primary_reread_failure(
             .iter()
             .find(|record| record["kind"] == "attachment_bytes_removed")
             .unwrap();
-        assert_eq!(removal["retirements"][0]["cause"], "conversation_closed");
+        assert_eq!(removal["retirements"][0]["cause"], "session_closed");
         assert_eq!(removal["retirements"][0]["correlationId"], "release-1");
     }
 }

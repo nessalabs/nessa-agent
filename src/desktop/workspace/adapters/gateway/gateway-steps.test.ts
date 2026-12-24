@@ -1,10 +1,10 @@
 /** A gateway tool call as a step of its message: kind, status, times on this device's clock, input, and an edit's diff. */
 import { describe, expect, it } from "vitest"
-import type { ConversationTool } from "@nessa/client/internal"
+import type { SessionTool } from "@nessa/client/internal"
 import { askedReason, lineDelta, toolStep } from "./gateway-steps"
 
-const tool = (change: Partial<ConversationTool> = {}): ConversationTool => ({
-  executionId: "e1",
+const tool = (change: Partial<SessionTool> = {}): SessionTool => ({
+  turnId: "e1",
   toolId: "t1",
   title: "Run pnpm test",
   kind: "execute",
@@ -207,7 +207,7 @@ it("keeps only gateway-associated background calls running after their turn ends
 })
 
 describe("a call to Nessa's shell", () => {
-  const shell = (change: Partial<ConversationTool>) =>
+  const shell = (change: Partial<SessionTool>) =>
     toolStep(tool({ title: "mcp__nessa__shell", ...change }), clock).label
   const mcp = (argumentsJson?: string) => ({
     server: "nessa",
@@ -334,10 +334,10 @@ it("maps subagent tool steps onto the parent step on this device's clock", () =>
 
 describe("a call to Nessa's thread tools names its thread", () => {
   const made = "0a1b2c3d-1111-4222-8333-444455556666"
-  const call = (tool: string, change: Partial<ConversationTool> = {}) =>
+  const call = (tool: string, change: Partial<SessionTool> = {}) =>
     toolStep(
       {
-        executionId: "e1",
+        turnId: "e1",
         toolId: "t1",
         title: tool,
         kind: "other",
@@ -352,11 +352,11 @@ describe("a call to Nessa's thread tools names its thread", () => {
 
   it("create_thread names the thread it answered, bare or quoted inside the harness's wrapping", () => {
     expect(
-      call("create_thread", { details: `{"threadId":"${made}","stage":"created"}` }),
+      call("create_thread", { details: `{"sessionId":"${made}","stage":"created"}` }),
     ).toBe(made)
     expect(
       call("create_thread", {
-        details: `[{"type":"text","text":"{\\"threadId\\":\\"${made}\\",\\"requestId\\":null}"}]`,
+        details: `[{"type":"text","text":"{\\"sessionId\\":\\"${made}\\",\\"requestId\\":null}"}]`,
       }),
     ).toBe(made)
   })
@@ -365,21 +365,21 @@ describe("a call to Nessa's thread tools names its thread", () => {
     const other = "99999999-1111-4222-8333-444455556666"
     expect(
       call("create_thread", {
-        structuredContent: JSON.stringify({ threadId: made, stage: "created" }),
-        details: `{"threadId":"${other}"}`,
+        structuredContent: JSON.stringify({ sessionId: made, stage: "created" }),
+        details: `{"sessionId":"${other}"}`,
       }),
     ).toBe(made)
     expect(
       call("create_thread", {
         structuredContent: JSON.stringify({ error: "thread_limit_reached" }),
-        details: `{"threadId":"${other}"}`,
+        details: `{"sessionId":"${other}"}`,
       }),
     ).toBeUndefined()
   })
 
   it("names none for a create_thread that did not finish, or answered no thread", () => {
     expect(
-      call("create_thread", { status: "running", details: `{"threadId":"${made}"}` }),
+      call("create_thread", { status: "running", details: `{"sessionId":"${made}"}` }),
     ).toBeUndefined()
     expect(
       call("create_thread", { details: '{"error":"thread_limit_reached"}' }),
@@ -392,7 +392,7 @@ describe("a call to Nessa's thread tools names its thread", () => {
         mcp: {
           server: "nessa-agents",
           tool: "send_message",
-          argumentsJson: JSON.stringify({ threadId: made, message: "go" }),
+          argumentsJson: JSON.stringify({ sessionId: made, message: "go" }),
         },
       }),
     ).toBe(made)
@@ -401,14 +401,14 @@ describe("a call to Nessa's thread tools names its thread", () => {
         input: JSON.stringify({
           server: "nessa-agents",
           tool: "close_thread",
-          arguments: { threadId: made },
+          arguments: { sessionId: made },
         }),
       }),
     ).toBe(made)
   })
 
   it("knows a thread tool by its title where the harness named no server", () => {
-    const bare = { mcp: undefined, details: `{"threadId":"${made}"}` }
+    const bare = { mcp: undefined, details: `{"sessionId":"${made}"}` }
     expect(call("create_thread", bare)).toBe(made)
     expect(
       call("create_thread", { ...bare, title: "mcp__nessa-agents__create_thread" }),
@@ -428,7 +428,7 @@ describe("a call to Nessa's thread tools names its thread", () => {
         mcp: {
           server: "slack",
           tool: "send_message",
-          argumentsJson: JSON.stringify({ threadId: made }),
+          argumentsJson: JSON.stringify({ sessionId: made }),
         },
       }),
     ).toBeUndefined()
@@ -437,7 +437,7 @@ describe("a call to Nessa's thread tools names its thread", () => {
         mcp: {
           server: "nessa-agents",
           tool: "send_message",
-          argumentsJson: '{"threadId":"constructor"}',
+          argumentsJson: '{"sessionId":"constructor"}',
         },
       }),
     ).toBeUndefined()
@@ -448,7 +448,7 @@ describe("a browser tool call that asked first", () => {
   const browser = (tool: string, structured: unknown, argumentsJson = "{}") =>
     toolStep(
       {
-        executionId: "e1",
+        turnId: "e1",
         toolId: "t1",
         title: tool,
         kind: "other",
@@ -488,7 +488,7 @@ describe("a browser tool call that asked first", () => {
   it("[BROWSER-038|test|folded-from-result] reads a harness that passes only the call's title and text", () => {
     const step = toolStep(
       {
-        executionId: "e1",
+        turnId: "e1",
         toolId: "t1",
         title: "browser_act",
         kind: "execute",
@@ -505,7 +505,7 @@ describe("a browser tool call that asked first", () => {
     })
     const wrapped = toolStep(
       {
-        executionId: "e1",
+        turnId: "e1",
         toolId: "t2",
         title: "mcp__nessa-agents__browser_navigate",
         kind: "execute",

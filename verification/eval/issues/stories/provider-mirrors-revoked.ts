@@ -38,7 +38,7 @@ export default story(
             [],
             "a revoked scope serves nothing",
           )
-          assert.equal(await provider.lastOutcome(client), "unauthorized")
+          assert.equal(await provider.lastOutcome(client), "not_signed_in")
           const listed = await everyIssue(client)
           assert.ok(
             !listed.some((card) => card.title === "Payroll export leaks"),

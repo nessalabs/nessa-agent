@@ -7,7 +7,7 @@ use nessa_auth::application::ports::{
 use nessa_auth::domain::{
     CredentialId, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId,
 };
-use nessa_contract_people::methods::OwnerTransfer;
+use nessa_contract_people::methods::OwnersSet;
 use nessa_conversation::application::{
     ChannelError, ConversationCaller, OwnerTransferred, TransferredWork,
 };
@@ -95,11 +95,11 @@ fn world(fails: Option<ChannelError>) -> (TransferArea, Arc<Transfers>) {
 }
 
 async fn give(area: &TransferArea, params: Value) -> Result<Value, Said> {
-    ask::<OwnerTransfer>(area, &owner(person("ada", "acme")), params).await
+    ask::<OwnersSet>(area, &owner(person("ada", "acme")), params).await
 }
 
 fn project_to(kind: &str, id: &str) -> Value {
-    json!({ "requestId": "r1", "channelId": PROJECT, "to": { "kind": kind, "id": id } })
+    json!({ "requestId": "r1", "projectId": PROJECT, "to": { "kind": kind, "id": id } })
 }
 
 fn nothing(code: &'static str) -> Result<Value, Said> {
@@ -124,7 +124,7 @@ async fn work_goes_to_a_team_while_its_membership_is_held_still() {
     );
     let chat = json!({
         "requestId": "r2",
-        "conversationId": CHAT,
+        "sessionId": CHAT,
         "to": { "kind": "person", "id": "ada" },
         "profileId": "pf_aaaaaaaaaa",
     });
@@ -151,10 +151,10 @@ async fn work_that_is_not_named_well_goes_nowhere() {
     let to = json!({ "kind": "person", "id": "ada" });
     for params in [
         json!({ "requestId": "r1", "to": to }),
-        json!({ "requestId": "r1", "to": to, "channelId": PROJECT, "conversationId": CHAT }),
-        json!({ "requestId": "r1", "to": to, "channelId": "default" }),
-        json!({ "requestId": "r1", "to": to, "conversationId": "one" }),
-        json!({ "requestId": "r1", "to": to, "channelId": PROJECT, "profileId": "none" }),
+        json!({ "requestId": "r1", "to": to, "projectId": PROJECT, "sessionId": CHAT }),
+        json!({ "requestId": "r1", "to": to, "projectId": "default" }),
+        json!({ "requestId": "r1", "to": to, "sessionId": "one" }),
+        json!({ "requestId": "r1", "to": to, "projectId": PROJECT, "profileId": "none" }),
         project_to("robot", "ada"),
         project_to("person", ""),
     ] {
@@ -172,7 +172,7 @@ async fn a_team_gets_nothing_when_its_membership_cannot_be_held() {
     ] {
         area.admission = admission;
         let given = give(&area, project_to("group", "team")).await;
-        assert_eq!(given, nothing("temporarily_unavailable"));
+        assert_eq!(given, nothing("busy"));
     }
     assert!(transfers.asked.lock().unwrap().is_empty());
     give(&area, project_to("person", "ada")).await.unwrap();
@@ -182,29 +182,17 @@ async fn a_team_gets_nothing_when_its_membership_cannot_be_held() {
 async fn every_refusal_says_whether_the_work_may_have_moved() {
     for (error, told) in [
         (ChannelError::InvalidInput, nothing("invalid_request")),
-        (ChannelError::Forbidden, nothing("forbidden")),
-        (
-            ChannelError::NotConfigured,
-            nothing("conversations_not_configured"),
-        ),
-        (
-            ChannelError::RequestConflict,
-            nothing("channel_request_conflict"),
-        ),
-        (ChannelError::HoldsIssues, nothing("channel_holds_issues")),
+        (ChannelError::Forbidden, nothing("not_allowed")),
+        (ChannelError::NotConfigured, nothing("not_supported")),
+        (ChannelError::RequestConflict, nothing("request_reused")),
+        (ChannelError::HoldsIssues, nothing("project_holds_issues")),
         (ChannelError::OwnerRequired, nothing("owner_required")),
         (
             ChannelError::ProfileNotUsable,
             nothing("profile_not_usable"),
         ),
-        (
-            ChannelError::Storage,
-            unknown("channel_storage_unavailable"),
-        ),
-        (
-            ChannelError::Unavailable,
-            unknown("temporarily_unavailable"),
-        ),
+        (ChannelError::Storage, unknown("unavailable")),
+        (ChannelError::Unavailable, unknown("busy")),
     ] {
         let (area, _) = world(Some(error));
         assert_eq!(give(&area, project_to("person", "ada")).await, told);
@@ -216,5 +204,5 @@ async fn a_gateway_without_chats_gives_nothing_away() {
     let (mut area, _) = world(None);
     area.transfers = None;
     let given = give(&area, project_to("person", "ada")).await;
-    assert_eq!(given, nothing("conversations_not_configured"));
+    assert_eq!(given, nothing("not_supported"));
 }

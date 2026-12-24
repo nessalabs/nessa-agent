@@ -1,8 +1,8 @@
 /**
  * Project settings › Access: who owns a made project, Change… to give it to
  * another owner, and who can use it. Every answer is the gateway's: the
- * owners it lists (`owner.choices`), the people who reach the owner
- * (`owner.people`), and whether a move lands (`owner.transfer`). Moved, the
+ * owners it lists (`owners.list`), the people who reach the owner
+ * (`owners.listPeople`), and whether a move lands (`owners.set`). Moved, the
  * index is read again, so the owner shown is the one the gateway holds.
  */
 import { personName } from "../../../../conversation"

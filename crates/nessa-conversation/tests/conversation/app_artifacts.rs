@@ -56,7 +56,7 @@ impl Files {
         &self.chats.fixture.service
     }
 
-    fn holds(&self, right: AppRight) {
+    fn holds(&self, right: PluginRight) {
         self.chats.now(Credential::Live(AppRights::new(right, &[])));
     }
 
@@ -186,12 +186,12 @@ async fn spec_appright_008_an_app_reads_artifacts_as_far_as_its_right_reaches() 
     let (persons, in_persons) = files.chat("person", None).await;
     let (others, in_others) = files.chat("someone", None).await;
     for (right, reads_own, reads_persons) in [
-        (AppRight::ArtifactsRead, true, false),
-        (AppRight::ArtifactsChange, true, false),
-        (AppRight::ArtifactsReadEverywhere, true, true),
-        (AppRight::ArtifactsChangeEverywhere, true, true),
-        (AppRight::ChatsChangeEverywhere, false, false),
-        (AppRight::RecordsChange, false, false),
+        (PluginRight::ArtifactsRead, true, false),
+        (PluginRight::ArtifactsChange, true, false),
+        (PluginRight::ArtifactsReadEverywhere, true, true),
+        (PluginRight::ArtifactsChangeEverywhere, true, true),
+        (PluginRight::ChatsChangeEverywhere, false, false),
+        (PluginRight::RecordsChange, false, false),
     ] {
         files.holds(right);
         assert_eq!(files.reads(&own, &in_own).await, reads_own, "{right:?}");
@@ -214,7 +214,7 @@ async fn spec_appright_008_no_right_reaches_a_groups_or_the_decision_helpers_cha
     let files = Files::new();
     let project = files.chats.project_of(APP).await;
     let (id, _) = files.chat("person", Some(&project)).await;
-    files.holds(AppRight::ArtifactsChangeEverywhere);
+    files.holds(PluginRight::ArtifactsChangeEverywhere);
     let stored = ConversationRepository::load(files.chats.fixture.metadata.as_ref(), &id)
         .await
         .unwrap()
@@ -292,11 +292,11 @@ async fn spec_appright_008_an_apps_library_holds_only_the_chats_it_reads() {
         names.sort();
         names
     };
-    files.holds(AppRight::ArtifactsRead);
+    files.holds(PluginRight::ArtifactsRead);
     assert_eq!(listed().await, ["Own.md"]);
-    files.holds(AppRight::ArtifactsReadEverywhere);
+    files.holds(PluginRight::ArtifactsReadEverywhere);
     assert_eq!(listed().await, ["Mine.md", "Own.md"]);
-    files.holds(AppRight::ChatsReadEverywhere);
+    files.holds(PluginRight::ChatsReadEverywhere);
     assert!(listed().await.is_empty());
 }
 
@@ -305,11 +305,11 @@ async fn spec_appright_009_an_app_changes_artifacts_as_far_as_its_right_reaches(
     let files = Files::new();
     let project = files.chats.project_of(APP).await;
     for (right, changes_own, changes_persons) in [
-        (AppRight::ArtifactsRead, false, false),
-        (AppRight::ArtifactsReadEverywhere, false, false),
-        (AppRight::ChatsChangeEverywhere, false, false),
-        (AppRight::ArtifactsChange, true, false),
-        (AppRight::ArtifactsChangeEverywhere, true, true),
+        (PluginRight::ArtifactsRead, false, false),
+        (PluginRight::ArtifactsReadEverywhere, false, false),
+        (PluginRight::ChatsChangeEverywhere, false, false),
+        (PluginRight::ArtifactsChange, true, false),
+        (PluginRight::ArtifactsChangeEverywhere, true, true),
     ] {
         for (place, changes) in [(Some(&project), changes_own), (None, changes_persons)] {
             let (chat, artifact) = files
@@ -357,7 +357,7 @@ async fn spec_appright_009_an_app_changes_artifacts_as_far_as_its_right_reaches(
 async fn spec_appright_009_what_an_app_writes_names_the_app_and_its_person() {
     let files = Files::new();
     let (chat, artifact) = files.chat("person", None).await;
-    files.holds(AppRight::ArtifactsChangeEverywhere);
+    files.holds(PluginRight::ArtifactsChangeEverywhere);
     let apps = files.upload(&chat, b"# Plan\n\napp\n", "person").await;
     for _retried in 0..2 {
         assert_eq!(
@@ -413,7 +413,7 @@ async fn spec_appright_009_what_an_app_writes_names_the_app_and_its_person() {
 async fn spec_appright_009_a_deletion_names_the_app_and_its_person() {
     let files = Files::new();
     let (_, artifact) = files.chat("person", None).await;
-    files.holds(AppRight::ArtifactsChangeEverywhere);
+    files.holds(PluginRight::ArtifactsChangeEverywhere);
     files
         .service()
         .delete_artifact(caller(APP, "remove"), artifact)
@@ -434,7 +434,7 @@ async fn spec_appright_009_a_right_turned_off_stops_a_revision_waiting_its_turn(
     let files = Files::new();
     let (chat, artifact) = files.chat("person", None).await;
     let next = files.upload(&chat, b"# Plan\n\nnext\n", "person").await;
-    files.holds(AppRight::ArtifactsChangeEverywhere);
+    files.holds(PluginRight::ArtifactsChangeEverywhere);
     files.held.audit.taken_all();
     let moving = files.service().inner.owner_moves.moving().await;
     let revise = files.revises(APP, &chat, artifact, "revise", (&next, 1));

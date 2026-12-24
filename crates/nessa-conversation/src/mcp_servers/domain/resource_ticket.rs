@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::fmt;
 
 /// A ticket as said: 32 random bytes, base64url without padding — 43
-/// characters of `[A-Za-z0-9_-]`, the protocol schema's `McpReadResourceResult`
+/// characters of `[A-Za-z0-9_-]`, the protocol schema's `McpAppsGetResourceResult`
 /// `ticket` pattern (`a_ticket_is_43_characters_of_the_schemas_alphabet`).
 pub fn resource_ticket(bytes: [u8; 32]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)

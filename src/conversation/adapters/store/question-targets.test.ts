@@ -21,8 +21,8 @@ function captured(conversationId: string) {
     conversationId,
     questions: [
       {
-        question: "0".repeat(32),
-        executionId: "captured-turn",
+        questionSetId: "0".repeat(32),
+        turnId: "captured-turn",
         questionId: "captured-ask",
         message: "Ask",
         questions: [
@@ -81,7 +81,7 @@ it("QT3: answerQuestion rejects an edited target before preparing a conversation
   const { store, create, answer } = fixture()
   const target = {
     ...captured(first),
-    executionId: "another-turn",
+    turnId: "another-turn",
   } as QuestionTarget
   const result = await store.dispatch(
     controlConversation({

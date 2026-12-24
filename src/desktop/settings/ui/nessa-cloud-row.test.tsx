@@ -169,7 +169,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
     const gateway: NessaCloudGateway = {
       read: async () => ({ state: "disconnected" }),
       signIn: async () => {
-        throw new NessaRpcError("nessa_cloud_callback_unavailable", "raw")
+        throw new NessaRpcError("cloud_sign_in_unavailable", "raw")
       },
       cancelSignIn: async () => ({ state: "disconnected" }),
       disconnect: async () => ({ state: "disconnected" }),
@@ -195,10 +195,10 @@ describe("NessaCloudRow and native sign-in modal", () => {
   })
 
   it.each([
-    ["nessa_cloud_storage_unavailable", "7K2M-Q4RT-9XWB"],
+    ["unavailable", "7K2M-Q4RT-9XWB"],
     ["internal_error", "7K2M-Q4RT-9XWB"],
-    ["forbidden", undefined],
-    ["nessa_cloud_not_configured", undefined],
+    ["not_allowed", undefined],
+    ["cloud_not_set_up", undefined],
   ])(
     "[DEVRUN-008|test|sign-in] shows a code in the dialog and the row for an outage only: %s",
     async (code, shown) => {
@@ -245,7 +245,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
         state: "disconnected",
         signIn: {
           state: "failed",
-          cause: "nessa_cloud_storage_unavailable",
+          cause: "unavailable",
           runId: "7K2MQ4RT9XWB",
         },
       })

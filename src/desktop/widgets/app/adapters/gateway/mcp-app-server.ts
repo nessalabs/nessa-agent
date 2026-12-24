@@ -1,13 +1,13 @@
 import {
   CallFailed,
-  ConversationErrorCode,
+  SessionErrorCode,
   mcpAppDeadlines,
   mcpAppRequestProblem,
   mcpRemoteErrorDetails,
   Refusal,
   refusalCode,
   refusalDetails,
-  type McpReadResourceResult,
+  type McpAppsGetResourceResult,
 } from "@nessa/client/internal"
 import type { AppAddress, McpAppServer, ServerAnswer } from "../../application/ports"
 import type { JsonObject } from "../../model/json-rpc"
@@ -31,121 +31,121 @@ type Outcome = { readonly refused: Refused } | "busy" | "server-gone" | "failed"
  * for its calls to its server here and, through `answerFor`, for its
  * conversation's messages and context (`app-messages.ts`, #390).
  */
-const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
-  [ConversationErrorCode.McpApprovalDenied]: { refused: "declined" },
-  [ConversationErrorCode.McpApprovalExpired]: { refused: "expired" },
-  [ConversationErrorCode.McpCancelled]: { refused: "withdrawn" },
-  [ConversationErrorCode.McpToolNotForApp]: { refused: "not-for-app" },
-  [ConversationErrorCode.McpServerMismatch]: { refused: "not-for-app" },
-  [ConversationErrorCode.McpAppUnknown]: { refused: "not-for-app" },
-  [ConversationErrorCode.McpRequestTooLarge]: { refused: "too-large" },
+const outcomes: Readonly<Record<SessionErrorCode, Outcome>> = {
+  [SessionErrorCode.McpApprovalDenied]: { refused: "declined" },
+  [SessionErrorCode.McpApprovalExpired]: { refused: "expired" },
+  [SessionErrorCode.McpCancelled]: { refused: "withdrawn" },
+  [SessionErrorCode.McpToolNotForApp]: { refused: "not-for-app" },
+  [SessionErrorCode.McpServerMismatch]: { refused: "not-for-app" },
+  [SessionErrorCode.McpAppUnknown]: { refused: "not-for-app" },
+  [SessionErrorCode.McpRequestTooLarge]: { refused: "too-large" },
   // No room on the app lane; nothing reached the server (L1b, A8).
-  [ConversationErrorCode.TemporarilyUnavailable]: "busy",
+  [SessionErrorCode.Busy]: "busy",
   // The gateway judged the request itself — arguments that are no JSON
   // object, a URI that is no app's — before dispatch: the app's to fix.
-  [ConversationErrorCode.InvalidRequest]: { refused: "invalid" },
+  [SessionErrorCode.InvalidRequest]: { refused: "invalid" },
   // An app's message while the agent is at work, or input waits: nothing
   // was sent, and the app may send it again once the turn is done (M11).
-  [ConversationErrorCode.TurnRunning]: { refused: "turn-running" },
-  [ConversationErrorCode.SelectionChanged]: "failed",
+  [SessionErrorCode.TurnRunning]: { refused: "turn-running" },
+  [SessionErrorCode.SelectionChanged]: "failed",
   // The server's session, or the conversation it belongs to, is gone.
-  [ConversationErrorCode.McpSessionUnavailable]: "server-gone",
-  [ConversationErrorCode.ConversationNotFound]: "server-gone",
-  [ConversationErrorCode.ConversationDeleted]: "server-gone",
-  [ConversationErrorCode.ConversationClosed]: "server-gone",
+  [SessionErrorCode.McpServerUnavailable]: "server-gone",
+  [SessionErrorCode.SessionNotFound]: "server-gone",
+  [SessionErrorCode.SessionDeleted]: "server-gone",
+  [SessionErrorCode.SessionClosed]: "server-gone",
   // The server was asked and did not answer with a result; `mcp_remote_error`
   // passes on its own error when it sent one (`answerFor`).
-  [ConversationErrorCode.McpTimedOut]: "failed",
-  [ConversationErrorCode.McpRemoteError]: "failed",
-  [ConversationErrorCode.McpResultTooLarge]: "failed",
+  [SessionErrorCode.McpTimedOut]: "failed",
+  [SessionErrorCode.McpRemoteError]: "failed",
+  [SessionErrorCode.McpResultTooLarge]: "failed",
   // The session was not reported as ended. These are a refusal, a miss, or a
   // scope the token does not carry — never "the server stopped".
-  [ConversationErrorCode.McpUnauthorized]: "failed",
-  [ConversationErrorCode.McpUnreachable]: "failed",
-  [ConversationErrorCode.McpInsufficientScope]: "failed",
+  [SessionErrorCode.McpUnauthorized]: "failed",
+  [SessionErrorCode.McpUnreachable]: "failed",
+  [SessionErrorCode.McpInsufficientScope]: "failed",
   // Nothing an app's call is answered with; failed if a gateway ever does.
-  [ConversationErrorCode.AgentNotConfigured]: "failed",
-  [ConversationErrorCode.AgentUnsupported]: "failed",
-  [ConversationErrorCode.AgentUnavailable]: "failed",
-  [ConversationErrorCode.ContextNotRestored]: "failed",
-  [ConversationErrorCode.AgentExited]: "failed",
-  [ConversationErrorCode.ModelUnavailable]: "failed",
-  [ConversationErrorCode.ModelNotOfferedByProvider]: "failed",
-  [ConversationErrorCode.ApprovalModeUnavailable]: "failed",
-  [ConversationErrorCode.ApprovalModeNotApplied]: "failed",
-  [ConversationErrorCode.ApprovalModeUncertain]: "failed",
-  [ConversationErrorCode.ModelChangeNotApplied]: "failed",
-  [ConversationErrorCode.ModelChangeUncertain]: "failed",
-  [ConversationErrorCode.ApprovalRequestConflict]: "failed",
-  [ConversationErrorCode.ConversationsNotConfigured]: "failed",
-  [ConversationErrorCode.ChannelNotFound]: "failed",
-  [ConversationErrorCode.UnknownMethod]: "failed",
-  [ConversationErrorCode.ShareTargetNotPaired]: "failed",
-  [ConversationErrorCode.ShareGrantChanged]: "failed",
-  [ConversationErrorCode.ShareCommentOnly]: "failed",
-  [ConversationErrorCode.CapabilitiesRefused]: "failed",
-  [ConversationErrorCode.IdempotencyConflict]: "failed",
-  [ConversationErrorCode.MessageQuotaExceeded]: "failed",
-  [ConversationErrorCode.DrivePolicyUnenforceable]: "failed",
-  [ConversationErrorCode.Revoked]: "failed",
-  [ConversationErrorCode.RevokedAfterSave]: "failed",
-  [ConversationErrorCode.UnavailableAfterSave]: "failed",
-  [ConversationErrorCode.ProfileRequired]: "failed",
-  [ConversationErrorCode.ProfileNotUsable]: "failed",
-  [ConversationErrorCode.ModelAccountMissing]: "failed",
-  [ConversationErrorCode.OwnerRequired]: "failed",
-  [ConversationErrorCode.ConversationCapacity]: "failed",
+  [SessionErrorCode.AgentNotConfigured]: "failed",
+  [SessionErrorCode.AgentUnsupported]: "failed",
+  [SessionErrorCode.AgentUnavailable]: "failed",
+  [SessionErrorCode.ContextNotRestored]: "failed",
+  [SessionErrorCode.AgentExited]: "failed",
+  [SessionErrorCode.ModelUnavailable]: "failed",
+  [SessionErrorCode.ModelNotOfferedByProvider]: "failed",
+  [SessionErrorCode.ApprovalModeUnavailable]: "failed",
+  [SessionErrorCode.ApprovalModeNotApplied]: "failed",
+  [SessionErrorCode.ApprovalModeUncertain]: "failed",
+  [SessionErrorCode.ModelChangeNotApplied]: "failed",
+  [SessionErrorCode.ModelChangeUncertain]: "failed",
+  [SessionErrorCode.RequestReused]: "failed",
+  [SessionErrorCode.NotSupported]: "failed",
+  [SessionErrorCode.ProjectNotFound]: "failed",
+  [SessionErrorCode.NotSupported]: "failed",
+  [SessionErrorCode.ShareTargetNotPaired]: "failed",
+  [SessionErrorCode.RevisionMoved]: "failed",
+  [SessionErrorCode.ShareCommentOnly]: "failed",
+  [SessionErrorCode.CapabilitiesRefused]: "failed",
+  [SessionErrorCode.RequestReused]: "failed",
+  [SessionErrorCode.NoteLimitReached]: "failed",
+  [SessionErrorCode.DrivePolicyUnenforceable]: "failed",
+  [SessionErrorCode.Revoked]: "failed",
+  [SessionErrorCode.RevokedAfterSave]: "failed",
+  [SessionErrorCode.UnavailableAfterSave]: "failed",
+  [SessionErrorCode.ProfileRequired]: "failed",
+  [SessionErrorCode.ProfileNotUsable]: "failed",
+  [SessionErrorCode.ModelAccountMissing]: "failed",
+  [SessionErrorCode.OwnerRequired]: "failed",
+  [SessionErrorCode.SessionLimitReached]: "failed",
   // An installed app over what it may keep or run, refused before anything
   // was written: not this lane's room, so not "busy".
-  [ConversationErrorCode.AppLimitReached]: "failed",
-  [ConversationErrorCode.SandboxResetDenied]: "failed",
-  [ConversationErrorCode.ConversationConfigurationChanged]: "failed",
-  [ConversationErrorCode.ConversationStateUnreadable]: "failed",
-  [ConversationErrorCode.DeferredSourceUnavailable]: "failed",
-  [ConversationErrorCode.DeferredSourceChanged]: "failed",
-  [ConversationErrorCode.ConversationStorageUnavailable]: "failed",
-  [ConversationErrorCode.AuditUnavailable]: "failed",
-  [ConversationErrorCode.SubmissionConflict]: "failed",
-  [ConversationErrorCode.SubmissionUnresolved]: "failed",
-  [ConversationErrorCode.StalePermission]: "failed",
-  [ConversationErrorCode.AgentStartupDeadline]: "failed",
-  [ConversationErrorCode.AgentSignInRequired]: "failed",
-  [ConversationErrorCode.SandboxUnavailable]: "failed",
-  [ConversationErrorCode.EnvironmentNotConfigured]: "failed",
-  [ConversationErrorCode.EnvironmentUnavailable]: "failed",
-  [ConversationErrorCode.AgentOperationFailed]: "failed",
-  [ConversationErrorCode.MethodUnavailable]: "failed",
-  [ConversationErrorCode.ArtifactNotFound]: "failed",
-  [ConversationErrorCode.StaleVersion]: "failed",
-  [ConversationErrorCode.ReplaceRequired]: "failed",
-  [ConversationErrorCode.EditNotFound]: "failed",
-  [ConversationErrorCode.EditAmbiguous]: "failed",
-  [ConversationErrorCode.NotADocument]: "failed",
-  [ConversationErrorCode.VersionCap]: "failed",
-  [ConversationErrorCode.Quota]: "failed",
-  [ConversationErrorCode.OutputsFull]: "failed",
-  [ConversationErrorCode.CommentTargetGone]: "failed",
-  [ConversationErrorCode.RateLimited]: "failed",
-  [ConversationErrorCode.SteeringUnconfirmed]: "failed",
-  [ConversationErrorCode.ImageInputUnsupported]: "failed",
-  [ConversationErrorCode.AttachmentNotFound]: "failed",
-  [ConversationErrorCode.AttachmentUnavailable]: "failed",
-  [ConversationErrorCode.AttachmentCapacity]: "failed",
-  [ConversationErrorCode.AttachmentStorageUnavailable]: "failed",
-  [ConversationErrorCode.AttachmentCleanupUnavailable]: "failed",
-  [ConversationErrorCode.UploadTicketInvalid]: "failed",
-  [ConversationErrorCode.UploadFailed]: "failed",
-  [ConversationErrorCode.UnsupportedImage]: "failed",
-  [ConversationErrorCode.ImageTooLarge]: "failed",
-  [ConversationErrorCode.ConversationErasureIncomplete]: "failed",
-  [ConversationErrorCode.AskNotSettled]: "failed",
-  [ConversationErrorCode.ExplainWindowExpired]: "failed",
-  [ConversationErrorCode.RuleNotFound]: "failed",
-  [ConversationErrorCode.RuleStale]: "failed",
-  [ConversationErrorCode.StaleRuleBasis]: "failed",
-  [ConversationErrorCode.RuleLimitReached]: "failed",
-  [ConversationErrorCode.RuleQuestionNotAllowed]: "failed",
-  [ConversationErrorCode.AskNotReturned]: "failed",
+  [SessionErrorCode.PluginLimitReached]: "failed",
+  [SessionErrorCode.SandboxResetDenied]: "failed",
+  [SessionErrorCode.SessionSetupChanged]: "failed",
+  [SessionErrorCode.SessionUnreadable]: "failed",
+  [SessionErrorCode.DeferredSourceUnavailable]: "failed",
+  [SessionErrorCode.DeferredSourceChanged]: "failed",
+  [SessionErrorCode.Unavailable]: "failed",
+  [SessionErrorCode.AuditUnavailable]: "failed",
+  [SessionErrorCode.RequestReused]: "failed",
+  [SessionErrorCode.SubmissionUnresolved]: "failed",
+  [SessionErrorCode.StalePermission]: "failed",
+  [SessionErrorCode.AgentStartupDeadline]: "failed",
+  [SessionErrorCode.AgentSignInRequired]: "failed",
+  [SessionErrorCode.SandboxUnavailable]: "failed",
+  [SessionErrorCode.EnvironmentNotConfigured]: "failed",
+  [SessionErrorCode.EnvironmentUnavailable]: "failed",
+  [SessionErrorCode.AgentOperationFailed]: "failed",
+  [SessionErrorCode.NotSupported]: "failed",
+  [SessionErrorCode.ArtifactNotFound]: "failed",
+  [SessionErrorCode.RevisionMoved]: "failed",
+  [SessionErrorCode.ReplaceRequired]: "failed",
+  [SessionErrorCode.EditNotFound]: "failed",
+  [SessionErrorCode.EditAmbiguous]: "failed",
+  [SessionErrorCode.NotADocument]: "failed",
+  [SessionErrorCode.VersionLimitReached]: "failed",
+  [SessionErrorCode.ArtifactLimitReached]: "failed",
+  [SessionErrorCode.OutputLimitReached]: "failed",
+  [SessionErrorCode.CommentTargetGone]: "failed",
+  [SessionErrorCode.RateLimited]: "failed",
+  [SessionErrorCode.SteeringUnconfirmed]: "failed",
+  [SessionErrorCode.ImageInputUnsupported]: "failed",
+  [SessionErrorCode.AttachmentNotFound]: "failed",
+  [SessionErrorCode.AttachmentUnavailable]: "failed",
+  [SessionErrorCode.AttachmentLimitReached]: "failed",
+  [SessionErrorCode.Unavailable]: "failed",
+  [SessionErrorCode.AttachmentCleanupUnavailable]: "failed",
+  [SessionErrorCode.UploadTicketInvalid]: "failed",
+  [SessionErrorCode.UploadFailed]: "failed",
+  [SessionErrorCode.UnsupportedImage]: "failed",
+  [SessionErrorCode.ImageTooLarge]: "failed",
+  [SessionErrorCode.SessionEraseIncomplete]: "failed",
+  [SessionErrorCode.AskNotSettled]: "failed",
+  [SessionErrorCode.ExplainWindowExpired]: "failed",
+  [SessionErrorCode.RuleNotFound]: "failed",
+  [SessionErrorCode.RevisionMoved]: "failed",
+  [SessionErrorCode.RuleBasisMoved]: "failed",
+  [SessionErrorCode.RuleLimitReached]: "failed",
+  [SessionErrorCode.RuleQuestionNotAllowed]: "failed",
+  [SessionErrorCode.AskNotReturned]: "failed",
 }
 
 /** What an app asked for: its server's tool or resource, or its conversation. */
@@ -177,13 +177,13 @@ const failed: ServerAnswer = { kind: "failed" }
 
 /** The conversation is gone: a release finds nothing left to let go (M5). */
 const conversationGone: ReadonlySet<string | undefined> = new Set([
-  ConversationErrorCode.ConversationNotFound,
-  ConversationErrorCode.ConversationDeleted,
+  SessionErrorCode.SessionNotFound,
+  SessionErrorCode.SessionDeleted,
 ])
 
 const outcomeOf = (code: string | undefined): Outcome | undefined =>
   code !== undefined && Object.hasOwn(outcomes, code)
-    ? outcomes[code as ConversationErrorCode]
+    ? outcomes[code as SessionErrorCode]
     : undefined
 
 /**
@@ -206,7 +206,7 @@ export function answerFor(error: unknown, asked: Asked): ServerAnswer {
   if (outcome === "server-gone") return { kind: "server-gone" }
   if (outcome === "failed") {
     const said =
-      refusalCode(error) === ConversationErrorCode.McpRemoteError
+      refusalCode(error) === SessionErrorCode.McpRemoteError
         ? mcpRemoteErrorDetails(refusalDetails(error))
         : undefined
     return said
@@ -226,13 +226,13 @@ function decoded(bytes: Uint8Array): string | undefined {
 }
 
 /** The `ReadResourceResult` the bridge reads an app from (`model/resource.ts`): no ticket in it. */
-function readResult(described: McpReadResourceResult, text: string): JsonObject {
+function readResult(described: McpAppsGetResourceResult, text: string): JsonObject {
   const { csp, permissions, domain, prefersBorder } = described
   return {
     contents: [
       {
         uri: described.uri,
-        mimeType: described.mimeType,
+        mediaType: described.mediaType,
         text,
         _meta: {
           ui: {
@@ -255,9 +255,7 @@ function readResult(described: McpReadResourceResult, text: string): JsonObject 
 function releaseMayLand(error: unknown): boolean {
   if (error instanceof CallFailed) return error.reason !== "too_large"
   if (!(error instanceof Refusal)) return !(error instanceof TypeError)
-  return (
-    error.applied !== "no" || error.code === ConversationErrorCode.TemporarilyUnavailable
-  )
+  return error.applied !== "no" || error.code === SessionErrorCode.Busy
 }
 
 /**
@@ -275,7 +273,7 @@ export function gatewayAppServer(
   newId: () => string,
 ): McpAppServer {
   return {
-    // The longest the client waits for `mcp.callTool`: a review, then the call.
+    // The longest the client waits for `mcpApps.callTool`: a review, then the call.
     callWithin: mcpAppDeadlines.callToolMs,
 
     async callTool(address: AppAddress, tool: string, args: JsonObject) {
@@ -287,8 +285,8 @@ export function gatewayAppServer(
       if (problem) return { kind: "refused", reason: problem }
       try {
         const { resultJson } = await gateway.callMcpAppTool({
-          conversationId: address.sessionId,
-          app: address.app,
+          sessionId: address.sessionId,
+          mountId: address.app,
           server: address.server,
           tool,
           argumentsJson,
@@ -303,11 +301,11 @@ export function gatewayAppServer(
     async readResource(address: AppAddress, uri: string, signal: AbortSignal) {
       const problem = mcpAppRequestProblem.uri(uri)
       if (problem) return { kind: "refused", reason: problem }
-      let described: McpReadResourceResult
+      let described: McpAppsGetResourceResult
       try {
         described = await gateway.getMcpAppResource({
-          conversationId: address.sessionId,
-          app: address.app,
+          sessionId: address.sessionId,
+          mountId: address.app,
           server: address.server,
           uri,
         })
@@ -341,7 +339,7 @@ export function gatewayAppServer(
       for (let tried = 0; ; tried++) {
         try {
           await gateway.releaseMcpApp(
-            { conversationId: address.sessionId, app: address.app },
+            { sessionId: address.sessionId, mountId: address.app },
             { requestId },
           )
           return

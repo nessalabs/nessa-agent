@@ -1,6 +1,6 @@
 //! How long a send waited for the first reply text, on this machine only.
 //!
-//! `conversation.send` notes the gateway clock when the turn is freshly
+//! `sessions.send` notes the gateway clock when the turn is freshly
 //! queued, before its runner can publish. The time noted is when the send
 //! began, so the wait includes getting the turn under way. The next view of
 //! that turn that contains reply text (`kind` `text`, not empty, not a

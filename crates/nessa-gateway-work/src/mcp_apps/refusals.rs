@@ -1,38 +1,38 @@
 use nessa_contract_work::methods::{
-    McpCallToolError, McpReadResourceError, McpReleaseAppError, McpSendMessageError,
-    McpUpdateModelContextError,
+    McpAppsCallToolError, McpAppsGetResourceError, McpAppsReleaseError, McpAppsSendMessageError,
+    McpAppsSetModelContextError,
 };
 
 use crate::chat_refusals::{told, told_of_an_opened_chat};
 
 told_of_an_opened_chat! {
-    McpCallToolError {
+    McpAppsCallToolError {
         McpAppUnknown McpServerMismatch McpCancelled
         McpToolNotForApp McpRequestTooLarge McpApprovalDenied McpApprovalExpired
-        McpSessionUnavailable McpTimedOut McpResultTooLarge
+        McpServerUnavailable McpTimedOut McpResultTooLarge
         McpUnreachable McpUnauthorized McpInsufficientScope
     } => [remote: McpRemoteError]
-    McpReadResourceError {
+    McpAppsGetResourceError {
         McpAppUnknown McpServerMismatch McpCancelled
-        McpSessionUnavailable McpTimedOut McpResultTooLarge
+        McpServerUnavailable McpTimedOut McpResultTooLarge
         McpUnreachable McpUnauthorized McpInsufficientScope
     } => [remote: McpRemoteError]
-    McpSendMessageError {
+    McpAppsSendMessageError {
         McpAppUnknown McpServerMismatch McpCancelled
         McpRequestTooLarge McpApprovalDenied McpApprovalExpired TurnRunning
-        SubmissionConflict SubmissionUnresolved ApprovalModeNotApplied ModelChangeUncertain
+        RequestReused SubmissionUnresolved ApprovalModeNotApplied ModelChangeUncertain
         ContextNotRestored
-        ProfileRequired ProfileNotUsable ModelAccountMissing AppLimitReached Revoked
+        ProfileRequired ProfileNotUsable ModelAccountMissing PluginLimitReached Revoked
     } => [exit: AgentExited]
-    McpUpdateModelContextError {
+    McpAppsSetModelContextError {
         McpAppUnknown McpServerMismatch McpCancelled
         McpRequestTooLarge
     }
 }
 
 told! {
-    McpReleaseAppError {
-        ConversationNotFound ConversationDeleted ConversationStorageUnavailable
-        ConversationConfigurationChanged
+    McpAppsReleaseError {
+        SessionNotFound SessionDeleted Unavailable
+        SessionSetupChanged
     }
 }

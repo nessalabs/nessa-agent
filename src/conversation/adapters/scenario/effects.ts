@@ -151,9 +151,9 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       input.attachments.forEach((image, index) =>
         view.artifacts.push({
           executionId: input.executionId,
-          name: `echo-${index + 1}.${image.mimeType.slice("image/".length)}`,
+          name: `echo-${index + 1}.${image.mediaType.slice("image/".length)}`,
           digest: image.digest,
-          mimeType: image.mimeType,
+          mimeType: image.mediaType,
           size: image.size,
         }),
       )

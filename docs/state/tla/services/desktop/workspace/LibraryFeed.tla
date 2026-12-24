@@ -1,5 +1,5 @@
 ---- MODULE LibraryFeed ----
-\* The desktop Library (and a project's Artifacts tab) reads artifact.library
+\* The desktop Library (and a project's Artifacts tab) reads artifacts.list
 \* from every computer the window shows, one page at a time, and draws one
 \* list. Each computer pages its own rows in the order the question's sort
 \* names; the window merges them by the same key: when each was recorded

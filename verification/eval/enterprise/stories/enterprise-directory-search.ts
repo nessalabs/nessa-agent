@@ -5,7 +5,7 @@ export default story(
   {
     rule: "ENTDIR-004",
     scenario: "search-in-enterprise-of-one",
-    needs: ["world.local", "enterprise.status"],
+    needs: ["world.local", "enterprise.get"],
     world: {
       gateway: gateway.local({ native: true }),
       people: { owner: person({ role: "owner" }), ada: person() },
@@ -19,12 +19,12 @@ export default story(
     assert.ok(own, "the gateway's own organization is in its enterprise")
     const everyone = await waitFor(
       () => ada.organization.searchEnterprisePeople({ query: "" }),
-      (page) => page.people.length >= 2,
+      (page) => page.items.length >= 2,
       abort,
       "both members to be bound into the enterprise of one",
     )
-    assert.equal(everyone.after, null, "two people fit one page")
-    for (const row of everyone.people) {
+    assert.equal(everyone.next, null, "two people fit one page")
+    for (const row of everyone.items) {
       assert.equal(row.standing, "active")
       assert.deepEqual(
         row.organizations.map((entry) => entry.organization),
@@ -32,15 +32,15 @@ export default story(
         "a member of an enterprise of one is listed with their own organization",
       )
     }
-    const names = everyone.people.map((row) => row.name.toLowerCase())
+    const names = everyone.items.map((row) => row.name.toLowerCase())
     assert.deepEqual(names, [...names].sort(), "a page is sorted by name")
-    const first = everyone.people[0]
+    const first = everyone.items[0]
     assert.ok(first)
     const found = await owner.organization.searchEnterprisePeople({
       query: ` ${first.name.toUpperCase()} `,
     })
     assert.ok(
-      found.people.some((row) => row.person === first.person),
+      found.items.some((row) => row.person === first.person),
       "the query matches a name with case and surrounding spaces ignored",
     )
     const none = await owner.organization.searchEnterprisePeople({

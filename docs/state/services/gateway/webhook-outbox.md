@@ -291,9 +291,9 @@ The reset, attempt pin and public status changes are checked at the source
 revision recorded above. Whole-feature independent review and source-matched
 CI/platform/browser acceptance remain separate gates.
 
-`conversation.webhook.cursor` reads the current scoped checkpoint for a registered
+`sessions.getWebhookCursor` reads the current scoped checkpoint for a registered
 webhook target. While frozen, it returns the server-issued capture UUID as
-`requestId`. `conversation.webhook.reset` accepts that request, conversation and
+`requestId`. `sessions.resetWebhookCursor` accepts that request, conversation and
 target credential; it accepts no scope, epoch or offset from the caller. Both
 commands run under retained product ownership, fresh credential and Cedar checks.
 Reset uses existing owner and target-sharing policy with current target facts;
@@ -346,7 +346,7 @@ read deadline limits the caller's wait; retained runtime ownership keeps physica
 work, its credential hold and reader permit until completion even after timeout
 or caller loss. No native connection or attempt-pin mutex spans physical I/O.
 The query performs no audit publication, cursor advancement, queue or transport.
-`server.health` remains a separate read without physical source work.
+`gateway.getHealth` remains a separate read without physical source work.
 
 The browser stress step captures one Head after its unique visible witness turn
 commits, then waits for the native cursor to reach that fixed checkpoint in the
@@ -364,7 +364,7 @@ remains through physical completion, response/unposted settlement and consumed
 acknowledgement. Ordinary native mutations promptly return Unavailable throughout
 this interval, including publication outage. Canonical credential revoke and grant
 unshare independently commit and prevent later unauthorized dispatch. Read-only
-`server.health` exposes namespace pending outcome, temporary native exclusion and
+`gateway.getHealth` exposes namespace pending outcome, temporary native exclusion and
 the last operation-local refusal without database I/O or target/secret disclosure.
 Preparation refusal creates no pin, Sending, POST or attempt increment; paced
 registration rotation prevents a permanently refused target starving a sibling.

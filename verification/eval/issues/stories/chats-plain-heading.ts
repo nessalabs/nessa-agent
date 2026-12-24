@@ -26,16 +26,16 @@ export default story(
       const id = await secondProject(client)
       const chatId = randomUUID()
       await newChat(client, {
-        conversationId: chatId,
+        sessionId: chatId,
         agent: LEAD_AGENT,
-        channelId: id,
+        projectId: id,
       })
       await sendAndSettle(client, chatId, "Heading check chat", new Set(), abort)
       return id
     })
     const name = await asApp(people, async (client) => {
       const listed = await everyProject(client)
-      return listed.channels.find((each) => each.channelId === projectId)?.name ?? ""
+      return listed.channels.find((each) => each.projectId === projectId)?.name ?? ""
     })
     const window = await ownerWindow(people)
     const page = window.page

@@ -27,7 +27,7 @@ export type TerminalAgent = AgentId
  * One of the person's terminals as the window lists it: a chat in its
  * channel's session list that a pane shows as one real grid
  * (`docs/design/terminals.md`). The gateway owns the terminal and its list
- * (`terminal.listed`); the window keeps the last list it was given, whole.
+ * (`terminals.listChanged`); the window keeps the last list it was given, whole.
  */
 export interface TerminalEntry {
   readonly id: string

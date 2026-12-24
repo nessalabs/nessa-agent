@@ -5,7 +5,7 @@
  * This names them once, for every surface that shows the view: the panel's
  * controls and the desktop transcript. A surface does not fold committed
  * records to fill in what the view left out; turns before the first one it
- * lists are read from the gateway (`conversation.readEarlier`).
+ * lists are read from the gateway (`sessions.getEarlier`).
  */
 import type { ConversationTranscriptState } from "./types"
 

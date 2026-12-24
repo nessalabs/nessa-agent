@@ -23,7 +23,7 @@ export default story(
             await client.issues.create({
               projectId: "default",
               title: `Child ${name}`,
-              parent: parent.issueId,
+              parentIssueId: parent.issueId,
             })
           ).issue,
         )
@@ -36,24 +36,24 @@ export default story(
       }
       assert.deepEqual(await counts(), { children: 3, done: 0 })
       await client.issues.setStatus({
-        issue: children[0].issueId,
-        version: children[0].version,
+        issueId: children[0].issueId,
+        ifRevision: children[0].revision,
         action: "close",
       })
       assert.deepEqual(await counts(), { children: 3, done: 1 })
       await client.issues.setStatus({
-        issue: children[1].issueId,
-        version: children[1].version,
+        issueId: children[1].issueId,
+        ifRevision: children[1].revision,
         action: "cancel",
       })
       assert.deepEqual(await counts(), { children: 3, done: 1 })
       await client.issues.update({
-        issue: children[2].issueId,
-        version: children[2].version,
-        parent: null,
+        issueId: children[2].issueId,
+        ifRevision: children[2].revision,
+        parentIssueId: null,
       })
       assert.deepEqual(await counts(), { children: 2, done: 1 })
-      const named = (await client.issues.get({ issue: parent.issueId })).entries.filter(
+      const named = (await client.issues.get({ issueId: parent.issueId })).entries.filter(
         (entry) => JSON.stringify(entry.event ?? {}).includes(children[0].issueId),
       )
       assert.ok(named.length > 0, "the parent's timeline names its sub-issue")

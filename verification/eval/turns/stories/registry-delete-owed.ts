@@ -40,16 +40,16 @@ export default story(
     const client = await people.owner.app()
     const offered = await waitFor(
       async () =>
-        (await client.agents.listDetails()).agents.find((agent) => agent.name === QUOKKA),
+        (await client.agents.listDetails()).items.find((agent) => agent.name === QUOKKA),
       (agent) => agent?.launch !== undefined,
       abort,
       "the catalog's quokka to be described",
     )
     const launchDigest = offered?.launch?.launchDigest ?? ""
     const listedForChats = async () =>
-      (await client.agents.list()).agents.some((agent) => agent.agent === QUOKKA)
+      (await client.agents.list()).items.some((agent) => agent.agent === QUOKKA)
     await client.agents.setEnabled(
-      { agent: QUOKKA, enabled: true, launchDigest },
+      { agent: QUOKKA, enabled: true, ifLaunchDigest: launchDigest },
       { requestId: "enable-1" },
     )
     await waitFor(listedForChats, (listed) => listed, abort, "quokka to be listed")
@@ -75,19 +75,19 @@ export default story(
       "quokka to leave the listing",
     )
     await assert.rejects(
-      client.sessions.delete({ conversationId }),
-      coded("conversation_erasure_incomplete"),
+      client.sessions.delete({ sessionId: conversationId }),
+      coded("session_erase_incomplete"),
       "a chat of an agent this gateway does not offer is deleted with its erasure owed",
     )
 
     assert.equal(launches(), beforeDelete, "nothing is started for an agent not offered")
     await client.agents.setEnabled(
-      { agent: QUOKKA, enabled: true, launchDigest },
+      { agent: QUOKKA, enabled: true, ifLaunchDigest: launchDigest },
       { requestId: "enable-2" },
     )
     await waitFor(listedForChats, (listed) => listed, abort, "quokka to be listed again")
     const beforeErasing = launches()
-    await client.sessions.delete({ conversationId })
+    await client.sessions.delete({ sessionId: conversationId })
     assert.ok(
       launches() > beforeErasing,
       "the owed erasure finished by asking the catalog agent itself",

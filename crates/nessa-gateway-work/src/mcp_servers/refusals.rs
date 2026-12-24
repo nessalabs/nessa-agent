@@ -1,5 +1,5 @@
 use nessa_contract_work::methods::{
-    McpServersAuthorizeError, McpServersInspectError, McpServersListError, McpServersRemoveError,
+    McpServersAuthorizeError, McpServersCheckError, McpServersDeleteError, McpServersListError,
     McpServersRevokeError, McpServersSaveError,
 };
 use nessa_contract_work::shapes::{
@@ -92,61 +92,61 @@ macro_rules! from_settings {
 
 from_settings! {
     McpServersListError {
-        Why::ConfigTooLarge => Self::McpServersConfigTooLarge(None),
+        Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
     } never {
         Why::Invalid(_) | Why::ReservedName | Why::NotFound | Why::RevisionConflict { .. }
         | Why::Busy | Why::Stopping | Why::AuditUnavailable { .. } | Why::Inspect(_)
         | Why::AuthorizationHeld
     }
     McpServersSaveError {
-        Why::Invalid(problem) => Self::McpServersInvalid(problem_details(problem)),
-        Why::ReservedName => Self::McpServersReservedName,
-        Why::NotFound => Self::McpServersNotFound,
-        Why::RevisionConflict { revision } => Self::McpServersRevisionConflict(moved(revision)),
-        Why::Busy => Self::McpServersBusy,
-        Why::ConfigTooLarge => Self::McpServersConfigTooLarge(None),
-        Why::Stopping => Self::McpServersStopping,
+        Why::Invalid(problem) => Self::McpServerInvalid(problem_details(problem)),
+        Why::ReservedName => Self::McpServerReservedName,
+        Why::NotFound => Self::McpServerNotFound,
+        Why::RevisionConflict { revision } => Self::McpConfigMoved(moved(revision)),
+        Why::Busy => Self::Busy,
+        Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
+        Why::Stopping => Self::McpServerStopping,
         Why::AuditUnavailable { applied, cause } => {
             Self::AuditUnavailable(unrecorded::<Self>(applied, cause))
         },
-        Why::AuthorizationHeld => Self::McpServersAuthorizationHeld(
+        Why::AuthorizationHeld => Self::McpServerAuthorizationHeld(
             McpServersAuthorizationHeldDetails { applied: true },
         ),
     } never { Why::Inspect(_) }
-    McpServersRemoveError {
-        Why::ReservedName => Self::McpServersReservedName,
-        Why::NotFound => Self::McpServersNotFound,
-        Why::RevisionConflict { revision } => Self::McpServersRevisionConflict(moved(revision)),
-        Why::Busy => Self::McpServersBusy,
-        Why::ConfigTooLarge => Self::McpServersConfigTooLarge(None),
-        Why::Stopping => Self::McpServersStopping,
+    McpServersDeleteError {
+        Why::ReservedName => Self::McpServerReservedName,
+        Why::NotFound => Self::McpServerNotFound,
+        Why::RevisionConflict { revision } => Self::McpConfigMoved(moved(revision)),
+        Why::Busy => Self::Busy,
+        Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
+        Why::Stopping => Self::McpServerStopping,
         Why::AuditUnavailable { applied, cause } => {
             Self::AuditUnavailable(unrecorded::<Self>(applied, cause))
         },
-        Why::AuthorizationHeld => Self::McpServersAuthorizationHeld(
+        Why::AuthorizationHeld => Self::McpServerAuthorizationHeld(
             McpServersAuthorizationHeldDetails { applied: true },
         ),
     } never { Why::Invalid(_) | Why::Inspect(_) }
-    McpServersInspectError {
-        Why::ReservedName => Self::McpServersReservedName,
-        Why::NotFound => Self::McpServersNotFound,
-        Why::Busy => Self::McpServersBusy,
-        Why::ConfigTooLarge => Self::McpServersConfigTooLarge(None),
-        Why::Stopping => Self::McpServersStopping,
+    McpServersCheckError {
+        Why::ReservedName => Self::McpServerReservedName,
+        Why::NotFound => Self::McpServerNotFound,
+        Why::Busy => Self::Busy,
+        Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
+        Why::Stopping => Self::McpServerStopping,
         Why::AuditUnavailable { applied, cause } => {
             Self::AuditUnavailable(unrecorded::<Self>(applied, cause))
         },
         Why::Inspect(failure) => unread(failure),
     } never { Why::Invalid(_) | Why::RevisionConflict { .. } | Why::AuthorizationHeld }
     McpServersAuthorizeError {
-        Why::ConfigTooLarge => Self::McpServersConfigTooLarge(None),
+        Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
     } never {
         Why::Invalid(_) | Why::ReservedName | Why::NotFound | Why::RevisionConflict { .. }
         | Why::Busy | Why::Stopping | Why::AuditUnavailable { .. } | Why::Inspect(_)
         | Why::AuthorizationHeld
     }
     McpServersRevokeError {
-        Why::ConfigTooLarge => Self::McpServersConfigTooLarge(None),
+        Why::ConfigTooLarge => Self::McpConfigTooLarge(None),
     } never {
         Why::Invalid(_) | Why::ReservedName | Why::NotFound | Why::RevisionConflict { .. }
         | Why::Busy | Why::Stopping | Why::AuditUnavailable { .. } | Why::Inspect(_)
@@ -154,13 +154,13 @@ from_settings! {
     }
 }
 
-fn unread(failure: InspectFailure) -> McpServersInspectError {
-    use McpServersInspectError as Because;
+fn unread(failure: InspectFailure) -> McpServersCheckError {
+    use McpServersCheckError as Because;
     match failure {
         InspectFailure::Invalid(problem) => {
-            Because::McpServersInvalid(problem_details(EditProblem::Server(problem)))
+            Because::McpServerInvalid(problem_details(EditProblem::Server(problem)))
         }
-        InspectFailure::Stopping => Because::McpServersStopping,
+        InspectFailure::Stopping => Because::McpServerStopping,
         InspectFailure::StartFailed => Because::McpServerStartFailed,
         InspectFailure::TimedOut => Because::McpServerTimedOut,
         InspectFailure::Gone => Because::McpServerGone,
@@ -171,7 +171,7 @@ fn unread(failure: InspectFailure) -> McpServersInspectError {
         InspectFailure::Unreachable => Because::McpServerUnreachable,
         InspectFailure::Unauthorized => Because::McpServerUnauthorized,
         InspectFailure::InsufficientScope => Because::McpServerInsufficientScope,
-        InspectFailure::SessionCollision => Because::McpServerSessionCollision,
+        InspectFailure::SessionCollision => Because::McpServerConnectionCollision,
     }
 }
 

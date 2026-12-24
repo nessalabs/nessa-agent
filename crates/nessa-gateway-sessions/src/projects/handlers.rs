@@ -2,16 +2,16 @@ use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use nessa_auth::domain::Owner;
 use nessa_contract_sessions::methods::{
-    ChannelCreate, ChannelFolderPack, ChannelFolderRead, ChannelFolderSeed, ChannelIcon,
-    ChannelList, ChannelSetCoordinator, ChannelSetDefaults, ChannelSetHome,
+    ProjectsCreate, ProjectsGetIcon, ProjectsList, ProjectsPackFolder, ProjectsReadFolderPack,
+    ProjectsSetCoordinator, ProjectsSetDefaults, ProjectsSetHome, ProjectsWriteFolderPack,
 };
 use nessa_contract_sessions::shapes::{
-    ChannelCreateParams, ChannelCreateResult, ChannelFolderPack as WirePack,
-    ChannelFolderPackParams, ChannelFolderPackResult, ChannelFolderReadParams,
-    ChannelFolderReadResult, ChannelFolderSeedParams, ChannelFolderSeedResult, ChannelIconParams,
-    ChannelIconResult, ChannelListParams, ChannelListResult, ChannelSetCoordinatorParams,
-    ChannelSetCoordinatorResult, ChannelSetDefaultsParams, ChannelSetDefaultsResult,
-    ChannelSetHomeParams, ChannelSetHomeResult,
+    ProjectFolderPack as WirePack, ProjectsCreateParams, ProjectsCreateResult,
+    ProjectsGetIconParams, ProjectsGetIconResult, ProjectsListParams, ProjectsListResult,
+    ProjectsPackFolderParams, ProjectsPackFolderResult, ProjectsReadFolderPackParams,
+    ProjectsReadFolderPackResult, ProjectsSetCoordinatorParams, ProjectsSetCoordinatorResult,
+    ProjectsSetDefaultsParams, ProjectsSetDefaultsResult, ProjectsSetHomeParams,
+    ProjectsSetHomeResult, ProjectsWriteFolderPackParams, ProjectsWriteFolderPackResult,
 };
 use nessa_conversation::application::{ConversationCaller, SeedChunk, SeedState};
 use nessa_conversation::domain::ChannelId;
@@ -48,8 +48,12 @@ impl ProjectsArea {
 }
 
 #[async_trait]
-impl Handle<ChannelCreate> for ProjectsArea {
-    async fn handle(&self, caller: &Caller, params: ChannelCreateParams) -> Answer<ChannelCreate> {
+impl Handle<ProjectsCreate> for ProjectsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ProjectsCreateParams,
+    ) -> Answer<ProjectsCreate> {
         let is_app = matches!(caller.admitted_as(), AdmittedAs::App { .. });
         if is_app && params.issues.is_some() {
             return Err(Refused::Shared(SharedRefusal::NotAllowed));
@@ -69,8 +73,8 @@ impl Handle<ChannelCreate> for ProjectsArea {
             repository,
         };
         let made = self.make(wanted).await.map_err(refused)?;
-        Ok(ChannelCreateResult {
-            channel: answers::made(&made.project, &made.place),
+        Ok(ProjectsCreateResult {
+            project: answers::made(&made.project, &made.place),
             issues: made
                 .issues
                 .as_ref()
@@ -81,8 +85,8 @@ impl Handle<ChannelCreate> for ProjectsArea {
 }
 
 #[async_trait]
-impl Handle<ChannelList> for ProjectsArea {
-    async fn handle(&self, caller: &Caller, params: ChannelListParams) -> Answer<ChannelList> {
+impl Handle<ProjectsList> for ProjectsArea {
+    async fn handle(&self, caller: &Caller, params: ProjectsListParams) -> Answer<ProjectsList> {
         let after = params.after.as_deref().map(project).transpose()?;
         if after.as_ref().is_some_and(ChannelId::is_default) {
             return Err(invalid());
@@ -91,92 +95,96 @@ impl Handle<ChannelList> for ProjectsArea {
         let whose = self.whose(&by)?;
         let listing = self.kept.list(&by).await.map_err(refused)?;
         let rows = answers::listed(&listing, after.as_ref(), &whose).ok_or_else(invalid)?;
-        let page: Result<ChannelListResult, _> = fit::page(caller.frame(), rows);
+        let page: Result<ProjectsListResult, _> = fit::page(caller.frame(), rows);
         page.map_err(Refused::Shared)
     }
 }
 
 #[async_trait]
-impl Handle<ChannelIcon> for ProjectsArea {
-    async fn handle(&self, caller: &Caller, params: ChannelIconParams) -> Answer<ChannelIcon> {
-        let project = project(&params.channel_id)?;
+impl Handle<ProjectsGetIcon> for ProjectsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ProjectsGetIconParams,
+    ) -> Answer<ProjectsGetIcon> {
+        let project = project(&params.project_id)?;
         let by = this_request(caller);
         let icon = self.kept.icon(&by, &project, icon::fitted).await;
-        Ok(ChannelIconResult {
+        Ok(ProjectsGetIconResult {
             icon: icon.map_err(refused)?,
         })
     }
 }
 
 #[async_trait]
-impl Handle<ChannelSetCoordinator> for ProjectsArea {
+impl Handle<ProjectsSetCoordinator> for ProjectsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChannelSetCoordinatorParams,
-    ) -> Answer<ChannelSetCoordinator> {
-        let project = project(&params.channel_id)?;
+        params: ProjectsSetCoordinatorParams,
+    ) -> Answer<ProjectsSetCoordinator> {
+        let project = project(&params.project_id)?;
         let by = themselves(caller, params.request_id);
         let whose = self.whose(&by)?;
         let set = self.kept.set_coordinator(&by, &project, params.on).await;
-        Ok(ChannelSetCoordinatorResult {
-            channel: answers::placed(&set.map_err(refused)?, &whose),
+        Ok(ProjectsSetCoordinatorResult {
+            project: answers::placed(&set.map_err(refused)?, &whose),
         })
     }
 }
 
 #[async_trait]
-impl Handle<ChannelSetDefaults> for ProjectsArea {
+impl Handle<ProjectsSetDefaults> for ProjectsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChannelSetDefaultsParams,
-    ) -> Answer<ChannelSetDefaults> {
-        let project = project(&params.channel_id)?;
+        params: ProjectsSetDefaultsParams,
+    ) -> Answer<ProjectsSetDefaults> {
+        let project = project(&params.project_id)?;
         let agent = AgentId::parse(&params.agent).ok_or_else(invalid)?;
         let model = ConversationModelId::new(params.model).map_err(|_| invalid())?;
         let by = themselves(caller, params.request_id);
         let whose = self.whose(&by)?;
         let set = self.kept.set_defaults(&by, &project, agent, model).await;
-        Ok(ChannelSetDefaultsResult {
-            channel: answers::placed(&set.map_err(refused)?, &whose),
+        Ok(ProjectsSetDefaultsResult {
+            project: answers::placed(&set.map_err(refused)?, &whose),
         })
     }
 }
 
 #[async_trait]
-impl Handle<ChannelSetHome> for ProjectsArea {
+impl Handle<ProjectsSetHome> for ProjectsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChannelSetHomeParams,
-    ) -> Answer<ChannelSetHome> {
-        let project = project(&params.channel_id)?;
+        params: ProjectsSetHomeParams,
+    ) -> Answer<ProjectsSetHome> {
+        let project = project(&params.project_id)?;
         let home = match &params.home {
             Some(home) => Some(request::twin(home).ok_or_else(invalid)?),
             None => None,
         };
         let by = themselves(caller, params.request_id);
         let whose = self.whose(&by)?;
-        let expected = params.expected_version;
+        let expected = params.if_revision;
         let set = self.kept.set_home(&by, &project, expected, home).await;
-        Ok(ChannelSetHomeResult {
-            channel: answers::placed(&set.map_err(refused)?, &whose),
+        Ok(ProjectsSetHomeResult {
+            project: answers::placed(&set.map_err(refused)?, &whose),
         })
     }
 }
 
 #[async_trait]
-impl Handle<ChannelFolderPack> for ProjectsArea {
+impl Handle<ProjectsPackFolder> for ProjectsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChannelFolderPackParams,
-    ) -> Answer<ChannelFolderPack> {
-        let project = project(&params.channel_id)?;
+        params: ProjectsPackFolderParams,
+    ) -> Answer<ProjectsPackFolder> {
+        let project = project(&params.project_id)?;
         let by = themselves(caller, params.request_id);
         let pack = self.copies.pack(&by, &project).await.map_err(refused)?;
-        Ok(ChannelFolderPackResult {
+        Ok(ProjectsPackFolderResult {
             pack: WirePack {
                 size: pack.size,
                 digest: pack.digest,
@@ -187,30 +195,30 @@ impl Handle<ChannelFolderPack> for ProjectsArea {
 }
 
 #[async_trait]
-impl Handle<ChannelFolderRead> for ProjectsArea {
+impl Handle<ProjectsReadFolderPack> for ProjectsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChannelFolderReadParams,
-    ) -> Answer<ChannelFolderRead> {
-        let project = project(&params.channel_id)?;
+        params: ProjectsReadFolderPackParams,
+    ) -> Answer<ProjectsReadFolderPack> {
+        let project = project(&params.project_id)?;
         let by = this_request(caller);
         let (digest, offset) = (params.digest, params.offset);
         let part = self.copies.read(&by, &project, digest, offset).await;
-        Ok(ChannelFolderReadResult {
+        Ok(ProjectsReadFolderPackResult {
             data: STANDARD.encode(part.map_err(refused)?),
         })
     }
 }
 
 #[async_trait]
-impl Handle<ChannelFolderSeed> for ProjectsArea {
+impl Handle<ProjectsWriteFolderPack> for ProjectsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ChannelFolderSeedParams,
-    ) -> Answer<ChannelFolderSeed> {
-        let project = project(&params.channel_id)?;
+        params: ProjectsWriteFolderPackParams,
+    ) -> Answer<ProjectsWriteFolderPack> {
+        let project = project(&params.project_id)?;
         let size = params.size;
         let part = SeedChunk {
             digest: params.digest,
@@ -221,11 +229,11 @@ impl Handle<ChannelFolderSeed> for ProjectsArea {
         let by = themselves(caller, params.request_id);
         let state = self.copies.seed(&by, &project, part).await;
         Ok(match state.map_err(refused)? {
-            SeedState::Seeded => ChannelFolderSeedResult {
+            SeedState::Seeded => ProjectsWriteFolderPackResult {
                 received: size,
                 seeded: true,
             },
-            SeedState::Receiving { received } => ChannelFolderSeedResult {
+            SeedState::Receiving { received } => ProjectsWriteFolderPackResult {
                 received,
                 seeded: false,
             },

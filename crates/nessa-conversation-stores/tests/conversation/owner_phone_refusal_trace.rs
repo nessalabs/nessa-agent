@@ -142,14 +142,14 @@ async fn owner_phone_refusal_trace_preserves_typed_evaluator_failure() {
     let output = Capture::default();
     let result = tracing::subscriber::with_default(subscriber(output.clone()), || {
         r.admit_operation(OwnerPhoneOperation::ProductMethod {
-            method: "server.health",
+            method: "gateway.getHealth",
             published_action: Some("machines.read"),
         })
     });
     assert_eq!(result, Err(ReadRefusal::Unverifiable));
     let trace = text(&output);
     safe(&trace, &f, f.session.context().credential_id());
-    assert!(trace.contains("method=Some(\"server.health\")"));
+    assert!(trace.contains("method=Some(\"gateway.getHealth\")"));
     assert!(trace.contains("error=Unavailable"));
     assert!(trace.contains("outcome=\"policy_error\""));
     assert!(!trace.contains("rules="));

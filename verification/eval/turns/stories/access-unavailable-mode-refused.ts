@@ -32,7 +32,7 @@ export default story(
     const window = await people.owner.window("chromium")
     try {
       let refusedCalls = 0
-      await window.page.routeWebSocket(/\/session$/, (ws) => {
+      await window.page.routeWebSocket(/\/connection$/, (ws) => {
         const server = ws.connectToServer()
         ws.onMessage((raw) => {
           if (typeof raw === "string") {
@@ -43,7 +43,7 @@ export default story(
                 params?: { mode?: string }
               }
               if (
-                frame.method === "conversation.setApprovalMode" &&
+                frame.method === "sessions.setApprovalMode" &&
                 frame.params?.mode === "full" &&
                 frame.id
               ) {
@@ -83,7 +83,7 @@ export default story(
       await closeSettings(window.page, abort)
       const dock = await openChat(window.page, conversationId)
       const shield = dock.locator(chat.accessShield)
-      const before = await client.sessions.get({ conversationId })
+      const before = await client.sessions.get({ sessionId: conversationId })
       assert.equal(before.approvalMode, "ask")
 
       await pickAccessMode(window.page, dock, "full", abort)
@@ -105,12 +105,12 @@ export default story(
         "access shield tooltip to explain unavailable access choice",
       )
 
-      const afterIdle = await client.sessions.get({ conversationId })
+      const afterIdle = await client.sessions.get({ sessionId: conversationId })
       assert.equal(afterIdle.approvalMode, "ask")
       assert.deepEqual(afterIdle.approvalModeChange, before.approvalModeChange)
       assert.deepEqual(
-        afterIdle.messages.map((turn) => turn.executionId),
-        before.messages.map((turn) => turn.executionId),
+        afterIdle.messages.map((turn) => turn.turnId),
+        before.messages.map((turn) => turn.turnId),
       )
       assert.equal(
         await shield.getAttribute("data-access-mode", { timeout: 1_000 }),
@@ -154,7 +154,10 @@ export default story(
         "mid-turn conversation to settle after refused Full",
       )
       assert.equal(midTurn.status, "completed")
-      assert.equal((await client.sessions.get({ conversationId })).approvalMode, "ask")
+      assert.equal(
+        (await client.sessions.get({ sessionId: conversationId })).approvalMode,
+        "ask",
+      )
       assert.equal(
         await shield.getAttribute("data-access-mode", { timeout: 1_000 }),
         ACCESS_VALUES.ask,

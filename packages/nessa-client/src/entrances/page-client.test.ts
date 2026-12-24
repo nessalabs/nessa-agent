@@ -53,7 +53,7 @@ const failed = (call: Promise<unknown>) => call.catch((error: unknown) => error)
 const projectId = "ch_abcdefgh27"
 const chat = "0b7f0f0e-3c3e-4b8e-9d5a-3f1f0a1b2c3d"
 const context = { view: "main", place: "pane", projectId }
-const command = { id: "start", reference: { kind: "chat", conversationId: chat } }
+const command = { id: "start", reference: { kind: "chat", sessionId: chat } }
 
 describe("a call from a plugin's page", () => {
   it("[PAGECLIENT-002|test|call-is-relayed] is one nessa/call, answered with what the gateway answered", async () => {
@@ -64,7 +64,7 @@ describe("a call from a plugin's page", () => {
         jsonrpc: "2.0",
         id: expect.any(String),
         method: "nessa/call",
-        params: { method: "record.write", params: { key: "runs/1", json: "{}" } },
+        params: { method: "records.set", params: { key: "runs/1", json: "{}" } },
       },
     ])
     answer(0, { revision: 4 })
@@ -72,11 +72,11 @@ describe("a call from a plugin's page", () => {
   })
 
   it.each([
-    ["record.list", (nessa) => nessa.client.records.list()],
-    ["record.read", (nessa) => nessa.client.records.get({ key: "a" })],
-    ["record.delete", (nessa) => nessa.client.records.delete({ key: "a" })],
+    ["records.list", (nessa) => nessa.client.records.list()],
+    ["records.get", (nessa) => nessa.client.records.get({ key: "a" })],
+    ["records.delete", (nessa) => nessa.client.records.delete({ key: "a" })],
     [
-      "artifact.save",
+      "artifacts.create",
       (nessa) =>
         nessa.client.artifacts.create({
           projectId,
@@ -91,19 +91,22 @@ describe("a call from a plugin's page", () => {
       const { nessa, said, refuse } = page()
       const asked = ask(nessa)
       expect(said[0]?.params?.method).toBe(method)
-      refuse(0, { code: "forbidden" })
-      await expect(asked).rejects.toMatchObject({ code: "forbidden" })
+      refuse(0, { code: "not_allowed" })
+      await expect(asked).rejects.toMatchObject({ code: "not_allowed" })
     },
   )
 
   it("[PAGECLIENT-002|test|params-as-json] drops what JSON drops", () => {
     const { nessa, said } = page()
     void nessa.client.issues.list({ projectId, status: undefined })
-    expect(said[0]?.params).toStrictEqual({ method: "issue.list", params: { projectId } })
+    expect(said[0]?.params).toStrictEqual({
+      method: "issues.list",
+      params: { projectId },
+    })
   })
 
   const ticket = "a".repeat(64)
-  const held = { digest: `sha256:${"b".repeat(64)}`, mimeType: "text/markdown" }
+  const held = { digest: `sha256:${"b".repeat(64)}`, mediaType: "text/markdown" }
 
   it("[PAGECLIENT-007|test|uploads-in-pieces] sends an upload over its session, one piece after another", async () => {
     const { nessa, said, answer } = page()
@@ -115,10 +118,10 @@ describe("a call from a plugin's page", () => {
     })
     await vi.waitFor(() => expect(said).toHaveLength(1))
     expect(said[0]?.params).toMatchObject({
-      method: "attachment.write",
+      method: "attachments.writeUpload",
       params: { ticket, offset: 0, last: false },
     })
-    answer(0, { received: 32_768, digest: null, mimeType: null, size: null })
+    answer(0, { received: 32_768, digest: null, mediaType: null, size: null })
     await vi.waitFor(() => expect(said).toHaveLength(2))
     expect(said[1]?.params?.params).toEqual({
       ticket,
@@ -138,7 +141,7 @@ describe("a call from a plugin's page", () => {
       bytes: new Blob([new Uint8Array(40_000)]),
     })
     await vi.waitFor(() => expect(said).toHaveLength(1))
-    answer(0, { received: 5, digest: null, mimeType: null, size: null })
+    answer(0, { received: 5, digest: null, mediaType: null, size: null })
     await expect(upload).rejects.toMatchObject({
       reason: "unreadable",
       applied: "unknown",
@@ -149,8 +152,8 @@ describe("a call from a plugin's page", () => {
   it.each([
     ["upload_ticket_invalid", "ticket_invalid"],
     ["upload_failed", "upload_unresolved"],
-    ["attachment_storage_unavailable", "storage_unavailable"],
-    ["temporarily_unavailable", "temporarily_unavailable"],
+    ["unavailable", "storage_unavailable"],
+    ["busy", "busy"],
   ])("[PAGECLIENT-007|test|upload-refusal-named] names %s as %s", async (sent, named) => {
     const { nessa, said, refuse } = page()
     const upload = nessa.client.files.upload({
@@ -185,7 +188,7 @@ describe("a call from a plugin's page", () => {
       bytes: new Blob([new Uint8Array(40_000)]),
     })
     await vi.waitFor(() => expect(said).toHaveLength(1))
-    answer(0, { received: 32_768, digest: null, mimeType: null, size: null })
+    answer(0, { received: 32_768, digest: null, mediaType: null, size: null })
     await vi.waitFor(() => expect(said).toHaveLength(2))
     refuse(1, { code: "upload_failed", applied: "unknown" })
     await expect(upload).rejects.toMatchObject({
@@ -214,7 +217,7 @@ describe("a call from a plugin's page", () => {
     const bytes = new Uint8Array(32_768 + 3).fill(7)
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
     const hex = Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("")
-    const file = { conversationId: chat, mimeType: held.mimeType, size: bytes.length }
+    const file = { sessionId: chat, mediaType: held.mimeType, size: bytes.length }
     const ranges = [bytes.slice(0, 32_768), bytes.slice(32_768)]
     const readAs = async (digest: string) => {
       const { nessa, said, answer } = page()
@@ -223,7 +226,7 @@ describe("a call from a plugin's page", () => {
         await vi.waitFor(() => expect(said).toHaveLength(at + 1))
         const offset = at * 32_768
         expect(said[at]?.params).toMatchObject({
-          method: "artifact.read",
+          method: "artifacts.read",
           params: { ...file, digest, offset },
         })
         answer(at, { offset, data: btoa(String.fromCharCode(...range)) })
@@ -235,7 +238,7 @@ describe("a call from a plugin's page", () => {
     await expect(readAs(held.digest)).rejects.toMatchObject({ reason: "unreadable" })
   })
 
-  it.each(["forbidden", "app_session_closed", "too_many_requests"])(
+  it.each(["not_allowed", "app_session_closed", "too_many_requests"])(
     "[PAGECLIENT-007|test|upload-refusal-named] keeps the window's own %s readable",
     async (code) => {
       const { nessa, said, refuse } = page()
@@ -247,7 +250,7 @@ describe("a call from a plugin's page", () => {
       await vi.waitFor(() => expect(said).toHaveLength(1))
       refuse(0, { code, applied: "no" })
       const cause = await upload.catch((error: unknown) => error)
-      expect(cause).toMatchObject({ method: "attachment.write", applied: "no" })
+      expect(cause).toMatchObject({ method: "attachments.writeUpload", applied: "no" })
       expect(nessa.refusal(cause)).toBe(code)
     },
   )
@@ -256,14 +259,14 @@ describe("a call from a plugin's page", () => {
     const { nessa, refuse } = page()
     const write = nessa.client.records.set({ key: "a", json: "1", ifRevision: 1 })
     refuse(0, {
-      code: "app_record_conflict",
+      code: "revision_moved",
       message: "It changed",
       details: { revision: 7 },
     })
     const cause = await write.catch((error: unknown) => error)
     expect(cause).toBeInstanceOf(Refusal)
     expect(cause).toMatchObject({
-      code: "app_record_conflict",
+      code: "revision_moved",
       message: "It changed",
       details: { revision: 7 },
     })
@@ -283,7 +286,7 @@ describe("a call from a plugin's page", () => {
   })
 
   it.each([
-    ["forbidden", "no"],
+    ["not_allowed", "no"],
     ["too_many_requests", "no"],
     ["request_too_large", "no"],
     ["app_unavailable", "unknown"],
@@ -293,15 +296,15 @@ describe("a call from a plugin's page", () => {
       const { nessa, refuse } = page()
       const { sessions } = nessa.client
       const asks = [
-        sessions.create({ conversationId: chat }),
+        sessions.create({ sessionId: chat }),
         sessions.send({
-          conversationId: chat,
-          executionId: chat,
+          sessionId: chat,
+          turnId: chat,
           text: "Hello",
           attachments: [],
           files: [],
         }),
-        sessions.stopTurn({ conversationId: chat, executionId: chat }),
+        sessions.stopTurn({ sessionId: chat, turnId: chat }),
       ]
       for (const [at, asked] of asks.entries()) {
         refuse(at, { code, applied })
@@ -348,7 +351,7 @@ describe("the calls a plugin's page has by topic", () => {
       [G in keyof Table]: Table[G][keyof Table[G]]
     }[keyof Table]
     expectTypeOf<keyof NessaPage["client"]>().toEqualTypeOf<keyof Table | "files">()
-    expectTypeOf<"credential.issue" & Reached>().toEqualTypeOf<never>()
+    expectTypeOf<"credentials.issue" & Reached>().toEqualTypeOf<never>()
     expectTypeOf<Reached>().toExtend<keyof ProductMethods>()
     // @ts-expect-error: a plugin has no keys to give out
     expect(nessa.client.keys).toBeUndefined()
@@ -365,7 +368,7 @@ describe("the calls a plugin's page has by topic", () => {
         jsonrpc: "2.0",
         id: expect.stringMatching(/^nessa-client-/),
         method: "nessa/call",
-        params: { method: "record.write", params: { key: "runs/1", json: "{}" } },
+        params: { method: "records.set", params: { key: "runs/1", json: "{}" } },
       },
     ])
     answer(0, { revision: 4 })
@@ -414,10 +417,10 @@ describe("the calls a plugin's page has by topic", () => {
     const { nessa, said } = page()
     const { sessions } = nessa.client
     const asked = [
-      failed(sessions.create({ conversationId: chat, channelId: projectId })),
-      failed(sessions.create({ conversationId: chat })),
-      failed(sessions.get({ conversationId: chat }, { timeoutMs: 5 })),
-      failed(sessions.get({ conversationId: chat }, { timeoutMs: 90_000.5 })),
+      failed(sessions.create({ sessionId: chat, projectId: projectId })),
+      failed(sessions.create({ sessionId: chat })),
+      failed(sessions.get({ sessionId: chat }, { timeoutMs: 5 })),
+      failed(sessions.get({ sessionId: chat }, { timeoutMs: 90_000.5 })),
     ]
     expect(said.map(({ params }) => params?.atLeastMs)).toEqual([
       conversationWorkspaceTimeoutMs,
@@ -440,7 +443,7 @@ describe("the calls a plugin's page has by topic", () => {
       const write = failed(nessa.client.records.set({ key: "a", json: "1" }))
       const details = { revision: 7 }
       refuse(0, {
-        code: "app_record_conflict",
+        code: "revision_moved",
         message: "Changed",
         details,
         applied: told,
@@ -448,13 +451,13 @@ describe("the calls a plugin's page has by topic", () => {
       const cause = await write
       expect(cause).toMatchObject({
         name: "Refusal",
-        method: "record.write",
-        code: "app_record_conflict",
+        method: "records.set",
+        code: "revision_moved",
         message: "Changed",
         details,
         applied,
       })
-      expect(nessa.refusal(cause)).toBe("app_record_conflict")
+      expect(nessa.refusal(cause)).toBe("revision_moved")
     },
   )
 
@@ -483,8 +486,8 @@ describe("the calls a plugin's page has by topic", () => {
       const { nessa, said, refuse } = page()
       const sent = failed(
         nessa.client.sessions.send({
-          conversationId: chat,
-          executionId: chat,
+          sessionId: chat,
+          turnId: chat,
           text: "Hello",
           attachments: [],
           files: [],
@@ -492,7 +495,7 @@ describe("the calls a plugin's page has by topic", () => {
       )
       refuse(0, lost)
       expect(said[1]?.params).toEqual(said[0]?.params)
-      refuse(1, { code: "conversation_not_found", applied: "no" })
+      refuse(1, { code: "session_not_found", applied: "no" })
       expect(await sent).toMatchObject({ name: "Refusal", applied: "unknown" })
     })
 
@@ -606,7 +609,7 @@ describe("what the window tells a plugin's page", () => {
 
   it("asks the window to open a reference, and rejects with why it did not", async () => {
     const { nessa, said, answer, refuse } = page()
-    const reference = { kind: "chat", conversationId: chat } as const
+    const reference = { kind: "chat", sessionId: chat } as const
     const opened = nessa.open(reference, { opens: "beside" })
     expect(said[0]).toMatchObject({
       method: "nessa/open",

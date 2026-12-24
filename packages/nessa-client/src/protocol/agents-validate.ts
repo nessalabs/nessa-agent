@@ -9,10 +9,10 @@ import {
 } from "../generated/product.js"
 import type {
   AgentRuntimeStatus,
-  AgentsDescribeResult,
+  AgentsListDetailsResult,
   AgentsListResult,
-  AgentsRecheckRuntimesResult,
-  AgentsRuntimeStatusResult,
+  AgentsCheckRuntimesResult,
+  AgentsListRuntimesResult,
   AgentsSetExecutablePathResult,
   ApprovalModeChoice,
 } from "../generated/product.js"
@@ -121,7 +121,7 @@ const accountKinds = new Set<string>(Object.values(AgentAccountKind))
 
 /** Validate the agents this gateway's build knows before any surface reads
  * their facts. */
-export function agentsDescribe(value: unknown): AgentsDescribeResult {
+export function agentsDescribe(value: unknown): AgentsListDetailsResult {
   const result = object(value)
   if (!Array.isArray(result.agents) || !result.agents.length)
     throw new Error("Invalid agent descriptions")
@@ -170,7 +170,7 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
       throw new Error("Invalid agent launch")
     if (agent.launch !== undefined) launch(agent.launch)
   }
-  return value as AgentsDescribeResult
+  return value as AgentsListDetailsResult
 }
 
 function launch(value: unknown): void {
@@ -233,14 +233,14 @@ function runtimeStatuses(value: unknown): void {
   }
 }
 
-export function agentsRuntimeStatus(value: unknown): AgentsRuntimeStatusResult {
+export function agentsRuntimeStatus(value: unknown): AgentsListRuntimesResult {
   const result = object(value)
   runtimeStatuses(result.agents)
-  return result as unknown as AgentsRuntimeStatusResult
+  return result as unknown as AgentsListRuntimesResult
 }
 
-export function agentsRecheckRuntimes(value: unknown): AgentsRecheckRuntimesResult {
-  const result = object(value) as unknown as AgentsRecheckRuntimesResult
+export function agentsRecheckRuntimes(value: unknown): AgentsCheckRuntimesResult {
+  const result = object(value) as unknown as AgentsCheckRuntimesResult
   const agents = new Set(result.generations.map((each) => each.agent))
   if (agents.size !== result.generations.length)
     throw new Error("Repeated runtime generation")

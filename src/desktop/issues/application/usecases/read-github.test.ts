@@ -1,4 +1,4 @@
-import type { IssueGithubRefresh, IssueReadGithubResult } from "@nessa/client/internal"
+import type { IssueGithubRefresh, IssuesGetGithubResult } from "@nessa/client/internal"
 import { Refusal } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import {
@@ -12,14 +12,14 @@ import type { IssuesGateway } from "../ports"
 import { githubSheetReader } from "./read-github"
 
 const refused = (code: string) =>
-  new Refusal("issue.readGithub", code, "no", { message: code, listed: true })
+  new Refusal("issues.getGithub", code, "no", { message: code, listed: true })
 
 const target = { project: "gw:default", issueId: "iss_1" }
 
-function answer(readAt: number): IssueReadGithubResult {
+function answer(readAt: number): IssuesGetGithubResult {
   return {
     issueId: "iss_1",
-    readAt,
+    readAtMs: readAt,
     fresh: true,
     pullRequests: [],
     issues: [],
@@ -31,13 +31,13 @@ function harness() {
   let sheet: GithubSheet = closedSheet
   const asks: {
     refresh: IssueGithubRefresh
-    resolve: (read: IssueReadGithubResult) => void
+    resolve: (read: IssuesGetGithubResult) => void
     reject: (error: unknown) => void
   }[] = []
   const waits: { ms: number; run: () => void; cancelled: boolean }[] = []
   const gateway = {
     readGithub: (_issue: string, refresh: IssueGithubRefresh) =>
-      new Promise<IssueReadGithubResult>((resolve, reject) =>
+      new Promise<IssuesGetGithubResult>((resolve, reject) =>
         asks.push({ refresh, resolve, reject }),
       ),
   } as unknown as IssuesGateway

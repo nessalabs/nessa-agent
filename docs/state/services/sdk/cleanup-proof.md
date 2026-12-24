@@ -58,7 +58,7 @@ A stop that joined a self-stop fence named the live attachment's generation,
 and its own confirmed finalization then retired that attachment and moved
 the generation. The proof was refused `AttachmentAuthorizationStale`, the
 gateway kept the conversation's slot stopping, and sends were refused
-`conversation_closed` until the 10 s resume retry (nessa-agent#1720).
+`session_closed` until the 10 s resume retry (nessa-agent#1720).
 
 ```mermaid
 stateDiagram-v2

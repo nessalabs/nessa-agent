@@ -6,60 +6,60 @@ use nessa_protocol::relay::RelayFrame;
 
 #[test]
 fn connection_reasons_keep_their_retained_failure_and_status_policy() {
-    use nessa_product_values::shapes::SessionCloseReason;
+    use nessa_product_values::shapes::ConnectionCloseReason;
     for (reason, expected, status) in [
         (
-            SessionCloseReason::HandshakeTimeout,
+            ConnectionCloseReason::HandshakeTimeout,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::TemporaryUnavailable,
+            ConnectionCloseReason::TemporaryUnavailable,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::GatewayRestarting,
+            ConnectionCloseReason::GatewayRestarting,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::GatewayOverloaded,
+            ConnectionCloseReason::GatewayOverloaded,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::TransportInterrupted,
+            ConnectionCloseReason::TransportInterrupted,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::ServerShutdown,
+            ConnectionCloseReason::ServerShutdown,
             ReadFailure::Unreachable,
             false,
         ),
         (
-            SessionCloseReason::ProtocolIncompatible,
+            ConnectionCloseReason::ProtocolIncompatible,
             ReadFailure::Protocol,
             false,
         ),
         (
-            SessionCloseReason::AuthenticationFailed,
+            ConnectionCloseReason::AuthenticationFailed,
             ReadFailure::Refused,
             true,
         ),
         (
-            SessionCloseReason::CredentialRevoked,
+            ConnectionCloseReason::CredentialRevoked,
             ReadFailure::Refused,
             true,
         ),
         (
-            SessionCloseReason::CredentialExpired,
+            ConnectionCloseReason::CredentialExpired,
             ReadFailure::Refused,
             true,
         ),
         (
-            SessionCloseReason::AuthorizationLost,
+            ConnectionCloseReason::AuthorizationLost,
             ReadFailure::Refused,
             true,
         ),
@@ -101,8 +101,8 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
     use crate::read_only_sync::infrastructure::gateway::tests::session::{
         connect, peer, request, send,
     };
-    use nessa_product_values::shapes::SessionCloseReason;
-    use nessa_product_values::shapes::SessionTermination;
+    use nessa_product_values::shapes::ConnectionCloseReason;
+    use nessa_product_values::shapes::ConnectionEnded;
     use nessa_protocol::product::passive_read::wire_scope;
     use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
     use serde_json::json;
@@ -142,7 +142,7 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
             let reading = request(socket);
             if during_page
                 && reading.method
-                    == nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    == nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
             {
                 send(
                     socket,
@@ -159,18 +159,18 @@ fn native_protocol_termination_during_records_ends_the_refresh() {
             assert_eq!(
                 reading.method,
                 if during_page {
-                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE
+                    nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS
                 } else {
-                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                 }
             );
             send(
                 socket,
                 OutgoingMessage::Event(
                     EventFrame::push(
-                        nessa_product_values::events::SESSION_TERMINATED,
-                        &SessionTermination {
-                            code: SessionCloseReason::ProtocolIncompatible,
+                        nessa_product_values::events::CONNECTION_ENDED,
+                        &ConnectionEnded {
+                            code: ConnectionCloseReason::ProtocolIncompatible,
                             retryable: false,
                             retry_after_ms: None,
                         },
@@ -799,8 +799,8 @@ fn dial_gateway_says_a_bad_address_and_carries_the_relays_answer() {
 #[test]
 fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
     use crate::read_only_sync::infrastructure::gateway::tests::session::{peer, send};
-    use nessa_product_values::shapes::SessionCloseReason;
-    use nessa_product_values::shapes::SessionTermination;
+    use nessa_product_values::shapes::ConnectionCloseReason;
+    use nessa_product_values::shapes::ConnectionEnded;
     use nessa_protocol::product::passive_read::wire_scope;
     use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
     use serde_json::json;
@@ -847,7 +847,7 @@ fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
                 let reading = RequestFrame::decode(&text).unwrap();
                 assert_eq!(
                     reading.method,
-                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
                 );
                 if success {
                     send(
@@ -865,9 +865,9 @@ fn one_shot_exits_release_only_their_own_shared_stop_sockets() {
                         socket,
                         OutgoingMessage::Event(
                             EventFrame::push(
-                                nessa_product_values::events::SESSION_TERMINATED,
-                                &SessionTermination {
-                                    code: SessionCloseReason::ProtocolIncompatible,
+                                nessa_product_values::events::CONNECTION_ENDED,
+                                &ConnectionEnded {
+                                    code: ConnectionCloseReason::ProtocolIncompatible,
                                     retryable: false,
                                     retry_after_ms: None,
                                 },
@@ -1001,13 +1001,13 @@ async fn a_warm_focused_read_asks_for_records_before_refreshing_catalogue_pages(
 #[tokio::test]
 async fn a_catalogue_refresh_continues_only_when_the_record_refusal_keeps_its_connection() {
     for method in [
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
+        nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
+        nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS,
     ] {
         for refusal in [
             RecordReadErrorCode::SourcePreparing,
             RecordReadErrorCode::WrongOwner,
-            RecordReadErrorCode::Forbidden,
+            RecordReadErrorCode::NotAllowed,
         ] {
             warm_focused_read(FocusedReadCase::Refused(method, refusal)).await;
         }
@@ -1072,7 +1072,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         let ask = request(socket);
         assert_eq!(
             ask.method,
-            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+            nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD
         );
         respond(
             socket,
@@ -1085,7 +1085,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         let ask = request(socket);
         assert_eq!(
             ask.method,
-            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE
+            nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS
         );
         let requested =
             decode_page_request(&serde_json::from_value(ask.params["request"].clone()).unwrap())
@@ -1184,7 +1184,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         let first = request(socket);
         assert_eq!(
             first.method,
-            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+            nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD
         );
         respond(
             socket,
@@ -1193,7 +1193,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         );
         match case {
             FocusedReadCase::Refused(method, error) => {
-                if method == nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE {
+                if method == nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS {
                     answer_record_head(socket, &first_scope, head);
                 }
                 let failed = request(socket);
@@ -1206,7 +1206,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
                         "one conversation",
                     )),
                 );
-                if error == RecordReadErrorCode::Forbidden {
+                if error == RecordReadErrorCode::NotAllowed {
                     assert!(socket.read_text().is_none());
                     return;
                 }
@@ -1219,7 +1219,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
                 let metadata = request(socket);
                 assert_eq!(
                     metadata.method,
-                    nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+                    nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD
                 );
                 if budget_expired {
                     clock.0.store(5_000, Ordering::SeqCst);
@@ -1237,7 +1237,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
             let metadata = request(socket);
             assert_eq!(
                 metadata.method,
-                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+                nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD
             );
             respond(
                 socket,
@@ -1248,7 +1248,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         let manifest = request(socket);
         assert_eq!(
             manifest.method,
-            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_MANIFEST
+            nessa_contract_sessions::methods::names::SESSIONS_LIST_CATALOG
         );
         respond(
             socket,
@@ -1258,7 +1258,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         let metadata = request(socket);
         assert_eq!(
             metadata.method,
-            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+            nessa_contract_sessions::methods::names::SESSIONS_GET_CATALOG_HEAD
         );
         respond(
             socket,
@@ -1282,7 +1282,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         .unwrap()
         .unwrap();
     match case {
-        FocusedReadCase::Refused(_, RecordReadErrorCode::Forbidden) => {
+        FocusedReadCase::Refused(_, RecordReadErrorCode::NotAllowed) => {
             assert_eq!(outcome, Err(ReadFailure::Refused));
             assert_eq!(progress.completed, 0);
         }
@@ -1444,8 +1444,8 @@ fn spec_follow_028_a_start_past_what_may_wait_keeps_no_place() {
                 "followId": "grants",
                 "more": true,
                 "change": {
-                    "conversationId": format!("conversation-{index}"),
-                    "grant": {"capabilities": "x".repeat(100_000), "policyRevision": "1"},
+                    "sessionId": format!("conversation-{index}"),
+                    "grant": {"capabilities": "x".repeat(100_000), "revision": "1"},
                 },
             });
             if index == 0 {
@@ -1490,7 +1490,7 @@ fn focusing_live_with_backfill_trims_two_views_and_counts_the_pending_open() {
     let (started, followed) = std::sync::mpsc::channel();
     let (opening, opening_peer) = peer(move |socket| {
         let asked = request(socket);
-        assert_eq!(asked.method, "conversation.followView");
+        assert_eq!(asked.method, "sessions.followView");
         started.send(()).unwrap();
         while socket.read_text().is_some() {}
     });

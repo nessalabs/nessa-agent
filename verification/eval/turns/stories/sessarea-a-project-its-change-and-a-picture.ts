@@ -89,7 +89,7 @@ export default story(
       git("commit", "-qm", "base")
       writeFileSync(join(folder, "a.txt"), "one\ntwo\n")
 
-      const { agents } = await client.agents.list()
+      const { items: agents } = await client.agents.list()
       const modelOf = (agent: string) => {
         const model = agents.find((each) => each.agent === agent)?.defaultModel
         assert.ok(model, `the gateway offers ${agent} with a model`)
@@ -103,46 +103,50 @@ export default story(
         coordinator: false,
       }
       const once = { requestId: `eval-project-${world.id}` }
-      const { channel } = await projects.create(asked, once)
-      const { channelId } = channel
-      assert.equal((await projects.create(asked, once)).channel.channelId, channelId)
+      const { project: channel } = await projects.create(asked, once)
+      const { projectId: channelId } = channel
+      assert.equal((await projects.create(asked, once)).project.projectId, channelId)
       await assert.rejects(
         projects.create({ ...asked, name: "Another" }, once),
-        refused("channel_request_conflict", "no"),
+        refused("request_reused", "no"),
       )
 
       const model = modelOf("kiro")
-      const set = await projects.setDefaults({ channelId, agent: "kiro", model })
-      assert.deepEqual([set.channel.agent, set.channel.model], ["kiro", model])
-      const on = await projects.setCoordinator({ channelId, on: true })
-      assert.equal(on.channel.coordinatorOn, true)
-      const home = { channelId, expectedVersion: channel.place.version, home: null }
-      assert.equal((await projects.setHome(home)).channel.place.homeBox, null)
-      const listed = (await projects.list({})).channels
-      assert.equal(listed[0]?.channelId, "default")
-      assert.equal(listed.find((each) => each.channelId === channelId)?.agent, "kiro")
+      const set = await projects.setDefaults({
+        projectId: channelId,
+        agent: "kiro",
+        model,
+      })
+      assert.deepEqual([set.project.agent, set.project.model], ["kiro", model])
+      const on = await projects.setCoordinator({ projectId: channelId, on: true })
+      assert.equal(on.project.coordinatorOn, true)
+      const home = { projectId, ifRevision: channel.place.revision, home: null }
+      assert.equal((await projects.setHome(home)).project.place.homeBox, null)
+      const listed = (await projects.list({})).items
+      assert.equal(listed[0]?.projectId, "default")
+      assert.equal(listed.find((each) => each.projectId === channelId)?.agent, "kiro")
 
-      const { icon } = await projects.getIcon({ channelId })
+      const { icon } = await projects.getIcon({ projectId: channelId })
       assert.equal(icon?.mediaType, "image/png")
       assert.deepEqual(Buffer.from(icon.data, "base64"), PICTURE)
 
-      const { pack } = await projects.packFolder({ channelId })
+      const { pack } = await projects.packFolder({ projectId: channelId })
       let packed = Buffer.alloc(0)
       while (packed.length < pack.size) {
-        const at = { channelId, digest: pack.digest, offset: packed.length }
+        const at = { projectId, digest: pack.digest, offset: packed.length }
         const { data } = await projects.readFolderPack(at)
         assert.ok(data, "a pack has bytes until its size")
         packed = Buffer.concat([packed, Buffer.from(data, "base64")])
       }
       assert.equal(sha256(packed), pack.digest)
-      const { channel: twin } = await projects.create({
+      const { project: twin } = await projects.create({
         ...asked,
         name: "Twin eval",
         folder: undefined,
-        twinOf: { gateway: "gw_eval", channel: channelId },
+        twinOf: { gateway: "gw_eval", project: channelId },
       })
       const seeded = await projects.writeFolderPack({
-        channelId: twin.channelId,
+        projectId: twin.projectId,
         digest: pack.digest,
         size: pack.size,
         offset: 0,
@@ -150,39 +154,50 @@ export default story(
       })
       assert.deepEqual(seeded, { received: pack.size, seeded: true })
 
-      const { conversationId } = await newChat(client, { agent: "kiro", channelId })
-      const change = await sessions.listChanges({ conversationId })
+      const { sessionId: conversationId } = await newChat(client, {
+        agent: "kiro",
+        projectId: channelId,
+      })
+      const change = await sessions.listChanges({ sessionId: conversationId })
       assert.equal(change.state, "ready")
       const { version } = change
       assert.ok(version)
       assert.deepEqual(
-        change.files?.map((file) => [file.path, file.status]),
+        change.items?.map((file) => [file.path, file.status]),
         [["a.txt", "modified"]],
       )
       const side = await sessions.readChangeFile({
-        conversationId,
+        sessionId: conversationId,
         version,
         path: "a.txt",
         side: "new",
-        oldBlob: change.files?.[0]?.oldBlob ?? null,
-        newBlob: change.files?.[0]?.newBlob ?? null,
+        oldBlob: change.items?.[0]?.oldBlob ?? null,
+        newBlob: change.items?.[0]?.newBlob ?? null,
         offset: 0,
         maxBytes: 100,
       })
       assert.equal(Buffer.from(side.data ?? "", "base64").toString(), "one\ntwo\n")
-      await sessions.setChangeGuide({ conversationId, version, guide: GUIDE })
-      const kept = await sessions.getChangeGuide({ conversationId })
+      await sessions.setChangeGuide({
+        sessionId: conversationId,
+        ifVersion: version,
+        guide: GUIDE,
+      })
+      const kept = await sessions.getChangeGuide({ sessionId: conversationId })
       assert.deepEqual([kept.version, kept.guide], [version, GUIDE])
       writeFileSync(join(folder, "a.txt"), "one\ntwo\nthree\n")
       await assert.rejects(
-        sessions.setChangeGuide({ conversationId, version, guide: GUIDE }),
-        refused("guide_stale", "no"),
+        sessions.setChangeGuide({
+          sessionId: conversationId,
+          ifVersion: version,
+          guide: GUIDE,
+        }),
+        refused("revision_moved", "no"),
       )
 
       const file = {
-        conversationId,
+        sessionId,
         digest: sha256(PICTURE),
-        mimeType: "image/png",
+        mediaType: "image/png",
         size: PICTURE.length,
       }
       const begin = async () => {

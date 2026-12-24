@@ -18,7 +18,7 @@ export const MAX_IMAGE_ATTACHMENT_BYTES = bounds.maxImageBytes
 export const MAX_MESSAGE_IMAGES = bounds.maxMessageImages
 /** Total image bytes one message may refer to: base64 of it must fit one 16 MiB agent frame. */
 export const MAX_MESSAGE_IMAGE_BYTES = bounds.maxMessageImageBytes
-/** `AttachmentBeginParams.size` maximum: what the upload path takes, whatever it becomes. */
+/** `AttachmentsBeginUploadParams.size` maximum: what the upload path takes, whatever it becomes. */
 export const MAX_UPLOAD_BYTES = bounds.maxUploadBytes
 /** `files` maxItems on send, steer, messages, and pending input. */
 export const MAX_MESSAGE_FILES = bounds.maxMessageFiles
@@ -26,7 +26,7 @@ export const MAX_MESSAGE_FILES = bounds.maxMessageFiles
 export const MAX_FILE_PATH_BYTES = bounds.maxFilePathBytes
 
 /**
- * The four encodings a message's image may be in — `ImageAttachment.mimeType`.
+ * The four encodings a message's image may be in — `ImageAttachment.mediaType`.
  * Exported once from this package. Storage is wider than this: see
  * {@link StoredAttachment}.
  */
@@ -70,7 +70,7 @@ export type StoredAttachment = {
 function exactReference(item: unknown): Record<string, unknown> | string {
   if (!item || typeof item !== "object" || Array.isArray(item))
     return "an attachment must be an object"
-  if (Object.keys(item).some((key) => !["digest", "mimeType", "size"].includes(key)))
+  if (Object.keys(item).some((key) => !["digest", "mediaType", "size"].includes(key)))
     return "an attachment has unknown fields"
   return item as Record<string, unknown>
 }
@@ -81,7 +81,7 @@ export function storedAttachmentProblem(item: unknown): string | undefined {
   if (typeof reference === "string") return reference
   if (!validDigest(reference.digest))
     return "an attachment digest must be sha256: and 64 lowercase hexadecimal digits"
-  if (!validMediaType(reference.mimeType))
+  if (!validMediaType(reference.mediaType))
     return "an attachment media type must be lowercase, without parameters"
   if (!validSize(reference.size, MAX_UPLOAD_BYTES))
     return `an attachment must contain 1-${MAX_UPLOAD_BYTES} bytes`
@@ -94,7 +94,7 @@ export function imageAttachmentProblem(item: unknown): string | undefined {
   if (typeof reference === "string") return reference
   if (!validDigest(reference.digest))
     return "an attachment digest must be sha256: and 64 lowercase hexadecimal digits"
-  if (!(IMAGE_ATTACHMENT_TYPES as readonly unknown[]).includes(reference.mimeType))
+  if (!(IMAGE_ATTACHMENT_TYPES as readonly unknown[]).includes(reference.mediaType))
     return "an attachment must be a PNG, JPEG, GIF, or WebP image"
   if (!validSize(reference.size, MAX_IMAGE_ATTACHMENT_BYTES))
     return `an image must contain 1-${MAX_IMAGE_ATTACHMENT_BYTES} bytes`
@@ -108,7 +108,7 @@ export function imageAttachmentProblem(item: unknown): string | undefined {
  * A stored PDF is a valid upload and no image.
  */
 export function asImageAttachment(stored: StoredAttachment): ImageAttachment | undefined {
-  const image = { digest: stored.digest, mimeType: stored.mimeType, size: stored.size }
+  const image = { digest: stored.digest, mediaType: stored.mimeType, size: stored.size }
   return imageAttachmentProblem(image) === undefined
     ? (image as ImageAttachment)
     : undefined
@@ -213,13 +213,13 @@ export function storedAttachment(value: unknown): StoredAttachment {
   return { digest, mimeType, size }
 }
 
-/** What `attachment.begin` answered, with each state carrying only what it means. */
+/** What `attachments.beginUpload` answered, with each state carrying only what it means. */
 export type AttachmentBeginReply =
   | { state: "stored"; stored: StoredAttachment }
   | { state: "upload_required"; ticket: string; expiresAtMs: number }
 
 /**
- * The answer to `attachment.begin`, with its fields checked against each other.
+ * The answer to `attachments.beginUpload`, with its fields checked against each other.
  *
  * Its shape is checked against the product schema where it arrives: every
  * field is always present, and "not here" is written as null. The stored
@@ -235,14 +235,15 @@ export function attachmentBegin(value: unknown, requestId: string): AttachmentBe
   if (item.requestId !== requestId)
     throw new Error("Attachment response belongs to another action")
   const noTicket = item.ticket === null && item.expiresAtMs === null
-  const noReference = item.digest === null && item.mimeType === null && item.size === null
+  const noReference =
+    item.digest === null && item.mediaType === null && item.size === null
   if (item.state === "stored") {
     if (!noTicket) throw new Error("Stored attachment response carries an upload ticket")
     return {
       state: "stored",
       stored: storedAttachment({
         digest: item.digest,
-        mimeType: item.mimeType,
+        mediaType: item.mediaType,
         size: item.size,
       }),
     }
@@ -264,7 +265,7 @@ export function attachmentBegin(value: unknown, requestId: string): AttachmentBe
 }
 
 /**
- * The bytes of one `artifact.read` answer, checked as far as one range can
+ * The bytes of one `artifacts.read` answer, checked as far as one range can
  * be: at the offset asked, and `data` canonical
  * standard base64 of exactly `length` bytes — what the gateway answers for a
  * range of the held file that starts there. Whether they are the file's bytes
@@ -336,15 +337,15 @@ export function uploadedFilesProblem(value: unknown): string | undefined {
       !file ||
       typeof file !== "object" ||
       Array.isArray(file) ||
-      ["digest", "mimeType", "size", "name"].some((key) => !Object.hasOwn(file, key)) ||
+      ["digest", "mediaType", "size", "name"].some((key) => !Object.hasOwn(file, key)) ||
       Object.keys(file).some(
-        (key) => !["digest", "mimeType", "size", "name"].includes(key),
+        (key) => !["digest", "mediaType", "size", "name"].includes(key),
       )
     )
       return "invalid uploaded file"
     const problem = storedAttachmentProblem({
       digest: file.digest,
-      mimeType: file.mimeType,
+      mediaType: file.mediaType,
       size: file.size,
     })
     if (problem) return problem

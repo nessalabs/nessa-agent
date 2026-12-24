@@ -60,7 +60,7 @@ window never counts rows to get them.
 A project's start holds open issues and ones closed in the last 14 days. A
 sub-issue closed long ago is in neither, so the rows would miss it. While an
 issue page is open, the window reads that issue's children with
-`issue.children`, a plain read, and holds each card it did not have **off the
+`issues.listChildren`, a plain read, and holds each card it did not have **off the
 board** (`offBoard`). The board and the list skip those. A card leaves
 `offBoard` only when the follow brings it, since then it is recent. Opening an old child's page reads it,
 and that read keeps it off the board too.
@@ -77,7 +77,7 @@ a new epoch.
 ```mermaid
 stateDiagram-v2
     [*] --> Want: page opened / new epoch
-    Want --> Reading: copy live / issue.children, cursor
+    Want --> Reading: copy live / issues.listChildren, cursor
     Reading --> Want: page answer, more left / keep higher numbers, move cursor
     Reading --> Complete: last page / keep higher numbers
     Reading --> Want: answer lost or retryable / retry later

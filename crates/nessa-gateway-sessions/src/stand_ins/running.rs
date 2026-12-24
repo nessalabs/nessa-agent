@@ -3,7 +3,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nessa_conversation::application::{ConversationCaller, ConversationModelSelection};
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_session_view::view::{
@@ -79,7 +79,7 @@ fn nothing(code: Code) -> NotRun {
 }
 
 const ANOTHER_REQUEST: NotRun = NotRun {
-    code: Code::ApprovalRequestConflict,
+    code: Code::RequestReused,
     applied: Applied::Unknown,
     beside: None,
 };
@@ -125,9 +125,9 @@ impl KeptRunning {
         let chat = chats
             .get_mut(&opened.chat)
             .filter(|chat| chat.owner == who(&opened.acting))
-            .ok_or(nothing(Code::ConversationNotFound))?;
+            .ok_or(nothing(Code::SessionNotFound))?;
         if chat.deleted {
-            return Err(nothing(Code::ConversationDeleted));
+            return Err(nothing(Code::SessionDeleted));
         }
         run(chat, opened.acting.action_id)
     }
@@ -231,7 +231,7 @@ impl HowItRuns for KeptRunning {
                 .as_mut()
                 .ok_or(nothing(Code::EnvironmentNotConfigured))?;
             if expected_lease.is_some_and(|expected| expected != *lease) {
-                return Err(nothing(Code::ConversationConfigurationChanged));
+                return Err(nothing(Code::SessionSetupChanged));
             }
             *lease += 1;
             sandbox.generation += 1;

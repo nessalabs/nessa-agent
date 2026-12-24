@@ -5,7 +5,7 @@ use crate::view::{DecisionActor, OwnerAsk, OwnerDecisionOutcome, Settlement};
 ///
 /// Derived from the first message a person sends, and then kept: a later
 /// message does not rename the conversation, and a person who renames it
-/// replaces it ([`ConversationSummary::after_renaming`]).
+/// replaces it ([`SessionSummary::after_renaming`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationTitle(String);
 impl ConversationTitle {

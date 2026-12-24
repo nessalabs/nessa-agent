@@ -230,7 +230,7 @@ state and a chat's choice of account have their own pages.
 
 | Fact | Owner | Others |
 | --- | --- | --- |
-| Which accounts exist, their labels and revisions | The account registry's rows in the gateway store | Read through `agentAccount.list` |
+| Which accounts exist, their labels and revisions | The account registry's rows in the gateway store | Read through `agentAccounts.list` |
 | An account's folder on disk | The account registry (made on add, deleted on remove, by the sweep after a removal, or by the start sweep) | The agent writes its own login inside it; a sign-in the person runs in a terminal may write there too |
 | The login inside a folder | The agent's own login and logout | Nessa never reads or copies it |
 | Whether an opening may use an account | The one admission, in the step that grants the lease | No opening keeps its own copy of the answer, and none goes around the admission: not a turn, the eraser, a status check or a logout |

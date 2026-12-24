@@ -1162,7 +1162,7 @@ async fn reads(refuse: bool) {
 
     // R14: B enrolls once more and is approved. Forgetting A while a read of
     // it is held stops that read and goes ahead, rather than answering
-    // `peer_busy`: the record and the cache are gone.
+    // `busy`: the record and the cache are gone.
     let (_, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
     follow_granted(&b, key, std::slice::from_ref(&y)).await;
@@ -1342,7 +1342,7 @@ async fn records_land_in_turn_order() {
 /// R18: a store that stalls holds an owner command no longer than its own
 /// audit deadline. The cycle's record is queued under the turn and the
 /// writer stalls on it; the forget's intent waits behind it, in order, and is
-/// answered `peer_audit_unavailable` once B's clock passes the deadline, with
+/// answered `audit_unavailable` once B's clock passes the deadline, with
 /// nothing removed. Once the store answers, every record lands in sequence
 /// and the forget goes ahead.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1417,7 +1417,7 @@ async fn stalled_audit(
     let (key, reader) = enroll(&a, &b, &relay, true).await;
     let reader = reader.unwrap();
     let conversation = a.conversation().await;
-    // Store the rule directly. `peer.follow` would take the stalled audit's
+    // Store the rule directly. `peerGateways.setCopied` would take the stalled audit's
     // next sequence and never return.
     b.peers
         .records()
@@ -1581,7 +1581,7 @@ fn filler() -> PeerAuditRecord {
 }
 
 /// R21: a full audit queue answers at once, on a clock that never moves. An
-/// owner command is refused `peer_audit_unavailable` before it dials or
+/// owner command is refused `audit_unavailable` before it dials or
 /// removes anything; a poller change still lands, and its record, refused,
 /// is logged and never written.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -2989,7 +2989,7 @@ async fn a_granted_chat_opens_from_the_peer_cache() {
     let ids: Vec<_> = listed
         .rows
         .iter()
-        .map(|row| row.conversation_id.clone())
+        .map(|row| row.session_id.clone())
         .collect();
     assert!(ids.contains(&claude.to_string()));
     assert!(ids.contains(&codex.to_string()));
@@ -3011,7 +3011,7 @@ async fn a_granted_chat_opens_from_the_peer_cache() {
     let ids: Vec<_> = listed
         .rows
         .iter()
-        .map(|row| row.conversation_id.clone())
+        .map(|row| row.session_id.clone())
         .collect();
     assert!(!ids.contains(&claude.to_string()));
     assert!(ids.contains(&codex.to_string()));

@@ -256,7 +256,7 @@ impl OrgLinkStore for LocalConversationStore {
                       request, changed_at_ms) \
                      SELECT organization_id, resource_kind, resource_id, subject_kind, \
                        subject_id, role, NULL, ends_at_ms, NULL, 1, ?2, \
-                       'org.unlink:' || ?3 || ':' || subject_kind || ':' || subject_id, ?3 \
+                       'organization.unlink:' || ?3 || ':' || subject_kind || ':' || subject_id, ?3 \
                      FROM grants.resource_shares \
                      WHERE substr(subject_id, 1, length(?1)) = ?1",
                     params![prefix, by.as_str(), at],

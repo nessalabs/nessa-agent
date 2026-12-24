@@ -14,8 +14,8 @@
 //! - history reads are per view.
 //!
 //! ```text
-//! window ── terminal.focus {view, cols, rows} ──▶ TerminalHub ── resize? ──▶ helper
-//! window ◀── terminal.output {view, frame} ◀── TerminalLink queue ◀────────── helper
+//! window ── terminals.focus {view, cols, rows} ──▶ TerminalHub ── resize? ──▶ helper
+//! window ◀── terminals.outputAdded {view, frame} ◀── TerminalLink queue ◀────────── helper
 //! ```
 //!
 //! A program in a terminal may ask to come back after the gateway restarts

@@ -115,7 +115,9 @@ it("[ENTORG-030|test|withdraw-invite] withdrawing asks the gateway and rereads t
 })
 
 it("[ENTORG-030|test|refusal-shown] a refused change says why and keeps the list", async () => {
-  const admin = fake({ run: vi.fn(() => Promise.reject(new AdminRefusal("forbidden"))) })
+  const admin = fake({
+    run: vi.fn(() => Promise.reject(new AdminRefusal("not_allowed"))),
+  })
   await show(admin, <Sections isAdmin />)
   await click(button("Withdraw", host))
   expect(text()).toContain("Only an enterprise admin can change this.")

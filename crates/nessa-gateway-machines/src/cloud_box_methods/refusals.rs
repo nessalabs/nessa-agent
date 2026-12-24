@@ -1,6 +1,6 @@
 use nessa_contract_machines::methods::{
-    CloudBoxesCreateError, CloudBoxesDeleteError, CloudBoxesEnsureError, CloudBoxesListError,
-    CloudBoxesRemoveError, CloudBoxesRenameError, CloudBoxesSleepError, CloudBoxesWakeError,
+    BoxesCreateError, BoxesDeleteError, BoxesEnsureError, BoxesListError, BoxesRemoveError,
+    BoxesRenameError, BoxesSleepError, BoxesWakeError,
 };
 use nessa_contract_machines::shapes::CloudBoxErrorCode;
 use nessa_gateway_frame::Refused;
@@ -32,97 +32,97 @@ macro_rules! from_box_error {
 }
 
 from_box_error! {
-    CloudBoxesListError {
-        CloudBoxStorageUnavailable
+    BoxesListError {
+        Unavailable
     } never {
-        VaultLocked CloudNotConfigured CloudBoxNotFound CloudBoxAlreadyExists
-        CloudBoxNotActive CloudBoxActiveWork CloudBoxInUse CloudBoxStopping
-        CloudBoxStillRunning CloudBoxBeingRemoved CloudBoxOnAnotherAccount
-        CloudBoxOnThisAccount CloudBoxNotOffered CloudBoxNotRunning CloudBoxHeld
-        CloudBoxSignInRefused CloudBoxNoFunds CloudBoxAccountNotReady CloudBoxNoClearAnswer
-        CloudBoxSeveralMachines CloudBoxStillBeingSetUp CloudBoxAdmissionRefused
-        CloudBoxMachineGone CloudBoxAnotherMachine CloudBoxLostItsLabel CloudBoxImageMissing
-        CloudBoxBootstrapFailed
+        VaultLocked BoxProviderNotConnected BoxNotFound BoxExists
+        BoxNotActive BoxActiveWork BoxInUse BoxStopping
+        BoxStillRunning BoxBeingRemoved BoxOnAnotherAccount
+        BoxOnThisAccount BoxNotOffered BoxNotRunning BoxHeld
+        BoxSignInRefused BoxNoFunds BoxAccountNotReady BoxNoClearAnswer
+        BoxSeveralMachines BoxStillBeingSetUp BoxAdmissionRefused
+        BoxMachineGone BoxAnotherMachine BoxLostItsLabel BoxImageMissing
+        BoxBootstrapFailed
     }
-    CloudBoxesCreateError {
-        VaultLocked CloudNotConfigured CloudBoxNotFound CloudBoxAlreadyExists
-        CloudBoxNotActive CloudBoxStopping CloudBoxBeingRemoved CloudBoxOnAnotherAccount
-        CloudBoxNotOffered CloudBoxNotRunning CloudBoxHeld CloudBoxSignInRefused
-        CloudBoxNoFunds CloudBoxAccountNotReady CloudBoxNoClearAnswer
-        CloudBoxSeveralMachines CloudBoxStillBeingSetUp CloudBoxAdmissionRefused
-        CloudBoxMachineGone CloudBoxAnotherMachine CloudBoxLostItsLabel CloudBoxImageMissing
-        CloudBoxBootstrapFailed CloudBoxStorageUnavailable
+    BoxesCreateError {
+        VaultLocked BoxProviderNotConnected BoxNotFound BoxExists
+        BoxNotActive BoxStopping BoxBeingRemoved BoxOnAnotherAccount
+        BoxNotOffered BoxNotRunning BoxHeld BoxSignInRefused
+        BoxNoFunds BoxAccountNotReady BoxNoClearAnswer
+        BoxSeveralMachines BoxStillBeingSetUp BoxAdmissionRefused
+        BoxMachineGone BoxAnotherMachine BoxLostItsLabel BoxImageMissing
+        BoxBootstrapFailed Unavailable
     } never {
-        CloudBoxActiveWork CloudBoxInUse CloudBoxStillRunning CloudBoxOnThisAccount
+        BoxActiveWork BoxInUse BoxStillRunning BoxOnThisAccount
     }
-    CloudBoxesEnsureError {
-        VaultLocked CloudNotConfigured CloudBoxNotActive CloudBoxStopping
-        CloudBoxBeingRemoved CloudBoxOnAnotherAccount CloudBoxNotOffered CloudBoxNotRunning
-        CloudBoxHeld CloudBoxSignInRefused CloudBoxNoFunds CloudBoxAccountNotReady
-        CloudBoxNoClearAnswer CloudBoxSeveralMachines CloudBoxStillBeingSetUp
-        CloudBoxAdmissionRefused CloudBoxMachineGone CloudBoxAnotherMachine
-        CloudBoxLostItsLabel CloudBoxImageMissing CloudBoxBootstrapFailed
-        CloudBoxStorageUnavailable
+    BoxesEnsureError {
+        VaultLocked BoxProviderNotConnected BoxNotActive BoxStopping
+        BoxBeingRemoved BoxOnAnotherAccount BoxNotOffered BoxNotRunning
+        BoxHeld BoxSignInRefused BoxNoFunds BoxAccountNotReady
+        BoxNoClearAnswer BoxSeveralMachines BoxStillBeingSetUp
+        BoxAdmissionRefused BoxMachineGone BoxAnotherMachine
+        BoxLostItsLabel BoxImageMissing BoxBootstrapFailed
+        Unavailable
     } never {
-        CloudBoxNotFound CloudBoxAlreadyExists CloudBoxActiveWork CloudBoxInUse
-        CloudBoxStillRunning CloudBoxOnThisAccount
+        BoxNotFound BoxExists BoxActiveWork BoxInUse
+        BoxStillRunning BoxOnThisAccount
     }
-    CloudBoxesWakeError {
-        VaultLocked CloudNotConfigured CloudBoxNotFound CloudBoxNotActive CloudBoxStopping
-        CloudBoxBeingRemoved CloudBoxOnAnotherAccount CloudBoxNotOffered CloudBoxNotRunning
-        CloudBoxHeld CloudBoxSignInRefused CloudBoxNoFunds CloudBoxAccountNotReady
-        CloudBoxNoClearAnswer CloudBoxSeveralMachines CloudBoxStillBeingSetUp
-        CloudBoxAdmissionRefused CloudBoxMachineGone CloudBoxAnotherMachine
-        CloudBoxLostItsLabel CloudBoxBootstrapFailed CloudBoxStorageUnavailable
+    BoxesWakeError {
+        VaultLocked BoxProviderNotConnected BoxNotFound BoxNotActive BoxStopping
+        BoxBeingRemoved BoxOnAnotherAccount BoxNotOffered BoxNotRunning
+        BoxHeld BoxSignInRefused BoxNoFunds BoxAccountNotReady
+        BoxNoClearAnswer BoxSeveralMachines BoxStillBeingSetUp
+        BoxAdmissionRefused BoxMachineGone BoxAnotherMachine
+        BoxLostItsLabel BoxBootstrapFailed Unavailable
     } never {
-        CloudBoxAlreadyExists CloudBoxActiveWork CloudBoxInUse CloudBoxStillRunning
-        CloudBoxOnThisAccount CloudBoxImageMissing
+        BoxExists BoxActiveWork BoxInUse BoxStillRunning
+        BoxOnThisAccount BoxImageMissing
     }
-    CloudBoxesSleepError {
-        VaultLocked CloudNotConfigured CloudBoxNotFound CloudBoxNotActive CloudBoxActiveWork
-        CloudBoxStopping CloudBoxStillRunning CloudBoxBeingRemoved CloudBoxOnAnotherAccount
-        CloudBoxNotOffered CloudBoxNotRunning CloudBoxHeld CloudBoxSignInRefused
-        CloudBoxNoFunds CloudBoxAccountNotReady CloudBoxNoClearAnswer
-        CloudBoxSeveralMachines CloudBoxMachineGone CloudBoxBootstrapFailed
-        CloudBoxStorageUnavailable
+    BoxesSleepError {
+        VaultLocked BoxProviderNotConnected BoxNotFound BoxNotActive BoxActiveWork
+        BoxStopping BoxStillRunning BoxBeingRemoved BoxOnAnotherAccount
+        BoxNotOffered BoxNotRunning BoxHeld BoxSignInRefused
+        BoxNoFunds BoxAccountNotReady BoxNoClearAnswer
+        BoxSeveralMachines BoxMachineGone BoxBootstrapFailed
+        Unavailable
     } never {
-        CloudBoxAlreadyExists CloudBoxInUse CloudBoxOnThisAccount CloudBoxStillBeingSetUp
-        CloudBoxAdmissionRefused CloudBoxAnotherMachine CloudBoxLostItsLabel
-        CloudBoxImageMissing
+        BoxExists BoxInUse BoxOnThisAccount BoxStillBeingSetUp
+        BoxAdmissionRefused BoxAnotherMachine BoxLostItsLabel
+        BoxImageMissing
     }
-    CloudBoxesRenameError {
-        CloudBoxNotFound CloudBoxBeingRemoved CloudBoxStorageUnavailable
+    BoxesRenameError {
+        BoxNotFound BoxBeingRemoved Unavailable
     } never {
-        VaultLocked CloudNotConfigured CloudBoxAlreadyExists CloudBoxNotActive
-        CloudBoxActiveWork CloudBoxInUse CloudBoxStopping CloudBoxStillRunning
-        CloudBoxOnAnotherAccount CloudBoxOnThisAccount CloudBoxNotOffered CloudBoxNotRunning
-        CloudBoxHeld CloudBoxSignInRefused CloudBoxNoFunds CloudBoxAccountNotReady
-        CloudBoxNoClearAnswer CloudBoxSeveralMachines CloudBoxStillBeingSetUp
-        CloudBoxAdmissionRefused CloudBoxMachineGone CloudBoxAnotherMachine
-        CloudBoxLostItsLabel CloudBoxImageMissing CloudBoxBootstrapFailed
+        VaultLocked BoxProviderNotConnected BoxExists BoxNotActive
+        BoxActiveWork BoxInUse BoxStopping BoxStillRunning
+        BoxOnAnotherAccount BoxOnThisAccount BoxNotOffered BoxNotRunning
+        BoxHeld BoxSignInRefused BoxNoFunds BoxAccountNotReady
+        BoxNoClearAnswer BoxSeveralMachines BoxStillBeingSetUp
+        BoxAdmissionRefused BoxMachineGone BoxAnotherMachine
+        BoxLostItsLabel BoxImageMissing BoxBootstrapFailed
     }
-    CloudBoxesDeleteError {
-        VaultLocked CloudNotConfigured CloudBoxNotFound CloudBoxNotActive CloudBoxInUse
-        CloudBoxBeingRemoved CloudBoxOnAnotherAccount CloudBoxNotOffered CloudBoxHeld
-        CloudBoxSignInRefused CloudBoxNoFunds CloudBoxAccountNotReady CloudBoxNoClearAnswer
-        CloudBoxSeveralMachines CloudBoxMachineGone CloudBoxStorageUnavailable
+    BoxesDeleteError {
+        VaultLocked BoxProviderNotConnected BoxNotFound BoxNotActive BoxInUse
+        BoxBeingRemoved BoxOnAnotherAccount BoxNotOffered BoxHeld
+        BoxSignInRefused BoxNoFunds BoxAccountNotReady BoxNoClearAnswer
+        BoxSeveralMachines BoxMachineGone Unavailable
     } never {
-        CloudBoxAlreadyExists CloudBoxActiveWork CloudBoxStopping CloudBoxStillRunning
-        CloudBoxOnThisAccount CloudBoxNotRunning CloudBoxStillBeingSetUp
-        CloudBoxAdmissionRefused CloudBoxAnotherMachine CloudBoxLostItsLabel
-        CloudBoxImageMissing CloudBoxBootstrapFailed
+        BoxExists BoxActiveWork BoxStopping BoxStillRunning
+        BoxOnThisAccount BoxNotRunning BoxStillBeingSetUp
+        BoxAdmissionRefused BoxAnotherMachine BoxLostItsLabel
+        BoxImageMissing BoxBootstrapFailed
     }
-    CloudBoxesRemoveError {
-        VaultLocked CloudBoxNotFound CloudBoxNotActive CloudBoxInUse CloudBoxOnThisAccount
-        CloudBoxNotOffered CloudBoxHeld CloudBoxSignInRefused CloudBoxNoFunds CloudBoxAccountNotReady
-        CloudBoxNoClearAnswer CloudBoxStorageUnavailable
+    BoxesRemoveError {
+        VaultLocked BoxNotFound BoxNotActive BoxInUse BoxOnThisAccount
+        BoxNotOffered BoxHeld BoxSignInRefused BoxNoFunds BoxAccountNotReady
+        BoxNoClearAnswer Unavailable
     } never {
-        CloudNotConfigured CloudBoxAlreadyExists CloudBoxActiveWork CloudBoxStopping
-        CloudBoxStillRunning CloudBoxBeingRemoved CloudBoxOnAnotherAccount
-        CloudBoxNotRunning CloudBoxSeveralMachines
-        CloudBoxStillBeingSetUp CloudBoxAdmissionRefused CloudBoxMachineGone
-        CloudBoxAnotherMachine CloudBoxLostItsLabel CloudBoxImageMissing
-        CloudBoxBootstrapFailed
+        BoxProviderNotConnected BoxExists BoxActiveWork BoxStopping
+        BoxStillRunning BoxBeingRemoved BoxOnAnotherAccount
+        BoxNotRunning BoxSeveralMachines
+        BoxStillBeingSetUp BoxAdmissionRefused BoxMachineGone
+        BoxAnotherMachine BoxLostItsLabel BoxImageMissing
+        BoxBootstrapFailed
     }
 }
 
@@ -132,25 +132,25 @@ fn code(error: &CloudBoxError) -> CloudBoxErrorCode {
             CloudBoxErrorCode::InvalidRequest
         }
         CloudBoxError::VaultLocked => CloudBoxErrorCode::VaultLocked,
-        CloudBoxError::AccountDisconnected => CloudBoxErrorCode::CloudNotConfigured,
-        CloudBoxError::OnAnotherAccount => CloudBoxErrorCode::CloudBoxOnAnotherAccount,
-        CloudBoxError::OnThisAccount => CloudBoxErrorCode::CloudBoxOnThisAccount,
-        CloudBoxError::NotFound => CloudBoxErrorCode::CloudBoxNotFound,
-        CloudBoxError::AlreadyExists => CloudBoxErrorCode::CloudBoxAlreadyExists,
-        CloudBoxError::NotActive => CloudBoxErrorCode::CloudBoxNotActive,
-        CloudBoxError::BeingRemoved => CloudBoxErrorCode::CloudBoxBeingRemoved,
-        CloudBoxError::ActiveWorkInFlight => CloudBoxErrorCode::CloudBoxActiveWork,
-        CloudBoxError::InUse => CloudBoxErrorCode::CloudBoxInUse,
-        CloudBoxError::StopUnsettled => CloudBoxErrorCode::CloudBoxStopping,
-        CloudBoxError::StillRunning => CloudBoxErrorCode::CloudBoxStillRunning,
-        CloudBoxError::ImageMissing => CloudBoxErrorCode::CloudBoxImageMissing,
-        CloudBoxError::MachineGone => CloudBoxErrorCode::CloudBoxMachineGone,
-        CloudBoxError::AnotherMachine => CloudBoxErrorCode::CloudBoxAnotherMachine,
-        CloudBoxError::LostItsLabel => CloudBoxErrorCode::CloudBoxLostItsLabel,
+        CloudBoxError::AccountDisconnected => CloudBoxErrorCode::BoxProviderNotConnected,
+        CloudBoxError::OnAnotherAccount => CloudBoxErrorCode::BoxOnAnotherAccount,
+        CloudBoxError::OnThisAccount => CloudBoxErrorCode::BoxOnThisAccount,
+        CloudBoxError::NotFound => CloudBoxErrorCode::BoxNotFound,
+        CloudBoxError::AlreadyExists => CloudBoxErrorCode::BoxExists,
+        CloudBoxError::NotActive => CloudBoxErrorCode::BoxNotActive,
+        CloudBoxError::BeingRemoved => CloudBoxErrorCode::BoxBeingRemoved,
+        CloudBoxError::ActiveWorkInFlight => CloudBoxErrorCode::BoxActiveWork,
+        CloudBoxError::InUse => CloudBoxErrorCode::BoxInUse,
+        CloudBoxError::StopUnsettled => CloudBoxErrorCode::BoxStopping,
+        CloudBoxError::StillRunning => CloudBoxErrorCode::BoxStillRunning,
+        CloudBoxError::ImageMissing => CloudBoxErrorCode::BoxImageMissing,
+        CloudBoxError::MachineGone => CloudBoxErrorCode::BoxMachineGone,
+        CloudBoxError::AnotherMachine => CloudBoxErrorCode::BoxAnotherMachine,
+        CloudBoxError::LostItsLabel => CloudBoxErrorCode::BoxLostItsLabel,
         CloudBoxError::Machine(error) => machine_code(error),
-        CloudBoxError::SetupFailed(_) => CloudBoxErrorCode::CloudBoxBootstrapFailed,
+        CloudBoxError::SetupFailed(_) => CloudBoxErrorCode::BoxBootstrapFailed,
         CloudBoxError::RecordUnavailable(_) | CloudBoxError::AuditDeliveryFailed { .. } => {
-            CloudBoxErrorCode::CloudBoxStorageUnavailable
+            CloudBoxErrorCode::Unavailable
         }
     }
 }
@@ -158,22 +158,22 @@ fn code(error: &CloudBoxError) -> CloudBoxErrorCode {
 fn machine_code(error: &MachineError) -> CloudBoxErrorCode {
     match error {
         MachineError::InvalidInput | MachineError::NotOffered(_) => {
-            CloudBoxErrorCode::CloudBoxNotOffered
+            CloudBoxErrorCode::BoxNotOffered
         }
-        MachineError::NotRunning => CloudBoxErrorCode::CloudBoxNotRunning,
-        MachineError::Held | MachineError::MoveEnded => CloudBoxErrorCode::CloudBoxHeld,
-        MachineError::Unauthorized => CloudBoxErrorCode::CloudBoxSignInRefused,
-        MachineError::Funds => CloudBoxErrorCode::CloudBoxNoFunds,
-        MachineError::EnvironmentUnavailable => CloudBoxErrorCode::CloudBoxAccountNotReady,
-        MachineError::Ambiguous => CloudBoxErrorCode::CloudBoxSeveralMachines,
+        MachineError::NotRunning => CloudBoxErrorCode::BoxNotRunning,
+        MachineError::Held | MachineError::MoveEnded => CloudBoxErrorCode::BoxHeld,
+        MachineError::Unauthorized => CloudBoxErrorCode::BoxSignInRefused,
+        MachineError::Funds => CloudBoxErrorCode::BoxNoFunds,
+        MachineError::EnvironmentUnavailable => CloudBoxErrorCode::BoxAccountNotReady,
+        MachineError::Ambiguous => CloudBoxErrorCode::BoxSeveralMachines,
         MachineError::AdmissionRejected(refused) if refused.cause == RefusalCause::Pending => {
-            CloudBoxErrorCode::CloudBoxStillBeingSetUp
+            CloudBoxErrorCode::BoxStillBeingSetUp
         }
-        MachineError::AdmissionRejected(_) => CloudBoxErrorCode::CloudBoxAdmissionRefused,
-        MachineError::Missing => CloudBoxErrorCode::CloudBoxMachineGone,
-        MachineError::KeyRetired => CloudBoxErrorCode::CloudBoxBeingRemoved,
-        MachineError::Records => CloudBoxErrorCode::CloudBoxStorageUnavailable,
-        _ => CloudBoxErrorCode::CloudBoxNoClearAnswer,
+        MachineError::AdmissionRejected(_) => CloudBoxErrorCode::BoxAdmissionRefused,
+        MachineError::Missing => CloudBoxErrorCode::BoxMachineGone,
+        MachineError::KeyRetired => CloudBoxErrorCode::BoxBeingRemoved,
+        MachineError::Records => CloudBoxErrorCode::Unavailable,
+        _ => CloudBoxErrorCode::BoxNoClearAnswer,
     }
 }
 

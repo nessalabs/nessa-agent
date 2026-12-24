@@ -2158,7 +2158,7 @@ async fn live_notes(
     apps: &InstalledApps,
     package: &InlinePackage,
     digest: &str,
-    turned_off: Vec<nessa_types::app_rights::AppRight>,
+    turned_off: Vec<nessa_types::app_rights::PluginRight>,
 ) {
     apps.install(
         owner(),
@@ -2190,8 +2190,8 @@ fn approved_by_person(digest: &str) -> nessa_installed_apps::application::Update
 
 #[tokio::test]
 async fn spec_appright_004_an_install_that_names_no_choice_leaves_what_reaches_everywhere_off() {
-    use nessa_types::app_rights::AppRight;
-    for right in AppRight::ALL {
+    use nessa_types::app_rights::PluginRight;
+    for right in PluginRight::ALL {
         let name = right.as_str();
         let wide = name.ends_with(".everywhere") || name == "everything";
         for (turned_off, off) in [
@@ -2228,11 +2228,11 @@ async fn spec_appright_004_an_install_that_names_no_choice_leaves_what_reaches_e
 #[tokio::test]
 async fn spec_appright_004_an_approved_update_that_names_no_choice_turns_nothing_wide_on() {
     use nessa_installed_apps::application::{UpdateApproval, UpdateOutcome};
-    use nessa_types::app_rights::AppRight::{self, *};
+    use nessa_types::app_rights::PluginRight::{self, *};
     type Case = (
-        &'static [AppRight],
-        &'static [AppRight],
-        &'static [AppRight],
+        &'static [PluginRight],
+        &'static [PluginRight],
+        &'static [PluginRight],
         &'static [&'static str],
     );
     let cases: [Case; 8] = [
@@ -2282,7 +2282,7 @@ async fn spec_appright_004_an_approved_update_that_names_no_choice_turns_nothing
     ];
     for (first, off, next, expected) in cases {
         let (_folder, apps, _audit) = apps_with_credentials();
-        let named = |rights: &[AppRight]| -> Vec<&str> {
+        let named = |rights: &[PluginRight]| -> Vec<&str> {
             rights.iter().map(|right| right.as_str()).collect()
         };
         let (package, digest) = version_of(&apps, "1.0.0", &named(first), &[], None).await;
@@ -2405,7 +2405,7 @@ async fn spec_plugin_005_blocked_cannot_set_up() {
 async fn spec_plugin_005_local_update_asks_again() {
     use nessa_apps_core::update::VersionTrust;
     use nessa_installed_apps::application::{UpdateApprover, UpdateOutcome};
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_folder, apps, audit) = apps_with_credentials();
     let (first, first_digest) = version_of(
         &apps,
@@ -2423,7 +2423,7 @@ async fn spec_plugin_005_local_update_asks_again() {
         Some("apps.example.com"),
     )
     .await;
-    live_notes(&apps, &first, &first_digest, vec![AppRight::ChatsChange]).await;
+    live_notes(&apps, &first, &first_digest, vec![PluginRight::ChatsChange]).await;
     let before = apps.read_setup(&id("notes")).await.unwrap();
     let chats = Chats::default();
     chats.hold("app:owner:notes", "n1", true);
@@ -2443,7 +2443,7 @@ async fn spec_plugin_005_local_update_asks_again() {
         (
             next_digest.as_str(),
             VersionTrust::Local,
-            vec![AppRight::ChatsChange]
+            vec![PluginRight::ChatsChange]
         )
     );
     assert_eq!(held_digest(&apps).await, first_digest, "nothing installed");
@@ -2504,7 +2504,7 @@ async fn spec_plugin_005_local_update_asks_again() {
             &next,
             Some(nessa_installed_apps::application::UpdateApproval {
                 reviewed_digest: next_digest.clone(),
-                turned_off: Some(vec![AppRight::ChatsRead]),
+                turned_off: Some(vec![PluginRight::ChatsRead]),
             }),
         )
         .await
@@ -2576,7 +2576,7 @@ async fn spec_plugin_005_local_update_asks_again() {
 #[tokio::test]
 async fn spec_plugin_005_wider_update_asks_again() {
     use nessa_installed_apps::application::{UpdateApprover, UpdateOutcome};
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_folder, apps, audit) = apps_with_credentials();
     let (first, first_digest) = version_of(
         &apps,
@@ -2629,7 +2629,7 @@ async fn spec_plugin_005_wider_update_asks_again() {
             .await
             .unwrap();
     }
-    live_notes(&apps, &first, &first_digest, vec![AppRight::ChatsChange]).await;
+    live_notes(&apps, &first, &first_digest, vec![PluginRight::ChatsChange]).await;
 
     let on_check = apps
         .update(owner(), None, "u1".into(), &same, None)
@@ -2861,7 +2861,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
     use nessa_apps_core::shipped::SHIPPED;
     use nessa_apps_core::update::VersionTrust;
     use nessa_installed_apps::application::{UpdateApproval, UpdateOutcome};
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_folder, apps, _audit) = apps_with_credentials();
     let shipped = SHIPPED[1];
     let offered = || async {
@@ -2883,7 +2883,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
         shipped.app,
         shipped.digest,
         SetupChoice {
-            turned_off: Some(vec![AppRight::ChatsChange]),
+            turned_off: Some(vec![PluginRight::ChatsChange]),
             sidebar: true,
         },
     )
@@ -2905,7 +2905,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
             &other,
             Some(UpdateApproval {
                 reviewed_digest: other_digest.clone(),
-                turned_off: Some(vec![AppRight::ChatsChange]),
+                turned_off: Some(vec![PluginRight::ChatsChange]),
             }),
         )
         .await
@@ -2958,7 +2958,7 @@ async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_up
         &other,
         Some(UpdateApproval {
             reviewed_digest: other_digest,
-            turned_off: Some(vec![AppRight::ChatsChange]),
+            turned_off: Some(vec![PluginRight::ChatsChange]),
         }),
     )
     .await
@@ -3058,7 +3058,7 @@ async fn spec_plugin_018_an_app_another_window_added_is_not_added_again() {
             &read.package,
             &digest,
             SetupChoice {
-                turned_off: Some(vec![nessa_types::app_rights::AppRight::ChatsRead]),
+                turned_off: Some(vec![nessa_types::app_rights::PluginRight::ChatsRead]),
                 sidebar: false,
             },
         )
@@ -3763,7 +3763,7 @@ fn asked_before_rights(folder: &std::path::Path, asked: &str, off: &str) {
 #[tokio::test]
 async fn spec_appright_006_an_update_asks_for_a_right_the_old_names_did_not_give() {
     use nessa_installed_apps::application::UpdateOutcome;
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_starting, starter, _) = apps();
     let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
     let asks = ["artifacts.change", "chats.change", "issues.change"];
@@ -3782,13 +3782,13 @@ async fn spec_appright_006_an_update_asks_for_a_right_the_old_names_did_not_give
     else {
         panic!("the update installed without asking: {answered:?}");
     };
-    assert_eq!(added, [AppRight::ChatsChange]);
+    assert_eq!(added, [PluginRight::ChatsChange]);
     assert_eq!(turned_off, []);
 }
 
 #[tokio::test]
 async fn spec_appright_006_a_rewrite_of_old_permissions_is_recorded_once_before_a_change() {
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_starting, starter, _) = apps();
     let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
     let folder = tempfile::tempdir().unwrap();
@@ -3802,7 +3802,7 @@ async fn spec_appright_006_a_rewrite_of_old_permissions_is_recorded_once_before_
             None,
             "p1".into(),
             id("notes"),
-            AppRight::ChatsChange,
+            PluginRight::ChatsChange,
             true,
         )
     };

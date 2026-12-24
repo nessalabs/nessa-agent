@@ -1,8 +1,8 @@
 //! The one projection of a close reason into what the client does next.
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::ConnectionCloseReason;
 
 /// What the client does next after a close. The wire reason stays
-/// [`SessionCloseReason`]; this is the only projection of that reason, or of
+/// [`ConnectionCloseReason`]; this is the only projection of that reason, or of
 /// a close that carried none. `retryable()` is not copied here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectionOutcome {
@@ -18,28 +18,28 @@ pub enum ConnectionOutcome {
 }
 
 /// Classify a close. `None` is a plain EOF: retryable, and not a revoke.
-pub fn connection_outcome(reason: Option<SessionCloseReason>) -> ConnectionOutcome {
+pub fn connection_outcome(reason: Option<ConnectionCloseReason>) -> ConnectionOutcome {
     match reason {
         None
         | Some(
-            SessionCloseReason::HandshakeTimeout
-            | SessionCloseReason::TemporaryUnavailable
-            | SessionCloseReason::GatewayRestarting
-            | SessionCloseReason::GatewayOverloaded
-            | SessionCloseReason::TransportInterrupted
-            | SessionCloseReason::GuestAway
-            | SessionCloseReason::GuestRetry,
+            ConnectionCloseReason::HandshakeTimeout
+            | ConnectionCloseReason::TemporaryUnavailable
+            | ConnectionCloseReason::GatewayRestarting
+            | ConnectionCloseReason::GatewayOverloaded
+            | ConnectionCloseReason::TransportInterrupted
+            | ConnectionCloseReason::GuestAway
+            | ConnectionCloseReason::GuestRetry,
         ) => ConnectionOutcome::Retryable,
         Some(
-            SessionCloseReason::AuthenticationFailed
-            | SessionCloseReason::CredentialRevoked
-            | SessionCloseReason::CredentialExpired
-            | SessionCloseReason::AuthorizationLost,
+            ConnectionCloseReason::AuthenticationFailed
+            | ConnectionCloseReason::CredentialRevoked
+            | ConnectionCloseReason::CredentialExpired
+            | ConnectionCloseReason::AuthorizationLost,
         ) => ConnectionOutcome::TerminalRevoke,
-        Some(SessionCloseReason::ServerShutdown | SessionCloseReason::GuestEnded) => {
+        Some(ConnectionCloseReason::ServerShutdown | ConnectionCloseReason::GuestEnded) => {
             ConnectionOutcome::TerminalShutdown
         }
-        Some(SessionCloseReason::ProtocolIncompatible) => ConnectionOutcome::TerminalProtocol,
+        Some(ConnectionCloseReason::ProtocolIncompatible) => ConnectionOutcome::TerminalProtocol,
     }
 }
 
@@ -47,87 +47,93 @@ pub fn connection_outcome(reason: Option<SessionCloseReason>) -> ConnectionOutco
 /// personal gateway sent (`None`: it sent none). Unlike
 /// [`connection_outcome`], an expired statement and a shutdown are worth
 /// another statement, so they are `GuestRetry`.
-pub fn bridged_close(code: Option<SessionCloseReason>) -> SessionCloseReason {
+pub fn bridged_close(code: Option<ConnectionCloseReason>) -> ConnectionCloseReason {
     match code {
         Some(
-            SessionCloseReason::AuthenticationFailed
-            | SessionCloseReason::CredentialRevoked
-            | SessionCloseReason::AuthorizationLost
-            | SessionCloseReason::ProtocolIncompatible
-            | SessionCloseReason::GuestEnded,
-        ) => SessionCloseReason::GuestEnded,
-        Some(SessionCloseReason::GuestAway) => SessionCloseReason::GuestAway,
+            ConnectionCloseReason::AuthenticationFailed
+            | ConnectionCloseReason::CredentialRevoked
+            | ConnectionCloseReason::AuthorizationLost
+            | ConnectionCloseReason::ProtocolIncompatible
+            | ConnectionCloseReason::GuestEnded,
+        ) => ConnectionCloseReason::GuestEnded,
+        Some(ConnectionCloseReason::GuestAway) => ConnectionCloseReason::GuestAway,
         None
         | Some(
-            SessionCloseReason::CredentialExpired
-            | SessionCloseReason::HandshakeTimeout
-            | SessionCloseReason::TemporaryUnavailable
-            | SessionCloseReason::GatewayRestarting
-            | SessionCloseReason::GatewayOverloaded
-            | SessionCloseReason::ServerShutdown
-            | SessionCloseReason::TransportInterrupted
-            | SessionCloseReason::GuestRetry,
-        ) => SessionCloseReason::GuestRetry,
+            ConnectionCloseReason::CredentialExpired
+            | ConnectionCloseReason::HandshakeTimeout
+            | ConnectionCloseReason::TemporaryUnavailable
+            | ConnectionCloseReason::GatewayRestarting
+            | ConnectionCloseReason::GatewayOverloaded
+            | ConnectionCloseReason::ServerShutdown
+            | ConnectionCloseReason::TransportInterrupted
+            | ConnectionCloseReason::GuestRetry,
+        ) => ConnectionCloseReason::GuestRetry,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{bridged_close, connection_outcome, ConnectionOutcome};
-    use nessa_product_values::shapes::SessionCloseReason;
+    use nessa_product_values::shapes::ConnectionCloseReason;
 
     #[test]
     fn connection_outcome_is_the_only_close_class() {
         assert_eq!(connection_outcome(None), ConnectionOutcome::Retryable);
         let cases = [
             (
-                SessionCloseReason::AuthenticationFailed,
+                ConnectionCloseReason::AuthenticationFailed,
                 ConnectionOutcome::TerminalRevoke,
             ),
             (
-                SessionCloseReason::CredentialRevoked,
+                ConnectionCloseReason::CredentialRevoked,
                 ConnectionOutcome::TerminalRevoke,
             ),
             (
-                SessionCloseReason::CredentialExpired,
+                ConnectionCloseReason::CredentialExpired,
                 ConnectionOutcome::TerminalRevoke,
             ),
             (
-                SessionCloseReason::AuthorizationLost,
+                ConnectionCloseReason::AuthorizationLost,
                 ConnectionOutcome::TerminalRevoke,
             ),
             (
-                SessionCloseReason::ProtocolIncompatible,
+                ConnectionCloseReason::ProtocolIncompatible,
                 ConnectionOutcome::TerminalProtocol,
             ),
             (
-                SessionCloseReason::HandshakeTimeout,
+                ConnectionCloseReason::HandshakeTimeout,
                 ConnectionOutcome::Retryable,
             ),
             (
-                SessionCloseReason::TemporaryUnavailable,
+                ConnectionCloseReason::TemporaryUnavailable,
                 ConnectionOutcome::Retryable,
             ),
             (
-                SessionCloseReason::GatewayRestarting,
+                ConnectionCloseReason::GatewayRestarting,
                 ConnectionOutcome::Retryable,
             ),
             (
-                SessionCloseReason::GatewayOverloaded,
+                ConnectionCloseReason::GatewayOverloaded,
                 ConnectionOutcome::Retryable,
             ),
             (
-                SessionCloseReason::ServerShutdown,
+                ConnectionCloseReason::ServerShutdown,
                 ConnectionOutcome::TerminalShutdown,
             ),
             (
-                SessionCloseReason::TransportInterrupted,
+                ConnectionCloseReason::TransportInterrupted,
                 ConnectionOutcome::Retryable,
             ),
-            (SessionCloseReason::GuestAway, ConnectionOutcome::Retryable),
-            (SessionCloseReason::GuestRetry, ConnectionOutcome::Retryable),
             (
-                SessionCloseReason::GuestEnded,
+                ConnectionCloseReason::GuestAway,
+                ConnectionOutcome::Retryable,
+            ),
+            (
+                ConnectionCloseReason::GuestRetry,
+                ConnectionOutcome::Retryable,
+            ),
+            (
+                ConnectionCloseReason::GuestEnded,
                 ConnectionOutcome::TerminalShutdown,
             ),
         ];
@@ -144,22 +150,28 @@ mod tests {
     #[test]
     fn a_bridge_retries_where_the_session_class_would_stop_for_a_lapsed_statement_or_shutdown() {
         for reason in [
-            SessionCloseReason::CredentialExpired,
-            SessionCloseReason::ServerShutdown,
+            ConnectionCloseReason::CredentialExpired,
+            ConnectionCloseReason::ServerShutdown,
         ] {
             assert_ne!(
                 connection_outcome(Some(reason)),
                 ConnectionOutcome::Retryable
             );
-            assert_eq!(bridged_close(Some(reason)), SessionCloseReason::GuestRetry);
+            assert_eq!(
+                bridged_close(Some(reason)),
+                ConnectionCloseReason::GuestRetry
+            );
         }
         for reason in [
-            SessionCloseReason::CredentialRevoked,
-            SessionCloseReason::AuthorizationLost,
-            SessionCloseReason::AuthenticationFailed,
+            ConnectionCloseReason::CredentialRevoked,
+            ConnectionCloseReason::AuthorizationLost,
+            ConnectionCloseReason::AuthenticationFailed,
         ] {
-            assert_eq!(bridged_close(Some(reason)), SessionCloseReason::GuestEnded);
+            assert_eq!(
+                bridged_close(Some(reason)),
+                ConnectionCloseReason::GuestEnded
+            );
         }
-        assert_eq!(bridged_close(None), SessionCloseReason::GuestRetry);
+        assert_eq!(bridged_close(None), ConnectionCloseReason::GuestRetry);
     }
 }

@@ -74,7 +74,7 @@ export interface LibraryPage {
   readonly apps?: readonly string[]
 }
 
-export type LibraryRefusal = "unavailable" | "forbidden" | "stale-cursor" | "failed"
+export type LibraryRefusal = "unavailable" | "not_allowed" | "stale-cursor" | "failed"
 
 export class LibraryRefused extends Error {
   readonly refusal: LibraryRefusal

@@ -17,7 +17,7 @@ export default story(
     const { app } = await installedApp(world, owner, "stoppable")
     try {
       const own = randomUUID()
-      await newChat(app, { conversationId: own, agent: AGENT })
+      await newChat(app, { sessionId: own, agent: AGENT })
       await startLongTurn(world, app, own, "keep working", abort)
       const running = await waitFor(
         () => activity(owner, "stoppable"),
@@ -25,11 +25,11 @@ export default story(
         abort,
         "the app's turn to show as running",
       )
-      assert.equal(running?.conversations, 1)
+      assert.equal(running?.sessions, 1)
       assert.equal(
         (
           await owner.plugins.stopSessions(
-            { appId: "stoppable" },
+            { pluginId: "stoppable" },
             { requestId: randomUUID() },
           )
         ).stopped,
@@ -43,7 +43,7 @@ export default story(
         abort,
         "the stopped run to leave the count",
       )
-      assert.equal(after?.conversations, 1, "Stop leaves the chat")
+      assert.equal(after?.sessions, 1, "Stop leaves the chat")
       await sendText(app, own, "after the stop")
       assert.equal(
         await settled(app, own, "after the stop", abort),

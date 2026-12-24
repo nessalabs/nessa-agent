@@ -55,16 +55,16 @@ impl SettingLevel {
 /// [`Setting::level`] then makes them give it a level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Setting {
-    /// How agents talk, at any level (`replyStyle.set`).
+    /// How agents talk, at any level (`replyStyles.set`).
     ReplyStyle,
-    /// A chat's model (`conversation.setModel`).
+    /// A chat's model (`sessions.setModel`).
     Model,
     /// Whether a chat carries on by itself after a usage limit
-    /// (`conversation.setUsageLimitAutoContinue`).
+    /// (`gateway.setAutoContinue`).
     UsageLimitAutoContinue,
     /// The MCP servers agents can use (`mcpServers.save`, `.remove`).
     McpServers,
-    /// Whether a channel has a coordinator (`channel.setCoordinator`).
+    /// Whether a channel has a coordinator (`projects.setCoordinator`).
     ChannelCoordinator,
     /// Which computers a channel's chats run on first (`channel.setPlacement`).
     ChannelPlacement,
@@ -73,25 +73,25 @@ pub enum Setting {
     Devices,
     /// When an idle cloud computer stops (`boat.setRuntimeSettings`).
     CloudRuntime,
-    /// An API key for voice (`voice.saveKey`).
+    /// An API key for voice (`voice.setKey`).
     VoiceKey,
     /// The GitHub account agents act as (`github.connect`).
     GitHub,
-    /// Credentials issued to other apps and devices (`credential.issue`).
+    /// Credentials issued to other apps and devices (`credentials.issue`).
     Credentials,
     /// A sign-in an MCP server holds for the owner (`mcpServers.authorize`).
     McpSignIn,
-    /// A chat's access: Ask, Auto or Full (`conversation.setApprovalMode`).
+    /// A chat's access: Ask, Auto or Full (`sessions.setApprovalMode`).
     Access,
     /// Commands the owner allowed for good from an approval
-    /// (`conversation.permissionRules`).
+    /// (`permissionRules.list`).
     PermissionRules,
-    /// Apps trusted to act without asking (`apps.trusted`).
+    /// Apps trusted to act without asking (`plugins.listTrusted`).
     AppTrust,
-    /// Who a chat is shared with (`conversation.share`).
+    /// Who a chat is shared with (`grants.set`).
     Shares,
     /// Whether other devices may link to this computer, and the tunnel that
-    /// reaches it from outside (`pairing.setLinking`, `pairing.setTunnel`).
+    /// reaches it from outside (`pairings.setLinking`, `pairings.setTunnel`).
     Linking,
     /// The hooks an agent's own app runs (`agents.setNativeHooks`).
     AgentHooks,

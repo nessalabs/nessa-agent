@@ -18,7 +18,7 @@ fn main() {
         serde_json::from_str(&fs::read_to_string(source).expect("GitHub relay contract readable"))
             .expect("GitHub relay contract JSON");
     let fields = [
-        ("pageSize", "PAGE_SIZE", "usize"),
+        ("limit", "PAGE_SIZE", "usize"),
         ("payloadBytes", "PAYLOAD_BYTES", "usize"),
         ("storedEvents", "STORED_EVENTS", "i64"),
         ("storedBytes", "STORED_BYTES", "i64"),

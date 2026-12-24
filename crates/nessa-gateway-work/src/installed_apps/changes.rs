@@ -1,14 +1,15 @@
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
-    AppsIssueCredential, AppsIssueCredentialError, AppsPermissions, AppsPermissionsError,
-    AppsRevokeCredentials, AppsRevokeCredentialsError, AppsSetMounted, AppsSetMountedError,
-    AppsSetPermission, AppsSetPermissionError, AppsStop, AppsStopError,
+    PluginsGetPermissions, PluginsGetPermissionsError, PluginsIssueCredential,
+    PluginsIssueCredentialError, PluginsRevokeCredentials, PluginsRevokeCredentialsError,
+    PluginsSetPermission, PluginsSetPermissionError, PluginsSetPinned, PluginsSetPinnedError,
+    PluginsStopSessions, PluginsStopSessionsError,
 };
 use nessa_contract_work::shapes::{
-    AppsIssueCredentialParams, AppsIssueCredentialResult, AppsPermissionsParams,
-    AppsPermissionsResult, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
-    AppsSetMountedParams, AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult,
-    AppsStopParams, AppsStopResult,
+    PluginsGetPermissionsParams, PluginsGetPermissionsResult, PluginsIssueCredentialParams,
+    PluginsIssueCredentialResult, PluginsRevokeCredentialsParams, PluginsRevokeCredentialsResult,
+    PluginsSetPermissionParams, PluginsSetPermissionResult, PluginsSetPinnedParams,
+    PluginsSetPinnedResult, PluginsStopSessionsParams, PluginsStopSessionsResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_installed_apps::application::caller_of;
@@ -19,14 +20,14 @@ use super::wire::{issued_result, wire_app};
 use super::{asked, named, InstalledAppsArea, LONGEST_CREDENTIAL_REQUEST, LONGEST_REQUEST};
 
 #[async_trait]
-impl Handle<AppsSetMounted> for InstalledAppsArea {
+impl Handle<PluginsSetPinned> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsSetMountedParams,
-    ) -> Result<AppsSetMountedResult, Refused<AppsSetMountedError>> {
+        params: PluginsSetPinnedParams,
+    ) -> Result<PluginsSetPinnedResult, Refused<PluginsSetPinnedError>> {
         asked(&params.request_id, LONGEST_REQUEST)?;
-        let app = named(&params.app_id)?;
+        let app = named(&params.plugin_id)?;
         let apps = self.apps()?;
         let updated = apps
             .set_mounted(
@@ -38,23 +39,23 @@ impl Handle<AppsSetMounted> for InstalledAppsArea {
             .await
             .map_err(unchanged)?;
         let setup = setup_of(apps, &updated.app_id).await;
-        Ok(AppsSetMountedResult {
+        Ok(PluginsSetPinnedResult {
             request_id: params.request_id,
-            app: wire_app(updated, None, setup, self.sets_up()),
+            plugin: wire_app(updated, None, setup, self.sets_up()),
         })
     }
 }
 
 #[async_trait]
-impl Handle<AppsPermissions> for InstalledAppsArea {
+impl Handle<PluginsGetPermissions> for InstalledAppsArea {
     async fn handle(
         &self,
         _: &Caller,
-        params: AppsPermissionsParams,
-    ) -> Result<AppsPermissionsResult, Refused<AppsPermissionsError>> {
-        let app = named(&params.app_id)?;
+        params: PluginsGetPermissionsParams,
+    ) -> Result<PluginsGetPermissionsResult, Refused<PluginsGetPermissionsError>> {
+        let app = named(&params.plugin_id)?;
         let held = self.apps()?.permissions(app).await.map_err(unread)?;
-        Ok(AppsPermissionsResult {
+        Ok(PluginsGetPermissionsResult {
             requested: wire_rights(held.requested),
             turned_off: wire_rights(held.turned_off),
         })
@@ -62,14 +63,14 @@ impl Handle<AppsPermissions> for InstalledAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsSetPermission> for InstalledAppsArea {
+impl Handle<PluginsSetPermission> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsSetPermissionParams,
-    ) -> Result<AppsSetPermissionResult, Refused<AppsSetPermissionError>> {
+        params: PluginsSetPermissionParams,
+    ) -> Result<PluginsSetPermissionResult, Refused<PluginsSetPermissionError>> {
         asked(&params.request_id, LONGEST_REQUEST)?;
-        let app = named(&params.app_id)?;
+        let app = named(&params.plugin_id)?;
         let held = self
             .apps()?
             .set_permission(
@@ -82,7 +83,7 @@ impl Handle<AppsSetPermission> for InstalledAppsArea {
             )
             .await
             .map_err(unchanged)?;
-        Ok(AppsSetPermissionResult {
+        Ok(PluginsSetPermissionResult {
             request_id: params.request_id,
             turned_off: wire_rights(held.turned_off),
         })
@@ -90,14 +91,14 @@ impl Handle<AppsSetPermission> for InstalledAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsIssueCredential> for InstalledAppsArea {
+impl Handle<PluginsIssueCredential> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsIssueCredentialParams,
-    ) -> Result<AppsIssueCredentialResult, Refused<AppsIssueCredentialError>> {
+        params: PluginsIssueCredentialParams,
+    ) -> Result<PluginsIssueCredentialResult, Refused<PluginsIssueCredentialError>> {
         asked(&params.request_id, LONGEST_CREDENTIAL_REQUEST)?;
-        let app = named(&params.app_id)?;
+        let app = named(&params.plugin_id)?;
         let issued = self
             .apps()?
             .issue_credential(
@@ -115,14 +116,14 @@ impl Handle<AppsIssueCredential> for InstalledAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsRevokeCredentials> for InstalledAppsArea {
+impl Handle<PluginsRevokeCredentials> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsRevokeCredentialsParams,
-    ) -> Result<AppsRevokeCredentialsResult, Refused<AppsRevokeCredentialsError>> {
+        params: PluginsRevokeCredentialsParams,
+    ) -> Result<PluginsRevokeCredentialsResult, Refused<PluginsRevokeCredentialsError>> {
         asked(&params.request_id, LONGEST_CREDENTIAL_REQUEST)?;
-        let app = named(&params.app_id)?;
+        let app = named(&params.plugin_id)?;
         let revoked = self
             .apps()?
             .revoke_credentials(
@@ -133,23 +134,23 @@ impl Handle<AppsRevokeCredentials> for InstalledAppsArea {
             )
             .await
             .map_err(unchanged)?;
-        Ok(AppsRevokeCredentialsResult {
+        Ok(PluginsRevokeCredentialsResult {
             request_id: params.request_id,
-            app_id: params.app_id,
+            plugin_id: params.plugin_id,
             revoked: revoked as u64,
         })
     }
 }
 
 #[async_trait]
-impl Handle<AppsStop> for InstalledAppsArea {
+impl Handle<PluginsStopSessions> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsStopParams,
-    ) -> Result<AppsStopResult, Refused<AppsStopError>> {
+        params: PluginsStopSessionsParams,
+    ) -> Result<PluginsStopSessionsResult, Refused<PluginsStopSessionsError>> {
         asked(&params.request_id, LONGEST_CREDENTIAL_REQUEST)?;
-        let app = named(&params.app_id)?;
+        let app = named(&params.plugin_id)?;
         let stopped = self
             .apps()?
             .stop(
@@ -160,9 +161,9 @@ impl Handle<AppsStop> for InstalledAppsArea {
             )
             .await
             .map_err(unchanged)?;
-        Ok(AppsStopResult {
+        Ok(PluginsStopSessionsResult {
             request_id: params.request_id,
-            app_id: params.app_id,
+            plugin_id: params.plugin_id,
             stopped,
         })
     }

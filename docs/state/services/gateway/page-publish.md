@@ -65,7 +65,7 @@ stateDiagram-v2
     Refused --> [*]
 ```
 
-- **One page.** Two first publishes of one artifact share the saved request id
+- **One pages.** Two first publishes of one artifact share the saved request id
   that makes its page, so Nessa pages answers both with the same page.
 - **One switch.** A request's switch names one version and one revision. It is
   saved before it is sent. Asking again sends that same switch, and never

@@ -91,12 +91,13 @@ impl SharedRefusal {
     /// Every code a shared refusal is spelled with, in manifest order.
     pub const CODES: &'static [&'static str] = &[
         "invalid_request",
-        "forbidden",
-        "unauthorized",
-        "response_too_large",
-        "temporarily_unavailable",
-        "unknown_method",
-        "revision_conflict",
+        "not_allowed",
+        "not_signed_in",
+        "too_large",
+        "busy",
+        "unavailable",
+        "not_supported",
+        "revision_moved",
         "request_reused",
     ];
 
@@ -121,13 +122,13 @@ impl ErrorCode for SharedRefusal {
     fn code(&self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::NotAllowed => "forbidden",
-            Self::NotSignedIn => "unauthorized",
-            Self::TooLarge => "response_too_large",
-            Self::Busy => "temporarily_unavailable",
-            Self::Unavailable => "temporarily_unavailable",
-            Self::NotSupported => "unknown_method",
-            Self::RevisionMoved { .. } => "revision_conflict",
+            Self::NotAllowed => "not_allowed",
+            Self::NotSignedIn => "not_signed_in",
+            Self::TooLarge => "too_large",
+            Self::Busy => "busy",
+            Self::Unavailable => "unavailable",
+            Self::NotSupported => "not_supported",
+            Self::RevisionMoved { .. } => "revision_moved",
             Self::RequestReused => "request_reused",
         }
     }

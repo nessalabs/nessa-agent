@@ -30,7 +30,7 @@ export default story(
       "Settings draws no app",
     )
     assert.deepEqual(
-      (await owner.plugins.list()).apps.map((app) => app.appId),
+      (await owner.plugins.list()).items.map((app) => app.pluginId),
       [],
       "Cancel installs nothing",
     )

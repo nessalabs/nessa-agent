@@ -29,7 +29,7 @@ export default story(
         key: KEY,
       })
       assert.deepEqual(
-        connected.accounts.map((account) => [account.cloud, account.connected]),
+        connected.items.map((account) => [account.cloud, account.connected]),
         [
           ["boat", false],
           ["modal", false],
@@ -44,7 +44,7 @@ export default story(
         "a machine whose time was up before to be ended",
       )
 
-      const [offer] = (await owner.machines.listComputeOffers({ cloud })).offers
+      const [offer] = (await owner.machines.listComputeOffers({ cloud })).items
       assert.equal(offer?.centsPerHour, 75)
       const ask = { cloud, group: "sweep", size: 1, shape: "gpu_1x_a10", seconds: 3600 }
       const started = await owner.machines.startComputeGroup(ask)
@@ -58,7 +58,7 @@ export default story(
         1,
       )
       assert.equal(lambda.running(), 0)
-      assert.deepEqual((await owner.machines.listComputeGroups({ cloud })).groups, [])
+      assert.deepEqual((await owner.machines.listComputeGroups({ cloud })).items, [])
 
       const records = (await world.records.read<AuditRecord>(COMPUTE_AUDIT)).map(
         ({ value }) => value,

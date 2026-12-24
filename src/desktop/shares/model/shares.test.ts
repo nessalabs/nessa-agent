@@ -279,7 +279,7 @@ describe("shares as the window reads them", () => {
     ])
   })
 
-  it("keeps a shared project's lead in its project when share.chats did not list it, whatever share reaches it", () => {
+  it("keeps a shared project's lead in its project when shares.listSessions did not list it, whatever share reaches it", () => {
     const project = { ...base, work: { kind: "channel" as const, id: "p" }, lead: "a" }
     const direct = {
       ...base,

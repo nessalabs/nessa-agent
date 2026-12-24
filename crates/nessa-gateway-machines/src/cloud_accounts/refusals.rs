@@ -1,7 +1,7 @@
 use nessa_contract_machines::methods::{
-    Agent37DisconnectError, Agent37SaveError, Agent37StatusError, BoatCancelSignInError,
-    BoatDisconnectError, BoatSaveError, BoatSignInError, BoatStatusError, CloudChooseError,
-    CloudReadError,
+    Agent37ConnectError, Agent37DisconnectError, Agent37GetStatusError, BoatCancelSignInError,
+    BoatConnectError, BoatDisconnectError, BoatGetStatusError, BoatSignInError,
+    BoxesGetProviderError, BoxesSetProviderError,
 };
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
@@ -25,25 +25,25 @@ macro_rules! from_failure {
 }
 
 from_failure! {
-    BoatStatusError {
-        Storage => Because BoatStorageUnavailable,
+    BoatGetStatusError {
+        Storage => Because Unavailable,
         Provider => Because BoatUnreachable,
     } never {
         Locked NotConfigured WorkerUnavailable EnvironmentUnavailable Missing
     }
     BoatCancelSignInError {
-        Storage => Because BoatStorageUnavailable,
+        Storage => Because Unavailable,
         Provider => Because BoatUnreachable,
     } never {
         Locked NotConfigured WorkerUnavailable EnvironmentUnavailable Missing
     }
-    BoatSaveError {
+    BoatConnectError {
         Locked => Unknown VaultLocked,
-        WorkerUnavailable => Because BoatWorkerUnavailable,
+        WorkerUnavailable => Because Unavailable,
         EnvironmentUnavailable => Unknown BoatEnvironmentBlocksCredentials,
         Missing => Because BoatResourceMissing,
         Provider => Unknown BoatUnreachable,
-        Storage => Unknown BoatStorageUnavailable,
+        Storage => Unknown Unavailable,
     } never {
         NotConfigured
     }
@@ -51,49 +51,49 @@ from_failure! {
         Locked => Because VaultLocked,
         NotConfigured => Because BoatSignInUnavailable,
         Provider => Because BoatUnreachable,
-        Storage => Because BoatStorageUnavailable,
+        Storage => Because Unavailable,
     } never {
         WorkerUnavailable EnvironmentUnavailable Missing
     }
     BoatDisconnectError {
         Locked => Because VaultLocked,
         Provider => Unknown BoatUnreachable,
-        Storage => Unknown BoatStorageUnavailable,
+        Storage => Unknown Unavailable,
     } never {
         NotConfigured WorkerUnavailable EnvironmentUnavailable Missing
     }
-    Agent37StatusError {
-        Storage => Because Agent37StorageUnavailable,
+    Agent37GetStatusError {
+        Storage => Because Unavailable,
         WorkerUnavailable => Because Agent37Unavailable,
     } never {
         Locked NotConfigured Provider EnvironmentUnavailable Missing
     }
-    Agent37SaveError {
+    Agent37ConnectError {
         Locked => Unknown VaultLocked,
-        NotConfigured => Because Agent37NotConfigured,
+        NotConfigured => Because Agent37NotConnected,
         WorkerUnavailable => Because Agent37Unavailable,
         EnvironmentUnavailable => Unknown Agent37Unavailable,
         Missing => Unknown Agent37ResourceMissing,
         Provider => Unknown Agent37Unreachable,
-        Storage => Unknown Agent37StorageUnavailable,
+        Storage => Unknown Unavailable,
     } never {}
     Agent37DisconnectError {
         Locked => Unknown VaultLocked,
-        NotConfigured => Because Agent37NotConfigured,
-        Storage => Unknown Agent37StorageUnavailable,
+        NotConfigured => Because Agent37NotConnected,
+        Storage => Unknown Unavailable,
     } never {
         Provider WorkerUnavailable EnvironmentUnavailable Missing
     }
-    CloudReadError {
-        Storage => Because CloudStorageUnavailable,
+    BoxesGetProviderError {
+        Storage => Because Unavailable,
     } never {
         Locked NotConfigured Provider WorkerUnavailable EnvironmentUnavailable Missing
     }
-    CloudChooseError {
+    BoxesSetProviderError {
         Locked => Because VaultLocked,
-        NotConfigured => Because CloudNotConfigured,
-        Provider => Because CloudStorageUnavailable,
-        Storage => Unknown CloudStorageUnavailable,
+        NotConfigured => Because BoxProviderNotConnected,
+        Provider => Because Unavailable,
+        Storage => Unknown Unavailable,
     } never {
         WorkerUnavailable EnvironmentUnavailable Missing
     }

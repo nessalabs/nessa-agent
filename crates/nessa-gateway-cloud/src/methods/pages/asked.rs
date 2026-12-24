@@ -1,7 +1,7 @@
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_builders::application::Place;
 use nessa_cloud_contract::{AnyoneMay, PageOptions as Options, PageReach};
-use nessa_contract_cloud::shapes::{PageAnyoneRole, PageFirst, PageOptions, PagePublishParams};
+use nessa_contract_cloud::shapes::{PageAnyoneRole, PageFirst, PageOptions, PagesPublishParams};
 use nessa_product_values::shapes::{ArtifactPlace, PageAccess};
 use nessa_product_values::MAX_WIRE_INTEGER;
 use nessa_publish::{
@@ -84,8 +84,8 @@ fn first(first: PageFirst) -> Result<PublishFirst, Refusal> {
     })
 }
 
-pub(super) fn publish(params: PagePublishParams) -> Result<Publish, Refusal> {
-    let want = match (params.first, params.page_id, params.expected_change) {
+pub(super) fn publish(params: PagesPublishParams) -> Result<Publish, Refusal> {
+    let want = match (params.first, params.page_id, params.if_revision) {
         (Some(wanted), None, None) => Want::First(first(wanted)?),
         (None, Some(page), Some(expected)) => {
             page_id(&page)?;
@@ -142,13 +142,13 @@ pub(super) fn version(number: u64) -> Result<u32, Refusal> {
 }
 
 pub(super) fn place(place: ArtifactPlace) -> Result<Place, Refusal> {
-    known(place.folder_id.is_none() || place.channel_id.is_none())?;
-    for id in [&place.folder_id, &place.channel_id].into_iter().flatten() {
+    known(place.folder_id.is_none() || place.project_id.is_none())?;
+    for id in [&place.folder_id, &place.project_id].into_iter().flatten() {
         ids_fit(&[id])?;
     }
     Ok(Place {
         folder: place.folder_id,
-        project: place.channel_id,
+        project: place.project_id,
     })
 }
 

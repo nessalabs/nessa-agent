@@ -40,7 +40,7 @@ span is fine. Losing an audit record is a bug.
 ### 2.1 The SDK already has the semantic event stream
 
 There is no `TurnAccepted` / `ExecutionStarted` family. ADR 0008's
-`ConversationEvent` and `TurnState` are proposals, not code. What exists is
+`SessionEvent` and `TurnState` are proposals, not code. What exists is
 richer than the usual "turn started, tool started" sketch in places and thinner in others:
 
 | Live observation (lossy broadcast, `subscribe()`) | Mandatory audit (`ExecutionAudit::record`, ordered, durable) |
@@ -80,8 +80,8 @@ Facts that matter for the design:
 
 | ID | Minted where | Crosses the wire? |
 |---|---|---|
-| `SessionId` (conversation) | `sessions/manager.rs:157` or caller | yes, `conversationId` |
-| `ExecutionId` | caller; the client mints a UUID per send (`src/conversation/adapters/store/slice.ts:150-152`) | yes, `executionId` |
+| `SessionId` (conversation) | `sessions/manager.rs:157` or caller | yes, `sessionId` |
+| `ExecutionId` | caller; the client mints a UUID per send (`src/conversation/adapters/store/slice.ts:150-152`) | yes, `turnId` |
 | `ActionContext{principal_id, surface_id, request_id}` | gateway from credential + frame id (`product/conversation.rs:62-67`) | yes, `requestId` |
 | Attachment `generation: u64` | SDK lifecycle counter | no |
 | `PermissionId`, `ToolCallId`, `MessageId` | provider | no |
@@ -104,14 +104,14 @@ Facts that matter for the design:
   `RUST_LOG` is read directly, bypassing the `env` seam (`logging.rs:29`).
 - The product socket, auth, dispatch and close paths log nothing at all. No
   request, latency, or close reason is recorded.
-- Conversation updates are **pulled**: the client polls `conversation.read`
+- Conversation updates are **pulled**: the client polls `sessions.get`
   every 250 ms (`src/conversation/adapters/gateway/polling.ts`), and the server
   folds SDK events into a bounded `Projection`. The only push is
-  `session.challenge`. There is no per-event wire record to hang trace context
+  `connection.challenged`. There is no per-event wire record to hang trace context
   on.
 - `RequestFrame` is `deny_unknown_fields` (`protocol/frames.rs:9-17`), so a
   `traceparent` on the envelope is a schema change under the one-contract rule.
-  Per-method params already carry `requestId` and `executionId`, which is where
+  Per-method params already carry `requestId` and `turnId`, which is where
   correlation lives today.
 - `GET /health` deliberately "exposes no product state" (`server/entrypoint/http.rs:13-14`).
   Not a place for a metrics endpoint.
@@ -326,7 +326,7 @@ ADR 0012:37-42). When it does, it is one more field on `nessa.execution`,
 The trace for one turn through the gateway:
 
 ```
-rpc conversation.send                (gateway span: request_id, principal_id)
+rpc sessions.send                (gateway span: request_id, principal_id)
 └── nessa.execution                  8.4s  session_id, execution_id, kind=queued
     ├── nessa.tool  kind=read         0.08s
     ├── nessa.tool  kind=execute      2.1s
@@ -477,7 +477,7 @@ each hop below says which of the two it delivers.
 **React shell and nessa-client** (last, smallest)
 
 - No new port until there is a consumer beyond one timing. The gateway's RPC
-  span already measures `conversation.send` end to end on the server side.
+  span already measures `sessions.send` end to end on the server side.
   When UI-side latency is wanted, a `now()` clock joins `createDependencies`
   and the shell logs one structured `console.info("[nessa] ...")` per
   send-to-visible, which the existing dev bridge forwards and a release host
@@ -607,13 +607,13 @@ server suites; no new job (`CODING_STANDARDS.md:714-740`).
 | Telemetry cannot change an execution's outcome, audit records or snapshot | `tracing` macros are synchronous and return `()`; test `slow_subscriber_does_not_change_outcome` compares against a no-op subscriber |
 | No tool input, options, titles or message text reach any field | test `no_marker_reaches_subscriber` with a collecting `Layer` and marker strings in input, options and output |
 | Every audited transition is observable | `observation::record_audited` is the only function that calls `.record(` on the audit port, pinned by a source-scanning test; `audit_fields` is a total `match` with no wildcard, so a new variant fails to compile |
-| The trace file cannot delay a turn | the JSON layer's writer is `tracing_appender::non_blocking` in lossy mode; gateway test replaces the file with a pipe nobody reads and asserts `conversation.send` latency is unchanged and the dropped-line counter rises |
+| The trace file cannot delay a turn | the JSON layer's writer is `tracing_appender::non_blocking` in lossy mode; gateway test replaces the file with a pipe nobody reads and asserts `sessions.send` latency is unchanged and the dropped-line counter rises |
 | The trace file set is bounded during a run | rolling appender with `max_log_files(24)`; test writes across three simulated rotations and asserts the oldest file is removed |
 | Every `nessa.execution` open has one close | lifecycle test over the ordering matrix with barriers and a paused clock; the close is `ActiveInvocation::drop`, the same owner that already finishes the execution |
 | `error.type` is typed | `error_kind(&AgentError)` total `match` |
 | No OTLP endpoint means no socket | `TelemetryConfig::from_environment` returns `Otlp(None)`; gateway test asserts no OTel layer is installed and no connection is attempted |
 | Telemetry is not a product input | no code outside `examples/`, tests and composition reads the trace files; structural absence test in the server crate |
-| An unreachable OTLP endpoint does not delay a turn | `tracing-opentelemetry` batch export is off the request path; gateway test against a refused port asserts `conversation.send` latency unchanged |
+| An unreachable OTLP endpoint does not delay a turn | `tracing-opentelemetry` batch export is off the request path; gateway test against a refused port asserts `sessions.send` latency unchanged |
 | `gateway.log` stays text | the text layer is unconditional; `from_environment` test |
 
 Unverified and said so in module docs: the OTel batch processor's internal

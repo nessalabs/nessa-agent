@@ -25,7 +25,7 @@ function partsOf({
   ...row
 }: Record<string, unknown>) {
   const live = {
-    conversationId: row.conversationId,
+    sessionId: row.sessionId,
     running,
     ...(runningSinceMs === undefined ? {} : { runningSinceMs }),
     ...(plan === undefined ? {} : { plan }),

@@ -4,9 +4,9 @@
 //!
 //! ```text
 //! read_window ──▶ admit_agent_tool (source turn acts as its person)
-//!   ──▶ workspace.read on that person's workspace (Cedar) ── Deny ──▶ refused
+//!   ──▶ window.get on that person's workspace (Cedar) ── Deny ──▶ refused
 //!   ──▶ WorkspaceWindows::of(person) ──▶ each conversation pane:
-//!         metadata ──▶ conversation.read for the person (Cedar)
+//!         metadata ──▶ sessions.get for the person (Cedar)
 //!           ── Allow ──▶ title (summary), agent, model
 //!           └─ Deny / missing ──▶ unavailable
 //! ```
@@ -18,9 +18,9 @@
 //! ```text
 //! control_window(caller, via, target, action)
 //!   ──▶ workspace.control on the person's workspace (Cedar) ── Deny ──▶ audited, refused
-//!   ──▶ a conversation the action names ──▶ conversation.read for the person ── Deny ──▶ audited, refused
+//!   ──▶ a conversation the action names ──▶ sessions.get for the person ── Deny ──▶ audited, refused
 //!   ──▶ the window: named, else the newest showing the caller's conversation, else the newest
-//!   ──▶ audit Requested ──▶ WorkspaceWindows::command ──▶ `workspace.command` to its connection
+//!   ──▶ audit Requested ──▶ WorkspaceWindows::command ──▶ `window.asked` to its connection
 //!   ──▶ the window's answer, within WINDOW_ANSWER_TIMEOUT
 //!         Applied / Unchanged { revision } ──▶ wait until that revision is held (or the
 //!           window is withdrawn, or WINDOW_HELD_WAIT) ──▶ audit outcome: the change is made

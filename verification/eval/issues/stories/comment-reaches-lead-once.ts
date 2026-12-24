@@ -20,22 +20,22 @@ export default story(
           startLead: { agent: LEAD_AGENT },
         })
       ).issue
-      const leadId = created.lead?.threadId
+      const leadId = created.lead?.sessionId
       assert.ok(leadId, "created issue has no lead thread")
       const briefView = await waitForBrief(client, leadId, created, abort)
-      const seen = new Set(briefView.messages.map((each) => each.executionId))
+      const seen = new Set(briefView.messages.map((each) => each.turnId))
 
       const shortMarker = "ic-short-once"
       const longMarker = "ic-long-once"
       const longBody = `${longMarker} ${"c".repeat(ISSUE_UPDATE_BYTES - longMarker.length - 1)}`
       await client.issues.addComment({
-        issue: created.issueId,
+        issueId: created.issueId,
         body: `${shortMarker} from the person`,
       })
-      await client.issues.addComment({ issue: created.issueId, body: longBody })
+      await client.issues.addComment({ issueId: created.issueId, body: longBody })
 
       await waitFor(
-        async () => (await client.sessions.get({ conversationId: leadId })).notes ?? [],
+        async () => (await client.sessions.get({ sessionId: leadId })).notes ?? [],
         (notes) =>
           notes.some(
             (n) => n.text.includes(`${shortMarker} `) && n.deliveryState === "pending",
@@ -47,7 +47,7 @@ export default story(
         "both person comments to queue as pending notes on the lead",
       )
       await sendAndSettle(client, leadId, "Take the queued notes", seen, abort)
-      const notes = (await client.sessions.get({ conversationId: leadId })).notes ?? []
+      const notes = (await client.sessions.get({ sessionId: leadId })).notes ?? []
       for (const marker of [shortMarker, longMarker]) {
         const mine = notes.filter((n) => n.text.includes(`${marker} `))
         const taken = mine.filter((n) => n.deliveryState === "assigned")

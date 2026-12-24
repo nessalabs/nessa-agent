@@ -381,7 +381,7 @@ describe("GatewaysTab", () => {
       { boxes: [studio] },
       {
         delete: vi.fn(async () => {
-          throw Object.assign(new Error("refused"), { refusal: "cloud_box_in_use" })
+          throw Object.assign(new Error("refused"), { refusal: "box_in_use" })
         }),
       },
     )
@@ -414,7 +414,7 @@ describe("GatewaysTab", () => {
       {
         list: vi.fn(async () => {
           throw Object.assign(new Error("refused"), {
-            refusal: "cloud_box_storage_unavailable",
+            refusal: "unavailable",
           })
         }),
       },
@@ -428,7 +428,9 @@ describe("GatewaysTab", () => {
       {},
       {
         list: vi.fn(async () => {
-          throw Object.assign(new Error("refused"), { refusal: "cloud_not_configured" })
+          throw Object.assign(new Error("refused"), {
+            refusal: "box_provider_not_connected",
+          })
         }),
       },
     )

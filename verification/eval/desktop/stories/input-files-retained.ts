@@ -58,17 +58,17 @@ export default story(
     const files = [
       {
         name: "release-brief.pdf",
-        mimeType: "application/pdf",
+        mediaType: "application/pdf",
         buffer: Buffer.from("%PDF-1.4\n%eval\n"),
       },
       {
         name: "bundle-artifacts.zip",
-        mimeType: "application/zip",
+        mediaType: "application/zip",
         buffer: Buffer.from("PK\x05\x06" + "\0".repeat(18), "binary"),
       },
       {
         name: "notes.txt",
-        mimeType: "text/plain",
+        mediaType: "text/plain",
         buffer: Buffer.from("plain text input file\n"),
       },
     ]
@@ -97,15 +97,15 @@ export default story(
     await waitFor(
       async () => {
         const listed = await client.sessions.list()
-        for (const item of listed.conversations) {
+        for (const item of listed.items) {
           const view = await client.sessions.get({
-            conversationId: item.conversationId,
+            sessionId: item.sessionId,
           })
           if (
             view.messages.at(-1)?.status === "completed" &&
             JSON.stringify(view.messages).includes("input files received")
           ) {
-            chatId = item.conversationId
+            chatId = item.sessionId
             return true
           }
         }
@@ -116,7 +116,7 @@ export default story(
       "uploaded input files turn to complete on gateway",
     )
 
-    const saved = await client.sessions.get({ conversationId: chatId })
+    const saved = await client.sessions.get({ sessionId: chatId })
     const savedJson = JSON.stringify(saved.messages)
     for (const file of files) {
       assert.ok(

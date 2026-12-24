@@ -59,12 +59,12 @@ const ask = (askId: string, extra: Partial<OwnerAsk> = {}): OwnerAsk => ({
 const entry = (askId: string): IssueEntry =>
   ({
     entryId: `ent_${"0".repeat(32)}`,
-    at: 500,
+    atMs: 500,
     author: { kind: "thread", id: "a" },
     kind: "comment",
     body: "A question.",
     intent: "question",
-    decision: { threadId: "a", decisionId: askId },
+    decision: { sessionId: "a", decisionId: askId },
   }) as IssueEntry
 
 function OwnWords() {
@@ -142,7 +142,7 @@ async function render({
                     project="project"
                     issueId="iss"
                     entry={entry(shown)}
-                    decision={{ threadId: "a", decisionId: shown }}
+                    decision={{ sessionId: "a", decisionId: shown }}
                     onOpenThread={() => {}}
                   />
                 </article>

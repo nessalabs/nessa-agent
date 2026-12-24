@@ -23,11 +23,11 @@ Sources:
 
 ## Requirements
 
-- **NINTRO-001**: A phone introduced through Nessa Cloud and still waiting for the owner (`pairing.waiting`, or `pairing.pending` with `introduction` in phase `claimed`) is drawn first in the Devices list as a phone tile with its name, the attention dot and "Wants to connect", from the gateway's pushed snapshot without a read; a pending enrollment that is not such an introduction is not a tile.
+- **NINTRO-001**: A phone introduced through Nessa Cloud and still waiting for the owner (`pairings.waitingChanged`, or `pairings.list` with `introduction` in phase `claimed`) is drawn first in the Devices list as a phone tile with its name, the attention dot and "Wants to connect", from the gateway's pushed snapshot without a read; a pending enrollment that is not such an introduction is not a tile.
   Required scenarios: tile-appears-from-waiting-event, non-introduced-pending-not-a-tile
-- **NINTRO-002**: Allow approves exactly the key the phone claimed, through Settings' pairing gateway (`pairing.approve`); the dialog closes and the list reads again, so the tile goes and the phone is listed as linked.
+- **NINTRO-002**: Allow approves exactly the key the phone claimed, through Settings' pairing gateway (`pairings.approve`); the dialog closes and the list reads again, so the tile goes and the phone is listed as linked.
   Required scenarios: allow-approves-claimed-key
-- **NINTRO-003**: Decline denies the request (`pairing.deny`), and the tile goes.
+- **NINTRO-003**: Decline denies the request (`pairings.deny`), and the tile goes.
   Required scenarios: decline-denies
 - **NINTRO-004**: Once the request's deadline has passed on the window's injected clock, the dialog says "This request expired. Ask the iPhone to try again." and offers no Allow; a refused Allow or Decline is said with the existing pairing sentence table (`noticeText`), never a wire code.
   Required scenarios: expired-offers-no-allow, failure-maps-through-sentence-table
@@ -39,15 +39,15 @@ Sources:
   Required scenarios: notice-only-for-new-requests
 - **NINTRO-008**: Settings › Linked devices shows a waiting introduced phone as a Review row, not an inline Approve, and Review opens the same Allow dialog, whose Allow approves the claimed key.
   Required scenarios: linked-devices-review-row
-- **NINTRO-009**: A request not seen before is said inside the window, over whatever page is in front (Settings and Decisions too), as a notice "“{deviceName}” wants to connect" with **Review**, which opens the same Allow dialog for that phone with its fingerprint, and Dismiss. The notice goes once the request is allowed or declined, its deadline passes on the window's injected clock, it is dismissed, or the gateway's snapshot no longer holds it; a dismissed request is not said again. The notice hears the same `pairing.waiting` snapshots as the Devices page, fanned out from `devices-gateway.ts`'s one subscription, and the browser's notification is unchanged.
+- **NINTRO-009**: A request not seen before is said inside the window, over whatever page is in front (Settings and Decisions too), as a notice "“{deviceName}” wants to connect" with **Review**, which opens the same Allow dialog for that phone with its fingerprint, and Dismiss. The notice goes once the request is allowed or declined, its deadline passes on the window's injected clock, it is dismissed, or the gateway's snapshot no longer holds it; a dismissed request is not said again. The notice hears the same `pairings.waitingChanged` snapshots as the Devices page, fanned out from `devices-gateway.ts`'s one subscription, and the browser's notification is unchanged.
   Required scenarios: notice-opens-review, notice-goes-when-closed
 - **NINTRO-010**: While any phone's request is still open, Places › Devices carries a count in the needs tone ("1 phone wants to connect" to a screen reader), and nessa's mark carries an attention dot while Tasks shows; neither shows once none is waiting.
   Required scenarios: devices-row-badge
 
 ## Design notes
 
-- `model/introduced-phones.ts` holds the window's words for a waiting phone and what the Allow dialog says; `adapters/introduced-phones.ts` reads `pairing.pending` and `pairing.waiting` into it, total over the owner status, so a record that is not a waiting introduction (a code pairing, one already allowed or ended, or one missing its claimed key) is none.
-- `adapters/devices-gateway.ts` is the window's one reader of `pairing.waiting` (`scripts/architecture/stream-owners.mjs`). Its one subscription fans each snapshot out to the Devices page, the window's notice and the sidebar's count, and hands the latest snapshot to a listener that subscribes late. Allow and Decline go through Settings' pairing gateway, the one owner of `pairing.approve`, `pairing.deny` and their refusal sentences.
+- `model/introduced-phones.ts` holds the window's words for a waiting phone and what the Allow dialog says; `adapters/introduced-phones.ts` reads `pairings.list` and `pairings.waitingChanged` into it, total over the owner status, so a record that is not a waiting introduction (a code pairing, one already allowed or ended, or one missing its claimed key) is none.
+- `adapters/devices-gateway.ts` is the window's one reader of `pairings.waitingChanged` (`scripts/architecture/stream-owners.mjs`). Its one subscription fans each snapshot out to the Devices page, the window's notice and the sidebar's count, and hands the latest snapshot to a listener that subscribes late. Allow and Decline go through Settings' pairing gateway, the one owner of `pairings.approve`, `pairings.deny` and their refusal sentences.
 - `ui/allow-phone-dialog.tsx` is the one Allow dialog; the Devices tile and Settings › Linked devices' Review row both open it with their gateway's Allow and Decline. A request in flight is shown until it is answered; after that the window's clock decides whether it has expired.
 - `adapters/phone-notices.ts` announces each request the first time it is seen. The browser notification is shown only when permission is already granted; like review notices it never asks. The host's system notices (`src-tauri/src/review_notices`) show only waiting reviews, so a phone's system notice appears only where the webview has notifications of its own, the browser preview.
 - The window's notice layer (`ui/phone-request-notices.css`) sits at the window's top end under the title bar, above every page including Settings (z-index 1000) and below the splash that covers a window still connecting (1090). The layer takes no pointer; only its cards and the Allow dialog opened from a card do, and that dialog is portalled into the layer so it stands over Settings too.
@@ -55,12 +55,12 @@ Sources:
 
 ## Plan
 
-- [x] `client` Read `introduction` on every owner status, check the `pairing.waiting` payload against the schema, and hand a late subscriber the latest snapshot as `permission.reviewWaiting` is.
-- [x] `desktop` `devices-gateway.ts` reads introduced phones, allows and declines through the linked-devices gateway, and is the one reader of `pairing.waiting` (`scripts/architecture/stream-owners.mjs`).
+- [x] `client` Read `introduction` on every owner status, check the `pairings.waitingChanged` payload against the schema, and hand a late subscriber the latest snapshot as `reviews.waitingChanged` is.
+- [x] `desktop` `devices-gateway.ts` reads introduced phones, allows and declines through the linked-devices gateway, and is the one reader of `pairings.waitingChanged` (`scripts/architecture/stream-owners.mjs`).
 - [x] `desktop` The phone tile, the shared Allow dialog, the Linked devices Review row and the Nessa Cloud directory line.
 - [x] `desktop` The window's own notice for a new request, over every page, whose Review opens the Allow dialog (`devices/ui/phone-request-notices.tsx`), and the Devices row's count and the mark's dot while a phone waits.
 - [ ] `host` A system notice for a phone while the window is in the background. The host's notice center (`src-tauri/src/review_notices`) shows only waiting reviews and opens a conversation on a click; a phone's notice needs a notice kind there that opens Devices. Until then the system notice is the browser's, where the webview has notifications.
-- [ ] `eval` An eval story driving the tile and dialog against a scripted gateway, once the gateway pushes `pairing.waiting`.
+- [ ] `eval` An eval story driving the tile and dialog against a scripted gateway, once the gateway pushes `pairings.waitingChanged`.
 
 ## Verification
 

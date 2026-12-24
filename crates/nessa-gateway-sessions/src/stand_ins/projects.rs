@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use nessa_auth::application::app_credential::APP_PRINCIPAL_PREFIX;
 use nessa_auth::domain::{Owner, OwnerRef, PrincipalId};
-use nessa_contract_sessions::shapes::ChannelIcon;
+use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
     ChannelError, ChannelListing, ConversationCaller, ConversationService, CopyRefusal,
     DefaultChannel, FolderPack, FolderRefusal, PlacedChannel, SeedChunk, SeedState,
@@ -242,7 +242,7 @@ impl KeptProjects for StandInProjects {
         by: &ConversationCaller,
         project: &ChannelId,
         fit: FitIcon,
-    ) -> Result<Option<ChannelIcon>, NotDone> {
+    ) -> Result<Option<ProjectIcon>, NotDone> {
         let mut kept = self.kept();
         kept.fails()?;
         kept.copied(by, project)?;

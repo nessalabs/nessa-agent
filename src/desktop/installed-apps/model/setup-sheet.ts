@@ -16,7 +16,7 @@ export type GatewayAsk =
   | "records.read"
   | "records.change"
   | "workspace.change"
-  | "workspace.read.everywhere"
+  | "window.get.everywhere"
   | "workspace.change.everywhere"
   | "devices.read.everywhere"
   | "devices.change.everywhere"
@@ -26,7 +26,7 @@ export type GatewayAsk =
   | "sharing.change"
   | "sharing.read.everywhere"
   | "sharing.change.everywhere"
-  | "voice.read.everywhere"
+  | "voice.callTool.everywhere"
   | "voice.change.everywhere"
   | "usage.read.everywhere"
   | "usage.change.everywhere"
@@ -152,7 +152,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "issues.change.everywhere": everywhere(
     "Read issues in all your projects and open new ones",
   ),
-  "workspace.read.everywhere": everywhere(
+  "window.get.everywhere": everywhere(
     "See what is open in Nessa’s window",
     "It can see which chats, terminals, plugins and side panels are open, and where",
   ),
@@ -189,7 +189,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     "Share your chats and projects",
     "It can see everything the permission to see who you share with shows, give anyone in your organization access to any of your chats or projects, and take it away",
   ),
-  "voice.read.everywhere": everywhere(
+  "voice.callTool.everywhere": everywhere(
     "See whether voice calls are set up",
     "It can see whether a voice key is saved and which model a call uses, never the key",
   ),
@@ -288,10 +288,10 @@ const GIVEN_IN_PART: Readonly<
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
   "workspace.change": ["workspace.change"],
-  "workspace.read.everywhere": ["workspace.read.everywhere"],
+  "window.get.everywhere": ["window.get.everywhere"],
   "workspace.change.everywhere": [
     "workspace.change",
-    "workspace.read.everywhere",
+    "window.get.everywhere",
     "workspace.change.everywhere",
   ],
   "devices.read.everywhere": ["devices.read.everywhere"],
@@ -310,8 +310,8 @@ const GIVEN_IN_PART: Readonly<
     "sharing.read.everywhere",
     "sharing.change.everywhere",
   ],
-  "voice.read.everywhere": ["voice.read.everywhere"],
-  "voice.change.everywhere": ["voice.read.everywhere", "voice.change.everywhere"],
+  "voice.callTool.everywhere": ["voice.callTool.everywhere"],
+  "voice.change.everywhere": ["voice.callTool.everywhere", "voice.change.everywhere"],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],

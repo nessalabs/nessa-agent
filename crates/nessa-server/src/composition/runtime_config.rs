@@ -35,7 +35,7 @@ pub(super) const MAX_CONFIG_BYTES: usize = 65_536;
 #[derive(Default, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct RuntimeConfig {
-    /// Private endpoint/MAC seeds selected by the existing credential.issue principal.
+    /// Private endpoint/MAC seeds selected by the existing credentials.issue principal.
     pub webhooks: Vec<super::webhooks::WebhookConfig>,
     pub registry: LocalStoreConfig,
     /// Ordinary parent turn Stop policy for this namespace.
@@ -130,7 +130,7 @@ pub(super) struct NativeConfig {
     pub advertised_address: Option<IpAddr>,
     /// The web tunnel (`docs/design/auth/tunnel.md`): absent, `null` or
     /// `"enabled": false` keeps it off. Settings writes it
-    /// (`pairing.setTunnel`).
+    /// (`pairings.setTunnel`).
     #[serde(default, deserialize_with = "tunnel_section")]
     #[cfg_attr(not(unix), allow(dead_code))] // served by the Unix composition only
     pub tunnel: Option<TunnelConfig>,

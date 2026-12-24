@@ -30,16 +30,14 @@ export default story(
     }
     await Promise.all(
       ids.map(async (conversationId, index) => {
-        await newChat(client, { conversationId, agent: agent.kind })
+        await newChat(client, { sessionId: conversationId, agent: agent.kind })
         await sendText(client, conversationId, `chat list cost session ${index + 1}`)
       }),
     )
     await waitFor(
       async () => {
         const listed = await client.sessions.list()
-        return ids.every((id) =>
-          listed.conversations.some((each) => each.conversationId === id),
-        )
+        return ids.every((id) => listed.items.some((each) => each.sessionId === id))
       },
       (ready) => ready,
       abort,
@@ -85,7 +83,7 @@ export default story(
         "seeded list rows to render",
       )
 
-      const listRequestsBefore = sentMethods.get("conversation.list") ?? 0
+      const listRequestsBefore = sentMethods.get("sessions.list") ?? 0
       for (let i = 0; i < OPEN_CYCLES; i += 1) {
         const targetId = ids[i]
         const row = chatRow(page, targetId).first()
@@ -97,10 +95,10 @@ export default story(
           `opened conversation ${i + 1} to display its prompt`,
         )
       }
-      const listRequestsAfter = sentMethods.get("conversation.list") ?? 0
+      const listRequestsAfter = sentMethods.get("sessions.list") ?? 0
       assert.ok(
         listRequestsAfter - listRequestsBefore <= 2,
-        `switching between ${OPEN_CYCLES} chats triggered ${listRequestsAfter - listRequestsBefore} extra conversation.list requests`,
+        `switching between ${OPEN_CYCLES} chats triggered ${listRequestsAfter - listRequestsBefore} extra sessions.list requests`,
       )
       assert.deepEqual(
         pageErrors,

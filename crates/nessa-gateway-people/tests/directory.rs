@@ -2,7 +2,7 @@
 mod world;
 
 use nessa_auth::application::ports::AccessError;
-use nessa_contract_people::methods::{DirectorySearch, DirectoryTeams};
+use nessa_contract_people::methods::{EnterpriseListTeams, EnterpriseSearchPeople};
 use nessa_enterprise::domain::{Membership, TeamMembers};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use serde_json::{json, Value};
@@ -13,12 +13,12 @@ fn nothing(code: &'static str) -> Result<Value, Said> {
 }
 
 async fn search(world: World, params: Value) -> Result<Value, Said> {
-    ask::<DirectorySearch>(&world.area(), &caller(), params).await
+    ask::<EnterpriseSearchPeople>(&world.area(), &caller(), params).await
 }
 
 async fn teams(world: World, organization: &str) -> Result<Value, Said> {
     let params = json!({ "organization": organization });
-    ask::<DirectoryTeams>(&world.area(), &caller(), params).await
+    ask::<EnterpriseListTeams>(&world.area(), &caller(), params).await
 }
 
 #[tokio::test]
@@ -57,7 +57,7 @@ async fn a_search_finds_people_and_goes_on_after_the_last() {
     assert_eq!(rest["after"], Value::Null);
     parts.revision = nessa_enterprise::domain::Revision::FIRST;
     let stale = search(World::holding(Some(parts)), onward).await;
-    assert_eq!(stale, nothing("directory_cursor_stale"));
+    assert_eq!(stale, nothing("page_expired"));
 }
 
 #[tokio::test]
@@ -67,7 +67,7 @@ async fn a_search_is_refused_when_its_view_or_its_question_is_not_good() {
     let old = search(late, json!({ "query": "a" })).await;
     assert_eq!(old, nothing("directory_view_too_old"));
     let empty = search(World::holding(None), json!({ "query": "a" })).await;
-    assert_eq!(empty, nothing("enterprise_unavailable"));
+    assert_eq!(empty, nothing("unavailable"));
     for bad in [
         json!({ "query": "q".repeat(129) }),
         json!({ "query": "a", "after": "nowhere" }),
@@ -79,8 +79,8 @@ async fn a_search_is_refused_when_its_view_or_its_question_is_not_good() {
     }
     let (mut area, _) = World::served().linked();
     area.linked = None;
-    let none = ask::<DirectorySearch>(&area, &caller(), json!({ "query": "a" })).await;
-    assert_eq!(none, nothing("enterprise_not_configured"));
+    let none = ask::<EnterpriseSearchPeople>(&area, &caller(), json!({ "query": "a" })).await;
+    assert_eq!(none, nothing("not_supported"));
 }
 
 #[tokio::test]
@@ -99,7 +99,7 @@ async fn an_organizations_own_teams_come_from_its_registry() {
     );
     let mut away = World::served();
     away.registry.held = Err(AccessError::Unavailable);
-    assert_eq!(teams(away, "o1").await, nothing("enterprise_unavailable"));
+    assert_eq!(teams(away, "o1").await, nothing("unavailable"));
 }
 
 #[tokio::test]
@@ -123,7 +123,7 @@ async fn another_organizations_teams_come_from_the_view_by_name() {
         let old = teams(late, organization).await;
         assert_eq!(old, nothing("directory_view_too_old"), "{organization}");
         let empty = teams(World::holding(None), organization).await;
-        assert_eq!(empty, nothing("enterprise_unavailable"), "{organization}");
+        assert_eq!(empty, nothing("unavailable"), "{organization}");
     }
     assert_eq!(teams(World::served(), "").await, nothing("invalid_request"));
 }

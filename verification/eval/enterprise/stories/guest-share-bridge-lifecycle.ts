@@ -100,16 +100,16 @@ export default story(
       const teammateMembershipId = (await teammate.client.connection.get()).membershipId
 
       const listedGroups = await admin.client.organization.listGroups()
-      const rootGroup = listedGroups.groups.find((group) => group.parentId === null)
+      const rootGroup = listedGroups.items.find((group) => group.parentId === null)
       assert.ok(rootGroup, "root organization group exists")
       const createdGroup = await admin.client.organization.createGroup({
-        revision: listedGroups.revision,
-        parentId: rootGroup.id,
+        ifRevision: listedGroups.revision,
+        parentId: rootGroup.groupId,
         name: `guest-team-${seed}`,
       })
       const groupId = createdGroup.groupId
       await admin.client.organization.addGroupMember({
-        revision: (await admin.client.organization.listGroups()).revision,
+        ifRevision: (await admin.client.organization.listGroups()).revision,
         groupId,
         membershipId: teammateMembershipId,
       })
@@ -157,7 +157,7 @@ export default story(
       const chatId = randomUUID()
       const hello = `guest-share hello ${seed}`
       await newChat(personal.client, {
-        conversationId: chatId,
+        sessionId: chatId,
         agent: agents.codex.kind,
       })
       await agents.codex.queueTurn({
@@ -167,7 +167,7 @@ export default story(
       await waitFor(
         async () => {
           const view = await personal!.client.sessions.get({
-            conversationId: chatId,
+            sessionId: chatId,
           })
           return view.messages.length > 0
         },
@@ -232,7 +232,7 @@ export default story(
       }
 
       let session = await live("initially")
-      const readView = await session.sessions.get({ conversationId: chatId })
+      const readView = await session.sessions.get({ sessionId: chatId })
       assert.ok(
         JSON.stringify(readView.messages ?? []).includes(hello),
         "teammate reads shared chat over guest bridge",
@@ -242,7 +242,7 @@ export default story(
       assert.notEqual(
         await refusalOf(
           session.sessions.addNote({
-            conversationId: chatId,
+            sessionId: chatId,
             text: remark,
             delivery: "record_only",
           }),
@@ -259,7 +259,7 @@ export default story(
         async () =>
           (await refusalOf(
             session.sessions.addNote({
-              conversationId: chatId,
+              sessionId: chatId,
               text: remark,
               delivery: "record_only",
             }),
@@ -271,7 +271,7 @@ export default story(
       const kept = await waitFor(
         async () => {
           const view = await personal!.client.sessions.get({
-            conversationId: chatId,
+            sessionId: chatId,
           })
           return view.notes.find((note) => note.text === remark) ?? null
         },
@@ -291,22 +291,21 @@ export default story(
           const answer = await refusalOf(
             sendText(session, chatId, `guest-share drive ${seed}`),
           )
-          return answer === "allowed" || answer === "forbidden" ? answer : null
+          return answer === "allowed" || answer === "not_allowed" ? answer : null
         },
         (answer) => answer !== null,
         AbortSignal.any([abort, AbortSignal.timeout(CALL_TIMEOUT_MS)]),
         "use share drive check on codex subscription",
       )
-      assert.equal(drove, "forbidden")
+      assert.equal(drove, "not_allowed")
 
       await personal.client.sharing.revokeShare(
-        { resource, subject: personSubject, expectedRevision: used.revision },
+        { resource, subject: personSubject, ifRevision: used.revision },
         { requestId: requestId("revoke") },
       )
       await waitFor(
         async () =>
-          (await refusalOf(session.sessions.get({ conversationId: chatId }))) !==
-          "allowed",
+          (await refusalOf(session.sessions.get({ sessionId: chatId }))) !== "allowed",
         (stopped) => stopped,
         AbortSignal.any([abort, AbortSignal.timeout(CALL_TIMEOUT_MS)]),
         "revoked share to block bridge read",
@@ -323,15 +322,14 @@ export default story(
       )
       await waitFor(
         async () =>
-          (await refusalOf(session.sessions.get({ conversationId: chatId }))) ===
-          "allowed",
+          (await refusalOf(session.sessions.get({ sessionId: chatId }))) === "allowed",
         (allowed) => allowed,
         AbortSignal.any([abort, AbortSignal.timeout(CALL_TIMEOUT_MS)]),
         "team share to allow teammate read over bridge",
       )
 
       await admin.client.organization.removeGroupMember({
-        revision: (await admin.client.organization.listGroups()).revision,
+        ifRevision: (await admin.client.organization.listGroups()).revision,
         groupId,
         membershipId: teammateMembershipId,
       })
@@ -345,14 +343,13 @@ export default story(
       })
       await waitFor(
         async () =>
-          (await refusalOf(session.sessions.get({ conversationId: chatId }))) !==
-          "allowed",
+          (await refusalOf(session.sessions.get({ sessionId: chatId }))) !== "allowed",
         (blocked) => blocked,
         AbortSignal.any([abort, AbortSignal.timeout(CALL_TIMEOUT_MS)]),
         "removing teammate from team to block bridge read after refresh",
       )
       await admin.client.organization.addGroupMember({
-        revision: (await admin.client.organization.listGroups()).revision,
+        ifRevision: (await admin.client.organization.listGroups()).revision,
         groupId,
         membershipId: teammateMembershipId,
       })

@@ -4,19 +4,21 @@ use async_trait::async_trait;
 use nessa_artifacts::domain::{ArtifactCommentLimits, CommentId};
 use nessa_auth::domain::PrincipalId;
 use nessa_contract_work::methods::{
-    ArtifactComments, ArtifactCommentsError, ArtifactGet, ArtifactGetError, ArtifactReplies,
-    ArtifactRepliesError, ArtifactVersions, ArtifactVersionsError,
+    ArtifactsGet, ArtifactsGetError, ArtifactsListComments, ArtifactsListCommentsError,
+    ArtifactsListReplies, ArtifactsListRepliesError, ArtifactsListVersions,
+    ArtifactsListVersionsError,
 };
 use nessa_contract_work::shapes::{
-    ArtifactCommentsParams, ArtifactGetParams, ArtifactGetResult, ArtifactRepliesParams,
-    ArtifactRepliesResult, ArtifactVersionsParams, ArtifactVersionsResult,
+    ArtifactsGetParams, ArtifactsGetResult, ArtifactsListCommentsParams,
+    ArtifactsListRepliesParams, ArtifactsListRepliesResult, ArtifactsListVersionsParams,
+    ArtifactsListVersionsResult,
 };
 use nessa_conversation::application::ArtifactListing;
 use nessa_conversation::artifact_wire::{
     artifact_people, comments_told, name_artifacts, people_in, reply_told, version_told,
 };
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
-use nessa_product_values::shapes::{ArtifactCommentsResult, ConversationArtifact};
+use nessa_product_values::shapes::{ArtifactsListCommentsResult, SessionArtifact};
 use nessa_product_values::{Method, SharedRefusal};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
@@ -38,7 +40,7 @@ impl ContentsArea {
         caller: &Caller,
         chat: Option<&str>,
         (id, after): (&str, u64),
-    ) -> Result<(Vec<ConversationArtifact>, u64), Refused<M::Error>> {
+    ) -> Result<(Vec<SessionArtifact>, u64), Refused<M::Error>> {
         let contents = self.contents()?;
         let id = artifact(id)?;
         let way = self.reading::<M>(caller, chat).await?;
@@ -62,16 +64,16 @@ impl ContentsArea {
 }
 
 #[async_trait]
-impl Handle<ArtifactGet> for ContentsArea {
+impl Handle<ArtifactsGet> for ContentsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactGetParams,
-    ) -> Result<ArtifactGetResult, Refused<ArtifactGetError>> {
+        params: ArtifactsGetParams,
+    ) -> Result<ArtifactsGetResult, Refused<ArtifactsGetError>> {
         let (versions, change) = self
-            .listed::<ArtifactGet>(
+            .listed::<ArtifactsGet>(
                 caller,
-                params.conversation_id.as_deref(),
+                params.session_id.as_deref(),
                 (&params.artifact_id, 0),
             )
             .await?;
@@ -79,46 +81,46 @@ impl Handle<ArtifactGet> for ContentsArea {
             .into_iter()
             .last()
             .ok_or_else(|| unread(Failed::Refused(ContentRule::ArtifactNotFound)))?;
-        Ok(ArtifactGetResult { artifact, change })
+        Ok(ArtifactsGetResult { artifact, revision })
     }
 }
 
 #[async_trait]
-impl Handle<ArtifactVersions> for ContentsArea {
+impl Handle<ArtifactsListVersions> for ContentsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactVersionsParams,
-    ) -> Result<ArtifactVersionsResult, Refused<ArtifactVersionsError>> {
+        params: ArtifactsListVersionsParams,
+    ) -> Result<ArtifactsListVersionsResult, Refused<ArtifactsListVersionsError>> {
         let (versions, change) = self
-            .listed::<ArtifactVersions>(
+            .listed::<ArtifactsListVersions>(
                 caller,
-                params.conversation_id.as_deref(),
+                params.session_id.as_deref(),
                 (&params.artifact_id, params.after.unwrap_or(0)),
             )
             .await?;
         let (versions, complete) = fit(versions, usize::MAX, LISTED_ROOM_BYTES);
-        Ok(ArtifactVersionsResult {
+        Ok(ArtifactsListVersionsResult {
             artifact_id: params.artifact_id,
-            versions,
+            items,
             more: !complete,
-            change,
+            revision,
         })
     }
 }
 
 #[async_trait]
-impl Handle<ArtifactComments> for ContentsArea {
+impl Handle<ArtifactsListComments> for ContentsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactCommentsParams,
-    ) -> Result<ArtifactCommentsResult, Refused<ArtifactCommentsError>> {
+        params: ArtifactsListCommentsParams,
+    ) -> Result<ArtifactsListCommentsResult, Refused<ArtifactsListCommentsError>> {
         let contents = self.contents()?;
         let id = artifact(&params.artifact_id)?;
-        let after = params.cursor.as_deref().map(cursor).transpose()?;
+        let after = params.after.as_deref().map(cursor).transpose()?;
         let way = self
-            .reading::<ArtifactComments>(caller, params.conversation_id.as_deref())
+            .reading::<ArtifactsListComments>(caller, params.session_id.as_deref())
             .await?;
         let view = contents
             .comments(way.opens, way.reach, id, after)
@@ -132,18 +134,18 @@ impl Handle<ArtifactComments> for ContentsArea {
 }
 
 #[async_trait]
-impl Handle<ArtifactReplies> for ContentsArea {
+impl Handle<ArtifactsListReplies> for ContentsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ArtifactRepliesParams,
-    ) -> Result<ArtifactRepliesResult, Refused<ArtifactRepliesError>> {
+        params: ArtifactsListRepliesParams,
+    ) -> Result<ArtifactsListRepliesResult, Refused<ArtifactsListRepliesError>> {
         let contents = self.contents()?;
         let id = artifact(&params.artifact_id)?;
         let thread = CommentId::parse(&params.comment_id).map_err(|_| malformed())?;
-        let before = cursor(&params.before)?;
+        let before = cursor(&params.after)?;
         let way = self
-            .reading::<ArtifactReplies>(caller, params.conversation_id.as_deref())
+            .reading::<ArtifactsListReplies>(caller, params.session_id.as_deref())
             .await?;
         let view = contents
             .replies(way.opens, way.reach, id, thread, before)
@@ -156,17 +158,17 @@ impl Handle<ArtifactReplies> for ContentsArea {
             .filter_map(|reply| PrincipalId::new(&reply.author.person).ok())
             .collect::<BTreeSet<_>>();
         let names = self.names(caller, people.into_iter().collect()).await;
-        Ok(ArtifactRepliesResult {
+        Ok(ArtifactsListRepliesResult {
             artifact_id: params.artifact_id,
             comment_id: params.comment_id,
-            replies: view
+            items: view
                 .page
                 .replies
                 .iter()
                 .map(|reply| reply_told(reply, &names))
                 .collect(),
-            earlier: view.page.earlier.map(|position| position.to_string()),
-            change: view.change,
+            next: view.page.earlier.map(|position| position.to_string()),
+            revision: view.change,
         })
     }
 }

@@ -9,7 +9,7 @@
 import type { ClientFiles, ClientGroups } from "@nessa/client/internal"
 import { answeringClient, losing } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
-import type { AgentsDescribeResult } from "@nessa/client/internal"
+import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import described from "../../protocol/defaults/agents-described.json"
 import { agentChoices, learnAgents } from "../onboarding/model/onboarding"
 import { sampleWorkspace } from "./sample-workspace"
@@ -320,7 +320,7 @@ function gatewayWithApp() {
     view(conversation, {
       tools: [
         {
-          executionId: "run",
+          turnId: "run",
           toolId: "call-1",
           title: "show_chart",
           kind: "other",
@@ -401,10 +401,10 @@ function fixtureCalls(
 
 describe("the window's workspace", () => {
   it("CATALOG-020: names the agents the sample workspace lists models for", () => {
-    learnAgents({ ...(described as AgentsDescribeResult), agents: [] })
+    learnAgents({ ...(described as AgentsListDetailsResult), items: [] })
     createDesktopDependencies({ sample: sampleWorkspace })
     expect(agentChoices().map((choice) => choice.id)).toEqual(
-      (described as AgentsDescribeResult).agents.map((agent) => agent.name),
+      (described as AgentsListDetailsResult).items.map((agent) => agent.name),
     )
   })
 
@@ -419,7 +419,7 @@ describe("the window's workspace", () => {
     const firstAttach = vi.spyOn(first.client.window, "attachTerminal")
     const replacementList = vi
       .spyOn(replacement.client.window, "listTerminals")
-      .mockResolvedValue({ terminals: [terminal] })
+      .mockResolvedValue({ items: [terminal] })
     const replacementAttach = vi
       .spyOn(replacement.client.window, "attachTerminal")
       .mockResolvedValue({})
@@ -494,8 +494,8 @@ describe("the window's workspace", () => {
     const decisionsHeld = () =>
       answeringClient({
         ...undescribed,
-        "conversation.decisions": () => ({ decisions: [], complete: true }),
-        "conversation.pauseAutoPick": () => ({ applied: true }),
+        "sessions.listDecisions": () => ({ items: [], complete: true }),
+        "decisions.setAutoPick": () => ({ applied: true }),
       })
     const localCalls = decisionsHeld()
     const remoteCalls = decisionsHeld()
@@ -521,19 +521,19 @@ describe("the window's workspace", () => {
     await decisions.pauseAutoPick(chat, askId, true)
     const decisionCalls = ({ asked }: typeof localCalls) =>
       asked.filter(({ method }) =>
-        ["conversation.decisions", "conversation.pauseAutoPick"].includes(method),
+        ["sessions.listDecisions", "decisions.setAutoPick"].includes(method),
       )
     expect(decisionCalls(remoteCalls)).toEqual([
-      { method: "conversation.decisions", params: { conversationId: conversation } },
+      { method: "sessions.listDecisions", params: { conversationId: conversation } },
       {
-        method: "conversation.pauseAutoPick",
+        method: "decisions.setAutoPick",
         params: { conversationId: conversation, askId, paused: true },
       },
     ])
     expect(decisionCalls(localCalls)).toEqual([])
     await decisions.decisions(conversation)
     const own = [
-      { method: "conversation.decisions", params: { conversationId: conversation } },
+      { method: "sessions.listDecisions", params: { conversationId: conversation } },
     ]
     expect(decisionCalls(localCalls)).toEqual(own)
     await gatewayRegistry.remove("cloud-1")
@@ -600,11 +600,11 @@ describe("the window's workspace", () => {
     const keyOf = (serverAccess: boolean) => {
       const status = { state: "ready" as const, serverAccess }
       return answeringClient({
-        "agents.describe": () => {
+        "agents.listDetails": () => {
           throw losing()
         },
-        "accountKey.status": () => status,
-        "accountKey.approvals": () => ({ approvals: [] }),
+        "accountKey.getStatus": () => status,
+        "accountKey.listApprovals": () => ({ items: [] }),
         "accountKey.approve": ({ requestId }) => ({ requestId, status }),
       })
     }
@@ -673,14 +673,14 @@ describe("the window's workspace", () => {
       gatewayEpoch: "1".repeat(32),
       snapshotId: 1,
       agents: [],
-    } as unknown as AgentsDescribeResult)
+    } as unknown as AgentsListDetailsResult)
     const { workspace } = createDesktopDependencies({
       gateway: () =>
         Promise.resolve({
           ...fixtureCalls(
             gateway.client,
             answeringClient({
-              "agents.describe": () => answer as AgentsDescribeResult,
+              "agents.listDetails": () => answer as AgentsListDetailsResult,
             }).calls,
           ),
         }),
@@ -702,10 +702,10 @@ describe("the window's workspace", () => {
           ...fixtureCalls(
             gateway.client,
             answeringClient({
-              "agents.describe": () => {
+              "agents.listDetails": () => {
                 throw losing()
               },
-              "mcpServers.list": () => ({ complete: true, revision: "r1", servers: [] }),
+              "mcpServers.list": () => ({ complete: true, revision: "r1", items: [] }),
             }).calls,
           ),
         })
@@ -767,7 +767,7 @@ describe("the window's workspace", () => {
     const conversationId = "00000000-0000-4000-8000-000000000077"
     const askId = "c".repeat(32)
     gateway.rows.set(conversationId, {
-      conversationId,
+      sessionId: conversationId,
       title: "Release check",
       preview: "Waiting on decision",
       createdAtMs: 1_000,
@@ -792,7 +792,7 @@ describe("the window's workspace", () => {
           gateway.client,
           answeringClient({
             ...undescribed,
-            "decision.helperQueue": () => ({
+            "decisions.getHelperQueue": () => ({
               screening: 0,
               returned: [],
               answered: [],
@@ -809,7 +809,7 @@ describe("the window's workspace", () => {
     const unsubscribe = decisionInsights.subscribe(notified)
 
     gateway.rows.set(conversationId, {
-      conversationId,
+      sessionId: conversationId,
       title: "Release check",
       preview: "Auto-picked Ship now",
       createdAtMs: 1_000,
@@ -821,7 +821,7 @@ describe("the window's workspace", () => {
     await vi.waitFor(() => expect(notified).toHaveBeenCalledTimes(1))
 
     gateway.rows.set(conversationId, {
-      conversationId,
+      sessionId: conversationId,
       title: "Release check",
       preview: "Auto-picked Ship now",
       createdAtMs: 1_000,

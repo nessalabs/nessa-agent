@@ -1,4 +1,4 @@
-import type { ConversationView } from "../generated/product.js"
+import type { SessionView } from "../generated/product.js"
 
 declare const executionTarget: unique symbol
 
@@ -21,7 +21,7 @@ export function issueExecutionTarget(conversationId: string, executionId: string
 
 /** Capture execution identities in message/queue order from a whole view. */
 export function executionTargets(view: {
-  readonly conversationId: ConversationView["conversationId"]
+  readonly conversationId: SessionView["sessionId"]
   readonly messages: readonly { readonly executionId: string }[]
   readonly pending: readonly { readonly executionId: string }[]
 }): readonly ExecutionTarget[] {
@@ -42,5 +42,5 @@ export function executionTargetConversation(target: ExecutionTarget): string {
 function executionFields(target: ExecutionTarget) {
   if (!issued.has(target))
     throw new TypeError("Use an execution target from a view or prepared submission")
-  return { conversationId: target.conversationId, executionId: target.executionId }
+  return { sessionId: target.conversationId, turnId: target.executionId }
 }

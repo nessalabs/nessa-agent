@@ -7,7 +7,7 @@ use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::mcp_apps::{ListedTool, UiResource, UiResourceUri};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_product_values::{limits::MCP_RESOURCE_TICKET_MS, shapes::ConversationErrorCode};
+use nessa_product_values::{limits::MCP_RESOURCE_TICKET_MS, shapes::SessionErrorCode};
 use serde_json::Value;
 use std::{future::Future, pin::Pin, sync::Arc};
 
@@ -135,7 +135,7 @@ pub enum McpAppOutcome {
     /// Answered within bounds; `is_error` as the server set it.
     Answered { is_error: bool, bytes: usize },
     /// Failed after it was sent, by the code it is refused with.
-    Failed(ConversationErrorCode),
+    Failed(SessionErrorCode),
 }
 
 /// How a ticket ended unredeemed.
@@ -172,7 +172,7 @@ pub enum ContextDrop {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum McpAppAuditPhase {
     /// Refused before anything reached the server, by protocol code.
-    Refused(ConversationErrorCode),
+    Refused(SessionErrorCode),
     /// Admitted with nothing to wait for; sent next.
     Admitted,
     /// A destructive tool: the person is asked first.
@@ -212,20 +212,20 @@ pub enum McpAppAuditPhase {
     /// agent's evidence of taking it failed.
     MessageSent {
         execution_id: String,
-        code: Option<ConversationErrorCode>,
+        code: Option<SessionErrorCode>,
     },
     /// The conversation refused the app's message, or its submission failed
     /// before it reached the agent: nothing did. `code` is the answer's.
     MessageNotSent {
         execution_id: String,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     },
     /// Whether the agent has the app's message is not known: the agent
     /// could not settle it, or the submission's own task failed once the
     /// agent was asked to take it. `code` is the answer's.
     MessageUnresolved {
         execution_id: String,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     },
     /// The mount's context, `bytes` of it, is held for the next message
     /// admitted while the conversation is idle, in place of what it held.
@@ -268,7 +268,7 @@ pub trait McpAppAudit: Send + Sync {
 }
 
 /// A resource's bytes, held for one redemption, and the audit record of the
-/// `mcp.readResource` call that read them: its conversation, app, call and
+/// `mcpApps.getResource` call that read them: its conversation, app, call and
 /// initiator, whatever its phase. Each end of the ticket is recorded against
 /// that call. Whose the bytes are is read from the record, so there is one
 /// answer to it.
@@ -335,7 +335,7 @@ pub trait ResourceTickets: Send + Sync {
 }
 
 /// How long a resource ticket can be redeemed: the protocol's
-/// `McpReadResourceResult.expiresInMs`, its one statement.
+/// `McpAppsGetResourceResult.expiresInMs`, its one statement.
 pub const RESOURCE_TICKET_LIFETIME_MS: u64 = MCP_RESOURCE_TICKET_MS;
 /// The most a conversation may hold behind tickets at once.
 pub const MAX_HELD_RESOURCE_BYTES: usize = 16 * 1024 * 1024;
@@ -343,7 +343,7 @@ pub const MAX_HELD_RESOURCE_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_HELD_TICKETS: usize = 64;
 
 /// Why an app's call was refused, or failed once sent. [`Self::code`] is the
-/// protocol's [`ConversationErrorCode`], which audit records and the wire
+/// protocol's [`SessionErrorCode`], which audit records and the wire
 /// answers with (`each_app_refusal_is_on_the_wire_by_the_code_audit_names_it_with`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum McpAppError {
@@ -371,23 +371,23 @@ pub enum McpAppError {
 }
 impl McpAppError {
     /// The protocol code audit records and the wire answers with.
-    pub fn code(&self) -> ConversationErrorCode {
+    pub fn code(&self) -> SessionErrorCode {
         match self {
-            Self::AppUnknown => ConversationErrorCode::McpAppUnknown,
-            Self::ServerMismatch => ConversationErrorCode::McpServerMismatch,
-            Self::ToolNotForApp => ConversationErrorCode::McpToolNotForApp,
-            Self::RequestTooLarge => ConversationErrorCode::McpRequestTooLarge,
-            Self::SessionUnavailable => ConversationErrorCode::McpSessionUnavailable,
-            Self::ApprovalDenied => ConversationErrorCode::McpApprovalDenied,
-            Self::ApprovalExpired => ConversationErrorCode::McpApprovalExpired,
-            Self::Cancelled => ConversationErrorCode::McpCancelled,
-            Self::ResultTooLarge => ConversationErrorCode::McpResultTooLarge,
-            Self::TimedOut => ConversationErrorCode::McpTimedOut,
-            Self::Remote(_) => ConversationErrorCode::McpRemoteError,
-            Self::Busy => ConversationErrorCode::TemporarilyUnavailable,
-            Self::Unreachable => ConversationErrorCode::McpUnreachable,
-            Self::Unauthorized => ConversationErrorCode::McpUnauthorized,
-            Self::InsufficientScope => ConversationErrorCode::McpInsufficientScope,
+            Self::AppUnknown => SessionErrorCode::McpAppUnknown,
+            Self::ServerMismatch => SessionErrorCode::McpServerMismatch,
+            Self::ToolNotForApp => SessionErrorCode::McpToolNotForApp,
+            Self::RequestTooLarge => SessionErrorCode::McpRequestTooLarge,
+            Self::SessionUnavailable => SessionErrorCode::McpServerUnavailable,
+            Self::ApprovalDenied => SessionErrorCode::McpApprovalDenied,
+            Self::ApprovalExpired => SessionErrorCode::McpApprovalExpired,
+            Self::Cancelled => SessionErrorCode::McpCancelled,
+            Self::ResultTooLarge => SessionErrorCode::McpResultTooLarge,
+            Self::TimedOut => SessionErrorCode::McpTimedOut,
+            Self::Remote(_) => SessionErrorCode::McpRemoteError,
+            Self::Busy => SessionErrorCode::Busy,
+            Self::Unreachable => SessionErrorCode::McpUnreachable,
+            Self::Unauthorized => SessionErrorCode::McpUnauthorized,
+            Self::InsufficientScope => SessionErrorCode::McpInsufficientScope,
         }
     }
 }

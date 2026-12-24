@@ -46,7 +46,7 @@ export function permissionRulesGateway(options: {
         const listed = await sessions.listPermissionRules({
           requestId: options.newId(),
         })
-        return { ok: true, rules: listed.rules }
+        return { ok: true, rules: listed.items }
       } catch {
         return { ok: false }
       }
@@ -64,7 +64,7 @@ export function permissionRulesGateway(options: {
       read: async () => {
         try {
           const { plugins } = await options.connected()
-          return { ok: true, servers: (await plugins.listTrusted()).servers }
+          return { ok: true, servers: (await plugins.listTrusted()).items }
         } catch {
           return { ok: false }
         }

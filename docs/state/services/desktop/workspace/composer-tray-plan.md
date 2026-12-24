@@ -69,7 +69,7 @@ update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan─
   sequence, or a second record for one turn, is corrupt. The plan is saved history:
   it does not depend on which turns the view lists, and nothing re-derives it
   from tool calls.
-- **Each turn's plan** rides on that turn's own message (`ConversationMessage.plan`),
+- **Each turn's plan** rides on that turn's own message (`SessionMessage.plan`),
   set when the projection makes the message, from the turn's last record
   with steps. Because it is part of the message, the view's revision covers
   it, the view's size bound counts it with its message, a turn given up for
@@ -197,7 +197,7 @@ stateDiagram-v2
 
 Superseded and Settled are not live (no pill), but the turn keeps its list.
 A refused call records nothing, so it never replaces the plan before it. A
-pill's `version` is the record that made the plan (`executionId/sequence`), so
+pill's `version` is the record that made the plan (`turnId/sequence`), so
 a removed pill stays removed only while the plan is the same record.
 
 ## Verification

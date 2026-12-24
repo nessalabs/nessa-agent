@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::Folder;
 use nessa_auth::domain::OwnerRef;
-use nessa_contract_work::methods::{FolderList, FolderListError};
+use nessa_contract_work::methods::{FoldersList, FoldersListError};
 use nessa_contract_work::shapes::{
-    ArtifactFolder, ArtifactReach, FolderListParams, FolderListResult,
+    ArtifactFolder, ArtifactReach, FoldersListParams, FoldersListResult,
 };
 use nessa_conversation::domain::ChannelId;
 use nessa_conversation::library_wire::place_told;
@@ -19,28 +19,28 @@ fn shown(folder: Folder) -> ArtifactFolder {
         folder_id: folder.id.to_string(),
         name: folder.name.as_str().to_owned(),
         place: place_told(&folder.place),
-        channel_id: folder.project.map(|project| project.as_str().to_owned()),
+        project_id: folder.project.map(|project| project.as_str().to_owned()),
         reach: match folder.owner.subject() {
             OwnerRef::Person(_) => ArtifactReach::Own,
             OwnerRef::Group(_) => ArtifactReach::Group,
         },
-        change: folder.change,
+        revision: folder.change,
     }
 }
 
 #[async_trait]
-impl Handle<FolderList> for FoldersArea {
+impl Handle<FoldersList> for FoldersArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: FolderListParams,
-    ) -> Result<FolderListResult, Refused<FolderListError>> {
-        let (reader, library) = self.acting(caller, FolderList::NAME).await?;
+        params: FoldersListParams,
+    ) -> Result<FoldersListResult, Refused<FoldersListError>> {
+        let (reader, library) = self.acting(caller, FoldersList::NAME).await?;
         let project = params
-            .channel_id
+            .project_id
             .map(|channel| ChannelId::new(&channel).map_err(|_| malformed()))
             .transpose()?;
-        let after = match params.cursor {
+        let after = match params.after {
             Some(cursor) => cursor
                 .parse()
                 .ok()
@@ -51,9 +51,9 @@ impl Handle<FolderList> for FoldersArea {
         let page = library
             .folders(reader, project, after, FOLDER_PAGE)
             .await
-            .map_err(|Unread| Refused::Because(FolderListError::LibraryStorageUnavailable))?;
-        Ok(FolderListResult {
-            folders: page.folders.into_iter().map(shown).collect(),
+            .map_err(|Unread| Refused::Because(FoldersListError::Unavailable))?;
+        Ok(FoldersListResult {
+            items: page.folders.into_iter().map(shown).collect(),
             next: page.next.map(|next| next.to_string()),
         })
     }

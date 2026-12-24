@@ -24,18 +24,26 @@ export default story(
       { agent: "codex", label: "Home", kind: "folder" },
       { requestId: attempt },
     )
-    assert.equal(retried.id, first.id, "a retry of one add made a second account")
+    assert.equal(
+      retried.accountId,
+      first.accountId,
+      "a retry of one add made a second account",
+    )
     await accounts.renameAccount({
       agent: "codex",
-      id: first.id,
+      accountId: first.accountId,
       label: "Personal",
-      expectedRevision: first.revision,
+      ifRevision: first.revision,
     })
     const late = await accounts.addAccount(
       { agent: "codex", label: "Home", kind: "folder" },
       { requestId: attempt },
     )
-    assert.equal(late.id, first.id, "a retry after a rename made another account")
+    assert.equal(
+      late.accountId,
+      first.accountId,
+      "a retry after a rename made another account",
+    )
     assert.equal(late.label, "Personal", "a retry after a rename undid the rename")
     await assert.rejects(
       accounts.addAccount(
@@ -46,10 +54,10 @@ export default story(
         code: "invalid_request",
       },
     )
-    const codex = (await accounts.listAccounts()).accounts.filter(
+    const codex = (await accounts.listAccounts()).items.filter(
       (row) => row.agent === "codex",
     )
-    assert.equal(codex.filter((row) => row.id === first.id).length, 1)
+    assert.equal(codex.filter((row) => row.accountId === first.accountId).length, 1)
     assert.equal(codex.length, 2, "only default and the one added account are listed")
   },
 )

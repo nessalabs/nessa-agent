@@ -1,7 +1,7 @@
 //! Notices for permission reviews that are waiting on the person (#806).
 //!
 //! The gateway pushes the set of reviews still waiting to the desktop window
-//! (`permission.reviewWaiting`). The window hands each set to the host whole,
+//! (`reviews.waitingChanged`). The window hands each set to the host whole,
 //! and the host, which alone knows which notices are up, posts what arrived
 //! and takes back what left. The webview cannot do this itself: WKWebView has
 //! no web notifications at all, and WebKitGTK denies the permission when the

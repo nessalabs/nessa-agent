@@ -3,19 +3,21 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use nessa_app_package::{fits_inline, InlinePackage, ServerRuntime};
 use nessa_contract_work::methods::{
-    AppsApproveVersionError, AppsCatalogue, AppsCatalogueError, AppsCatalogueRead,
-    AppsCatalogueReadError, AppsInstallError, AppsRead, AppsReadError, AppsReview, AppsReviewError,
-    AppsStarter, AppsStarterError, AppsTransferBegin, AppsTransferBeginError, AppsTransferRead,
-    AppsTransferReadError, AppsTransferWrite, AppsTransferWriteError, AppsUpdateError,
+    PluginsBeginTransfer, PluginsBeginTransferError, PluginsCreateStarter,
+    PluginsCreateStarterError, PluginsGetCatalogPackage, PluginsGetCatalogPackageError,
+    PluginsGetPackage, PluginsGetPackageError, PluginsInstallError, PluginsListCatalog,
+    PluginsListCatalogError, PluginsReadTransfer, PluginsReadTransferError, PluginsReview,
+    PluginsReviewError, PluginsSetVersionApprovedError, PluginsUpdateError, PluginsWriteTransfer,
+    PluginsWriteTransferError,
 };
 use nessa_contract_work::{
     limits::{MAX_APP_TRANSFER_BYTES, MAX_APP_TRANSFER_PART_BYTES},
     shapes::{
-        AppPackage, AppReview, AppServerRuntime, AppTransfer, AppsCatalogueReadParams,
-        AppsCatalogueResult, AppsPackageResult, AppsReadParams, AppsReviewParams,
-        AppsStarterParams, AppsTransferBeginParams, AppsTransferBeginResult,
-        AppsTransferReadParams, AppsTransferReadResult, AppsTransferWriteParams,
-        AppsTransferWriteResult,
+        PluginPackage, PluginPackageResult, PluginReview, PluginServerRuntime, PluginTransfer,
+        PluginsBeginTransferParams, PluginsBeginTransferResult, PluginsCreateStarterParams,
+        PluginsGetCatalogPackageParams, PluginsGetPackageParams, PluginsListCatalogResult,
+        PluginsReadTransferParams, PluginsReadTransferResult, PluginsReviewParams,
+        PluginsWriteTransferParams, PluginsWriteTransferResult,
     },
 };
 use nessa_gateway_frame::{Caller, ConnectionId, Handle, Refused};
@@ -44,20 +46,20 @@ macro_rules! takes_package {
 }
 
 takes_package! {
-    AppsReviewError
-    AppsInstallError
-    AppsUpdateError
-    AppsApproveVersionError
-    AppsStarterError
-    AppsReadError
-    AppsCatalogueReadError
+    PluginsReviewError
+    PluginsInstallError
+    PluginsUpdateError
+    PluginsSetVersionApprovedError
+    PluginsCreateStarterError
+    PluginsGetPackageError
+    PluginsGetCatalogPackageError
 }
 
 impl InstalledAppsArea {
     pub(super) fn package<E: TakesPackage>(
         &self,
         connection: ConnectionId,
-        package: Option<AppPackage>,
+        package: Option<PluginPackage>,
         transfer: Option<String>,
     ) -> Result<InlinePackage, Refused<E>> {
         match (package, transfer) {
@@ -86,12 +88,12 @@ impl InstalledAppsArea {
         &self,
         connection: ConnectionId,
         checked: Checked,
-    ) -> Result<AppsPackageResult, Refused<E>> {
+    ) -> Result<PluginPackageResult, Refused<E>> {
         let review = wire_review(checked.review);
         let fits = fits_inline(&checked.package);
         let package = wire_package(checked.package);
         if fits {
-            return Ok(AppsPackageResult {
+            return Ok(PluginPackageResult {
                 package: Some(package),
                 transfer: None,
                 review,
@@ -103,9 +105,9 @@ impl InstalledAppsArea {
             .transfers
             .step(connection, |held| held.hold(bytes, clock::now()))
             .map_err(not_held)?;
-        Ok(AppsPackageResult {
+        Ok(PluginPackageResult {
             package: None,
-            transfer: Some(AppTransfer {
+            transfer: Some(PluginTransfer {
                 transfer_id: held.transfer_id,
                 size: held.size,
                 digest: held.digest,
@@ -117,8 +119,8 @@ impl InstalledAppsArea {
     fn page(
         &self,
         connection: ConnectionId,
-        params: &AppsStarterParams,
-    ) -> Result<Option<Vec<u8>>, Refused<AppsStarterError>> {
+        params: &PluginsCreateStarterParams,
+    ) -> Result<Option<Vec<u8>>, Refused<PluginsCreateStarterError>> {
         match (&params.page, &params.page_transfer, &params.server) {
             (None, None, _) => Ok(None),
             (Some(page), None, None) => STANDARD.decode(page).map(Some).map_err(|_| malformed()),
@@ -129,24 +131,24 @@ impl InstalledAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsStarter> for InstalledAppsArea {
+impl Handle<PluginsCreateStarter> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsStarterParams,
-    ) -> Result<AppsPackageResult, Refused<AppsStarterError>> {
+        params: PluginsCreateStarterParams,
+    ) -> Result<PluginPackageResult, Refused<PluginsCreateStarterError>> {
         let apps = self.apps()?;
         let checked = match self.page(caller.connection(), &params)? {
             Some(page) => {
-                apps.page_starter(params.app_id, params.package_version, &page)
+                apps.page_starter(params.plugin_id, params.package_version, &page)
                     .await
             }
             None => {
                 let server = params.server.map(|runtime| match runtime {
-                    AppServerRuntime::Node => ServerRuntime::Node,
-                    AppServerRuntime::Bun => ServerRuntime::Bun,
+                    PluginServerRuntime::Node => ServerRuntime::Node,
+                    PluginServerRuntime::Bun => ServerRuntime::Bun,
                 });
-                apps.starter(params.app_id, params.package_version, server)
+                apps.starter(params.plugin_id, params.package_version, server)
                     .await
             }
         };
@@ -155,12 +157,12 @@ impl Handle<AppsStarter> for InstalledAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsReview> for InstalledAppsArea {
+impl Handle<PluginsReview> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsReviewParams,
-    ) -> Result<AppReview, Refused<AppsReviewError>> {
+        params: PluginsReviewParams,
+    ) -> Result<PluginReview, Refused<PluginsReviewError>> {
         let apps = self.apps()?;
         let package = self.package(caller.connection(), params.package, params.transfer)?;
         apps.review(&package).await.map(wire_review).map_err(unread)
@@ -168,40 +170,40 @@ impl Handle<AppsReview> for InstalledAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsRead> for InstalledAppsArea {
+impl Handle<PluginsGetPackage> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsReadParams,
-    ) -> Result<AppsPackageResult, Refused<AppsReadError>> {
-        let app = named(&params.app_id)?;
+        params: PluginsGetPackageParams,
+    ) -> Result<PluginPackageResult, Refused<PluginsGetPackageError>> {
+        let app = named(&params.plugin_id)?;
         let checked = self.apps()?.read(app).await.map_err(unread)?;
         self.answer(caller.connection(), checked)
     }
 }
 
 #[async_trait]
-impl Handle<AppsCatalogue> for InstalledAppsArea {
+impl Handle<PluginsListCatalog> for InstalledAppsArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<AppsCatalogueResult, Refused<AppsCatalogueError>> {
+    ) -> Result<PluginsListCatalogResult, Refused<PluginsListCatalogError>> {
         let entries = self.apps()?.catalogue().await.map_err(unread)?;
-        Ok(AppsCatalogueResult {
-            entries: entries.into_iter().filter_map(wire_entry).collect(),
+        Ok(PluginsListCatalogResult {
+            items: entries.into_iter().filter_map(wire_entry).collect(),
         })
     }
 }
 
 #[async_trait]
-impl Handle<AppsCatalogueRead> for InstalledAppsArea {
+impl Handle<PluginsGetCatalogPackage> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsCatalogueReadParams,
-    ) -> Result<AppsPackageResult, Refused<AppsCatalogueReadError>> {
-        let app = named(&params.app_id)?;
+        params: PluginsGetCatalogPackageParams,
+    ) -> Result<PluginPackageResult, Refused<PluginsGetCatalogPackageError>> {
+        let app = named(&params.plugin_id)?;
         if !is_digest(&params.digest) {
             return Err(malformed());
         }
@@ -211,31 +213,31 @@ impl Handle<AppsCatalogueRead> for InstalledAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsTransferBegin> for InstalledAppsArea {
+impl Handle<PluginsBeginTransfer> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsTransferBeginParams,
-    ) -> Result<AppsTransferBeginResult, Refused<AppsTransferBeginError>> {
-        self.apps::<AppsTransferBeginError>()?;
+        params: PluginsBeginTransferParams,
+    ) -> Result<PluginsBeginTransferResult, Refused<PluginsBeginTransferError>> {
+        self.apps::<PluginsBeginTransferError>()?;
         let transfer_id = self
             .transfers
             .step(caller.connection(), |held| {
                 held.begin(params.size, &params.digest, clock::now())
             })
             .map_err(not_held)?;
-        Ok(AppsTransferBeginResult { transfer_id })
+        Ok(PluginsBeginTransferResult { transfer_id })
     }
 }
 
 #[async_trait]
-impl Handle<AppsTransferWrite> for InstalledAppsArea {
+impl Handle<PluginsWriteTransfer> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsTransferWriteParams,
-    ) -> Result<AppsTransferWriteResult, Refused<AppsTransferWriteError>> {
-        self.apps::<AppsTransferWriteError>()?;
+        params: PluginsWriteTransferParams,
+    ) -> Result<PluginsWriteTransferResult, Refused<PluginsWriteTransferError>> {
+        self.apps::<PluginsWriteTransferError>()?;
         let part = STANDARD.decode(&params.data).map_err(|_| malformed())?;
         let written = self
             .transfers
@@ -249,7 +251,7 @@ impl Handle<AppsTransferWrite> for InstalledAppsArea {
                 )
             })
             .map_err(not_held)?;
-        Ok(AppsTransferWriteResult {
+        Ok(PluginsWriteTransferResult {
             received: written.received,
             complete: written.complete,
         })
@@ -257,13 +259,13 @@ impl Handle<AppsTransferWrite> for InstalledAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsTransferRead> for InstalledAppsArea {
+impl Handle<PluginsReadTransfer> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsTransferReadParams,
-    ) -> Result<AppsTransferReadResult, Refused<AppsTransferReadError>> {
-        self.apps::<AppsTransferReadError>()?;
+        params: PluginsReadTransferParams,
+    ) -> Result<PluginsReadTransferResult, Refused<PluginsReadTransferError>> {
+        self.apps::<PluginsReadTransferError>()?;
         let most = usize::try_from(params.max_bytes).map_err(|_| malformed())?;
         let bytes = self
             .transfers
@@ -271,7 +273,7 @@ impl Handle<AppsTransferRead> for InstalledAppsArea {
                 held.read(&params.transfer_id, params.offset, most, clock::now())
             })
             .map_err(not_held)?;
-        Ok(AppsTransferReadResult {
+        Ok(PluginsReadTransferResult {
             offset: params.offset,
             data: STANDARD.encode(bytes),
         })

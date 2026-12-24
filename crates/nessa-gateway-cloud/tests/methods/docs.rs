@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::domain::PrincipalId;
-use nessa_contract_cloud::methods::DocJoin;
+use nessa_contract_cloud::methods::DocsJoin;
 use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs, MAX_KEPT_NUMBERS};
 use nessa_docs::domain::{DocId, PersonId, WriterId};
 use nessa_docs::infrastructure::YrsMerge;
@@ -93,27 +93,27 @@ async fn spec_livedoc_014_through_the_methods() {
     let (mut one, mut two) = (Window::on(&front, &ids), Window::on(&front, &ids));
 
     let missing = json!({"artifactId": "00000000000000000000000000000002"});
-    let missing = answer(&mut one, "doc.join", missing).await;
+    let missing = answer(&mut one, "docs.join", missing).await;
     assert_eq!(missing["error"]["code"], "artifact_not_found");
-    let one_key = answer(&mut one, "doc.personKey", json!({})).await;
-    let two_key = answer(&mut two, "doc.personKey", json!({})).await;
+    let one_key = answer(&mut one, "docs.getPersonKey", json!({})).await;
+    let two_key = answer(&mut two, "docs.getPersonKey", json!({})).await;
     let read = |answer: &Value| STANDARD.decode(answer["payload"]["key"].as_str().unwrap());
     assert_eq!(read(&one_key).unwrap().len(), 32);
     assert_eq!(read(&one_key), read(&two_key));
     let kept = json!({"artifactId": ARTIFACT, "numbers": 2});
-    let kept = answer(&mut one, "doc.keep", kept).await;
+    let kept = answer(&mut one, "docs.keep", kept).await;
     assert_eq!(kept["payload"]["canWrite"], true);
     assert_eq!(kept["payload"]["writers"].as_array().unwrap().len(), 2);
     for (numbers, allowed) in [(MAX_KEPT_NUMBERS, true), (MAX_KEPT_NUMBERS + 1, false)] {
         let many = json!({"artifactId": ARTIFACT, "numbers": numbers});
-        assert_eq!(answer(&mut one, "doc.keep", many).await["ok"], allowed);
+        assert_eq!(answer(&mut one, "docs.keep", many).await["ok"], allowed);
     }
     let strange = json!({"artifactId": "00000000000000000000000000000002", "numbers": 2});
-    let strange = answer(&mut one, "doc.keep", strange).await;
+    let strange = answer(&mut one, "docs.keep", strange).await;
     assert_eq!(strange["error"]["code"], "artifact_not_found");
     let mut windows = Vec::new();
     for peer in [&mut one, &mut two] {
-        let joined = answer(peer, "doc.join", json!({"artifactId": ARTIFACT})).await;
+        let joined = answer(peer, "docs.join", json!({"artifactId": ARTIFACT})).await;
         let joined = &joined["payload"];
         assert_eq!(
             (&joined["canWrite"], &joined["parts"]),
@@ -122,13 +122,13 @@ async fn spec_livedoc_014_through_the_methods() {
         let writer = u32::try_from(joined["writerId"].as_u64().unwrap()).unwrap();
         let mut copy = YrsMerge.open(WriterId::new(writer)).unwrap();
         let live = joined["liveId"].clone();
-        let part = answer(peer, "doc.part", json!({"liveId": live, "part": 0})).await;
+        let part = answer(peer, "docs.getPart", json!({"liveId": live, "part": 0})).await;
         let part = part["payload"]["data"].as_str().unwrap();
         copy.merge(&STANDARD.decode(part).unwrap()).unwrap();
         assert_eq!(copy.text(), "plan");
         windows.push((live, copy));
     }
-    let here = event(&mut one, "doc.presence").await;
+    let here = event(&mut one, "docs.setPresence").await;
     assert_eq!(
         (&here["liveId"], &here["here"]),
         (&windows[0].0, &json!(true))
@@ -142,32 +142,37 @@ async fn spec_livedoc_014_through_the_methods() {
     let change = windows[0].1.splice(&[typed]).unwrap().unwrap();
     let live = windows[0].0.clone();
     let change = json!({"liveId": live, "data": STANDARD.encode(change), "piece": 0});
-    let saved = answer(&mut one, "doc.change", change).await;
-    let changed = event(&mut two, "doc.changed").await;
+    let saved = answer(&mut one, "docs.change", change).await;
+    let changed = event(&mut two, "docs.changed").await;
     assert_eq!(changed["seq"], saved["payload"]["seq"]);
     assert_eq!(changed["by"]["person"], person.as_str());
     let data = STANDARD.decode(changed["data"].as_str().unwrap()).unwrap();
     windows[1].1.merge(&data).unwrap();
     assert_eq!(windows[1].1.text(), "plan B");
 
-    let done = answer(&mut two, "doc.done", json!({"liveId": windows[1].0})).await;
+    let done = answer(
+        &mut two,
+        "docs.saveVersion",
+        json!({"liveId": windows[1].0}),
+    )
+    .await;
     assert_eq!(done["payload"]["version"], 2);
     let bad = json!({"liveId": live, "data": "////", "piece": 0});
-    let bad = answer(&mut one, "doc.change", bad).await;
+    let bad = answer(&mut one, "docs.change", bad).await;
     assert_eq!(
         bad["error"],
         json!({"code": "invalid_change", "applied": "unknown"})
     );
     let long = STANDARD.encode(vec![0; PIECE_BYTES + 1]);
     let long = json!({"liveId": live, "data": long, "piece": 0});
-    let long = answer(&mut one, "doc.change", long).await;
+    let long = answer(&mut one, "docs.change", long).await;
     assert_eq!(long["error"]["code"], "invalid_request");
-    let left = answer(&mut one, "doc.leave", json!({"liveId": live})).await;
+    let left = answer(&mut one, "docs.leave", json!({"liveId": live})).await;
     assert_eq!(left["ok"], true);
-    let gone = event(&mut two, "doc.presence").await;
+    let gone = event(&mut two, "docs.setPresence").await;
     assert_eq!(gone["here"], false);
     let ended = json!({"liveId": live, "data": "AA=="});
-    let ended = answer(&mut one, "doc.presence", ended).await;
+    let ended = answer(&mut one, "docs.setPresence", ended).await;
     assert_eq!(ended["error"]["code"], "live_ended");
 }
 
@@ -182,9 +187,9 @@ async fn an_app_opens_no_live_document() {
     };
     let app = admitted_on(&window.connection, signed_in("person"), as_app);
     let joins = json!({"artifactId": ARTIFACT});
-    let refused = ask::<DocJoin>(&*front.documents, &app, joins).await;
+    let refused = ask::<DocsJoin>(&*front.documents, &app, joins).await;
     let (happened, code, _) = refused.unwrap_err();
-    assert_eq!((happened, code), (Happened::Nothing, "not_available_yet"));
+    assert_eq!((happened, code), (Happened::Nothing, "not_supported"));
 }
 
 #[test]
@@ -193,8 +198,8 @@ fn spec_livedoc_022_the_protocol_says_the_same_limit() {
         serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
     let kinds = &protocol["$defs"];
     for limit in [
-        &kinds["DocKeepParams"]["properties"]["numbers"]["maximum"],
-        &kinds["DocKeepResult"]["properties"]["writers"]["maxItems"],
+        &kinds["DocsKeepParams"]["properties"]["numbers"]["maximum"],
+        &kinds["DocsKeepResult"]["properties"]["writers"]["maxItems"],
     ] {
         assert_eq!(limit, MAX_KEPT_NUMBERS);
     }
@@ -208,22 +213,22 @@ async fn a_person_the_library_is_shut_to_reaches_no_document() {
     };
     let live = "00000000000000000000000000000001";
     for (method, params) in [
-        ("doc.join", json!({"artifactId": ARTIFACT})),
-        ("doc.keep", json!({"artifactId": ARTIFACT, "numbers": 1})),
-        ("doc.personKey", json!({})),
-        ("doc.part", json!({"liveId": live, "part": 0})),
+        ("docs.join", json!({"artifactId": ARTIFACT})),
+        ("docs.keep", json!({"artifactId": ARTIFACT, "numbers": 1})),
+        ("docs.getPersonKey", json!({})),
+        ("docs.getPart", json!({"liveId": live, "part": 0})),
         (
-            "doc.change",
+            "docs.change",
             json!({"liveId": live, "data": "AAAA", "piece": 0}),
         ),
-        ("doc.presence", json!({"liveId": live, "data": "AAAA"})),
-        ("doc.done", json!({"liveId": live})),
-        ("doc.leave", json!({"liveId": live})),
+        ("docs.setPresence", json!({"liveId": live, "data": "AAAA"})),
+        ("docs.saveVersion", json!({"liveId": live})),
+        ("docs.leave", json!({"liveId": live})),
     ] {
         let refused = front.answers(&signed_in("person"), method, params).await;
         assert_eq!(
             refused["error"],
-            json!({"code": "forbidden", "applied": "no"})
+            json!({"code": "not_allowed", "applied": "no"})
         );
     }
 }
@@ -232,7 +237,7 @@ async fn a_person_the_library_is_shut_to_reaches_no_document() {
 async fn a_gateway_without_live_documents_says_so() {
     let front = Front::default();
     let refused = front
-        .answers(&signed_in("person"), "doc.personKey", json!({}))
+        .answers(&signed_in("person"), "docs.getPersonKey", json!({}))
         .await;
-    assert_eq!(refused["error"]["code"], "not_available_yet");
+    assert_eq!(refused["error"]["code"], "not_supported");
 }

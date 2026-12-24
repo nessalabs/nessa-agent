@@ -44,7 +44,7 @@ const yes: BridgeAnswer = { kind: "result", result: { opens: ["page"] } }
 const answers: readonly BridgeAnswer[] = [
   yes,
   { kind: "result", result: {} },
-  { kind: "error", code: "app_tabs_off", applied: "no" },
+  { kind: "error", code: "plugin_tabs_off", applied: "no" },
 ]
 
 function events({ bridge }: World): readonly BridgeEvent[] {
@@ -355,13 +355,15 @@ describe("what an app may ask for", () => {
 
   it("[APPTAB-003|person-told-why] has its own words for each reason", () => {
     const details = [
-      "app_tabs_off",
-      "app_tab_not_its_own",
+      "plugin_tabs_off",
+      "plugin_tab_not_its_own",
       "app_tabs_not_drawn",
       "app_unavailable",
-      "temporarily_unavailable",
+      "busy",
     ].map((code) => refusalWords("Study", code).detail)
     expect(new Set(details).size).toBe(details.length)
-    expect(refusalWords("Study", "app_tabs_off").title).toBe("Study couldn’t open a tab")
+    expect(refusalWords("Study", "plugin_tabs_off").title).toBe(
+      "Study couldn’t open a tab",
+    )
   })
 })

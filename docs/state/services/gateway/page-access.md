@@ -76,7 +76,7 @@ stateDiagram-v2
   how the person sees it, and the page is read. Only when both say public, or
   both say link only, does the record. Taking it in again says it again. Its owner's
   record is never changed this way.
-- **Only someone who can read the artifact may ask to open its page.** Anyone
+- **Only someone who can read the artifact may ask to open its pages.** Anyone
   else is refused before the request is saved, so `Moving` never starts.
 - **Disagreement sends nothing.** Publishing answers `access_changed`.
 

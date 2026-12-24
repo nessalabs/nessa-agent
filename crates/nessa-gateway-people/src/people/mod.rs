@@ -9,8 +9,8 @@ use nessa_auth::application::identity_verifier::{ExternalRole, MembershipSource}
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::application::ports::Clock;
 use nessa_contract_people::methods::{
-    PersonInvite, PersonInvites, PersonMembership, PersonRemove, PersonRename, PersonRestore,
-    PersonSetRole, PersonWithdrawInvite,
+    InvitesCreate, InvitesList, InvitesRevoke, OrganizationGetMembershipSource, PeopleRemove,
+    PeopleRename, PeopleRestore, PeopleSetRole,
 };
 use nessa_contract_people::shapes::MembershipRole;
 use nessa_gateway_frame::{Caller, Refused, Routes};
@@ -33,14 +33,14 @@ impl PeopleArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<PersonRename, _>(&area)
-            .on::<PersonMembership, _>(&area)
-            .on::<PersonInvite, _>(&area)
-            .on::<PersonInvites, _>(&area)
-            .on::<PersonWithdrawInvite, _>(&area)
-            .on::<PersonRemove, _>(&area)
-            .on::<PersonRestore, _>(&area)
-            .on::<PersonSetRole, _>(&area)
+            .on::<PeopleRename, _>(&area)
+            .on::<OrganizationGetMembershipSource, _>(&area)
+            .on::<InvitesCreate, _>(&area)
+            .on::<InvitesList, _>(&area)
+            .on::<InvitesRevoke, _>(&area)
+            .on::<PeopleRemove, _>(&area)
+            .on::<PeopleRestore, _>(&area)
+            .on::<PeopleSetRole, _>(&area)
     }
 
     fn roster<E: FromRoster>(

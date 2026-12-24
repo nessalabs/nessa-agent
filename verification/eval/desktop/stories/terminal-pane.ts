@@ -35,7 +35,7 @@ export default story(
       abort,
     )
 
-    const listed = (await client.window.listTerminals()).terminals
+    const listed = (await client.window.listTerminals()).items
     const word = "eval-terminal-shell-output"
 
     await page.keyboard.press("ControlOrMeta+KeyJ")
@@ -50,7 +50,7 @@ export default story(
 
     const opened = await waitFor(
       async () =>
-        (await client.window.listTerminals()).terminals.find(
+        (await client.window.listTerminals()).items.find(
           (each) =>
             each.kind === "shell" &&
             !listed.some((old) => old.terminalId === each.terminalId),
@@ -119,7 +119,7 @@ export default story(
     await page.keyboard.press("ControlOrMeta+KeyJ")
     const second = await waitFor(
       async () =>
-        (await client.window.listTerminals()).terminals.find(
+        (await client.window.listTerminals()).items.find(
           (each) =>
             each.kind === "shell" &&
             each.terminalId !== opened.terminalId &&
@@ -169,7 +169,7 @@ export default story(
     await renameField.press("Enter")
     await waitFor(
       async () =>
-        (await client.window.listTerminals()).terminals.find(
+        (await client.window.listTerminals()).items.find(
           (each) => each.terminalId === opened.terminalId,
         )?.title,
       (title) => title === newName,
@@ -225,7 +225,7 @@ export default story(
 
     await waitFor(
       async () =>
-        (await client.window.listTerminals()).terminals.some(
+        (await client.window.listTerminals()).items.some(
           (each) =>
             each.kind === "shell" &&
             each.terminalId !== opened.terminalId &&
@@ -258,7 +258,7 @@ export default story(
     await pane.getByRole("button", { name: "End Terminal" }).click()
     await waitFor(
       async () =>
-        (await client.window.listTerminals()).terminals.some(
+        (await client.window.listTerminals()).items.some(
           (each) => each.terminalId === opened.terminalId,
         ),
       (present) => !present,

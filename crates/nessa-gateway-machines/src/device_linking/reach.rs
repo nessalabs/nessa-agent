@@ -1,11 +1,12 @@
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    PairingSetLinking, PairingSetLinkingError, PairingSetTunnel, PairingSetTunnelError,
-    PairingTunnel, PairingTunnelError,
+    PairingsGetTunnel, PairingsGetTunnelError, PairingsSetLinking, PairingsSetLinkingError,
+    PairingsSetTunnel, PairingsSetTunnelError,
 };
 use nessa_contract_machines::shapes::{
-    PairingLinkingApply, PairingSetLinkingParams, PairingSetLinkingResult, PairingSetTunnelParams,
-    PairingSetTunnelResult, PairingTunnelMode, PairingTunnelResult, PairingTunnelStatus,
+    PairingLinkingApply, PairingTunnelMode, PairingTunnelStatus, PairingsGetTunnelResult,
+    PairingsSetLinkingParams, PairingsSetLinkingResult, PairingsSetTunnelParams,
+    PairingsSetTunnelResult,
 };
 use nessa_device_pairing::application::{LinkingApply, LinkingCaller, TunnelRequest};
 use nessa_device_pairing::tunnel::application::{TunnelMode, TunnelStatus, TunnelToken};
@@ -45,7 +46,7 @@ fn mode_of(mode: PairingTunnelMode) -> TunnelMode {
     }
 }
 
-fn asked(params: PairingSetTunnelParams) -> Option<TunnelRequest> {
+fn asked(params: PairingsSetTunnelParams) -> Option<TunnelRequest> {
     let hostname = params.hostname.map(TunnelAddress::try_from);
     let token = match params.token {
         Some(token) => Some(TunnelToken::new(token)?),
@@ -60,21 +61,21 @@ fn asked(params: PairingSetTunnelParams) -> Option<TunnelRequest> {
 }
 
 #[async_trait]
-impl Handle<PairingSetLinking> for DeviceLinkingArea {
+impl Handle<PairingsSetLinking> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PairingSetLinkingParams,
-    ) -> Result<PairingSetLinkingResult, Refused<PairingSetLinkingError>> {
+        params: PairingsSetLinkingParams,
+    ) -> Result<PairingsSetLinkingResult, Refused<PairingsSetLinkingError>> {
         let linking = self
             .linking
             .as_ref()
-            .ok_or(Refused::Because(PairingSetLinkingError::PairingUnavailable))?;
+            .ok_or(Refused::Because(PairingsSetLinkingError::Unavailable))?;
         let change = linking
             .set(named(caller), params.enabled)
             .await
             .map_err(ByLinking)?;
-        Ok(PairingSetLinkingResult {
+        Ok(PairingsSetLinkingResult {
             enabled: change.enabled,
             applies: applies(change.applies),
         })
@@ -82,22 +83,22 @@ impl Handle<PairingSetLinking> for DeviceLinkingArea {
 }
 
 #[async_trait]
-impl Handle<PairingSetTunnel> for DeviceLinkingArea {
+impl Handle<PairingsSetTunnel> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PairingSetTunnelParams,
-    ) -> Result<PairingSetTunnelResult, Refused<PairingSetTunnelError>> {
+        params: PairingsSetTunnelParams,
+    ) -> Result<PairingsSetTunnelResult, Refused<PairingsSetTunnelError>> {
         let request = asked(params).ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         let linking = self
             .linking
             .as_ref()
-            .ok_or(Refused::Because(PairingSetTunnelError::PairingUnavailable))?;
+            .ok_or(Refused::Because(PairingsSetTunnelError::Unavailable))?;
         let change = linking
             .set_tunnel(named(caller), request)
             .await
             .map_err(ByLinking)?;
-        Ok(PairingSetTunnelResult {
+        Ok(PairingsSetTunnelResult {
             enabled: change.enabled,
             mode: told_mode(change.mode),
             applies: applies(change.applies),
@@ -106,16 +107,16 @@ impl Handle<PairingSetTunnel> for DeviceLinkingArea {
 }
 
 #[async_trait]
-impl Handle<PairingTunnel> for DeviceLinkingArea {
+impl Handle<PairingsGetTunnel> for DeviceLinkingArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<PairingTunnelResult, Refused<PairingTunnelError>> {
+    ) -> Result<PairingsGetTunnelResult, Refused<PairingsGetTunnelError>> {
         let linking = self
             .linking
             .as_ref()
-            .ok_or(Refused::Because(PairingTunnelError::PairingUnavailable))?;
+            .ok_or(Refused::Because(PairingsGetTunnelError::Unavailable))?;
         let saved = linking.tunnel().await.map_err(ByLinking)?;
         let live = self
             .tunnel
@@ -133,7 +134,7 @@ impl Handle<PairingTunnel> for DeviceLinkingArea {
                 (PairingTunnelStatus::Failed, None, Some(failure))
             }
         };
-        Ok(PairingTunnelResult {
+        Ok(PairingsGetTunnelResult {
             enabled: saved.enabled,
             mode: told_mode(saved.mode),
             hostname: saved.hostname.map(String::from),

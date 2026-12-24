@@ -66,10 +66,10 @@ Authorities, each read where it is used and never copied:
 ```mermaid
 stateDiagram-v2
     [*] --> Unregistered
-    Unregistered --> Registered: org.attestGateway with P's proof for the caller
-    Registered --> Registered: renewal, or share.offer from the registered owner
+    Unregistered --> Registered: organization.attestGateway with P's proof for the caller
+    Registered --> Registered: renewal, or shareOffers.create from the registered owner
     Registered --> Unregistered: thirty days pass
-    Registered --> Signed: org.attestSession by an active member an offer reaches
+    Registered --> Signed: organization.attestGuest by an active member an offer reaches
     Signed --> Registered: five minutes pass
 ```
 

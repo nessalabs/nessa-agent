@@ -159,7 +159,7 @@ impl TerminalClock for SystemTerminalClock {
     }
 }
 
-/// What `terminal.open` reads from this machine before a terminal starts.
+/// What `terminals.open` reads from this machine before a terminal starts.
 pub trait TerminalHost: Send + Sync {
     /// `folder` by its real path, when it is a folder that is there.
     fn folder(&self, folder: &Path) -> Option<PathBuf>;

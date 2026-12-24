@@ -22,7 +22,7 @@ function savedChoice(
   role: ReplyStyleRole,
   channel: boolean,
 ): ReplyStyleChoice | "nessa" {
-  return channel ? (styles.channel?.[role] ?? "nessa") : nessaChoice(styles.nessa, role)
+  return channel ? (styles.project?.[role] ?? "nessa") : nessaChoice(styles.nessa, role)
 }
 
 export function ReplyStyleControl({

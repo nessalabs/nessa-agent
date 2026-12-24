@@ -74,18 +74,18 @@ impl Far {
     fn answer(&self, method: &str, params: &Value) -> Value {
         let mut turn = self.turn.lock().unwrap();
         match method {
-            "channel.create" => {
+            "projects.create" => {
                 *self.root.lock().unwrap() = params["folder"].as_str().unwrap().into();
                 json!({"channel": {
-                    "owner": {"kind": "person", "id": "owner"}, "channelId": "far-channel",
+                    "owner": {"kind": "person", "id": "owner"}, "projectId": "far-channel",
                     "name": params["name"], "folder": params["folder"], "folderMade": false,
                     "agent": params["agent"], "model": params["model"],
                     "approvalMode": params["approvalMode"], "notes": "", "createdAtMs": 1,
-                    "coordinatorConversationId": null, "coordinatorOn": false,
+                    "coordinatorSessionId": null, "coordinatorOn": false,
                     "place": {"version": 1, "homeBox": null, "twins": []}, "twinOf": null,
                 }})
             }
-            "conversation.send" => {
+            "sessions.send" => {
                 let mut does = self.does.lock().unwrap();
                 let next = if does.is_empty() {
                     let always = self.always.lock().unwrap().clone();
@@ -97,7 +97,7 @@ impl Far {
                 for (name, text) in self.writes.lock().unwrap().drain(..) {
                     std::fs::write(self.root.lock().unwrap().join(name), text).unwrap();
                 }
-                let id = params["executionId"].as_str().unwrap().to_owned();
+                let id = params["turnId"].as_str().unwrap().to_owned();
                 let mut at_work = self.at_work.lock().unwrap();
                 assert!(
                     at_work.as_ref().is_none_or(|earlier| *earlier == id),
@@ -107,16 +107,16 @@ impl Far {
                 *turn = Some((id, next, "running"));
                 json!({})
             }
-            "conversation.stop" => {
+            "turns.stop" => {
                 if let Some(turn) = turn.as_mut() {
-                    assert_eq!(params["executionId"], turn.0);
+                    assert_eq!(params["turnId"], turn.0);
                     turn.2 = "stopping";
                 }
                 json!({})
             }
-            "conversation.permissionReview" => {
+            "reviews.read" => {
                 let review = json!({
-                    "executionId": params["conversationId"], "permissionId": "p", "title": "Delete it",
+                    "turnId": params["sessionId"], "permissionId": "p", "title": "Delete it",
                     "options": [
                         {"id": "yes", "effect": "allow"},
                         {"id": "never", "effect": "deny", "remembers": true},
@@ -133,13 +133,13 @@ impl Far {
                     "data": STANDARD.encode(&review.as_bytes()[from..to]),
                 })
             }
-            "conversation.answer" => {
+            "reviews.answer" => {
                 if let Some(turn) = turn.as_mut() {
                     turn.1 = Does::Answers("done without it");
                 }
                 json!({})
             }
-            "conversation.read" => {
+            "sessions.get" => {
                 if *self.never_stops.lock().unwrap() {
                     if let Some(turn) = turn.as_mut().filter(|turn| turn.2 == "still stopping") {
                         turn.2 = "stopping";
@@ -163,7 +163,7 @@ fn view(turn: &mut Option<(String, Does, &'static str)>, asked: &str) -> Value {
     };
     let message = |status: &str, text: &str, error: Option<&str>| {
         json!({"messages": [{
-            "executionId": id, "turn": 1, "userText": asked, "status": status, "error": error,
+            "turnId": id, "turn": 1, "userText": asked, "status": status, "error": error,
             "attachments": [], "files": [],
             "parts": [{"offset": 0, "kind": "text", "text": text, "toolId": "", "noticeId": ""}],
         }]})
@@ -334,28 +334,28 @@ fn is<T: DeserializeOwned>(value: &Value) -> Result<(), String> {
 
 fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
     match method {
-        "channel.create" => is::<shapes::ChannelCreateParams>(params),
-        "conversation.create" => is::<shapes::ConversationCreateParams>(params),
-        "conversation.setApprovalMode" => is::<shapes::ConversationSetApprovalModeParams>(params),
-        "conversation.setModel" => is::<shapes::ConversationSetModelParams>(params),
-        "conversation.send" => is::<shapes::ConversationSendParams>(params),
-        "conversation.stop" => is::<shapes::ConversationStopParams>(params),
-        "conversation.read" => is::<shapes::ConversationReadParams>(params),
-        "conversation.permissionReview" => is::<shapes::ConversationPermissionReviewParams>(params),
-        "conversation.answer" => is::<shapes::ConversationAnswerParams>(params),
-        "awayKey.lend" => is::<nessa_contract_machines::shapes::AwayKeyLendParams>(params),
+        "projects.create" => is::<shapes::ProjectsCreateParams>(params),
+        "sessions.create" => is::<shapes::SessionsCreateParams>(params),
+        "sessions.setApprovalMode" => is::<shapes::SessionsSetApprovalModeParams>(params),
+        "sessions.setModel" => is::<shapes::SessionsSetModelParams>(params),
+        "sessions.send" => is::<shapes::SessionSendParams>(params),
+        "turns.stop" => is::<shapes::TurnsStopParams>(params),
+        "sessions.get" => is::<shapes::SessionsGetParams>(params),
+        "reviews.read" => is::<shapes::ReviewsReadParams>(params),
+        "reviews.answer" => is::<shapes::ReviewsAnswerParams>(params),
+        "awayKeys.lend" => is::<nessa_contract_machines::shapes::AwayKeyLendParams>(params),
         other => Err(format!("{other} isn't agreed")),
     }
 }
 
 fn answered_as_agreed(method: &str, answer: &Value) -> Result<(), String> {
     match method {
-        "channel.create" => is::<shapes::ChannelCreateResult>(answer),
-        "conversation.permissionReview" => is::<shapes::ConversationPermissionReviewResult>(answer),
-        "conversation.read" if answer.is_object() => {
-            is::<Vec<shapes::ConversationMessage>>(&answer["messages"])?;
+        "projects.create" => is::<shapes::ProjectsCreateResult>(answer),
+        "reviews.read" => is::<shapes::ReviewsReadResult>(answer),
+        "sessions.get" if answer.is_object() => {
+            is::<Vec<shapes::SessionMessage>>(&answer["messages"])?;
             match answer.get("permissions") {
-                Some(waiting) => is::<Vec<shapes::ConversationReviewEntry>>(waiting),
+                Some(waiting) => is::<Vec<shapes::SessionReviewEntry>>(waiting),
                 None => Ok(()),
             }
         }

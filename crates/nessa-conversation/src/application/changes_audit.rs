@@ -3,7 +3,7 @@
 use super::ConversationFuture;
 use nessa_conversation_core::ConversationId;
 
-/// One `changes.read` or `changes.guide_write` decision for a person.
+/// One `changes.list` or `changes.guide_write` decision for a person.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangesAuditRecord {
     pub conversation: ConversationId,

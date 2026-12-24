@@ -13,12 +13,12 @@ mod retained_library;
 mod semantic;
 use fixtures::*;
 use nessa_client_core::composition;
-use nessa_contract_people::shapes::CredentialListParams;
+use nessa_contract_people::shapes::CredentialsListParams;
 use nessa_contract_sessions::{
     limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
     shapes::{
-        ConversationCloseParams, ConversationRecordsHeadParams, ConversationRecordsHeadResult,
-        ConversationRecordsPageParams, RecordPageRequest,
+        RecordPageRequest, SessionsCloseParams, SessionsGetRecordsHeadParams,
+        SessionsGetRecordsHeadResult, SessionsListRecordsParams,
     },
 };
 use nessa_local_database::rusqlite::Connection;
@@ -31,7 +31,7 @@ use std::{
 #[test]
 fn enrolled_peer_product_view_follows_only_its_current_grant() {
     use nessa_contract_desk::events::FOLLOWS_CHANGED;
-    use nessa_contract_sessions::{methods::names, shapes::ConversationFollowViewParams};
+    use nessa_contract_sessions::{methods::names, shapes::SessionsFollowViewParams};
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
@@ -50,10 +50,10 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
 
     let follow = |client: &mut WireClient, follow_id: &str, conversation_id: &str| {
         let answer = client.call(
-            names::CONVERSATION_FOLLOW_VIEW,
-            &ConversationFollowViewParams {
+            names::SESSIONS_FOLLOW_VIEW,
+            &SessionsFollowViewParams {
                 follow_id: serde_json::from_value(json!(follow_id)).unwrap(),
-                conversation_id: conversation_id.to_owned(),
+                session_id: conversation_id.to_owned(),
             },
         );
         assert_eq!(answer["ok"], true, "{answer}");
@@ -64,7 +64,7 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
     let refused = |told: &Value| {
         assert_eq!(told["payload"]["again"], false, "{told}");
         assert_eq!(
-            told["payload"]["refusal"]["code"], "conversation_not_found",
+            told["payload"]["refusal"]["code"], "session_not_found",
             "{told}"
         );
     };
@@ -75,7 +75,7 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
     refused(&follow(&mut client, "ungranted", &setup.empty));
     let first = follow(&mut client, "granted", &setup.conversation);
     let view = &first["payload"]["change"]["view"];
-    assert_eq!(view["conversationId"], setup.conversation);
+    assert_eq!(view["sessionId"], setup.conversation);
     for capability in ["queue", "steer", "resume", "permissions", "imageInput"] {
         assert_eq!(view["capabilities"][capability], false, "{first}");
     }
@@ -230,7 +230,7 @@ fn online_revocation_before_page_admission_has_no_page_effects() {
             > 0
     );
     assert_eq!(report["durable"]["progress"], Value::Null);
-    assert_eq!(report["transportFailure"]["productCode"], "unauthorized");
+    assert_eq!(report["transportFailure"]["productCode"], "not_signed_in");
     assert!(report["driverFailure"].is_object());
     let database = Connection::open(&cache).unwrap();
     for table in [
@@ -342,7 +342,7 @@ fn online_revocation_after_admission_preserves_confirmed_page() {
     let (ok, report) = command(record_command(&root, &cache, &setup, "100"), false);
     assert!(!ok);
     let report = report.unwrap();
-    assert_eq!(report["transportFailure"]["productCode"], "unauthorized");
+    assert_eq!(report["transportFailure"]["productCode"], "not_signed_in");
     assert_eq!(report["durable"]["progress"]["downloaded"], "1");
     assert_eq!(report["durable"]["progress"]["applied"], "0");
     assert_eq!(report["durable"]["status"], "unknown");
@@ -373,18 +373,18 @@ fn online_product_aggregate_boundary_and_read_privilege_are_actual() {
         serde_json::from_slice(&std::fs::read(root.join("setup.json")).unwrap()).unwrap();
     let mut client = WireClient::connect(&root);
     let head = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
-        &ConversationRecordsHeadParams {
-            conversation_id: setup.conversation.clone(),
+        nessa_contract_sessions::methods::names::SESSIONS_GET_RECORDS_HEAD,
+        &SessionsGetRecordsHeadParams {
+            session_id: setup.conversation.clone(),
             receiver_id: setup.receiver.clone(),
             access_epoch: setup.epoch.to_string(),
         },
     );
     assert_eq!(head["ok"], true, "{head}");
-    let head: ConversationRecordsHeadResult =
+    let head: SessionsGetRecordsHeadResult =
         serde_json::from_value(head["payload"].clone()).unwrap();
-    let mut params = ConversationRecordsPageParams {
-        conversation_id: setup.conversation.clone(),
+    let mut params = SessionsListRecordsParams {
+        session_id: setup.conversation.clone(),
         access_epoch: setup.epoch.to_string(),
         request: RecordPageRequest {
             scope: head.scope,
@@ -396,33 +396,33 @@ fn online_product_aggregate_boundary_and_read_privilege_are_actual() {
         },
     };
     let accepted = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
+        nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS,
         &params,
     );
     assert_eq!(accepted["ok"], true, "{accepted}");
     assert_eq!(accepted["payload"]["records"].as_array().unwrap().len(), 1);
     params.request.max_payload_bytes += 1;
     let refused = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
+        nessa_contract_sessions::methods::names::SESSIONS_LIST_RECORDS,
         &params,
     );
     assert_eq!(refused["ok"], false, "{refused}");
     assert_eq!(refused["error"]["code"], "invalid_request");
     let denied = client.call(
-        nessa_contract_people::methods::names::CREDENTIAL_LIST,
-        &CredentialListParams { after: None },
+        nessa_contract_people::methods::names::CREDENTIALS_LIST,
+        &CredentialsListParams { after: None },
     );
     assert_eq!(denied["ok"], false, "{denied}");
-    assert_eq!(denied["error"]["code"], "forbidden");
+    assert_eq!(denied["error"]["code"], "not_allowed");
     let denied = client.call(
-        nessa_contract_sessions::methods::names::CONVERSATION_CLOSE,
-        &ConversationCloseParams {
-            conversation_id: setup.conversation,
+        nessa_contract_sessions::methods::names::SESSIONS_CLOSE,
+        &SessionsCloseParams {
+            session_id: setup.conversation,
             request_id: uuid(),
         },
     );
     assert_eq!(denied["ok"], false, "{denied}");
-    assert_eq!(denied["error"]["code"], "forbidden");
+    assert_eq!(denied["error"]["code"], "not_allowed");
 }
 
 /// Rows PC1, PC4: a device with no issued credential, or whose pinned status
@@ -563,7 +563,7 @@ fn online_terminal_status_purges_with_one_receipt() {
     assert_eq!(fenced, 1);
 }
 /// `fetch` end to end, through the client process: this gateway keeps no
-/// held files, so its `artifact.read` refusal comes back typed on one line,
+/// held files, so its `artifacts.read` refusal comes back typed on one line,
 /// the exit is a failure, and nothing is written beside the output.
 #[test]
 fn online_fetch_refusal_writes_nothing_beside_its_output() {
@@ -595,7 +595,7 @@ fn online_fetch_refusal_writes_nothing_beside_its_output() {
     assert_eq!(report["connectionCheck"], "performed");
     assert_eq!(
         report["fetchFailure"],
-        json!({"code":"unsupported","transportFailure":{"code":"heldFile","productCode":"unknown_method"}})
+        json!({"code":"unsupported","transportFailure":{"code":"heldFile","productCode":"not_supported"}})
     );
     assert_eq!(report["recheck"], Value::Null);
     assert_eq!(report["enrollment"]["phase"], "active");
@@ -940,7 +940,7 @@ fn online_two_devices_follow_live_views_and_converge() {
     let (ended, _) = follow_line(&mut b, "ended");
     assert_eq!(ended["reason"], "followRefused", "{ended}");
     assert_eq!(ended["cause"]["code"], "follow", "{ended}");
-    assert_eq!(ended["cause"]["productCode"], "unauthorized", "{ended}");
+    assert_eq!(ended["cause"]["productCode"], "not_signed_in", "{ended}");
     assert_eq!(
         ended["recheck"]["enrollmentFailure"]["code"], "refused",
         "{ended}"

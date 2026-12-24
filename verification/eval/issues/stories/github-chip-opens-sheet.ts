@@ -31,7 +31,7 @@ export default story(
         )
         const listed = await everyProject(client)
         const channelName =
-          listed.channels.find((each) => each.channelId === id)?.name ?? ""
+          listed.channels.find((each) => each.projectId === id)?.name ?? ""
         return { projectId: id, name: channelName }
       })
 

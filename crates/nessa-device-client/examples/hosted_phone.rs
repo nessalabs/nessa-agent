@@ -99,7 +99,7 @@ fn main() {
                         .map_err(|error| format!("{error:?}"))
                         .and_then(|params| {
                             session
-                                .request("session.refresh".into(), params)
+                                .request("connection.refresh".into(), params)
                                 .map_err(|error| format!("{error:?}"))
                         });
                     outcome["refresh"] = match refreshed {

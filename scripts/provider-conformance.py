@@ -245,7 +245,7 @@ def check_github_read(http, program, scope, checkpoint, card, call):
         http.mode = mode
         check_wire(program, scope, challenge=("read", key), failure=error)
         http.mode = mode
-        call("issue.list", BOARD, error="issues_unavailable")
+        call("issues.list", BOARD, error="unavailable")
         if mode.startswith("comments-"):
             http.mode = mode
             check_wire(program, scope, challenge=("changed", {"cursor": None}), failure=error)
@@ -259,7 +259,7 @@ def check_github_read(http, program, scope, checkpoint, card, call):
     comments = json.loads(bytes.fromhex(many["data"]))["comments"]
     assert [item["comment"] for item in comments] == [f"IC-{i}" for i in range(1, 102)]
     http.mode = "first"
-    assert call("issue.list", BOARD)["providerBoard"]["issues"] == [card]
+    assert call("issues.list", BOARD)["providerBoard"]["issues"] == [card]
     print("PASS GitHub versioned issue comments, ordered paging and failed reads")
 
 
@@ -285,7 +285,7 @@ def gateway(binary, opts, port):
         for _ in range(150):
             assert process.poll() is None
             try:
-                ws = connect(f"ws://127.0.0.1:{port}/session", proxy=None, open_timeout=5)
+                ws = connect(f"ws://127.0.0.1:{port}/connection", proxy=None, open_timeout=5)
                 break
             except ConnectionRefusedError:
                 time.sleep(0.1)
@@ -316,7 +316,7 @@ def gateway(binary, opts, port):
 
             nonce = receive()["payload"]["nonce"]
             who = call(
-                "session.authenticate",
+                "connection.authenticate",
                 dict(
                     minVersion=1,
                     maxVersion=1,
@@ -409,11 +409,11 @@ def check_write_denial(root, program, scope, call, issue):
     (root / "upstream").write_text("v1")
     (root / "scenario").write_text("close-ok")
     check_wire(program, scope, writable=True)
-    (card,) = call("issue.list", BOARD)["providerBoard"]["issues"]
+    (card,) = call("issues.list", BOARD)["providerBoard"]["issues"]
     token = card.pop("closeToken")
     assert token and card == issue
     params = dict(**BOARD, issueId=issue["issueId"], closeToken=token)
-    call("providers.closeIssue", params, error="forbidden")
+    call("issueProviders.closeIssue", params, error="forbidden")
     assert not (root / "dispatch").exists()
     assert (root / "upstream").read_text() == "v1"
 
@@ -462,19 +462,19 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
         with gateway(binary, opts, port) as (_, call):
             if mode == "first":
                 source = dict(kind="provider", providerId="contract")
-                call("issue.setSource", dict(**PROJECT, source=source, sourceVersion=0))
+                call("issues.setSource", dict(**PROJECT, source=source, sourceVersion=0))
             else:
                 assert saved(data) == (checkpoint, receipts)
             if mode in sync_failures:
-                call("issue.sync", BOARD, error="issues_unavailable")
+                call("issues.syncSource", BOARD, error="unavailable")
                 if mode in faults or mode in ("transfer", "rename-partial"):
-                    call("issue.list", BOARD, error="issues_unavailable")
+                    call("issues.list", BOARD, error="unavailable")
                 assert saved(data) == (checkpoint, receipts)
                 continue
-            status = call("issue.sync", BOARD)["status"]
+            status = call("issues.syncSource", BOARD)["status"]
             paging = mode == "first" and not http
             assert status["lastOutcome"] == ("paging" if paging else "complete")
-            listing = call("issue.list", BOARD)["providerBoard"]
+            listing = call("issues.list", BOARD)["providerBoard"]
             assert listing["more"] == paging
             assert all("closeToken" not in item for item in listing["issues"])
             cards = {item["title"]: item["issueId"] for item in listing["issues"]}
@@ -485,10 +485,10 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
                 assert set(cards) == {"Original"}
                 if not http and fixture.resolve() == FIXTURE:
                     (root / "scenario").write_text("restricted-read")
-                    call("issue.list", BOARD, error="issues_unavailable")
+                    call("issues.list", BOARD, error="unavailable")
                     assert (root / "read-restricted-read").exists()
                     (root / "scenario").write_text("contract-first")
-                    assert call("issue.list", BOARD)["providerBoard"] == listing
+                    assert call("issues.list", BOARD)["providerBoard"] == listing
                 if denial:
                     check_write_denial(root, program, scope, call, listing["issues"][0])
                 if http:
@@ -612,12 +612,12 @@ def review_profile(root, binaries, fixture, scope):
     check_wire(program, scope)
     with gateway(binaries / "nessa", opts, port) as (_, call):
         source = dict(kind="provider", providerId="contract")
-        call("issue.setSource", dict(**PROJECT, source=source, sourceVersion=0))
-        status = call("issue.sync", BOARD)["status"]
+        call("issues.setSource", dict(**PROJECT, source=source, sourceVersion=0))
+        status = call("issues.syncSource", BOARD)["status"]
         assert status["lastOutcome"] == "complete"
 
         def cards(**extra):
-            board = call("issue.list", dict(**BOARD, **extra))["providerBoard"]
+            board = call("issues.list", dict(**BOARD, **extra))["providerBoard"]
             assert not board["more"] and len(board["issues"]) == 2
             result = {card["issueId"]: card for card in board["issues"]}
             assert len(result) == 2 and all(result)

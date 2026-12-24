@@ -95,7 +95,7 @@ export function followLinkContract(name: string, make: FollowLinkHarness): void 
       const { link, end, serves } = watching()
       const { said, heard } = ear()
       link.open(1, undefined, heard)
-      end({ again: false, refusal: { code: "forbidden" } })
+      end({ again: false, refusal: { code: "not_allowed" } })
       expect(said).toEqual(["refused forbidden"])
       expect(serves()).toBe(0)
     })

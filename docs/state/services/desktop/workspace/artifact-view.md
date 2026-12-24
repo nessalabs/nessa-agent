@@ -44,7 +44,7 @@ commit and owns no request number. Commits belong to the draft owner
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Reading: open / artifact.versions, artifact.comments
+    [*] --> Reading: open / artifacts.listVersions, artifacts.listComments
     Reading --> Showing: an answer with a newer change number
     Showing --> Showing: a newer version or comment list applies
     Showing --> Showing: an older or equal change number is dropped
@@ -56,8 +56,8 @@ stateDiagram-v2
     Showing --> [*]: close
 ```
 
-- **What it reads.** On open it asks `artifact.versions` and
-  `artifact.comments`; each answer carries the artifact's change number. The
+- **What it reads.** On open it asks `artifacts.listVersions` and
+  `artifacts.listComments`; each answer carries the artifact's change number. The
   versions answer gives the newest version and, from the same read, every
   version an agent made for a comment thread (the thread's "Edited · vN"), so
   both apply or drop together under the version's change number. The gateway
@@ -65,7 +65,7 @@ stateDiagram-v2
   newest version and the change number are those of the last page. That is safe
   because a recorded version never changes and new ones only come at the end;
   the name and title on earlier pages can be older, and the view does not use
-  them. What `artifact.follow`
+  them. What `artifacts.follow`
   tells is that something changed, and is only a reason to read again.
   One change number counts every version, comment, name and place of an
   artifact. Whatever kind it names, each part whose number is lower is
@@ -79,16 +79,16 @@ stateDiagram-v2
   newer version was shown is still newer than the comments the view shows,
   and applies. So a read answered before a later change never brings back an
   older version or older comments, and never holds back the other part.
-- **One comment list is one change number.** `artifact.comments` answers a
-  page at a time, and a thread's older replies come from `artifact.replies`.
+- **One comment list is one change number.** `artifacts.listComments` answers a
+  page at a time, and a thread's older replies come from `artifacts.listReplies`.
   The gateway adapter reads every page and every older reply before it
   answers the view; when any page carries a change number other than the
   first page's, the threads moved between pages and it starts again from the
   first page. After a few attempts that all see the threads move it answers
   unavailable, and the next change reads again. So the view only
   ever applies a whole list read at one change number.
-- **A comment write only acknowledges.** The answer to `artifact.comment`,
-  `artifact.reply` or `artifact.resolve` is never merged into the list. When
+- **A comment write only acknowledges.** The answer to `artifacts.addComment`,
+  `artifacts.addReply` or `artifacts.resolveComment` is never merged into the list. When
   its change number is higher than the list's, the view reads the list
   again. Until then the rail shows what the person sent as a pending row,
   keyed by the write's request id; the row goes when a list at the

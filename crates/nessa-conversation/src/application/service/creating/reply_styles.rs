@@ -2,9 +2,9 @@
 //! choice for each role, and the style each conversation starts with.
 //!
 //! ```text
-//! replyStyle.read/set ──▶ channel? ── channel.settings (Cedar) ──▶ ReplyStyleStore
+//! replyStyles.get/set ──▶ channel? ── channel.settings (Cedar) ──▶ ReplyStyleStore
 //!                         └─ none: the Nessa level, admitted by the method's grant
-//! conversation.create ──▶ role (coordinator or thread) ──▶ effective style ──▶ pin
+//! sessions.create ──▶ role (coordinator or thread) ──▶ effective style ──▶ pin
 //! opening ──▶ pinned style ──▶ AgentBrief.style ──▶ Nessa's launch prompt
 //! ```
 //!

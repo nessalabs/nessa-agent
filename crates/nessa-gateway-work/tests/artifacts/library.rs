@@ -74,15 +74,18 @@ fn spec_library_007_a_page_stops_before_its_rows_pass_the_byte_budget_and_names_
     let name = "n".repeat(250);
     let rows: Vec<LibraryRow> = (1..=200).rev().map(|seq| row(seq, &name)).collect();
     let answer = fitted(LibrarySort::Newest, page(rows, None)).unwrap();
-    assert!(answer.rows.len() < 200, "200 long rows do not fit one page");
+    assert!(
+        answer.items.len() < 200,
+        "200 long rows do not fit one page"
+    );
     let used: usize = answer
-        .rows
+        .items
         .iter()
         .map(|row| serde_json::to_vec(row).unwrap().len() + 1)
         .sum();
     assert!(used <= LIBRARY_PAGE_BYTES);
     let next = answer.next.expect("a cut page names where the next starts");
-    assert_eq!(next.seq, 201 - answer.rows.len() as u64);
+    assert_eq!(next.seq, 201 - answer.items.len() as u64);
     assert_eq!(next.incarnation, "f".repeat(32));
 }
 
@@ -93,13 +96,13 @@ fn spec_library_007_a_page_that_fits_keeps_the_walks_next() {
         page(vec![row(9, "a.md"), row(4, "b.md")], Some(4)),
     )
     .unwrap();
-    assert_eq!(answer.rows.len(), 2);
+    assert_eq!(answer.items.len(), 2);
     assert_eq!(answer.next.as_ref().map(|next| next.seq), Some(4));
-    assert_eq!(answer.rows[0].kind, ArtifactKind::Document);
-    assert_eq!(answer.rows[0].publisher, ArtifactActorKind::Person);
-    assert_eq!(answer.rows[0].chat_title.as_deref(), Some("A chat"));
-    assert_eq!(answer.next.and_then(|next| next.at), None);
-    assert_eq!(answer.rows[0].recent_at, None);
+    assert_eq!(answer.items[0].kind, ArtifactKind::Document);
+    assert_eq!(answer.items[0].publisher, ArtifactActorKind::Person);
+    assert_eq!(answer.items[0].session_title.as_deref(), Some("A chat"));
+    assert_eq!(answer.next.and_then(|next| next.at_ms), None);
+    assert_eq!(answer.items[0].recent_at_ms, None);
     let last = fitted(LibrarySort::Newest, page(vec![row(9, "a.md")], None)).unwrap();
     assert!(last.next.is_none());
 }
@@ -114,14 +117,14 @@ fn spec_library_010_a_recent_page_names_its_next_by_place_and_says_the_open() {
     )
     .unwrap();
     let next = answer.next.expect("later rows may remain");
-    assert_eq!((next.seq, next.at), (4, Some(1_004)));
-    assert_eq!(answer.rows[0].opened_at, Some(5_000));
-    assert_eq!(answer.rows[1].opened_at, None);
+    assert_eq!((next.seq, next.at_ms), (4, Some(1_004)));
+    assert_eq!(answer.items[0].opened_at_ms, Some(5_000));
+    assert_eq!(answer.items[1].opened_at_ms, None);
     assert_eq!(
         answer
-            .rows
+            .items
             .iter()
-            .map(|row| row.recent_at)
+            .map(|row| row.recent_at_ms)
             .collect::<Vec<_>>(),
         vec![Some(1_009), Some(1_004)]
     );
@@ -129,7 +132,7 @@ fn spec_library_010_a_recent_page_names_its_next_by_place_and_says_the_open() {
     let rows: Vec<LibraryRow> = (1..=200).rev().map(|seq| row(seq, &name)).collect();
     let cut = fitted(LibrarySort::Recent, page(rows, None)).unwrap();
     let next = cut.next.expect("a cut page names the last row kept");
-    assert_eq!(next.at, Some(1_000 + next.seq));
+    assert_eq!(next.at_ms, Some(1_000 + next.seq));
 }
 
 #[test]
@@ -141,15 +144,15 @@ fn spec_library_004_every_wire_kind_is_one_library_kind() {
 
 #[test]
 fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
-    let params = |limit: Option<u64>, query: Option<String>| ArtifactLibraryParams {
+    let params = |limit: Option<u64>, query: Option<String>| ArtifactsListParams {
         folder_id: None,
         sort: ArtifactLibrarySort::Newest,
-        cursor: None,
+        after: None,
         limit,
-        channel_id: None,
+        project_id: None,
         reach: None,
         kind: None,
-        app: None,
+        plugin: None,
         query,
     };
     assert_eq!(ask(params(None, None)).unwrap().limit, DEFAULT_LIBRARY_PAGE);
@@ -164,9 +167,9 @@ fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
     }
     assert!(ask(params(None, Some("é".repeat(MAX_LIBRARY_QUERY_CHARS)))).is_some());
     assert!(ask(params(None, Some("é".repeat(MAX_LIBRARY_QUERY_CHARS + 1)))).is_none());
-    assert!(ask(ArtifactLibraryParams {
+    assert!(ask(ArtifactsListParams {
         folder_id: None,
-        channel_id: Some("not-a-channel".into()),
+        project_id: Some("not-a-channel".into()),
         ..params(None, None)
     })
     .is_none());
@@ -174,19 +177,19 @@ fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
 
 #[test]
 fn spec_library_010_a_cursor_place_past_the_listings_range_is_refused() {
-    let params = |at: u64| ArtifactLibraryParams {
+    let params = |at: u64| ArtifactsListParams {
         folder_id: None,
         sort: ArtifactLibrarySort::Recent,
-        cursor: Some(ArtifactLibraryCursor {
+        after: Some(ArtifactLibraryCursor {
             incarnation: "f".repeat(32),
             seq: 1,
-            at: Some(at),
+            at_ms: Some(at),
         }),
         limit: None,
-        channel_id: None,
+        project_id: None,
         reach: None,
         kind: None,
-        app: None,
+        plugin: None,
         query: None,
     };
     assert_eq!(
@@ -236,22 +239,22 @@ fn spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app() {
         },
     )
     .unwrap();
-    assert_eq!(answer.rows[0].app.as_deref(), Some("student-workspace"));
-    assert_eq!(answer.rows[0].publisher, ArtifactActorKind::Person);
-    assert_eq!(answer.rows[1].app, None);
+    assert_eq!(answer.items[0].plugin.as_deref(), Some("student-workspace"));
+    assert_eq!(answer.items[0].publisher, ArtifactActorKind::Person);
+    assert_eq!(answer.items[1].plugin, None);
     assert_eq!(
-        answer.apps,
+        answer.plugins,
         Some(vec!["notes".to_owned(), "student-workspace".to_owned()])
     );
-    let params = |app: &str| ArtifactLibraryParams {
+    let params = |app: &str| ArtifactsListParams {
         folder_id: None,
         sort: ArtifactLibrarySort::Newest,
-        cursor: None,
+        after: None,
         limit: None,
-        channel_id: None,
+        project_id: None,
         reach: None,
         kind: None,
-        app: Some(app.to_owned()),
+        plugin: Some(app.to_owned()),
         query: None,
     };
     assert_eq!(
@@ -306,7 +309,7 @@ fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
     )
     .unwrap();
     assert!(answer.next.is_some());
-    assert_eq!(answer.apps.as_ref().map(Vec::len), Some(64));
+    assert_eq!(answer.plugins.as_ref().map(Vec::len), Some(64));
     let wire =
         OutgoingMessage::Response(ResponseFrame::success(&"r".repeat(256), &answer).unwrap())
             .to_wire_text()
@@ -324,9 +327,9 @@ fn spec_library_005_a_row_whose_chat_is_gone_names_no_chat() {
     left.conversation = None;
     left.title = None;
     let answer = fitted(LibrarySort::Newest, page(vec![left], None)).unwrap();
-    let wire = serde_json::to_value(&answer.rows[0]).unwrap();
-    assert!(wire.get("conversationId").is_none());
-    assert!(wire.get("chatTitle").is_none());
+    let wire = serde_json::to_value(&answer.items[0]).unwrap();
+    assert!(wire.get("sessionId").is_none());
+    assert!(wire.get("sessionTitle").is_none());
     assert_eq!(wire["name"], "Plan.md");
 }
 
@@ -337,7 +340,7 @@ fn spec_library_029_a_row_says_its_heading() {
     titled.artifact.title = Heading::of("text/markdown", &opening);
     let rows = vec![titled, row(8, "Notes.md")];
     let answer = fitted(LibrarySort::Newest, page(rows, None)).unwrap();
-    let wire = serde_json::to_value(&answer.rows).unwrap();
+    let wire = serde_json::to_value(&answer.items).unwrap();
     assert_eq!(wire[0]["title"], "The plan");
     assert_eq!(wire[0]["name"], "Plan.md");
     assert!(wire[1].get("title").is_none());
@@ -352,9 +355,9 @@ fn spec_folder_007_a_row_says_its_folder_and_project_and_a_shared_one_says_neith
     let mut shared = row(4, "Shared.md");
     shared.place = None;
     let answer = fitted(LibrarySort::Newest, page(vec![inside, shared], None)).unwrap();
-    let wire = |at: usize| serde_json::to_value(&answer.rows[at]).unwrap();
+    let wire = |at: usize| serde_json::to_value(&answer.items[at]).unwrap();
     assert_eq!(wire(0)["place"]["folderId"], folder.to_string());
-    assert_eq!(wire(0)["channelId"], "ch_aaaaaaaaaa");
+    assert_eq!(wire(0)["projectId"], "ch_aaaaaaaaaa");
     assert_eq!(wire(0)["change"], 1);
     assert!(wire(1).get("place").is_none());
 }

@@ -732,7 +732,7 @@ fn spec_thread_012_agent_told_to_name_threads_by_full_id() {
     assert_eq!(gateway.source().name(), "nessa/gateway");
     assert!(gateway
         .text()
-        .contains("write its full threadId in backticks, exactly as a Nessa tool gave it, all 36 characters and never shortened"));
+        .contains("write its full sessionId in backticks, exactly as a Nessa tool gave it, all 36 characters and never shortened"));
 }
 
 #[test]

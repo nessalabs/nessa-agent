@@ -20,7 +20,7 @@ pub(super) struct Voice {
 
 /// The voice calls kept under `namespace`, or `None` — logged — when the
 /// provider file cannot be used or no HTTP client can be built. Without them
-/// the voice methods answer `voice_not_configured`.
+/// the voice methods answer `not_supported`.
 pub(super) fn compose(
     namespace: &Path,
     vault: Arc<nessa_vault::application::Vault>,

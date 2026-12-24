@@ -67,8 +67,8 @@ export function ConversationQuestions({
           // under the same ids is a new card, with none of the old choices.
           key={JSON.stringify([
             ask.conversationId,
-            ask.question,
-            ask.executionId,
+            ask.questionSetId,
+            ask.turnId,
             ask.questionId,
           ])}
           ask={ask}

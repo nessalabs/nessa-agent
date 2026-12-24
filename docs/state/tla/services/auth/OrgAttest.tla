@@ -63,7 +63,7 @@ Init ==
   /\ signed = {} /\ served = "none" /\ joined = {}
   /\ bad = {}
 
-\* org.attestGateway: O registers K to the caller once the caller shows a
+\* organization.attestGateway: O registers K to the caller once the caller shows a
 \* fresh proof of K for them, newer than the one K is registered with.
 AttestGateway(p, at) ==
   /\ Proved(p, at)
@@ -82,7 +82,7 @@ Lapse ==
   /\ reg # "none" /\ reg' = "none" /\ regAt' = 0
   /\ UNCHANGED <<kaiActive, kaiInT, now, offers, signed, served, joined, bad>>
 
-\* share.offer: O keeps a pointer only from K's registered owner.
+\* shareOffers.create: O keeps a pointer only from K's registered owner.
 Offer(o) ==
   /\ o \notin offers
   /\ reg = o.from
@@ -101,7 +101,7 @@ SetKaiInT(b) ==
   /\ kaiInT # b /\ kaiInT' = b
   /\ UNCHANGED <<kaiActive, reg, regAt, now, offers, signed, served, joined, bad>>
 
-\* org.attestSession: O signs a statement naming p, p's guest key and K
+\* organization.attestGuest: O signs a statement naming p, p's guest key and K
 \* only for an active member some live offer by K's registered owner
 \* reaches.
 SignFor(p) ==

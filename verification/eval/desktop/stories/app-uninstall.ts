@@ -26,17 +26,15 @@ export default story(
     const { app, credential, principal } = await installedApp(world, owner, "leaving")
     try {
       const chat = randomUUID()
-      await newChat(app, { conversationId: chat, agent: AGENT })
+      await newChat(app, { sessionId: chat, agent: AGENT })
       await sendText(app, chat, "before leaving")
       assert.equal(await settled(app, chat, "before leaving", abort), "completed")
       assert.ok(
-        (await app.sessions.list()).conversations.some(
-          (row) => row.conversationId === chat,
-        ),
+        (await app.sessions.list()).items.some((row) => row.sessionId === chat),
         "the app lists the chat it talked in",
       )
-      assert.equal((await activity(owner, "leaving"))?.conversations, 1)
-      await owner.plugins.uninstall({ appId: "leaving" }, { requestId: randomUUID() })
+      assert.equal((await activity(owner, "leaving"))?.sessions, 1)
+      await owner.plugins.uninstall({ pluginId: "leaving" }, { requestId: randomUUID() })
       assert.notEqual(
         await refusal(app.sessions.list()),
         "allowed",
@@ -61,7 +59,7 @@ export default story(
       )
       await install(owner, "leaving", ["chats.read"])
       assert.equal(
-        (await activity(owner, "leaving"))?.conversations,
+        (await activity(owner, "leaving"))?.sessions,
         0,
         "installed again, it starts with nothing",
       )

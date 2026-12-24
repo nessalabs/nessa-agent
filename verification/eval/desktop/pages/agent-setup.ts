@@ -50,7 +50,7 @@ function isRequest(frame: unknown): frame is { id: string; method: string } {
 }
 
 function sends(frame: { method: string }, text: string): boolean {
-  return frame.method === "conversation.send" && JSON.stringify(frame).includes(text)
+  return frame.method === "sessions.send" && JSON.stringify(frame).includes(text)
 }
 
 async function claudeReads(page: Page, readiness: string): Promise<() => number> {

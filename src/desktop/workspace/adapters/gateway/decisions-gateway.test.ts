@@ -17,7 +17,7 @@ const refuses = (code: string) => ({
 
 describe("decisionsGateway", () => {
   it("reads a conversation the gateway does not hold as no decisions", async () => {
-    const { reads } = source(refuses("conversation_not_found"))
+    const { reads } = source(refuses("session_not_found"))
     await expect(reads.decisions(chat)).resolves.toEqual([])
   })
 
@@ -45,8 +45,8 @@ describe("decisionsGateway", () => {
       atMs: 2,
     } as const
     const { reads } = source({
-      "conversation.decisions": () => ({
-        decisions: [
+      "sessions.listDecisions": () => ({
+        items: [
           { ask, outcome, canShowAnyway: true },
           { ask: { ...ask, askId: "b".repeat(32) }, outcome },
         ],
@@ -59,13 +59,13 @@ describe("decisionsGateway", () => {
 
   it("holds auto-pick on one question of the chat, and says when it no longer waits", async () => {
     const { reads, asked } = source({
-      "conversation.pauseAutoPick": () => ({ applied: false }),
+      "decisions.setAutoPick": () => ({ applied: false }),
     })
     const askId = "a".repeat(32)
     expect(await reads.pauseAutoPick(chat, askId, true)).toBe(false)
     expect(asked).toEqual([
       {
-        method: "conversation.pauseAutoPick",
+        method: "decisions.setAutoPick",
         params: { conversationId: chat, askId, paused: true },
       },
     ])

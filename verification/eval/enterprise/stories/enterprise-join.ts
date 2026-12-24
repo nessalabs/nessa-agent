@@ -49,8 +49,8 @@ export default story(
 
       const keysA = await ownerA.organization.listKeys()
       const keysB = await ownerB.organization.listKeys()
-      const keyA = keysA.keys[0]
-      const keyB = keysB.keys[0]
+      const keyA = keysA.items[0]
+      const keyB = keysB.items[0]
       assert.ok(keyA, "org A exposes a signing key")
       assert.ok(keyB, "org B exposes a signing key")
 

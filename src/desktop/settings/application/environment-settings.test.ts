@@ -107,7 +107,7 @@ it("the reply style adapter reads an unset role as plain and saves each role giv
   let nessa: ReplyStyles["nessa"] = {}
   const read = (): ReplyStyles => ({
     nessa,
-    effective: { coordinator: { mode: "plain" }, thread: { mode: "plain" } },
+    effective: { coordinator: { mode: "plain" }, session: { mode: "plain" } },
   })
   const settings = replyEnvironments(() => ({
     read: async () => read(),

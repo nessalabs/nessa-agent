@@ -40,9 +40,9 @@ async fn leaves_at_every_step(
 async fn spec_keyrun_013_leaving_at_any_step_of_a_look_at_the_account_shows_nothing_later() {
     let (_, first, _, _) = a_computer_with_copies().await;
     for method in [
-        "accountKey.status",
-        "accountKey.devices",
-        "accountKey.approvals",
+        "accountKey.getStatus",
+        "accountKey.listDevices",
+        "accountKey.listApprovals",
     ] {
         let left = leaves_at_every_step(&first, method, |_| json!({})).await;
         assert!(left > 0, "{method}");
@@ -55,7 +55,7 @@ async fn spec_keyrun_013_what_is_asked_while_somebody_leaves_is_refused_and_on_r
     first.signed_in.pass().await.unwrap().unwrap();
     first.signed_in.ends().await;
     for (method, params) in [
-        ("copies.status", json!({})),
+        ("copies.getStatus", json!({})),
         (
             "copies.find",
             json!({"artifactIds": ["00000000000000000000000000000001"]}),
@@ -67,7 +67,7 @@ async fn spec_keyrun_013_what_is_asked_while_somebody_leaves_is_refused_and_on_r
         ),
     ] {
         let refused = first.refuses(method, params).await;
-        assert_eq!(refused, "nessa_cloud_not_connected", "{method}");
+        assert_eq!(refused, "cloud_not_connected", "{method}");
     }
     let events = first.records.events(USER).await.unwrap();
     let last = events.last().unwrap();

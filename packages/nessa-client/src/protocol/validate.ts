@@ -2,7 +2,7 @@ import { hasUniqueObjectKeys } from "./unique-json.js"
 import { bounds } from "../generated/product.js"
 import { frameScalars, responsePresence } from "../generated/protocol.js"
 import type { EventFrame, Frame, ResFrame } from "./types.js"
-import type { ProductSessionReady, SessionChallenge } from "./product-types.js"
+import type { ConnectionReady, ConnectionChallenge } from "./product-types.js"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -20,24 +20,24 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 }
 
-export function assertSessionChallenge(value: unknown): SessionChallenge {
+export function assertSessionChallenge(value: unknown): ConnectionChallenge {
   if (
     !isRecord(value) ||
     !isPositiveInteger(value.minVersion) ||
     !isPositiveInteger(value.maxVersion)
   ) {
-    throw new Error("session.challenge has invalid version range")
+    throw new Error("connection.challenged has invalid version range")
   }
   if (value.minVersion > value.maxVersion || !isNonEmptyString(value.nonce)) {
-    throw new Error("session.challenge is invalid")
+    throw new Error("connection.challenged is invalid")
   }
   if (!isNonNegativeInteger(value.expiresAt)) {
-    throw new Error("session.challenge has invalid expiresAt")
+    throw new Error("connection.challenged has invalid expiresAt")
   }
-  return value as unknown as SessionChallenge
+  return value as unknown as ConnectionChallenge
 }
 
-export function assertProductSessionReady(value: unknown): ProductSessionReady {
+export function assertProductSessionReady(value: unknown): ConnectionReady {
   if (!isRecord(value) || value.version !== 1) {
     throw new Error("session response has unsupported version")
   }
@@ -83,7 +83,7 @@ export function assertProductSessionReady(value: unknown): ProductSessionReady {
     }
     methods.add(method)
   }
-  return value as unknown as ProductSessionReady
+  return value as unknown as ConnectionReady
 }
 
 function hasOnlyKeys(

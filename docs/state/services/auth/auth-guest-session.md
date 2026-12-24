@@ -78,8 +78,8 @@ Every session the gateway serves, a person's, an app's or a guest's, writes to t
 |---|---|---|
 | `entered` | a socket's sign-in succeeded | yes: a session whose entry cannot be journaled closes with 4010 |
 | `refreshed` | a guest statement was replaced | yes |
-| `refused` | a sign-in named a credential that was then refused (revoked, expired, inactive membership, wrong identity, a guest statement P would not accept), or an app proved its credential while blocked or half removed (`app_blocked`, `app_not_installed`) | no; a proof that names no credential is a log line only |
-| `denied` | a call the session made was refused as forbidden, an app's issue call was refused because Cedar does not let the app reach that issue's project, or an app's session was ended because the app is blocked or half removed: `method` is the call it made, or `session.authenticate` or `session.recheck` | no; written beside the answer or the close |
+| `refused` | a sign-in named a credential that was then refused (revoked, expired, inactive membership, wrong identity, a guest statement P would not accept), or an app proved its credential while blocked or half removed (`plugin_blocked`, `plugin_not_installed`) | no; a proof that names no credential is a log line only |
+| `denied` | a call the session made was refused as forbidden, an app's issue call was refused because Cedar does not let the app reach that issue's project, or an app's session was ended because the app is blocked or half removed: `method` is the call it made, or `connection.authenticate` or `session.recheck` | no; written beside the answer or the close |
 | `ended` | the socket let the session go, with why (`closed`, `expired`, `replaced`, `unlinked`) | no; written as the socket closes |
 
 Allowed calls are log lines only. The socket owns its journal handle (`SocketJournal` in the gateway); one handle writes entry, denials and end, so a session cannot have an end without its entry.

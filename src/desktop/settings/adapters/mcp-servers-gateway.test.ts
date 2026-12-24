@@ -36,7 +36,7 @@ describe("failureOf", () => {
       "malformed",
       "remoteError",
       "unreachable",
-      "unauthorized",
+      "not_signed_in",
       "insufficientScope",
       "sessionCollision",
       "authorizationHeld",
@@ -49,7 +49,7 @@ describe("failureOf", () => {
 
   it("reads every problem, with its server and variable", () => {
     const problems = Object.values(McpServerProblemCode).map((problem) =>
-      failureOf(refusal("mcp_servers_invalid", { problem, server: "S", name: "N" })),
+      failureOf(refusal("mcp_server_invalid", { problem, server: "S", name: "N" })),
     )
     expect(problems.map((each) => each.kind === "invalid" && each.problem)).toEqual([
       "tooMany",
@@ -75,15 +75,13 @@ describe("failureOf", () => {
 
   it("keeps an audit refusal's applied and its code in the window's words, and a remote error's message", () => {
     expect(
-      failureOf(
-        refusal("audit_unavailable", { applied: true, code: "mcp_servers_busy" }),
-      ),
+      failureOf(refusal("audit_unavailable", { applied: true, code: "busy" })),
     ).toEqual({ kind: "auditUnavailable", applied: true, cause: "busy" })
     expect(
       failureOf(
         refusal("audit_unavailable", {
           applied: true,
-          code: "mcp_servers_storage_unavailable",
+          code: "mcp_config_unavailable",
         }),
       ),
     ).toEqual({ kind: "auditUnavailable", applied: true, cause: "storageUnavailable" })
@@ -93,35 +91,33 @@ describe("failureOf", () => {
   })
 
   it.each([true, false])("keeps a storage refusal's applied (%s)", (applied) => {
-    expect(failureOf(refusal("mcp_servers_storage_unavailable", { applied }))).toEqual({
+    expect(failureOf(refusal("mcp_config_unavailable", { applied }))).toEqual({
       kind: "storageUnavailable",
       applied,
     })
   })
 
   it("reads a storage refusal without its details as not knowing whether it applied", () => {
-    expect(failureOf(refusal("mcp_servers_storage_unavailable"))).toEqual({
+    expect(failureOf(refusal("mcp_config_unavailable"))).toEqual({
       kind: "storageUnavailable",
     })
   })
 
   it("U50: keeps a too-large list refusal's revision, and none without its details", () => {
-    expect(
-      failureOf(refusal("mcp_servers_config_too_large", { revision: "r7" })),
-    ).toEqual({
+    expect(failureOf(refusal("mcp_config_too_large", { revision: "r7" }))).toEqual({
       kind: "configTooLarge",
       revision: "r7",
     })
-    expect(failureOf(refusal("mcp_servers_config_too_large"))).toEqual({
+    expect(failureOf(refusal("mcp_config_too_large"))).toEqual({
       kind: "configTooLarge",
     })
-    expect(failureOf(refusal("mcp_servers_config_too_large", { revision: 7 }))).toEqual({
+    expect(failureOf(refusal("mcp_config_too_large", { revision: 7 }))).toEqual({
       kind: "configTooLarge",
     })
   })
 
   it("is forbidden for the session's refusal, unanswered for anything else", () => {
-    expect(failureOf(refusal("forbidden"))).toEqual({ kind: "forbidden" })
+    expect(failureOf(refusal("not_allowed"))).toEqual({ kind: "not_allowed" })
     expect(failureOf(refusal("constructor"))).toEqual({ kind: "unanswered" })
     expect(failureOf(new Error("lost"))).toEqual({ kind: "unanswered" })
   })
@@ -248,7 +244,7 @@ describe("mcpServersGateway", () => {
       { revision: "r3", live: false },
     ]
     const remove = () => answers.shift()!
-    const { gateway, asked } = over({ "mcpServers.remove": remove })
+    const { gateway, asked } = over({ "mcpServers.delete": remove })
     await expect(gateway.remove({ revision: "r1", name: "a" })).resolves.toEqual({
       ok: true,
       value: { live: true },
@@ -285,7 +281,7 @@ describe("mcpServersGateway", () => {
         },
       ],
     })
-    const { gateway } = over({ "mcpServers.inspect": inspect })
+    const { gateway } = over({ "mcpServers.check": inspect })
     expect(await gateway.inspect("charts")).toEqual({
       ok: true,
       value: {
@@ -329,7 +325,7 @@ describe("mcpServersGateway", () => {
         },
       ],
     })
-    const { gateway } = over({ "mcpServers.inspect": inspect })
+    const { gateway } = over({ "mcpServers.check": inspect })
     const answered = await gateway.inspect("all")
     if (!answered.ok) throw new Error("refused")
     expect(answered.value.tools[0].ui).toEqual({

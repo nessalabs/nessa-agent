@@ -18,7 +18,7 @@ use crate::{
     },
 };
 
-/// Most introduced enrollments waiting for the owner at once. `pairing.waiting`
+/// Most introduced enrollments waiting for the owner at once. `pairings.waitingChanged`
 /// carries all of them, so its list is always whole.
 pub const MAX_OPEN_INTRODUCTIONS: usize = 4;
 

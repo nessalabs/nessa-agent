@@ -42,8 +42,8 @@ const day = 24 * 60 * 60 * 1000
 
 const mayPass = new Set([
   "follow_limit_reached",
-  "temporarily_unavailable",
-  "issues_unavailable",
+  "busy",
+  "unavailable",
   "issue_source_unreachable",
 ])
 
@@ -183,9 +183,9 @@ export function followProject(context: FollowContext): ProjectFollower {
             feed: stamp,
             parent,
             epoch,
-            issues: answer.issues,
+            issues: answer.items,
             complete: answer.complete,
-            ...(answer.cursor ? { cursor: answer.cursor.number } : {}),
+            ...(answer.next ? { cursor: answer.next.number } : {}),
           })
           look()
         },

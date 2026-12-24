@@ -867,7 +867,7 @@ function secondOrgHandle(prepared: PreparedHarness): SecondOrg {
       const { connectWindow } = await loadClient()
       return connectWindow({
         stage: "ci",
-        url: `${url.replace(/^http/, "ws")}/session`,
+        url: `${url.replace(/^http/, "ws")}/connection`,
         role: "surface",
         surface: { kind: "panel", instance: SECOND_ORG_PROCESS },
         client: { id: SECOND_ORG_PROCESS, version: "0.1.0", platform: "node" },
@@ -1415,7 +1415,7 @@ const EMPTY_PLANT: AuthorityRow = {
   orgs: [],
   audit: [{ outcome: "founded", revision: 1 }],
   boot: PLANTED_BOOT,
-  refusals: ["forbidden"],
+  refusals: ["not_allowed"],
 }
 
 export const answersMatchAudit: Invariant = {

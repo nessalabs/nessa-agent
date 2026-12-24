@@ -52,7 +52,7 @@ export interface NativeHooksGateway {
 }
 
 function selection(listed: AgentsListResult): NativeHooksRead {
-  const names = new Set(listed.agents.map((agent) => agent.agent))
+  const names = new Set(listed.items.map((agent) => agent.agent))
   const stored: Readonly<Record<string, string>> = { ...listed.nativeHooks }
   const agents = nativeHooksAgents().map((agent) => agent.id)
   return {

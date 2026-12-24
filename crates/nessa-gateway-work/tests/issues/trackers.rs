@@ -3,9 +3,9 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_contract_work::shapes::{
-    IssueErrorCode, IssueSlotCallParams, IssueSlotCallResult, IssueSlotName, IssueSlotResult,
-    IssueSyncParams, IssueSyncStatus, ProviderCloseOutcome, ProviderCloseParams,
-    ProviderProbeParams,
+    IssueErrorCode, IssueProvidersCheckParams, IssueProvidersCloseIssueParams, IssueSlotName,
+    IssueSyncStatus, IssuesCallSlotParams, IssuesCallSlotResult, IssuesOpenSlotResult,
+    IssuesSyncSourceParams, ProviderCloseOutcome,
 };
 use nessa_gateway_frame::Caller;
 use nessa_gateway_work::issues::{Board, Selected, Standstill, Trackers};
@@ -98,15 +98,15 @@ impl Trackers for StandInTrackers {
     async fn sync(
         &self,
         _: &Caller,
-        params: &IssueSyncParams,
+        params: &IssuesSyncSourceParams,
     ) -> Result<IssueSyncStatus, TrackerRefused> {
         self.goes(Went::Sync)?;
         Ok(IssueSyncStatus {
             state: "idle".to_owned(),
-            source_version: params.provider_source_version.unwrap(),
-            last_synced_at: None,
+            source_revision: params.if_source_revision.unwrap(),
+            last_synced_at_ms: None,
             last_outcome: None,
-            last_attempt_at: None,
+            last_attempt_at_ms: None,
         })
     }
 
@@ -116,11 +116,11 @@ impl Trackers for StandInTrackers {
         _: &Board,
         issue: &Issue,
         _: IssueSlotName,
-    ) -> Result<IssueSlotResult, TrackerRefused> {
+    ) -> Result<IssuesOpenSlotResult, TrackerRefused> {
         self.goes(Went::OpenPage(issue.id.as_str().to_owned()))?;
-        Ok(IssueSlotResult {
-            issue_version: issue.version,
-            source_version: 1,
+        Ok(IssuesOpenSlotResult {
+            issue_revision: issue.version,
+            source_revision: 1,
             page_id: Some("page".to_owned()),
             page: None,
             transfer: None,
@@ -131,10 +131,10 @@ impl Trackers for StandInTrackers {
         &self,
         _: &Caller,
         _: &Board,
-        params: IssueSlotCallParams,
-    ) -> Result<IssueSlotCallResult, TrackerRefused> {
+        params: IssuesCallSlotParams,
+    ) -> Result<IssuesCallSlotResult, TrackerRefused> {
         self.goes(Went::CallPage(params.page))?;
-        Ok(IssueSlotCallResult {
+        Ok(IssuesCallSlotResult {
             outcome: "applied".to_owned(),
             comment: None,
         })
@@ -147,7 +147,7 @@ impl Trackers for StandInTrackers {
             .push(Went::EndPage(page.to_owned()));
     }
 
-    async fn probe(&self, _: &Caller, _: ProviderProbeParams) -> Result<(), ProbeRefused> {
+    async fn probe(&self, _: &Caller, _: IssueProvidersCheckParams) -> Result<(), ProbeRefused> {
         self.went.lock().unwrap().push(Went::Probe);
         self.probe_refuses.lock().unwrap().map_or(Ok(()), Err)
     }
@@ -155,7 +155,7 @@ impl Trackers for StandInTrackers {
     async fn close_issue(
         &self,
         _: &Caller,
-        params: ProviderCloseParams,
+        params: IssueProvidersCloseIssueParams,
     ) -> Result<ProviderCloseOutcome, TrackerRefused> {
         self.goes(Went::Close(params.issue_id))?;
         Ok(ProviderCloseOutcome::Conflict)
@@ -168,7 +168,7 @@ fn open_page(issue: &Issue) -> Value {
 
 fn close_issue() -> Value {
     json!({
-        "projectId": "default", "providerSourceVersion": 1, "issueId": "theirs",
+        "projectId": "default", "ifSourceRevision": 1, "issueId": "theirs",
         "closeToken": "token"
     })
 }
@@ -181,12 +181,15 @@ fn call_page() -> Value {
 async fn spec_workarea_042_a_page_is_opened_used_and_closed_by_the_same_person() {
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;
-    let opened = fixture.call("issue.slot", open_page(&issue)).await.unwrap();
+    let opened = fixture
+        .call("issues.openSlot", open_page(&issue))
+        .await
+        .unwrap();
     assert_eq!(opened["pageId"], "page");
-    let called = fixture.call("issue.slotCall", call_page()).await.unwrap();
+    let called = fixture.call("issues.callSlot", call_page()).await.unwrap();
     assert_eq!(called["outcome"], "applied");
     let closed = fixture
-        .call("issue.slotClose", json!({"page": "page"}))
+        .call("issues.closeSlot", json!({"page": "page"}))
         .await
         .unwrap();
     assert_eq!(closed, json!({}));
@@ -200,14 +203,14 @@ async fn spec_workarea_042_a_page_is_opened_used_and_closed_by_the_same_person()
     );
     fixture
         .trackers
-        .refuses(TrackerRefused::during(IssueErrorCode::IssuesUnavailable));
+        .refuses(TrackerRefused::during(IssueErrorCode::Unavailable));
     for (method, params) in [
-        ("issue.slot", open_page(&issue)),
-        ("issue.slotCall", call_page()),
+        ("issues.openSlot", open_page(&issue)),
+        ("issues.callSlot", call_page()),
     ] {
         assert_eq!(
             fixture.call(method, params).await,
-            Err(("issues_unavailable", "unknown")),
+            Err(("unavailable", "unknown")),
             "{method}"
         );
     }
@@ -216,16 +219,16 @@ async fn spec_workarea_042_a_page_is_opened_used_and_closed_by_the_same_person()
 #[tokio::test]
 async fn spec_workarea_042_a_board_taken_away_ends_its_page() {
     let fixture = Fixture::new();
-    fixture.shut(Asked::Open, IssueErrorCode::IssuesUnavailable);
+    fixture.shut(Asked::Open, IssueErrorCode::Unavailable);
     assert_eq!(
-        fixture.call("issue.slotCall", call_page()).await,
-        no("issues_unavailable")
+        fixture.call("issues.callSlot", call_page()).await,
+        no("unavailable")
     );
     assert_eq!(fixture.trackers.went(), []);
-    fixture.shut(Asked::Open, IssueErrorCode::IssueNotPermitted);
+    fixture.shut(Asked::Open, IssueErrorCode::NotAllowed);
     assert_eq!(
-        fixture.call("issue.slotCall", call_page()).await,
-        no("issue_not_permitted")
+        fixture.call("issues.callSlot", call_page()).await,
+        no("not_allowed")
     );
     assert_eq!(fixture.trackers.went(), [Went::EndPage("page".to_owned())]);
 }
@@ -233,10 +236,13 @@ async fn spec_workarea_042_a_board_taken_away_ends_its_page() {
 #[tokio::test]
 async fn spec_workarea_043_a_provider_is_tried_and_told_to_close() {
     let fixture = Fixture::new();
-    let tried = fixture.call("providers.probe", json!({})).await.unwrap();
+    let tried = fixture
+        .call("issueProviders.check", json!({}))
+        .await
+        .unwrap();
     assert_eq!(tried, json!({"readable": true}));
     let closed = fixture
-        .call("providers.closeIssue", close_issue())
+        .call("issueProviders.closeIssue", close_issue())
         .await
         .unwrap();
     assert_eq!(closed, json!({"outcome": "conflict"}));
@@ -245,11 +251,11 @@ async fn spec_workarea_043_a_provider_is_tried_and_told_to_close() {
     for (refusal, told) in [
         (
             ProbeRefused::NotAsked(SharedRefusal::Unavailable),
-            ("temporarily_unavailable", "no"),
+            ("busy", "no"),
         ),
         (
             ProbeRefused::Asked(SharedRefusal::Unavailable),
-            ("temporarily_unavailable", "unknown"),
+            ("busy", "unknown"),
         ),
         (
             ProbeRefused::NotRecorded { asked: true },
@@ -261,21 +267,26 @@ async fn spec_workarea_043_a_provider_is_tried_and_told_to_close() {
         ),
     ] {
         *fixture.trackers.probe_refuses.lock().unwrap() = Some(refusal);
-        assert_eq!(fixture.call("providers.probe", json!({})).await, Err(told));
+        assert_eq!(
+            fixture.call("issueProviders.check", json!({})).await,
+            Err(told)
+        );
     }
     for (refusal, told) in [
         (
             TrackerRefused::before(SharedRefusal::NotAllowed),
-            ("forbidden", "no"),
+            ("not_allowed", "no"),
         ),
         (
-            TrackerRefused::during(IssueErrorCode::IssueSourceStale),
-            ("issue_source_stale", "unknown"),
+            TrackerRefused::during(IssueErrorCode::RevisionMoved),
+            ("revision_moved", "unknown"),
         ),
     ] {
         fixture.trackers.refuses(refusal);
         assert_eq!(
-            fixture.call("providers.closeIssue", close_issue()).await,
+            fixture
+                .call("issueProviders.closeIssue", close_issue())
+                .await,
             Err(told)
         );
     }
@@ -287,10 +298,10 @@ async fn spec_workarea_043_plugins_and_visitors_reach_no_provider() {
     let issue = fixture.open("Task", None).await;
     for caller in nobody() {
         for (method, params, told) in [
-            ("issue.slot", open_page(&issue), "issue_not_permitted"),
-            ("issue.slotClose", json!({"page": "page"}), "forbidden"),
-            ("providers.probe", json!({}), "forbidden"),
-            ("providers.closeIssue", close_issue(), "forbidden"),
+            ("issues.openSlot", open_page(&issue), "not_allowed"),
+            ("issues.closeSlot", json!({"page": "page"}), "not_allowed"),
+            ("issueProviders.check", json!({}), "not_allowed"),
+            ("issueProviders.closeIssue", close_issue(), "not_allowed"),
         ] {
             assert_eq!(
                 call(&fixture.area, &caller, method, params).await,

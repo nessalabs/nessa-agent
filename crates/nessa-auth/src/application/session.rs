@@ -31,7 +31,7 @@ use crate::domain::{
 
 /// A session's exclusive deadline, shared by every copy of one session.
 ///
-/// A socket holds its session across many concurrent reads; `session.refresh`
+/// A socket holds its session across many concurrent reads; `connection.refresh`
 /// moves the deadline for all of them at once. Only [`RefreshSession`] sets
 /// it, and only to the expiry of an identity token it just verified for the
 /// same credential, so nothing outside this module can extend a session.
@@ -92,7 +92,7 @@ impl AuthenticatedSession {
     }
 
     /// Exclusive session deadline in Unix seconds; callers cannot extend it.
-    /// Read it again after a wait: `session.refresh` can move it.
+    /// Read it again after a wait: `connection.refresh` can move it.
     pub fn expires_at(&self) -> Option<u64> {
         self.expires_at.get()
     }
@@ -366,7 +366,7 @@ impl AuthenticateSession<'_> {
     }
 }
 
-/// Renew an open session with a newer identity token (`session.refresh`),
+/// Renew an open session with a newer identity token (`connection.refresh`),
 /// without reconnecting. The token must verify to the same credential the
 /// session was opened with; the session's deadline, shared by every copy of
 /// it, becomes that token's expiry: never later than a token the provider

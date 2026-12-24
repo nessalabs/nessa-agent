@@ -8,10 +8,10 @@ use crate::product::{
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_contract_work::shapes::ArtifactFollowed;
+use nessa_contract_work::shapes::ArtifactsFollowed;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Then, Woken};
 use nessa_product_values::limits::FOLLOW_ASK_AGAIN_MS;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 use std::{sync::Arc, time::Duration};
@@ -61,17 +61,15 @@ pub(super) async fn reach_through(
 ) -> Result<ArtifactReach, NotRead> {
     match reads_through(state, session, chat).await {
         Ok(reader) => Ok(ArtifactReach::Chat(chat.clone(), reader)),
-        Err(code) if no_such_chat(code) => {
-            Err(not_read(ConversationErrorCode::ConversationNotFound))
-        }
+        Err(code) if no_such_chat(code) => Err(not_read(SessionErrorCode::SessionNotFound)),
         Err(code) => Err(not_admitted(code)),
     }
 }
 
 fn no_such_chat(code: &str) -> bool {
     [
-        ConversationErrorCode::ConversationDeleted,
-        ConversationErrorCode::ConversationNotFound,
+        SessionErrorCode::SessionDeleted,
+        SessionErrorCode::SessionNotFound,
     ]
     .iter()
     .any(|gone| gone.as_str() == code)
@@ -86,7 +84,7 @@ fn kept(state: &ProductRouteState) -> Option<Kept> {
 #[async_trait]
 impl Followed for OneArtifact {
     type Caller = AuthenticatedSession;
-    type Change = ArtifactFollowed;
+    type Change = ArtifactsFollowed;
 
     async fn changed(&mut self) -> Woken {
         let Some(kept) = &mut self.kept else {
@@ -102,13 +100,13 @@ impl Followed for OneArtifact {
         &mut self,
         session: &AuthenticatedSession,
         _: Option<&Place>,
-    ) -> Result<Read<ArtifactFollowed>, NotRead> {
+    ) -> Result<Read<ArtifactsFollowed>, NotRead> {
         let never = NotRead::Refused(SharedRefusal::NotSupported.into());
         let kept = self.kept.as_ref().ok_or(never)?;
         let _turn = request_turn(&self.state).await?;
         let caller = caller(
             session,
-            nessa_contract_work::methods::names::ARTIFACT_FOLLOW.to_owned(),
+            nessa_contract_work::methods::names::ARTIFACTS_FOLLOW.to_owned(),
         );
         let reach = self.reach(session).await?;
         let read = kept
@@ -117,9 +115,9 @@ impl Followed for OneArtifact {
             .await;
         let newest = read.map(ArtifactIndexEntry::from);
         let newest = newest.map_err(|error| not_read(error_code(&error)))?;
-        let shown = ArtifactFollowed {
+        let shown = ArtifactsFollowed {
             version: u64::from(newest.version),
-            change: newest.change,
+            revision: newest.change,
         };
         Ok(Read {
             then: Then::Rest {
@@ -136,19 +134,19 @@ impl Followed for OneArtifact {
     }
 }
 
-fn not_read(code: ConversationErrorCode) -> NotRead {
+fn not_read(code: SessionErrorCode) -> NotRead {
     match code {
-        ConversationErrorCode::ArtifactNotFound
-        | ConversationErrorCode::ConversationDeleted
-        | ConversationErrorCode::ConversationNotFound => {
-            NotRead::Refused(refusal(ConversationErrorCode::ArtifactNotFound))
+        SessionErrorCode::ArtifactNotFound
+        | SessionErrorCode::SessionDeleted
+        | SessionErrorCode::SessionNotFound => {
+            NotRead::Refused(refusal(SessionErrorCode::ArtifactNotFound))
         }
-        ConversationErrorCode::InvalidRequest => NotRead::Refused(refusal(code)),
+        SessionErrorCode::InvalidRequest => NotRead::Refused(refusal(code)),
         _ => NotRead::Again(Some(refusal(code))),
     }
 }
 
-fn refusal(code: ConversationErrorCode) -> Refusal {
+fn refusal(code: SessionErrorCode) -> Refusal {
     Refusal {
         code: code.as_str(),
         details: None,

@@ -11,7 +11,7 @@
 //!          shepherd ServiceSupervisor(CloudflareService, kept in <tunnel>/kept)
 //!            ──▶ its status, a failure by the step that failed (a refused launch by
 //!                the reason CloudflareService recorded, LaunchRefusal)
-//!            ──▶ TunnelStatus ──▶ pairing.tunnel, server.reach
+//!            ──▶ TunnelStatus ──▶ pairings.getTunnel, gateway.getReach
 //! stop:    both asked to stop; the provider's program is left running
 //!          (ServiceStop::Leave) for the next run to take back when its spec
 //!          and revision still match

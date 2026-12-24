@@ -137,7 +137,7 @@ active gateway. `voiceKey` remains device-scoped alongside `voice` on the local
 gateway (`source.connected()`), and its Voice row in Accounts is shown only when
 **This Mac** is active.
 
-On **This Mac** (where `person.membership` reports an unmanaged local gateway),
+On **This Mac** (where `organization.getMembershipSource` reports an unmanaged local gateway),
 Settings › People, Settings › Teams, and the team "Add people" dialog omit
 invite actions, explain that there is no one else to add on This Mac, and offer
 **Join an organization**, which dispatches `nessa:join-organization` to open

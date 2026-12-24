@@ -7,7 +7,7 @@ const settings = { enabled: true, rules: [{ program: "x", action: "allow" as con
 
 function setting(cause: Error) {
   const { calls } = answeringClient({
-    "terminal.setResumeSettings": () => {
+    "terminals.setResumeSettings": () => {
       throw cause
     },
   })
@@ -21,14 +21,14 @@ it("names the part of a rule the gateway refused", async () => {
     new RuleRefused("folder"),
   )
   await expect(setting(refused())).rejects.toEqual(new RuleRefused("program"))
-  await expect(setting(refusing("terminal_resume_rules_limit"))).rejects.toEqual(
+  await expect(setting(refusing("terminal_resume_rule_limit_reached"))).rejects.toEqual(
     new RuleRefused("count"),
   )
 })
 
 it("passes any other failure on as it came", async () => {
   await expect(setting(losing())).rejects.not.toBeInstanceOf(RuleRefused)
-  await expect(setting(refusing("forbidden"))).rejects.toMatchObject({
-    code: "forbidden",
+  await expect(setting(refusing("not_allowed"))).rejects.toMatchObject({
+    code: "not_allowed",
   })
 })

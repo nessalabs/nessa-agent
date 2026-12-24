@@ -22,7 +22,7 @@ const readyPayload = {
     expiresAt: null,
     grants: [],
     complete: true as const,
-    methods: ["server.health"],
+    methods: ["gateway.getHealth"],
   },
   health: { ok: true as const, runtimeStatus: "ready" as const, uptimeMs: 1 },
 }

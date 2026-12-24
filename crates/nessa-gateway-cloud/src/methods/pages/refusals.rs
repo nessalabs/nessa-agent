@@ -49,11 +49,11 @@ fn paused(for_everyone: Option<bool>) -> Refusal {
 fn elsewhere(now: &Elsewhere) -> PageChangedDetails {
     PageChangedDetails {
         seen: now.seen,
-        change: now.change,
+        revision: now.change,
         release: now.release.clone(),
         person_id: now.person.clone(),
         by: shown_name(now.by.as_deref()),
-        at: now.at_ms,
+        at_ms: now.at_ms,
     }
 }
 
@@ -64,7 +64,7 @@ fn limit_details(reached: ReachedLimit) -> Option<CloudLimitDetails> {
         used: carried(reached.used)?,
         tier_helps: reached.tier_helps,
         while_new: reached.while_new,
-        resets_at: reached.resets_at_ms.and_then(carried),
+        resets_at_ms: reached.resets_at_ms.and_then(carried),
     })
 }
 
@@ -95,38 +95,36 @@ fn code_of(problem: &BuildersProblem) -> Option<PageErrorCode> {
         BuildersProblem::PlaceNotFound { project: true } => PageErrorCode::ProjectNotFound,
         BuildersProblem::PlaceNotFound { project: false } => PageErrorCode::FolderNotFound,
         BuildersProblem::LibraryFull => PageErrorCode::LibraryLimitReached,
-        BuildersProblem::VersionCap => PageErrorCode::VersionCap,
+        BuildersProblem::VersionCap => PageErrorCode::VersionLimitReached,
         BuildersProblem::UnpublishedVersions => PageErrorCode::UnpublishedVersions,
         BuildersProblem::NewerVersion { .. }
         | BuildersProblem::Behind(_)
-        | BuildersProblem::AnotherDraft => PageErrorCode::StaleChange,
+        | BuildersProblem::AnotherDraft => PageErrorCode::PageChanged,
         BuildersProblem::NotOneFile | BuildersProblem::NotPublishable => {
             PageErrorCode::NotPublishable
         }
         BuildersProblem::TooLarge => PageErrorCode::PageTooLarge,
-        BuildersProblem::RequestReused => PageErrorCode::RequestConflict,
+        BuildersProblem::RequestReused => PageErrorCode::RequestReused,
         BuildersProblem::KeyMissing => PageErrorCode::AccountKeyMissing,
         BuildersProblem::VaultLocked => PageErrorCode::VaultLocked,
-        BuildersProblem::StorageUnavailable => PageErrorCode::PageStorageUnavailable,
-        BuildersProblem::AuditUnavailable => PageErrorCode::PageAuditUnavailable,
+        BuildersProblem::StorageUnavailable => PageErrorCode::Unavailable,
+        BuildersProblem::AuditUnavailable => PageErrorCode::AuditUnavailable,
         BuildersProblem::AuditUnfinished => PageErrorCode::PublishUnconfirmed,
     })
 }
 
 fn cloud_code(problem: &PagesProblem) -> Option<PageErrorCode> {
     Some(match problem {
-        PagesProblem::NotConnected => PageErrorCode::NessaCloudNotConnected,
+        PagesProblem::NotConnected => PageErrorCode::CloudNotConnected,
         PagesProblem::Locked => PageErrorCode::VaultLocked,
-        PagesProblem::Unavailable | PagesProblem::Malformed => {
-            PageErrorCode::NessaCloudUpstreamUnavailable
-        }
+        PagesProblem::Unavailable | PagesProblem::Malformed => PageErrorCode::CloudUnreachable,
         PagesProblem::Unconfirmed => PageErrorCode::PublishUnconfirmed,
-        PagesProblem::Changed | PagesProblem::DraftChanged { .. } => PageErrorCode::StaleChange,
+        PagesProblem::Changed | PagesProblem::DraftChanged { .. } => PageErrorCode::PageChanged,
         PagesProblem::AlreadyInvited => PageErrorCode::AlreadyInvited,
         PagesProblem::NotFound => PageErrorCode::PageNotFound,
         PagesProblem::ReleaseGone => PageErrorCode::ReleaseNotFound,
-        PagesProblem::Forbidden => PageErrorCode::NotAllowed,
-        PagesProblem::RequestReused => PageErrorCode::RequestConflict,
+        PagesProblem::Forbidden => PageErrorCode::PageRoleTooLow,
+        PagesProblem::RequestReused => PageErrorCode::RequestReused,
         PagesProblem::CopiesOff => PageErrorCode::CopiesOff,
         PagesProblem::PageStopped => PageErrorCode::PageStopped,
         PagesProblem::Paused { .. } => PageErrorCode::PublishingPaused,

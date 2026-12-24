@@ -3,7 +3,7 @@
  * what became of each: still waiting, decided by the person's message,
  * replaced by a newer question before anyone answered, or withdrawn when
  * the person it was for could no longer use the chat. The gateway keeps
- * them (`conversation.decisions`); this is how the window says them.
+ * them (`sessions.listDecisions`); this is how the window says them.
  */
 import { ago } from "../../model/when"
 import type { OwnerAsk } from "./workspace-index"

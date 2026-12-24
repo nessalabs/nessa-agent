@@ -20,9 +20,9 @@ use nessa_model_egress::infrastructure::keys_file::FileModelKeys;
 use serde_json::{json, Value};
 
 const RESULTS: [(&str, &str); 3] = [
-    ("modelAccount.get", "ModelAccountView"),
-    ("modelAccount.setKey", "ModelAccountChangeResult"),
-    ("modelAccount.clearKey", "ModelAccountChangeResult"),
+    ("modelKeys.list", "ModelAccountView"),
+    ("modelKeys.set", "ModelAccountChangeResult"),
+    ("modelKeys.delete", "ModelAccountChangeResult"),
 ];
 
 const KEY: &str = "sk-ant-test-0123456789";
@@ -56,7 +56,7 @@ async fn call(
             .as_array()
             .unwrap();
         assert!(
-            ["forbidden", "request_reused"].contains(&code.as_str())
+            ["not_allowed", "request_reused"].contains(&code.as_str())
                 || codes.iter().any(|listed| listed == code),
             "{method} refused with {code}, which ModelAccountErrorCode does not list"
         );
@@ -118,16 +118,16 @@ impl Fixture {
     }
 
     async fn root(&self) -> String {
-        let listed = self.call("group.list", json!({})).await.unwrap();
+        let listed = self.call("groups.list", json!({})).await.unwrap();
         listed["groups"][0]["id"].as_str().unwrap().to_owned()
     }
 
     async fn team(&self, name: &str) -> String {
         let root = self.root().await;
-        let listed = self.call("group.list", json!({})).await.unwrap();
+        let listed = self.call("groups.list", json!({})).await.unwrap();
         let made = self
             .call(
-                "group.create",
+                "groups.create",
                 json!({"revision": listed["revision"], "parentId": root, "name": name}),
             )
             .await
@@ -158,14 +158,14 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
     let red = fixture.team("Red").await;
     assert_eq!(
         fixture
-            .call("modelAccount.get", json!({"groupId": root}))
+            .call("modelKeys.list", json!({"groupId": root}))
             .await
             .unwrap(),
         json!({"groupId": root, "revision": 0, "keys": [], "fallsBackToOrganization": false})
     );
     assert_eq!(
         fixture
-            .call("modelAccount.setKey", set("red-1", 0, &red, KEY))
+            .call("modelKeys.set", set("red-1", 0, &red, KEY))
             .await
             .unwrap(),
         json!({"requestId": "red-1", "applied": true, "revision": 1})
@@ -174,7 +174,7 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
     assert_eq!(fixture.stored()[&name], KEY);
     assert_eq!(
         fixture
-            .call("modelAccount.setKey", set("red-1", 0, &red, KEY))
+            .call("modelKeys.set", set("red-1", 0, &red, KEY))
             .await
             .unwrap(),
         json!({"requestId": "red-1", "applied": false, "revision": 1}),
@@ -183,7 +183,7 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
     assert_eq!(
         code(
             fixture
-                .call("modelAccount.setKey", set("red-1", 0, &red, "sk-ant-other"))
+                .call("modelKeys.set", set("red-1", 0, &red, "sk-ant-other"))
                 .await
         ),
         "request_reused",
@@ -192,10 +192,10 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
     assert_eq!(fixture.stored()[&name], KEY);
     assert_eq!(
         fixture
-            .call("modelAccount.setKey", set("red-2", 0, &red, "sk-ant-late"))
+            .call("modelKeys.set", set("red-2", 0, &red, "sk-ant-late"))
             .await
             .expect_err("stale"),
-        ("revision_conflict".into(), Some(json!({"revision": 1})))
+        ("revision_moved".into(), Some(json!({"revision": 1})))
     );
     assert_eq!(
         fixture.stored()[&name],
@@ -204,7 +204,7 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
     );
     assert_eq!(
         fixture
-            .call("modelAccount.get", json!({"groupId": red}))
+            .call("modelKeys.list", json!({"groupId": red}))
             .await
             .unwrap(),
         json!({"groupId": red, "revision": 1, "keys": ["anthropic"], "fallsBackToOrganization": false})
@@ -212,7 +212,7 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
     assert_eq!(
         fixture
             .call(
-                "modelAccount.clearKey",
+                "modelKeys.delete",
                 json!({"requestId": "red-3", "revision": 1, "groupId": red, "provider": "anthropic"}),
             )
             .await
@@ -222,7 +222,7 @@ async fn spec_macc_001_set_read_and_clear_a_team_key() {
     assert_eq!(fixture.stored().get(&name), None);
     assert_eq!(
         fixture
-            .call("modelAccount.get", json!({"groupId": red}))
+            .call("modelKeys.list", json!({"groupId": red}))
             .await
             .unwrap()["keys"],
         json!([])
@@ -241,10 +241,7 @@ async fn spec_macc_003_a_key_the_provider_refuses_is_not_saved() {
     assert_eq!(
         code(
             fixture
-                .call(
-                    "modelAccount.setKey",
-                    set("r-1", 0, &root, "sk-ant-revoked")
-                )
+                .call("modelKeys.set", set("r-1", 0, &root, "sk-ant-revoked"))
                 .await
         ),
         "model_key_rejected"
@@ -252,7 +249,7 @@ async fn spec_macc_003_a_key_the_provider_refuses_is_not_saved() {
     assert_eq!(
         code(
             fixture
-                .call("modelAccount.setKey", set("r-2", 0, &root, "sk-ant-silent"))
+                .call("modelKeys.set", set("r-2", 0, &root, "sk-ant-silent"))
                 .await
         ),
         "model_provider_unanswered"
@@ -260,7 +257,7 @@ async fn spec_macc_003_a_key_the_provider_refuses_is_not_saved() {
     assert_eq!(fixture.stored(), json!({}));
     assert_eq!(
         fixture
-            .call("modelAccount.get", json!({"groupId": root}))
+            .call("modelKeys.list", json!({"groupId": root}))
             .await
             .unwrap()["revision"],
         0
@@ -275,7 +272,7 @@ async fn spec_macc_004_only_live_groups_and_well_formed_commands() {
     assert_eq!(
         code(
             fixture
-                .call("modelAccount.get", json!({"groupId": "grp_nobody"}))
+                .call("modelKeys.list", json!({"groupId": "grp_nobody"}))
                 .await
         ),
         "group_not_found"
@@ -283,7 +280,7 @@ async fn spec_macc_004_only_live_groups_and_well_formed_commands() {
     assert_eq!(
         code(
             fixture
-                .call("modelAccount.setKey", set("r", 0, "grp_nobody", KEY))
+                .call("modelKeys.set", set("r", 0, "grp_nobody", KEY))
                 .await
         ),
         "group_not_found"
@@ -299,9 +296,9 @@ async fn spec_macc_004_only_live_groups_and_well_formed_commands() {
         json!({"groupId": root, "extra": 1}),
     ] {
         let method = if params.get("apiKey").is_some() {
-            "modelAccount.setKey"
+            "modelKeys.set"
         } else {
-            "modelAccount.get"
+            "modelKeys.list"
         };
         assert_eq!(
             code(fixture.call(method, params.clone()).await),
@@ -317,16 +314,16 @@ async fn spec_macc_004_members_are_refused() {
     let directory = tempfile::tempdir().unwrap();
     let fixture = fixture(&directory, MembershipRole::Member).await;
     for (method, params) in [
-        ("modelAccount.get", json!({"groupId": "grp_any"})),
-        ("modelAccount.setKey", set("r", 0, "grp_any", KEY)),
+        ("modelKeys.list", json!({"groupId": "grp_any"})),
+        ("modelKeys.set", set("r", 0, "grp_any", KEY)),
         (
-            "modelAccount.clearKey",
+            "modelKeys.delete",
             json!({"requestId": "r", "revision": 0, "groupId": "grp_any", "provider": "openai"}),
         ),
     ] {
         assert_eq!(
             code(fixture.call(method, params).await),
-            "forbidden",
+            "not_allowed",
             "{method}"
         );
     }
@@ -342,12 +339,12 @@ async fn without_model_accounts_every_method_answers_unavailable() {
             call(
                 &state,
                 &session,
-                "modelAccount.get",
+                "modelKeys.list",
                 json!({"groupId": "grp_any"})
             )
             .await
         ),
-        "model_account_store_unavailable"
+        "unavailable"
     );
 }
 
@@ -389,7 +386,7 @@ async fn spec_macc_001_a_failed_commit_puts_the_key_back() {
     let fixture = fixture(&directory, MembershipRole::Admin).await;
     let root = fixture.root().await;
     fixture
-        .call("modelAccount.setKey", set("first", 0, &root, KEY))
+        .call("modelKeys.set", set("first", 0, &root, KEY))
         .await
         .unwrap();
     let private = directory.path().join("private");
@@ -409,12 +406,12 @@ async fn spec_macc_001_a_failed_commit_puts_the_key_back() {
             call(
                 &failing,
                 &fixture.session,
-                "modelAccount.setKey",
+                "modelKeys.set",
                 set("second", 1, &root, "sk-ant-new")
             )
             .await
         ),
-        "model_account_store_unavailable"
+        "unavailable"
     );
     assert_eq!(fixture.stored()[&name], KEY, "the replaced key is put back");
     assert_eq!(
@@ -422,12 +419,12 @@ async fn spec_macc_001_a_failed_commit_puts_the_key_back() {
             call(
                 &failing,
                 &fixture.session,
-                "modelAccount.clearKey",
+                "modelKeys.delete",
                 json!({"requestId": "third", "revision": 1, "groupId": root, "provider": "anthropic"}),
             )
             .await
         ),
-        "model_account_store_unavailable"
+        "unavailable"
     );
     assert_eq!(fixture.stored()[&name], KEY, "the cleared key is put back");
 }
@@ -447,10 +444,10 @@ async fn spec_macc_004_an_orphaned_key_of_a_deleted_team_is_cleared() {
         )
         .await
         .unwrap();
-    let listed = fixture.call("group.list", json!({})).await.unwrap();
+    let listed = fixture.call("groups.list", json!({})).await.unwrap();
     fixture
         .call(
-            "group.delete",
+            "groups.delete",
             json!({"revision": listed["revision"], "groupId": gone}),
         )
         .await
@@ -458,14 +455,14 @@ async fn spec_macc_004_an_orphaned_key_of_a_deleted_team_is_cleared() {
     assert_eq!(
         code(
             fixture
-                .call("modelAccount.setKey", set("again", 0, &gone, KEY))
+                .call("modelKeys.set", set("again", 0, &gone, KEY))
                 .await
         ),
         "group_not_found"
     );
     let cleared = fixture
         .call(
-            "modelAccount.clearKey",
+            "modelKeys.delete",
             json!({"requestId": "sweep", "revision": 0, "groupId": gone, "provider": "anthropic"}),
         )
         .await

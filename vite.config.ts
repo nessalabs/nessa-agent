@@ -153,9 +153,9 @@ export default defineConfig({
       },
       // The credential-authenticated session a gateway invitation's explicit
       // Human sign-in opens beside the panel's (`gateway-pairing.ts` swaps
-      // `/browser/session` for `/session` on the panel's own origin). Exactly
+      // `/browser/session` for `/connection` on the panel's own origin). Exactly
       // that path, so no frontend route under it is sent to the gateway.
-      "^/session(\\?.*)?$": {
+      "^/connection(\\?.*)?$": {
         target: gatewayTarget,
         ws: true,
       },

@@ -25,13 +25,17 @@ impl Parts {
             self.held.clear();
         }
         self.of = of;
-        self.held.insert(part["part"].as_u64().unwrap(), part.clone());
+        self.held
+            .insert(part["part"].as_u64().unwrap(), part.clone());
     }
 
     fn chats(&self) -> Vec<&Value> {
         assert_eq!(self.held.len() as u64, self.of, "every part came");
         let chats = |part: &'_ Value| part["conversations"].as_array().unwrap().len();
-        assert!(self.held.values().all(|part| self.of == 1 || chats(part) > 0));
+        assert!(self
+            .held
+            .values()
+            .all(|part| self.of == 1 || chats(part) > 0));
         self.held
             .values()
             .flat_map(|part| part["conversations"].as_array().unwrap())
@@ -40,7 +44,7 @@ impl Parts {
 }
 
 fn id(row: &Value) -> String {
-    row["conversationId"].as_str().unwrap().to_owned()
+    row["sessionId"].as_str().unwrap().to_owned()
 }
 
 impl HeldList {
@@ -98,7 +102,7 @@ impl Client {
     pub(in super::super) async fn follow_list(&mut self, mut what: Value) -> HeldList {
         let follow = Uuid::new_v4().to_string();
         what["followId"] = json!(follow);
-        let reply = self.ask("conversation.followList", what).await;
+        let reply = self.ask("sessions.followList", what).await;
         assert_eq!(reply["ok"], true, "{reply}");
         let mut list = HeldList {
             follow,
@@ -110,7 +114,7 @@ impl Client {
 
     pub(in super::super) async fn refused_list(&mut self) -> String {
         let asked = json!({"followId": "refused"});
-        let reply = self.ask("conversation.followList", asked).await;
+        let reply = self.ask("sessions.followList", asked).await;
         assert_eq!(reply["ok"], true, "{reply}");
         refusal(&self.told("refused").await)
     }

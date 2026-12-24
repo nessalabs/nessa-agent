@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use nessa_contract_sessions::methods::{ReplyStyleRead, ReplyStyleSet};
+use nessa_contract_sessions::methods::{ReplyStylesGet, ReplyStylesSet};
 use nessa_contract_sessions::shapes::{
-    ReplyStyleMode, ReplyStyleReadParams, ReplyStyleRole, ReplyStyleSelection, ReplyStyleSetParams,
-    ReplyStyles,
+    ReplyStyleMode, ReplyStyleRole, ReplyStyleSelection, ReplyStyles, ReplyStylesGetParams,
+    ReplyStylesSetParams,
 };
 use nessa_conversation::domain::ChannelId;
 use nessa_gateway_frame::testing::{owner, person};
@@ -16,7 +16,7 @@ use nessa_product_values::UnlistedCode;
 use serde_json::json;
 
 const CHANNEL: &str = "ch_bbbbbbbbbb";
-const NOT_FOUND: UnlistedCode = UnlistedCode("channel_not_found");
+const NOT_FOUND: UnlistedCode = UnlistedCode("project_not_found");
 const UNAVAILABLE: UnlistedCode = UnlistedCode("reply_style_unavailable");
 
 type Answer = Result<ReplyStyles, Refused<UnlistedCode>>;
@@ -41,10 +41,10 @@ fn caller() -> Caller {
 }
 
 async fn read(area: &ReplyStyleArea, channel: Option<&str>) -> Answer {
-    let params = ReplyStyleReadParams {
-        channel_id: channel.map(str::to_owned),
+    let params = ReplyStylesGetParams {
+        project_id: channel.map(str::to_owned),
     };
-    Handle::<ReplyStyleRead>::handle(area, &caller(), params).await
+    Handle::<ReplyStylesGet>::handle(area, &caller(), params).await
 }
 
 async fn set(
@@ -53,7 +53,7 @@ async fn set(
     mode: ReplyStyleSelection,
     text: Option<&str>,
 ) -> Answer {
-    set_for(area, ReplyStyleRole::Thread, channel, mode, text).await
+    set_for(area, ReplyStyleRole::Session, channel, mode, text).await
 }
 
 async fn set_for(
@@ -63,13 +63,13 @@ async fn set_for(
     mode: ReplyStyleSelection,
     text: Option<&str>,
 ) -> Answer {
-    let params = ReplyStyleSetParams {
-        channel_id: channel.map(str::to_owned),
+    let params = ReplyStylesSetParams {
+        project_id: channel.map(str::to_owned),
         role,
         mode,
         text: text.map(str::to_owned),
     };
-    Handle::<ReplyStyleSet>::handle(area, &caller(), params).await
+    Handle::<ReplyStylesSet>::handle(area, &caller(), params).await
 }
 
 fn refused(answer: Answer) -> Refused<UnlistedCode> {
@@ -104,20 +104,20 @@ async fn spec_sessarea_007_each_choice_is_answered_as_it_is_kept() {
             ReplyStyleMode::Plain,
         ),
     ] {
-        for role in [ReplyStyleRole::Coordinator, ReplyStyleRole::Thread] {
+        for role in [ReplyStyleRole::Coordinator, ReplyStyleRole::Session] {
             let setup = setup();
             let answer = set_for(&setup.area, role, None, mode, text)
                 .await
                 .ok()
                 .unwrap();
-            assert!(answer.channel_id.is_none() && answer.channel.is_none());
+            assert!(answer.project_id.is_none() && answer.project.is_none());
             let (coordinator, thread) = (
                 (answer.nessa.coordinator, answer.effective.coordinator),
-                (answer.nessa.thread, answer.effective.thread),
+                (answer.nessa.session, answer.effective.session),
             );
             let (chosen, other) = match role {
                 ReplyStyleRole::Coordinator => (coordinator, thread),
-                ReplyStyleRole::Thread => (thread, coordinator),
+                ReplyStyleRole::Session => (thread, coordinator),
             };
             assert_eq!(chosen.0.map(|choice| choice.mode), own);
             assert_eq!(chosen.1.mode, effective);
@@ -147,9 +147,9 @@ async fn spec_sessarea_007_a_channel_shows_both_levels() {
         .unwrap();
 
     let answer = read(&setup.area, Some(CHANNEL)).await.ok().unwrap();
-    assert_eq!(answer.channel_id.as_deref(), Some(CHANNEL));
-    assert!(answer.channel.unwrap().thread.is_none());
-    assert_eq!(answer.effective.thread.mode, ReplyStyleMode::Off);
+    assert_eq!(answer.project_id.as_deref(), Some(CHANNEL));
+    assert!(answer.project.unwrap().session.is_none());
+    assert_eq!(answer.effective.session.mode, ReplyStyleMode::Off);
     assert_eq!(answer.effective.coordinator.mode, ReplyStyleMode::Plain);
 
     let answer = set(
@@ -161,11 +161,11 @@ async fn spec_sessarea_007_a_channel_shows_both_levels() {
     .await
     .ok()
     .unwrap();
-    let own = answer.channel.unwrap().thread.unwrap();
+    let own = answer.project.unwrap().session.unwrap();
     assert_eq!(own.mode, ReplyStyleMode::Custom);
     assert_eq!(own.text.as_deref(), Some("Short."));
-    assert_eq!(answer.nessa.thread.unwrap().mode, ReplyStyleMode::Off);
-    assert_eq!(answer.effective.thread.mode, ReplyStyleMode::Custom);
+    assert_eq!(answer.nessa.session.unwrap().mode, ReplyStyleMode::Off);
+    assert_eq!(answer.effective.session.mode, ReplyStyleMode::Custom);
 }
 
 #[tokio::test]
@@ -245,18 +245,18 @@ async fn spec_sessarea_009_lost_answer() {
 #[test]
 fn the_area_answers_its_two_methods() {
     let routes = setup().area.routes();
-    assert!(routes.answers("replyStyle.read"));
-    assert!(routes.answers("replyStyle.set"));
+    assert!(routes.answers("replyStyles.get"));
+    assert!(routes.answers("replyStyles.set"));
 }
 
 #[test]
 fn spec_sessarea_009_null_is_refused() {
-    let read = |params| serde_json::from_value::<ReplyStyleReadParams>(params);
-    let set = |params| serde_json::from_value::<ReplyStyleSetParams>(params);
+    let read = |params| serde_json::from_value::<ReplyStylesGetParams>(params);
+    let set = |params| serde_json::from_value::<ReplyStylesSetParams>(params);
     assert!(read(json!({})).is_ok());
-    assert!(read(json!({ "channelId": null })).is_err());
+    assert!(read(json!({ "projectId": null })).is_err());
     assert!(set(json!({ "role": "thread", "mode": "off" })).is_ok());
-    for field in ["channelId", "text"] {
+    for field in ["projectId", "text"] {
         let mut params = json!({ "role": "thread", "mode": "off" });
         params[field] = json!(null);
         assert!(set(params).is_err(), "{field}");
@@ -269,9 +269,9 @@ async fn spec_sessarea_012_no_reply_styles() {
         styles: Arc::new(NoConversations),
     };
     let caller = owner(person("person", "org"));
-    let params = ReplyStyleReadParams { channel_id: None };
+    let params = ReplyStylesGetParams { project_id: None };
     assert_eq!(
-        Handle::<ReplyStyleRead>::handle(&area, &caller, params)
+        Handle::<ReplyStylesGet>::handle(&area, &caller, params)
             .await
             .err()
             .unwrap(),

@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::domain::CredentialId;
-use nessa_contract_sessions::methods::{ConversationWebhookCursor, ConversationWebhookReset};
+use nessa_contract_sessions::methods::{SessionsGetWebhookCursor, SessionsResetWebhookCursor};
 use nessa_contract_sessions::shapes::{
-    ConversationWebhookCursorResult, ConversationWebhookResetResult,
+    SessionsGetWebhookCursorResult, SessionsResetWebhookCursorResult,
 };
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::{Applied, ReadBack};
@@ -53,14 +53,14 @@ pub trait WebhookPlaces: Send + Sync {
         caller: &Caller,
         of: Followed,
         with_newest: bool,
-    ) -> Result<ConversationWebhookCursorResult, NotPlaced>;
+    ) -> Result<SessionsGetWebhookCursorResult, NotPlaced>;
 
     async fn start_over(
         &self,
         caller: &Caller,
         of: Followed,
         request: Uuid,
-    ) -> Result<ConversationWebhookResetResult, NotPlaced>;
+    ) -> Result<SessionsResetWebhookCursorResult, NotPlaced>;
 }
 
 pub struct WebhookPlacesArea {
@@ -71,7 +71,7 @@ impl WebhookPlacesArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ConversationWebhookCursor, _>(&area)
-            .on::<ConversationWebhookReset, _>(&area)
+            .on::<SessionsGetWebhookCursor, _>(&area)
+            .on::<SessionsResetWebhookCursor, _>(&area)
     }
 }

@@ -1,8 +1,10 @@
 use async_trait::async_trait;
 use nessa_compute::domain::ComputeCloud as Cloud;
-use nessa_contract_machines::methods::{ComputeAccounts, ComputeConnect, ComputeDisconnect};
 use nessa_contract_machines::methods::{
-    ComputeAccountsError, ComputeConnectError, ComputeDisconnectError,
+    ComputeAccountsConnect, ComputeAccountsDisconnect, ComputeAccountsList,
+};
+use nessa_contract_machines::methods::{
+    ComputeAccountsConnectError, ComputeAccountsDisconnectError, ComputeAccountsListError,
 };
 use nessa_contract_machines::shapes::{
     ComputeAccounts as Accounts, ComputeConnectParams, ComputeDisconnectParams,
@@ -21,30 +23,30 @@ impl RentedMachinesArea {
     async fn accounts(&self) -> Result<Accounts, DeskError> {
         let accounts = self.desk.accounts().await?;
         Ok(Accounts {
-            accounts: accounts.into_iter().map(wire_account).collect(),
+            items: accounts.into_iter().map(wire_account).collect(),
             complete: true,
         })
     }
 }
 
 #[async_trait]
-impl Handle<ComputeAccounts> for RentedMachinesArea {
+impl Handle<ComputeAccountsList> for RentedMachinesArea {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<Accounts, Refused<ComputeAccountsError>> {
+    ) -> Result<Accounts, Refused<ComputeAccountsListError>> {
         Ok(self.accounts().await?)
     }
 }
 
 #[async_trait]
-impl Handle<ComputeConnect> for RentedMachinesArea {
+impl Handle<ComputeAccountsConnect> for RentedMachinesArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: ComputeConnectParams,
-    ) -> Result<Accounts, Refused<ComputeConnectError>> {
+    ) -> Result<Accounts, Refused<ComputeAccountsConnectError>> {
         let offered = OfferedKey {
             id: params.key_id.map(token).transpose()?,
             key: token(params.key)?,
@@ -65,12 +67,12 @@ impl Handle<ComputeConnect> for RentedMachinesArea {
 }
 
 #[async_trait]
-impl Handle<ComputeDisconnect> for RentedMachinesArea {
+impl Handle<ComputeAccountsDisconnect> for RentedMachinesArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: ComputeDisconnectParams,
-    ) -> Result<Accounts, Refused<ComputeDisconnectError>> {
+    ) -> Result<Accounts, Refused<ComputeAccountsDisconnectError>> {
         let leave_machines = params.leave_machines.unwrap_or(false);
         let by = caller.principal().as_str();
         let left = self

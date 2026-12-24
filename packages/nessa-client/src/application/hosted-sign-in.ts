@@ -7,8 +7,8 @@
  *   GET <issuer>/.well-known/openid-configuration
  *   browser → authorization endpoint (PKCE S256, state) → redirect with code
  *   POST token endpoint (code + verifier)       the presented token + refresh token
- *   session.authenticate(token)                 on this gateway only
- *   before expiry: POST token endpoint (refresh) → session.refresh(new token)
+ *   connection.authenticate(token)                 on this gateway only
+ *   before expiry: POST token endpoint (refresh) → connection.refresh(new token)
  * ```
  *
  * Plain OpenID Connect: nothing here names a vendor. The tokens are held for
@@ -734,7 +734,7 @@ export class HostedSignIn {
   /**
    * Keep a connected session signed in: shortly before the token
    * expires, get a new one from the provider and hand it to the gateway with
-   * session.refresh. Returns a stop function. `onSignedOut` hears when the
+   * connection.refresh. Returns a stop function. `onSignedOut` hears when the
    * provider refuses, so the host can show sign-in again. A provider that
    * issued no refresh token has nothing to trade: the token is used until it
    * expires, and `onSignedOut` hears at that moment, not before.
@@ -778,7 +778,7 @@ export class HostedSignIn {
           options.onSignedOut?.(error)
           return
         }
-        if (refusalCode(error) === "unauthorized") {
+        if (refusalCode(error) === "not_signed_in") {
           options.onSignedOut?.(error as Error)
           return
         }

@@ -40,8 +40,7 @@ export const nativeVault: VaultSource = {
   },
   makeRecoveryCode: async () => {
     const { code } = await call("makeRecoveryCode")
-    if (typeof code !== "string" || code === "")
-      throw new VaultRefusal("vault_unavailable")
+    if (typeof code !== "string" || code === "") throw new VaultRefusal("unavailable")
     return code
   },
   confirmRecoveryCode: (code) => moved("confirmRecoveryCode", { code }),
@@ -56,9 +55,9 @@ export const nativeVault: VaultSource = {
       } catch (cause) {
         if (biometricFailures.some((known) => known === cause))
           throw new VaultRefusal(cause as (typeof biometricFailures)[number])
-        refuse(cause, "vault_unavailable")
+        refuse(cause, "unavailable")
       }
-      return standing(reply(raw, "status", "vault_unavailable")).state
+      return standing(reply(raw, "status", "unavailable")).state
     },
     forget: () => biometricStatus("forget"),
   } satisfies VaultBiometrics,
@@ -70,11 +69,11 @@ type Fields = Record<string, unknown>
 function lost(operation: Operation): VaultFailure {
   switch (operation) {
     case "changePassphrase":
-      return "vault_change_not_confirmed"
+      return "vault_change_unconfirmed"
     case "confirmRecoveryCode":
       return "vault_recovery_code_not_confirmed"
     default:
-      return "vault_unavailable"
+      return "unavailable"
   }
 }
 async function moved(
@@ -117,14 +116,14 @@ async function call(
  * arbitrary errors can follow delivery and must remain unconfirmed. */
 function refuse(cause: unknown, unknown: VaultFailure): never {
   switch (cause) {
-    case "vault_busy":
-      throw new VaultRefusal("vault_busy")
-    case "forbidden":
+    case "busy":
+      throw new VaultRefusal("busy")
+    case "not_allowed":
       throw new VaultRefusal("vault_forbidden")
-    case "vault_unavailable":
-      throw new VaultRefusal("vault_unavailable")
-    case "vault_change_not_confirmed":
-      throw new VaultRefusal("vault_change_not_confirmed")
+    case "unavailable":
+      throw new VaultRefusal("unavailable")
+    case "vault_change_unconfirmed":
+      throw new VaultRefusal("vault_change_unconfirmed")
     case "vault_recovery_code_not_confirmed":
       throw new VaultRefusal("vault_recovery_code_not_confirmed")
     default:
@@ -167,15 +166,12 @@ function reply(raw: unknown, holds: "status" | "made", unknown: VaultFailure): F
       : unknown,
   )
 }
-function standing(
-  status: Fields,
-  unknown: VaultFailure = "vault_unavailable",
-): VaultStatus {
+function standing(status: Fields, unknown: VaultFailure = "unavailable"): VaultStatus {
   const has = (key: string) => Object.hasOwn(status, key)
   const state = Object.values(States).find(
     (known) => has("state") && known === status.state,
   )
-  const { shortPassword, retryAfterSeconds, recoveryCodeSetAt } = status
+  const { shortPassword, retryAfterSeconds, recoveryCodeSetAtMs } = status
   if (
     state === undefined ||
     typeof shortPassword !== "boolean" ||
@@ -185,13 +181,15 @@ function standing(
       recoveryCodeSetAt === undefined ||
       (typeof recoveryCodeSetAt === "number" && Number.isSafeInteger(recoveryCodeSetAt))
     ) ||
-    Object.keys(status).length !== (has("recoveryCodeSetAt") ? 4 : 3)
+    Object.keys(status).length !== (has("recoveryCodeSetAtMs") ? 4 : 3)
   )
     throw new VaultRefusal(unknown)
   return {
     state,
     shortPassword,
     retryAfterSeconds,
-    ...(recoveryCodeSetAt === undefined ? {} : { recoveryCodeSetAt }),
+    ...(recoveryCodeSetAt === undefined
+      ? {}
+      : { recoveryCodeSetAtMs: recoveryCodeSetAt }),
   }
 }

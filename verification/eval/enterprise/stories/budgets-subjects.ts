@@ -14,23 +14,23 @@ export default story(
     const admin = await people.owner.client()
     const { revision } = await admin.account.listBudgets()
     const groups = await admin.organization.listGroups()
-    const root = groups.groups.find((group) => group.parentId === null)
+    const root = groups.items.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
     const team = await admin.organization.createGroup({
-      revision: groups.revision,
-      parentId: root.id,
+      ifRevision: groups.revision,
+      parentId: root.groupId,
       name: "team",
     })
     const cases = [
       { kind: "person" as const, id: "nobody" },
       { kind: "team" as const, id: "grp-nobody" },
-      { kind: "team" as const, id: root.id },
+      { kind: "team" as const, id: root.groupId },
     ]
     for (const scope of cases)
       assert.equal(
         await refused(
           admin.account.setBudget(
-            { revision, scope, period: "day", limitMicros: 1 },
+            { ifRevision: revision, scope, period: "day", limitMicros: 1 },
             { requestId: `set-${scope.id}` },
           ),
           budgetRefusal,
@@ -49,7 +49,7 @@ export default story(
     assert.equal(kept.revision, revision, "a refused limit changes nothing")
     const teamLimit = await admin.account.setBudget(
       {
-        revision,
+        ifRevision: revision,
         scope: { kind: "team", id: team.groupId },
         period: "month",
         limitMicros: 1_000_000,

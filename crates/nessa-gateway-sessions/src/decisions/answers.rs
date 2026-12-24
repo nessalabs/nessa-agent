@@ -1,8 +1,8 @@
 use nessa_contract_sessions::shapes::{
     DecisionAgentGuess, DecisionChangeNote, DecisionDayBucket, DecisionHelperAnswered,
     DecisionHelperFlags, DecisionHelperNote, DecisionHelperReturn, DecisionHelperSettingsState,
-    DecisionLogRow, DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary,
-    DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestion, OwnerDecision,
+    DecisionLogRow, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
+    DecisionRecentRow, DecisionRuleQuestion, DecisionsGetOverviewResult, OwnerDecision,
     OwnerDecisionOutcome, OwnerDecisionState,
 };
 use nessa_conversation::application::{
@@ -81,7 +81,7 @@ pub(super) fn log_row(entry: DecisionLogEntry) -> DecisionLogRow {
     DecisionLogRow {
         ask_id,
         project_id: row.project_id,
-        conversation_id: Some(row.conversation_id.to_string()),
+        session_id: Some(row.conversation_id.to_string()),
         ask: told_ask(row.ask),
         outcome: row.outcome.map(outcome),
         against_recommendation: entry.against_recommendation,
@@ -115,9 +115,9 @@ fn totals(totals: app::DecisionOverviewTotals) -> DecisionOverviewTotals {
     }
 }
 
-pub(super) fn overview(overview: app::DecisionOverview) -> DecisionOverviewResult {
+pub(super) fn overview(overview: app::DecisionOverview) -> DecisionsGetOverviewResult {
     use app::DecisionRecentActor as Actor;
-    DecisionOverviewResult {
+    DecisionsGetOverviewResult {
         project_id: overview.project_id,
         days: overview
             .days
@@ -153,7 +153,7 @@ pub(super) fn overview(overview: app::DecisionOverview) -> DecisionOverviewResul
                 },
                 against: item.against,
                 taught: item.taught,
-                conversation_id: item.conversation_id.map(|id| id.to_string()),
+                session_id: item.conversation_id.map(|id| id.to_string()),
                 can_show_anyway: item.can_show_anyway,
             })
             .collect(),
@@ -167,7 +167,7 @@ pub(super) fn overview(overview: app::DecisionOverview) -> DecisionOverviewResul
             })
             .collect(),
         next_question: overview.next_question.map(|question| DecisionRuleQuestion {
-            conversation_id: question.conversation_id.to_string(),
+            session_id: question.conversation_id.to_string(),
             ask_id: question.ask_id,
             question: question.question,
         }),
@@ -176,7 +176,7 @@ pub(super) fn overview(overview: app::DecisionOverview) -> DecisionOverviewResul
             .notes
             .into_iter()
             .map(|note| DecisionHelperNote {
-                id: note.note_id,
+                note_id: note.note_id,
                 text: note.text,
                 source: note.source,
                 project_id: Some(note.project_id),
@@ -206,7 +206,7 @@ pub(super) fn settings(helper: StoredHelperSettings) -> DecisionHelperSettingsSt
     DecisionHelperSettingsState {
         defaults: flags(helper.defaults),
         own: helper.own.map(flags),
-        rev: helper.rev,
+        revision: helper.rev,
     }
 }
 
@@ -215,7 +215,7 @@ pub(super) fn returned(row: StoredDecisionLogRow) -> Option<DecisionHelperReturn
         return None;
     };
     Some(DecisionHelperReturn {
-        conversation_id: row.conversation_id.to_string(),
+        session_id: row.conversation_id.to_string(),
         ask_id: row.ask.ask_id,
         question: row.ask.question,
         why: reason,
@@ -228,7 +228,7 @@ pub(super) fn answered(row: StoredDecisionLogRow) -> Option<DecisionHelperAnswer
     Some(DecisionHelperAnswered {
         choice: choice.to_owned(),
         reason: reason.to_owned(),
-        conversation_id: row.conversation_id.to_string(),
+        session_id: row.conversation_id.to_string(),
         at_ms: row.settled_at_ms?,
         ask_id: row.ask.ask_id,
         question: row.ask.question,

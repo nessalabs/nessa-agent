@@ -15,16 +15,16 @@ import {
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_IMAGES,
   MAX_UPLOAD_BYTES,
-  ConversationErrorCode,
+  SessionErrorCode,
   CallFailed,
   Refusal,
   deadlinePendingLine,
   clientFollows,
   following,
-  type ConversationView,
-  type ConversationViewFollowed,
+  type SessionView,
+  type SessionViewFollowed,
   type SessionViewOptions,
-  type ConversationViewCursor,
+  type SessionViewCursor,
 } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import {
@@ -58,7 +58,7 @@ import {
   type ChatConnection,
 } from "./effects"
 
-function gatewayView(): ConversationView {
+function gatewayView(): SessionView {
   return {
     questions: [],
     artifacts: [],
@@ -67,7 +67,7 @@ function gatewayView(): ConversationView {
     unreadable: [],
     unreadableTruncated: false,
     handoffs: [],
-    conversationId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "00000000-0000-4000-8000-000000000001",
     title: null,
     revision: "capabilities",
     serverNowMs: SERVER_NOW_MS,
@@ -100,7 +100,7 @@ function gatewayView(): ConversationView {
         elicitationForwarding: "unknown",
         preToolPolicy: "unsupported_not_implemented",
         policyEndTurn: "unsupported",
-        policyCloseSession: "unsupported",
+        policyCloseAgentSession: "unsupported",
         incomingElicitation: "unsupported",
       },
     },
@@ -158,7 +158,7 @@ it("puts a usage-limit reset on the panel clock", () => {
       messages: [
         {
           turn: 0,
-          executionId: "e1",
+          turnId: "e1",
           userText: "hello",
           attachments: [],
           files: [],
@@ -190,8 +190,8 @@ it("joins concurrent creation and forwards exact stable submission IDs", async (
     disposition: "queued" as const,
   }))
   const effects = effectsAnswering({
-    "conversation.create": create,
-    "conversation.send": submit,
+    "sessions.create": create,
+    "sessions.send": submit,
   })
   const first = effects.create("00000000-0000-4000-8000-000000000001")
   const second = effects.create("00000000-0000-4000-8000-000000000001")
@@ -229,7 +229,7 @@ it("creates a draft with its exact selected agent, model and approval mode", asy
   }))
   const chosenAgent = vi.fn(async () => "claude")
   const effects = gatewayEffects(
-    () => clientAnswering({ "conversation.create": create }),
+    () => clientAnswering({ "sessions.create": create }),
     unexpectedWait,
     panelNow,
     chosenAgent,
@@ -254,7 +254,7 @@ it("creates a draft here, naming no other place to run", async () => {
     conversationId,
   }))
   const effects = gatewayEffects(
-    () => clientAnswering({ "conversation.create": create }),
+    () => clientAnswering({ "sessions.create": create }),
     unexpectedWait,
     panelNow,
     vi.fn(async () => "claude"),
@@ -272,12 +272,12 @@ it("creates a draft here, naming no other place to run", async () => {
     approvalMode: "ask",
   })
 })
-type ViewLink = FakeFollowGateway<ConversationViewFollowed, unknown>
+type ViewLink = FakeFollowGateway<SessionViewFollowed, unknown>
 
 const refusal = (code: string, message = code) =>
-  new Refusal("conversation.followView", code, "no", { message, listed: true })
+  new Refusal("sessions.followView", code, "no", { message, listed: true })
 let position = 0
-const showing = (view: ConversationView): ConversationViewFollowed => ({
+const showing = (view: SessionView): SessionViewFollowed => ({
   cursor: { incarnation: "i", position: `${++position}` },
   view,
 })
@@ -285,7 +285,7 @@ const showing = (view: ConversationView): ConversationViewFollowed => ({
 function followedGateway(refusals: Record<number, unknown> = {}) {
   const follows: {
     conversationId: string
-    shown?: ConversationViewCursor
+    shown?: SessionViewCursor
     link: ViewLink
   }[] = []
   const timing = new FakeFollowTiming()
@@ -303,7 +303,7 @@ function followedGateway(refusals: Record<number, unknown> = {}) {
       },
     },
   } as unknown as ChatConnection
-  const tell = async (follow: number, view: ConversationView, more = false) => {
+  const tell = async (follow: number, view: SessionView, more = false) => {
     const part = { whole: true as const, change: showing(view) }
     follows[follow]!.link.tell(more ? { ...part, more } : part)
     await settle()
@@ -318,7 +318,7 @@ function followedGateway(refusals: Record<number, unknown> = {}) {
 }
 
 const storingThePreference: Answers = {
-  "conversation.setUsageLimitAutoContinue": ({ requestId, enabled }) => ({
+  "gateway.setAutoContinue": ({ requestId, enabled }) => ({
     requestId,
     enabled,
   }),
@@ -333,14 +333,14 @@ it.each([true, false])(
     const gateway = followedGateway()
     const rpc = deferred<{ enabled: boolean }>()
     gateway.answer({
-      "conversation.setUsageLimitAutoContinue": async ({ requestId }) => ({
+      "gateway.setAutoContinue": async ({ requestId }) => ({
         requestId,
         ...(await rpc.promise),
       }),
     })
     const effects = effectsOf(() => gateway.client)
     const applied: boolean[] = []
-    const stop = effects.follow(gatewayView().conversationId, {
+    const stop = effects.follow(gatewayView().sessionId, {
       view: (view) => applied.push(view.usageLimitAutoContinue ?? false),
       failed: vi.fn(),
     })
@@ -375,7 +375,7 @@ it("a preference refresh is settled by a whole view, never by an unfinished one"
   gateway.answer(storingThePreference)
   const effects = effectsOf(() => gateway.client)
   const { said, follower } = told()
-  const stop = effects.follow(gatewayView().conversationId, follower)
+  const stop = effects.follow(gatewayView().sessionId, follower)
   await settle()
   let done = false
   const changed = effects.setUsageLimitAutoContinue(true).then(() => {
@@ -395,7 +395,7 @@ it("a superseded preference refresh is settled by the follow that replaced it", 
   const gateway = followedGateway()
   gateway.answer(storingThePreference)
   const effects = effectsOf(() => gateway.client)
-  const stop = effects.follow(gatewayView().conversationId, told().follower)
+  const stop = effects.follow(gatewayView().sessionId, told().follower)
   await settle()
   const done: string[] = []
   const first = effects
@@ -419,7 +419,7 @@ it.each(["stopped", "refused"])(
   "preference refresh rejects when its owner is %s",
   async (failure) => {
     const gateway = followedGateway(
-      failure === "refused" ? { 1: refusal("conversation_deleted") } : {},
+      failure === "refused" ? { 1: refusal("session_deleted") } : {},
     )
     gateway.answer(storingThePreference)
     const effects = gatewayEffects(
@@ -427,7 +427,7 @@ it.each(["stopped", "refused"])(
       () => new Promise<void>(() => {}),
       panelNow,
     )
-    const stop = effects.follow(gatewayView().conversationId, told().follower)
+    const stop = effects.follow(gatewayView().sessionId, told().follower)
     await settle()
     const result = settling(effects.setUsageLimitAutoContinue(true))
     await settle()
@@ -443,7 +443,7 @@ it("overlapping preference completions keep their waiters across every current f
   const gateway = followedGateway()
   gateway.answer(storingThePreference)
   const effects = effectsOf(() => gateway.client)
-  const firstId = gatewayView().conversationId
+  const firstId = gatewayView().sessionId
   const secondId = "00000000-0000-4000-8000-000000000002"
   const stopFirst = effects.follow(firstId, told().follower)
   const stopSecond = effects.follow(secondId, told().follower)
@@ -461,10 +461,10 @@ it("overlapping preference completions keep their waiters across every current f
     .then(() => void done.push("second"))
   await settle()
   expect(gateway.live()).toEqual([4, 5])
-  await gateway.tell(3, { ...gatewayView(), conversationId: secondId })
+  await gateway.tell(3, { ...gatewayView(), sessionId: secondId })
   expect(done).toEqual([])
   await gateway.tell(4, gatewayView())
-  await gateway.tell(5, { ...gatewayView(), conversationId: secondId })
+  await gateway.tell(5, { ...gatewayView(), sessionId: secondId })
   await Promise.all([first, second])
   expect(done).toEqual(["first", "second"])
   stopFirst()
@@ -475,7 +475,7 @@ it("keeps preference RPC failures and no-follow completions independent of refre
   const gateway = followedGateway()
   let refuse = true
   gateway.answer({
-    "conversation.setUsageLimitAutoContinue": ({ requestId, enabled }) => {
+    "gateway.setAutoContinue": ({ requestId, enabled }) => {
       if (refuse) throw refusing("audit_unavailable", { applied: "no" })
       return { requestId, enabled }
     },
@@ -507,7 +507,7 @@ it("P1: says nothing of a slow follow that comes back by itself, and keeps a wai
   gateway.answer(storingThePreference)
   const effects = effectsOf(() => gateway.client)
   const { said, follower } = told()
-  const stop = effects.follow(gatewayView().conversationId, follower)
+  const stop = effects.follow(gatewayView().sessionId, follower)
   await settle()
   await gateway.tell(0, gatewayView())
   const stored = effects.setUsageLimitAutoContinue(true)
@@ -535,14 +535,14 @@ it("P1: tells the follower each view, and one the gateway ends for now follows o
   })
   expect(said).toEqual([{ view }])
   const { link } = gateway.follows[0]!
-  link.end({ again: true, code: "temporarily_unavailable" })
+  link.end({ again: true, code: "busy" })
   await settle()
   expect(said).toEqual([
     { view },
     {
       failed: "unavailable",
       cause: expect.objectContaining({
-        cause: expect.objectContaining({ code: "temporarily_unavailable" }),
+        cause: expect.objectContaining({ code: "busy" }),
       }),
     },
   ])
@@ -567,7 +567,7 @@ it("lists a 100 KB Write review as loading, reads what it shows from its live ow
   const key = "0123456789abcdef0123456789abcdef"
   const review = {
     review: key,
-    executionId: "e1",
+    turnId: "e1",
     permissionId: "p1",
     toolId: "t1",
     title: "Write big.txt",
@@ -582,7 +582,7 @@ it("lists a 100 KB Write review as loading, reads what it shows from its live ow
   const permissionReview = vi.fn((range: { offset: number; maxBytes: number }) =>
     loading.then(() => ranges(review)(range)),
   )
-  gateway.answer({ "conversation.permissionReview": permissionReview })
+  gateway.answer({ "reviews.read": permissionReview })
   const effects = gatewayEffects(
     () => gateway.client,
     unexpectedWait,
@@ -621,7 +621,7 @@ it("lists a question as loading, reads all it asks from its live owner, and only
   const key = "0123456789abcdef0123456789abcdef"
   const asked = {
     question: key,
-    executionId: "e1",
+    turnId: "e1",
     questionId: "q1",
     message: "Which environment?",
     questions: [
@@ -641,7 +641,7 @@ it("lists a question as loading, reads all it asks from its live owner, and only
   const questionReview = vi.fn((range: { offset: number; maxBytes: number }) =>
     loading.then(() => ranges(asked)(range)),
   )
-  gateway.answer({ "conversation.questionReview": questionReview })
+  gateway.answer({ "questions.read": questionReview })
   const effects = gatewayEffects(
     () => gateway.client,
     unexpectedWait,
@@ -689,7 +689,7 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
     const key = "0123456789abcdef0123456789abcdef"
     const permissionReview = ranges({
       review: key,
-      executionId: "e1",
+      turnId: "e1",
       permissionId: "p1",
       toolId: "t1",
       title: "Tool permission",
@@ -707,10 +707,10 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
         stopsTurn: false,
       },
     })
-    gateway.answer({ "conversation.permissionReview": permissionReview })
+    gateway.answer({ "reviews.read": permissionReview })
     await gateway.tell(0, {
       ...gatewayView(),
-      permissions: [{ review: key, origin: "harness", toolName: "bash" }],
+      permissions: [{ reviewId: key, origin: "harness", toolName: "bash" }],
     })
     await settle()
     // Read once, as the frame arrives: a later reading changes nothing told.
@@ -731,7 +731,7 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
 it("P3: says why it could not follow, and tries again after a wait", async () => {
   const waited = deferred<void>()
   const wait = vi.fn(() => waited.promise)
-  const gateway = followedGateway({ 0: refusal("conversation_configuration_changed") })
+  const gateway = followedGateway({ 0: refusal("session_setup_changed") })
   const effects = gatewayEffects(() => gateway.client, wait, panelNow)
   const { said, follower } = told()
   const stop = effects.follow("00000000-0000-4000-8000-000000000001", follower)
@@ -750,7 +750,7 @@ it("P3: says why it could not follow, and tries again after a wait", async () =>
   })
   gateway.follows[1]!.link.end({
     again: false,
-    refusal: refusal("conversation_state_unreadable"),
+    refusal: refusal("session_unreadable"),
   })
   await settle()
   expect(said.at(-1)).toMatchObject({ failed: "state-unreadable" })
@@ -760,7 +760,7 @@ it("P3: says why it could not follow, and tries again after a wait", async () =>
 
 it("P3: stops trying for a conversation somebody deleted", async () => {
   const wait = vi.fn(() => Promise.resolve())
-  const gateway = followedGateway({ 0: refusal("conversation_deleted") })
+  const gateway = followedGateway({ 0: refusal("session_deleted") })
   const effects = gatewayEffects(() => gateway.client, wait, panelNow)
   const { said, follower } = told()
   effects.follow("00000000-0000-4000-8000-000000000001", follower)
@@ -812,7 +812,7 @@ it("asks the host again after a failed answer instead of keeping the failure", a
     return "codex"
   }
   const effects = gatewayEffects(
-    () => clientAnswering({ "conversation.create": create }),
+    () => clientAnswering({ "sessions.create": create }),
     unexpectedWait,
     panelNow,
     chosenAgent,
@@ -839,7 +839,7 @@ it("sends the creation over the session of the moment, not the one checked first
   }))
   let current = retired
   const effects = gatewayEffects(
-    () => clientAnswering({ "conversation.create": current }),
+    () => clientAnswering({ "sessions.create": current }),
     unexpectedWait,
     panelNow,
     async () => {
@@ -872,15 +872,15 @@ const reading = async (error: unknown, client = followedGateway({ 0: error }).cl
 it.each([
   // The gateway lost the configuration this conversation was created against:
   // the one read failure this panel has a separate word for.
-  ["conversation_configuration_changed", "configuration-changed"],
+  ["session_setup_changed", "configuration-changed"],
   // And the gateway not being able to read what it saved, which it caches and
   // answers every later read from — so there is nothing left to keep trying.
-  ["conversation_state_unreadable", "state-unreadable"],
+  ["session_unreadable", "state-unreadable"],
   // Known codes with nothing extra to tell somebody watching a stale transcript.
-  ["conversation_not_found", "unavailable"],
+  ["session_not_found", "unavailable"],
   ["agent_not_configured", "unavailable"],
-  ["conversation_storage_unavailable", "unavailable"],
-  ["conversation_capacity", "unavailable"],
+  ["unavailable", "unavailable"],
+  ["session_limit_reached", "unavailable"],
   ["audit_unavailable", "unavailable"],
   ["invalid_request", "unavailable"],
 ] as const)(
@@ -889,23 +889,20 @@ it.each([
     // The gateway sends the code as the message too, which is exactly the
     // coincidence nothing may depend on: the message here names another code
     // entirely and only the typed one is read.
-    const error = await reading(refusal(code, "conversation_configuration_changed"))
+    const error = await reading(refusal(code, "session_setup_changed"))
     expect(error).toBeInstanceOf(ConversationReadFailedError)
     expect(error).toMatchObject({ reason })
   },
 )
 
-it.each([
-  ConversationErrorCode.TemporarilyUnavailable,
-  ConversationErrorCode.AgentStartupDeadline,
-] as const)(
+it.each([SessionErrorCode.Busy, SessionErrorCode.AgentStartupDeadline] as const)(
   "promises no recovery for %s, which the gateway also sends for a blocked conversation",
   async (code) => {
     // Both read as "not yet" and usually are. But `ConversationService` retains
     // a conversation's slot when a failed launch could not be confirmed stopped
     // — `a_startup_deadline_with_unconfirmed_cleanup_retains_its_slot` asserts
     // the provider is never attempted again — and an adapter panic during
-    // opening reaches `temporarily_unavailable` the same way. The gateway
+    // opening reaches `busy` the same way. The gateway
     // cannot tell the two apart in the code it sends, so neither may this.
     const error = await reading(refusal(code, code))
     expect(error).toMatchObject({ reason: "unavailable" })
@@ -916,8 +913,8 @@ it("does not read a code this build has never heard of as one it has", async () 
   for (const cause of [
     // A code from a newer gateway, whose message is a code the panel *does*
     // have a word for: nothing about a read is decided by a string.
-    refusal("quantum_flux", "conversation_configuration_changed"),
-    refusal("", "temporarily_unavailable"),
+    refusal("quantum_flux", "session_setup_changed"),
+    refusal("", "busy"),
     // The reason the wire's code is narrowed before it is looked up, rather
     // than indexed with as it arrived: these are members of every object, and
     // the values behind them are truthy and are not reasons.
@@ -946,11 +943,11 @@ it("gives a read with no wire answer at all the same honest word", async () => {
 })
 
 /** The original bytes, described as they are uploaded. */
-const file = { digest: `sha256:${"ab".repeat(32)}`, mimeType: "image/heic", size: 3 }
+const file = { digest: `sha256:${"ab".repeat(32)}`, mediaType: "image/heic", size: 3 }
 /** What the gateway stored them as. */
 const stored = {
   digest: `sha256:${"ef".repeat(32)}`,
-  mimeType: "image/jpeg" as const,
+  mediaType: "image/jpeg" as const,
   size: 2,
 }
 const ticket = "cd".repeat(32)
@@ -963,7 +960,7 @@ const owed = async ({ requestId }: { requestId: string }) => ({
   ticket,
   expiresAtMs: 1,
   digest: null,
-  mimeType: null,
+  mediaType: null,
   size: null,
 })
 const keeping =
@@ -981,10 +978,10 @@ function staging(
   {
     begin,
     upload = vi.fn(),
-  }: { begin: NonNullable<Answers["attachment.begin"]>; upload?: unknown },
+  }: { begin: NonNullable<Answers["attachments.beginUpload"]>; upload?: unknown },
   wait: (ms: number) => Promise<void> = unexpectedWait,
 ) {
-  const { calls } = answeringClient({ "attachment.begin": begin })
+  const { calls } = answeringClient({ "attachments.beginUpload": begin })
   return gatewayEffects(
     () => ({ ...calls, files: { upload } }) as unknown as ChatConnection,
     wait,
@@ -1050,14 +1047,14 @@ it("refuses locally exactly the paths the published rule refuses", () => {
 
 it("forwards a message's images and files with its text, for send and steer alike", async () => {
   const receipt = {
-    executionId: "execution",
+    turnId: "execution",
     disposition: "queued",
   } as const
   const send = vi.fn((_sent: object) => receipt)
   const steer = vi.fn((_sent: object) => receipt)
   const effects = effectsAnswering({
-    "conversation.send": send,
-    "conversation.steer": steer,
+    "sessions.send": send,
+    "sessions.steer": steer,
   })
   const linked = { path: "/Users/ada/report.pdf" }
   const submission = prepareSubmission({
@@ -1073,8 +1070,8 @@ it("forwards a message's images and files with its text, for send and steer alik
   const steering = prepareSubmission({ ...submission, mode: "steering" })
   await effects.submit(steering)
   const sent = {
-    conversationId: "00000000-0000-4000-8000-000000000001",
-    executionId: "execution",
+    sessionId: "00000000-0000-4000-8000-000000000001",
+    turnId: "execution",
     requestId: "action",
     text: "",
     attachments: [stored],
@@ -1088,8 +1085,8 @@ it.each([
   ["image_input_unsupported", "image-input-unsupported"],
   ["attachment_not_found", "attachment-not-found"],
   ["attachment_unavailable", "attachment-unavailable"],
-  ["conversation_not_found", "conversation-not-found"],
-  ["conversation_capacity", "conversation-capacity"],
+  ["session_not_found", "conversation-not-found"],
+  ["session_limit_reached", "conversation-capacity"],
   ["deferred_source_unavailable", "source-gone"],
   ["deferred_source_changed", "source-changed"],
   ["agent_not_configured", "agent-not-configured"],
@@ -1102,8 +1099,8 @@ it.each([
       throw refusing(code)
     }
     const effects = effectsAnswering({
-      "conversation.send": refuse,
-      "conversation.steer": refuse,
+      "sessions.send": refuse,
+      "sessions.steer": refuse,
     })
     const submission = prepareSubmission({
       mode: "queued",
@@ -1139,8 +1136,8 @@ it("reports a message that was never prepared as a certain refusal", async () =>
   const effects = effectsAnswering({})
   const unprepared = {
     mode: "queued",
-    conversationId: "00000000-0000-4000-8000-000000000001",
-    executionId: "execution",
+    sessionId: "00000000-0000-4000-8000-000000000001",
+    turnId: "execution",
     requestId: "action",
     text: "look",
     attachments: [],
@@ -1162,7 +1159,7 @@ it.each([
   ],
 ])("reads %s to a send as no refusal", async (_name, failure) => {
   const effects = effectsAnswering({
-    "conversation.send": () => {
+    "sessions.send": () => {
       throw failure
     },
   })
@@ -1194,7 +1191,7 @@ it("sends a message whose answer was lost again under the IDs it had, and takes 
     if (tries === 1) throw losing()
     return { executionId: "execution", disposition: "queued" as const }
   })
-  const effects = effectsAnswering({ "conversation.send": send })
+  const effects = effectsAnswering({ "sessions.send": send })
   await effects.submit(aMessage())
   expect(send).toHaveBeenCalledTimes(2)
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
@@ -1203,7 +1200,7 @@ it("sends a message whose answer was lost again under the IDs it had, and takes 
 it("does not call a message refused when an earlier try of it may have arrived", async () => {
   let tries = 0
   const effects = effectsAnswering({
-    "conversation.send": () => {
+    "sessions.send": () => {
       tries += 1
       throw tries === 1 ? losing() : refusing("agent_startup_deadline")
     },
@@ -1222,8 +1219,7 @@ it.each([
 ] as const)(
   "reads a send that ended as %s, applied %s",
   async (reason, applied, unavailable) => {
-    const send = () =>
-      Promise.reject(new CallFailed("conversation.send", reason, applied))
+    const send = () => Promise.reject(new CallFailed("sessions.send", reason, applied))
     const effects = effectsOf(() => ({ chat: { send } }) as unknown as ChatConnection)
     const error = await settling(effects.submit(aMessage()))
     expect(error instanceof ConversationUnavailableError).toBe(unavailable)
@@ -1234,13 +1230,13 @@ it.each([
 it("sends each control as its own call, with exactly what it was given", async () => {
   const conversationId = "00000000-0000-4000-8000-000000000001"
   const { calls, chat, asked } = answeringClient({
-    "conversation.stop": ({ requestId }) => ({ requestId, stage: "accepted" }),
-    "conversation.remove": applied,
-    "conversation.answer": applied,
-    "conversation.cancel": applied,
-    "conversation.close": applied,
-    "conversation.reorder": ({ requestId }) => ({ requestId, outcome: "applied" }),
-    "conversation.setApprovalMode": ({ requestId, mode }) => ({ requestId, mode }),
+    "turns.stop": ({ requestId }) => ({ requestId, stage: "accepted" }),
+    "turns.remove": applied,
+    "reviews.answer": applied,
+    "reviews.cancel": applied,
+    "sessions.close": applied,
+    "sessions.reorderTurns": ({ requestId }) => ({ requestId, outcome: "applied" }),
+    "sessions.setApprovalMode": ({ requestId, mode }) => ({ requestId, mode }),
   })
   const effects = effectsOf(() => ({ ...calls, chat }) as unknown as ChatConnection)
   const [turn] = executionTargets({
@@ -1255,27 +1251,27 @@ it("sends each control as its own call, with exactly what it was given", async (
   await effects.close(conversationId)
   await effects.reorder(conversationId, ["second", "first"])
   await expect(effects.setApprovalMode(conversationId, "auto")).resolves.toBe("auto")
-  const sent = { conversationId, requestId: expect.any(String) }
+  const sent = { sessionId, requestId: expect.any(String) }
   const review = {
     ...sent,
-    executionId: "execution",
+    turnId: "execution",
     permissionId: "permission",
     review: "0".repeat(32),
   }
   expect(asked).toEqual([
-    { method: "conversation.stop", params: { ...sent, executionId: "execution" } },
-    { method: "conversation.remove", params: { ...sent, executionId: "execution" } },
-    { method: "conversation.answer", params: { ...review, optionId: "option" } },
+    { method: "turns.stop", params: { ...sent, executionId: "execution" } },
+    { method: "turns.remove", params: { ...sent, executionId: "execution" } },
+    { method: "reviews.answer", params: { ...review, optionId: "option" } },
     {
-      method: "conversation.cancel",
+      method: "reviews.cancel",
       params: { ...review, reason: "Dismissed from the conversation panel" },
     },
-    { method: "conversation.close", params: sent },
+    { method: "sessions.close", params: sent },
     {
-      method: "conversation.reorder",
+      method: "sessions.reorderTurns",
       params: { ...sent, executionIds: ["second", "first"] },
     },
-    { method: "conversation.setApprovalMode", params: { ...sent, mode: "auto" } },
+    { method: "sessions.setApprovalMode", params: { ...sent, mode: "auto" } },
   ])
 })
 
@@ -1288,15 +1284,15 @@ it("stops reading a review and a question once nobody follows the conversation",
   }
   Object.assign(gateway.client, { chat: { readReview: read, readQuestion: read } })
   const stop = effectsOf(() => gateway.client).follow(
-    gatewayView().conversationId,
+    gatewayView().sessionId,
     told().follower,
   )
   await settle()
   const key = "0123456789abcdef0123456789abcdef"
   await gateway.tell(0, {
     ...gatewayView(),
-    permissions: [{ review: key, origin: "harness", toolName: "Write" }],
-    questions: [{ question: key, message: "Which environment?" }],
+    permissions: [{ reviewId: key, origin: "harness", toolName: "Write" }],
+    questions: [{ questionSetId: key, message: "Which environment?" }],
   })
   await settle()
   expect(signals.map((signal) => signal?.aborted)).toEqual([false, false])
@@ -1314,7 +1310,7 @@ const answerRefused = (code: string, selectionState: string) =>
  *
  * A control resolves its conversation before anything is dispatched, so it
  * meets exactly the refusals a creation meets and meets them just as early:
- * `conversation_not_found` is therefore `refused` — the gateway does not have
+ * `session_not_found` is therefore `refused` — the gateway does not have
  * this conversation, so nothing was done — rather than an outcome nobody can
  * describe. `attachment_cleanup_unavailable` is the one that genuinely stays
  * unknown, because the close itself may already have applied.
@@ -1340,7 +1336,7 @@ it.each([
     "refused",
     "The agent was still starting and ran out of time, so nothing was sent. Starting it is slowest the first time after an install or update, while the operating system scans the runtime. Retry normally succeeds once the runtime is warm.",
   ],
-  ["conversation_not_found", "conversation-not-found", "refused", CONTROL_REFUSED],
+  ["session_not_found", "conversation-not-found", "refused", CONTROL_REFUSED],
   ["invalid_request", "invalid-request", "refused", CONTROL_REFUSED],
 ] as const)(
   "turns the gateway's control failure %s into the panel's own word for it, with its outcome",
@@ -1349,16 +1345,16 @@ it.each([
       throw refusing(code, { applied: outcome === "refused" ? "no" : "unknown" })
     }
     const effects = effectsAnswering({
-      "conversation.close": refuse,
-      "conversation.remove": refuse,
-      "conversation.stop": refuse,
-      "conversation.answer": refuse,
-      "conversation.answerQuestion": refuse,
-      "conversation.cancel": refuse,
-      "conversation.reorder": refuse,
-      "conversation.setApprovalMode": refuse,
-      "conversation.archive": refuse,
-      "conversation.unarchive": refuse,
+      "sessions.close": refuse,
+      "turns.remove": refuse,
+      "turns.stop": refuse,
+      "reviews.answer": refuse,
+      "questions.answer": refuse,
+      "reviews.cancel": refuse,
+      "sessions.reorderTurns": refuse,
+      "sessions.setApprovalMode": refuse,
+      "sessions.archive": refuse,
+      "sessions.unarchive": refuse,
     })
     const turn = executionTargets({
       conversationId: "00000000-0000-4000-8000-000000000001",
@@ -1394,7 +1390,7 @@ it.each([
 
 it("keeps a cleanup failure's reason even though the close itself may have applied", async () => {
   const effects = effectsAnswering({
-    "conversation.close": () => {
+    "sessions.close": () => {
       throw refusing("attachment_cleanup_unavailable", { applied: "unknown" })
     },
   })
@@ -1410,7 +1406,7 @@ it("keeps a cleanup failure's reason even though the close itself may have appli
 const answeredWith = (error: Error) =>
   settling(
     effectsAnswering({
-      "conversation.answer": () => {
+      "reviews.answer": () => {
         throw error
       },
     }).answer(reviewTarget(), "option"),
@@ -1422,7 +1418,7 @@ it.each([
   // word here at all, and the review's state is certain in every one of them.
   ["audit_unavailable", undefined],
   ["stale_permission", undefined],
-  ["conversation_not_found", "conversation-not-found"],
+  ["session_not_found", "conversation-not-found"],
 ] as const)(
   "reports a review the gateway left pending as refused, under %s",
   async (code, reason) => {
@@ -1441,7 +1437,7 @@ it("reports a review the gateway consumed as applied, not as an untrustworthy an
 
 it("does not read a review taken while access was raised as the access having changed", async () => {
   const effects = effectsAnswering({
-    "conversation.setApprovalMode": () => {
+    "sessions.setApprovalMode": () => {
       throw answerRefused("audit_unavailable", "consumed")
     },
   })
@@ -1469,11 +1465,11 @@ it("gives every code the gateway refuses before a message's work a word of its o
   const codes = [...before.matchAll(/Code::(\w+)/gu)].map(([, name]) => name!)
   expect(codes.length).toBeGreaterThan(40)
   for (const name of codes) {
-    const code = ConversationErrorCode[name as keyof typeof ConversationErrorCode]
+    const code = SessionErrorCode[name as keyof typeof SessionErrorCode]
     expect(code, name).toBeDefined()
     if (code.startsWith("mcp_")) continue
     const effects = effectsAnswering({
-      "conversation.send": () => {
+      "sessions.send": () => {
         throw refusing(code)
       },
     })
@@ -1499,7 +1495,7 @@ it("gives every code the gateway refuses before a message's work a word of its o
 
 it("gives a control failure this build has no word for no reason of its own", async () => {
   const effects = effectsAnswering({
-    "conversation.close": () => {
+    "sessions.close": () => {
       throw refusing("quantum_flux", { applied: "unknown" })
     },
   })
@@ -1515,7 +1511,7 @@ it("refuses an unopenable conversation in the panel's words, once, for every wai
   const create = vi.fn(() => {
     throw refusing("agent_startup_deadline")
   })
-  const effects = effectsAnswering({ "conversation.create": create })
+  const effects = effectsAnswering({ "sessions.create": create })
   const failures = await Promise.all(
     [
       effects.create("00000000-0000-4000-8000-000000000001"),
@@ -1666,7 +1662,7 @@ function manualWait() {
     })
   return { wait, waits, reached }
 }
-const busy = () => refusedUpload("temporarily_unavailable")
+const busy = () => refusedUpload("busy")
 
 it("offers the same ticket again after a short wait when the gateway had no room", async () => {
   const clock = manualWait()
@@ -1715,7 +1711,7 @@ it("stops offering the ticket when the session went away during the wait", async
   const clock = manualWait()
   const upload = vi.fn(() => Promise.reject(busy()))
   let status = "connected"
-  const { calls } = answeringClient({ "attachment.begin": owed })
+  const { calls } = answeringClient({ "attachments.beginUpload": owed })
   const effects = gatewayEffects(
     () =>
       ({
@@ -1737,15 +1733,15 @@ it("stops offering the ticket when the session went away during the wait", async
 })
 
 it.each([
-  ["attachment_capacity", "busy"],
-  ["temporarily_unavailable", "busy"],
-  ["attachment_storage_unavailable", "unavailable"],
+  ["attachment_limit_reached", "busy"],
+  ["busy", "busy"],
+  ["unavailable", "unavailable"],
   ["storage_unavailable", "unavailable"],
   ["audit_unavailable", "unavailable"],
   ["agent_not_configured", "unavailable"],
-  ["conversation_not_found", "unavailable"],
+  ["session_not_found", "unavailable"],
   ["image_input_unsupported", "image-input-unsupported"],
-  ["conversation_deleted", "conversation-deleted"],
+  ["session_deleted", "conversation-deleted"],
   ["invalid_request", "rejected"],
   ["unexpected", "rejected"],
 ] as const)("maps a begin the gateway refused as %s to %s", async (refusal, reason) => {
@@ -1777,7 +1773,7 @@ it("maps a begin whose answer was lost, without reaching the upload", async () =
 
 it("tells a begin nobody answered in time as a gateway not reached", async () => {
   const upload = vi.fn()
-  const late = new CallFailed("attachment.begin", "timed_out", "unknown")
+  const late = new CallFailed("attachments.beginUpload", "timed_out", "unknown")
   const beginAttachmentUpload = () => Promise.reject(late)
   const effects = gatewayEffects(
     () =>
@@ -1819,7 +1815,7 @@ it("reports staging with no live connection as unavailable, asking nothing", asy
     () =>
       ({
         connectionState: { status: "reconnecting" },
-        ...answeringClient({ "attachment.begin": begin }).calls,
+        ...answeringClient({ "attachments.beginUpload": begin }).calls,
       }) as unknown as ChatConnection,
   )
   await expect(
@@ -1867,11 +1863,11 @@ it("lists the gateway's conversations as the panel's summaries", async () => {
     complete: false,
     serverNowMs: SERVER_NOW_MS,
   }))
-  const effects = effectsAnswering({ "conversation.list": list })
+  const effects = effectsAnswering({ "sessions.list": list })
   await expect(effects.list(false)).resolves.toEqual({
     conversations: [
       {
-        conversationId: "00000000-0000-4000-8000-000000000001",
+        sessionId: "00000000-0000-4000-8000-000000000001",
         title: "Flights to Lisbon",
         preview: "Done.",
         updatedAtMs: 2,
@@ -1889,8 +1885,8 @@ it("lists the gateway's conversations as the panel's summaries", async () => {
 
 it("turns a refused or impossible list into the same word a stale view uses", async () => {
   const refused = effectsAnswering({
-    "conversation.list": () => {
-      throw refusing(ConversationErrorCode.ConversationStorageUnavailable)
+    "sessions.list": () => {
+      throw refusing(SessionErrorCode.Unavailable)
     },
   })
   const failure = await refused.list(false).catch((error: unknown) => error)
@@ -1908,9 +1904,9 @@ it("archives, unarchives and deletes through the matching client calls", async (
   const unarchive = vi.fn(applied)
   const remove = vi.fn(applied)
   const effects = effectsAnswering({
-    "conversation.archive": archive,
-    "conversation.unarchive": unarchive,
-    "conversation.delete": remove,
+    "sessions.archive": archive,
+    "sessions.unarchive": unarchive,
+    "sessions.delete": remove,
   })
   await effects.archive("00000000-0000-4000-8000-000000000001", true)
   expect([archive.mock.calls.length, unarchive.mock.calls.length]).toEqual([1, 0])
@@ -1918,7 +1914,7 @@ it("archives, unarchives and deletes through the matching client calls", async (
   await effects.delete("00000000-0000-4000-8000-000000000001")
   const sent = {
     requestId: expect.any(String),
-    conversationId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "00000000-0000-4000-8000-000000000001",
   }
   expect(archive).toHaveBeenCalledExactlyOnceWith(sent)
   expect(unarchive).toHaveBeenCalledExactlyOnceWith(sent)
@@ -1926,19 +1922,19 @@ it("archives, unarchives and deletes through the matching client calls", async (
 })
 
 it.each([
-  [ConversationErrorCode.ConversationNotFound, "no", undefined, "unknown"],
+  [SessionErrorCode.SessionNotFound, "no", undefined, "unknown"],
   [
-    ConversationErrorCode.ConversationErasureIncomplete,
+    SessionErrorCode.SessionEraseIncomplete,
     "unknown",
     "conversation-erasure-incomplete",
     "unknown",
   ],
-  [ConversationErrorCode.AuditUnavailable, "unknown", "deletion-unrecorded", "unknown"],
+  [SessionErrorCode.AuditUnavailable, "unknown", "deletion-unrecorded", "unknown"],
 ] as const)(
   "reads a delete answered %s as the panel's own word",
   async (code, applied, reason, outcome) => {
     const effects = effectsAnswering({
-      "conversation.delete": () => {
+      "sessions.delete": () => {
         throw refusing(code, { applied })
       },
     })
@@ -1963,14 +1959,11 @@ it("refuses an archive or delete for certain when there is no gateway connection
     expect(failure).toMatchObject({ reason: "not-connected", outcome: "refused" })
 })
 
-it.each([
-  ConversationErrorCode.TemporarilyUnavailable,
-  ConversationErrorCode.ConversationStorageUnavailable,
-])(
+it.each([SessionErrorCode.Busy, SessionErrorCode.Unavailable])(
   "leaves a delete answered %s as the client rates it: not vouched for",
   async (code) => {
     const effects = effectsAnswering({
-      "conversation.delete": () => {
+      "sessions.delete": () => {
         throw refusing(code, { applied: "unknown" })
       },
     })
@@ -1990,17 +1983,17 @@ it("tells the follower the files its agent published, by what they are held as a
   const { said, follower } = told()
   const stop = effects.follow("00000000-0000-4000-8000-000000000001", follower)
   await settle()
-  const held = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 3 }
+  const held = { digest: `sha256:${"a".repeat(64)}`, mediaType: "image/png", size: 3 }
   await gateway.tell(0, {
     ...gatewayView(),
     artifacts: [
       {
-        executionId: "run",
+        turnId: "run",
         artifactId: "c".repeat(32),
         version: 1,
         source: { kind: "lease", lease: "lease-1" },
-        actor: { kind: "agent", person: "owner", surface: "panel", executionId: "run" },
-        recordedAt: 0,
+        actor: { kind: "agent", person: "owner", surface: "panel", turnId: "run" },
+        recordedAtMs: 0,
         name: "chart.png",
         ...held,
       },
@@ -2009,7 +2002,7 @@ it("tells the follower the files its agent published, by what they are held as a
         version: 1,
         source: { kind: "lease", lease: "lease-1" },
         actor: { kind: "agent", person: "owner", surface: "panel" },
-        recordedAt: 0,
+        recordedAtMs: 0,
         name: "loose.png",
         ...held,
       },
@@ -2048,8 +2041,8 @@ it("tells the follower each note as its row shows it, and nothing it does not", 
         messageId: "n2",
         delivery: "next_turn",
         deliveryState: "assigned",
-        executionId: "run-2",
-        afterExecutionId: "run-1",
+        turnId: "run-2",
+        afterTurnId: "run-1",
       },
       {
         ...left,
@@ -2057,7 +2050,7 @@ it("tells the follower each note as its row shows it, and nothing it does not", 
         delivery: "next_turn",
         deliveryState: "retired",
         retiredReason: "permission_lost",
-        afterExecutionId: "run-2",
+        afterTurnId: "run-2",
       },
     ],
   })
@@ -2095,7 +2088,7 @@ it("reads a held file back through the client's verified fetch", async () => {
   const bytes = new Blob(["png"])
   const read = vi.fn(async () => bytes)
   const effects = effectsOf(() => ({ files: { read } }) as unknown as ChatConnection)
-  const file = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 3 }
+  const file = { digest: `sha256:${"a".repeat(64)}`, mediaType: "image/png", size: 3 }
   const signal = new AbortController().signal
   expect(
     await effects.readHeldFile("00000000-0000-4000-8000-000000000001", file, signal),
@@ -2133,8 +2126,8 @@ function askTarget() {
     conversationId: "00000000-0000-4000-8000-000000000001",
     questions: [
       {
-        question: "0".repeat(32),
-        executionId: "turn",
+        questionSetId: "0".repeat(32),
+        turnId: "turn",
         questionId: "ask",
         message: "Choose",
         questions: [
@@ -2154,15 +2147,15 @@ function askTarget() {
 
 it("passes the captured question target and answers through the gateway adapter", async () => {
   const answerQuestion = vi.fn(applied)
-  const effects = effectsAnswering({ "conversation.answerQuestion": answerQuestion })
+  const effects = effectsAnswering({ "questions.answer": answerQuestion })
   const target = askTarget()
   await effects.answerQuestion(target, [{ key: "field", values: ["value"] }])
   await effects.answerQuestion(target, [{ key: "field", values: [], ownWords: "Answer" }])
   await effects.answerQuestion(target, null)
   const sent = {
     requestId: expect.any(String),
-    conversationId: "00000000-0000-4000-8000-000000000001",
-    executionId: "turn",
+    sessionId: "00000000-0000-4000-8000-000000000001",
+    turnId: "turn",
     question: "0".repeat(32),
     questionId: "ask",
   }

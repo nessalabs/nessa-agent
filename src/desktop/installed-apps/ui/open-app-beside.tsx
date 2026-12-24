@@ -11,7 +11,7 @@ export function useOpenAppBeside(appId: string): (() => void) | undefined {
   const { mountedApps } = useContext(InstalledAppsContext)
   const sidebar = useSidebarView()
   const dispatch = useWorkspaceDispatch()
-  const app = mountedApps.find((each) => each.appId === appId)
+  const app = mountedApps.find((each) => each.pluginId === appId)
   const view = app && sidebarView(app)
   if (!view?.places.includes("pane")) return undefined
   return () => {

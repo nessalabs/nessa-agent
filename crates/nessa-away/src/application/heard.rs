@@ -5,7 +5,7 @@ use nessa_agent_domain::agent_execution::{
     },
 };
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
-use nessa_contract_sessions::shapes::ConversationMessageStatus;
+use nessa_contract_sessions::shapes::SessionMessageStatus;
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -69,7 +69,7 @@ pub(super) struct QuestionEntry {
 #[serde(rename_all = "camelCase")]
 pub(super) struct Message {
     pub execution_id: String,
-    pub status: ConversationMessageStatus,
+    pub status: SessionMessageStatus,
     #[serde(default)]
     pub error: Option<String>,
     #[serde(default)]

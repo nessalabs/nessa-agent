@@ -76,7 +76,7 @@ test("[GROUPS-001|test|clash-refused] two methods cannot be one call", () => {
   assert.throws(
     () =>
       groupsOf(({ names }) => {
-        names.methods["conversation.read"].name = names.methods["conversation.send"].name
+        names.methods["sessions.get"].name = names.methods["sessions.send"].name
       }),
     /would both be sessions\.send/,
   )
@@ -87,7 +87,7 @@ test("[GROUPS-001|test|clash-refused] two methods cannot be one call", () => {
 })
 
 test("[GROUPS-001|test|right-needs-a-group] a right on an internal method is refused", () => {
-  for (const method of [handshakeMethod, "issue.follow"])
+  for (const method of [handshakeMethod, "issues.follow"])
     assert.throws(
       () => groupsOf(({ methods }) => (methods[method].right = "issues.read")),
       /no group has it/,

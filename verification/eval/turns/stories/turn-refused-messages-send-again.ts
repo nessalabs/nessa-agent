@@ -35,13 +35,13 @@ export default story(
     const window = await people.owner.window("chromium")
     try {
       let refuseCount = 0
-      await window.page.routeWebSocket(/\/session$/, (ws) => {
+      await window.page.routeWebSocket(/\/connection$/, (ws) => {
         const server = ws.connectToServer()
         ws.onMessage((raw) => {
           if (typeof raw === "string" && refuseCount > 0) {
             try {
               const frame = JSON.parse(raw) as { id?: string; method?: string }
-              if (frame.method === "conversation.send" && frame.id) {
+              if (frame.method === "sessions.send" && frame.id) {
                 refuseCount -= 1
                 ws.send(
                   JSON.stringify({
@@ -98,8 +98,8 @@ export default story(
       )
 
       const seenBeforeRetry = new Set(
-        (await client.sessions.get({ conversationId })).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
         ),
       )
       await claude.queueTurn({
@@ -128,8 +128,8 @@ export default story(
       assert.equal(await olderRetry.isDisabled(), false)
 
       const seenBeforeOlderRetry = new Set(
-        (await client.sessions.get({ conversationId })).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
         ),
       )
       await claude.queueTurn({
@@ -181,8 +181,8 @@ export default story(
         "refused image message to render an unsent row",
       )
       const seenBeforeImageRetry = new Set(
-        (await client.sessions.get({ conversationId })).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
         ),
       )
       await claude.queueTurn({

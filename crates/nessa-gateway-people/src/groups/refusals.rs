@@ -1,8 +1,8 @@
 use nessa_auth::application::group_admin::GroupAdminError;
 use nessa_auth::domain::GroupRefusal;
 use nessa_contract_people::methods::{
-    GroupAddMemberError, GroupCreateError, GroupDeleteError, GroupListError, GroupMembersError,
-    GroupMoveError, GroupRemoveMemberError, GroupRenameError,
+    GroupsAddMemberError, GroupsCreateError, GroupsDeleteError, GroupsListError,
+    GroupsListMembersError, GroupsMoveError, GroupsRemoveMemberError, GroupsRenameError,
 };
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
@@ -60,19 +60,19 @@ macro_rules! changes {
     };
 }
 
-reads! { GroupListError GroupMembersError }
+reads! { GroupsListError GroupsListMembersError }
 
 changes! {
-    GroupCreateError {
+    GroupsCreateError {
         ParentNotFound => GroupParentNotFound,
         TooDeep => GroupTooDeep,
         MemberNotFound => GroupMemberNotFound,
     } never { NotFound RootFixed Cycle HasChildren OwnsResources Shared AlreadyMember NotMember IdTaken }
-    GroupRenameError {
+    GroupsRenameError {
         NotFound => GroupNotFound,
         MemberNotFound => GroupMemberNotFound,
     } never { ParentNotFound RootFixed Cycle TooDeep HasChildren OwnsResources Shared AlreadyMember NotMember IdTaken }
-    GroupMoveError {
+    GroupsMoveError {
         NotFound => GroupNotFound,
         ParentNotFound => GroupParentNotFound,
         RootFixed => GroupRootFixed,
@@ -80,7 +80,7 @@ changes! {
         TooDeep => GroupTooDeep,
         MemberNotFound => GroupMemberNotFound,
     } never { HasChildren OwnsResources Shared AlreadyMember NotMember IdTaken }
-    GroupDeleteError {
+    GroupsDeleteError {
         NotFound => GroupNotFound,
         RootFixed => GroupRootFixed,
         HasChildren => GroupHasChildren,
@@ -88,13 +88,13 @@ changes! {
         Shared => GroupHasShares,
         MemberNotFound => GroupMemberNotFound,
     } never { ParentNotFound Cycle TooDeep AlreadyMember NotMember IdTaken }
-    GroupAddMemberError {
+    GroupsAddMemberError {
         NotFound => GroupNotFound,
         RootFixed => GroupRootFixed,
-        AlreadyMember => GroupAlreadyMember,
+        AlreadyMember => GroupMemberExists,
         MemberNotFound => GroupMemberNotFound,
     } never { ParentNotFound Cycle TooDeep HasChildren OwnsResources Shared NotMember IdTaken }
-    GroupRemoveMemberError {
+    GroupsRemoveMemberError {
         NotFound => GroupNotFound,
         RootFixed => GroupRootFixed,
         NotMember => GroupNotMember,

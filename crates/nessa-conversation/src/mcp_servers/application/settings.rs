@@ -1,5 +1,5 @@
-//! `mcpServers.list`, `mcpServers.save`, `mcpServers.remove` and
-//! `mcpServers.inspect`: the stored servers read, and changed under the
+//! `mcpServers.list`, `mcpServers.save`, `mcpServers.delete` and
+//! `mcpServers.check`: the stored servers read, and changed under the
 //! configuration's lock, with the live set replaced after each publish and
 //! every change audited; and one stored server started once and looked at.
 //!
@@ -139,7 +139,7 @@ pub struct ServerList {
 
 pub type ListFits = fn(&ServerList) -> bool;
 
-/// What a published `mcpServers.save` or `mcpServers.remove` answers: the
+/// What a published `mcpServers.save` or `mcpServers.delete` answers: the
 /// new revision, and what it did to the live set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edited {

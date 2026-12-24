@@ -6,17 +6,17 @@ const first = "00000000-0000-4000-8000-000000000001"
 const second = "00000000-0000-4000-8000-000000000002"
 function source(conversationId = first) {
   return {
-    conversationId,
+    sessionId,
     permissions: [
       {
         review: "a".repeat(32),
-        executionId: "turn-a",
+        turnId: "turn-a",
         permissionId: "review-a",
         options: [{ id: "allow-a" }],
       },
       {
         review: "b".repeat(32),
-        executionId: "turn-b",
+        turnId: "turn-b",
         permissionId: "review-b",
         options: [{ id: "deny-b" }],
       },
@@ -40,7 +40,7 @@ it("PT1/PT7: answer and cancel keep each enclosing conversation and review toget
   await api.answerReview(other!, "allow-a")
   expect(request.mock.calls).toEqual([
     [
-      "conversation.answer",
+      "reviews.answer",
       {
         conversationId: first,
         executionId: "turn-a",
@@ -50,7 +50,7 @@ it("PT1/PT7: answer and cancel keep each enclosing conversation and review toget
       },
     ],
     [
-      "conversation.cancel",
+      "reviews.cancel",
       {
         conversationId: first,
         executionId: "turn-b",
@@ -60,7 +60,7 @@ it("PT1/PT7: answer and cancel keep each enclosing conversation and review toget
       },
     ],
     [
-      "conversation.answer",
+      "reviews.answer",
       {
         conversationId: second,
         executionId: "turn-a",
@@ -96,8 +96,8 @@ it("PT3: valid identities from other targets and copied targets are refused befo
   const { api, request } = requester()
   for (const forged of [
     { ...target },
-    { ...target, conversationId: second },
-    { ...target, executionId: "turn-b" },
+    { ...target, sessionId: second },
+    { ...target, turnId: "turn-b" },
     { ...target, permissionId: "review-b" },
     JSON.parse(JSON.stringify(target)) as PermissionTarget,
   ]) {

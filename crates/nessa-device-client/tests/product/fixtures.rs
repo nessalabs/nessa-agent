@@ -14,7 +14,7 @@ use nessa_client_core::product::{
 use nessa_local_storage::create_directory_beneath;
 use nessa_product_values::{
     limits::PRODUCT_VERSION,
-    shapes::{ProductSessionReady, SessionChallenge},
+    shapes::{ConnectionChallenge, ConnectionReady},
 };
 use nessa_protocol::{
     pairing::{
@@ -241,12 +241,12 @@ pub(crate) fn protected_wire(transport: NativeTransport<TcpStream>) -> Wire {
     };
     wire.send(OutgoingMessage::Event(
         EventFrame::push(
-            nessa_product_values::events::SESSION_CHALLENGE,
-            &SessionChallenge {
+            nessa_product_values::events::CONNECTION_CHALLENGED,
+            &ConnectionChallenge {
                 min_version: PRODUCT_VERSION,
                 max_version: PRODUCT_VERSION,
                 nonce: "original-nonce".into(),
-                expires_at: 10_000,
+                expires_at_seconds: 10_000,
             },
             0,
             0,
@@ -259,7 +259,7 @@ pub(crate) fn protected_wire(transport: NativeTransport<TcpStream>) -> Wire {
     assert_eq!(auth.params["nonce"], "original-nonce");
     assert_eq!(auth.params["client"]["id"], "app.nessa.mobile");
     assert_eq!(auth.params["surface"]["instance"], "phone-instance");
-    let ready = ProductSessionReady {
+    let ready = ConnectionReady {
         version: PRODUCT_VERSION,
         gateway_id: "gateway".into(),
         build_version: "0.2.1".into(),
@@ -268,10 +268,10 @@ pub(crate) fn protected_wire(transport: NativeTransport<TcpStream>) -> Wire {
         membership_id: "member".into(),
         credential_id: "issued".into(),
         audience_id: "gateway".into(),
-        expires_at: None,
+        expires_at_seconds: None,
         grants: vec![],
         complete: true,
-        methods: vec!["conversation.list".into()],
+        methods: vec!["sessions.list".into()],
     };
     wire.send(OutgoingMessage::Response(
         ResponseFrame::success("0", &ready).unwrap(),

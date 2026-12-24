@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import type { ConversationListFollowed } from "../generated/product.js"
+import type { SessionsListFollowed } from "../generated/product.js"
 import { heldConversationList } from "./held-conversation-list.js"
 
 const row = (conversationId: string, updatedAtMs = 1) => ({
-  conversationId,
+  sessionId,
   title: conversationId,
   preview: "",
   createdAtMs: 0,
@@ -26,20 +26,19 @@ const shared = (part: number, of: number, complete: boolean, ...ids: string[]) =
   shared: { part, of, complete, conversations: ids.map((id) => theirs(id)) },
 })
 
-function holding(...first: ConversationListFollowed[]) {
+function holding(...first: SessionsListFollowed[]) {
   const held = heldConversationList()
   held.take({ start: true, changes: first })
   return {
-    then: (...changes: ConversationListFollowed[]) =>
-      held.take({ start: false, changes }),
-    startOver: (...changes: ConversationListFollowed[]) =>
+    then: (...changes: SessionsListFollowed[]) => held.take({ start: false, changes }),
+    startOver: (...changes: SessionsListFollowed[]) =>
       held.take({ start: true, changes }),
-    ids: () => held.rows().map((one) => one.conversationId),
+    ids: () => held.rows().map((one) => one.sessionId),
     running: () =>
       held
         .rows()
         .filter((one) => one.running)
-        .map((one) => one.conversationId),
+        .map((one) => one.sessionId),
   }
 }
 

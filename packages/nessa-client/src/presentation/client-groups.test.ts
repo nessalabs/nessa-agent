@@ -46,7 +46,7 @@ it("[GROUPS-002|test|sends-its-method] sends its method with exactly the params 
 it("[GROUPS-002|test|no-parameters] sends empty params when a call needs none", async () => {
   const { request, groups } = client()
   await groups.connection.getGatewayHealth()
-  expect(request).toHaveBeenLastCalledWith("server.health", {}, undefined)
+  expect(request).toHaveBeenLastCalledWith("gateway.getHealth", {}, undefined)
 })
 
 it("[GROUPS-002|test|cannot-be-changed] cannot be changed by who holds it", () => {
@@ -58,10 +58,10 @@ it("[GROUPS-002|test|cannot-be-changed] cannot be changed by who holds it", () =
 it("[GROUPS-003|test|wrong-call] does not compile a wrong call", () => {
   type Send = ClientGroups["sessions"]["send"]
   expectTypeOf<Parameters<Send>[0]>().toEqualTypeOf<
-    ProductMethods["conversation.send"]["params"]
+    ProductMethods["sessions.send"]["params"]
   >()
   expectTypeOf<Awaited<ReturnType<Send>>>().toEqualTypeOf<
-    ProductMethods["conversation.send"]["result"]
+    ProductMethods["sessions.send"]["result"]
   >()
   type Loose = {
     [M in keyof ProductMethods]: { colour: "red" } extends ParamsOf<ProductMethods, M>
@@ -70,7 +70,7 @@ it("[GROUPS-003|test|wrong-call] does not compile a wrong call", () => {
   }[keyof ProductMethods]
   expectTypeOf<Loose>().toEqualTypeOf<never>()
   const never = (groups: ClientGroups) => {
-    void groups.sessions.get({ conversationId: "c" })
+    void groups.sessions.get({ sessionId: "c" })
     // @ts-expect-error: no such group
     void groups.conversation
     // @ts-expect-error: no such action
@@ -80,9 +80,9 @@ it("[GROUPS-003|test|wrong-call] does not compile a wrong call", () => {
     // @ts-expect-error: the parameters are needed
     void groups.sessions.get()
     // @ts-expect-error: no such field
-    void groups.sessions.get({ conversationId: "c", colour: "red" })
+    void groups.sessions.get({ sessionId: "c", colour: "red" })
     // @ts-expect-error: this method has no request ID
-    void groups.sessions.get({ conversationId: "c" }, { requestId: "r" })
+    void groups.sessions.get({ sessionId: "c" }, { requestId: "r" })
   }
   expect(never).toBeTypeOf("function")
 })

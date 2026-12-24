@@ -43,7 +43,7 @@ Stop walks the parent's open lifetimes to find the turns its children are
 running. Turns are the history's fact, not the graph's: a lifetime with no
 conversation or no history has no turn to stop. Stop leaves it out the way
 it leaves out an erased one. It used to require both, and refused the whole
-Stop `conversation_not_found`, so the parent's turn kept running and every
+Stop `session_not_found`, so the parent's turn kept running and every
 later Stop was refused the same way.
 
 Leaving it out loses nothing. Stop selects under the thread admission lock,

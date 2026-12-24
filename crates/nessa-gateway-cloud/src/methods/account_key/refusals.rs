@@ -18,7 +18,7 @@ pub(super) fn refused(problem: AccountKeyProblem) -> Refusal {
 pub(super) fn not_changed(problem: ChangeProblem) -> Refusal {
     let refusal = match problem {
         ChangeProblem::NotConfirmed => own(AccountKeyErrorCode::NotConfirmed),
-        ChangeProblem::RequestReused => own(AccountKeyErrorCode::RequestConflict),
+        ChangeProblem::RequestReused => own(AccountKeyErrorCode::RequestReused),
         ChangeProblem::Key(problem) => refused(problem),
     };
     refusal.perhaps_done()
@@ -30,7 +30,7 @@ pub(super) fn not_its_person(why: NotAdmitted) -> (&'static str, Refusal) {
         NotAdmitted::StorageUnavailable => AccountKeyProblem::StorageUnavailable,
         NotAdmitted::NobodySignedIn | NotAdmitted::SigningOut => AccountKeyProblem::NotConnected,
         NotAdmitted::SomebodyElses => {
-            return ("forbidden", Refusal::shared(SharedRefusal::NotAllowed));
+            return ("not_allowed", Refusal::shared(SharedRefusal::NotAllowed));
         }
     };
     (problem.cause(), refused(problem))
@@ -39,9 +39,9 @@ pub(super) fn not_its_person(why: NotAdmitted) -> (&'static str, Refusal) {
 pub(super) fn not_answered(error: &CallError) -> Refusal {
     own(match error.problem() {
         CallProblem::SignInRequired | CallProblem::SignInEnded => {
-            AccountKeyErrorCode::NessaCloudNotConnected
+            AccountKeyErrorCode::CloudNotConnected
         }
-        _ => AccountKeyErrorCode::NessaCloudUpstreamUnavailable,
+        _ => AccountKeyErrorCode::CloudUnreachable,
     })
 }
 
@@ -50,10 +50,10 @@ fn code_of(problem: &AccountKeyProblem) -> AccountKeyErrorCode {
     use AccountKeyProblem as Problem;
     match problem {
         Problem::VaultLocked | Problem::NeedsUnlock => Code::VaultLocked,
-        Problem::StorageUnavailable | Problem::NoRandomness => Code::AccountKeyStorageUnavailable,
-        Problem::AuditUnavailable => Code::AccountKeyAuditUnavailable,
+        Problem::StorageUnavailable | Problem::NoRandomness => Code::Unavailable,
+        Problem::AuditUnavailable => Code::AuditUnavailable,
         Problem::NotConnected | Problem::Service(KeyServiceProblem::SignInRequired) => {
-            Code::NessaCloudNotConnected
+            Code::CloudNotConnected
         }
         Problem::AlreadyExists => Code::AccountKeyExists,
         Problem::Missing => Code::AccountKeyMissing,
@@ -72,6 +72,6 @@ fn code_of(problem: &AccountKeyProblem) -> AccountKeyErrorCode {
         | Problem::PersonNotFound
         | Problem::TooManyPeople
         | Problem::KeyNotFound
-        | Problem::NotAllowed => Code::NessaCloudUpstreamUnavailable,
+        | Problem::NotAllowed => Code::CloudUnreachable,
     }
 }

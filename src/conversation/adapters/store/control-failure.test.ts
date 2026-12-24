@@ -1,7 +1,7 @@
 import { answeringClient, refusing, type Answers } from "@nessa/client/testing"
 import { executionTargets } from "@nessa/client/internal"
 import { permissionTargets } from "@nessa/client/internal"
-import { ConversationErrorCode } from "@nessa/client/internal"
+import { SessionErrorCode } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -142,8 +142,8 @@ it("carries a refused creation's reason through the control that asked for it", 
   // nothing sent and no failed turn. The whole path runs, through the real
   // adapter: the gateway's code, the client's error, the translation, the notice.
   const client = withoutAView({
-    "conversation.create": () => {
-      throw refusing(ConversationErrorCode.AgentStartupDeadline)
+    "sessions.create": () => {
+      throw refusing(SessionErrorCode.AgentStartupDeadline)
     },
   })
   const store = makeStore(
@@ -175,15 +175,17 @@ it.each([
   // The gateway attaches the review's state to an ordinary diagnostic code, so
   // the case that matters most is the one with no word for the reason at all.
   ["audit_unavailable", undefined],
-  ["conversation_not_found", "conversation-not-found"],
+  ["session_not_found", "conversation-not-found"],
 ] as const)(
   "never tells somebody the gateway left a review pending that it could not be trusted, under %s",
   async (code, reason) => {
     // The whole path: the gateway's answer, the client's typed error with its
     // selection state, the adapter's translation, the store, and the notice.
     const client = withoutAView({
-      "conversation.create": ({ conversationId }) => ({ conversationId }),
-      "conversation.answer": () => {
+      "sessions.create": ({ sessionId: conversationId }) => ({
+        sessionId: conversationId,
+      }),
+      "reviews.answer": () => {
         throw refusing(code, { details: { selectionState: "pending" } })
       },
     })

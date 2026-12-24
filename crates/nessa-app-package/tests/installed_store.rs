@@ -1408,7 +1408,7 @@ fn spec_apppane_001_a_version_6_stores_places_become_views() {
 #[test]
 fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
     use nessa_apps_core::update::VersionTrust;
-    use nessa_types::app_rights::AppRight;
+    use nessa_types::app_rights::PluginRight;
     let (_fixture, path) = private_database();
     let _private =
         nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
@@ -1560,36 +1560,45 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
         (
             "whole",
             &[
-                AppRight::ChatsRead,
-                AppRight::ChatsChange,
-                AppRight::ChatsReadEverywhere,
-                AppRight::ChatsChangeEverywhere,
-                AppRight::IssuesChange,
-                AppRight::IssuesChangeEverywhere,
-                AppRight::ArtifactsChange,
-                AppRight::RecordsChange,
-                AppRight::WorkspaceChange,
+                PluginRight::ChatsRead,
+                PluginRight::ChatsChange,
+                PluginRight::ChatsReadEverywhere,
+                PluginRight::ChatsChangeEverywhere,
+                PluginRight::IssuesChange,
+                PluginRight::IssuesChangeEverywhere,
+                PluginRight::ArtifactsChange,
+                PluginRight::RecordsChange,
+                PluginRight::WorkspaceChange,
             ][..],
         ),
         ("full", &[][..]),
         ("silent", &[][..]),
-        ("chatty", &[AppRight::ChatsRead, AppRight::ChatsChange][..]),
-        ("signed", &[AppRight::RecordsRead][..]),
-        ("muted", &[AppRight::ChatsRead, AppRight::ChatsChange][..]),
+        (
+            "chatty",
+            &[PluginRight::ChatsRead, PluginRight::ChatsChange][..],
+        ),
+        ("signed", &[PluginRight::RecordsRead][..]),
+        (
+            "muted",
+            &[PluginRight::ChatsRead, PluginRight::ChatsChange][..],
+        ),
         ("roaming", &[][..]),
         (
             "quiet",
-            &[AppRight::IssuesChange, AppRight::IssuesChangeEverywhere][..],
+            &[
+                PluginRight::IssuesChange,
+                PluginRight::IssuesChangeEverywhere,
+            ][..],
         ),
         (
             "helper",
             &[
-                AppRight::IssuesChange,
-                AppRight::ArtifactsChange,
-                AppRight::WorkspaceChange,
+                PluginRight::IssuesChange,
+                PluginRight::ArtifactsChange,
+                PluginRight::WorkspaceChange,
             ][..],
         ),
-        ("opener", &[AppRight::WorkspaceChange][..]),
+        ("opener", &[PluginRight::WorkspaceChange][..]),
     ] {
         let package = store.load(&app(id)).unwrap().unwrap();
         let held: Vec<_> = package

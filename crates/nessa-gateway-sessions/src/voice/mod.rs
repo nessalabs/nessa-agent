@@ -10,8 +10,8 @@ mod reads;
 use std::sync::Arc;
 
 use nessa_contract_sessions::methods::{
-    VoiceEndCall, VoiceForgetKey, VoiceRead, VoiceRenewCall, VoiceSaveKey, VoiceStartCall,
-    VoiceStatus,
+    VoiceCallTool, VoiceDeleteKey, VoiceEndCall, VoiceGetStatus, VoiceRenewCall, VoiceSetKey,
+    VoiceStartCall,
 };
 use nessa_gateway_frame::{Caller, Refused, Routes};
 
@@ -30,11 +30,11 @@ impl VoiceArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<VoiceStatus, _>(&area)
-            .on::<VoiceSaveKey, _>(&area)
-            .on::<VoiceForgetKey, _>(&area)
+            .on::<VoiceGetStatus, _>(&area)
+            .on::<VoiceSetKey, _>(&area)
+            .on::<VoiceDeleteKey, _>(&area)
             .on::<VoiceStartCall, _>(&area)
-            .on::<VoiceRead, _>(&area)
+            .on::<VoiceCallTool, _>(&area)
             .on::<VoiceRenewCall, _>(&area)
             .on::<VoiceEndCall, _>(&area)
     }

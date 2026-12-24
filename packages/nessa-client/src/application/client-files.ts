@@ -1,6 +1,6 @@
 import { appliedOf, type Applied, type CallFailure } from "../domain/model/call.js"
 import { bounds } from "../generated/product.js"
-import type { ArtifactReadParams, ArtifactReadResult } from "../generated/product.js"
+import type { ArtifactsReadParams, ArtifactsReadResult } from "../generated/product.js"
 import type { AttachmentUploadTransport } from "../ports/attachment-upload.js"
 import type { Clock } from "../ports/clock.js"
 import type { McpResourceTransport } from "../ports/mcp-resource-fetch.js"
@@ -41,7 +41,7 @@ export type FileUpload = {
   readonly bytes: Blob
 }
 
-export type HeldFileParams = Omit<ArtifactReadParams, "offset" | "maxBytes">
+export type HeldFileParams = Omit<ArtifactsReadParams, "offset" | "maxBytes">
 
 export type AppResourceParams = {
   readonly ticket: string
@@ -71,9 +71,9 @@ export interface ClientFiles extends ChatFiles {
 export type ChatFileParts = {
   readonly upload: AttachmentUploadTransport
   readonly readRange: (
-    range: ArtifactReadParams,
+    range: ArtifactsReadParams,
     options: FileOptions,
-  ) => Promise<ArtifactReadResult>
+  ) => Promise<ArtifactsReadResult>
   readonly clock: Clock
 }
 
@@ -81,7 +81,7 @@ export type FileParts = ChatFileParts & { readonly resources: McpResourceTranspo
 
 const UPLOAD = "PUT /attachments"
 const RESOURCE = "GET /mcp-resources"
-const READ = "artifact.read"
+const READ = "artifacts.read"
 
 const failed = (method: string, reason: CallFailure, applied: Applied, cause?: unknown) =>
   new CallFailed(method, reason, applied, { cause })
@@ -130,7 +130,13 @@ const mismatched = (method: string, applied: Applied) =>
   failed(method, "unreadable", applied, new FileMismatch())
 
 function heldFile(file: HeldFileParams): HeldFileParams {
-  const { conversationId, artifactId, digest, mimeType, size } = file
+  const {
+    sessionId: conversationId,
+    artifactId,
+    digest,
+    mediaType: mimeType,
+    size,
+  } = file
   if ((conversationId === undefined) === (artifactId === undefined))
     throw new TypeError("Name a conversation or an artifact, and not both")
   if (conversationId !== undefined && !conversationIdPattern.test(conversationId))
@@ -143,19 +149,18 @@ function heldFile(file: HeldFileParams): HeldFileParams {
     throw new TypeError("Media type must be lowercase, without parameters")
   if (!validSize(size, MAX_UPLOAD_BYTES))
     throw new TypeError(`Size must be 1-${MAX_UPLOAD_BYTES} bytes`)
-  const holder = conversationId === undefined ? { artifactId } : { conversationId }
-  return { ...holder, digest, mimeType, size }
+  const holder = conversationId === undefined ? { artifactId } : { sessionId }
+  return { ...holder, digest, mediaType: mimeType, size }
 }
 
 export function chatFiles({ upload, readRange, clock }: ChatFileParts): ChatFiles {
-  async function rangeWhenFree(range: ArtifactReadParams, options: FileOptions) {
+  async function rangeWhenFree(range: ArtifactsReadParams, options: FileOptions) {
     for (let tried = 0; ; tried++) {
       try {
         return await readRange(range, options)
       } catch (error) {
         const delay = HELD_FILE_BUSY_RETRY_DELAYS_MS[tried]
-        if (refusalCode(error) !== "temporarily_unavailable" || delay === undefined)
-          throw error
+        if (refusalCode(error) !== "busy" || delay === undefined) throw error
         await wait(clock, delay, options.signal).catch((reason: unknown) => {
           throw failed(READ, "cancelled", "no", reason)
         })
@@ -196,7 +201,7 @@ export function chatFiles({ upload, readRange, clock }: ChatFileParts): ChatFile
     },
     async read(file: HeldFileParams, options: FileOptions = {}) {
       const asked = heldFile(file)
-      const { size, digest, mimeType } = asked
+      const { size, digest, mediaType: mimeType } = asked
       const { signal } = options
       const bytes = new Uint8Array(size)
       for (let offset = 0; offset < size; offset += HELD_FILE_RANGE_BYTES) {

@@ -1,7 +1,7 @@
 # What an installed app owns, and what it may use
 
 An installed app signs in with a credential the owner issued it
-(`apps.issueCredential`). It signs in as a principal of its own,
+(`plugins.issueCredential`). It signs in as a principal of its own,
 `app:<hash of owner, organization, audience, app>`. That principal is the
 boundary: whatever the app makes is owned by it, and the access policy lets a
 principal reach only what it owns. This page says which resources that covers
@@ -12,10 +12,10 @@ owner sees and ends what it does.
 
 | Resource | How it is the app's | What the owner can do |
 | --- | --- | --- |
-| Conversations | `conversation.create` from the app's session makes one owned by its principal. The owner's list never shows it, and another app cannot find it. | `apps.installed` counts each app's conversations and how many are running. `apps.stop` stops the running ones. Revoking stops them, and uninstalling deletes them. |
+| Conversations | `sessions.create` from the app's session makes one owned by its principal. The owner's list never shows it, and another app cannot find it. | `plugins.list` counts each app's conversations and how many are running. `plugins.stopSessions` stops the running ones. Revoking stops them, and uninstalling deletes them. |
 | Turns and their history | They live in the app's conversations, so they are owned by the app too. Each command records the app's principal, and the owner's credential when the owner stopped or deleted it. | The same as for conversations. |
 | Its records | JSON values under keys, kept with the installed package ([plugin records](../../design/features/gateway/plugin-records.md)). Its page reads and writes them with `records.change` left on (`records.read` only reads), and so do agents in chats made for it. No other app's page or agent reaches them. | Turn `records.change` off, which keeps them and refuses every call. Uninstalling deletes them with the package. |
-| Its credential | One live credential per app, holding exactly the rights its package requested and the owner approved at install. | Revoke it (`apps.revokeCredentials`). Uninstall revokes it first. |
+| Its credential | One live credential per app, holding exactly the rights its package requested and the owner approved at install. | Revoke it (`plugins.revokeCredentials`). Uninstall revokes it first. |
 
 ## Used, never owned
 
@@ -43,7 +43,7 @@ conversations, and only as policy allows:
   the person owns it, and it goes with the project at uninstall.
 - **Saved artifacts.** An app may save a small text file (markdown or plain,
   at most 8 KiB, so one request fits one frame) only in its own project, and only with
-  `artifacts.change` left on (`artifact.save`, `app_call.right`). Each save
+  `artifacts.change` left on (`artifacts.create`, `app_call.right`). Each save
   starts a chat there, the person's and made for the app like the lead, and
   records the file as version 1 of a new artifact. The record's actor is the
   person the app acts for, with the app's id beside it
@@ -54,7 +54,7 @@ conversations, and only as policy allows:
 An app's session is served only the methods its rights name, and only a method
 the Product manifest gives a `right`
 ([rights by group](../../design/features/gateway/plugin-rights.md)).
-Everything else is `forbidden`: terminals, windows, settings, credentials,
+Everything else is `not_allowed`: terminals, windows, settings, credentials,
 notices, MCP connectors, workspaces, cloud boxes, timers and webhooks. None of
 these is app-owned by default. Giving an app one later is a `right` on the
 method in the manifest, which the owner approves, never a side effect of
@@ -69,9 +69,9 @@ conversation service asks where a create or a send takes effect, once a
 replay of a call that already took effect has been answered:
 
 - An app keeps at most **10,000** conversations. One more
-  `conversation.create` is refused `app_limit_reached` until it deletes one.
+  `sessions.create` is refused `plugin_limit_reached` until it deletes one.
 - At most **32** of them run at a time. A send or steer that would start a
-  33rd run is refused `app_limit_reached` until one ends. A call that starts
+  33rd run is refused `plugin_limit_reached` until one ends. A call that starts
   no run, such as a send to a conversation already running, is not held back.
 
 ```text
@@ -79,7 +79,7 @@ create / send (not a replay) ──▶ an app's principal? ── no ──▶ g
     └─ yes ─▶ take the app's gate, held until the create or send has landed
               fenced? ──────────────────────────────── yes ─▶ revoked
               a message to a chat already at work? ── yes ─▶ go on, nothing spent
-              Cedar appCredential.use(kept, running) ─ no ──▶ app_limit_reached
+              Cedar appCredential.use(kept, running) ─ no ──▶ plugin_limit_reached
               go on, counted kept or running from now
 ```
 
@@ -103,11 +103,11 @@ sequenceDiagram
     participant G as Gateway
     participant C as Conversation service
     Owner->>S: Stop
-    S->>G: apps.stop
+    S->>G: plugins.stopSessions
     G->>C: stop_principal, as the app
     C-->>G: stopped N, each settled
     Owner->>S: Uninstall
-    S->>G: apps.uninstall
+    S->>G: plugins.uninstall
     G->>G: revoke the app's credential
     G->>C: fence_principal (waits for any admitted call to land)
     G->>C: delete_principal, as the app
@@ -115,13 +115,13 @@ sequenceDiagram
     G-->>S: removed
 ```
 
-- **Stop** (`apps.stop`) closes every conversation the app has at work. A
+- **Stop** (`plugins.stopSessions`) closes every conversation the app has at work. A
   message on its way finishes landing first and settles on the stopped
   agent, and what was queued goes with it. The app keeps its credential.
-- **Revoke** (`apps.revokeCredentials`) ends its credential, so its session
+- **Revoke** (`plugins.revokeCredentials`) ends its credential, so its session
   is closed at its next request. Then it fences the app, so nothing more of
   it is admitted, and stops what it left running.
-- **Uninstall** (`apps.uninstall`) revokes and fences, then deletes every
+- **Uninstall** (`plugins.uninstall`) revokes and fences, then deletes every
   conversation the app kept, then removes its package. A conversation is
   deleted once its tombstone is written: from then on it is gone to every
   command, and the service finishes its erasure itself. If its conversations

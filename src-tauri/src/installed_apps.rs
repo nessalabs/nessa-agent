@@ -16,13 +16,13 @@
 //!     launcher stopped and removed: one left by an uninstall that failed
 //!     halfway, or made from another client
 //! desktop page ──installed_app_credential (a dynamic app's, from
-//!     apps.issueCredential)──▶ kept in its launcher, this user's alone, with
+//!     plugins.issueCredential)──▶ kept in its launcher, this user's alone, with
 //!     where the gateway publishes its endpoint
 //! watcher ──running set changed──▶ `nessa://installed-apps-changed`
 //! ```
 //!
 //! The gateway is the authority on what is installed; the desktop page reads
-//! a package from it (`apps.read`) and hands it here. The host verifies those
+//! a package from it (`plugins.getPackage`) and hands it here. The host verifies those
 //! bytes itself before writing a launcher, so a page cannot place bytes other
 //! than a package whose digest it named. An app's page has no gateway
 //! credential and no command to call, and keeps running with Nessa's main

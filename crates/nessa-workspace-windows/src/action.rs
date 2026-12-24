@@ -1,6 +1,6 @@
 //! One change a person's agent, or a person's CLI, asks a desktop window to
 //! make to what it shows (`arrange_window`, `close_pane`,
-//! `workspace.arrange`, `workspace.closePane`).
+//! `window.arrange`, `window.closePane`).
 //!
 //! The window is the authority for its layout, so an action is a request the
 //! window carries out by its own rules, the ones a click or a shortcut

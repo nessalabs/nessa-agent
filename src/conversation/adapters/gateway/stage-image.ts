@@ -14,7 +14,7 @@ import {
   storedAttachment,
   type ClientFiles,
   type ClientGroups,
-  type ConversationErrorCode,
+  type SessionErrorCode,
   type UploadRefusalCode,
   type StoredAttachment,
   type UploadedFileAttachment,
@@ -40,17 +40,17 @@ type StagingFailure = AttachmentStagingError["reason"]
 
 const refusals: Readonly<
   Record<UploadRefusalCode, StagingFailure> &
-    Partial<Record<ConversationErrorCode, StagingFailure>>
+    Partial<Record<SessionErrorCode, StagingFailure>>
 > = {
-  attachment_capacity: "busy",
-  temporarily_unavailable: "busy",
-  attachment_storage_unavailable: "unavailable",
+  attachment_limit_reached: "busy",
+  busy: "busy",
+  unavailable: "unavailable",
   storage_unavailable: "unavailable",
   audit_unavailable: "unavailable",
   agent_not_configured: "unavailable",
-  conversation_not_found: "unavailable",
+  session_not_found: "unavailable",
   ticket_invalid: "unavailable",
-  conversation_deleted: "conversation-deleted",
+  session_deleted: "conversation-deleted",
   image_input_unsupported: "image-input-unsupported",
   unsupported_image: "unsupported-image",
   image_too_large: "too-large",
@@ -84,7 +84,7 @@ function stagingFailure(error: unknown): AttachmentStagingError {
   if (
     error instanceof CallFailed &&
     error.reason === "timed_out" &&
-    error.method === ProductMethod.AttachmentBegin
+    error.method === ProductMethod.AttachmentsBeginUpload
   )
     return new AttachmentStagingError("unavailable", error)
   if (error instanceof CallFailed)
@@ -120,7 +120,7 @@ type StagingOptions = {
 }
 
 /**
- * Upload `bytes` into conversation `conversationId` and answer what the
+ * Upload `bytes` into conversation `sessionId` and answer what the
  * gateway stored them as — the one upload every staging shares. Rejects with
  * {@link AttachmentStagingError}, whatever went wrong.
  */
@@ -135,18 +135,18 @@ async function stageStored(
     if (signal.aborted) throw new AttachmentStagingError("interrupted")
     const { digest, mimeType, size } = file
     const beginning = await client().sessions.beginAttachmentUpload(
-      { conversationId, digest, mimeType, size },
+      { sessionId: conversationId, digest, mediaType: mimeType, size },
       { signal },
     )
-    const { ticket, digest: held, mimeType: heldAs, size: heldSize } = beginning
+    const { ticket, digest: held, mediaType: heldAs, size: heldSize } = beginning
     if (ticket === null)
-      return storedAttachment({ digest: held, mimeType: heldAs, size: heldSize })
+      return storedAttachment({ digest: held, mediaType: heldAs, size: heldSize })
     for (let attempt = 0; ; attempt++) {
       try {
         return await client().files.upload({ ticket, mimeType, bytes }, { signal })
       } catch (error) {
         const delay = BUSY_RETRY_DELAYS_MS[attempt]
-        const busy = refusalCode(error) === "temporarily_unavailable"
+        const busy = refusalCode(error) === "busy"
         if (!busy || delay === undefined || signal.aborted) throw error
         await wait(delay)
       }
@@ -174,7 +174,7 @@ export async function stageImage(
 }
 
 /**
- * Upload any file into conversation `conversationId`, which must already
+ * Upload any file into conversation `sessionId`, which must already
  * exist on the gateway, and answer the original stored input a message names
  * it by (`conversation.prepare`'s `uploads`): what the gateway stored, under
  * the name the person sees. The gateway places it where the agent works —
@@ -191,5 +191,5 @@ export async function stageFile(
 ): Promise<UploadedFileAttachment> {
   const { name, ...described } = file
   const stored = await stageStored(client, conversationId, described, bytes, options)
-  return { digest: stored.digest, mimeType: stored.mimeType, size: stored.size, name }
+  return { digest: stored.digest, mediaType: stored.mimeType, size: stored.size, name }
 }

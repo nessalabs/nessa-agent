@@ -240,9 +240,9 @@ describe("a live world", { skip: noGateway }, () => {
           (await admin.connection.get()).principalId,
         )
         const shown = await newChat(app, { agent: "codex" })
-        await sendText(app, shown.conversationId, "from the app")
+        await sendText(app, shown.sessionId, "from the app")
         const hidden = await newChat(admin, { agent: "codex" })
-        await sendText(admin, hidden.conversationId, "from the credential")
+        await sendText(admin, hidden.sessionId, "from the credential")
         const window = await owner.window()
         await window.page.getByText("from the app").first().waitFor({ timeout: 30_000 })
         assert.equal(await window.page.getByText("from the credential").count(), 0)
@@ -272,13 +272,13 @@ describe("a live world", { skip: noGateway }, () => {
       })
       await assert.rejects(agent.queueTurn({ steps: [] }), /has not played/)
       const created = await newChat(client, { agent: "codex" })
-      const prepared = await preparedMessage(created.conversationId, "hello")
+      const prepared = await preparedMessage(created.sessionId, "hello")
       await client.chat.send(prepared)
       const deadline = Date.now() + 60_000
       let said = ""
       while (Date.now() < deadline) {
         const view = await second.sessions.get({
-          conversationId: created.conversationId,
+          sessionId: created.sessionId,
         })
         said = JSON.stringify(view.messages)
         if (said.includes("queued reply")) break
@@ -315,12 +315,11 @@ describe("a live world", { skip: noGateway }, () => {
         steps: [{ do: "text", chunks: ["claude ", "reply"] }, { do: "end" }],
       })
       const created = await newChat(client, { agent: "claude" })
-      await sendText(client, created.conversationId, "hello")
+      await sendText(client, created.sessionId, "hello")
       const said = await waitFor(
         async () =>
           JSON.stringify(
-            (await client.sessions.get({ conversationId: created.conversationId }))
-              .messages,
+            (await client.sessions.get({ sessionId: created.sessionId })).messages,
           ),
         (text) => text.includes("claude reply"),
         AbortSignal.timeout(60_000),
@@ -355,12 +354,11 @@ describe("a live world", { skip: noGateway }, () => {
         steps: [{ do: "text", chunks: ["opencode ", "reply"] }, { do: "end" }],
       })
       const created = await newChat(client, { agent: "opencode" })
-      await sendText(client, created.conversationId, "hello")
+      await sendText(client, created.sessionId, "hello")
       const said = await waitFor(
         async () =>
           JSON.stringify(
-            (await client.sessions.get({ conversationId: created.conversationId }))
-              .messages,
+            (await client.sessions.get({ sessionId: created.sessionId })).messages,
           ),
         (text) => text.includes("opencode reply"),
         AbortSignal.timeout(60_000),
@@ -394,12 +392,11 @@ describe("a live world", { skip: noGateway }, () => {
         steps: [{ do: "text", chunks: ["kiro ", "reply"] }, { do: "end" }],
       })
       const created = await newChat(client, { agent: "kiro" })
-      await sendText(client, created.conversationId, "hello")
+      await sendText(client, created.sessionId, "hello")
       const said = await waitFor(
         async () =>
           JSON.stringify(
-            (await client.sessions.get({ conversationId: created.conversationId }))
-              .messages,
+            (await client.sessions.get({ sessionId: created.sessionId })).messages,
           ),
         (text) => text.includes("kiro reply"),
         AbortSignal.timeout(60_000),
@@ -486,8 +483,8 @@ describe("a live world", { skip: noGateway }, () => {
           asked.appPlaced.find((each) => each.appId === "hosted-app")?.digest,
           asked.appConfirms[0].digest,
         )
-        const installed = (await (await owner.client()).plugins.list()).apps.map(
-          (app) => app.appId,
+        const installed = (await (await owner.client()).plugins.list()).items.map(
+          (app) => app.pluginId,
         )
         assert.deepEqual(installed, ["hosted-app"])
         assert.deepEqual(hosted.errors(), [])

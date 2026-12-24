@@ -3,16 +3,15 @@ use crate::infrastructure::{Monotonic, Wall};
 use nessa_auth::adapters::pairing::{NativeIdentity, NativeTransport, OsEntropy};
 use nessa_client_core::retained::{ReaderAccess, ReaderRole, RetainedCache};
 use nessa_contract_sessions::shapes::{
-    CompactionReportingSupport, ConversationAgentFeatures, ConversationCapabilities,
-    ConversationLifecycle, ConversationLifecyclePhase, ConversationMessage,
-    ConversationMessageStatus, ConversationView, ElicitationForwardingSupport,
-    IncomingElicitationSupport, ModelSwitchReportingSupport, NativeHookSuppressionSupport,
-    PermissionDeferralSupport, PermissionDenialSupport, PolicyCloseSessionSupport,
-    PolicyEndTurnSupport, PreToolPolicySupport,
+    CompactionReportingSupport, ElicitationForwardingSupport, IncomingElicitationSupport,
+    ModelSwitchReportingSupport, NativeHookSuppressionSupport, PermissionDeferralSupport,
+    PermissionDenialSupport, PolicyCloseAgentSessionSupport, PolicyEndTurnSupport,
+    PreToolPolicySupport, SessionAgentFeatures, SessionCapabilities, SessionLifecycle,
+    SessionLifecyclePhase, SessionMessage, SessionMessageStatus, SessionView,
 };
 use nessa_product_values::{
     limits::{MAX_RECORD_RESPONSE_BYTES, PRODUCT_VERSION},
-    shapes::{ApprovalMode, NativeHooksChoice, ProductSessionReady, SessionChallenge},
+    shapes::{ApprovalMode, ConnectionChallenge, ConnectionReady, NativeHooksChoice},
 };
 use nessa_protocol::pairing::{
     encode_frame, wire::decode_request, EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES,
@@ -86,8 +85,8 @@ fn send(socket: &mut PeerSocket, message: OutgoingMessage) {
 fn request(socket: &mut PeerSocket) -> RequestFrame {
     RequestFrame::decode(&socket.read_text().expect("text request")).unwrap()
 }
-fn ready() -> ProductSessionReady {
-    ProductSessionReady {
+fn ready() -> ConnectionReady {
+    ConnectionReady {
         version: PRODUCT_VERSION,
         gateway_id: "gateway".into(),
         build_version: "0.2.1".into(),
@@ -96,26 +95,26 @@ fn ready() -> ProductSessionReady {
         membership_id: "membership".into(),
         credential_id: "credential".into(),
         audience_id: "gateway".into(),
-        expires_at: None,
+        expires_at_seconds: None,
         grants: vec![],
         complete: true,
         methods: vec![],
     }
 }
-fn settled_view(conversation: &str) -> ConversationView {
-    ConversationView {
+fn settled_view(conversation: &str) -> SessionView {
+    SessionView {
         model_change: None,
         model_change_effect: None,
         usage_limit_auto_continue: None,
         model: "model".into(),
-        conversation_id: conversation.into(),
+        session_id: conversation.into(),
         revision: "rev".into(),
         server_now_ms: 1,
         sandbox: None,
         side_of: None,
-        messages: vec![ConversationMessage {
+        messages: vec![SessionMessage {
             uploads: None,
-            execution_id: "exec".into(),
+            turn_id: "exec".into(),
             turn: 0,
             user_text: "settled".into(),
             retried: None,
@@ -127,10 +126,10 @@ fn settled_view(conversation: &str) -> ConversationView {
             attachments: Vec::new(),
             files: Vec::new(),
             artifact: None,
-            app: None,
+            mcp_app: None,
             agent: None,
             plugin: None,
-            status: ConversationMessageStatus::Completed,
+            status: SessionMessageStatus::Completed,
             error: None,
             authentication_required: None,
             usage_limit: None,
@@ -148,13 +147,13 @@ fn settled_view(conversation: &str) -> ConversationView {
         permissions: Vec::new(),
         tools: Vec::new(),
         plan: None,
-        capabilities: ConversationCapabilities {
+        capabilities: SessionCapabilities {
             queue: false,
             steer: false,
             resume: false,
             permissions: false,
             image_input: false,
-            agent_features: ConversationAgentFeatures {
+            agent_features: SessionAgentFeatures {
                 permission_denial: PermissionDenialSupport::Unknown,
                 native_hook_suppression: NativeHookSuppressionSupport::Unknown,
                 native_hooks: NativeHooksChoice::Off,
@@ -164,12 +163,12 @@ fn settled_view(conversation: &str) -> ConversationView {
                 elicitation_forwarding: ElicitationForwardingSupport::Unknown,
                 pre_tool_policy: PreToolPolicySupport::Unknown,
                 policy_end_turn: PolicyEndTurnSupport::Unknown,
-                policy_close_session: PolicyCloseSessionSupport::Unknown,
+                policy_close_agent_session: PolicyCloseAgentSessionSupport::Unknown,
                 incoming_elicitation: IncomingElicitationSupport::Unknown,
             },
         },
-        lifecycle: ConversationLifecycle {
-            phase: ConversationLifecyclePhase::Absent,
+        lifecycle: SessionLifecycle {
+            phase: SessionLifecyclePhase::Absent,
             failure: None,
             evidence_failure: None,
         },
@@ -244,12 +243,12 @@ fn peer(
             &mut socket,
             OutgoingMessage::Event(
                 EventFrame::push(
-                    nessa_product_values::events::SESSION_CHALLENGE,
-                    &SessionChallenge {
+                    nessa_product_values::events::CONNECTION_CHALLENGED,
+                    &ConnectionChallenge {
                         min_version: PRODUCT_VERSION,
                         max_version: PRODUCT_VERSION,
                         nonce: "nonce".into(),
-                        expires_at: 100,
+                        expires_at_seconds: 100,
                     },
                     0,
                     0,
@@ -260,7 +259,7 @@ fn peer(
         let authentication = request(&mut socket);
         assert_eq!(
             authentication.method,
-            nessa_contract_desk::methods::names::SESSION_AUTHENTICATE
+            nessa_contract_desk::methods::names::CONNECTION_AUTHENTICATE
         );
         send(
             &mut socket,
@@ -280,9 +279,9 @@ fn a_refused_stop_after_a_whole_view_still_asks_status() {
         let opened = request(socket);
         assert_eq!(
             opened.method,
-            nessa_contract_sessions::methods::names::CONVERSATION_FOLLOW_VIEW
+            nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_VIEW
         );
-        let conversation = opened.params["conversationId"].as_str().unwrap().to_owned();
+        let conversation = opened.params["sessionId"].as_str().unwrap().to_owned();
         send(
             socket,
             OutgoingMessage::Response(
@@ -315,7 +314,11 @@ fn a_refused_stop_after_a_whole_view_still_asks_status() {
         );
         send(
             socket,
-            OutgoingMessage::Response(ResponseFrame::failure(&closing.id, "forbidden", "revoked")),
+            OutgoingMessage::Response(ResponseFrame::failure(
+                &closing.id,
+                "not_allowed",
+                "revoked",
+            )),
         );
         assert!(socket.client_shut(), "a refused stop drops the socket");
     });

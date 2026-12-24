@@ -1,4 +1,4 @@
-//! Mandatory authenticated product WebSocket profile served at `/session`.
+//! Mandatory authenticated product WebSocket profile served at `/connection`.
 //!
 //! `socket` owns authenticated receive admission and a separate bounded writer.
 //! Its queue/deadline ordering tests live in `tests/product/socket/writer.rs`.
@@ -21,8 +21,8 @@
 //! `turn_timing` notes, on this machine only, how long a send waited for the
 //! first reply text. `nessa doctor` reads that file; nothing is sent.
 //!
-//! `shared_chat` reads a peer cache into `conversation.list` and
-//! `conversation.read` for the owner's own surface. The cache stays its own
+//! `shared_chat` reads a peer cache into `sessions.list` and
+//! `sessions.get` for the owner's own surface. The cache stays its own
 //! database. A write on that chat is refused here; the grantor is not called.
 
 mod acting;

@@ -64,9 +64,8 @@ export default story(
     await sendText(client, conversationId, prompt)
 
     const rowQuestions = async () => {
-      const { conversations } = await client.sessions.list()
-      return conversations.find((each) => each.conversationId === conversationId)
-        ?.questions
+      const { items: conversations } = await client.sessions.list()
+      return conversations.find((each) => each.sessionId === conversationId)?.questions
     }
     const waiting = await waitFor(
       rowQuestions,
@@ -74,7 +73,7 @@ export default story(
       abort,
       "three-page question to appear on conversation row",
     )
-    const questionId = waiting?.[0]?.question
+    const questionId = waiting?.[0]?.questionSetId
     assert.ok(questionId)
 
     const window = await people.owner.window("chromium")
@@ -176,7 +175,7 @@ export default story(
       const { turn } = await waitForTurn(
         client,
         conversationId,
-        new Set([firstTurn.executionId]),
+        new Set([firstTurn.turnId]),
         prompt,
         abort,
         "three-page question turn to complete after last page",

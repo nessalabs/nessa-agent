@@ -47,7 +47,7 @@ export default story(
             tool: "subscribe",
             arguments: {
               threadId: "${thread.threadId}",
-              executionId: "${thread.executionId}",
+              turnId: "${thread.turnId}",
             },
           },
           save: "waited",
@@ -56,8 +56,8 @@ export default story(
           do: "text",
           chunks: [
             FIRST_PREFIX,
-            "${thread.threadId} ${thread.executionId} ",
-            "${again.threadId} ${again.executionId}",
+            "${thread.threadId} ${thread.turnId} ",
+            "${again.threadId} ${again.turnId}",
             " | ${changed.error} | ",
             "${waited.turn.reply}",
           ],
@@ -93,20 +93,20 @@ export default story(
     )
     assert.equal(againExecution, executionId, "a retry sent the first message again")
     assert.ok(
-      changed.startsWith("request_conflict"),
+      changed.startsWith("request_reused"),
       `another text under the same requestId was not refused: ${changed}`,
     )
     assert.ok(reply.includes("Mock reply."), `subscribe did not take the reply: ${reply}`)
 
-    const child = await client.sessions.get({ conversationId: childId })
+    const child = await client.sessions.get({ sessionId: childId })
     const firsts = child.messages.filter(
       (each) => each.userText === "first work for the child",
     )
     assert.equal(firsts.length, 1, "the first message is the child's one turn")
     assert.equal(child.messages.length, 1, "nothing else was sent to the child")
-    assert.equal(firsts[0].executionId, executionId)
-    assert.equal(firsts[0].agent?.conversationId, parentId)
-    assert.equal(firsts[0].agent?.executionId, turn.executionId)
+    assert.equal(firsts[0].turnId, executionId)
+    assert.equal(firsts[0].agent?.sessionId, parentId)
+    assert.equal(firsts[0].agent?.turnId, turn.turnId)
     assert.deepEqual(window.errors(), [])
   },
 )

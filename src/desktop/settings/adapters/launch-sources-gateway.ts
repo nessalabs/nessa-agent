@@ -61,7 +61,7 @@ export function waitsForRestart(row: LaunchSourceRow): boolean {
 
 export function launchSourceRows(listed: AgentsListResult): readonly LaunchSourceRow[] {
   const names = new Map(agentChoices().map((choice) => [choice.id, choice.name]))
-  const started = new Map(listed.agents.map((agent) => [agent.agent, agent.launchSource]))
+  const started = new Map(listed.items.map((agent) => [agent.agent, agent.launchSource]))
   return listed.launchSources.map((choice) => ({
     agent: choice.agent,
     name: names.get(choice.agent) ?? choice.agent,

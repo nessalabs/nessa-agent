@@ -308,7 +308,7 @@ mod tests {
     };
     use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_product_values::shapes::ConversationErrorCode;
+    use nessa_product_values::shapes::SessionErrorCode;
     use nessa_session_view::domain::{
         ConversationApprovalMode, ConversationId, ConversationModelId,
     };
@@ -347,7 +347,7 @@ mod tests {
             origin: SwitchOrigin::SwitchAgent,
             prior_mode: ConversationApprovalMode::Ask,
             target_mode: ConversationApprovalMode::Ask,
-            failure_code: Some(ConversationErrorCode::AgentUnavailable),
+            failure_code: Some(SessionErrorCode::AgentUnavailable),
             prior_identity: ProviderIdentity::new("claude", "one", "1").unwrap(),
             catalog_identity: ProviderIdentity::new("codex", "two", "1").unwrap(),
             requested_identity: None,
@@ -506,7 +506,7 @@ mod tests {
     #[tokio::test]
     async fn switch_evidence_survives_replay_and_rejects_a_conflicting_restored_record() {
         use crate::application::{ConversationAgentSwitchState, SwitchOrigin};
-        use nessa_product_values::shapes::ConversationErrorCode;
+        use nessa_product_values::shapes::SessionErrorCode;
         use nessa_session_view::domain::ConversationModelId;
         use nessa_types::agents::AgentId;
 
@@ -528,7 +528,7 @@ mod tests {
             origin: SwitchOrigin::SetModelFallback,
             prior_mode: ConversationApprovalMode::Full,
             target_mode: ConversationApprovalMode::Ask,
-            failure_code: Some(ConversationErrorCode::AgentSignInRequired),
+            failure_code: Some(SessionErrorCode::AgentSignInRequired),
             prior_identity: ProviderIdentity::new("gateway-test", "test", "test").unwrap(),
             catalog_identity: target.clone(),
             requested_identity: Some(target),

@@ -249,7 +249,7 @@ use a temporary folder where the real store needs one.
   project's issues come from), with nine handlers. `making.rs` holds the order of
   making one. Cedar decides inside the service. `refused_channel` in
   nessa-conversation is the one owner of what a refusal is called and whether it
-  changed anything; `owner.transfer`, still in the gateway, asks it too. Whether
+  changed anything; `owners.set`, still in the gateway, asks it too. Whether
   the gateway runs an agent is the service's alone to say.
 - `changes`: `ChatChanges` and its four handlers. The service asks Cedar and
   records the decision itself, so there is no door.
@@ -295,7 +295,7 @@ use a temporary folder where the real store needs one.
   `WebhookPlaces`.
 - Four chat methods are still answered by the socket itself: the ones that
   follow a chat. So are the five that read saved records and the catalogue
-  (`conversation.recordsHead` and `recordsPage`, `conversation.catalogueHead`,
+  (`sessions.getRecordsHead` and `recordsPage`, `sessions.getCatalogHead`,
   `catalogueManifest` and `catalogueResolve`). Those five hold their place in the
   source until the answer has left the socket, and write a size-capped answer
   straight to text. A handler that gives back an answer can do neither, and no
@@ -308,15 +308,15 @@ use a temporary folder where the real store needs one.
   says that it has none.
 - A gateway without voice does the same for a voice request whose params don't
   have the shape of the schema: they are refused as such, before it says that
-  there is no voice. `voice.status` and
-  `voice.forgetKey` take params left out or null as none, like every method that
+  there is no voice. `voice.getStatus` and
+  `voice.deleteKey` take params left out or null as none, like every method that
   has none.
-- `decision.log`, `decision.overview`, `decision.helperSettings`,
-  `decision.helperQueue`, `conversation.list` and `conversation.observe` need no
+- `decisions.listSettled`, `decisions.getOverview`, `decisions.getHelper`,
+  `decisions.getHelperQueue`, `sessions.list` and `sessions.listAll` need no
   params, so they take null as none too. Before,
   each refused it.
-- A refused `conversation.pauseAutoPick`, `decision.explain`, `decision.setHelper`,
-  `decision.showAnyway`, `decision.forgetNote` or `rule.change` now says that
+- A refused `decisions.setAutoPick`, `decisions.explain`, `decisions.setHelper`,
+  `decisions.showAnyway`, `decisions.deleteHelperNote` or `projects.changeRule` now says that
   nothing happened where that is certain. Before, each said "unknown".
 - A refused project, change or upload method now says that nothing happened where
   that is certain. Before, each change said "unknown".
@@ -328,21 +328,21 @@ use a temporary folder where the real store needs one.
   view reads it there. A request that is refused as invalid no longer says which
   part was.
 - The fifteen methods are answered within a time limit. It is the ordinary 25
-  seconds, except `channel.create` 90, `channel.folderPack` and
-  `channel.folderSeed` 120, `changes.*` and `attachment.begin` 60, and
-  `attachment.write` 180. A change that is waited for no longer still finishes.
+  seconds, except `projects.create` 90, `projects.packFolder` and
+  `projects.writeFolderPack` 120, `changes.*` and `attachments.beginUpload` 60, and
+  `attachments.writeUpload` 180. A change that is waited for no longer still finishes.
 - A chat, a copy, a note and a stop are answered within the time an agent may
   take to start, and the reads and the other new methods here within the ordinary
   25 seconds. Before, they had no limit of the gateway's own. Work that is waited
   for no longer still finishes.
-- A refused `conversation.setProfile` and `conversation.webhook.reset` now say
+- A refused `sessions.setProfile` and `sessions.resetWebhookCursor` now say
   that nothing happened where that is certain. Before, each said "unknown".
-- `conversation.webhook.cursor` with `includeSourceHead` that takes too long is
+- `sessions.getWebhookCursor` with `includeSourceHead` that takes too long is
   refused as every other late method is. Before, it said `read_timeout`.
 - What the way in changes for every method is in
   [its own list](gateway-call.md#what-changes-for-a-person).
 - Everything else answers as before, with the same codes. A reply style sent
-  with `channelId` or `text` as null is still refused, now by the params
+  with `projectId` or `text` as null is still refused, now by the params
   themselves (`x-refuses-null` in the schema).
 
 ## Checks

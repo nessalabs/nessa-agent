@@ -1,5 +1,5 @@
 use nessa_contract_work::methods::{
-    FolderCreateError, FolderDeleteError, FolderMoveError, FolderRenameError,
+    FoldersCreateError, FoldersDeleteError, FoldersMoveError, FoldersRenameError,
 };
 use nessa_gateway_frame::Refused;
 
@@ -35,28 +35,28 @@ macro_rules! changes {
 }
 
 changes! {
-    FolderCreateError {
+    FoldersCreateError {
         FolderNotFound => FolderNotFound,
         ProjectNotFound => ProjectNotFound,
         OtherOwner => DifferentOwner,
         Full => LibraryLimitReached,
-        RequestReused => RequestConflict,
+        RequestReused => RequestReused,
     } never { NameMoved Cycle KindChanged Malformed }
-    FolderRenameError {
+    FoldersRenameError {
         FolderNotFound => FolderNotFound,
-        NameMoved => StaleChange,
-        RequestReused => RequestConflict,
+        NameMoved => RevisionMoved,
+        RequestReused => RequestReused,
     } never { ProjectNotFound Cycle OtherOwner Full KindChanged Malformed }
-    FolderMoveError {
+    FoldersMoveError {
         FolderNotFound => FolderNotFound,
         ProjectNotFound => ProjectNotFound,
         Cycle => FolderCycle,
         OtherOwner => DifferentOwner,
         Full => LibraryLimitReached,
-        RequestReused => RequestConflict,
+        RequestReused => RequestReused,
     } never { NameMoved KindChanged Malformed }
-    FolderDeleteError {
+    FoldersDeleteError {
         FolderNotFound => FolderNotFound,
-        RequestReused => RequestConflict,
+        RequestReused => RequestReused,
     } never { ProjectNotFound NameMoved Cycle OtherOwner Full KindChanged Malformed }
 }

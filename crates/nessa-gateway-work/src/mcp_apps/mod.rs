@@ -7,16 +7,16 @@ use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
 use nessa_agent_domain::mcp_apps::{APP_MIME_TYPE, MAX_UI_URI_BYTES};
 use nessa_contract_work::methods::{
-    McpCallTool, McpCallToolError, McpReadResource, McpReadResourceError, McpReleaseApp,
-    McpReleaseAppError, McpSendMessage, McpSendMessageError, McpUpdateModelContext,
-    McpUpdateModelContextError,
+    McpAppsCallTool, McpAppsCallToolError, McpAppsGetResource, McpAppsGetResourceError,
+    McpAppsRelease, McpAppsReleaseError, McpAppsSendMessage, McpAppsSendMessageError,
+    McpAppsSetModelContext, McpAppsSetModelContextError,
 };
 use nessa_contract_work::{
     limits::{MAX_MCP_CONTEXT_BYTES, MIN_MCP_MESSAGE_CHARACTERS},
     shapes::{
-        McpAppReference, McpCallToolParams, McpCallToolResult, McpReadResourceParams,
-        McpReadResourceResult, McpReleaseAppParams, McpSendMessageParams, McpSendMessageResult,
-        McpUpdateModelContextParams,
+        McpAppReference, McpAppsCallToolParams, McpAppsCallToolResult, McpAppsGetResourceParams,
+        McpAppsGetResourceResult, McpAppsReleaseParams, McpAppsSendMessageParams,
+        McpAppsSendMessageResult, McpAppsSetModelContextParams,
     },
 };
 use nessa_conversation::application::{
@@ -26,7 +26,7 @@ use nessa_conversation::application::{
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_codecs::mcp_apps::names_an_app;
 use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
-use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::shapes::SessionMutationResult;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 
@@ -81,11 +81,11 @@ impl McpAppsArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<McpCallTool, _>(&area)
-            .on::<McpReadResource, _>(&area)
-            .on::<McpSendMessage, _>(&area)
-            .on::<McpUpdateModelContext, _>(&area)
-            .on::<McpReleaseApp, _>(&area)
+            .on::<McpAppsCallTool, _>(&area)
+            .on::<McpAppsGetResource, _>(&area)
+            .on::<McpAppsSendMessage, _>(&area)
+            .on::<McpAppsSetModelContext, _>(&area)
+            .on::<McpAppsRelease, _>(&area)
     }
 
     fn calls<E>(&self) -> Result<&dyn AppCalls, Refused<E>> {
@@ -111,7 +111,7 @@ fn asked<E>(
     Ok(Asked {
         chat: ConversationId::new(chat).map_err(|_| malformed())?,
         app: McpAppRef {
-            execution_id: app.execution_id,
+            execution_id: app.turn_id,
             tool_id: app.tool_id,
             instance_id: app.instance_id,
         },
@@ -131,26 +131,26 @@ fn is_name(value: &str) -> bool {
     !value.is_empty() && value.len() <= MAX_MCP_NAME_BYTES
 }
 
-fn done(request_id: String) -> ConversationMutationResult {
-    ConversationMutationResult {
+fn done(request_id: String) -> SessionMutationResult {
+    SessionMutationResult {
         request_id,
         applied: true,
     }
 }
 
 #[async_trait]
-impl Handle<McpCallTool> for McpAppsArea {
+impl Handle<McpAppsCallTool> for McpAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: McpCallToolParams,
-    ) -> Result<McpCallToolResult, Refused<McpCallToolError>> {
+        params: McpAppsCallToolParams,
+    ) -> Result<McpAppsCallToolResult, Refused<McpAppsCallToolError>> {
         let calls = self.calls()?;
         within(is_name(&params.server) && is_name(&params.tool))?;
         let Asked { chat, app, by } = asked(
             caller,
-            &params.conversation_id,
-            params.app,
+            &params.session_id,
+            params.mount_id,
             params.request_id,
         )?;
         let call = McpAppCall {
@@ -160,23 +160,23 @@ impl Handle<McpCallTool> for McpAppsArea {
             arguments_json: params.arguments_json,
         };
         let result_json = calls.call_tool(chat, by, call).await.map_err(refused)?;
-        Ok(McpCallToolResult { result_json })
+        Ok(McpAppsCallToolResult { result_json })
     }
 }
 
 #[async_trait]
-impl Handle<McpReadResource> for McpAppsArea {
+impl Handle<McpAppsGetResource> for McpAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: McpReadResourceParams,
-    ) -> Result<McpReadResourceResult, Refused<McpReadResourceError>> {
+        params: McpAppsGetResourceParams,
+    ) -> Result<McpAppsGetResourceResult, Refused<McpAppsGetResourceError>> {
         let calls = self.calls()?;
         within(is_name(&params.server) && params.uri.len() <= MAX_UI_URI_BYTES)?;
         let Asked { chat, app, by } = asked(
             caller,
-            &params.conversation_id,
-            params.app,
+            &params.session_id,
+            params.mount_id,
             params.request_id,
         )?;
         let read = McpAppRead {
@@ -185,9 +185,9 @@ impl Handle<McpReadResource> for McpAppsArea {
             uri: params.uri,
         };
         let resource = calls.read_resource(chat, by, read).await.map_err(refused)?;
-        Ok(McpReadResourceResult {
+        Ok(McpAppsGetResourceResult {
             uri: resource.uri,
-            mime_type: APP_MIME_TYPE.into(),
+            media_type: APP_MIME_TYPE.into(),
             size: resource.size as u64,
             sha256: resource.sha256,
             ticket: resource.ticket,
@@ -201,12 +201,12 @@ impl Handle<McpReadResource> for McpAppsArea {
 }
 
 #[async_trait]
-impl Handle<McpSendMessage> for McpAppsArea {
+impl Handle<McpAppsSendMessage> for McpAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: McpSendMessageParams,
-    ) -> Result<McpSendMessageResult, Refused<McpSendMessageError>> {
+        params: McpAppsSendMessageParams,
+    ) -> Result<McpAppsSendMessageResult, Refused<McpAppsSendMessageError>> {
         let calls = self.calls()?;
         let characters = params.text.chars().take(MIN_MCP_MESSAGE_CHARACTERS).count();
         within(
@@ -216,8 +216,8 @@ impl Handle<McpSendMessage> for McpAppsArea {
         )?;
         let Asked { chat, app, by } = asked(
             caller,
-            &params.conversation_id,
-            params.app,
+            &params.session_id,
+            params.mount_id,
             params.request_id,
         )?;
         let message = McpAppMessage {
@@ -229,17 +229,17 @@ impl Handle<McpSendMessage> for McpAppsArea {
             .send_message(chat, by, message)
             .await
             .map_err(refused)?;
-        Ok(McpSendMessageResult { execution_id })
+        Ok(McpAppsSendMessageResult { turn_id })
     }
 }
 
 #[async_trait]
-impl Handle<McpUpdateModelContext> for McpAppsArea {
+impl Handle<McpAppsSetModelContext> for McpAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: McpUpdateModelContextParams,
-    ) -> Result<ConversationMutationResult, Refused<McpUpdateModelContextError>> {
+        params: McpAppsSetModelContextParams,
+    ) -> Result<SessionMutationResult, Refused<McpAppsSetModelContextError>> {
         let calls = self.calls()?;
         let fits = |part: &Option<String>| {
             part.as_ref()
@@ -250,8 +250,8 @@ impl Handle<McpUpdateModelContext> for McpAppsArea {
         )?;
         let Asked { chat, app, by } = asked(
             caller,
-            &params.conversation_id,
-            params.app,
+            &params.session_id,
+            params.mount_id,
             params.request_id.clone(),
         )?;
         let update = McpAppContextUpdate {
@@ -266,17 +266,17 @@ impl Handle<McpUpdateModelContext> for McpAppsArea {
 }
 
 #[async_trait]
-impl Handle<McpReleaseApp> for McpAppsArea {
+impl Handle<McpAppsRelease> for McpAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: McpReleaseAppParams,
-    ) -> Result<ConversationMutationResult, Refused<McpReleaseAppError>> {
+        params: McpAppsReleaseParams,
+    ) -> Result<SessionMutationResult, Refused<McpAppsReleaseError>> {
         let calls = self.calls()?;
         let Asked { chat, app, by } = asked(
             caller,
-            &params.conversation_id,
-            params.app,
+            &params.session_id,
+            params.mount_id,
             params.request_id.clone(),
         )?;
         calls.release(chat, by, app).await.map_err(refused)?;

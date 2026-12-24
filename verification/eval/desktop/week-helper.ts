@@ -28,17 +28,17 @@ addEventListener("message", function (event) {
   if (answered) answered(event.data)
 })
 document.getElementById("list").onclick = function () {
-  call("conversation.list", {}).then(function (answer) {
+  call("sessions.list", {}).then(function (answer) {
     var chats = answer.result ? answer.result.conversations : []
-    first = chats.length ? chats[0].conversationId : null
+    first = chats.length ? chats[0].sessionId : null
     document.getElementById("chats").textContent = answer.error ? answer.error.message : "found " + chats.length
   })
 }
 document.getElementById("send").onclick = function () {
   var id = crypto.randomUUID()
   document.getElementById("said").textContent = ""
-  call("conversation.send", {
-    conversationId: first, requestId: id, executionId: id,
+  call("sessions.send", {
+    sessionId: first, requestId: id, turnId: id,
     text: ${JSON.stringify(says)}, attachments: [], files: []
   }).then(function (answer) {
     document.getElementById("said").textContent = answer.error ? answer.error.message : "sent"
@@ -91,8 +91,9 @@ export async function addWeekHelper(
   await allow(ask)
   await answerSetup(page, abort, WEEK_HELPER, true)
   await waitFor(
-    () => owner.plugins.list().then(({ apps }) => apps),
-    (apps) => apps.some((app) => app.appId === WEEK_HELPER && app.setup?.step === "live"),
+    () => owner.plugins.list().then(({ items: apps }) => apps),
+    (apps) =>
+      apps.some((app) => app.pluginId === WEEK_HELPER && app.setup?.step === "live"),
     abort,
     "the plugin to be set up",
   )

@@ -20,7 +20,7 @@ type Waits = { readonly phase: FeedPhase; readonly downBecause?: string }
 
 export function tasksUnavailable({ phase, downBecause }: Waits): boolean {
   const code = phase === "down" || phase === "catchingUp" ? downBecause : undefined
-  return code === "temporarily_unavailable" || code === "issues_unavailable"
+  return code === "busy" || code === "unavailable"
 }
 
 export function waitingWords(copy: Waits): string | undefined {

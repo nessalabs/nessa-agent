@@ -26,13 +26,13 @@ export default story(
     const now = () => world.clock.wallNow()
 
     const wireView = {
-      conversationId: CONVERSATION_ID,
+      sessionId: CONVERSATION_ID,
       revision: "1",
       serverNowMs: now(),
       messages: [
         {
           turn: 0,
-          executionId: "run-1",
+          turnId: "run-1",
           userText: "Plan the release.",
           attachments: [],
           files: [],
@@ -53,7 +53,7 @@ export default story(
       artifacts: [],
       artifactsTotal: 0,
       notes: [],
-      unreadable: [{ id: "3" }, { id: "9", afterExecutionId: "run-1" }],
+      unreadable: [{ id: "3" }, { id: "9", afterTurnId: "run-1" }],
       unreadableTruncated: true,
       handoffs: [],
       permissions: [],
@@ -74,7 +74,7 @@ export default story(
           elicitationForwarding: "unknown",
           preToolPolicy: "unknown",
           policyEndTurn: "unknown",
-          policyCloseSession: "unknown",
+          policyCloseAgentSession: "unknown",
           incomingElicitation: "unknown",
         },
       },
@@ -93,7 +93,7 @@ export default story(
       now,
       conversations: [
         {
-          conversationId: CONVERSATION_ID,
+          sessionId: CONVERSATION_ID,
           title: "Unreadable record",
           preview: "Here is the plan.",
           updatedAtMs: now(),
@@ -103,10 +103,10 @@ export default story(
         },
       ],
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.read") {
+        if (method === "sessions.get") {
           return { ok: true, payload: wireView }
         }
-        if (method === "conversation.followView") {
+        if (method === "sessions.followView") {
           queueMicrotask(() => tellView(emitEvent, params.followId, wireView))
           return { ok: true, payload: {} }
         }

@@ -14,7 +14,7 @@ export default story(
   async (context) => {
     const { owner, opened, sheet } = await saveStudySheetInWindow(context)
     const read = await owner.artifacts.get({
-      conversationId: sheet.conversationId,
+      sessionId: sheet.conversationId,
       artifactId: sheet.artifactId,
     })
     assert.deepEqual(
@@ -30,7 +30,7 @@ export default story(
     )
     assert.equal(read.artifact.version, 1)
     assert.equal(
-      sheet.app,
+      sheet.plugin,
       "student-workspace",
       "PLUGIN-010: the Library row names the app",
     )

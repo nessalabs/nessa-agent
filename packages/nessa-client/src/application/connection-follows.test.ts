@@ -31,7 +31,7 @@ function fixture() {
         errors: ["follow_limit_reached"],
       },
     },
-    sharedRefusals: ["forbidden"],
+    sharedRefusals: ["not_allowed"],
     answerWithinMs: LIMIT_MS,
     words: { changed: "follows.changed", ended: "follows.ended", stop: "follows.stop" },
     readChanged: (payload) => checkedEvent("follows.changed", payload) as FollowChanged,
@@ -173,7 +173,7 @@ const thrown = async (fail: (f: ReturnType<typeof fixture>) => void) => {
 it("[FOLLOW-024|test|turned-down] throws an open that was turned down, with what the method says about its code", async () => {
   for (const [code, listed] of [
     ["follow_limit_reached", true],
-    ["forbidden", true],
+    ["not_allowed", true],
     ["other", false],
   ] as const) {
     const { error, stopped } = await thrown(({ connection }) =>
@@ -193,10 +193,10 @@ it("[FOLLOW-024|test|turned-down] throws an open that was turned down, with what
 
 it("[FOLLOW-024|test|refused] throws the refusal that ended a follow, and says so when it has no reason", async () => {
   const refused = await thrown(({ end }) =>
-    end({ again: false, refusal: { code: "forbidden", details: { by: "rule" } } }),
+    end({ again: false, refusal: { code: "not_allowed", details: { by: "rule" } } }),
   )
   expect(refused.error).toMatchObject({
-    code: "forbidden",
+    code: "not_allowed",
     listed: true,
     details: { by: "rule" },
   })

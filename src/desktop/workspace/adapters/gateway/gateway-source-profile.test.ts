@@ -30,7 +30,7 @@ function ready() {
       model: "claude-opus-5",
       approvalMode: "ask",
       connectorIds: [],
-      boundConversations: 0,
+      boundSessions: 0,
     },
     {
       profileId: "pf_two",
@@ -40,7 +40,7 @@ function ready() {
       model: "gpt-5",
       approvalMode: "ask",
       connectorIds: [],
-      boundConversations: 2,
+      boundSessions: 2,
     },
   )
   const source = gatewaySource({ connect: async () => gateway.client, clock, timing })
@@ -53,7 +53,7 @@ const first = {
   text: "Hello",
   model: { provider: "anthropic", modelId: "claude-opus-5" },
   initiator: "person" as const,
-  start: { channelId: team, title: "Hello" },
+  start: { projectId: team, title: "Hello" },
 }
 
 describe("team chat profiles", () => {
@@ -62,14 +62,14 @@ describe("team chat profiles", () => {
     async (lost) => {
       const { gateway, source } = ready()
       gateway.agentsCatalog = fixtureListing
-      const { channelId } = await gateway.createChannel({
+      const { projectId: channelId } = await gateway.createChannel({
         requestId: "team",
         name: "team",
         owner: { kind: "group", id: "g_team" },
         agent: "claude",
         model: first.model.modelId,
       })
-      gateway.rows.set(chat, { ...row(chat), channelId })
+      gateway.rows.set(chat, { ...row(chat), projectId: channelId })
       gateway.views.set(chat, view(chat, { model: first.model.modelId }))
       gateway.profileBindings.set(chat, "pf_one")
       const store = testStore(source)

@@ -69,7 +69,7 @@ pinned to a place until its first message:
 
 | Fact | Owner |
 | --- | --- |
-| Where the project's new chats start | The root's place (`channel.setHome`), as the window last read it |
+| Where the project's new chats start | The root's place (`projects.setHome`), as the window last read it |
 | Which gateway a draft is kept on | The window's drafts, derived again from that home on every read (`draftsFollowHome`); nothing else picks it |
 | The project's coordinator conversation id | The root channel; its twins are made with the same id and never change it |
 | Where the coordinator chat began | The gateways' lists of chats: a place lists it once it has begun there |

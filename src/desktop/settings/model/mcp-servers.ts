@@ -171,7 +171,7 @@ export type RefusalCode =
   | "malformed"
   | "remoteError"
   | "unreachable"
-  | "unauthorized"
+  | "not_signed_in"
   | "insufficientScope"
   | "sessionCollision"
   | "authorizationHeld"
@@ -181,12 +181,12 @@ export type RefusalCode =
   | "authorizationIncomplete"
 
 /**
- * How a request failed. `forbidden`: this credential may not manage servers.
+ * How a request failed. `not_allowed`: this credential may not manage servers.
  * `unanswered`: no answer this window can read — lost, timed out, or not a
  * refusal it knows — so a write may or may not have been applied.
  */
 export type Failure =
-  | { readonly kind: "forbidden" }
+  | { readonly kind: "not_allowed" }
   | { readonly kind: "unanswered" }
   | {
       readonly kind: "invalid"
@@ -372,7 +372,7 @@ export interface McpServersState {
   readonly limits: McpServersLimits
   /**
    * Whether this credential may manage servers, as the gateway last answered:
-   * a list it gave, or refused as too large to show, says yes; a `forbidden`
+   * a list it gave, or refused as too large to show, says yes; a `not_allowed`
    * refusal says no. Which grant that takes is the gateway's; the window
    * never reads grants.
    */
@@ -551,7 +551,7 @@ export const sentences = {
   changedThere: (fields: readonly string[]) =>
     `Changed elsewhere too, and kept as typed here: ${fields.join(", ")}.`,
   unanswered: "Not confirmed. The list shows where things stand.",
-  forbidden: "Only an administrator can manage MCP servers.",
+  not_allowed: "Only an administrator can manage MCP servers.",
   gone: (name: string) => `${quoted(name)} is no longer stored.`,
   tools: (count: number) =>
     count === 0
@@ -623,7 +623,7 @@ const causes: Record<RefusalCode, string> = {
   malformed: "the server's answer isn't MCP",
   remoteError: "the server answered with an error",
   unreachable: "the server could not be reached",
-  unauthorized: "the server refused the caller",
+  not_signed_in: "the server refused the caller",
   insufficientScope: "the authorization is not broad enough",
   sessionCollision: "the server is already open under another session",
   authorizationHeld: "the previous authorization is still in place",
@@ -706,7 +706,7 @@ function inspectSentence(name: string, failure: Failure, state: McpServersState)
   switch (failure.kind) {
     case "unreachable":
       return `${quoted(name)} could not be reached.`
-    case "unauthorized":
+    case "not_signed_in":
       return `${quoted(name)} refused the caller.`
     case "insufficientScope":
       return `${quoted(name)} needs a broader authorization.`
@@ -746,7 +746,7 @@ function listSentence(failure: Failure, state: McpServersState): string {
   switch (failure.kind) {
     case "configTooLarge":
       return sentences.configFileTooLarge
-    case "forbidden":
+    case "not_allowed":
     case "notConfigured":
     case "reservedName":
       return writeSentence(failure, state)
@@ -787,7 +787,7 @@ function writeSentence(failure: Failure, state: McpServersState): string {
           : sentences.storageUnavailable
     case "auditUnavailable":
       return auditSentence(failure, "change")
-    case "forbidden":
+    case "not_allowed":
       return sentences.forbidden
     case "invalid": {
       // Away from the form, the server is named: it may be one stored by hand.
@@ -800,7 +800,7 @@ function writeSentence(failure: Failure, state: McpServersState): string {
     case "malformed":
     case "remoteError":
     case "unreachable":
-    case "unauthorized":
+    case "not_signed_in":
     case "insufficientScope":
     case "sessionCollision":
     case "unanswered":
@@ -1424,7 +1424,7 @@ function answeredList(
     )
   }
   const { failure } = outcome
-  if (failure.kind === "forbidden") return forbidden(state)
+  if (failure.kind === "not_allowed") return forbidden(state)
   if (failure.kind === "notConfigured")
     return { ...done, list: { phase: "notConfigured" }, form: null, notice: null }
   if (failure.kind === "configTooLarge" && failure.revision !== undefined)
@@ -1478,7 +1478,7 @@ function answeredAuth(
 ): McpServersState {
   const done = { ...state, pending: null }
   if (!outcome.ok) {
-    if (outcome.failure.kind === "forbidden") return forbidden(state)
+    if (outcome.failure.kind === "not_allowed") return forbidden(state)
     return {
       ...done,
       notice: said(failureText(outcome.failure), "write"),
@@ -1563,7 +1563,7 @@ function answeredWrite(
     })
   const { failure } = outcome
   switch (failure.kind) {
-    case "forbidden":
+    case "not_allowed":
       return forbidden(state)
     case "notConfigured":
       return { ...done, list: { phase: "notConfigured" }, form: null, notice: null }
@@ -1954,7 +1954,7 @@ export function mcpServersReducer(
           ...state,
           inspection: { phase: "done", name: running.name, result: outcome.value },
         })
-      if (outcome.failure.kind === "forbidden") return forbidden(state)
+      if (outcome.failure.kind === "not_allowed") return forbidden(state)
       const failed: McpServersState = {
         ...state,
         inspection: {

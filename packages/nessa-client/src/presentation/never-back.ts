@@ -1,13 +1,10 @@
 import type { Following } from "../application/following.js"
-import type {
-  ConversationViewCursor,
-  ConversationViewFollowed,
-} from "../generated/product.js"
+import type { SessionViewCursor, SessionViewFollowed } from "../generated/product.js"
 
 export function neverBack(
-  views: Following<ConversationViewFollowed>,
-  shown: ConversationViewCursor | undefined,
-): Following<ConversationViewFollowed> {
+  views: Following<SessionViewFollowed>,
+  shown: SessionViewCursor | undefined,
+): Following<SessionViewFollowed> {
   let whole = shown
   return {
     [Symbol.asyncIterator]() {
@@ -30,10 +27,7 @@ export function neverBack(
   }
 }
 
-function isBehind(
-  cursor: ConversationViewCursor,
-  shown: ConversationViewCursor,
-): boolean {
+function isBehind(cursor: SessionViewCursor, shown: SessionViewCursor): boolean {
   return (
     cursor.incarnation === shown.incarnation &&
     BigInt(cursor.position) < BigInt(shown.position)

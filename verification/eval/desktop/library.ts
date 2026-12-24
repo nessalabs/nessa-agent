@@ -6,7 +6,7 @@ import { namespaceOf } from "./namespace.ts"
 
 export type LibraryRow = Awaited<
   ReturnType<PersonClient["artifacts"]["list"]>
->["rows"][number]
+>["items"][number]
 
 type LibraryParams = Parameters<PersonClient["artifacts"]["list"]>[0]
 
@@ -28,15 +28,15 @@ export async function libraryRows(
   const rows: LibraryRow[] = []
   let page = await libraryPage(person, ask)
   let whole = page.whole
-  rows.push(...page.rows)
+  rows.push(...page.items)
   while (page.next) {
     page = await person.artifacts.list({
       ...ask,
       sort: ask.sort ?? "newest",
-      cursor: page.next,
+      after: page.next,
     })
     whole &&= page.whole
-    rows.push(...page.rows)
+    rows.push(...page.items)
   }
   return { rows, whole }
 }
@@ -46,7 +46,7 @@ export async function chatRows(
   conversationId: string,
 ): Promise<{ readonly rows: readonly LibraryRow[]; readonly whole: boolean }> {
   const { rows, whole } = await libraryRows(person)
-  return { rows: rows.filter((row) => row.conversationId === conversationId), whole }
+  return { rows: rows.filter((row) => row.sessionId === conversationId), whole }
 }
 
 export function artifactStoreFile(directory: string): string {

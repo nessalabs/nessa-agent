@@ -71,7 +71,7 @@ pub struct ConfigCheck {
 /// `config.json` as one JSON object: read after the runtime configuration's
 /// check, and rewritten whole under `config.json.lock`. Every writer of the
 /// file goes through this one (`agents.mcpServers` here, `native` for
-/// `pairing.setLinking`), so they share one lock, one check and one layout.
+/// `pairings.setLinking`), so they share one lock, one check and one layout.
 pub struct ConfigJson {
     files: Arc<dyn ConfigFiles>,
     check: ConfigCheck,

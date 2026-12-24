@@ -7,216 +7,210 @@ use serde_json::{json, Value};
 use crate::shapes;
 
 pub mod names {
-    pub const PROVIDERS_CLOSE_ISSUE: &str = "providers.closeIssue";
-    pub const PROVIDERS_PROBE: &str = "providers.probe";
-    pub const ARTIFACT_READ: &str = "artifact.read";
-    pub const ARTIFACT_GET: &str = "artifact.get";
-    pub const ARTIFACT_VERSIONS: &str = "artifact.versions";
-    pub const ARTIFACT_LIBRARY: &str = "artifact.library";
-    pub const ARTIFACT_OPENED: &str = "artifact.opened";
-    pub const ARTIFACT_REVISE: &str = "artifact.revise";
-    pub const ARTIFACT_SAVE: &str = "artifact.save";
-    pub const RECORD_LIST: &str = "record.list";
-    pub const RECORD_READ: &str = "record.read";
-    pub const RECORD_WRITE: &str = "record.write";
-    pub const RECORD_DELETE: &str = "record.delete";
-    pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
-    pub const ARTIFACT_REPLIES: &str = "artifact.replies";
-    pub const ARTIFACT_COMMENT: &str = "artifact.comment";
-    pub const ARTIFACT_REPLY: &str = "artifact.reply";
-    pub const ARTIFACT_RESOLVE: &str = "artifact.resolve";
-    pub const MCP_CALL_TOOL: &str = "mcp.callTool";
-    pub const MCP_READ_RESOURCE: &str = "mcp.readResource";
-    pub const MCP_RELEASE_APP: &str = "mcp.releaseApp";
-    pub const MCP_SEND_MESSAGE: &str = "mcp.sendMessage";
-    pub const MCP_UPDATE_MODEL_CONTEXT: &str = "mcp.updateModelContext";
+    pub const ISSUE_PROVIDERS_CLOSE_ISSUE: &str = "issueProviders.closeIssue";
+    pub const ISSUE_PROVIDERS_CHECK: &str = "issueProviders.check";
+    pub const ARTIFACTS_READ: &str = "artifacts.read";
+    pub const ARTIFACTS_GET: &str = "artifacts.get";
+    pub const ARTIFACTS_LIST_VERSIONS: &str = "artifacts.listVersions";
+    pub const ARTIFACTS_LIST: &str = "artifacts.list";
+    pub const ARTIFACTS_MARK_OPENED: &str = "artifacts.markOpened";
+    pub const ARTIFACTS_ADD_VERSION: &str = "artifacts.addVersion";
+    pub const ARTIFACTS_CREATE: &str = "artifacts.create";
+    pub const RECORDS_LIST: &str = "records.list";
+    pub const RECORDS_GET: &str = "records.get";
+    pub const RECORDS_SET: &str = "records.set";
+    pub const RECORDS_DELETE: &str = "records.delete";
+    pub const ARTIFACTS_LIST_COMMENTS: &str = "artifacts.listComments";
+    pub const ARTIFACTS_LIST_REPLIES: &str = "artifacts.listReplies";
+    pub const ARTIFACTS_ADD_COMMENT: &str = "artifacts.addComment";
+    pub const ARTIFACTS_ADD_REPLY: &str = "artifacts.addReply";
+    pub const ARTIFACTS_RESOLVE_COMMENT: &str = "artifacts.resolveComment";
+    pub const MCP_APPS_CALL_TOOL: &str = "mcpApps.callTool";
+    pub const MCP_APPS_GET_RESOURCE: &str = "mcpApps.getResource";
+    pub const MCP_APPS_RELEASE: &str = "mcpApps.release";
+    pub const MCP_APPS_SEND_MESSAGE: &str = "mcpApps.sendMessage";
+    pub const MCP_APPS_SET_MODEL_CONTEXT: &str = "mcpApps.setModelContext";
     pub const MCP_SERVERS_LIST: &str = "mcpServers.list";
     pub const MCP_SERVERS_SAVE: &str = "mcpServers.save";
-    pub const MCP_SERVERS_REMOVE: &str = "mcpServers.remove";
-    pub const MCP_SERVERS_INSPECT: &str = "mcpServers.inspect";
+    pub const MCP_SERVERS_DELETE: &str = "mcpServers.delete";
+    pub const MCP_SERVERS_CHECK: &str = "mcpServers.check";
     pub const MCP_SERVERS_AUTHORIZE: &str = "mcpServers.authorize";
     pub const MCP_SERVERS_REVOKE: &str = "mcpServers.revoke";
-    pub const APPS_TRUSTED: &str = "apps.trusted";
-    pub const APPS_UNTRUST: &str = "apps.untrust";
-    pub const APPS_STARTER: &str = "apps.starter";
-    pub const APPS_REVIEW: &str = "apps.review";
-    pub const APPS_INSTALL: &str = "apps.install";
-    pub const APPS_UPDATE: &str = "apps.update";
-    pub const APPS_INSTALLED: &str = "apps.installed";
-    pub const APPS_READ: &str = "apps.read";
-    pub const APPS_CATALOGUE: &str = "apps.catalogue";
-    pub const APPS_CATALOGUE_READ: &str = "apps.catalogueRead";
-    pub const APPS_UNINSTALL: &str = "apps.uninstall";
-    pub const APPS_APPROVE_VERSION: &str = "apps.approveVersion";
-    pub const APPS_BLOCK_SOURCE: &str = "apps.blockSource";
-    pub const APPS_SET_MOUNTED: &str = "apps.setMounted";
-    pub const APPS_PERMISSIONS: &str = "apps.permissions";
-    pub const APPS_SET_PERMISSION: &str = "apps.setPermission";
-    pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
-    pub const APPS_REVOKE_CREDENTIALS: &str = "apps.revokeCredentials";
-    pub const APPS_STOP: &str = "apps.stop";
-    pub const APPS_TRANSFER_BEGIN: &str = "apps.transferBegin";
-    pub const APPS_TRANSFER_WRITE: &str = "apps.transferWrite";
-    pub const APPS_TRANSFER_READ: &str = "apps.transferRead";
-    pub const GITHUB_LIVE_EVENTS: &str = "github.liveEvents";
-    pub const GITHUB_STATUS: &str = "github.status";
+    pub const PLUGINS_LIST_TRUSTED: &str = "plugins.listTrusted";
+    pub const PLUGINS_REVOKE_TRUST: &str = "plugins.revokeTrust";
+    pub const PLUGINS_CREATE_STARTER: &str = "plugins.createStarter";
+    pub const PLUGINS_REVIEW: &str = "plugins.review";
+    pub const PLUGINS_INSTALL: &str = "plugins.install";
+    pub const PLUGINS_UPDATE: &str = "plugins.update";
+    pub const PLUGINS_LIST: &str = "plugins.list";
+    pub const PLUGINS_GET_PACKAGE: &str = "plugins.getPackage";
+    pub const PLUGINS_LIST_CATALOG: &str = "plugins.listCatalog";
+    pub const PLUGINS_GET_CATALOG_PACKAGE: &str = "plugins.getCatalogPackage";
+    pub const PLUGINS_UNINSTALL: &str = "plugins.uninstall";
+    pub const PLUGINS_SET_VERSION_APPROVED: &str = "plugins.setVersionApproved";
+    pub const PLUGINS_SET_SOURCE_BLOCKED: &str = "plugins.setSourceBlocked";
+    pub const PLUGINS_SET_PINNED: &str = "plugins.setPinned";
+    pub const PLUGINS_GET_PERMISSIONS: &str = "plugins.getPermissions";
+    pub const PLUGINS_SET_PERMISSION: &str = "plugins.setPermission";
+    pub const PLUGINS_ISSUE_CREDENTIAL: &str = "plugins.issueCredential";
+    pub const PLUGINS_REVOKE_CREDENTIALS: &str = "plugins.revokeCredentials";
+    pub const PLUGINS_STOP_SESSIONS: &str = "plugins.stopSessions";
+    pub const PLUGINS_BEGIN_TRANSFER: &str = "plugins.beginTransfer";
+    pub const PLUGINS_WRITE_TRANSFER: &str = "plugins.writeTransfer";
+    pub const PLUGINS_READ_TRANSFER: &str = "plugins.readTransfer";
+    pub const GITHUB_SET_LIVE_EVENTS: &str = "github.setLiveEvents";
+    pub const GITHUB_GET_STATUS: &str = "github.getStatus";
     pub const GITHUB_CONNECT: &str = "github.connect";
-    pub const GITHUB_CANCEL: &str = "github.cancel";
+    pub const GITHUB_CANCEL_CONNECT: &str = "github.cancelConnect";
     pub const GITHUB_DISCONNECT: &str = "github.disconnect";
-    pub const GITHUB_REPOSITORIES: &str = "github.repositories";
-    pub const GITHUB_FEED: &str = "github.feed";
-    pub const GITHUB_COMMENTS: &str = "github.comments";
+    pub const GITHUB_LIST_REPOSITORIES: &str = "github.listRepositories";
+    pub const GITHUB_GET_FEED: &str = "github.getFeed";
+    pub const GITHUB_LIST_COMMENTS: &str = "github.listComments";
     pub const GITHUB_ADD_COMMENT: &str = "github.addComment";
-    pub const GITHUB_REACT_COMMENT: &str = "github.reactComment";
-    pub const GITHUB_UNREACT_COMMENT: &str = "github.unreactComment";
-    pub const ISSUE_CREATE: &str = "issue.create";
-    pub const ISSUE_LIST: &str = "issue.list";
-    pub const ISSUE_READ: &str = "issue.read";
-    pub const ISSUE_SLOT: &str = "issue.slot";
-    pub const ISSUE_SLOT_CALL: &str = "issue.slotCall";
-    pub const ISSUE_SLOT_CLOSE: &str = "issue.slotClose";
-    pub const ISSUE_READ_TEXT: &str = "issue.readText";
-    pub const ISSUE_UPDATE: &str = "issue.update";
-    pub const ISSUE_SET_STATUS: &str = "issue.setStatus";
-    pub const ISSUE_HAND_OFF: &str = "issue.handOff";
-    pub const ISSUE_SET_HELPER: &str = "issue.setHelper";
-    pub const ISSUE_COMMENT: &str = "issue.comment";
-    pub const ISSUE_LINK_EXTERNAL: &str = "issue.linkExternal";
-    pub const ISSUE_READ_SOURCE: &str = "issue.readSource";
-    pub const ISSUE_SET_SOURCE: &str = "issue.setSource";
-    pub const ISSUE_SYNC: &str = "issue.sync";
-    pub const ISSUE_READ_GITHUB: &str = "issue.readGithub";
-    pub const ISSUE_FOLLOW: &str = "issue.follow";
-    pub const ISSUE_CHILDREN: &str = "issue.children";
-    pub const ARTIFACT_CREATE: &str = "artifact.create";
-    pub const ARTIFACT_RENAME: &str = "artifact.rename";
-    pub const ARTIFACT_MOVE: &str = "artifact.move";
-    pub const ARTIFACT_DELETE: &str = "artifact.delete";
-    pub const ARTIFACT_CHATS: &str = "artifact.chats";
-    pub const ARTIFACT_LINK: &str = "artifact.link";
-    pub const ARTIFACT_UNLINK: &str = "artifact.unlink";
-    pub const ARTIFACT_FOLLOW: &str = "artifact.follow";
-    pub const FOLDER_LIST: &str = "folder.list";
-    pub const FOLDER_CREATE: &str = "folder.create";
-    pub const FOLDER_RENAME: &str = "folder.rename";
-    pub const FOLDER_MOVE: &str = "folder.move";
-    pub const FOLDER_DELETE: &str = "folder.delete";
+    pub const GITHUB_ADD_REACTION: &str = "github.addReaction";
+    pub const GITHUB_REMOVE_REACTION: &str = "github.removeReaction";
+    pub const ISSUES_CREATE: &str = "issues.create";
+    pub const ISSUES_LIST: &str = "issues.list";
+    pub const ISSUES_GET: &str = "issues.get";
+    pub const ISSUES_OPEN_SLOT: &str = "issues.openSlot";
+    pub const ISSUES_CALL_SLOT: &str = "issues.callSlot";
+    pub const ISSUES_CLOSE_SLOT: &str = "issues.closeSlot";
+    pub const ISSUES_GET_TEXT: &str = "issues.getText";
+    pub const ISSUES_UPDATE: &str = "issues.update";
+    pub const ISSUES_SET_STATUS: &str = "issues.setStatus";
+    pub const ISSUES_SET_LEAD: &str = "issues.setLead";
+    pub const ISSUES_SET_HELPER: &str = "issues.setHelper";
+    pub const ISSUES_ADD_COMMENT: &str = "issues.addComment";
+    pub const ISSUES_SET_EXTERNAL_LINK: &str = "issues.setExternalLink";
+    pub const ISSUES_GET_SOURCE: &str = "issues.getSource";
+    pub const ISSUES_SET_SOURCE: &str = "issues.setSource";
+    pub const ISSUES_SYNC_SOURCE: &str = "issues.syncSource";
+    pub const ISSUES_GET_GITHUB: &str = "issues.getGithub";
+    pub const ISSUES_FOLLOW: &str = "issues.follow";
+    pub const ISSUES_LIST_CHILDREN: &str = "issues.listChildren";
+    pub const ARTIFACTS_CREATE_BLANK: &str = "artifacts.createBlank";
+    pub const ARTIFACTS_RENAME: &str = "artifacts.rename";
+    pub const ARTIFACTS_MOVE: &str = "artifacts.move";
+    pub const ARTIFACTS_DELETE: &str = "artifacts.delete";
+    pub const ARTIFACTS_LIST_SESSIONS: &str = "artifacts.listSessions";
+    pub const ARTIFACTS_LINK_SESSION: &str = "artifacts.linkSession";
+    pub const ARTIFACTS_UNLINK_SESSION: &str = "artifacts.unlinkSession";
+    pub const ARTIFACTS_FOLLOW: &str = "artifacts.follow";
+    pub const FOLDERS_LIST: &str = "folders.list";
+    pub const FOLDERS_CREATE: &str = "folders.create";
+    pub const FOLDERS_RENAME: &str = "folders.rename";
+    pub const FOLDERS_MOVE: &str = "folders.move";
+    pub const FOLDERS_DELETE: &str = "folders.delete";
     pub const ALL: &[&str] = &[
-        PROVIDERS_CLOSE_ISSUE,
-        PROVIDERS_PROBE,
-        ARTIFACT_READ,
-        ARTIFACT_GET,
-        ARTIFACT_VERSIONS,
-        ARTIFACT_LIBRARY,
-        ARTIFACT_OPENED,
-        ARTIFACT_REVISE,
-        ARTIFACT_SAVE,
-        RECORD_LIST,
-        RECORD_READ,
-        RECORD_WRITE,
-        RECORD_DELETE,
-        ARTIFACT_COMMENTS,
-        ARTIFACT_REPLIES,
-        ARTIFACT_COMMENT,
-        ARTIFACT_REPLY,
-        ARTIFACT_RESOLVE,
-        MCP_CALL_TOOL,
-        MCP_READ_RESOURCE,
-        MCP_RELEASE_APP,
-        MCP_SEND_MESSAGE,
-        MCP_UPDATE_MODEL_CONTEXT,
+        ISSUE_PROVIDERS_CLOSE_ISSUE,
+        ISSUE_PROVIDERS_CHECK,
+        ARTIFACTS_READ,
+        ARTIFACTS_GET,
+        ARTIFACTS_LIST_VERSIONS,
+        ARTIFACTS_LIST,
+        ARTIFACTS_MARK_OPENED,
+        ARTIFACTS_ADD_VERSION,
+        ARTIFACTS_CREATE,
+        RECORDS_LIST,
+        RECORDS_GET,
+        RECORDS_SET,
+        RECORDS_DELETE,
+        ARTIFACTS_LIST_COMMENTS,
+        ARTIFACTS_LIST_REPLIES,
+        ARTIFACTS_ADD_COMMENT,
+        ARTIFACTS_ADD_REPLY,
+        ARTIFACTS_RESOLVE_COMMENT,
+        MCP_APPS_CALL_TOOL,
+        MCP_APPS_GET_RESOURCE,
+        MCP_APPS_RELEASE,
+        MCP_APPS_SEND_MESSAGE,
+        MCP_APPS_SET_MODEL_CONTEXT,
         MCP_SERVERS_LIST,
         MCP_SERVERS_SAVE,
-        MCP_SERVERS_REMOVE,
-        MCP_SERVERS_INSPECT,
+        MCP_SERVERS_DELETE,
+        MCP_SERVERS_CHECK,
         MCP_SERVERS_AUTHORIZE,
         MCP_SERVERS_REVOKE,
-        APPS_TRUSTED,
-        APPS_UNTRUST,
-        APPS_STARTER,
-        APPS_REVIEW,
-        APPS_INSTALL,
-        APPS_UPDATE,
-        APPS_INSTALLED,
-        APPS_READ,
-        APPS_CATALOGUE,
-        APPS_CATALOGUE_READ,
-        APPS_UNINSTALL,
-        APPS_APPROVE_VERSION,
-        APPS_BLOCK_SOURCE,
-        APPS_SET_MOUNTED,
-        APPS_PERMISSIONS,
-        APPS_SET_PERMISSION,
-        APPS_ISSUE_CREDENTIAL,
-        APPS_REVOKE_CREDENTIALS,
-        APPS_STOP,
-        APPS_TRANSFER_BEGIN,
-        APPS_TRANSFER_WRITE,
-        APPS_TRANSFER_READ,
-        GITHUB_LIVE_EVENTS,
-        GITHUB_STATUS,
+        PLUGINS_LIST_TRUSTED,
+        PLUGINS_REVOKE_TRUST,
+        PLUGINS_CREATE_STARTER,
+        PLUGINS_REVIEW,
+        PLUGINS_INSTALL,
+        PLUGINS_UPDATE,
+        PLUGINS_LIST,
+        PLUGINS_GET_PACKAGE,
+        PLUGINS_LIST_CATALOG,
+        PLUGINS_GET_CATALOG_PACKAGE,
+        PLUGINS_UNINSTALL,
+        PLUGINS_SET_VERSION_APPROVED,
+        PLUGINS_SET_SOURCE_BLOCKED,
+        PLUGINS_SET_PINNED,
+        PLUGINS_GET_PERMISSIONS,
+        PLUGINS_SET_PERMISSION,
+        PLUGINS_ISSUE_CREDENTIAL,
+        PLUGINS_REVOKE_CREDENTIALS,
+        PLUGINS_STOP_SESSIONS,
+        PLUGINS_BEGIN_TRANSFER,
+        PLUGINS_WRITE_TRANSFER,
+        PLUGINS_READ_TRANSFER,
+        GITHUB_SET_LIVE_EVENTS,
+        GITHUB_GET_STATUS,
         GITHUB_CONNECT,
-        GITHUB_CANCEL,
+        GITHUB_CANCEL_CONNECT,
         GITHUB_DISCONNECT,
-        GITHUB_REPOSITORIES,
-        GITHUB_FEED,
-        GITHUB_COMMENTS,
+        GITHUB_LIST_REPOSITORIES,
+        GITHUB_GET_FEED,
+        GITHUB_LIST_COMMENTS,
         GITHUB_ADD_COMMENT,
-        GITHUB_REACT_COMMENT,
-        GITHUB_UNREACT_COMMENT,
-        ISSUE_CREATE,
-        ISSUE_LIST,
-        ISSUE_READ,
-        ISSUE_SLOT,
-        ISSUE_SLOT_CALL,
-        ISSUE_SLOT_CLOSE,
-        ISSUE_READ_TEXT,
-        ISSUE_UPDATE,
-        ISSUE_SET_STATUS,
-        ISSUE_HAND_OFF,
-        ISSUE_SET_HELPER,
-        ISSUE_COMMENT,
-        ISSUE_LINK_EXTERNAL,
-        ISSUE_READ_SOURCE,
-        ISSUE_SET_SOURCE,
-        ISSUE_SYNC,
-        ISSUE_READ_GITHUB,
-        ISSUE_FOLLOW,
-        ISSUE_CHILDREN,
-        ARTIFACT_CREATE,
-        ARTIFACT_RENAME,
-        ARTIFACT_MOVE,
-        ARTIFACT_DELETE,
-        ARTIFACT_CHATS,
-        ARTIFACT_LINK,
-        ARTIFACT_UNLINK,
-        ARTIFACT_FOLLOW,
-        FOLDER_LIST,
-        FOLDER_CREATE,
-        FOLDER_RENAME,
-        FOLDER_MOVE,
-        FOLDER_DELETE,
+        GITHUB_ADD_REACTION,
+        GITHUB_REMOVE_REACTION,
+        ISSUES_CREATE,
+        ISSUES_LIST,
+        ISSUES_GET,
+        ISSUES_OPEN_SLOT,
+        ISSUES_CALL_SLOT,
+        ISSUES_CLOSE_SLOT,
+        ISSUES_GET_TEXT,
+        ISSUES_UPDATE,
+        ISSUES_SET_STATUS,
+        ISSUES_SET_LEAD,
+        ISSUES_SET_HELPER,
+        ISSUES_ADD_COMMENT,
+        ISSUES_SET_EXTERNAL_LINK,
+        ISSUES_GET_SOURCE,
+        ISSUES_SET_SOURCE,
+        ISSUES_SYNC_SOURCE,
+        ISSUES_GET_GITHUB,
+        ISSUES_FOLLOW,
+        ISSUES_LIST_CHILDREN,
+        ARTIFACTS_CREATE_BLANK,
+        ARTIFACTS_RENAME,
+        ARTIFACTS_MOVE,
+        ARTIFACTS_DELETE,
+        ARTIFACTS_LIST_SESSIONS,
+        ARTIFACTS_LINK_SESSION,
+        ARTIFACTS_UNLINK_SESSION,
+        ARTIFACTS_FOLLOW,
+        FOLDERS_LIST,
+        FOLDERS_CREATE,
+        FOLDERS_RENAME,
+        FOLDERS_MOVE,
+        FOLDERS_DELETE,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProvidersCloseIssueError {
-    IssuesUnavailable,
-    IssueSourceStale,
-}
-impl ErrorCode for ProvidersCloseIssueError {
+pub enum IssueProvidersCloseIssueError {}
+impl ErrorCode for IssueProvidersCloseIssueError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::IssuesUnavailable => "issues_unavailable",
-            Self::IssueSourceStale => "issue_source_stale",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProvidersProbeError {
+pub enum IssueProvidersCheckError {
     AuditUnavailable,
 }
-impl ErrorCode for ProvidersProbeError {
+impl ErrorCode for IssueProvidersCheckError {
     fn code(&self) -> &'static str {
         match *self {
             Self::AuditUnavailable => "audit_unavailable",
@@ -225,19 +219,19 @@ impl ErrorCode for ProvidersProbeError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactReadError {
-    ConversationNotFound,
-    ConversationDeleted,
+pub enum ArtifactsReadError {
+    SessionNotFound,
+    SessionDeleted,
     CapabilitiesRefused,
     AttachmentNotFound,
     AttachmentUnavailable,
     ArtifactNotFound,
 }
-impl ErrorCode for ArtifactReadError {
+impl ErrorCode for ArtifactsReadError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationDeleted => "conversation_deleted",
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
             Self::CapabilitiesRefused => "capabilities_refused",
             Self::AttachmentNotFound => "attachment_not_found",
             Self::AttachmentUnavailable => "attachment_unavailable",
@@ -245,11 +239,11 @@ impl ErrorCode for ArtifactReadError {
         }
     }
 }
-impl ReadBack for ArtifactReadError {
+impl ReadBack for ArtifactsReadError {
     fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
         match code {
-            "conversation_not_found" => Some(Self::ConversationNotFound),
-            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
             "capabilities_refused" => Some(Self::CapabilitiesRefused),
             "attachment_not_found" => Some(Self::AttachmentNotFound),
             "attachment_unavailable" => Some(Self::AttachmentUnavailable),
@@ -260,77 +254,73 @@ impl ReadBack for ArtifactReadError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactGetError {
+pub enum ArtifactsGetError {
     ArtifactNotFound,
-    ConversationNotFound,
+    SessionNotFound,
 }
-impl ErrorCode for ArtifactGetError {
+impl ErrorCode for ArtifactsGetError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactVersionsError {
+pub enum ArtifactsListVersionsError {
     ArtifactNotFound,
-    ConversationNotFound,
+    SessionNotFound,
 }
-impl ErrorCode for ArtifactVersionsError {
+impl ErrorCode for ArtifactsListVersionsError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactLibraryError {}
-impl ErrorCode for ArtifactLibraryError {
+pub enum ArtifactsListError {}
+impl ErrorCode for ArtifactsListError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactOpenedError {
+pub enum ArtifactsMarkOpenedError {
     ArtifactNotFound,
-    ConversationNotFound,
+    SessionNotFound,
 }
-impl ErrorCode for ArtifactOpenedError {
+impl ErrorCode for ArtifactsMarkOpenedError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactReviseError {
+pub enum ArtifactsAddVersionError {
     ArtifactNotFound,
-    ConversationNotFound,
+    SessionNotFound,
     CapabilitiesRefused,
     Quota,
-    IdempotencyConflict,
-    StaleVersion,
     ReplaceRequired,
     NotADocument,
     VersionCap,
     AttachmentNotFound,
 }
-impl ErrorCode for ArtifactReviseError {
+impl ErrorCode for ArtifactsAddVersionError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::CapabilitiesRefused => "capabilities_refused",
             Self::Quota => "quota",
-            Self::IdempotencyConflict => "idempotency_conflict",
-            Self::StaleVersion => "stale_version",
             Self::ReplaceRequired => "replace_required",
             Self::NotADocument => "not_a_document",
             Self::VersionCap => "version_cap",
@@ -340,24 +330,22 @@ impl ErrorCode for ArtifactReviseError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ArtifactSaveError {
-    ConversationNotFound,
-    ConversationDeleted,
-    ConversationStorageUnavailable,
-    ConversationStateUnreadable,
-    ConversationConfigurationChanged,
-    ConversationCapacity,
-    ConversationClosed,
+pub enum ArtifactsCreateError {
+    SessionNotFound,
+    SessionDeleted,
+    SessionUnreadable,
+    SessionSetupChanged,
+    SessionLimitReached,
+    SessionClosed,
     AuditUnavailable,
     ApprovalModeUncertain,
-    ApprovalRequestConflict,
     AgentUnsupported,
     AgentNotConfigured,
     AgentUnavailable,
     AgentOperationFailed,
     AgentStartupDeadline,
     AgentSignInRequired,
-    AgentExited(Option<nessa_product_values::shapes::ConversationAgentExit>),
+    AgentExited(Option<nessa_product_values::shapes::SessionAgentExit>),
     ModelUnavailable,
     ModelNotOfferedByProvider,
     ApprovalModeUnavailable,
@@ -366,32 +354,27 @@ pub enum ArtifactSaveError {
     DeferredSourceChanged,
     EnvironmentNotConfigured,
     EnvironmentUnavailable,
-    ChannelNotFound,
+    ProjectNotFound,
     OwnerRequired,
-    MethodUnavailable,
-    AppLimitReached,
+    PluginLimitReached,
     Revoked,
-    SubmissionConflict,
     SubmissionUnresolved,
-    IdempotencyConflict,
     ReplaceRequired,
-    VersionCap,
-    Quota,
-    OutputsFull,
+    VersionLimitReached,
+    ArtifactLimitReached,
+    OutputLimitReached,
 }
-impl ErrorCode for ArtifactSaveError {
+impl ErrorCode for ArtifactsCreateError {
     fn code(&self) -> &'static str {
         match self {
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::ConversationStateUnreadable => "conversation_state_unreadable",
-            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
-            Self::ConversationCapacity => "conversation_capacity",
-            Self::ConversationClosed => "conversation_closed",
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::SessionSetupChanged => "session_setup_changed",
+            Self::SessionLimitReached => "session_limit_reached",
+            Self::SessionClosed => "session_closed",
             Self::AuditUnavailable => "audit_unavailable",
             Self::ApprovalModeUncertain => "approval_mode_uncertain",
-            Self::ApprovalRequestConflict => "approval_request_conflict",
             Self::AgentUnsupported => "agent_unsupported",
             Self::AgentNotConfigured => "agent_not_configured",
             Self::AgentUnavailable => "agent_unavailable",
@@ -407,18 +390,15 @@ impl ErrorCode for ArtifactSaveError {
             Self::DeferredSourceChanged => "deferred_source_changed",
             Self::EnvironmentNotConfigured => "environment_not_configured",
             Self::EnvironmentUnavailable => "environment_unavailable",
-            Self::ChannelNotFound => "channel_not_found",
+            Self::ProjectNotFound => "project_not_found",
             Self::OwnerRequired => "owner_required",
-            Self::MethodUnavailable => "method_unavailable",
-            Self::AppLimitReached => "app_limit_reached",
+            Self::PluginLimitReached => "plugin_limit_reached",
             Self::Revoked => "revoked",
-            Self::SubmissionConflict => "submission_conflict",
             Self::SubmissionUnresolved => "submission_unresolved",
-            Self::IdempotencyConflict => "idempotency_conflict",
             Self::ReplaceRequired => "replace_required",
-            Self::VersionCap => "version_cap",
-            Self::Quota => "quota",
-            Self::OutputsFull => "outputs_full",
+            Self::VersionLimitReached => "version_limit_reached",
+            Self::ArtifactLimitReached => "artifact_limit_reached",
+            Self::OutputLimitReached => "output_limit_reached",
         }
     }
     fn details(&self) -> Option<Value> {
@@ -428,19 +408,17 @@ impl ErrorCode for ArtifactSaveError {
         }
     }
 }
-impl ReadBack for ArtifactSaveError {
+impl ReadBack for ArtifactsCreateError {
     fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
         match code {
-            "conversation_not_found" => Some(Self::ConversationNotFound),
-            "conversation_deleted" => Some(Self::ConversationDeleted),
-            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
-            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
-            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
-            "conversation_capacity" => Some(Self::ConversationCapacity),
-            "conversation_closed" => Some(Self::ConversationClosed),
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "session_setup_changed" => Some(Self::SessionSetupChanged),
+            "session_limit_reached" => Some(Self::SessionLimitReached),
+            "session_closed" => Some(Self::SessionClosed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
             "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
-            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
             "agent_unsupported" => Some(Self::AgentUnsupported),
             "agent_not_configured" => Some(Self::AgentNotConfigured),
             "agent_unavailable" => Some(Self::AgentUnavailable),
@@ -458,209 +436,172 @@ impl ReadBack for ArtifactSaveError {
             "deferred_source_changed" => Some(Self::DeferredSourceChanged),
             "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
             "environment_unavailable" => Some(Self::EnvironmentUnavailable),
-            "channel_not_found" => Some(Self::ChannelNotFound),
+            "project_not_found" => Some(Self::ProjectNotFound),
             "owner_required" => Some(Self::OwnerRequired),
-            "method_unavailable" => Some(Self::MethodUnavailable),
-            "app_limit_reached" => Some(Self::AppLimitReached),
+            "plugin_limit_reached" => Some(Self::PluginLimitReached),
             "revoked" => Some(Self::Revoked),
-            "submission_conflict" => Some(Self::SubmissionConflict),
             "submission_unresolved" => Some(Self::SubmissionUnresolved),
-            "idempotency_conflict" => Some(Self::IdempotencyConflict),
             "replace_required" => Some(Self::ReplaceRequired),
-            "version_cap" => Some(Self::VersionCap),
-            "quota" => Some(Self::Quota),
-            "outputs_full" => Some(Self::OutputsFull),
+            "version_limit_reached" => Some(Self::VersionLimitReached),
+            "artifact_limit_reached" => Some(Self::ArtifactLimitReached),
+            "output_limit_reached" => Some(Self::OutputLimitReached),
             _ => None,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecordListError {
-    AppNotInstalled,
-    AppsStorageUnavailable,
+pub enum RecordsListError {
+    PluginNotInstalled,
 }
-impl ErrorCode for RecordListError {
+impl ErrorCode for RecordsListError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::PluginNotInstalled => "plugin_not_installed",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecordReadError {
-    AppsStorageUnavailable,
+pub enum RecordsGetError {}
+impl ErrorCode for RecordsGetError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
 }
-impl ErrorCode for RecordReadError {
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordsSetError {
+    PluginNotInstalled,
+    RecordLimitReached,
+}
+impl ErrorCode for RecordsSetError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RecordWriteError {
-    AppNotInstalled,
-    AppRecordConflict(shapes::AppRecordConflict),
-    AppRecordsFull,
-    AppsStorageUnavailable,
-}
-impl ErrorCode for RecordWriteError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppRecordConflict(_) => "app_record_conflict",
-            Self::AppRecordsFull => "app_records_full",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-        }
-    }
-    fn details(&self) -> Option<Value> {
-        match self {
-            Self::AppRecordConflict(details) => Some(json!(details)),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RecordDeleteError {
-    AppNotInstalled,
-    AppRecordConflict(shapes::AppRecordConflict),
-    AppsAuditUnavailable,
-    AppsStorageUnavailable,
-}
-impl ErrorCode for RecordDeleteError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppRecordConflict(_) => "app_record_conflict",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-        }
-    }
-    fn details(&self) -> Option<Value> {
-        match self {
-            Self::AppRecordConflict(details) => Some(json!(details)),
-            _ => None,
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::RecordLimitReached => "record_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactCommentsError {
+pub enum RecordsDeleteError {
+    PluginNotInstalled,
+    AuditUnavailable,
+}
+impl ErrorCode for RecordsDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactsListCommentsError {
     ArtifactNotFound,
-    ConversationNotFound,
+    SessionNotFound,
 }
-impl ErrorCode for ArtifactCommentsError {
+impl ErrorCode for ArtifactsListCommentsError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactRepliesError {
+pub enum ArtifactsListRepliesError {
     ArtifactNotFound,
-    ConversationNotFound,
+    SessionNotFound,
     CommentTargetGone,
 }
-impl ErrorCode for ArtifactRepliesError {
+impl ErrorCode for ArtifactsListRepliesError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::CommentTargetGone => "comment_target_gone",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactCommentError {
+pub enum ArtifactsAddCommentError {
     ArtifactNotFound,
-    ConversationNotFound,
+    SessionNotFound,
     CapabilitiesRefused,
     CommentTargetGone,
     Quota,
     RateLimited,
-    IdempotencyConflict,
 }
-impl ErrorCode for ArtifactCommentError {
+impl ErrorCode for ArtifactsAddCommentError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::CapabilitiesRefused => "capabilities_refused",
             Self::CommentTargetGone => "comment_target_gone",
             Self::Quota => "quota",
             Self::RateLimited => "rate_limited",
-            Self::IdempotencyConflict => "idempotency_conflict",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactReplyError {
+pub enum ArtifactsAddReplyError {
     ArtifactNotFound,
-    ConversationNotFound,
+    SessionNotFound,
     CapabilitiesRefused,
     CommentTargetGone,
     Quota,
     RateLimited,
-    IdempotencyConflict,
 }
-impl ErrorCode for ArtifactReplyError {
+impl ErrorCode for ArtifactsAddReplyError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::CapabilitiesRefused => "capabilities_refused",
             Self::CommentTargetGone => "comment_target_gone",
             Self::Quota => "quota",
             Self::RateLimited => "rate_limited",
-            Self::IdempotencyConflict => "idempotency_conflict",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactResolveError {
+pub enum ArtifactsResolveCommentError {
     ArtifactNotFound,
-    ConversationNotFound,
+    SessionNotFound,
     CapabilitiesRefused,
     CommentTargetGone,
     RateLimited,
-    IdempotencyConflict,
 }
-impl ErrorCode for ArtifactResolveError {
+impl ErrorCode for ArtifactsResolveCommentError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
+            Self::SessionNotFound => "session_not_found",
             Self::CapabilitiesRefused => "capabilities_refused",
             Self::CommentTargetGone => "comment_target_gone",
             Self::RateLimited => "rate_limited",
-            Self::IdempotencyConflict => "idempotency_conflict",
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum McpCallToolError {
-    ConversationNotFound,
-    ConversationDeleted,
-    ConversationStorageUnavailable,
-    ConversationStateUnreadable,
-    ConversationConfigurationChanged,
-    ConversationCapacity,
-    ConversationClosed,
+pub enum McpAppsCallToolError {
+    SessionNotFound,
+    SessionDeleted,
+    SessionUnreadable,
+    SessionSetupChanged,
+    SessionLimitReached,
+    SessionClosed,
     AuditUnavailable,
     ApprovalModeUncertain,
-    ApprovalRequestConflict,
     AgentUnsupported,
     AgentNotConfigured,
     AgentUnavailable,
@@ -680,7 +621,7 @@ pub enum McpCallToolError {
     McpRequestTooLarge,
     McpApprovalDenied,
     McpApprovalExpired,
-    McpSessionUnavailable,
+    McpServerUnavailable,
     McpTimedOut,
     McpResultTooLarge,
     McpUnreachable,
@@ -688,19 +629,17 @@ pub enum McpCallToolError {
     McpInsufficientScope,
     McpRemoteError(Option<nessa_product_values::shapes::McpRemoteErrorDetails>),
 }
-impl ErrorCode for McpCallToolError {
+impl ErrorCode for McpAppsCallToolError {
     fn code(&self) -> &'static str {
         match self {
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::ConversationStateUnreadable => "conversation_state_unreadable",
-            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
-            Self::ConversationCapacity => "conversation_capacity",
-            Self::ConversationClosed => "conversation_closed",
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::SessionSetupChanged => "session_setup_changed",
+            Self::SessionLimitReached => "session_limit_reached",
+            Self::SessionClosed => "session_closed",
             Self::AuditUnavailable => "audit_unavailable",
             Self::ApprovalModeUncertain => "approval_mode_uncertain",
-            Self::ApprovalRequestConflict => "approval_request_conflict",
             Self::AgentUnsupported => "agent_unsupported",
             Self::AgentNotConfigured => "agent_not_configured",
             Self::AgentUnavailable => "agent_unavailable",
@@ -720,7 +659,7 @@ impl ErrorCode for McpCallToolError {
             Self::McpRequestTooLarge => "mcp_request_too_large",
             Self::McpApprovalDenied => "mcp_approval_denied",
             Self::McpApprovalExpired => "mcp_approval_expired",
-            Self::McpSessionUnavailable => "mcp_session_unavailable",
+            Self::McpServerUnavailable => "mcp_server_unavailable",
             Self::McpTimedOut => "mcp_timed_out",
             Self::McpResultTooLarge => "mcp_result_too_large",
             Self::McpUnreachable => "mcp_unreachable",
@@ -736,19 +675,17 @@ impl ErrorCode for McpCallToolError {
         }
     }
 }
-impl ReadBack for McpCallToolError {
+impl ReadBack for McpAppsCallToolError {
     fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
         match code {
-            "conversation_not_found" => Some(Self::ConversationNotFound),
-            "conversation_deleted" => Some(Self::ConversationDeleted),
-            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
-            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
-            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
-            "conversation_capacity" => Some(Self::ConversationCapacity),
-            "conversation_closed" => Some(Self::ConversationClosed),
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "session_setup_changed" => Some(Self::SessionSetupChanged),
+            "session_limit_reached" => Some(Self::SessionLimitReached),
+            "session_closed" => Some(Self::SessionClosed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
             "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
-            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
             "agent_unsupported" => Some(Self::AgentUnsupported),
             "agent_not_configured" => Some(Self::AgentNotConfigured),
             "agent_unavailable" => Some(Self::AgentUnavailable),
@@ -768,7 +705,7 @@ impl ReadBack for McpCallToolError {
             "mcp_request_too_large" => Some(Self::McpRequestTooLarge),
             "mcp_approval_denied" => Some(Self::McpApprovalDenied),
             "mcp_approval_expired" => Some(Self::McpApprovalExpired),
-            "mcp_session_unavailable" => Some(Self::McpSessionUnavailable),
+            "mcp_server_unavailable" => Some(Self::McpServerUnavailable),
             "mcp_timed_out" => Some(Self::McpTimedOut),
             "mcp_result_too_large" => Some(Self::McpResultTooLarge),
             "mcp_unreachable" => Some(Self::McpUnreachable),
@@ -783,17 +720,15 @@ impl ReadBack for McpCallToolError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum McpReadResourceError {
-    ConversationNotFound,
-    ConversationDeleted,
-    ConversationStorageUnavailable,
-    ConversationStateUnreadable,
-    ConversationConfigurationChanged,
-    ConversationCapacity,
-    ConversationClosed,
+pub enum McpAppsGetResourceError {
+    SessionNotFound,
+    SessionDeleted,
+    SessionUnreadable,
+    SessionSetupChanged,
+    SessionLimitReached,
+    SessionClosed,
     AuditUnavailable,
     ApprovalModeUncertain,
-    ApprovalRequestConflict,
     AgentUnsupported,
     AgentNotConfigured,
     AgentUnavailable,
@@ -809,7 +744,7 @@ pub enum McpReadResourceError {
     McpAppUnknown,
     McpServerMismatch,
     McpCancelled,
-    McpSessionUnavailable,
+    McpServerUnavailable,
     McpTimedOut,
     McpResultTooLarge,
     McpUnreachable,
@@ -817,19 +752,17 @@ pub enum McpReadResourceError {
     McpInsufficientScope,
     McpRemoteError(Option<nessa_product_values::shapes::McpRemoteErrorDetails>),
 }
-impl ErrorCode for McpReadResourceError {
+impl ErrorCode for McpAppsGetResourceError {
     fn code(&self) -> &'static str {
         match self {
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::ConversationStateUnreadable => "conversation_state_unreadable",
-            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
-            Self::ConversationCapacity => "conversation_capacity",
-            Self::ConversationClosed => "conversation_closed",
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::SessionSetupChanged => "session_setup_changed",
+            Self::SessionLimitReached => "session_limit_reached",
+            Self::SessionClosed => "session_closed",
             Self::AuditUnavailable => "audit_unavailable",
             Self::ApprovalModeUncertain => "approval_mode_uncertain",
-            Self::ApprovalRequestConflict => "approval_request_conflict",
             Self::AgentUnsupported => "agent_unsupported",
             Self::AgentNotConfigured => "agent_not_configured",
             Self::AgentUnavailable => "agent_unavailable",
@@ -845,7 +778,7 @@ impl ErrorCode for McpReadResourceError {
             Self::McpAppUnknown => "mcp_app_unknown",
             Self::McpServerMismatch => "mcp_server_mismatch",
             Self::McpCancelled => "mcp_cancelled",
-            Self::McpSessionUnavailable => "mcp_session_unavailable",
+            Self::McpServerUnavailable => "mcp_server_unavailable",
             Self::McpTimedOut => "mcp_timed_out",
             Self::McpResultTooLarge => "mcp_result_too_large",
             Self::McpUnreachable => "mcp_unreachable",
@@ -861,19 +794,17 @@ impl ErrorCode for McpReadResourceError {
         }
     }
 }
-impl ReadBack for McpReadResourceError {
+impl ReadBack for McpAppsGetResourceError {
     fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
         match code {
-            "conversation_not_found" => Some(Self::ConversationNotFound),
-            "conversation_deleted" => Some(Self::ConversationDeleted),
-            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
-            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
-            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
-            "conversation_capacity" => Some(Self::ConversationCapacity),
-            "conversation_closed" => Some(Self::ConversationClosed),
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "session_setup_changed" => Some(Self::SessionSetupChanged),
+            "session_limit_reached" => Some(Self::SessionLimitReached),
+            "session_closed" => Some(Self::SessionClosed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
             "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
-            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
             "agent_unsupported" => Some(Self::AgentUnsupported),
             "agent_not_configured" => Some(Self::AgentNotConfigured),
             "agent_unavailable" => Some(Self::AgentUnavailable),
@@ -889,7 +820,7 @@ impl ReadBack for McpReadResourceError {
             "mcp_app_unknown" => Some(Self::McpAppUnknown),
             "mcp_server_mismatch" => Some(Self::McpServerMismatch),
             "mcp_cancelled" => Some(Self::McpCancelled),
-            "mcp_session_unavailable" => Some(Self::McpSessionUnavailable),
+            "mcp_server_unavailable" => Some(Self::McpServerUnavailable),
             "mcp_timed_out" => Some(Self::McpTimedOut),
             "mcp_result_too_large" => Some(Self::McpResultTooLarge),
             "mcp_unreachable" => Some(Self::McpUnreachable),
@@ -904,46 +835,41 @@ impl ReadBack for McpReadResourceError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum McpReleaseAppError {
-    ConversationNotFound,
-    ConversationDeleted,
-    ConversationStorageUnavailable,
-    ConversationConfigurationChanged,
+pub enum McpAppsReleaseError {
+    SessionNotFound,
+    SessionDeleted,
+    SessionSetupChanged,
 }
-impl ErrorCode for McpReleaseAppError {
+impl ErrorCode for McpAppsReleaseError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionSetupChanged => "session_setup_changed",
         }
     }
 }
-impl ReadBack for McpReleaseAppError {
+impl ReadBack for McpAppsReleaseError {
     fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
         match code {
-            "conversation_not_found" => Some(Self::ConversationNotFound),
-            "conversation_deleted" => Some(Self::ConversationDeleted),
-            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
-            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "session_setup_changed" => Some(Self::SessionSetupChanged),
             _ => None,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum McpSendMessageError {
-    ConversationNotFound,
-    ConversationDeleted,
-    ConversationStorageUnavailable,
-    ConversationStateUnreadable,
-    ConversationConfigurationChanged,
-    ConversationCapacity,
-    ConversationClosed,
+pub enum McpAppsSendMessageError {
+    SessionNotFound,
+    SessionDeleted,
+    SessionUnreadable,
+    SessionSetupChanged,
+    SessionLimitReached,
+    SessionClosed,
     AuditUnavailable,
     ApprovalModeUncertain,
-    ApprovalRequestConflict,
     AgentUnsupported,
     AgentNotConfigured,
     AgentUnavailable,
@@ -963,31 +889,28 @@ pub enum McpSendMessageError {
     McpApprovalDenied,
     McpApprovalExpired,
     TurnRunning,
-    SubmissionConflict,
     SubmissionUnresolved,
     ApprovalModeNotApplied,
     ModelChangeUncertain,
-    AgentExited(Option<nessa_product_values::shapes::ConversationAgentExit>),
+    AgentExited(Option<nessa_product_values::shapes::SessionAgentExit>),
     ContextNotRestored,
     ProfileRequired,
     ProfileNotUsable,
     ModelAccountMissing,
-    AppLimitReached,
+    PluginLimitReached,
     Revoked,
 }
-impl ErrorCode for McpSendMessageError {
+impl ErrorCode for McpAppsSendMessageError {
     fn code(&self) -> &'static str {
         match self {
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::ConversationStateUnreadable => "conversation_state_unreadable",
-            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
-            Self::ConversationCapacity => "conversation_capacity",
-            Self::ConversationClosed => "conversation_closed",
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::SessionSetupChanged => "session_setup_changed",
+            Self::SessionLimitReached => "session_limit_reached",
+            Self::SessionClosed => "session_closed",
             Self::AuditUnavailable => "audit_unavailable",
             Self::ApprovalModeUncertain => "approval_mode_uncertain",
-            Self::ApprovalRequestConflict => "approval_request_conflict",
             Self::AgentUnsupported => "agent_unsupported",
             Self::AgentNotConfigured => "agent_not_configured",
             Self::AgentUnavailable => "agent_unavailable",
@@ -1007,7 +930,6 @@ impl ErrorCode for McpSendMessageError {
             Self::McpApprovalDenied => "mcp_approval_denied",
             Self::McpApprovalExpired => "mcp_approval_expired",
             Self::TurnRunning => "turn_running",
-            Self::SubmissionConflict => "submission_conflict",
             Self::SubmissionUnresolved => "submission_unresolved",
             Self::ApprovalModeNotApplied => "approval_mode_not_applied",
             Self::ModelChangeUncertain => "model_change_uncertain",
@@ -1016,7 +938,7 @@ impl ErrorCode for McpSendMessageError {
             Self::ProfileRequired => "profile_required",
             Self::ProfileNotUsable => "profile_not_usable",
             Self::ModelAccountMissing => "model_account_missing",
-            Self::AppLimitReached => "app_limit_reached",
+            Self::PluginLimitReached => "plugin_limit_reached",
             Self::Revoked => "revoked",
         }
     }
@@ -1027,19 +949,17 @@ impl ErrorCode for McpSendMessageError {
         }
     }
 }
-impl ReadBack for McpSendMessageError {
+impl ReadBack for McpAppsSendMessageError {
     fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
         match code {
-            "conversation_not_found" => Some(Self::ConversationNotFound),
-            "conversation_deleted" => Some(Self::ConversationDeleted),
-            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
-            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
-            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
-            "conversation_capacity" => Some(Self::ConversationCapacity),
-            "conversation_closed" => Some(Self::ConversationClosed),
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "session_setup_changed" => Some(Self::SessionSetupChanged),
+            "session_limit_reached" => Some(Self::SessionLimitReached),
+            "session_closed" => Some(Self::SessionClosed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
             "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
-            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
             "agent_unsupported" => Some(Self::AgentUnsupported),
             "agent_not_configured" => Some(Self::AgentNotConfigured),
             "agent_unavailable" => Some(Self::AgentUnavailable),
@@ -1059,7 +979,6 @@ impl ReadBack for McpSendMessageError {
             "mcp_approval_denied" => Some(Self::McpApprovalDenied),
             "mcp_approval_expired" => Some(Self::McpApprovalExpired),
             "turn_running" => Some(Self::TurnRunning),
-            "submission_conflict" => Some(Self::SubmissionConflict),
             "submission_unresolved" => Some(Self::SubmissionUnresolved),
             "approval_mode_not_applied" => Some(Self::ApprovalModeNotApplied),
             "model_change_uncertain" => Some(Self::ModelChangeUncertain),
@@ -1070,7 +989,7 @@ impl ReadBack for McpSendMessageError {
             "profile_required" => Some(Self::ProfileRequired),
             "profile_not_usable" => Some(Self::ProfileNotUsable),
             "model_account_missing" => Some(Self::ModelAccountMissing),
-            "app_limit_reached" => Some(Self::AppLimitReached),
+            "plugin_limit_reached" => Some(Self::PluginLimitReached),
             "revoked" => Some(Self::Revoked),
             _ => None,
         }
@@ -1078,17 +997,15 @@ impl ReadBack for McpSendMessageError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum McpUpdateModelContextError {
-    ConversationNotFound,
-    ConversationDeleted,
-    ConversationStorageUnavailable,
-    ConversationStateUnreadable,
-    ConversationConfigurationChanged,
-    ConversationCapacity,
-    ConversationClosed,
+pub enum McpAppsSetModelContextError {
+    SessionNotFound,
+    SessionDeleted,
+    SessionUnreadable,
+    SessionSetupChanged,
+    SessionLimitReached,
+    SessionClosed,
     AuditUnavailable,
     ApprovalModeUncertain,
-    ApprovalRequestConflict,
     AgentUnsupported,
     AgentNotConfigured,
     AgentUnavailable,
@@ -1106,19 +1023,17 @@ pub enum McpUpdateModelContextError {
     McpCancelled,
     McpRequestTooLarge,
 }
-impl ErrorCode for McpUpdateModelContextError {
+impl ErrorCode for McpAppsSetModelContextError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::ConversationStateUnreadable => "conversation_state_unreadable",
-            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
-            Self::ConversationCapacity => "conversation_capacity",
-            Self::ConversationClosed => "conversation_closed",
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::SessionSetupChanged => "session_setup_changed",
+            Self::SessionLimitReached => "session_limit_reached",
+            Self::SessionClosed => "session_closed",
             Self::AuditUnavailable => "audit_unavailable",
             Self::ApprovalModeUncertain => "approval_mode_uncertain",
-            Self::ApprovalRequestConflict => "approval_request_conflict",
             Self::AgentUnsupported => "agent_unsupported",
             Self::AgentNotConfigured => "agent_not_configured",
             Self::AgentUnavailable => "agent_unavailable",
@@ -1138,19 +1053,17 @@ impl ErrorCode for McpUpdateModelContextError {
         }
     }
 }
-impl ReadBack for McpUpdateModelContextError {
+impl ReadBack for McpAppsSetModelContextError {
     fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
         match code {
-            "conversation_not_found" => Some(Self::ConversationNotFound),
-            "conversation_deleted" => Some(Self::ConversationDeleted),
-            "conversation_storage_unavailable" => Some(Self::ConversationStorageUnavailable),
-            "conversation_state_unreadable" => Some(Self::ConversationStateUnreadable),
-            "conversation_configuration_changed" => Some(Self::ConversationConfigurationChanged),
-            "conversation_capacity" => Some(Self::ConversationCapacity),
-            "conversation_closed" => Some(Self::ConversationClosed),
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "session_setup_changed" => Some(Self::SessionSetupChanged),
+            "session_limit_reached" => Some(Self::SessionLimitReached),
+            "session_closed" => Some(Self::SessionClosed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
             "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
-            "approval_request_conflict" => Some(Self::ApprovalRequestConflict),
             "agent_unsupported" => Some(Self::AgentUnsupported),
             "agent_not_configured" => Some(Self::AgentNotConfigured),
             "agent_unavailable" => Some(Self::AgentUnavailable),
@@ -1174,26 +1087,22 @@ impl ReadBack for McpUpdateModelContextError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpServersListError {
-    McpServersNotConfigured,
-    McpServersConfigInvalid,
-    McpServersConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
-    McpServersStorageUnavailable(shapes::McpServersStorageUnavailableDetails),
+    McpConfigInvalid,
+    McpConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
+    McpConfigUnavailable(shapes::McpServersStorageUnavailableDetails),
 }
 impl ErrorCode for McpServersListError {
     fn code(&self) -> &'static str {
         match self {
-            Self::McpServersNotConfigured => "mcp_servers_not_configured",
-            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
-            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
-            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::McpConfigInvalid => "mcp_config_invalid",
+            Self::McpConfigTooLarge(_) => "mcp_config_too_large",
+            Self::McpConfigUnavailable(_) => "mcp_config_unavailable",
         }
     }
     fn details(&self) -> Option<Value> {
         match self {
-            Self::McpServersConfigTooLarge(details) => {
-                details.as_ref().map(|details| json!(details))
-            }
-            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::McpConfigTooLarge(details) => details.as_ref().map(|details| json!(details)),
+            Self::McpConfigUnavailable(details) => Some(json!(details)),
             _ => None,
         }
     }
@@ -1201,107 +1110,93 @@ impl ErrorCode for McpServersListError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpServersSaveError {
-    McpServersNotConfigured,
-    McpServersInvalid(shapes::McpServersInvalidDetails),
-    McpServersReservedName,
-    McpServersNotFound,
-    McpServersRevisionConflict(shapes::McpServersRevisionConflictDetails),
-    McpServersBusy,
-    McpServersConfigInvalid,
-    McpServersConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
-    McpServersStorageUnavailable(shapes::McpServersStorageUnavailableDetails),
+    McpServerInvalid(shapes::McpServersInvalidDetails),
+    McpServerReservedName,
+    McpServerNotFound,
+    McpConfigMoved(shapes::McpServersRevisionConflictDetails),
+    McpConfigInvalid,
+    McpConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
+    McpConfigUnavailable(shapes::McpServersStorageUnavailableDetails),
     AuditUnavailable(shapes::McpServersAuditUnavailableDetails),
-    McpServersStopping,
-    McpServersAuthorizationHeld(shapes::McpServersAuthorizationHeldDetails),
+    McpServerStopping,
+    McpServerAuthorizationHeld(shapes::McpServersAuthorizationHeldDetails),
 }
 impl ErrorCode for McpServersSaveError {
     fn code(&self) -> &'static str {
         match self {
-            Self::McpServersNotConfigured => "mcp_servers_not_configured",
-            Self::McpServersInvalid(_) => "mcp_servers_invalid",
-            Self::McpServersReservedName => "mcp_servers_reserved_name",
-            Self::McpServersNotFound => "mcp_servers_not_found",
-            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
-            Self::McpServersBusy => "mcp_servers_busy",
-            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
-            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
-            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::McpServerInvalid(_) => "mcp_server_invalid",
+            Self::McpServerReservedName => "mcp_server_reserved_name",
+            Self::McpServerNotFound => "mcp_server_not_found",
+            Self::McpConfigMoved(_) => "mcp_config_moved",
+            Self::McpConfigInvalid => "mcp_config_invalid",
+            Self::McpConfigTooLarge(_) => "mcp_config_too_large",
+            Self::McpConfigUnavailable(_) => "mcp_config_unavailable",
             Self::AuditUnavailable(_) => "audit_unavailable",
-            Self::McpServersStopping => "mcp_servers_stopping",
-            Self::McpServersAuthorizationHeld(_) => "mcp_servers_authorization_held",
+            Self::McpServerStopping => "mcp_server_stopping",
+            Self::McpServerAuthorizationHeld(_) => "mcp_server_authorization_held",
         }
     }
     fn details(&self) -> Option<Value> {
         match self {
-            Self::McpServersInvalid(details) => Some(json!(details)),
-            Self::McpServersRevisionConflict(details) => Some(json!(details)),
-            Self::McpServersConfigTooLarge(details) => {
-                details.as_ref().map(|details| json!(details))
-            }
-            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::McpServerInvalid(details) => Some(json!(details)),
+            Self::McpConfigMoved(details) => Some(json!(details)),
+            Self::McpConfigTooLarge(details) => details.as_ref().map(|details| json!(details)),
+            Self::McpConfigUnavailable(details) => Some(json!(details)),
             Self::AuditUnavailable(details) => Some(json!(details)),
-            Self::McpServersAuthorizationHeld(details) => Some(json!(details)),
+            Self::McpServerAuthorizationHeld(details) => Some(json!(details)),
             _ => None,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum McpServersRemoveError {
-    McpServersNotConfigured,
-    McpServersReservedName,
-    McpServersNotFound,
-    McpServersRevisionConflict(shapes::McpServersRevisionConflictDetails),
-    McpServersBusy,
-    McpServersConfigInvalid,
-    McpServersConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
-    McpServersStorageUnavailable(shapes::McpServersStorageUnavailableDetails),
+pub enum McpServersDeleteError {
+    McpServerReservedName,
+    McpServerNotFound,
+    McpConfigMoved(shapes::McpServersRevisionConflictDetails),
+    McpConfigInvalid,
+    McpConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
+    McpConfigUnavailable(shapes::McpServersStorageUnavailableDetails),
     AuditUnavailable(shapes::McpServersAuditUnavailableDetails),
-    McpServersStopping,
-    McpServersAuthorizationHeld(shapes::McpServersAuthorizationHeldDetails),
+    McpServerStopping,
+    McpServerAuthorizationHeld(shapes::McpServersAuthorizationHeldDetails),
 }
-impl ErrorCode for McpServersRemoveError {
+impl ErrorCode for McpServersDeleteError {
     fn code(&self) -> &'static str {
         match self {
-            Self::McpServersNotConfigured => "mcp_servers_not_configured",
-            Self::McpServersReservedName => "mcp_servers_reserved_name",
-            Self::McpServersNotFound => "mcp_servers_not_found",
-            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
-            Self::McpServersBusy => "mcp_servers_busy",
-            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
-            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
-            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::McpServerReservedName => "mcp_server_reserved_name",
+            Self::McpServerNotFound => "mcp_server_not_found",
+            Self::McpConfigMoved(_) => "mcp_config_moved",
+            Self::McpConfigInvalid => "mcp_config_invalid",
+            Self::McpConfigTooLarge(_) => "mcp_config_too_large",
+            Self::McpConfigUnavailable(_) => "mcp_config_unavailable",
             Self::AuditUnavailable(_) => "audit_unavailable",
-            Self::McpServersStopping => "mcp_servers_stopping",
-            Self::McpServersAuthorizationHeld(_) => "mcp_servers_authorization_held",
+            Self::McpServerStopping => "mcp_server_stopping",
+            Self::McpServerAuthorizationHeld(_) => "mcp_server_authorization_held",
         }
     }
     fn details(&self) -> Option<Value> {
         match self {
-            Self::McpServersRevisionConflict(details) => Some(json!(details)),
-            Self::McpServersConfigTooLarge(details) => {
-                details.as_ref().map(|details| json!(details))
-            }
-            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::McpConfigMoved(details) => Some(json!(details)),
+            Self::McpConfigTooLarge(details) => details.as_ref().map(|details| json!(details)),
+            Self::McpConfigUnavailable(details) => Some(json!(details)),
             Self::AuditUnavailable(details) => Some(json!(details)),
-            Self::McpServersAuthorizationHeld(details) => Some(json!(details)),
+            Self::McpServerAuthorizationHeld(details) => Some(json!(details)),
             _ => None,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum McpServersInspectError {
-    McpServersNotConfigured,
-    McpServersInvalid(shapes::McpServersInvalidDetails),
-    McpServersReservedName,
-    McpServersNotFound,
-    McpServersBusy,
-    McpServersConfigInvalid,
-    McpServersConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
-    McpServersStorageUnavailable(shapes::McpServersStorageUnavailableDetails),
+pub enum McpServersCheckError {
+    McpServerInvalid(shapes::McpServersInvalidDetails),
+    McpServerReservedName,
+    McpServerNotFound,
+    McpConfigInvalid,
+    McpConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
+    McpConfigUnavailable(shapes::McpServersStorageUnavailableDetails),
     AuditUnavailable(shapes::McpServersAuditUnavailableDetails),
-    McpServersStopping,
+    McpServerStopping,
     McpServerStartFailed,
     McpServerTimedOut,
     McpServerGone,
@@ -1310,21 +1205,19 @@ pub enum McpServersInspectError {
     McpServerUnreachable,
     McpServerUnauthorized,
     McpServerInsufficientScope,
-    McpServerSessionCollision,
+    McpServerConnectionCollision,
 }
-impl ErrorCode for McpServersInspectError {
+impl ErrorCode for McpServersCheckError {
     fn code(&self) -> &'static str {
         match self {
-            Self::McpServersNotConfigured => "mcp_servers_not_configured",
-            Self::McpServersInvalid(_) => "mcp_servers_invalid",
-            Self::McpServersReservedName => "mcp_servers_reserved_name",
-            Self::McpServersNotFound => "mcp_servers_not_found",
-            Self::McpServersBusy => "mcp_servers_busy",
-            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
-            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
-            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::McpServerInvalid(_) => "mcp_server_invalid",
+            Self::McpServerReservedName => "mcp_server_reserved_name",
+            Self::McpServerNotFound => "mcp_server_not_found",
+            Self::McpConfigInvalid => "mcp_config_invalid",
+            Self::McpConfigTooLarge(_) => "mcp_config_too_large",
+            Self::McpConfigUnavailable(_) => "mcp_config_unavailable",
             Self::AuditUnavailable(_) => "audit_unavailable",
-            Self::McpServersStopping => "mcp_servers_stopping",
+            Self::McpServerStopping => "mcp_server_stopping",
             Self::McpServerStartFailed => "mcp_server_start_failed",
             Self::McpServerTimedOut => "mcp_server_timed_out",
             Self::McpServerGone => "mcp_server_gone",
@@ -1333,16 +1226,14 @@ impl ErrorCode for McpServersInspectError {
             Self::McpServerUnreachable => "mcp_server_unreachable",
             Self::McpServerUnauthorized => "mcp_server_unauthorized",
             Self::McpServerInsufficientScope => "mcp_server_insufficient_scope",
-            Self::McpServerSessionCollision => "mcp_server_session_collision",
+            Self::McpServerConnectionCollision => "mcp_server_connection_collision",
         }
     }
     fn details(&self) -> Option<Value> {
         match self {
-            Self::McpServersInvalid(details) => Some(json!(details)),
-            Self::McpServersConfigTooLarge(details) => {
-                details.as_ref().map(|details| json!(details))
-            }
-            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::McpServerInvalid(details) => Some(json!(details)),
+            Self::McpConfigTooLarge(details) => details.as_ref().map(|details| json!(details)),
+            Self::McpConfigUnavailable(details) => Some(json!(details)),
             Self::AuditUnavailable(details) => Some(json!(details)),
             Self::McpServerRemoteError(details) => details.as_ref().map(|details| json!(details)),
             _ => None,
@@ -1352,43 +1243,35 @@ impl ErrorCode for McpServersInspectError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpServersAuthorizeError {
-    McpServersNotConfigured,
-    McpServersNotFound,
-    McpServersRevisionConflict(shapes::McpServersRevisionConflictDetails),
-    McpServersBusy,
-    McpServersConfigInvalid,
-    McpServersConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
-    McpServersStorageUnavailable(shapes::McpServersStorageUnavailableDetails),
+    McpServerNotFound,
+    McpConfigMoved(shapes::McpServersRevisionConflictDetails),
+    McpConfigInvalid,
+    McpConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
+    McpConfigUnavailable(shapes::McpServersStorageUnavailableDetails),
     AuditUnavailable(shapes::McpServersAuditUnavailableDetails),
-    McpServersStoreUnavailable,
-    McpServersRegistrationUnsupported,
-    McpServersDiscoveryFailed,
-    McpServersAuthorizationIncomplete,
+    McpServerRegistrationUnsupported,
+    McpServerDiscoveryFailed,
+    McpServerAuthorizationIncomplete,
 }
 impl ErrorCode for McpServersAuthorizeError {
     fn code(&self) -> &'static str {
         match self {
-            Self::McpServersNotConfigured => "mcp_servers_not_configured",
-            Self::McpServersNotFound => "mcp_servers_not_found",
-            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
-            Self::McpServersBusy => "mcp_servers_busy",
-            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
-            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
-            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::McpServerNotFound => "mcp_server_not_found",
+            Self::McpConfigMoved(_) => "mcp_config_moved",
+            Self::McpConfigInvalid => "mcp_config_invalid",
+            Self::McpConfigTooLarge(_) => "mcp_config_too_large",
+            Self::McpConfigUnavailable(_) => "mcp_config_unavailable",
             Self::AuditUnavailable(_) => "audit_unavailable",
-            Self::McpServersStoreUnavailable => "mcp_servers_store_unavailable",
-            Self::McpServersRegistrationUnsupported => "mcp_servers_registration_unsupported",
-            Self::McpServersDiscoveryFailed => "mcp_servers_discovery_failed",
-            Self::McpServersAuthorizationIncomplete => "mcp_servers_authorization_incomplete",
+            Self::McpServerRegistrationUnsupported => "mcp_server_registration_unsupported",
+            Self::McpServerDiscoveryFailed => "mcp_server_discovery_failed",
+            Self::McpServerAuthorizationIncomplete => "mcp_server_authorization_incomplete",
         }
     }
     fn details(&self) -> Option<Value> {
         match self {
-            Self::McpServersRevisionConflict(details) => Some(json!(details)),
-            Self::McpServersConfigTooLarge(details) => {
-                details.as_ref().map(|details| json!(details))
-            }
-            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::McpConfigMoved(details) => Some(json!(details)),
+            Self::McpConfigTooLarge(details) => details.as_ref().map(|details| json!(details)),
+            Self::McpConfigUnavailable(details) => Some(json!(details)),
             Self::AuditUnavailable(details) => Some(json!(details)),
             _ => None,
         }
@@ -1397,522 +1280,404 @@ impl ErrorCode for McpServersAuthorizeError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpServersRevokeError {
-    McpServersNotConfigured,
-    McpServersNotFound,
-    McpServersRevisionConflict(shapes::McpServersRevisionConflictDetails),
-    McpServersConfigInvalid,
-    McpServersConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
-    McpServersStorageUnavailable(shapes::McpServersStorageUnavailableDetails),
+    McpServerNotFound,
+    McpConfigMoved(shapes::McpServersRevisionConflictDetails),
+    McpConfigInvalid,
+    McpConfigTooLarge(Option<shapes::McpServersConfigTooLargeDetails>),
+    McpConfigUnavailable(shapes::McpServersStorageUnavailableDetails),
 }
 impl ErrorCode for McpServersRevokeError {
     fn code(&self) -> &'static str {
         match self {
-            Self::McpServersNotConfigured => "mcp_servers_not_configured",
-            Self::McpServersNotFound => "mcp_servers_not_found",
-            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
-            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
-            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
-            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::McpServerNotFound => "mcp_server_not_found",
+            Self::McpConfigMoved(_) => "mcp_config_moved",
+            Self::McpConfigInvalid => "mcp_config_invalid",
+            Self::McpConfigTooLarge(_) => "mcp_config_too_large",
+            Self::McpConfigUnavailable(_) => "mcp_config_unavailable",
         }
     }
     fn details(&self) -> Option<Value> {
         match self {
-            Self::McpServersRevisionConflict(details) => Some(json!(details)),
-            Self::McpServersConfigTooLarge(details) => {
-                details.as_ref().map(|details| json!(details))
-            }
-            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::McpConfigMoved(details) => Some(json!(details)),
+            Self::McpConfigTooLarge(details) => details.as_ref().map(|details| json!(details)),
+            Self::McpConfigUnavailable(details) => Some(json!(details)),
             _ => None,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsTrustedError {}
-impl ErrorCode for AppsTrustedError {
+pub enum PluginsListTrustedError {}
+impl ErrorCode for PluginsListTrustedError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsUntrustError {}
-impl ErrorCode for AppsUntrustError {
+pub enum PluginsRevokeTrustError {}
+impl ErrorCode for PluginsRevokeTrustError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsStarterError {
-    AppsNotConfigured,
-    AppPackageInvalid,
-    AppPackageTooLarge,
-    AppTransferNotFound,
-    AppTransferCapacity,
-    AppsStorageUnavailable,
+pub enum PluginsCreateStarterError {
+    PluginPackageInvalid,
+    PluginPackageTooLarge,
+    PluginTransferNotFound,
+    PluginTransferLimitReached,
 }
-impl ErrorCode for AppsStarterError {
+impl ErrorCode for PluginsCreateStarterError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppPackageInvalid => "app_package_invalid",
-            Self::AppPackageTooLarge => "app_package_too_large",
-            Self::AppTransferNotFound => "app_transfer_not_found",
-            Self::AppTransferCapacity => "app_transfer_capacity",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::PluginPackageInvalid => "plugin_package_invalid",
+            Self::PluginPackageTooLarge => "plugin_package_too_large",
+            Self::PluginTransferNotFound => "plugin_transfer_not_found",
+            Self::PluginTransferLimitReached => "plugin_transfer_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsReviewError {
-    AppsNotConfigured,
-    AppPackageInvalid,
-    AppPackageTooLarge,
-    AppTransferNotFound,
-    AppsStorageUnavailable,
+pub enum PluginsReviewError {
+    PluginPackageInvalid,
+    PluginPackageTooLarge,
+    PluginTransferNotFound,
 }
-impl ErrorCode for AppsReviewError {
+impl ErrorCode for PluginsReviewError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppPackageInvalid => "app_package_invalid",
-            Self::AppPackageTooLarge => "app_package_too_large",
-            Self::AppTransferNotFound => "app_transfer_not_found",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::PluginPackageInvalid => "plugin_package_invalid",
+            Self::PluginPackageTooLarge => "plugin_package_too_large",
+            Self::PluginTransferNotFound => "plugin_transfer_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsInstallError {
-    AppsNotConfigured,
-    AppPackageInvalid,
-    AppPackageTooLarge,
-    AppTransferNotFound,
-    AppReviewStale,
-    AppBlocked,
-    AppAlreadyInstalled,
-    AppsLimitReached,
-    AppNotInstalled,
-    AppsStorageUnavailable,
-    AppsAuditUnavailable,
-    AppCredentialsUnavailable,
-    AppConversationsUnavailable,
+pub enum PluginsInstallError {
+    PluginPackageInvalid,
+    PluginPackageTooLarge,
+    PluginTransferNotFound,
+    PluginReviewStale,
+    PluginBlocked,
+    PluginExists,
+    PluginLimitReached,
+    PluginNotInstalled,
+    AuditUnavailable,
 }
-impl ErrorCode for AppsInstallError {
+impl ErrorCode for PluginsInstallError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppPackageInvalid => "app_package_invalid",
-            Self::AppPackageTooLarge => "app_package_too_large",
-            Self::AppTransferNotFound => "app_transfer_not_found",
-            Self::AppReviewStale => "app_review_stale",
-            Self::AppBlocked => "app_blocked",
-            Self::AppAlreadyInstalled => "app_already_installed",
-            Self::AppsLimitReached => "apps_limit_reached",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
-            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
-            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+            Self::PluginPackageInvalid => "plugin_package_invalid",
+            Self::PluginPackageTooLarge => "plugin_package_too_large",
+            Self::PluginTransferNotFound => "plugin_transfer_not_found",
+            Self::PluginReviewStale => "plugin_review_stale",
+            Self::PluginBlocked => "plugin_blocked",
+            Self::PluginExists => "plugin_exists",
+            Self::PluginLimitReached => "plugin_limit_reached",
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsUpdateError {
-    AppsNotConfigured,
-    AppPackageInvalid,
-    AppPackageTooLarge,
-    AppTransferNotFound,
-    AppReviewStale,
-    AppBlocked,
-    AppsLimitReached,
-    AppNotInstalled,
-    AppsStorageUnavailable,
-    AppsAuditUnavailable,
-    AppCredentialConflict,
-    AppCredentialsUnavailable,
-    AppConversationsUnavailable,
+pub enum PluginsUpdateError {
+    PluginPackageInvalid,
+    PluginPackageTooLarge,
+    PluginTransferNotFound,
+    PluginReviewStale,
+    PluginBlocked,
+    PluginLimitReached,
+    PluginNotInstalled,
+    AuditUnavailable,
+    PluginCredentialConflict,
 }
-impl ErrorCode for AppsUpdateError {
+impl ErrorCode for PluginsUpdateError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppPackageInvalid => "app_package_invalid",
-            Self::AppPackageTooLarge => "app_package_too_large",
-            Self::AppTransferNotFound => "app_transfer_not_found",
-            Self::AppReviewStale => "app_review_stale",
-            Self::AppBlocked => "app_blocked",
-            Self::AppsLimitReached => "apps_limit_reached",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
-            Self::AppCredentialConflict => "app_credential_conflict",
-            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
-            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+            Self::PluginPackageInvalid => "plugin_package_invalid",
+            Self::PluginPackageTooLarge => "plugin_package_too_large",
+            Self::PluginTransferNotFound => "plugin_transfer_not_found",
+            Self::PluginReviewStale => "plugin_review_stale",
+            Self::PluginBlocked => "plugin_blocked",
+            Self::PluginLimitReached => "plugin_limit_reached",
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::PluginCredentialConflict => "plugin_credential_conflict",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsInstalledError {
-    AppsNotConfigured,
-    AppsStorageUnavailable,
+pub enum PluginsListError {}
+impl ErrorCode for PluginsListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
 }
-impl ErrorCode for AppsInstalledError {
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginsGetPackageError {
+    PluginNotInstalled,
+    PluginPackageInvalid,
+    PluginPackageTooLarge,
+    PluginTransferLimitReached,
+}
+impl ErrorCode for PluginsGetPackageError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::PluginPackageInvalid => "plugin_package_invalid",
+            Self::PluginPackageTooLarge => "plugin_package_too_large",
+            Self::PluginTransferLimitReached => "plugin_transfer_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsReadError {
-    AppsNotConfigured,
-    AppNotInstalled,
-    AppPackageInvalid,
-    AppPackageTooLarge,
-    AppTransferCapacity,
-    AppsStorageUnavailable,
+pub enum PluginsListCatalogError {}
+impl ErrorCode for PluginsListCatalogError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
 }
-impl ErrorCode for AppsReadError {
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginsGetCatalogPackageError {
+    PluginNotInstalled,
+    PluginPackageInvalid,
+    PluginPackageTooLarge,
+    PluginTransferLimitReached,
+}
+impl ErrorCode for PluginsGetCatalogPackageError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppPackageInvalid => "app_package_invalid",
-            Self::AppPackageTooLarge => "app_package_too_large",
-            Self::AppTransferCapacity => "app_transfer_capacity",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::PluginPackageInvalid => "plugin_package_invalid",
+            Self::PluginPackageTooLarge => "plugin_package_too_large",
+            Self::PluginTransferLimitReached => "plugin_transfer_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsCatalogueError {
-    AppsNotConfigured,
-    AppsStorageUnavailable,
+pub enum PluginsUninstallError {
+    PluginNotInstalled,
+    AuditUnavailable,
+    PluginCredentialConflict,
 }
-impl ErrorCode for AppsCatalogueError {
+impl ErrorCode for PluginsUninstallError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::PluginCredentialConflict => "plugin_credential_conflict",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsCatalogueReadError {
-    AppsNotConfigured,
-    AppNotInstalled,
-    AppPackageInvalid,
-    AppPackageTooLarge,
-    AppTransferCapacity,
-    AppsStorageUnavailable,
+pub enum PluginsSetVersionApprovedError {
+    PluginPackageInvalid,
+    PluginPackageTooLarge,
+    PluginTransferNotFound,
+    PluginReviewStale,
+    PluginSourceMissing,
+    PluginRuleLimitReached,
+    AuditUnavailable,
 }
-impl ErrorCode for AppsCatalogueReadError {
+impl ErrorCode for PluginsSetVersionApprovedError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppPackageInvalid => "app_package_invalid",
-            Self::AppPackageTooLarge => "app_package_too_large",
-            Self::AppTransferCapacity => "app_transfer_capacity",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::PluginPackageInvalid => "plugin_package_invalid",
+            Self::PluginPackageTooLarge => "plugin_package_too_large",
+            Self::PluginTransferNotFound => "plugin_transfer_not_found",
+            Self::PluginReviewStale => "plugin_review_stale",
+            Self::PluginSourceMissing => "plugin_source_missing",
+            Self::PluginRuleLimitReached => "plugin_rule_limit_reached",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsUninstallError {
-    AppsNotConfigured,
-    AppNotInstalled,
-    AppsStorageUnavailable,
-    AppsAuditUnavailable,
-    AppCredentialConflict,
-    AppCredentialsUnavailable,
-    AppConversationsUnavailable,
+pub enum PluginsSetSourceBlockedError {
+    PluginRuleLimitReached,
+    AuditUnavailable,
+    PluginCredentialConflict,
 }
-impl ErrorCode for AppsUninstallError {
+impl ErrorCode for PluginsSetSourceBlockedError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
-            Self::AppCredentialConflict => "app_credential_conflict",
-            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
-            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+            Self::PluginRuleLimitReached => "plugin_rule_limit_reached",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::PluginCredentialConflict => "plugin_credential_conflict",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsApproveVersionError {
-    AppsNotConfigured,
-    AppPackageInvalid,
-    AppPackageTooLarge,
-    AppTransferNotFound,
-    AppReviewStale,
-    AppSourceMissing,
-    AppTeamRulesFull,
-    AppsStorageUnavailable,
-    AppsAuditUnavailable,
+pub enum PluginsSetPinnedError {
+    PluginNotInstalled,
+    AuditUnavailable,
 }
-impl ErrorCode for AppsApproveVersionError {
+impl ErrorCode for PluginsSetPinnedError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppPackageInvalid => "app_package_invalid",
-            Self::AppPackageTooLarge => "app_package_too_large",
-            Self::AppTransferNotFound => "app_transfer_not_found",
-            Self::AppReviewStale => "app_review_stale",
-            Self::AppSourceMissing => "app_source_missing",
-            Self::AppTeamRulesFull => "app_team_rules_full",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsBlockSourceError {
-    AppsNotConfigured,
-    AppTeamRulesFull,
-    AppRequestConflict,
-    AppsStorageUnavailable,
-    AppsAuditUnavailable,
-    AppCredentialConflict,
-    AppCredentialsUnavailable,
-    AppConversationsUnavailable,
+pub enum PluginsGetPermissionsError {
+    PluginNotInstalled,
 }
-impl ErrorCode for AppsBlockSourceError {
+impl ErrorCode for PluginsGetPermissionsError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppTeamRulesFull => "app_team_rules_full",
-            Self::AppRequestConflict => "app_request_conflict",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
-            Self::AppCredentialConflict => "app_credential_conflict",
-            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
-            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+            Self::PluginNotInstalled => "plugin_not_installed",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsSetMountedError {
-    AppsNotConfigured,
-    AppNotInstalled,
-    AppsStorageUnavailable,
-    AppsAuditUnavailable,
+pub enum PluginsSetPermissionError {
+    PluginNotInstalled,
+    PluginPermissionNotRequested,
+    AuditUnavailable,
+    PluginCredentialConflict,
 }
-impl ErrorCode for AppsSetMountedError {
+impl ErrorCode for PluginsSetPermissionError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::PluginPermissionNotRequested => "plugin_permission_not_requested",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::PluginCredentialConflict => "plugin_credential_conflict",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsPermissionsError {
-    AppsNotConfigured,
-    AppNotInstalled,
-    AppsStorageUnavailable,
+pub enum PluginsIssueCredentialError {
+    PluginNotInstalled,
+    PluginBlocked,
+    PluginReviewStale,
+    PluginRequestsNothing,
+    AuditUnavailable,
+    PluginCredentialConflict,
 }
-impl ErrorCode for AppsPermissionsError {
+impl ErrorCode for PluginsIssueCredentialError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::PluginBlocked => "plugin_blocked",
+            Self::PluginReviewStale => "plugin_review_stale",
+            Self::PluginRequestsNothing => "plugin_requests_nothing",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::PluginCredentialConflict => "plugin_credential_conflict",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsSetPermissionError {
-    AppsNotConfigured,
-    AppNotInstalled,
-    AppPermissionNotRequested,
-    AppsStorageUnavailable,
-    AppsAuditUnavailable,
-    AppCredentialConflict,
-    AppCredentialsUnavailable,
-    AppConversationsUnavailable,
+pub enum PluginsRevokeCredentialsError {
+    AuditUnavailable,
+    PluginCredentialConflict,
 }
-impl ErrorCode for AppsSetPermissionError {
+impl ErrorCode for PluginsRevokeCredentialsError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppPermissionNotRequested => "app_permission_not_requested",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
-            Self::AppCredentialConflict => "app_credential_conflict",
-            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
-            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::PluginCredentialConflict => "plugin_credential_conflict",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsIssueCredentialError {
-    AppsNotConfigured,
-    AppNotInstalled,
-    AppBlocked,
-    AppReviewStale,
-    AppRequestsNothing,
-    AppsStorageUnavailable,
-    AppsAuditUnavailable,
-    AppCredentialConflict,
-    AppCredentialsUnavailable,
-    AppConversationsUnavailable,
+pub enum PluginsStopSessionsError {
+    PluginNotInstalled,
+    AuditUnavailable,
 }
-impl ErrorCode for AppsIssueCredentialError {
+impl ErrorCode for PluginsStopSessionsError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppBlocked => "app_blocked",
-            Self::AppReviewStale => "app_review_stale",
-            Self::AppRequestsNothing => "app_requests_nothing",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
-            Self::AppCredentialConflict => "app_credential_conflict",
-            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
-            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+            Self::PluginNotInstalled => "plugin_not_installed",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsRevokeCredentialsError {
-    AppsNotConfigured,
-    AppsAuditUnavailable,
-    AppCredentialConflict,
-    AppCredentialsUnavailable,
-    AppConversationsUnavailable,
+pub enum PluginsBeginTransferError {
+    PluginTransferLimitReached,
+    PluginPackageTooLarge,
 }
-impl ErrorCode for AppsRevokeCredentialsError {
+impl ErrorCode for PluginsBeginTransferError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
-            Self::AppCredentialConflict => "app_credential_conflict",
-            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
-            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+            Self::PluginTransferLimitReached => "plugin_transfer_limit_reached",
+            Self::PluginPackageTooLarge => "plugin_package_too_large",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsStopError {
-    AppsNotConfigured,
-    AppNotInstalled,
-    AppsStorageUnavailable,
-    AppsAuditUnavailable,
-    AppCredentialsUnavailable,
-    AppConversationsUnavailable,
+pub enum PluginsWriteTransferError {
+    PluginTransferNotFound,
+    PluginTransferMismatch,
 }
-impl ErrorCode for AppsStopError {
+impl ErrorCode for PluginsWriteTransferError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppNotInstalled => "app_not_installed",
-            Self::AppsStorageUnavailable => "apps_storage_unavailable",
-            Self::AppsAuditUnavailable => "apps_audit_unavailable",
-            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
-            Self::AppConversationsUnavailable => "app_conversations_unavailable",
+            Self::PluginTransferNotFound => "plugin_transfer_not_found",
+            Self::PluginTransferMismatch => "plugin_transfer_mismatch",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsTransferBeginError {
-    AppsNotConfigured,
-    AppTransferCapacity,
-    AppPackageTooLarge,
+pub enum PluginsReadTransferError {
+    PluginTransferNotFound,
 }
-impl ErrorCode for AppsTransferBeginError {
+impl ErrorCode for PluginsReadTransferError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppTransferCapacity => "app_transfer_capacity",
-            Self::AppPackageTooLarge => "app_package_too_large",
+            Self::PluginTransferNotFound => "plugin_transfer_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsTransferWriteError {
-    AppsNotConfigured,
-    AppTransferNotFound,
-    AppTransferMismatch,
-}
-impl ErrorCode for AppsTransferWriteError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppTransferNotFound => "app_transfer_not_found",
-            Self::AppTransferMismatch => "app_transfer_mismatch",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppsTransferReadError {
-    AppsNotConfigured,
-    AppTransferNotFound,
-}
-impl ErrorCode for AppsTransferReadError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::AppsNotConfigured => "apps_not_configured",
-            Self::AppTransferNotFound => "app_transfer_not_found",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GithubLiveEventsError {
-    GithubNotConfigured,
+pub enum GithubSetLiveEventsError {
     VaultLocked,
     GithubLiveUnavailable,
-    GithubLiveCapacity,
+    GithubLiveLimitReached,
 }
-impl ErrorCode for GithubLiveEventsError {
+impl ErrorCode for GithubSetLiveEventsError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
             Self::GithubLiveUnavailable => "github_live_unavailable",
-            Self::GithubLiveCapacity => "github_live_capacity",
+            Self::GithubLiveLimitReached => "github_live_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GithubStatusError {
-    GithubNotConfigured,
+pub enum GithubGetStatusError {
     VaultLocked,
     GithubLiveUnavailable,
 }
-impl ErrorCode for GithubStatusError {
+impl ErrorCode for GithubGetStatusError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
             Self::GithubLiveUnavailable => "github_live_unavailable",
         }
@@ -1921,43 +1686,35 @@ impl ErrorCode for GithubStatusError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubConnectError {
-    GithubNotConfigured,
     VaultLocked,
     GithubUnreachable,
     GithubRejected,
-    GithubStorageUnavailable,
-    GithubAuditUnavailable,
+    AuditUnavailable,
     GithubLiveUnavailable,
 }
 impl ErrorCode for GithubConnectError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
             Self::GithubUnreachable => "github_unreachable",
             Self::GithubRejected => "github_rejected",
-            Self::GithubStorageUnavailable => "github_storage_unavailable",
-            Self::GithubAuditUnavailable => "github_audit_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
             Self::GithubLiveUnavailable => "github_live_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GithubCancelError {
-    GithubNotConfigured,
+pub enum GithubCancelConnectError {
     VaultLocked,
-    GithubStorageUnavailable,
-    GithubAuditUnavailable,
+    AuditUnavailable,
     GithubLiveUnavailable,
 }
-impl ErrorCode for GithubCancelError {
+impl ErrorCode for GithubCancelConnectError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
-            Self::GithubStorageUnavailable => "github_storage_unavailable",
-            Self::GithubAuditUnavailable => "github_audit_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
             Self::GithubLiveUnavailable => "github_live_unavailable",
         }
     }
@@ -1965,35 +1722,29 @@ impl ErrorCode for GithubCancelError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubDisconnectError {
-    GithubNotConfigured,
     VaultLocked,
-    GithubStorageUnavailable,
-    GithubAuditUnavailable,
+    AuditUnavailable,
     GithubLiveUnavailable,
 }
 impl ErrorCode for GithubDisconnectError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
-            Self::GithubStorageUnavailable => "github_storage_unavailable",
-            Self::GithubAuditUnavailable => "github_audit_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
             Self::GithubLiveUnavailable => "github_live_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GithubRepositoriesError {
-    GithubNotConfigured,
+pub enum GithubListRepositoriesError {
     VaultLocked,
     GithubNotConnected,
     GithubUnreachable,
 }
-impl ErrorCode for GithubRepositoriesError {
+impl ErrorCode for GithubListRepositoriesError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
             Self::GithubNotConnected => "github_not_connected",
             Self::GithubUnreachable => "github_unreachable",
@@ -2002,16 +1753,14 @@ impl ErrorCode for GithubRepositoriesError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GithubFeedError {
-    GithubNotConfigured,
+pub enum GithubGetFeedError {
     VaultLocked,
     GithubNotConnected,
     GithubUnreachable,
 }
-impl ErrorCode for GithubFeedError {
+impl ErrorCode for GithubGetFeedError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
             Self::GithubNotConnected => "github_not_connected",
             Self::GithubUnreachable => "github_unreachable",
@@ -2020,16 +1769,14 @@ impl ErrorCode for GithubFeedError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GithubCommentsError {
-    GithubNotConfigured,
+pub enum GithubListCommentsError {
     VaultLocked,
     GithubNotConnected,
     GithubUnreachable,
 }
-impl ErrorCode for GithubCommentsError {
+impl ErrorCode for GithubListCommentsError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
             Self::GithubNotConnected => "github_not_connected",
             Self::GithubUnreachable => "github_unreachable",
@@ -2039,7 +1786,6 @@ impl ErrorCode for GithubCommentsError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubAddCommentError {
-    GithubNotConfigured,
     VaultLocked,
     GithubNotConnected,
     GithubUnreachable,
@@ -2047,7 +1793,6 @@ pub enum GithubAddCommentError {
 impl ErrorCode for GithubAddCommentError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
             Self::GithubNotConnected => "github_not_connected",
             Self::GithubUnreachable => "github_unreachable",
@@ -2056,16 +1801,14 @@ impl ErrorCode for GithubAddCommentError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GithubReactCommentError {
-    GithubNotConfigured,
+pub enum GithubAddReactionError {
     VaultLocked,
     GithubNotConnected,
     GithubUnreachable,
 }
-impl ErrorCode for GithubReactCommentError {
+impl ErrorCode for GithubAddReactionError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
             Self::GithubNotConnected => "github_not_connected",
             Self::GithubUnreachable => "github_unreachable",
@@ -2074,16 +1817,14 @@ impl ErrorCode for GithubReactCommentError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GithubUnreactCommentError {
-    GithubNotConfigured,
+pub enum GithubRemoveReactionError {
     VaultLocked,
     GithubNotConnected,
     GithubUnreachable,
 }
-impl ErrorCode for GithubUnreactCommentError {
+impl ErrorCode for GithubRemoveReactionError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::GithubNotConfigured => "github_not_configured",
             Self::VaultLocked => "vault_locked",
             Self::GithubNotConnected => "github_not_connected",
             Self::GithubUnreachable => "github_unreachable",
@@ -2092,313 +1833,237 @@ impl ErrorCode for GithubUnreactCommentError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueCreateError {
+pub enum IssuesCreateError {
     IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
     IssueParentTooDeep,
     IssueParentOtherProject,
-    IssueProjectExternal,
-    IssueTooManyLinks,
-    IssueThreadNotFound,
-    IssueThreadNotStarted,
+    ProjectIssuesExternal,
+    IssueLinkLimitReached,
+    SessionNotFound,
+    SessionNotStarted,
 }
-impl ErrorCode for IssueCreateError {
+impl ErrorCode for IssuesCreateError {
     fn code(&self) -> &'static str {
         match *self {
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
             Self::IssueParentTooDeep => "issue_parent_too_deep",
             Self::IssueParentOtherProject => "issue_parent_other_project",
-            Self::IssueProjectExternal => "issue_project_external",
-            Self::IssueTooManyLinks => "issue_too_many_links",
-            Self::IssueThreadNotFound => "issue_thread_not_found",
-            Self::IssueThreadNotStarted => "issue_thread_not_started",
+            Self::ProjectIssuesExternal => "project_issues_external",
+            Self::IssueLinkLimitReached => "issue_link_limit_reached",
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionNotStarted => "session_not_started",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueListError {
-    IssueNotPermitted,
-    IssuesUnavailable,
-}
-impl ErrorCode for IssueListError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueReadError {
-    IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
-}
-impl ErrorCode for IssueReadError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueSlotError {
-    IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
-    IssueStale,
-    IssueSlotClosed,
-    IssueSlotCapacity,
-    IssueSourceUnreachable,
-}
-impl ErrorCode for IssueSlotError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-            Self::IssueStale => "issue_stale",
-            Self::IssueSlotClosed => "issue_slot_closed",
-            Self::IssueSlotCapacity => "issue_slot_capacity",
-            Self::IssueSourceUnreachable => "issue_source_unreachable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueSlotCallError {
-    IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
-    IssueStale,
-    IssueSlotClosed,
-    IssueSourceUnreachable,
-}
-impl ErrorCode for IssueSlotCallError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-            Self::IssueStale => "issue_stale",
-            Self::IssueSlotClosed => "issue_slot_closed",
-            Self::IssueSourceUnreachable => "issue_source_unreachable",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueSlotCloseError {}
-impl ErrorCode for IssueSlotCloseError {
+pub enum IssuesListError {}
+impl ErrorCode for IssuesListError {
     fn code(&self) -> &'static str {
         match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueReadTextError {
+pub enum IssuesGetError {
     IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
 }
-impl ErrorCode for IssueReadTextError {
+impl ErrorCode for IssuesGetError {
     fn code(&self) -> &'static str {
         match *self {
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueUpdateError {
+pub enum IssuesOpenSlotError {
     IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
-    IssueStale,
+    IssueSlotClosed,
+    IssueSlotLimitReached,
+    IssueSourceUnreachable,
+}
+impl ErrorCode for IssuesOpenSlotError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueSlotClosed => "issue_slot_closed",
+            Self::IssueSlotLimitReached => "issue_slot_limit_reached",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssuesCallSlotError {
+    IssueNotFound,
+    IssueSlotClosed,
+    IssueSourceUnreachable,
+}
+impl ErrorCode for IssuesCallSlotError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueSlotClosed => "issue_slot_closed",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssuesCloseSlotError {}
+impl ErrorCode for IssuesCloseSlotError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssuesGetTextError {
+    IssueNotFound,
+}
+impl ErrorCode for IssuesGetTextError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::IssueNotFound => "issue_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssuesUpdateError {
+    IssueNotFound,
     IssueUnchanged,
     IssueMirrorField,
     IssueOwnParent,
     IssueParentCycle,
     IssueParentTooDeep,
     IssueParentOtherProject,
-    IssueProjectExternal,
+    ProjectIssuesExternal,
 }
-impl ErrorCode for IssueUpdateError {
+impl ErrorCode for IssuesUpdateError {
     fn code(&self) -> &'static str {
         match *self {
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-            Self::IssueStale => "issue_stale",
             Self::IssueUnchanged => "issue_unchanged",
             Self::IssueMirrorField => "issue_mirror_field",
             Self::IssueOwnParent => "issue_own_parent",
             Self::IssueParentCycle => "issue_parent_cycle",
             Self::IssueParentTooDeep => "issue_parent_too_deep",
             Self::IssueParentOtherProject => "issue_parent_other_project",
-            Self::IssueProjectExternal => "issue_project_external",
+            Self::ProjectIssuesExternal => "project_issues_external",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueSetStatusError {
+pub enum IssuesSetStatusError {
     IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
-    IssueStale,
     IssueStatusMove,
 }
-impl ErrorCode for IssueSetStatusError {
+impl ErrorCode for IssuesSetStatusError {
     fn code(&self) -> &'static str {
         match *self {
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-            Self::IssueStale => "issue_stale",
             Self::IssueStatusMove => "issue_status_move",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueHandOffError {
+pub enum IssuesSetLeadError {
     IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
-    IssueStale,
     IssueClosed,
-    IssueAlreadyThere,
-    IssueNotThere,
-    IssueThreadNotFound,
-    IssueThreadNotStarted,
+    AlreadyLinked,
+    NotLinked,
+    SessionNotFound,
+    SessionNotStarted,
 }
-impl ErrorCode for IssueHandOffError {
+impl ErrorCode for IssuesSetLeadError {
     fn code(&self) -> &'static str {
         match *self {
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-            Self::IssueStale => "issue_stale",
             Self::IssueClosed => "issue_closed",
-            Self::IssueAlreadyThere => "issue_already_there",
-            Self::IssueNotThere => "issue_not_there",
-            Self::IssueThreadNotFound => "issue_thread_not_found",
-            Self::IssueThreadNotStarted => "issue_thread_not_started",
+            Self::AlreadyLinked => "already_linked",
+            Self::NotLinked => "not_linked",
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionNotStarted => "session_not_started",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueSetHelperError {
+pub enum IssuesSetHelperError {
     IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
-    IssueStale,
     IssueClosed,
-    IssueAlreadyThere,
-    IssueNotThere,
-    IssueTooManyHelpers,
-    IssueThreadNotFound,
+    AlreadyLinked,
+    NotLinked,
+    IssueHelperLimitReached,
+    SessionNotFound,
 }
-impl ErrorCode for IssueSetHelperError {
+impl ErrorCode for IssuesSetHelperError {
     fn code(&self) -> &'static str {
         match *self {
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-            Self::IssueStale => "issue_stale",
             Self::IssueClosed => "issue_closed",
-            Self::IssueAlreadyThere => "issue_already_there",
-            Self::IssueNotThere => "issue_not_there",
-            Self::IssueTooManyHelpers => "issue_too_many_helpers",
-            Self::IssueThreadNotFound => "issue_thread_not_found",
+            Self::AlreadyLinked => "already_linked",
+            Self::NotLinked => "not_linked",
+            Self::IssueHelperLimitReached => "issue_helper_limit_reached",
+            Self::SessionNotFound => "session_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueCommentError {
+pub enum IssuesAddCommentError {
     IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
 }
-impl ErrorCode for IssueCommentError {
+impl ErrorCode for IssuesAddCommentError {
     fn code(&self) -> &'static str {
         match *self {
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueLinkExternalError {
+pub enum IssuesSetExternalLinkError {
     IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
-    IssueStale,
-    IssueAlreadyThere,
-    IssueNotThere,
-    IssueTooManyLinks,
+    AlreadyLinked,
+    NotLinked,
+    IssueLinkLimitReached,
     IssueMirrorField,
 }
-impl ErrorCode for IssueLinkExternalError {
+impl ErrorCode for IssuesSetExternalLinkError {
     fn code(&self) -> &'static str {
         match *self {
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-            Self::IssueStale => "issue_stale",
-            Self::IssueAlreadyThere => "issue_already_there",
-            Self::IssueNotThere => "issue_not_there",
-            Self::IssueTooManyLinks => "issue_too_many_links",
+            Self::AlreadyLinked => "already_linked",
+            Self::NotLinked => "not_linked",
+            Self::IssueLinkLimitReached => "issue_link_limit_reached",
             Self::IssueMirrorField => "issue_mirror_field",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueReadSourceError {
-    IssueNotPermitted,
-    IssuesUnavailable,
-}
-impl ErrorCode for IssueReadSourceError {
+pub enum IssuesGetSourceError {}
+impl ErrorCode for IssuesGetSourceError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueSetSourceError {
-    IssueNotPermitted,
-    IssuesUnavailable,
-    IssueSourceStale,
+pub enum IssuesSetSourceError {
     IssueSourceNotConnected,
     IssueSourceNotFound,
     IssueSourceUnauthorized,
     IssueSourceUnreachable,
 }
-impl ErrorCode for IssueSetSourceError {
+impl ErrorCode for IssuesSetSourceError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-            Self::IssueSourceStale => "issue_source_stale",
             Self::IssueSourceNotConnected => "issue_source_not_connected",
             Self::IssueSourceNotFound => "issue_source_not_found",
             Self::IssueSourceUnauthorized => "issue_source_unauthorized",
@@ -2408,41 +2073,31 @@ impl ErrorCode for IssueSetSourceError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueSyncError {
-    IssueNotPermitted,
-    IssuesUnavailable,
-    IssueProjectNotExternal,
+pub enum IssuesSyncSourceError {
+    ProjectIssuesNotExternal,
     IssueSourcePending,
-    IssueSourceStale,
 }
-impl ErrorCode for IssueSyncError {
+impl ErrorCode for IssuesSyncSourceError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
-            Self::IssueProjectNotExternal => "issue_project_not_external",
+            Self::ProjectIssuesNotExternal => "project_issues_not_external",
             Self::IssueSourcePending => "issue_source_pending",
-            Self::IssueSourceStale => "issue_source_stale",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueReadGithubError {
+pub enum IssuesGetGithubError {
     IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
     IssueSourceNotConnected,
     IssueSourceUnauthorized,
     IssueSourceUnreachable,
     IssueSourceRateLimited,
 }
-impl ErrorCode for IssueReadGithubError {
+impl ErrorCode for IssuesGetGithubError {
     fn code(&self) -> &'static str {
         match *self {
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
             Self::IssueSourceNotConnected => "issue_source_not_connected",
             Self::IssueSourceUnauthorized => "issue_source_unauthorized",
             Self::IssueSourceUnreachable => "issue_source_unreachable",
@@ -2452,11 +2107,11 @@ impl ErrorCode for IssueReadGithubError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueFollowError {
+pub enum IssuesFollowError {
     FollowLimitReached,
     IssueNotPermitted,
 }
-impl ErrorCode for IssueFollowError {
+impl ErrorCode for IssuesFollowError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FollowLimitReached => "follow_limit_reached",
@@ -2466,32 +2121,26 @@ impl ErrorCode for IssueFollowError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueChildrenError {
+pub enum IssuesListChildrenError {
     IssueNotFound,
-    IssueNotPermitted,
-    IssuesUnavailable,
 }
-impl ErrorCode for IssueChildrenError {
+impl ErrorCode for IssuesListChildrenError {
     fn code(&self) -> &'static str {
         match *self {
             Self::IssueNotFound => "issue_not_found",
-            Self::IssueNotPermitted => "issue_not_permitted",
-            Self::IssuesUnavailable => "issues_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactCreateError {
+pub enum ArtifactsCreateBlankError {
     ArtifactNotFound,
     FolderNotFound,
     ProjectNotFound,
     DifferentOwner,
     ArtifactStorageFull,
-    RequestConflict,
-    LibraryStorageUnavailable,
 }
-impl ErrorCode for ArtifactCreateError {
+impl ErrorCode for ArtifactsCreateBlankError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
@@ -2499,126 +2148,102 @@ impl ErrorCode for ArtifactCreateError {
             Self::ProjectNotFound => "project_not_found",
             Self::DifferentOwner => "different_owner",
             Self::ArtifactStorageFull => "artifact_storage_full",
-            Self::RequestConflict => "request_conflict",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactRenameError {
+pub enum ArtifactsRenameError {
     ArtifactNotFound,
-    StaleChange,
     TypeChanged,
-    RequestConflict,
-    LibraryStorageUnavailable,
 }
-impl ErrorCode for ArtifactRenameError {
+impl ErrorCode for ArtifactsRenameError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::StaleChange => "stale_change",
             Self::TypeChanged => "type_changed",
-            Self::RequestConflict => "request_conflict",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactMoveError {
+pub enum ArtifactsMoveError {
     ArtifactNotFound,
     FolderNotFound,
     ProjectNotFound,
     DifferentOwner,
-    RequestConflict,
-    LibraryStorageUnavailable,
 }
-impl ErrorCode for ArtifactMoveError {
+impl ErrorCode for ArtifactsMoveError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
             Self::FolderNotFound => "folder_not_found",
             Self::ProjectNotFound => "project_not_found",
             Self::DifferentOwner => "different_owner",
-            Self::RequestConflict => "request_conflict",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactDeleteError {
+pub enum ArtifactsDeleteError {
     ArtifactNotFound,
-    LibraryStorageUnavailable,
 }
-impl ErrorCode for ArtifactDeleteError {
+impl ErrorCode for ArtifactsDeleteError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactChatsError {
+pub enum ArtifactsListSessionsError {
     ArtifactNotFound,
-    LibraryStorageUnavailable,
 }
-impl ErrorCode for ArtifactChatsError {
+impl ErrorCode for ArtifactsListSessionsError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactLinkError {
+pub enum ArtifactsLinkSessionError {
     ArtifactNotFound,
-    ConversationNotFound,
-    LinksFull,
-    RequestConflict,
-    LibraryStorageUnavailable,
+    SessionNotFound,
+    LinkLimitReached,
 }
-impl ErrorCode for ArtifactLinkError {
+impl ErrorCode for ArtifactsLinkSessionError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::LinksFull => "links_full",
-            Self::RequestConflict => "request_conflict",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+            Self::SessionNotFound => "session_not_found",
+            Self::LinkLimitReached => "link_limit_reached",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactUnlinkError {
+pub enum ArtifactsUnlinkSessionError {
     ArtifactNotFound,
-    ConversationNotFound,
-    RequestConflict,
-    LibraryStorageUnavailable,
+    SessionNotFound,
 }
-impl ErrorCode for ArtifactUnlinkError {
+impl ErrorCode for ArtifactsUnlinkSessionError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::RequestConflict => "request_conflict",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+            Self::SessionNotFound => "session_not_found",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArtifactFollowError {
+pub enum ArtifactsFollowError {
     FollowLimitReached,
     ArtifactNotFound,
 }
-impl ErrorCode for ArtifactFollowError {
+impl ErrorCode for ArtifactsFollowError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FollowLimitReached => "follow_limit_reached",
@@ -2628,68 +2253,52 @@ impl ErrorCode for ArtifactFollowError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FolderListError {
-    LibraryStorageUnavailable,
-}
-impl ErrorCode for FolderListError {
+pub enum FoldersListError {}
+impl ErrorCode for FoldersListError {
     fn code(&self) -> &'static str {
-        match *self {
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
-        }
+        match *self {}
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FolderCreateError {
+pub enum FoldersCreateError {
     FolderNotFound,
     ProjectNotFound,
     DifferentOwner,
     LibraryLimitReached,
-    RequestConflict,
-    LibraryStorageUnavailable,
 }
-impl ErrorCode for FolderCreateError {
+impl ErrorCode for FoldersCreateError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FolderNotFound => "folder_not_found",
             Self::ProjectNotFound => "project_not_found",
             Self::DifferentOwner => "different_owner",
             Self::LibraryLimitReached => "library_limit_reached",
-            Self::RequestConflict => "request_conflict",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FolderRenameError {
+pub enum FoldersRenameError {
     FolderNotFound,
-    StaleChange,
-    RequestConflict,
-    LibraryStorageUnavailable,
 }
-impl ErrorCode for FolderRenameError {
+impl ErrorCode for FoldersRenameError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FolderNotFound => "folder_not_found",
-            Self::StaleChange => "stale_change",
-            Self::RequestConflict => "request_conflict",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FolderMoveError {
+pub enum FoldersMoveError {
     FolderNotFound,
     ProjectNotFound,
     FolderCycle,
     DifferentOwner,
     LibraryLimitReached,
-    RequestConflict,
-    LibraryStorageUnavailable,
 }
-impl ErrorCode for FolderMoveError {
+impl ErrorCode for FoldersMoveError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FolderNotFound => "folder_not_found",
@@ -2697,279 +2306,273 @@ impl ErrorCode for FolderMoveError {
             Self::FolderCycle => "folder_cycle",
             Self::DifferentOwner => "different_owner",
             Self::LibraryLimitReached => "library_limit_reached",
-            Self::RequestConflict => "request_conflict",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FolderDeleteError {
+pub enum FoldersDeleteError {
     FolderNotFound,
-    RequestConflict,
-    LibraryStorageUnavailable,
 }
-impl ErrorCode for FolderDeleteError {
+impl ErrorCode for FoldersDeleteError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FolderNotFound => "folder_not_found",
-            Self::RequestConflict => "request_conflict",
-            Self::LibraryStorageUnavailable => "library_storage_unavailable",
         }
     }
 }
-pub struct ProvidersCloseIssue;
-impl Method for ProvidersCloseIssue {
-    const NAME: &'static str = names::PROVIDERS_CLOSE_ISSUE;
+pub struct IssueProvidersCloseIssue;
+impl Method for IssueProvidersCloseIssue {
+    const NAME: &'static str = names::ISSUE_PROVIDERS_CLOSE_ISSUE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
-    type Params = shapes::ProviderCloseParams;
-    type Answer = shapes::ProviderCloseResult;
-    type Error = ProvidersCloseIssueError;
+    type Params = shapes::IssueProvidersCloseIssueParams;
+    type Answer = shapes::IssueProvidersCloseIssueResult;
+    type Error = IssueProvidersCloseIssueError;
 }
-pub struct ProvidersProbe;
-impl Method for ProvidersProbe {
-    const NAME: &'static str = names::PROVIDERS_PROBE;
+pub struct IssueProvidersCheck;
+impl Method for IssueProvidersCheck {
+    const NAME: &'static str = names::ISSUE_PROVIDERS_CHECK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
-    type Params = shapes::ProviderProbeParams;
-    type Answer = shapes::ProviderProbeResult;
-    type Error = ProvidersProbeError;
+    type Params = shapes::IssueProvidersCheckParams;
+    type Answer = shapes::IssueProvidersCheckResult;
+    type Error = IssueProvidersCheckError;
 }
-pub struct ArtifactRead;
-impl Method for ArtifactRead {
-    const NAME: &'static str = names::ARTIFACT_READ;
+pub struct ArtifactsRead;
+impl Method for ArtifactsRead {
+    const NAME: &'static str = names::ARTIFACTS_READ;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactReadParams;
-    type Answer = shapes::ArtifactReadResult;
-    type Error = ArtifactReadError;
+    type Params = shapes::ArtifactsReadParams;
+    type Answer = shapes::ArtifactsReadResult;
+    type Error = ArtifactsReadError;
 }
-pub struct ArtifactGet;
-impl Method for ArtifactGet {
-    const NAME: &'static str = names::ARTIFACT_GET;
+pub struct ArtifactsGet;
+impl Method for ArtifactsGet {
+    const NAME: &'static str = names::ARTIFACTS_GET;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactGetParams;
-    type Answer = shapes::ArtifactGetResult;
-    type Error = ArtifactGetError;
+    type Params = shapes::ArtifactsGetParams;
+    type Answer = shapes::ArtifactsGetResult;
+    type Error = ArtifactsGetError;
 }
-pub struct ArtifactVersions;
-impl Method for ArtifactVersions {
-    const NAME: &'static str = names::ARTIFACT_VERSIONS;
+pub struct ArtifactsListVersions;
+impl Method for ArtifactsListVersions {
+    const NAME: &'static str = names::ARTIFACTS_LIST_VERSIONS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactVersionsParams;
-    type Answer = shapes::ArtifactVersionsResult;
-    type Error = ArtifactVersionsError;
+    type Params = shapes::ArtifactsListVersionsParams;
+    type Answer = shapes::ArtifactsListVersionsResult;
+    type Error = ArtifactsListVersionsError;
 }
-pub struct ArtifactLibrary;
-impl Method for ArtifactLibrary {
-    const NAME: &'static str = names::ARTIFACT_LIBRARY;
+pub struct ArtifactsList;
+impl Method for ArtifactsList {
+    const NAME: &'static str = names::ARTIFACTS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactLibraryParams;
-    type Answer = shapes::ArtifactLibraryResult;
-    type Error = ArtifactLibraryError;
+    type Params = shapes::ArtifactsListParams;
+    type Answer = shapes::ArtifactsListResult;
+    type Error = ArtifactsListError;
 }
-pub struct ArtifactOpened;
-impl Method for ArtifactOpened {
-    const NAME: &'static str = names::ARTIFACT_OPENED;
+pub struct ArtifactsMarkOpened;
+impl Method for ArtifactsMarkOpened {
+    const NAME: &'static str = names::ARTIFACTS_MARK_OPENED;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactOpenedParams;
-    type Answer = shapes::ArtifactOpenedResult;
-    type Error = ArtifactOpenedError;
+    type Params = shapes::ArtifactsMarkOpenedParams;
+    type Answer = shapes::ArtifactsMarkOpenedResult;
+    type Error = ArtifactsMarkOpenedError;
 }
-pub struct ArtifactRevise;
-impl Method for ArtifactRevise {
-    const NAME: &'static str = names::ARTIFACT_REVISE;
+pub struct ArtifactsAddVersion;
+impl Method for ArtifactsAddVersion {
+    const NAME: &'static str = names::ARTIFACTS_ADD_VERSION;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactReviseParams;
-    type Answer = shapes::ArtifactWriteResult;
-    type Error = ArtifactReviseError;
+    type Params = shapes::ArtifactsAddVersionParams;
+    type Answer = shapes::ArtifactsAddVersionResult;
+    type Error = ArtifactsAddVersionError;
 }
-pub struct ArtifactSave;
-impl Method for ArtifactSave {
-    const NAME: &'static str = names::ARTIFACT_SAVE;
+pub struct ArtifactsCreate;
+impl Method for ArtifactsCreate {
+    const NAME: &'static str = names::ARTIFACTS_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
-    type Params = shapes::ArtifactSaveParams;
-    type Answer = shapes::ArtifactSaveResult;
-    type Error = ArtifactSaveError;
+    type Params = shapes::ArtifactsCreateParams;
+    type Answer = shapes::ArtifactsCreateResult;
+    type Error = ArtifactsCreateError;
 }
-pub struct RecordList;
-impl Method for RecordList {
-    const NAME: &'static str = names::RECORD_LIST;
+pub struct RecordsList;
+impl Method for RecordsList {
+    const NAME: &'static str = names::RECORDS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("records.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppRecordListParams;
-    type Answer = shapes::AppRecordListResult;
-    type Error = RecordListError;
+    type Params = shapes::RecordsListParams;
+    type Answer = shapes::RecordsListResult;
+    type Error = RecordsListError;
 }
-pub struct RecordRead;
-impl Method for RecordRead {
-    const NAME: &'static str = names::RECORD_READ;
+pub struct RecordsGet;
+impl Method for RecordsGet {
+    const NAME: &'static str = names::RECORDS_GET;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("records.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppRecordReadParams;
-    type Answer = shapes::AppRecordReadResult;
-    type Error = RecordReadError;
+    type Params = shapes::RecordsGetParams;
+    type Answer = shapes::RecordsGetResult;
+    type Error = RecordsGetError;
 }
-pub struct RecordWrite;
-impl Method for RecordWrite {
-    const NAME: &'static str = names::RECORD_WRITE;
+pub struct RecordsSet;
+impl Method for RecordsSet {
+    const NAME: &'static str = names::RECORDS_SET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("records.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppRecordWriteParams;
-    type Answer = shapes::AppRecordWriteResult;
-    type Error = RecordWriteError;
+    type Params = shapes::RecordsSetParams;
+    type Answer = shapes::RecordsSetResult;
+    type Error = RecordsSetError;
 }
-pub struct RecordDelete;
-impl Method for RecordDelete {
-    const NAME: &'static str = names::RECORD_DELETE;
+pub struct RecordsDelete;
+impl Method for RecordsDelete {
+    const NAME: &'static str = names::RECORDS_DELETE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("records.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppRecordDeleteParams;
-    type Answer = shapes::AppRecordDeleteResult;
-    type Error = RecordDeleteError;
+    type Params = shapes::RecordsDeleteParams;
+    type Answer = shapes::RecordsDeleteResult;
+    type Error = RecordsDeleteError;
 }
-pub struct ArtifactComments;
-impl Method for ArtifactComments {
-    const NAME: &'static str = names::ARTIFACT_COMMENTS;
+pub struct ArtifactsListComments;
+impl Method for ArtifactsListComments {
+    const NAME: &'static str = names::ARTIFACTS_LIST_COMMENTS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactCommentsParams;
-    type Answer = nessa_product_values::shapes::ArtifactCommentsResult;
-    type Error = ArtifactCommentsError;
+    type Params = shapes::ArtifactsListCommentsParams;
+    type Answer = nessa_product_values::shapes::ArtifactsListCommentsResult;
+    type Error = ArtifactsListCommentsError;
 }
-pub struct ArtifactReplies;
-impl Method for ArtifactReplies {
-    const NAME: &'static str = names::ARTIFACT_REPLIES;
+pub struct ArtifactsListReplies;
+impl Method for ArtifactsListReplies {
+    const NAME: &'static str = names::ARTIFACTS_LIST_REPLIES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactRepliesParams;
-    type Answer = shapes::ArtifactRepliesResult;
-    type Error = ArtifactRepliesError;
+    type Params = shapes::ArtifactsListRepliesParams;
+    type Answer = shapes::ArtifactsListRepliesResult;
+    type Error = ArtifactsListRepliesError;
 }
-pub struct ArtifactComment;
-impl Method for ArtifactComment {
-    const NAME: &'static str = names::ARTIFACT_COMMENT;
+pub struct ArtifactsAddComment;
+impl Method for ArtifactsAddComment {
+    const NAME: &'static str = names::ARTIFACTS_ADD_COMMENT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactCommentParams;
+    type Params = shapes::ArtifactsAddCommentParams;
     type Answer = shapes::ArtifactCommentResult;
-    type Error = ArtifactCommentError;
+    type Error = ArtifactsAddCommentError;
 }
-pub struct ArtifactReply;
-impl Method for ArtifactReply {
-    const NAME: &'static str = names::ARTIFACT_REPLY;
+pub struct ArtifactsAddReply;
+impl Method for ArtifactsAddReply {
+    const NAME: &'static str = names::ARTIFACTS_ADD_REPLY;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactReplyParams;
+    type Params = shapes::ArtifactsAddReplyParams;
     type Answer = shapes::ArtifactCommentResult;
-    type Error = ArtifactReplyError;
+    type Error = ArtifactsAddReplyError;
 }
-pub struct ArtifactResolve;
-impl Method for ArtifactResolve {
-    const NAME: &'static str = names::ARTIFACT_RESOLVE;
+pub struct ArtifactsResolveComment;
+impl Method for ArtifactsResolveComment {
+    const NAME: &'static str = names::ARTIFACTS_RESOLVE_COMMENT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactResolveParams;
+    type Params = shapes::ArtifactsResolveCommentParams;
     type Answer = shapes::ArtifactCommentResult;
-    type Error = ArtifactResolveError;
+    type Error = ArtifactsResolveCommentError;
 }
-pub struct McpCallTool;
-impl Method for McpCallTool {
-    const NAME: &'static str = names::MCP_CALL_TOOL;
+pub struct McpAppsCallTool;
+impl Method for McpAppsCallTool {
+    const NAME: &'static str = names::MCP_APPS_CALL_TOOL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::AppCalls;
     const GRANT: Option<&'static str> = Some("plugins.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
-    type Params = shapes::McpCallToolParams;
-    type Answer = shapes::McpCallToolResult;
-    type Error = McpCallToolError;
+    type Params = shapes::McpAppsCallToolParams;
+    type Answer = shapes::McpAppsCallToolResult;
+    type Error = McpAppsCallToolError;
 }
-pub struct McpReadResource;
-impl Method for McpReadResource {
-    const NAME: &'static str = names::MCP_READ_RESOURCE;
+pub struct McpAppsGetResource;
+impl Method for McpAppsGetResource {
+    const NAME: &'static str = names::MCP_APPS_GET_RESOURCE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::AppCalls;
     const GRANT: Option<&'static str> = Some("plugins.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
-    type Params = shapes::McpReadResourceParams;
-    type Answer = shapes::McpReadResourceResult;
-    type Error = McpReadResourceError;
+    type Params = shapes::McpAppsGetResourceParams;
+    type Answer = shapes::McpAppsGetResourceResult;
+    type Error = McpAppsGetResourceError;
 }
-pub struct McpReleaseApp;
-impl Method for McpReleaseApp {
-    const NAME: &'static str = names::MCP_RELEASE_APP;
+pub struct McpAppsRelease;
+impl Method for McpAppsRelease {
+    const NAME: &'static str = names::MCP_APPS_RELEASE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("plugins.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::McpReleaseAppParams;
-    type Answer = nessa_product_values::shapes::ConversationMutationResult;
-    type Error = McpReleaseAppError;
+    type Params = shapes::McpAppsReleaseParams;
+    type Answer = nessa_product_values::shapes::SessionMutationResult;
+    type Error = McpAppsReleaseError;
 }
-pub struct McpSendMessage;
-impl Method for McpSendMessage {
-    const NAME: &'static str = names::MCP_SEND_MESSAGE;
+pub struct McpAppsSendMessage;
+impl Method for McpAppsSendMessage {
+    const NAME: &'static str = names::MCP_APPS_SEND_MESSAGE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::AppCalls;
     const GRANT: Option<&'static str> = Some("plugins.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
-    type Params = shapes::McpSendMessageParams;
-    type Answer = shapes::McpSendMessageResult;
-    type Error = McpSendMessageError;
+    type Params = shapes::McpAppsSendMessageParams;
+    type Answer = shapes::McpAppsSendMessageResult;
+    type Error = McpAppsSendMessageError;
 }
-pub struct McpUpdateModelContext;
-impl Method for McpUpdateModelContext {
-    const NAME: &'static str = names::MCP_UPDATE_MODEL_CONTEXT;
+pub struct McpAppsSetModelContext;
+impl Method for McpAppsSetModelContext {
+    const NAME: &'static str = names::MCP_APPS_SET_MODEL_CONTEXT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::AppCalls;
     const GRANT: Option<&'static str> = Some("plugins.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(370000));
-    type Params = shapes::McpUpdateModelContextParams;
-    type Answer = nessa_product_values::shapes::ConversationMutationResult;
-    type Error = McpUpdateModelContextError;
+    type Params = shapes::McpAppsSetModelContextParams;
+    type Answer = nessa_product_values::shapes::SessionMutationResult;
+    type Error = McpAppsSetModelContextError;
 }
 pub struct McpServersList;
 impl Method for McpServersList {
@@ -2993,27 +2596,27 @@ impl Method for McpServersSave {
     type Answer = shapes::McpServersWriteResult;
     type Error = McpServersSaveError;
 }
-pub struct McpServersRemove;
-impl Method for McpServersRemove {
-    const NAME: &'static str = names::MCP_SERVERS_REMOVE;
+pub struct McpServersDelete;
+impl Method for McpServersDelete {
+    const NAME: &'static str = names::MCP_SERVERS_DELETE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
-    type Params = shapes::McpServersRemoveParams;
+    type Params = shapes::McpServersDeleteParams;
     type Answer = shapes::McpServersWriteResult;
-    type Error = McpServersRemoveError;
+    type Error = McpServersDeleteError;
 }
-pub struct McpServersInspect;
-impl Method for McpServersInspect {
-    const NAME: &'static str = names::MCP_SERVERS_INSPECT;
+pub struct McpServersCheck;
+impl Method for McpServersCheck {
+    const NAME: &'static str = names::MCP_SERVERS_CHECK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
-    type Params = shapes::McpServersInspectParams;
-    type Answer = shapes::McpServersInspectResult;
-    type Error = McpServersInspectError;
+    type Params = shapes::McpServersCheckParams;
+    type Answer = shapes::McpServersCheckResult;
+    type Error = McpServersCheckError;
 }
 pub struct McpServersAuthorize;
 impl Method for McpServersAuthorize {
@@ -3037,269 +2640,269 @@ impl Method for McpServersRevoke {
     type Answer = shapes::McpServersRevokeResult;
     type Error = McpServersRevokeError;
 }
-pub struct AppsTrusted;
-impl Method for AppsTrusted {
-    const NAME: &'static str = names::APPS_TRUSTED;
+pub struct PluginsListTrusted;
+impl Method for PluginsListTrusted {
+    const NAME: &'static str = names::PLUGINS_LIST_TRUSTED;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::AppsTrustedResult;
-    type Error = AppsTrustedError;
+    type Answer = shapes::PluginsListTrustedResult;
+    type Error = PluginsListTrustedError;
 }
-pub struct AppsUntrust;
-impl Method for AppsUntrust {
-    const NAME: &'static str = names::APPS_UNTRUST;
+pub struct PluginsRevokeTrust;
+impl Method for PluginsRevokeTrust {
+    const NAME: &'static str = names::PLUGINS_REVOKE_TRUST;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsUntrustParams;
-    type Answer = shapes::AppsUntrustResult;
-    type Error = AppsUntrustError;
+    type Params = shapes::PluginsRevokeTrustParams;
+    type Answer = shapes::PluginsRevokeTrustResult;
+    type Error = PluginsRevokeTrustError;
 }
-pub struct AppsStarter;
-impl Method for AppsStarter {
-    const NAME: &'static str = names::APPS_STARTER;
+pub struct PluginsCreateStarter;
+impl Method for PluginsCreateStarter {
+    const NAME: &'static str = names::PLUGINS_CREATE_STARTER;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsStarterParams;
-    type Answer = shapes::AppsPackageResult;
-    type Error = AppsStarterError;
+    type Params = shapes::PluginsCreateStarterParams;
+    type Answer = shapes::PluginPackageResult;
+    type Error = PluginsCreateStarterError;
 }
-pub struct AppsReview;
-impl Method for AppsReview {
-    const NAME: &'static str = names::APPS_REVIEW;
+pub struct PluginsReview;
+impl Method for PluginsReview {
+    const NAME: &'static str = names::PLUGINS_REVIEW;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsReviewParams;
-    type Answer = shapes::AppReview;
-    type Error = AppsReviewError;
+    type Params = shapes::PluginsReviewParams;
+    type Answer = shapes::PluginReview;
+    type Error = PluginsReviewError;
 }
-pub struct AppsInstall;
-impl Method for AppsInstall {
-    const NAME: &'static str = names::APPS_INSTALL;
+pub struct PluginsInstall;
+impl Method for PluginsInstall {
+    const NAME: &'static str = names::PLUGINS_INSTALL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsInstallParams;
-    type Answer = shapes::AppsInstallResult;
-    type Error = AppsInstallError;
+    type Params = shapes::PluginsInstallParams;
+    type Answer = shapes::PluginsInstallResult;
+    type Error = PluginsInstallError;
 }
-pub struct AppsUpdate;
-impl Method for AppsUpdate {
-    const NAME: &'static str = names::APPS_UPDATE;
+pub struct PluginsUpdate;
+impl Method for PluginsUpdate {
+    const NAME: &'static str = names::PLUGINS_UPDATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
-    type Params = shapes::AppsUpdateParams;
-    type Answer = shapes::AppsUpdateResult;
-    type Error = AppsUpdateError;
+    type Params = shapes::PluginsUpdateParams;
+    type Answer = shapes::PluginsUpdateResult;
+    type Error = PluginsUpdateError;
 }
-pub struct AppsInstalled;
-impl Method for AppsInstalled {
-    const NAME: &'static str = names::APPS_INSTALLED;
+pub struct PluginsList;
+impl Method for PluginsList {
+    const NAME: &'static str = names::PLUGINS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::AppsInstalledResult;
-    type Error = AppsInstalledError;
+    type Answer = shapes::PluginsListResult;
+    type Error = PluginsListError;
 }
-pub struct AppsRead;
-impl Method for AppsRead {
-    const NAME: &'static str = names::APPS_READ;
+pub struct PluginsGetPackage;
+impl Method for PluginsGetPackage {
+    const NAME: &'static str = names::PLUGINS_GET_PACKAGE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsReadParams;
-    type Answer = shapes::AppsPackageResult;
-    type Error = AppsReadError;
+    type Params = shapes::PluginsGetPackageParams;
+    type Answer = shapes::PluginPackageResult;
+    type Error = PluginsGetPackageError;
 }
-pub struct AppsCatalogue;
-impl Method for AppsCatalogue {
-    const NAME: &'static str = names::APPS_CATALOGUE;
+pub struct PluginsListCatalog;
+impl Method for PluginsListCatalog {
+    const NAME: &'static str = names::PLUGINS_LIST_CATALOG;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
-    type Answer = shapes::AppsCatalogueResult;
-    type Error = AppsCatalogueError;
+    type Answer = shapes::PluginsListCatalogResult;
+    type Error = PluginsListCatalogError;
 }
-pub struct AppsCatalogueRead;
-impl Method for AppsCatalogueRead {
-    const NAME: &'static str = names::APPS_CATALOGUE_READ;
+pub struct PluginsGetCatalogPackage;
+impl Method for PluginsGetCatalogPackage {
+    const NAME: &'static str = names::PLUGINS_GET_CATALOG_PACKAGE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsCatalogueReadParams;
-    type Answer = shapes::AppsPackageResult;
-    type Error = AppsCatalogueReadError;
+    type Params = shapes::PluginsGetCatalogPackageParams;
+    type Answer = shapes::PluginPackageResult;
+    type Error = PluginsGetCatalogPackageError;
 }
-pub struct AppsUninstall;
-impl Method for AppsUninstall {
-    const NAME: &'static str = names::APPS_UNINSTALL;
+pub struct PluginsUninstall;
+impl Method for PluginsUninstall {
+    const NAME: &'static str = names::PLUGINS_UNINSTALL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
-    type Params = shapes::AppsUninstallParams;
-    type Answer = shapes::AppsUninstallResult;
-    type Error = AppsUninstallError;
+    type Params = shapes::PluginsUninstallParams;
+    type Answer = shapes::PluginsUninstallResult;
+    type Error = PluginsUninstallError;
 }
-pub struct AppsApproveVersion;
-impl Method for AppsApproveVersion {
-    const NAME: &'static str = names::APPS_APPROVE_VERSION;
+pub struct PluginsSetVersionApproved;
+impl Method for PluginsSetVersionApproved {
+    const NAME: &'static str = names::PLUGINS_SET_VERSION_APPROVED;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsApproveVersionParams;
-    type Answer = shapes::AppsApproveVersionResult;
-    type Error = AppsApproveVersionError;
+    type Params = shapes::PluginsSetVersionApprovedParams;
+    type Answer = shapes::PluginsSetVersionApprovedResult;
+    type Error = PluginsSetVersionApprovedError;
 }
-pub struct AppsBlockSource;
-impl Method for AppsBlockSource {
-    const NAME: &'static str = names::APPS_BLOCK_SOURCE;
+pub struct PluginsSetSourceBlocked;
+impl Method for PluginsSetSourceBlocked {
+    const NAME: &'static str = names::PLUGINS_SET_SOURCE_BLOCKED;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
-    type Params = shapes::AppsBlockSourceParams;
-    type Answer = shapes::AppsBlockSourceResult;
-    type Error = AppsBlockSourceError;
+    type Params = shapes::PluginsSetSourceBlockedParams;
+    type Answer = shapes::PluginsSetSourceBlockedResult;
+    type Error = PluginsSetSourceBlockedError;
 }
-pub struct AppsSetMounted;
-impl Method for AppsSetMounted {
-    const NAME: &'static str = names::APPS_SET_MOUNTED;
+pub struct PluginsSetPinned;
+impl Method for PluginsSetPinned {
+    const NAME: &'static str = names::PLUGINS_SET_PINNED;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsSetMountedParams;
-    type Answer = shapes::AppsSetMountedResult;
-    type Error = AppsSetMountedError;
+    type Params = shapes::PluginsSetPinnedParams;
+    type Answer = shapes::PluginsSetPinnedResult;
+    type Error = PluginsSetPinnedError;
 }
-pub struct AppsPermissions;
-impl Method for AppsPermissions {
-    const NAME: &'static str = names::APPS_PERMISSIONS;
+pub struct PluginsGetPermissions;
+impl Method for PluginsGetPermissions {
+    const NAME: &'static str = names::PLUGINS_GET_PERMISSIONS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsPermissionsParams;
-    type Answer = shapes::AppsPermissionsResult;
-    type Error = AppsPermissionsError;
+    type Params = shapes::PluginsGetPermissionsParams;
+    type Answer = shapes::PluginsGetPermissionsResult;
+    type Error = PluginsGetPermissionsError;
 }
-pub struct AppsSetPermission;
-impl Method for AppsSetPermission {
-    const NAME: &'static str = names::APPS_SET_PERMISSION;
+pub struct PluginsSetPermission;
+impl Method for PluginsSetPermission {
+    const NAME: &'static str = names::PLUGINS_SET_PERMISSION;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
-    type Params = shapes::AppsSetPermissionParams;
-    type Answer = shapes::AppsSetPermissionResult;
-    type Error = AppsSetPermissionError;
+    type Params = shapes::PluginsSetPermissionParams;
+    type Answer = shapes::PluginsSetPermissionResult;
+    type Error = PluginsSetPermissionError;
 }
-pub struct AppsIssueCredential;
-impl Method for AppsIssueCredential {
-    const NAME: &'static str = names::APPS_ISSUE_CREDENTIAL;
+pub struct PluginsIssueCredential;
+impl Method for PluginsIssueCredential {
+    const NAME: &'static str = names::PLUGINS_ISSUE_CREDENTIAL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsIssueCredentialParams;
-    type Answer = shapes::AppsIssueCredentialResult;
-    type Error = AppsIssueCredentialError;
+    type Params = shapes::PluginsIssueCredentialParams;
+    type Answer = shapes::PluginsIssueCredentialResult;
+    type Error = PluginsIssueCredentialError;
 }
-pub struct AppsRevokeCredentials;
-impl Method for AppsRevokeCredentials {
-    const NAME: &'static str = names::APPS_REVOKE_CREDENTIALS;
+pub struct PluginsRevokeCredentials;
+impl Method for PluginsRevokeCredentials {
+    const NAME: &'static str = names::PLUGINS_REVOKE_CREDENTIALS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
-    type Params = shapes::AppsRevokeCredentialsParams;
-    type Answer = shapes::AppsRevokeCredentialsResult;
-    type Error = AppsRevokeCredentialsError;
+    type Params = shapes::PluginsRevokeCredentialsParams;
+    type Answer = shapes::PluginsRevokeCredentialsResult;
+    type Error = PluginsRevokeCredentialsError;
 }
-pub struct AppsStop;
-impl Method for AppsStop {
-    const NAME: &'static str = names::APPS_STOP;
+pub struct PluginsStopSessions;
+impl Method for PluginsStopSessions {
+    const NAME: &'static str = names::PLUGINS_STOP_SESSIONS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
-    type Params = shapes::AppsStopParams;
-    type Answer = shapes::AppsStopResult;
-    type Error = AppsStopError;
+    type Params = shapes::PluginsStopSessionsParams;
+    type Answer = shapes::PluginsStopSessionsResult;
+    type Error = PluginsStopSessionsError;
 }
-pub struct AppsTransferBegin;
-impl Method for AppsTransferBegin {
-    const NAME: &'static str = names::APPS_TRANSFER_BEGIN;
+pub struct PluginsBeginTransfer;
+impl Method for PluginsBeginTransfer {
+    const NAME: &'static str = names::PLUGINS_BEGIN_TRANSFER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsTransferBeginParams;
-    type Answer = shapes::AppsTransferBeginResult;
-    type Error = AppsTransferBeginError;
+    type Params = shapes::PluginsBeginTransferParams;
+    type Answer = shapes::PluginsBeginTransferResult;
+    type Error = PluginsBeginTransferError;
 }
-pub struct AppsTransferWrite;
-impl Method for AppsTransferWrite {
-    const NAME: &'static str = names::APPS_TRANSFER_WRITE;
+pub struct PluginsWriteTransfer;
+impl Method for PluginsWriteTransfer {
+    const NAME: &'static str = names::PLUGINS_WRITE_TRANSFER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsTransferWriteParams;
-    type Answer = shapes::AppsTransferWriteResult;
-    type Error = AppsTransferWriteError;
+    type Params = shapes::PluginsWriteTransferParams;
+    type Answer = shapes::PluginsWriteTransferResult;
+    type Error = PluginsWriteTransferError;
 }
-pub struct AppsTransferRead;
-impl Method for AppsTransferRead {
-    const NAME: &'static str = names::APPS_TRANSFER_READ;
+pub struct PluginsReadTransfer;
+impl Method for PluginsReadTransfer {
+    const NAME: &'static str = names::PLUGINS_READ_TRANSFER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AppsTransferReadParams;
-    type Answer = shapes::AppsTransferReadResult;
-    type Error = AppsTransferReadError;
+    type Params = shapes::PluginsReadTransferParams;
+    type Answer = shapes::PluginsReadTransferResult;
+    type Error = PluginsReadTransferError;
 }
-pub struct GithubLiveEvents;
-impl Method for GithubLiveEvents {
-    const NAME: &'static str = names::GITHUB_LIVE_EVENTS;
+pub struct GithubSetLiveEvents;
+impl Method for GithubSetLiveEvents {
+    const NAME: &'static str = names::GITHUB_SET_LIVE_EVENTS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
-    type Params = shapes::GithubLiveEventsParams;
+    type Params = shapes::GithubSetLiveEventsParams;
     type Answer = shapes::GithubConnection;
-    type Error = GithubLiveEventsError;
+    type Error = GithubSetLiveEventsError;
 }
-pub struct GithubStatus;
-impl Method for GithubStatus {
-    const NAME: &'static str = names::GITHUB_STATUS;
+pub struct GithubGetStatus;
+impl Method for GithubGetStatus {
+    const NAME: &'static str = names::GITHUB_GET_STATUS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = shapes::GithubConnection;
-    type Error = GithubStatusError;
+    type Error = GithubGetStatusError;
 }
 pub struct GithubConnect;
 impl Method for GithubConnect {
@@ -3312,16 +2915,16 @@ impl Method for GithubConnect {
     type Answer = shapes::GithubConnection;
     type Error = GithubConnectError;
 }
-pub struct GithubCancel;
-impl Method for GithubCancel {
-    const NAME: &'static str = names::GITHUB_CANCEL;
+pub struct GithubCancelConnect;
+impl Method for GithubCancelConnect {
+    const NAME: &'static str = names::GITHUB_CANCEL_CONNECT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = shapes::GithubConnection;
-    type Error = GithubCancelError;
+    type Error = GithubCancelConnectError;
 }
 pub struct GithubDisconnect;
 impl Method for GithubDisconnect {
@@ -3334,38 +2937,38 @@ impl Method for GithubDisconnect {
     type Answer = shapes::GithubConnection;
     type Error = GithubDisconnectError;
 }
-pub struct GithubRepositories;
-impl Method for GithubRepositories {
-    const NAME: &'static str = names::GITHUB_REPOSITORIES;
+pub struct GithubListRepositories;
+impl Method for GithubListRepositories {
+    const NAME: &'static str = names::GITHUB_LIST_REPOSITORIES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = NoParams;
-    type Answer = shapes::GithubRepositoriesResult;
-    type Error = GithubRepositoriesError;
+    type Answer = shapes::GithubListRepositoriesResult;
+    type Error = GithubListRepositoriesError;
 }
-pub struct GithubFeed;
-impl Method for GithubFeed {
-    const NAME: &'static str = names::GITHUB_FEED;
+pub struct GithubGetFeed;
+impl Method for GithubGetFeed {
+    const NAME: &'static str = names::GITHUB_GET_FEED;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
-    type Params = shapes::GithubFeedParams;
-    type Answer = shapes::GithubFeedResult;
-    type Error = GithubFeedError;
+    type Params = shapes::GithubGetFeedParams;
+    type Answer = shapes::GithubGetFeedResult;
+    type Error = GithubGetFeedError;
 }
-pub struct GithubComments;
-impl Method for GithubComments {
-    const NAME: &'static str = names::GITHUB_COMMENTS;
+pub struct GithubListComments;
+impl Method for GithubListComments {
+    const NAME: &'static str = names::GITHUB_LIST_COMMENTS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
-    type Params = shapes::GithubCommentsParams;
-    type Answer = shapes::GithubCommentsResult;
-    type Error = GithubCommentsError;
+    type Params = shapes::GithubListCommentsParams;
+    type Answer = shapes::GithubListCommentsResult;
+    type Error = GithubListCommentsError;
 }
 pub struct GithubAddComment;
 impl Method for GithubAddComment {
@@ -3378,379 +2981,379 @@ impl Method for GithubAddComment {
     type Answer = shapes::GithubAddCommentResult;
     type Error = GithubAddCommentError;
 }
-pub struct GithubReactComment;
-impl Method for GithubReactComment {
-    const NAME: &'static str = names::GITHUB_REACT_COMMENT;
+pub struct GithubAddReaction;
+impl Method for GithubAddReaction {
+    const NAME: &'static str = names::GITHUB_ADD_REACTION;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
-    type Params = shapes::GithubReactCommentParams;
-    type Answer = shapes::GithubReactCommentResult;
-    type Error = GithubReactCommentError;
+    type Params = shapes::GithubAddReactionParams;
+    type Answer = shapes::GithubAddReactionResult;
+    type Error = GithubAddReactionError;
 }
-pub struct GithubUnreactComment;
-impl Method for GithubUnreactComment {
-    const NAME: &'static str = names::GITHUB_UNREACT_COMMENT;
+pub struct GithubRemoveReaction;
+impl Method for GithubRemoveReaction {
+    const NAME: &'static str = names::GITHUB_REMOVE_REACTION;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
-    type Params = shapes::GithubUnreactCommentParams;
-    type Answer = shapes::GithubUnreactCommentResult;
-    type Error = GithubUnreactCommentError;
+    type Params = shapes::GithubRemoveReactionParams;
+    type Answer = shapes::GithubRemoveReactionResult;
+    type Error = GithubRemoveReactionError;
 }
-pub struct IssueCreate;
-impl Method for IssueCreate {
-    const NAME: &'static str = names::ISSUE_CREATE;
+pub struct IssuesCreate;
+impl Method for IssuesCreate {
+    const NAME: &'static str = names::ISSUES_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit =
         TimeLimit::With(&["startLead"], Duration::from_millis(363000));
-    type Params = shapes::IssueCreateParams;
-    type Answer = shapes::IssueCreateResult;
-    type Error = IssueCreateError;
+    type Params = shapes::IssuesCreateParams;
+    type Answer = shapes::IssuesCreateResult;
+    type Error = IssuesCreateError;
 }
-pub struct IssueList;
-impl Method for IssueList {
-    const NAME: &'static str = names::ISSUE_LIST;
+pub struct IssuesList;
+impl Method for IssuesList {
+    const NAME: &'static str = names::ISSUES_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueListParams;
-    type Answer = shapes::IssueListResult;
-    type Error = IssueListError;
+    type Params = shapes::IssuesListParams;
+    type Answer = shapes::IssuesListResult;
+    type Error = IssuesListError;
 }
-pub struct IssueRead;
-impl Method for IssueRead {
-    const NAME: &'static str = names::ISSUE_READ;
+pub struct IssuesGet;
+impl Method for IssuesGet {
+    const NAME: &'static str = names::ISSUES_GET;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueReadParams;
-    type Answer = shapes::IssueReadResult;
-    type Error = IssueReadError;
+    type Params = shapes::IssuesGetParams;
+    type Answer = shapes::IssuesGetResult;
+    type Error = IssuesGetError;
 }
-pub struct IssueSlot;
-impl Method for IssueSlot {
-    const NAME: &'static str = names::ISSUE_SLOT;
+pub struct IssuesOpenSlot;
+impl Method for IssuesOpenSlot {
+    const NAME: &'static str = names::ISSUES_OPEN_SLOT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
-    type Params = shapes::IssueSlotParams;
-    type Answer = shapes::IssueSlotResult;
-    type Error = IssueSlotError;
+    type Params = shapes::IssuesOpenSlotParams;
+    type Answer = shapes::IssuesOpenSlotResult;
+    type Error = IssuesOpenSlotError;
 }
-pub struct IssueSlotCall;
-impl Method for IssueSlotCall {
-    const NAME: &'static str = names::ISSUE_SLOT_CALL;
+pub struct IssuesCallSlot;
+impl Method for IssuesCallSlot {
+    const NAME: &'static str = names::ISSUES_CALL_SLOT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
-    type Params = shapes::IssueSlotCallParams;
-    type Answer = shapes::IssueSlotCallResult;
-    type Error = IssueSlotCallError;
+    type Params = shapes::IssuesCallSlotParams;
+    type Answer = shapes::IssuesCallSlotResult;
+    type Error = IssuesCallSlotError;
 }
-pub struct IssueSlotClose;
-impl Method for IssueSlotClose {
-    const NAME: &'static str = names::ISSUE_SLOT_CLOSE;
+pub struct IssuesCloseSlot;
+impl Method for IssuesCloseSlot {
+    const NAME: &'static str = names::ISSUES_CLOSE_SLOT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueSlotCloseParams;
+    type Params = shapes::IssuesCloseSlotParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = IssueSlotCloseError;
+    type Error = IssuesCloseSlotError;
 }
-pub struct IssueReadText;
-impl Method for IssueReadText {
-    const NAME: &'static str = names::ISSUE_READ_TEXT;
+pub struct IssuesGetText;
+impl Method for IssuesGetText {
+    const NAME: &'static str = names::ISSUES_GET_TEXT;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueReadTextParams;
-    type Answer = shapes::IssueReadTextResult;
-    type Error = IssueReadTextError;
+    type Params = shapes::IssuesGetTextParams;
+    type Answer = shapes::IssuesGetTextResult;
+    type Error = IssuesGetTextError;
 }
-pub struct IssueUpdate;
-impl Method for IssueUpdate {
-    const NAME: &'static str = names::ISSUE_UPDATE;
+pub struct IssuesUpdate;
+impl Method for IssuesUpdate {
+    const NAME: &'static str = names::ISSUES_UPDATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueUpdateParams;
-    type Answer = shapes::IssueUpdateResult;
-    type Error = IssueUpdateError;
+    type Params = shapes::IssuesUpdateParams;
+    type Answer = shapes::IssuesUpdateResult;
+    type Error = IssuesUpdateError;
 }
-pub struct IssueSetStatus;
-impl Method for IssueSetStatus {
-    const NAME: &'static str = names::ISSUE_SET_STATUS;
+pub struct IssuesSetStatus;
+impl Method for IssuesSetStatus {
+    const NAME: &'static str = names::ISSUES_SET_STATUS;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueSetStatusParams;
-    type Answer = shapes::IssueSetStatusResult;
-    type Error = IssueSetStatusError;
+    type Params = shapes::IssuesSetStatusParams;
+    type Answer = shapes::IssuesSetStatusResult;
+    type Error = IssuesSetStatusError;
 }
-pub struct IssueHandOff;
-impl Method for IssueHandOff {
-    const NAME: &'static str = names::ISSUE_HAND_OFF;
+pub struct IssuesSetLead;
+impl Method for IssuesSetLead {
+    const NAME: &'static str = names::ISSUES_SET_LEAD;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit =
         TimeLimit::With(&["startLead"], Duration::from_millis(363000));
-    type Params = shapes::IssueHandOffParams;
-    type Answer = shapes::IssueHandOffResult;
-    type Error = IssueHandOffError;
+    type Params = shapes::IssuesSetLeadParams;
+    type Answer = shapes::IssuesSetLeadResult;
+    type Error = IssuesSetLeadError;
 }
-pub struct IssueSetHelper;
-impl Method for IssueSetHelper {
-    const NAME: &'static str = names::ISSUE_SET_HELPER;
+pub struct IssuesSetHelper;
+impl Method for IssuesSetHelper {
+    const NAME: &'static str = names::ISSUES_SET_HELPER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueSetHelperParams;
-    type Answer = shapes::IssueSetHelperResult;
-    type Error = IssueSetHelperError;
+    type Params = shapes::IssuesSetHelperParams;
+    type Answer = shapes::IssuesSetHelperResult;
+    type Error = IssuesSetHelperError;
 }
-pub struct IssueComment;
-impl Method for IssueComment {
-    const NAME: &'static str = names::ISSUE_COMMENT;
+pub struct IssuesAddComment;
+impl Method for IssuesAddComment {
+    const NAME: &'static str = names::ISSUES_ADD_COMMENT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueCommentParams;
-    type Answer = shapes::IssueCommentResult;
-    type Error = IssueCommentError;
+    type Params = shapes::IssuesAddCommentParams;
+    type Answer = shapes::IssuesAddCommentResult;
+    type Error = IssuesAddCommentError;
 }
-pub struct IssueLinkExternal;
-impl Method for IssueLinkExternal {
-    const NAME: &'static str = names::ISSUE_LINK_EXTERNAL;
+pub struct IssuesSetExternalLink;
+impl Method for IssuesSetExternalLink {
+    const NAME: &'static str = names::ISSUES_SET_EXTERNAL_LINK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueLinkExternalParams;
-    type Answer = shapes::IssueLinkExternalResult;
-    type Error = IssueLinkExternalError;
+    type Params = shapes::IssuesSetExternalLinkParams;
+    type Answer = shapes::IssuesSetExternalLinkResult;
+    type Error = IssuesSetExternalLinkError;
 }
-pub struct IssueReadSource;
-impl Method for IssueReadSource {
-    const NAME: &'static str = names::ISSUE_READ_SOURCE;
+pub struct IssuesGetSource;
+impl Method for IssuesGetSource {
+    const NAME: &'static str = names::ISSUES_GET_SOURCE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueReadSourceParams;
+    type Params = shapes::IssuesGetSourceParams;
     type Answer = shapes::IssueSourceResult;
-    type Error = IssueReadSourceError;
+    type Error = IssuesGetSourceError;
 }
-pub struct IssueSetSource;
-impl Method for IssueSetSource {
-    const NAME: &'static str = names::ISSUE_SET_SOURCE;
+pub struct IssuesSetSource;
+impl Method for IssuesSetSource {
+    const NAME: &'static str = names::ISSUES_SET_SOURCE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
-    type Params = shapes::IssueSetSourceParams;
+    type Params = shapes::IssuesSetSourceParams;
     type Answer = shapes::IssueSourceResult;
-    type Error = IssueSetSourceError;
+    type Error = IssuesSetSourceError;
 }
-pub struct IssueSync;
-impl Method for IssueSync {
-    const NAME: &'static str = names::ISSUE_SYNC;
+pub struct IssuesSyncSource;
+impl Method for IssuesSyncSource {
+    const NAME: &'static str = names::ISSUES_SYNC_SOURCE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
-    type Params = shapes::IssueSyncParams;
-    type Answer = shapes::IssueSyncResult;
-    type Error = IssueSyncError;
+    type Params = shapes::IssuesSyncSourceParams;
+    type Answer = shapes::IssuesSyncSourceResult;
+    type Error = IssuesSyncSourceError;
 }
-pub struct IssueReadGithub;
-impl Method for IssueReadGithub {
-    const NAME: &'static str = names::ISSUE_READ_GITHUB;
+pub struct IssuesGetGithub;
+impl Method for IssuesGetGithub {
+    const NAME: &'static str = names::ISSUES_GET_GITHUB;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
-    type Params = shapes::IssueReadGithubParams;
-    type Answer = shapes::IssueReadGithubResult;
-    type Error = IssueReadGithubError;
+    type Params = shapes::IssuesGetGithubParams;
+    type Answer = shapes::IssuesGetGithubResult;
+    type Error = IssuesGetGithubError;
 }
-pub struct IssueFollow;
-impl Method for IssueFollow {
-    const NAME: &'static str = names::ISSUE_FOLLOW;
+pub struct IssuesFollow;
+impl Method for IssuesFollow {
+    const NAME: &'static str = names::ISSUES_FOLLOW;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueFollowParams;
+    type Params = shapes::IssuesFollowParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = IssueFollowError;
+    type Error = IssuesFollowError;
 }
-pub struct IssueChildren;
-impl Method for IssueChildren {
-    const NAME: &'static str = names::ISSUE_CHILDREN;
+pub struct IssuesListChildren;
+impl Method for IssuesListChildren {
+    const NAME: &'static str = names::ISSUES_LIST_CHILDREN;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::IssueChildrenParams;
-    type Answer = shapes::IssueChildrenResult;
-    type Error = IssueChildrenError;
+    type Params = shapes::IssuesListChildrenParams;
+    type Answer = shapes::IssuesListChildrenResult;
+    type Error = IssuesListChildrenError;
 }
-pub struct ArtifactCreate;
-impl Method for ArtifactCreate {
-    const NAME: &'static str = names::ARTIFACT_CREATE;
+pub struct ArtifactsCreateBlank;
+impl Method for ArtifactsCreateBlank {
+    const NAME: &'static str = names::ARTIFACTS_CREATE_BLANK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactCreateParams;
+    type Params = shapes::ArtifactsCreateBlankParams;
     type Answer = shapes::ArtifactPlacement;
-    type Error = ArtifactCreateError;
+    type Error = ArtifactsCreateBlankError;
 }
-pub struct ArtifactRename;
-impl Method for ArtifactRename {
-    const NAME: &'static str = names::ARTIFACT_RENAME;
+pub struct ArtifactsRename;
+impl Method for ArtifactsRename {
+    const NAME: &'static str = names::ARTIFACTS_RENAME;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactRenameParams;
+    type Params = shapes::ArtifactsRenameParams;
     type Answer = shapes::ArtifactPlacement;
-    type Error = ArtifactRenameError;
+    type Error = ArtifactsRenameError;
 }
-pub struct ArtifactMove;
-impl Method for ArtifactMove {
-    const NAME: &'static str = names::ARTIFACT_MOVE;
+pub struct ArtifactsMove;
+impl Method for ArtifactsMove {
+    const NAME: &'static str = names::ARTIFACTS_MOVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactMoveParams;
+    type Params = shapes::ArtifactsMoveParams;
     type Answer = shapes::ArtifactPlacement;
-    type Error = ArtifactMoveError;
+    type Error = ArtifactsMoveError;
 }
-pub struct ArtifactDelete;
-impl Method for ArtifactDelete {
-    const NAME: &'static str = names::ARTIFACT_DELETE;
+pub struct ArtifactsDelete;
+impl Method for ArtifactsDelete {
+    const NAME: &'static str = names::ARTIFACTS_DELETE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactDeleteParams;
+    type Params = shapes::ArtifactsDeleteParams;
     type Answer = shapes::LibraryChangeResult;
-    type Error = ArtifactDeleteError;
+    type Error = ArtifactsDeleteError;
 }
-pub struct ArtifactChats;
-impl Method for ArtifactChats {
-    const NAME: &'static str = names::ARTIFACT_CHATS;
+pub struct ArtifactsListSessions;
+impl Method for ArtifactsListSessions {
+    const NAME: &'static str = names::ARTIFACTS_LIST_SESSIONS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactChatsParams;
-    type Answer = shapes::ArtifactChatsResult;
-    type Error = ArtifactChatsError;
+    type Params = shapes::ArtifactsListSessionsParams;
+    type Answer = shapes::ArtifactsListSessionsResult;
+    type Error = ArtifactsListSessionsError;
 }
-pub struct ArtifactLink;
-impl Method for ArtifactLink {
-    const NAME: &'static str = names::ARTIFACT_LINK;
+pub struct ArtifactsLinkSession;
+impl Method for ArtifactsLinkSession {
+    const NAME: &'static str = names::ARTIFACTS_LINK_SESSION;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactLinkParams;
     type Answer = shapes::LibraryChangeResult;
-    type Error = ArtifactLinkError;
+    type Error = ArtifactsLinkSessionError;
 }
-pub struct ArtifactUnlink;
-impl Method for ArtifactUnlink {
-    const NAME: &'static str = names::ARTIFACT_UNLINK;
+pub struct ArtifactsUnlinkSession;
+impl Method for ArtifactsUnlinkSession {
+    const NAME: &'static str = names::ARTIFACTS_UNLINK_SESSION;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ArtifactLinkParams;
     type Answer = shapes::LibraryChangeResult;
-    type Error = ArtifactUnlinkError;
+    type Error = ArtifactsUnlinkSessionError;
 }
-pub struct ArtifactFollow;
-impl Method for ArtifactFollow {
-    const NAME: &'static str = names::ARTIFACT_FOLLOW;
+pub struct ArtifactsFollow;
+impl Method for ArtifactsFollow {
+    const NAME: &'static str = names::ARTIFACTS_FOLLOW;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::ArtifactFollowParams;
+    type Params = shapes::ArtifactsFollowParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = ArtifactFollowError;
+    type Error = ArtifactsFollowError;
 }
-pub struct FolderList;
-impl Method for FolderList {
-    const NAME: &'static str = names::FOLDER_LIST;
+pub struct FoldersList;
+impl Method for FoldersList {
+    const NAME: &'static str = names::FOLDERS_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::FolderListParams;
-    type Answer = shapes::FolderListResult;
-    type Error = FolderListError;
+    type Params = shapes::FoldersListParams;
+    type Answer = shapes::FoldersListResult;
+    type Error = FoldersListError;
 }
-pub struct FolderCreate;
-impl Method for FolderCreate {
-    const NAME: &'static str = names::FOLDER_CREATE;
+pub struct FoldersCreate;
+impl Method for FoldersCreate {
+    const NAME: &'static str = names::FOLDERS_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::FolderCreateParams;
+    type Params = shapes::FoldersCreateParams;
     type Answer = shapes::FolderChangeResult;
-    type Error = FolderCreateError;
+    type Error = FoldersCreateError;
 }
-pub struct FolderRename;
-impl Method for FolderRename {
-    const NAME: &'static str = names::FOLDER_RENAME;
+pub struct FoldersRename;
+impl Method for FoldersRename {
+    const NAME: &'static str = names::FOLDERS_RENAME;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::FolderRenameParams;
+    type Params = shapes::FoldersRenameParams;
     type Answer = shapes::FolderChangeResult;
-    type Error = FolderRenameError;
+    type Error = FoldersRenameError;
 }
-pub struct FolderMove;
-impl Method for FolderMove {
-    const NAME: &'static str = names::FOLDER_MOVE;
+pub struct FoldersMove;
+impl Method for FoldersMove {
+    const NAME: &'static str = names::FOLDERS_MOVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::FolderMoveParams;
+    type Params = shapes::FoldersMoveParams;
     type Answer = shapes::FolderChangeResult;
-    type Error = FolderMoveError;
+    type Error = FoldersMoveError;
 }
-pub struct FolderDelete;
-impl Method for FolderDelete {
-    const NAME: &'static str = names::FOLDER_DELETE;
+pub struct FoldersDelete;
+impl Method for FoldersDelete {
+    const NAME: &'static str = names::FOLDERS_DELETE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::FolderDeleteParams;
+    type Params = shapes::FoldersDeleteParams;
     type Answer = shapes::LibraryChangeResult;
-    type Error = FolderDeleteError;
+    type Error = FoldersDeleteError;
 }

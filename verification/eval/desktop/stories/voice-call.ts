@@ -29,7 +29,7 @@ export default story(
     const realtimeEvents: Array<{ type?: string }> = []
 
     const conversation = {
-      conversationId: CHAT_ID,
+      sessionId: CHAT_ID,
       title: "Voice eval chat",
       preview: "Voice eval preview",
       createdAtMs: 1_000,
@@ -39,7 +39,7 @@ export default story(
     }
 
     const view = {
-      conversationId: CHAT_ID,
+      sessionId: CHAT_ID,
       revision: "1",
       serverNowMs: now(),
       messages: [],
@@ -69,7 +69,7 @@ export default story(
           elicitationForwarding: "unknown",
           preToolPolicy: "unknown",
           policyEndTurn: "unknown",
-          policyCloseSession: "unknown",
+          policyCloseAgentSession: "unknown",
           incomingElicitation: "unknown",
         },
       },
@@ -89,27 +89,27 @@ export default story(
       desktopHost: true,
       conversations: [conversation],
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
         "follows.stop",
-        "conversation.read",
-        "conversation.followView",
-        "channel.list",
+        "sessions.get",
+        "sessions.followView",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "voice.saveKey",
-        "voice.forgetKey",
+        "voice.getStatus",
+        "voice.setKey",
+        "voice.deleteKey",
         "voice.startCall",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       beforeGoto: async (page) => {
         await page.routeWebSocket(/\/voice-scripted/, (ws) => {
@@ -125,22 +125,22 @@ export default story(
         })
       },
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.read") {
+        if (method === "sessions.get") {
           return { ok: true, payload: view }
         }
-        if (method === "conversation.followView") {
+        if (method === "sessions.followView") {
           queueMicrotask(() => tellView(emitEvent, params.followId, view))
           return { ok: true, payload: {} }
         }
-        if (method === "voice.status") {
+        if (method === "voice.getStatus") {
           return { ok: true, payload: { keySaved, model: "gpt-realtime" } }
         }
-        if (method === "voice.saveKey") {
+        if (method === "voice.setKey") {
           assert.ok(typeof params.key === "string" && params.key.length > 0)
           keySaved = true
           return { ok: true, payload: { keySaved: true, model: "gpt-realtime" } }
         }
-        if (method === "voice.forgetKey") {
+        if (method === "voice.deleteKey") {
           keySaved = false
           return { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
         }

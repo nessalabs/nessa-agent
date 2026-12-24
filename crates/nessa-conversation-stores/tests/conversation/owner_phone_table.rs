@@ -84,76 +84,76 @@ fn published(scenario: &'static str, name: &'static str) -> Ask {
 }
 
 const CHAT_METHODS: [&str; 30] = [
-    "conversation.create",
-    "conversation.read",
-    "conversation.list",
-    "conversation.observe",
-    "conversation.send",
-    "conversation.steer",
-    "conversation.remove",
-    "conversation.stop",
-    "conversation.receipt",
-    "conversation.message",
-    "conversation.messageStatus",
-    "conversation.answer",
-    "conversation.permissionReview",
-    "conversation.answerQuestion",
-    "conversation.questionReview",
-    "conversation.cancel",
-    "conversation.close",
-    "conversation.archive",
-    "conversation.unarchive",
-    "conversation.delete",
-    "conversation.rename",
-    "conversation.reorder",
-    "conversation.followView",
-    "conversation.followList",
-    "conversation.followEvents",
-    "conversation.peek",
-    "conversation.readEarlier",
-    "attachment.begin",
-    "attachment.write",
-    "channel.list",
+    "sessions.create",
+    "sessions.get",
+    "sessions.list",
+    "sessions.listAll",
+    "sessions.send",
+    "sessions.steer",
+    "turns.remove",
+    "turns.stop",
+    "sessions.getReceipt",
+    "sessions.addNote",
+    "sessions.getNote",
+    "reviews.answer",
+    "reviews.read",
+    "questions.answer",
+    "questions.read",
+    "reviews.cancel",
+    "sessions.close",
+    "sessions.archive",
+    "sessions.unarchive",
+    "sessions.delete",
+    "sessions.rename",
+    "sessions.reorderTurns",
+    "sessions.followView",
+    "sessions.followList",
+    "sessions.follow",
+    "sessions.getActiveTurn",
+    "sessions.getEarlier",
+    "attachments.beginUpload",
+    "attachments.writeUpload",
+    "projects.list",
 ];
 
 const READ_METHODS: [&str; 6] = [
-    "conversation.recordsHead",
-    "conversation.recordsPage",
-    "conversation.catalogueHead",
-    "conversation.catalogueManifest",
-    "conversation.catalogueResolve",
-    "artifact.read",
+    "sessions.getRecordsHead",
+    "sessions.listRecords",
+    "sessions.getCatalogHead",
+    "sessions.listCatalog",
+    "sessions.getCatalogEntry",
+    "artifacts.read",
 ];
 
 const TASK_METHODS: [&str; 8] = [
-    "issue.follow",
-    "issue.children",
-    "issue.read",
-    "issue.create",
-    "issue.setStatus",
-    "issue.handOff",
-    "issue.update",
-    "issue.comment",
+    "issues.follow",
+    "issues.listChildren",
+    "issues.get",
+    "issues.create",
+    "issues.setStatus",
+    "issues.setLead",
+    "issues.update",
+    "issues.addComment",
 ];
 
 const TASK_ADMINISTRATION: [&str; 11] = [
-    "issue.list",
-    "issue.readText",
-    "issue.setHelper",
-    "issue.linkExternal",
-    "issue.readSource",
-    "issue.setSource",
-    "issue.sync",
-    "issue.readGithub",
-    "issue.slot",
-    "issue.slotCall",
-    "issue.slotClose",
+    "issues.list",
+    "issues.getText",
+    "issues.setHelper",
+    "issues.setExternalLink",
+    "issues.getSource",
+    "issues.setSource",
+    "issues.syncSource",
+    "issues.getGithub",
+    "issues.openSlot",
+    "issues.callSlot",
+    "issues.closeSlot",
 ];
 
 const SESSION_AND_AGENTS: [&str; 5] = [
-    "auth.session",
-    "server.health",
-    "server.reach",
+    "connection.get",
+    "gateway.getHealth",
+    "gateway.getReach",
     "agents.list",
     "agents.follow",
 ];
@@ -161,8 +161,8 @@ const SESSION_AND_AGENTS: [&str; 5] = [
 fn rows() -> Vec<Row<Ask>> {
     use Decision::{Allow, Deny};
     let context = || ask("current-linkage", OwnerPhoneOperation::Linkage);
-    let send = || published("current-linkage", "conversation.send");
-    let task = || published("current-linkage", "issue.setStatus");
+    let send = || published("current-linkage", "sessions.send");
+    let task = || published("current-linkage", "issues.setStatus");
     let mut rows = vec![(context(), Allow), (send(), Allow), (task(), Allow)];
     let broken: [&[(&str, Value)]; 12] = [
         &[("owner", json!("bo"))],
@@ -227,9 +227,9 @@ fn rows() -> Vec<Row<Ask>> {
         rows.push((published("task-administration-refused", name), Deny));
     }
     for (name, published_action) in [
-        ("issue.create", Some("sessions.history")),
-        ("issue.follow", Some("machines.read")),
-        ("issue.comment", None),
+        ("issues.create", Some("sessions.history")),
+        ("issues.follow", Some("machines.read")),
+        ("issues.addComment", None),
     ] {
         rows.push((
             method("task-administration-refused", name, published_action),
@@ -240,38 +240,38 @@ fn rows() -> Vec<Row<Ask>> {
         rows.push((published("session-and-agents", name), Allow));
     }
     for name in [
-        "channel.create",
-        "apps.install",
-        "apps.installed",
-        "artifact.delete",
-        "folder.create",
-        "channel.folderRead",
-        "project.rules",
+        "projects.create",
+        "plugins.install",
+        "plugins.list",
+        "artifacts.delete",
+        "folders.create",
+        "projects.readFolderPack",
+        "projects.listRules",
     ] {
         rows.push((published("administration-refused", name), Deny));
     }
     for (name, published_action) in [
-        ("conversation.recordsPage", Some("sessions.read")),
-        ("conversation.send", Some("sessions.read")),
-        ("conversation.read", Some("sessions.change")),
-        ("attachment.begin", Some("sessions.change")),
-        ("channel.list", Some("sessions.read")),
-        ("issue.update", Some("issues.read")),
-        ("issue.read", Some("issues.change")),
-        ("conversation.send", Some("sessions.history")),
-        ("conversation.send", Some("machines.read")),
-        ("conversation.send", None),
+        ("sessions.listRecords", Some("sessions.read")),
+        ("sessions.send", Some("sessions.read")),
+        ("sessions.get", Some("sessions.change")),
+        ("attachments.beginUpload", Some("sessions.change")),
+        ("projects.list", Some("sessions.read")),
+        ("issues.update", Some("issues.read")),
+        ("issues.get", Some("issues.change")),
+        ("sessions.send", Some("sessions.history")),
+        ("sessions.send", Some("machines.read")),
+        ("sessions.send", None),
         ("agents.list", Some("sessions.read")),
         ("agents.list", Some("machines.read")),
-        ("server.health", Some("agents.read")),
-        ("artifact.read", Some("sessions.history")),
-        ("conversation.recordsHead", Some("artifacts.read")),
-        ("artifact.get", Some("artifacts.read")),
-        ("conversation.whoami", Some("sessions.history")),
+        ("gateway.getHealth", Some("agents.read")),
+        ("artifacts.read", Some("sessions.history")),
+        ("sessions.getRecordsHead", Some("artifacts.read")),
+        ("artifacts.get", Some("artifacts.read")),
+        ("sessions.getIdentity", Some("sessions.history")),
         ("server.capabilities", Some("machines.read")),
-        ("agents.describe", Some("agents.read")),
-        ("channel.list", Some("machines.read")),
-        ("auth.session", Some("machines.read")),
+        ("agents.listDetails", Some("agents.read")),
+        ("projects.list", Some("machines.read")),
+        ("connection.get", Some("machines.read")),
     ] {
         rows.push((
             method("administration-refused", name, published_action),
@@ -393,7 +393,7 @@ fn spec_ophone_004_task_administration_refused() {
 #[test]
 fn every_task_method_is_either_permitted_or_refused_by_a_row() {
     let mut published: Vec<&str> = ready_methods()
-        .filter(|name| name.starts_with("issue."))
+        .filter(|name| name.starts_with("issues."))
         .collect();
     let mut rowed: Vec<&str> = TASK_METHODS
         .iter()

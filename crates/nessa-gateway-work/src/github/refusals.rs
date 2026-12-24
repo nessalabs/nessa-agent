@@ -1,7 +1,7 @@
 use nessa_contract_work::methods::{
-    GithubAddCommentError, GithubCancelError, GithubCommentsError, GithubConnectError,
-    GithubDisconnectError, GithubFeedError, GithubLiveEventsError, GithubReactCommentError,
-    GithubRepositoriesError, GithubStatusError, GithubUnreactCommentError,
+    GithubAddCommentError, GithubAddReactionError, GithubCancelConnectError, GithubConnectError,
+    GithubDisconnectError, GithubGetFeedError, GithubGetStatusError, GithubListCommentsError,
+    GithubListRepositoriesError, GithubRemoveReactionError, GithubSetLiveEventsError,
 };
 use nessa_gateway_frame::Refused;
 use nessa_github::application::GithubReadFailure;
@@ -51,13 +51,13 @@ macro_rules! from_github {
 }
 
 about_the_sign_in! {
-    GithubStatusError GithubLiveEventsError GithubConnectError GithubCancelError
+    GithubGetStatusError GithubSetLiveEventsError GithubConnectError GithubCancelConnectError
     GithubDisconnectError
 }
 
 from_github! {
-    GithubRepositoriesError GithubFeedError GithubCommentsError GithubAddCommentError
-    GithubReactCommentError GithubUnreactCommentError
+    GithubListRepositoriesError GithubGetFeedError GithubListCommentsError GithubAddCommentError
+    GithubAddReactionError GithubRemoveReactionError
 }
 
 pub(super) fn malformed<E>() -> Refused<E> {

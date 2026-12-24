@@ -44,7 +44,7 @@ export default story(
           agentTool("create_thread", "thread", { ...AWAY_WORK, where: "new" }),
           agentTool("subscribe", "waited", {
             threadId: "${thread.threadId}",
-            executionId: "${thread.executionId}",
+            turnId: "${thread.turnId}",
           }),
           {
             do: "text",
@@ -59,7 +59,7 @@ export default story(
       assert.ok(report.includes(REPORT), report)
       assert.equal(machine, "new")
       assert.equal(cloud.machines().length, 1)
-      const { boxes } = await client.machines.listBoxes()
+      const { items: boxes } = await client.machines.listBoxes()
       assert.equal(boxes.length, 1)
       assert.equal(readFileSync(join(folder, "made.txt"), "utf8"), "made there")
       assert.equal(readFileSync(join(folder, "kept.txt"), "utf8"), "not committed\n")
@@ -98,7 +98,7 @@ export default story(
         agentTool("send_message", "sent", { threadId, message: "do more work" }),
         agentTool("subscribe", "waited", {
           threadId,
-          executionId: "${sent.executionId}",
+          turnId: "${sent.turnId}",
         }),
         { do: "text", chunks: [TOLD, "${waited.turn.reply}"] },
       ])

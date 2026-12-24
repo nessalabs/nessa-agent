@@ -3,9 +3,9 @@ use std::sync::Arc;
 use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::application::ports::AccessHold;
 use nessa_contract_work::shapes::{
-    IssueErrorCode as Code, IssueSlotCallParams, IssueSlotCallResult, IssueSlotName,
-    IssueSlotResult, IssueSyncParams, IssueSyncStatus, ProviderCloseOutcome, ProviderCloseParams,
-    ProviderProbeParams,
+    IssueErrorCode as Code, IssueProvidersCheckParams, IssueProvidersCloseIssueParams,
+    IssueSlotName, IssueSyncStatus, IssuesCallSlotParams, IssuesCallSlotResult,
+    IssuesOpenSlotResult, IssuesSyncSourceParams, ProviderCloseOutcome,
 };
 use nessa_gateway_frame::Caller;
 use nessa_issues::application::SourceView;
@@ -35,10 +35,10 @@ pub struct SelectedTracker {
 
 fn source_code(code: &str) -> Code {
     match code {
-        "issue_source_stale" => Code::IssueSourceStale,
-        "forbidden" | "unauthorized" => Code::IssueNotPermitted,
+        "revision_moved" => Code::RevisionMoved,
+        "not_allowed" | "not_signed_in" => Code::NotAllowed,
         "invalid_request" => Code::InvalidRequest,
-        _ => Code::IssuesUnavailable,
+        _ => Code::Unavailable,
     }
 }
 
@@ -55,8 +55,8 @@ fn not_done(refusal: NotDone, code: impl Into<TrackerCode>) -> TrackerRefused {
 
 fn close_code(code: &str) -> TrackerCode {
     match code {
-        "issues_unavailable" => Code::IssuesUnavailable.into(),
-        "issue_source_stale" => Code::IssueSourceStale.into(),
+        "unavailable" => Code::Unavailable.into(),
+        "revision_moved" => Code::RevisionMoved.into(),
         code => shared(code).into(),
     }
 }
@@ -96,7 +96,7 @@ impl TrackerAccess {
         provider: &str,
         version: u64,
     ) -> Result<SelectedTracker, TrackerRefused> {
-        let not_theirs = || TrackerRefused::before(Code::IssueNotPermitted);
+        let not_theirs = || TrackerRefused::before(Code::NotAllowed);
         let session = caller.session();
         let probe = self.state.probe_for(session).ok_or_else(not_theirs)?;
         let binding = probe
@@ -113,7 +113,7 @@ impl TrackerAccess {
         )
         .await
         .map_err(|refusal| TrackerRefused::before(source_code(refusal.code)))?
-        .ok_or_else(|| TrackerRefused::before(Code::IssuesUnavailable))?;
+        .ok_or_else(|| TrackerRefused::before(Code::Unavailable))?;
         Ok(SelectedTracker {
             project: binding.project.clone(),
             registration: binding.registration,
@@ -143,7 +143,7 @@ impl TrackerAccess {
     pub async fn sync(
         &self,
         caller: &Caller,
-        params: &IssueSyncParams,
+        params: &IssuesSyncSourceParams,
     ) -> Result<IssueSyncStatus, TrackerRefused> {
         super::provider_board::sync(&self.on(caller), caller.session(), caller.frame(), params)
             .await
@@ -175,7 +175,7 @@ impl TrackerAccess {
         board: &IssueBoard,
         issue: &Issue,
         slot: IssueSlotName,
-    ) -> Result<IssueSlotResult, TrackerRefused> {
+    ) -> Result<IssuesOpenSlotResult, TrackerRefused> {
         let here = Self::over(self.on(caller));
         let pages = here.pages(method, caller, board)?;
         pages.open(issue, slot).await
@@ -186,8 +186,8 @@ impl TrackerAccess {
         method: &'static str,
         caller: &Caller,
         board: &IssueBoard,
-        params: IssueSlotCallParams,
-    ) -> Result<IssueSlotCallResult, TrackerRefused> {
+        params: IssuesCallSlotParams,
+    ) -> Result<IssuesCallSlotResult, TrackerRefused> {
         let here = Self::over(self.on(caller));
         let pages = here.pages(method, caller, board)?;
         pages.call(params).await
@@ -202,7 +202,7 @@ impl TrackerAccess {
     pub async fn probe(
         &self,
         caller: &Caller,
-        params: ProviderProbeParams,
+        params: IssueProvidersCheckParams,
     ) -> Result<(), ProbeRefused> {
         let session = caller.session();
         let unavailable = ProbeRefused::NotAsked(SharedRefusal::Unavailable);
@@ -229,7 +229,7 @@ impl TrackerAccess {
     pub async fn close_issue(
         &self,
         caller: &Caller,
-        params: ProviderCloseParams,
+        params: IssueProvidersCloseIssueParams,
     ) -> Result<ProviderCloseOutcome, TrackerRefused> {
         let not_allowed = || TrackerRefused::before(SharedRefusal::NotAllowed);
         let (state, session) = (self.on(caller), caller.session());
@@ -267,8 +267,8 @@ mod tests {
 
     #[test]
     fn a_code_no_provider_path_gives_is_only_unavailable() {
-        assert_eq!(shared("else").code(), "temporarily_unavailable");
+        assert_eq!(shared("else").code(), "busy");
         assert_eq!(close_code("else"), SharedRefusal::Unavailable.into());
-        assert_eq!(source_code("else"), Code::IssuesUnavailable);
+        assert_eq!(source_code("else"), Code::Unavailable);
     }
 }

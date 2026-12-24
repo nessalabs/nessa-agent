@@ -149,7 +149,7 @@ describe("the words the GitHub sheet shows", () => {
         retry: false,
       },
     )
-    expect(at({ phase: "refused", refusal: "issue_not_permitted" })).toMatchObject({
+    expect(at({ phase: "refused", refusal: "not_allowed" })).toMatchObject({
       connect: false,
     })
     expect(at({ phase: "failed" })).toMatchObject({ retry: true })

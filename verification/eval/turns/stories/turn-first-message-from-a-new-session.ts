@@ -14,10 +14,10 @@ async function runBurstConversation(
 ): Promise<void> {
   const created = await newChat(client, { agent: "codex" })
   const text = `burst conversation ${index}`
-  await sendText(client, created.conversationId, text)
+  await sendText(client, created.sessionId, text)
   const { turn } = await waitForTurn(
     client,
-    created.conversationId,
+    created.sessionId,
     new Set(),
     text,
     abort,
@@ -36,11 +36,11 @@ export default story(
   async ({ people, abort }) => {
     const primary = await people.owner.app()
     const catalog = await primary.agents.list()
-    const expectedModel = catalog.agents.find(
+    const expectedModel = catalog.items.find(
       (agent) => agent.agent === "codex",
     )?.defaultModel
     const before = new Set(
-      (await primary.sessions.list()).conversations.map((row) => row.conversationId),
+      (await primary.sessions.list()).items.map((row) => row.sessionId),
     )
 
     const clients: PersonClient[] = []
@@ -63,15 +63,15 @@ export default story(
 
       const listed = await waitFor(
         async () => {
-          const rows = (await primary.sessions.list()).conversations.filter(
-            (row) => !before.has(row.conversationId),
+          const rows = (await primary.sessions.list()).items.filter(
+            (row) => !before.has(row.sessionId),
           )
           for (const row of rows) {
             const view = await primary.sessions.get({
-              conversationId: row.conversationId,
+              sessionId: row.sessionId,
             })
             if (view.messages.some((each) => each.userText === WINDOW_MESSAGE))
-              return row.conversationId
+              return row.sessionId
           }
           return undefined
         },

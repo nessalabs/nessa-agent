@@ -6,7 +6,7 @@ const unlocked = {
   state: "unlocked" as const,
   shortPassword: true,
   retryAfterSeconds: 0,
-  recoveryCodeSetAt: 1_798_000_000_000,
+  recoveryCodeSetAtMs: 1_798_000_000_000,
 }
 
 function over(answers: Answers) {
@@ -16,13 +16,13 @@ function over(answers: Answers) {
 
 it("preserves committed-with-audit-failure without replay or status refresh", async () => {
   const { source, asked } = over({
-    "vault.changePassphrase": () => {
-      throw refusing("vault_changed_audit_unavailable", { applied: "unknown" })
+    "vault.setPassphrase": () => {
+      throw refusing("vault_changed_unrecorded", { applied: "unknown" })
     },
   })
   await expect(
     source.changePassphrase("synthetic replacement phrase"),
-  ).rejects.toMatchObject({ code: "vault_changed_audit_unavailable" })
+  ).rejects.toMatchObject({ code: "vault_changed_unrecorded" })
   expect(asked).toHaveLength(1)
 })
 
@@ -32,17 +32,17 @@ it("discards arbitrary failures as unconfirmed for a change", async () => {
   })
   await expect(
     gatewayVault(connected).changePassphrase("synthetic replacement phrase"),
-  ).rejects.toMatchObject({ code: "vault_change_not_confirmed" })
+  ).rejects.toMatchObject({ code: "vault_change_unconfirmed" })
   expect(connected).toHaveBeenCalledTimes(1)
 })
 
 it("says who may not change the vault when the gateway forbids it", async () => {
   const forbidden = () => {
-    throw refusing("forbidden")
+    throw refusing("not_allowed")
   }
   const { source } = over({
-    "vault.setup": forbidden,
-    "vault.changePassphrase": forbidden,
+    "vault.create": forbidden,
+    "vault.setPassphrase": forbidden,
   })
   for (const refused of [source.setup("a phrase"), source.changePassphrase("a phrase")])
     await expect(refused).rejects.toMatchObject({ code: "vault_forbidden" })
@@ -50,11 +50,11 @@ it("says who may not change the vault when the gateway forbids it", async () => 
 
 it("sends a passphrase once, also when its answer is lost", async () => {
   const { source, asked } = over({
-    "vault.setup": () => unlocked,
+    "vault.create": () => unlocked,
     "vault.unlock": () => {
       throw losing()
     },
-    "vault.changePassphrase": () => {
+    "vault.setPassphrase": () => {
       throw losing()
     },
     "vault.lock": () => ({ ...unlocked, state: "locked" }),
@@ -62,16 +62,16 @@ it("sends a passphrase once, also when its answer is lost", async () => {
   const passphrase = "synthetic phrase"
   expect(await source.setup(passphrase)).toBe("unlocked")
   await expect(source.unlock(passphrase)).rejects.toMatchObject({
-    code: "vault_unavailable",
+    code: "unavailable",
   })
   await expect(source.changePassphrase(passphrase)).rejects.toMatchObject({
-    code: "vault_change_not_confirmed",
+    code: "vault_change_unconfirmed",
   })
   expect(await source.lock()).toBe("locked")
   expect(asked).toEqual([
-    { method: "vault.setup", params: { passphrase } },
+    { method: "vault.create", params: { passphrase } },
     { method: "vault.unlock", params: { passphrase } },
-    { method: "vault.changePassphrase", params: { passphrase } },
+    { method: "vault.setPassphrase", params: { passphrase } },
     { method: "vault.lock", params: {} },
   ])
 })
@@ -79,8 +79,8 @@ it("sends a passphrase once, also when its answer is lost", async () => {
 it("[VAULTSCREEN-008|test|gateway-operations] offers the same code steps through the gateway", async () => {
   let answered = true
   const { source, asked } = over({
-    "vault.status": () => unlocked,
-    "vault.makeRecoveryCode": () => ({ code: "AAAA-BBBB" }),
+    "vault.getStatus": () => unlocked,
+    "vault.createRecoveryCode": () => ({ code: "AAAA-BBBB" }),
     "vault.confirmRecoveryCode": () => {
       if (answered) return unlocked
       throw losing()

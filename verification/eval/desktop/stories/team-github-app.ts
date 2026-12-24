@@ -18,7 +18,7 @@ export default story(
     await assert.rejects(
       () =>
         client.organization.createConnector({
-          revision,
+          ifRevision: revision,
           ownerId: organizationId,
           kind: "github_app",
           name: "eval-unregistered-gh-app",

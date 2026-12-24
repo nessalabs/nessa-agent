@@ -1668,7 +1668,9 @@ async fn spec_prul_008_rule_change_pushes_refresh_and_explain_hook() {
         .rule
         .unwrap();
 
-    let notice = rx.try_recv().expect("rule.changed notice broadcast");
+    let notice = rx
+        .try_recv()
+        .expect("projects.ruleChanged notice broadcast");
     assert_eq!(notice.organization_id, org);
     assert_eq!(notice.project_id, "default");
     assert_eq!(notice.rule_id.as_deref(), Some(rule.id.as_str()));

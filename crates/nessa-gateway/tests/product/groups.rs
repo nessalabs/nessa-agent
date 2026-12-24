@@ -1,4 +1,4 @@
-//! `group.*` against a real registry: Cedar admits only an organization
+//! `groups.*` against a real registry: Cedar admits only an organization
 //! admin, the registry decides every rule, and each refusal reaches the wire
 //! as its own code.
 use super::socket::{
@@ -18,7 +18,7 @@ use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
 use nessa_contract_people::shapes::{
-    GroupListResult, GroupMemberView, GroupMembersResult, GroupView,
+    GroupMemberView, GroupView, GroupsListMembersResult, GroupsListResult,
 };
 use nessa_gateway_people::{GroupsArea, OwnersArea, PeopleArea, Roster, WhoReaches};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
@@ -223,7 +223,7 @@ pub(crate) fn code(answer: Result<Value, (String, Option<Value>)>) -> String {
 async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
-    let listed = call(&state, &session, "group.list", json!({}))
+    let listed = call(&state, &session, "groups.list", json!({}))
         .await
         .unwrap();
     let root = listed["groups"][0]["id"].as_str().unwrap().to_owned();
@@ -233,7 +233,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     let made = call(
         &state,
         &session,
-        "group.create",
+        "groups.create",
         json!({"revision": revision, "parentId": root, "name": "Design"}),
     )
     .await
@@ -243,19 +243,19 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     let (code_now, details) = call(
         &state,
         &session,
-        "group.rename",
+        "groups.rename",
         json!({"revision": revision, "groupId": design, "name": "Research"}),
     )
     .await
     .unwrap_err();
-    assert_eq!(code_now, "revision_conflict");
+    assert_eq!(code_now, "revision_moved");
     assert_eq!(details.unwrap()["revision"], revision + 1);
 
     let revision = revision + 1;
     let web = call(
         &state,
         &session,
-        "group.create",
+        "groups.create",
         json!({"revision": revision, "parentId": design, "name": "Web"}),
     )
     .await
@@ -267,7 +267,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
             call(
                 &state,
                 &session,
-                "group.delete",
+                "groups.delete",
                 json!({"revision": revision, "groupId": design})
             )
             .await
@@ -279,7 +279,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
             call(
                 &state,
                 &session,
-                "group.move",
+                "groups.move",
                 json!({"revision": revision, "groupId": design, "parentId": web})
             )
             .await
@@ -291,14 +291,14 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
             call(
                 &state,
                 &session,
-                "group.delete",
+                "groups.delete",
                 json!({"revision": revision, "groupId": root})
             )
             .await
         ),
         "group_root_fixed"
     );
-    for method in ["group.addMember", "group.removeMember"] {
+    for method in ["groups.addMember", "groups.removeMember"] {
         assert_eq!(
             code(
                 call(
@@ -316,7 +316,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     let joined = call(
         &state,
         &session,
-        "group.addMember",
+        "groups.addMember",
         json!({"revision": revision, "groupId": web, "membershipId": "membership"}),
     )
     .await
@@ -324,12 +324,12 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
     let added = call(
         &state,
         &session,
-        "group.addMember",
+        "groups.addMember",
         json!({"revision": joined["revision"], "groupId": web, "membershipId": "reader-membership"}),
     )
     .await
     .unwrap();
-    let listed = call(&state, &session, "group.list", Value::Null)
+    let listed = call(&state, &session, "groups.list", Value::Null)
         .await
         .unwrap();
     assert_eq!(listed["revision"], added["revision"]);
@@ -340,9 +340,14 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
         .find(|group| group["id"] == web.as_str())
         .unwrap();
     assert_eq!(web_view["memberCount"], 2);
-    let members = call(&state, &session, "group.members", json!({"groupId": web}))
-        .await
-        .unwrap();
+    let members = call(
+        &state,
+        &session,
+        "groups.listMembers",
+        json!({"groupId": web}),
+    )
+    .await
+    .unwrap();
     assert_eq!(
         members["members"],
         json!([
@@ -355,7 +360,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
             call(
                 &state,
                 &session,
-                "group.members",
+                "groups.listMembers",
                 json!({"groupId": "group-gone"})
             )
             .await
@@ -367,7 +372,7 @@ async fn an_admin_changes_groups_and_every_rule_reaches_the_wire() {
             call(
                 &state,
                 &session,
-                "group.create",
+                "groups.create",
                 json!({"revision": 1, "parentId": root, "name": " padded"})
             )
             .await
@@ -381,14 +386,14 @@ async fn a_member_is_forbidden_every_group_method() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Member, registry(&directory)).await;
     for method in [
-        "group.list",
-        "group.members",
-        "group.create",
-        "group.rename",
-        "group.move",
-        "group.delete",
-        "group.addMember",
-        "group.removeMember",
+        "groups.list",
+        "groups.listMembers",
+        "groups.create",
+        "groups.rename",
+        "groups.move",
+        "groups.delete",
+        "groups.addMember",
+        "groups.removeMember",
     ] {
         assert_eq!(
             crate::product::method_list::action_for_method(method),
@@ -396,7 +401,7 @@ async fn a_member_is_forbidden_every_group_method() {
         );
         assert_eq!(
             code(call(&state, &session, method, json!({})).await),
-            "forbidden",
+            "not_allowed",
             "{method}"
         );
     }
@@ -409,21 +414,21 @@ fn the_largest_answers_fit_one_frame() {
     use nessa_auth::domain::{MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES};
     use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
     let escaped = "\\".repeat(MAX_IDENTIFIER_BYTES);
-    let list = GroupListResult {
+    let list = GroupsListResult {
         revision: 9_007_199_254_740_991,
-        groups: (0..64)
+        items: (0..64)
             .map(|_| GroupView {
-                id: format!("group-{}", Uuid::nil().simple()),
+                group_id: format!("group-{}", Uuid::nil().simple()),
                 parent_id: Some(format!("group-{}", Uuid::nil().simple())),
                 name: "\"".repeat(MAX_GROUP_NAME_CHARS),
                 member_count: 32,
             })
             .collect(),
     };
-    let page = GroupMembersResult {
+    let page = GroupsListMembersResult {
         revision: 9_007_199_254_740_991,
         group_id: escaped.clone(),
-        members: (0..32)
+        items: (0..32)
             .map(|_| GroupMemberView {
                 membership_id: escaped.clone(),
                 principal_id: escaped.clone(),

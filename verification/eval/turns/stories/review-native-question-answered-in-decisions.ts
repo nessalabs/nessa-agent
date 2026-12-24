@@ -56,9 +56,8 @@ export default story(
     await sendText(client, conversationId, asking)
 
     const rowQuestions = async () => {
-      const { conversations } = await client.sessions.list()
-      return conversations.find((each) => each.conversationId === conversationId)
-        ?.questions
+      const { items: conversations } = await client.sessions.list()
+      return conversations.find((each) => each.sessionId === conversationId)?.questions
     }
     await waitFor(
       rowQuestions,
@@ -111,7 +110,7 @@ export default story(
     const { turn } = await waitForTurn(
       client,
       conversationId,
-      new Set([firstTurn.executionId]),
+      new Set([firstTurn.turnId]),
       asking,
       abort,
       "native question turn to complete after all pages are decided",

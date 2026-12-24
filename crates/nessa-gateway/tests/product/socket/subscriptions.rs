@@ -1,24 +1,24 @@
-use crate::conversation::domain::Creation;
-use nessa_projection::IntoView;
 use super::*;
 use crate::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, ConversationAccessPolicyEvaluator,
     ConversationAgentSwitch, ConversationDependencies, ConversationFuture, ConversationLimits,
-    ConversationModeAudit, SwitchAuditPhase, SwitchFailureCause,
-    ConversationModeAuditPhase, ConversationModeRequest, ConversationModeRequestState,
-    ConversationRepository, ConversationService, SubmissionMode, SubmittedMessage,
+    ConversationModeAudit, ConversationModeAuditPhase, ConversationModeRequest,
+    ConversationModeRequestState, ConversationRepository, ConversationService, SubmissionMode,
+    SubmittedMessage, SwitchAuditPhase, SwitchFailureCause,
 };
-use nessa_conversation_stores::infrastructure::NessaRecordWatches;
+use crate::conversation::domain::Creation;
 use crate::product::conversation::caller;
 use conversation_support::{
     claude_erasers, mode_agents, AcceptingCreationAudit, AcceptingDeletionAudit,
-    AcceptingModeAudit, ObservedPolicy, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit,
-    RecordingModeExecutionAudit, TestClock, DELETION_BUDGETS,
+    AcceptingModeAudit, ObservedPolicy, ProviderFactory, RecordingFileLinkAudit,
+    RecordingModeExecutionAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_contract_people::limits::MAX_SHARE_PAGE;
-use nessa_product_values::limits::{FOLLOW_WRITE_MS};
-use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_conversation_stores::infrastructure::NessaRecordWatches;
+use nessa_product_values::limits::FOLLOW_WRITE_MS;
+use nessa_projection::IntoView;
 use std::task::Waker;
 use tempfile::TempDir;
 use tokio::sync::{oneshot, Notify};
@@ -173,9 +173,9 @@ impl Client {
     }
 
     async fn follow_view(&mut self, follow: &str, conversation: &ConversationId) -> String {
-        let asked = json!({"followId": follow, "conversationId": conversation.to_string()});
+        let asked = json!({"followId": follow, "sessionId": conversation.to_string()});
         let request = Uuid::new_v4().to_string();
-        self.send(&request, "conversation.followView", asked);
+        self.send(&request, "sessions.followView", asked);
         let (reply, before) = self.reply(&request).await;
         assert_eq!(reply["ok"], true, "{reply}");
         assert!(
@@ -330,7 +330,7 @@ fn conversation_service_with_summaries(
 ) -> Arc<ConversationService> {
     let service = ConversationService::new(
         ConversationDependencies {
- input_files: None,
+            input_files: None,
             access_policy,
             // Agents that can change approval mode (row S20).
             agents: mode_agents(
@@ -456,7 +456,8 @@ impl SubscriptionFixture {
             -> Arc<dyn crate::conversation::application::ConversationSummaries>,
         commands: impl FnOnce(
             &Arc<RecordStorage>,
-        ) -> Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>,
+        )
+            -> Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>,
     ) -> Self {
         Self::open_with(summaries, commands, |_| {
             crate::conversation_test_support::access_policy()
@@ -471,7 +472,8 @@ impl SubscriptionFixture {
             -> Arc<dyn crate::conversation::application::ConversationSummaries>,
         commands: impl FnOnce(
             &Arc<RecordStorage>,
-        ) -> Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>,
+        )
+            -> Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>,
         policy: impl FnOnce(&std::path::Path) -> Arc<dyn ConversationAccessPolicyEvaluator>,
     ) -> Self {
         let directory = tempfile::tempdir().unwrap();
@@ -497,7 +499,10 @@ impl SubscriptionFixture {
             access_policy,
         );
         let (state, authority) = fixture(MembershipRole::Member);
-        grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
+        grants(
+            &authority,
+            &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
+        );
         // A writer that may be held past a delivery timeout without the
         // socket giving up on the write first (rows S8, S10, S12).
         let settings = SessionSettings::new(
@@ -513,7 +518,9 @@ impl SubscriptionFixture {
                 Arc::new(NessaRecordWatches::new(storage.clone())),
                 metadata.clone(),
             )
-            .with_shown_agents(Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(composed_catalog())));
+            .with_shown_agents(Arc::new(
+                crate::product::shown_agents::stand_in::ListedAgents::of(composed_catalog()),
+            ));
         let session = authenticate(&state).await;
         let mut fixture = Self {
             state,
@@ -543,9 +550,8 @@ impl SubscriptionFixture {
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         let mut owner = self.state.clone();
         owner.reads.passive_read = None;
-        let params =
-            json!({"conversationId": id.to_string(), "requestId": format!("create-{id}")});
-        let frame = RequestFrame::new("call", "conversation.create", &params).unwrap();
+        let params = json!({"sessionId": id.to_string(), "requestId": format!("create-{id}")});
+        let frame = RequestFrame::new("call", "sessions.create", &params).unwrap();
         let OutgoingMessage::Response(created) = dispatch(&owner, &self.session, frame).await
         else {
             panic!("a response")
@@ -558,11 +564,11 @@ impl SubscriptionFixture {
     async fn turn(&self, execution: &str) {
         let sent = self
             .call(
-                "conversation.send",
+                "sessions.send",
                 json!({
-                    "conversationId": self.id.to_string(),
+                    "sessionId": self.id.to_string(),
                     "requestId": format!("send-{execution}"),
-                    "executionId": execution,
+                    "turnId": execution,
                     "text": format!("question {execution}"),
                     "attachments": [],
                     "files": [],
@@ -579,14 +585,14 @@ impl SubscriptionFixture {
         let mut owner = self.state.clone();
         owner.reads.passive_read = None;
         let params = json!({
-            "conversationId": self.id.to_string(),
+            "sessionId": self.id.to_string(),
             "requestId": format!("send-{execution}"),
-            "executionId": execution,
+            "turnId": execution,
             "text": format!("question {execution}"),
             "attachments": [],
             "files": [],
         });
-        let frame = RequestFrame::new("call", "conversation.send", &params).unwrap();
+        let frame = RequestFrame::new("call", "sessions.send", &params).unwrap();
         let OutgoingMessage::Response(sent) = dispatch(&owner, &self.session, frame).await else {
             panic!("a response")
         };
@@ -605,7 +611,8 @@ impl SubscriptionFixture {
                     .await
                     .unwrap();
                 let view = serde_json::to_value(view).unwrap();
-                let frame = json!({"event": "follows.changed", "payload": {"change": {"view": view}}});
+                let frame =
+                    json!({"event": "follows.changed", "payload": {"change": {"view": view}}});
                 if settled(&frame, messages) {
                     return self::view(&frame).clone();
                 }
@@ -651,7 +658,7 @@ impl SubscriptionFixture {
     async fn stall(&self, client: &mut Client) {
         client.gate.shut();
         let held = client.gate.held.notified();
-        client.send("stall", "server.health", json!({}));
+        client.send("stall", "gateway.getHealth", json!({}));
         tokio::time::timeout(EXPECTED, held)
             .await
             .expect("the writer is held on the stalled flush");
@@ -675,15 +682,14 @@ impl SubscriptionFixture {
                 }
             } else {
                 let after = ProviderContext::recorded_after(
-                    ExecutionSessionId::new(Uuid::new_v4().to_string()).unwrap(), 0);
+                    ExecutionSessionId::new(Uuid::new_v4().to_string()).unwrap(),
+                    0,
+                );
                 let before = std::mem::replace(&mut context, after.clone());
                 SessionChange::ProviderContext { before, after }
             };
             binding = writer
-                .save_changes(
-                    binding,
-                    vec![SessionSaveUnit::new(vec![change]).unwrap()],
-                )
+                .save_changes(binding, vec![SessionSaveUnit::new(vec![change]).unwrap()])
                 .await
                 .unwrap()
                 .next()
@@ -691,10 +697,23 @@ impl SubscriptionFixture {
         }
         drop(writer);
         self.metadata
-            .create(
-                Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), format!("create-{id}"), 1)
-.unwrap(), AgentId::CLAUDE, ConversationModelId::new("test").unwrap(), ConversationApprovalMode::Ask),
-            )
+            .create(Conversation::new(
+                id.clone(),
+                Creation::new(
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new("organization").unwrap(),
+                        PrincipalId::new("principal").unwrap(),
+                    ),
+                    PrincipalId::new("principal").unwrap(),
+                    "panel".into(),
+                    format!("create-{id}"),
+                    1,
+                )
+                .unwrap(),
+                AgentId::CLAUDE,
+                ConversationModelId::new("test").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         id
@@ -716,7 +735,9 @@ impl SubscriptionFixture {
             Some(snapshot) => vec![SessionChange::ProviderContext {
                 before: snapshot.provider_context.clone(),
                 after: ProviderContext::recorded_after(
-                    ExecutionSessionId::new(Uuid::new_v4().to_string()).unwrap(), 0),
+                    ExecutionSessionId::new(Uuid::new_v4().to_string()).unwrap(),
+                    0,
+                ),
             }],
         };
         writer
@@ -842,7 +863,7 @@ impl SubscriptionFixture {
             self.state
                 .clone()
                 .with_passive_read(devices, metadata.clone(), metadata, policy);
-        if self.state.methods_not_set_up().contains(&"conversation.share") {
+        if self.state.methods_not_set_up().contains(&"grants.set") {
             self.state = self.state.clone().with_areas(chat_grants(&self.state));
         }
         self
@@ -885,10 +906,7 @@ impl SubscriptionFixture {
         self
     }
 
-    async fn grant_to(
-        &self,
-        transition: crate::conversation::application::ShareGrantTransition,
-    ) {
+    async fn grant_to(&self, transition: crate::conversation::application::ShareGrantTransition) {
         self.grant_on(&self.id, transition).await;
     }
 
@@ -917,7 +935,7 @@ impl SubscriptionFixture {
     }
 
     async fn listed(&self) -> Vec<Value> {
-        let listed = self.call("conversation.list", json!({})).await;
+        let listed = self.call("sessions.list", json!({})).await;
         assert_eq!(listed["ok"], true, "{listed}");
         listed["payload"]["conversations"]
             .as_array()
@@ -926,14 +944,14 @@ impl SubscriptionFixture {
     }
 
     async fn assert_lists_refused(&self) {
-        for method in ["conversation.list", "conversation.observe"] {
+        for method in ["sessions.list", "sessions.listAll"] {
             let reply = self.call(method, json!({})).await;
-            assert_eq!(reply["error"]["code"], "forbidden", "{method}: {reply}");
+            assert_eq!(reply["error"]["code"], "not_allowed", "{method}: {reply}");
         }
-        // A refused subscribe answers `forbidden` and leaves no watch (row S29).
+        // A refused subscribe answers `not_allowed` and leaves no watch (row S29).
         let held = self.storage.committed_watches();
         let mut client = self.connect();
-        assert_eq!(client.refused_list().await, "forbidden");
+        assert_eq!(client.refused_list().await, "not_allowed");
         assert_eq!(self.storage.committed_watches(), held);
         client.close().await;
     }
@@ -956,10 +974,7 @@ async fn an_owner_surface_reads_everything_it_owns() {
             fixture = fixture.with_devices(Devices::new(&[("phone", "phone", "principal", true)]));
         }
         let read = fixture
-            .call(
-                "conversation.read",
-                json!({"conversationId": fixture.id.to_string()}),
-            )
+            .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
             .await;
         assert_eq!(read["ok"], true, "{read}");
         assert_eq!(fixture.listed().await.len(), 1);
@@ -977,24 +992,21 @@ async fn a_paired_device_on_the_socket_sees_only_what_it_was_granted() {
     fixture.turn("first").await;
     let fixture = fixture.with_devices(this_device(true));
     let read = fixture
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await;
-    assert_eq!(read["error"]["code"], "conversation_not_found", "{read}");
+    assert_eq!(read["error"]["code"], "session_not_found", "{read}");
     // A device starts with an empty grant-scoped list.
     assert!(fixture.listed().await.is_empty());
     let shared = fixture
         .call(
-            "conversation.shares",
-            json!({"conversationId": fixture.id.to_string(), "pageSize": MAX_SHARE_PAGE}),
+            "grants.list",
+            json!({"sessionId": fixture.id.to_string(), "limit": MAX_SHARE_PAGE}),
         )
         .await;
-    assert_eq!(shared["error"]["code"], "forbidden", "{shared}");
+    assert_eq!(shared["error"]["code"], "not_allowed", "{shared}");
     let mut client = fixture.connect();
     let id = client.follow_view("view", &fixture.id).await;
-    assert_eq!(refusal(&client.told(&id).await), "conversation_not_found");
+    assert_eq!(refusal(&client.told(&id).await), "session_not_found");
     client.close().await;
     fixture
         .grant_to(
@@ -1004,10 +1016,7 @@ async fn a_paired_device_on_the_socket_sees_only_what_it_was_granted() {
         )
         .await;
     let read = fixture
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await;
     assert_eq!(read["ok"], true, "{read}");
     assert_eq!(fixture.listed().await.len(), 1);
@@ -1018,10 +1027,18 @@ async fn a_paired_reader_follows_a_granted_conversation_with_the_read_grant() {
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     let fixture = fixture.with_devices(this_device(true));
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let mut client = fixture.connect();
     let id = client.follow_view("missing", &fixture.id).await;
-    assert_eq!(refusal(&client.told(&id).await), "conversation_not_found");
+    assert_eq!(refusal(&client.told(&id).await), "session_not_found");
     fixture
         .grant_to(
             crate::conversation::application::ShareGrantTransition::Grant(
@@ -1041,25 +1058,23 @@ async fn a_paired_reader_follows_a_granted_conversation_with_the_read_grant() {
 /// socket like a device: `binding_of` matches its binding by credential and
 /// organization, not by owner, and its read and view subscription then ask
 /// the access policy, which reads by the grant its receiver holds on its
-/// grantor's conversations. Ungranted, both answer `conversation_not_found`.
+/// grantor's conversations. Ungranted, both answer `session_not_found`.
 /// Granted, a conversation that is not the binding owner's still answers
-/// `conversation_not_found`: a grant reads only its grantor's conversations
+/// `session_not_found`: a grant reads only its grantor's conversations
 /// (`grant.read`). Its lists are refused by the peer catalogue policy. A paired
-/// reader is admitted on `conversation.read` before that share check.
+/// reader is admitted on `sessions.get` before that share check.
 #[tokio::test]
 async fn a_binding_owned_by_another_principal_reads_only_its_grantors_grants() {
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     let fixture =
         fixture.with_devices(Devices::new(&[("credential", "receiver", "grantor", true)]));
-    let conversation = json!({"conversationId": fixture.id.to_string()});
-    let read = fixture
-        .call("conversation.read", conversation.clone())
-        .await;
-    assert_eq!(read["error"]["code"], "conversation_not_found", "{read}");
+    let conversation = json!({"sessionId": fixture.id.to_string()});
+    let read = fixture.call("sessions.get", conversation.clone()).await;
+    assert_eq!(read["error"]["code"], "session_not_found", "{read}");
     let mut client = fixture.connect();
     let id = client.follow_view("view", &fixture.id).await;
-    assert_eq!(refusal(&client.told(&id).await), "conversation_not_found");
+    assert_eq!(refusal(&client.told(&id).await), "session_not_found");
     client.close().await;
     fixture
         .grant_to(
@@ -1068,14 +1083,14 @@ async fn a_binding_owned_by_another_principal_reads_only_its_grantors_grants() {
             ),
         )
         .await;
-    let read = fixture.call("conversation.read", conversation).await;
-    assert_eq!(read["error"]["code"], "conversation_not_found", "{read}");
+    let read = fixture.call("sessions.get", conversation).await;
+    assert_eq!(read["error"]["code"], "session_not_found", "{read}");
     fixture.assert_lists_refused().await;
 }
 
-/// Slice D2: `artifact.read` admits a paired reader as `conversation.read`
+/// Slice D2: `artifacts.read` admits a paired reader as `sessions.get`
 /// does. Ungranted, a held file in the conversation answers
-/// `conversation_not_found`; granted, its bytes; an inactive binding is
+/// `session_not_found`; granted, its bytes; an inactive binding is
 /// refused; and a binding owned by another principal, the shape a peer
 /// gateway has, is granted the conversation but not the caller's to read
 /// files in, as its own principal owns none.
@@ -1098,9 +1113,9 @@ async fn a_paired_reader_reads_back_a_held_file_only_where_it_was_granted() {
     held.ownership
         .give(&fixture.id.to_string(), "organization", "principal");
     let read = json!({
-        "conversationId": fixture.id.to_string(),
+        "sessionId": fixture.id.to_string(),
         "digest": digest_of(b"a held file").to_string(),
-        "mimeType": "text/plain",
+        "mediaType": "text/plain",
         "size": 11,
         "offset": 0,
         "maxBytes": 5,
@@ -1114,8 +1129,8 @@ async fn a_paired_reader_reads_back_a_held_file_only_where_it_was_granted() {
         fixture
     };
     let fixture = with(fixture, this_device(true));
-    let reply = fixture.call("artifact.read", read.clone()).await;
-    assert_eq!(reply["error"]["code"], "conversation_not_found", "{reply}");
+    let reply = fixture.call("artifacts.read", read.clone()).await;
+    assert_eq!(reply["error"]["code"], "session_not_found", "{reply}");
     fixture
         .grant_to(
             crate::conversation::application::ShareGrantTransition::Grant(
@@ -1123,12 +1138,12 @@ async fn a_paired_reader_reads_back_a_held_file_only_where_it_was_granted() {
             ),
         )
         .await;
-    let reply = fixture.call("artifact.read", read.clone()).await;
+    let reply = fixture.call("artifacts.read", read.clone()).await;
     assert_eq!(reply["ok"], true, "{reply}");
     assert_eq!(reply["payload"]["data"], "YSBoZWw=");
     let fixture = with(fixture, this_device(false));
-    let reply = fixture.call("artifact.read", read.clone()).await;
-    assert_eq!(reply["error"]["code"], "unauthorized", "{reply}");
+    let reply = fixture.call("artifacts.read", read.clone()).await;
+    assert_eq!(reply["error"]["code"], "not_signed_in", "{reply}");
     let peer = with(
         fixture,
         Devices::new(&[("credential", "receiver", "grantor", true)]),
@@ -1138,8 +1153,8 @@ async fn a_paired_reader_reads_back_a_held_file_only_where_it_was_granted() {
     // grant; the ownership check is what refuses a peer's own principal.
     held.ownership
         .give(&peer.id.to_string(), "organization", "grantor");
-    let reply = peer.call("artifact.read", read).await;
-    assert_eq!(reply["error"]["code"], "conversation_not_found", "{reply}");
+    let reply = peer.call("artifacts.read", read).await;
+    assert_eq!(reply["error"]["code"], "session_not_found", "{reply}");
 }
 
 /// A peer gateway signs in as itself and holds a read grant on the owner's
@@ -1157,9 +1172,9 @@ async fn a_peer_gateway_reads_a_file_its_grant_allows() {
         "text/plain",
     );
     let read = json!({
-        "conversationId": fixture.id.to_string(),
+        "sessionId": fixture.id.to_string(),
         "digest": digest_of(b"a held file").to_string(),
-        "mimeType": "text/plain",
+        "mediaType": "text/plain",
         "size": 11,
         "offset": 0,
         "maxBytes": 5,
@@ -1177,9 +1192,14 @@ async fn a_peer_gateway_reads_a_file_its_grant_allows() {
         )
         .await;
     let fixture = fixture
-        .signed_in_as_peer(&["sessions.history", "artifacts.read", "machines.read", "agents.read"])
+        .signed_in_as_peer(&[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ])
         .await;
-    let reply = fixture.call("artifact.read", read).await;
+    let reply = fixture.call("artifacts.read", read).await;
     assert_eq!(reply["ok"], true, "{reply}");
     assert_eq!(reply["payload"]["data"], "YSBoZWw=");
 }
@@ -1195,15 +1215,20 @@ async fn a_peer_revoked_while_its_answer_waits_receives_no_view() {
         .grant_to(ShareGrantTransition::Grant(ShareAccess::read()))
         .await;
     let fixture = fixture
-        .signed_in_as_peer(&["sessions.history", "artifacts.read", "machines.read", "agents.read"])
+        .signed_in_as_peer(&[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ])
         .await;
     let mut client = fixture.connect();
     client.gate.shut();
     let held = client.gate.held.notified();
     client.send(
         "view",
-        "conversation.followView",
-        json!({"followId": "view", "conversationId": fixture.id.to_string()}),
+        "sessions.followView",
+        json!({"followId": "view", "sessionId": fixture.id.to_string()}),
     );
     timeout(EXPECTED, held).await.expect("the answer is held");
     grants(&fixture.authority, &["machines.read", "agents.read"]);
@@ -1211,11 +1236,9 @@ async fn a_peer_revoked_while_its_answer_waits_receives_no_view() {
 
     let (reply, _) = client.reply("view").await;
     assert_eq!(reply["ok"], true, "{reply}");
-    let frames = client
-        .until("view", has_ended)
-        .await;
+    let frames = client.until("view", has_ended).await;
     assert_eq!(frames.len(), 1, "{frames:?}");
-    assert_eq!(refusal(&frames[0]), "unauthorized");
+    assert_eq!(refusal(&frames[0]), "not_signed_in");
     client.close().await;
 }
 
@@ -1239,11 +1262,9 @@ async fn a_revoke_ends_a_devices_follow_before_its_next_read() {
         .grant_to(crate::conversation::application::ShareGrantTransition::Revoke)
         .await;
     fixture.owner_turn("after-revoke").await;
-    let frames = client
-        .until(&id, has_ended)
-        .await;
+    let frames = client.until(&id, has_ended).await;
     assert_eq!(frames.len(), 1, "no frame read after the revoke");
-    assert_eq!(refusal(&frames[0]), "conversation_not_found");
+    assert_eq!(refusal(&frames[0]), "session_not_found");
     client.close().await;
 }
 
@@ -1311,15 +1332,12 @@ async fn an_unpaired_device_reads_nothing_whatever_it_was_granted() {
         )
         .await;
     for (method, params) in [
-        (
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        ),
-        ("conversation.list", json!({})),
+        ("sessions.get", json!({"sessionId": fixture.id.to_string()})),
+        ("sessions.list", json!({})),
     ] {
         let answer = fixture.call(method, params).await;
         assert_eq!(
-            answer["error"]["code"], "unauthorized",
+            answer["error"]["code"], "not_signed_in",
             "{method}: {answer}"
         );
     }
@@ -1341,10 +1359,7 @@ async fn a_peer_is_granted_comment_and_drive_and_the_journal_names_the_principal
         ]));
     *fixture.authority.snapshot.lock().unwrap() =
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
-    grants(
-        &fixture.authority,
-        &nessa_types::permissions::owner(),
-    );
+    grants(&fixture.authority, &nessa_types::permissions::owner());
     {
         let mut targets = fixture.authority.target_principal.lock().unwrap();
         targets.insert("peer".into(), PrincipalId::new("gateway:peer").unwrap());
@@ -1354,14 +1369,14 @@ async fn a_peer_is_granted_comment_and_drive_and_the_journal_names_the_principal
     for credential in ["peer", "person"] {
         let share = |request: &str, capabilities: Value| {
             json!({
-                "conversationId": id,
+                "sessionId": id,
                 "requestId": format!("{request}-{credential}"),
                 "credentialId": credential,
                 "capabilities": capabilities,
             })
         };
         let granted = fixture
-            .call("conversation.share", share("share-read", json!(["read"])))
+            .call("grants.set", share("share-read", json!(["read"])))
             .await;
         assert_eq!(
             granted["payload"]["applied"], true,
@@ -1377,7 +1392,7 @@ async fn a_peer_is_granted_comment_and_drive_and_the_journal_names_the_principal
             if request == "share-comment" {
                 params.as_object_mut().unwrap().remove("policy");
             }
-            let answer = fixture.call("conversation.share", params).await;
+            let answer = fixture.call("grants.set", params).await;
             assert_eq!(
                 answer["payload"]["applied"], true,
                 "{credential} {request}: {answer}"
@@ -1401,19 +1416,22 @@ async fn a_peer_is_granted_comment_and_drive_and_the_journal_names_the_principal
                 "other-person"
             }
         );
-        assert!(row.access.capabilities().contains(
-            crate::conversation::domain::Capability::Drive
-        ));
+        assert!(row
+            .access
+            .capabilities()
+            .contains(crate::conversation::domain::Capability::Drive));
     }
     let listed = fixture
         .call(
-            "conversation.shares",
-            json!({"conversationId": id, "pageSize": MAX_SHARE_PAGE}),
+            "grants.list",
+            json!({"sessionId": id, "limit": MAX_SHARE_PAGE}),
         )
         .await;
     let items = listed["payload"]["items"].as_array().unwrap();
     assert!(
-        items.iter().all(|item| item["capabilities"] == json!(["read", "comment", "drive"])),
+        items
+            .iter()
+            .all(|item| item["capabilities"] == json!(["read", "comment", "drive"])),
         "{listed}"
     );
 }
@@ -1528,7 +1546,7 @@ async fn a_peer_comments_and_drives_under_its_grant() {
         .await;
     let note = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "before-link", "a note"),
         )
         .await;
@@ -1547,20 +1565,20 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     let uses = grant_uses(&fixture);
     let recorded = use_for(&uses, "before-link");
     assert_eq!(recorded["grant"]["principalId"], "gateway:peer");
-    assert_eq!(recorded["grant"]["policyRevision"], comment_epoch);
+    assert_eq!(recorded["grant"]["revision"], comment_epoch);
     assert!(recorded["grant"]["personId"].is_null());
     assert_eq!(recorded["target"]["action"], "conversation.comment");
     let send = fixture
         .call(
-            "conversation.send",
-            drive_params("conversation.send", &fixture.id, "before-link"),
+            "sessions.send",
+            drive_params("sessions.send", &fixture.id, "before-link"),
         )
         .await;
-    assert_eq!(send["error"]["code"], "forbidden", "{send}");
+    assert_eq!(send["error"]["code"], "not_allowed", "{send}");
     link_person(&fixture);
     let linked = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "with-link", "still a note"),
         )
         .await;
@@ -1568,14 +1586,14 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     let uses = grant_uses(&fixture);
     let linked_use = use_for(&uses, "with-link");
     assert_eq!(linked_use["grant"]["personId"], "principal");
-    assert_eq!(linked_use["grant"]["policyRevision"], comment_epoch);
+    assert_eq!(linked_use["grant"]["revision"], comment_epoch);
     let still = fixture
         .call(
-            "conversation.send",
-            drive_params("conversation.send", &fixture.id, "linked"),
+            "sessions.send",
+            drive_params("sessions.send", &fixture.id, "linked"),
         )
         .await;
-    assert_eq!(still["error"]["code"], "forbidden", "{still}");
+    assert_eq!(still["error"]["code"], "not_allowed", "{still}");
     let drive_epoch = grant_gateway(&fixture, ShareGrantTransition::Grant(drive_access()))
         .await
         .unwrap();
@@ -1590,7 +1608,7 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     let uses = grant_uses(&fixture);
     let driven_use = use_for(&uses, "send-driven");
     assert_eq!(driven_use["grant"]["principalId"], "gateway:peer");
-    assert_eq!(driven_use["grant"]["policyRevision"], drive_epoch);
+    assert_eq!(driven_use["grant"]["revision"], drive_epoch);
     assert_eq!(driven_use["grant"]["personId"], "principal");
     assert_eq!(driven_use["target"]["action"], "conversation.drive");
     let session = crate::conversation::application::conversation_session(&fixture.id);
@@ -1613,31 +1631,27 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     for (field, value) in [
         (
             "attachments",
-            json!([{"digest": "a".repeat(64), "mimeType": "image/png", "size": 1}]),
+            json!([{"digest": "a".repeat(64), "mediaType": "image/png", "size": 1}]),
         ),
         ("files", json!([{"path": "/home/owner/.ssh/id_ed25519"}])),
     ] {
-        let mut params = drive_params("conversation.send", &fixture.id, "named");
+        let mut params = drive_params("sessions.send", &fixture.id, "named");
         params[field] = value;
-        let answer = fixture.call("conversation.send", params).await;
-        assert_eq!(answer["error"]["code"], "forbidden", "{field}: {answer}");
+        let answer = fixture.call("sessions.send", params).await;
+        assert_eq!(answer["error"]["code"], "not_allowed", "{field}: {answer}");
     }
-    for method in [
-        "conversation.delete",
-        "conversation.archive",
-        "conversation.setModel",
-    ] {
+    for method in ["sessions.delete", "sessions.archive", "sessions.setModel"] {
         let answer = fixture
             .call(method, drive_params(method, &fixture.id, "owner-act"))
             .await;
-        assert_eq!(answer["error"]["code"], "forbidden", "{method}: {answer}");
+        assert_eq!(answer["error"]["code"], "not_allowed", "{method}: {answer}");
     }
     let before = fixture.metadata.grants(&fixture.id).await.unwrap();
     let share = fixture
         .call(
-            "conversation.share",
+            "grants.set",
             json!({
-                "conversationId": fixture.id.to_string(),
+                "sessionId": fixture.id.to_string(),
                 "requestId": "reshare",
                 "credentialId": "credential",
                 "capabilities": ["read"],
@@ -1654,25 +1668,19 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     );
     let absent = fixture
         .call(
-            "conversation.send",
-            drive_params("conversation.send", &other, "elsewhere"),
+            "sessions.send",
+            drive_params("sessions.send", &other, "elsewhere"),
         )
         .await;
-    assert_eq!(
-        absent["error"]["code"], "conversation_not_found",
-        "{absent}"
-    );
+    assert_eq!(absent["error"]["code"], "session_not_found", "{absent}");
     grant_gateway(&fixture, ShareGrantTransition::Revoke).await;
     let next = fixture
         .call(
-            "conversation.send",
-            drive_params("conversation.send", &fixture.id, "after-revoke"),
+            "sessions.send",
+            drive_params("sessions.send", &fixture.id, "after-revoke"),
         )
         .await;
-    assert_eq!(
-        next["error"]["code"], "conversation_not_found",
-        "{next}"
-    );
+    assert_eq!(next["error"]["code"], "session_not_found", "{next}");
     assert_eq!(fixture.initiation_of("driven").await, driven);
 }
 
@@ -1691,20 +1699,22 @@ async fn a_peer_command_is_refused_when_its_admission_audit_cannot_be_recorded()
     )
     .await;
     let fixture = fixture
-        .signed_in_as_peer(&["sessions.history", "artifacts.read", "machines.read", "agents.read"])
+        .signed_in_as_peer(&[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ])
         .await;
     let blocked = grant_file(&fixture).with_file_name("grant-uses");
     std::fs::write(&blocked, b"not a directory").unwrap();
     let refused = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "unaudited", "no"),
         )
         .await;
-    assert_eq!(
-        refused["error"]["code"], "temporarily_unavailable",
-        "{refused}"
-    );
+    assert_eq!(refused["error"]["code"], "busy", "{refused}");
     assert!(fixture
         .notes()
         .await
@@ -1713,7 +1723,7 @@ async fn a_peer_command_is_refused_when_its_admission_audit_cannot_be_recorded()
     std::fs::remove_file(&blocked).unwrap();
     let saved = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "unaudited", "no"),
         )
         .await;
@@ -1726,7 +1736,7 @@ async fn a_peer_command_is_refused_when_its_admission_audit_cannot_be_recorded()
 }
 
 /// Row J1: a device holding a Comment or a Drive grant reads on the
-/// socket exactly as one holding Read (G12): `conversation.read` and a view
+/// socket exactly as one holding Read (G12): `sessions.get` and a view
 /// subscription and grant-scoped lists are admitted.
 #[tokio::test]
 async fn a_comment_or_drive_grant_reads_on_the_socket_as_read_does() {
@@ -1739,27 +1749,24 @@ async fn a_comment_or_drive_grant_reads_on_the_socket_as_read_does() {
             .grant_to(ShareGrantTransition::Grant(access.clone()))
             .await;
         let read = fixture
-            .call(
-                "conversation.read",
-                json!({"conversationId": fixture.id.to_string()}),
-            )
+            .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
             .await;
         assert_eq!(read["ok"], true, "{access:?}: {read}");
         let mut client = fixture.connect();
         client.follow_view("view", &fixture.id).await;
         client.close().await;
-        let listed = fixture.call("conversation.list", json!({})).await;
+        let listed = fixture.call("sessions.list", json!({})).await;
         assert_eq!(listed["ok"], true, "{listed}");
-        assert_eq!(listed["payload"]["conversations"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            listed["payload"]["conversations"].as_array().unwrap().len(),
+            1
+        );
         fixture.grant_to(ShareGrantTransition::Revoke).await;
         let read = fixture
-            .call(
-                "conversation.read",
-                json!({"conversationId": fixture.id.to_string()}),
-            )
+            .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
             .await;
         assert_eq!(
-            read["error"]["code"], "conversation_not_found",
+            read["error"]["code"], "session_not_found",
             "{access:?}: {read}"
         );
     }
@@ -1768,19 +1775,19 @@ async fn a_comment_or_drive_grant_reads_on_the_socket_as_read_does() {
 /// The commands a Drive grant admits (row J11), in the order a test sends
 /// them.
 const DRIVE_COMMANDS: [&str; 9] = [
-    "conversation.send",
-    "conversation.steer",
-    "conversation.stop",
-    "conversation.answer",
-    "conversation.permissionReview",
-    "conversation.questionReview",
-    "conversation.answerQuestion",
-    "conversation.cancel",
-    "conversation.receipt",
+    "sessions.send",
+    "sessions.steer",
+    "turns.stop",
+    "reviews.answer",
+    "reviews.read",
+    "questions.read",
+    "questions.answer",
+    "reviews.cancel",
+    "sessions.getReceipt",
 ];
 
 /// The methods a Comment grant admits, and so a Drive grant too (row J17).
-const COMMENT_COMMANDS: [&str; 2] = ["conversation.message", "conversation.messageStatus"];
+const COMMENT_COMMANDS: [&str; 2] = ["sessions.addNote", "sessions.getNote"];
 
 /// A Drive grant with the widest policy: every tool, asked as the
 /// conversation's approval mode asks.
@@ -1798,50 +1805,50 @@ fn drive_access() -> crate::conversation::domain::ShareAccess {
 /// alone.
 fn drive_params(method: &str, id: &ConversationId, execution: &str) -> Value {
     let mut params = json!({
-        "conversationId": id.to_string(),
+        "sessionId": id.to_string(),
         "requestId": format!("{method}-{execution}"),
-        "executionId": execution,
+        "turnId": execution,
     });
     match method {
-        "conversation.send" | "conversation.steer" => {
+        "sessions.send" | "sessions.steer" => {
             params["text"] = json!(format!("question {execution}"));
             params["attachments"] = json!([]);
             params["files"] = json!([]);
         }
-        "conversation.answer" => {
+        "reviews.answer" => {
             params["permissionId"] = json!("permission");
             params["review"] = json!("0123456789abcdef0123456789abcdef");
             params["optionId"] = json!("allow");
         }
-        "conversation.cancel" => {
+        "reviews.cancel" => {
             params["permissionId"] = json!("permission");
             params["review"] = json!("0123456789abcdef0123456789abcdef");
             params["reason"] = json!("no");
         }
-        "conversation.permissionReview" => {
+        "reviews.read" => {
             let _ = execution;
             params = json!({
-                "conversationId": id.to_string(),
+                "sessionId": id.to_string(),
                 "review": "0123456789abcdef0123456789abcdef",
                 "offset": 0,
                 "maxBytes": 1,
             });
         }
-        "conversation.questionReview" => {
+        "questions.read" => {
             let _ = execution;
             params = json!({
-                "conversationId": id.to_string(),
+                "sessionId": id.to_string(),
                 "question": "0123456789abcdef0123456789abcdef",
                 "offset": 0,
                 "maxBytes": 1,
             });
         }
-        "conversation.answerQuestion" => {
+        "questions.answer" => {
             params["questionId"] = json!("question");
             params["question"] = json!("0123456789abcdef0123456789abcdef");
         }
         // The receipt of the message `SubscriptionFixture::turn` sent.
-        "conversation.receipt" => {
+        "sessions.getReceipt" => {
             params["requestId"] = json!(format!("send-{execution}"));
             params["operation"] = json!("submit");
             params["text"] = json!(format!("question {execution}"));
@@ -1858,20 +1865,20 @@ fn drive_params(method: &str, id: &ConversationId, execution: &str) -> Value {
 fn admitted(answer: &Value) -> bool {
     let code = &answer["error"]["code"];
     ![
-        "forbidden",
-        "conversation_not_found",
-        "unauthorized",
-        "unknown_method",
+        "not_allowed",
+        "session_not_found",
+        "not_signed_in",
+        "not_supported",
     ]
     .iter()
     .any(|refused| code == refused)
 }
 
-/// Row J11: a device holding pairing's `conversation.read` and a Drive grant
+/// Row J11: a device holding pairing's `sessions.get` and a Drive grant
 /// drives the conversation the grant names. Its message starts a turn there
 /// as the owner's would, and each of the other Drive commands reaches its
 /// handler. The same commands naming another of the owner's conversations
-/// are refused `conversation_not_found`, as reading it is.
+/// are refused `session_not_found`, as reading it is.
 #[tokio::test]
 async fn a_drive_grant_drives_only_the_conversation_it_names() {
     let fixture = SubscriptionFixture::new().await;
@@ -1881,7 +1888,15 @@ async fn a_drive_grant_drives_only_the_conversation_it_names() {
     fixture
         .grant_to(crate::conversation::application::ShareGrantTransition::Grant(drive_access()))
         .await;
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     fixture.turn("driven").await;
     let view = fixture.settled_read(2).await;
     assert!(view.to_string().contains("question driven"), "{view}");
@@ -1894,14 +1909,14 @@ async fn a_drive_grant_drives_only_the_conversation_it_names() {
             .call(method, drive_params(method, &other, "elsewhere"))
             .await;
         assert_eq!(
-            answer["error"]["code"], "conversation_not_found",
+            answer["error"]["code"], "session_not_found",
             "{method} elsewhere: {answer}"
         );
     }
     let receipt = fixture
         .call(
-            "conversation.receipt",
-            drive_params("conversation.receipt", &fixture.id, "driven"),
+            "sessions.getReceipt",
+            drive_params("sessions.getReceipt", &fixture.id, "driven"),
         )
         .await;
     assert_eq!(receipt["ok"], true, "{receipt}");
@@ -1911,16 +1926,16 @@ async fn a_drive_grant_drives_only_the_conversation_it_names() {
 #[tokio::test]
 async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
     use crate::conversation::application::ShareGrantTransition;
-    use crate::product::method_list::{PRODUCT_READY_METHODS, action_for_method};
+    use crate::product::method_list::{action_for_method, PRODUCT_READY_METHODS};
     let own_checks = [
-        "conversation.read",
-        "conversation.readEarlier",
-        "conversation.peek",
-        "conversation.followEvents",
-        "conversation.list",
-        "conversation.observe",
-        "conversation.followView",
-        "conversation.followList",
+        "sessions.get",
+        "sessions.getEarlier",
+        "sessions.getActiveTurn",
+        "sessions.follow",
+        "sessions.list",
+        "sessions.listAll",
+        "sessions.followView",
+        "sessions.followList",
         "grants.follow",
     ];
     let fixture = SubscriptionFixture::new().await;
@@ -1937,8 +1952,10 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
     let others: Vec<&str> = PRODUCT_READY_METHODS
         .iter()
         .copied()
-        .filter(|method| action_for_method(method)
-                .is_some_and(|action| nessa_types::permissions::WORK.contains(&action)))
+        .filter(|method| {
+            action_for_method(method)
+                .is_some_and(|action| nessa_types::permissions::WORK.contains(&action))
+        })
         .filter(|method| {
             !DRIVE_COMMANDS.contains(method)
                 && !COMMENT_COMMANDS.contains(method)
@@ -1946,9 +1963,9 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
         })
         .collect();
     for method in [
-        "conversation.create",
-        "conversation.delete",
-        "conversation.setApprovalMode",
+        "sessions.create",
+        "sessions.delete",
+        "sessions.setApprovalMode",
     ] {
         assert!(others.contains(&method), "{method} is refused to a driver");
     }
@@ -1961,7 +1978,7 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
                 .call(method, drive_params(method, id, "other"))
                 .await;
             assert_eq!(
-                answer["error"]["code"], "forbidden",
+                answer["error"]["code"], "not_allowed",
                 "{method} {id}: {answer}"
             );
         }
@@ -1977,7 +1994,7 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
                 .call(method, drive_params(method, &fixture.id, "below"))
                 .await;
             assert_eq!(
-                answer["error"]["code"], "forbidden",
+                answer["error"]["code"], "not_allowed",
                 "{access:?} {method}: {answer}"
             );
         }
@@ -1994,23 +2011,19 @@ async fn a_paired_session_writes_only_what_a_drive_grant_admits() {
             .await;
         assert!(admitted(&answer), "peer {method}: {answer}");
     }
-    for method in [
-        "conversation.delete",
-        "conversation.archive",
-        "conversation.setModel",
-    ] {
+    for method in ["sessions.delete", "sessions.archive", "sessions.setModel"] {
         let answer = fixture
             .call(method, drive_params(method, &fixture.id, "owner-act"))
             .await;
         assert_eq!(
-            answer["error"]["code"], "forbidden",
+            answer["error"]["code"], "not_allowed",
             "peer {method}: {answer}"
         );
     }
 }
 
 /// A peer gateway signs in as its own principal. A missing id and a
-/// conversation it holds no grant on both answer `conversation_not_found`,
+/// conversation it holds no grant on both answer `session_not_found`,
 /// so a command is no oracle for which ids exist. The conversation it holds
 /// Drive on admits the command.
 #[tokio::test]
@@ -2038,29 +2051,26 @@ async fn a_peer_gateway_learns_no_more_from_a_refused_command_than_from_a_read()
     for (method, params) in commands {
         let on = |id: &ConversationId| {
             let mut params = params.clone();
-            params["conversationId"] = json!(id.to_string());
+            params["sessionId"] = json!(id.to_string());
             params
         };
         let absent = fixture.call(method, on(&missing)).await;
         let ungranted = fixture.call(method, on(&ungranted)).await;
         let granted = fixture.call(method, on(&fixture.id)).await;
         assert_eq!(
-            absent["error"]["code"], "conversation_not_found",
+            absent["error"]["code"], "session_not_found",
             "{method} missing: {absent}"
         );
         assert_eq!(
             ungranted["error"]["code"], absent["error"]["code"],
             "{method} ungranted: {ungranted}"
         );
-        assert!(
-            admitted(&granted),
-            "{method} granted: {granted}"
-        );
+        assert!(admitted(&granted), "{method} granted: {granted}");
     }
 }
 
 /// A paired party the access policy cannot decide about is told
-/// `temporarily_unavailable` by every question the socket asks for it: a
+/// `busy` by every question the socket asks for it: a
 /// read, a Drive command, a note, the owner's list, and any other owner
 /// command. None is told it is refused, or that a conversation is missing.
 #[tokio::test]
@@ -2078,35 +2088,32 @@ async fn a_paired_party_the_policy_cannot_decide_is_told_temporarily_unavailable
         &fixture.authority,
         &nessa_types::permissions::person_and(&[]),
     );
-    let id = json!({"conversationId": fixture.id.to_string()});
+    let id = json!({"sessionId": fixture.id.to_string()});
     for (method, params) in [
-        ("conversation.read", id.clone()),
+        ("sessions.get", id.clone()),
         (
-            "conversation.send",
-            drive_params("conversation.send", &fixture.id, "undecided"),
+            "sessions.send",
+            drive_params("sessions.send", &fixture.id, "undecided"),
         ),
         (
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "undecided", "x"),
         ),
-        ("conversation.list", json!({})),
+        ("sessions.list", json!({})),
         (
-            "conversation.delete",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "delete"}),
+            "sessions.delete",
+            json!({"sessionId": fixture.id.to_string(), "requestId": "delete"}),
         ),
     ] {
         let answer = fixture.call(method, params).await;
-        assert_eq!(
-            answer["error"]["code"], "temporarily_unavailable",
-            "{method}: {answer}"
-        );
+        assert_eq!(answer["error"]["code"], "busy", "{method}: {answer}");
     }
     assert!(policy.asked() > 0);
 }
 
 /// Row J13: the role is read at each command. Lowered to Read, the next
-/// command is refused `forbidden`; revoked, `conversation_not_found`; and a
-/// device unpaired is refused `unauthorized` whatever it was granted.
+/// command is refused `not_allowed`; revoked, `session_not_found`; and a
+/// device unpaired is refused `not_signed_in` whatever it was granted.
 #[tokio::test]
 async fn a_drive_grant_lowered_revoked_or_unpaired_drives_no_more() {
     use crate::conversation::application::ShareGrantTransition;
@@ -2119,34 +2126,39 @@ async fn a_drive_grant_lowered_revoked_or_unpaired_drives_no_more() {
         .await;
     grants(&fixture.authority, &["machines.read", "agents.read"]);
     let id = fixture.id.clone();
-    let send = |execution: &str| drive_params("conversation.send", &id, execution);
-    let answer = fixture.call("conversation.send", send("no-pairing")).await;
-    assert_eq!(answer["error"]["code"], "forbidden", "{answer}");
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    let send = |execution: &str| drive_params("sessions.send", &id, execution);
+    let answer = fixture.call("sessions.send", send("no-pairing")).await;
+    assert_eq!(answer["error"]["code"], "not_allowed", "{answer}");
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     fixture.turn("driven").await;
     fixture
         .grant_to(ShareGrantTransition::Grant(
             ShareAccess::new(Capabilities::read(), None).unwrap(),
         ))
         .await;
-    let answer = fixture.call("conversation.send", send("lowered")).await;
-    assert_eq!(answer["error"]["code"], "forbidden", "{answer}");
+    let answer = fixture.call("sessions.send", send("lowered")).await;
+    assert_eq!(answer["error"]["code"], "not_allowed", "{answer}");
     fixture.grant_to(ShareGrantTransition::Revoke).await;
-    let answer = fixture.call("conversation.send", send("revoked")).await;
-    assert_eq!(
-        answer["error"]["code"], "conversation_not_found",
-        "{answer}"
-    );
+    let answer = fixture.call("sessions.send", send("revoked")).await;
+    assert_eq!(answer["error"]["code"], "session_not_found", "{answer}");
     fixture
         .grant_to(ShareGrantTransition::Grant(drive_access()))
         .await;
     let fixture = fixture.with_devices(this_device(false));
-    let answer = fixture.call("conversation.send", send("unpaired")).await;
-    assert_eq!(answer["error"]["code"], "unauthorized", "{answer}");
+    let answer = fixture.call("sessions.send", send("unpaired")).await;
+    assert_eq!(answer["error"]["code"], "not_signed_in", "{answer}");
 }
 
 /// A device holding a grant on a conversation its owner then deleted is
-/// told `conversation_deleted` for a read, a Drive command and a Comment
+/// told `session_deleted` for a read, a Drive command and a Comment
 /// note, as the owner's own surface is: it signs in as the owner, and the
 /// catalogue shows it the tombstone. Revoked, it is told the conversation
 /// does not exist.
@@ -2164,46 +2176,40 @@ async fn a_granted_device_is_told_its_conversation_was_deleted() {
     );
     let deleted = owner_call(
         &fixture,
-        "conversation.delete",
-        json!({"conversationId": fixture.id.to_string(), "requestId": "delete"}),
+        "sessions.delete",
+        json!({"sessionId": fixture.id.to_string(), "requestId": "delete"}),
     )
     .await;
     assert_eq!(deleted["ok"], true, "{deleted}");
     let read = fixture
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await;
-    assert_eq!(read["error"]["code"], "conversation_deleted", "{read}");
+    assert_eq!(read["error"]["code"], "session_deleted", "{read}");
     let send = fixture
         .call(
-            "conversation.send",
-            drive_params("conversation.send", &fixture.id, "after"),
+            "sessions.send",
+            drive_params("sessions.send", &fixture.id, "after"),
         )
         .await;
-    assert_eq!(send["error"]["code"], "conversation_deleted", "{send}");
+    assert_eq!(send["error"]["code"], "session_deleted", "{send}");
     let note = fixture
         .call(
-            "conversation.message",
-            comment_params("conversation.message", &fixture.id, "after"),
+            "sessions.addNote",
+            comment_params("sessions.addNote", &fixture.id, "after"),
         )
         .await;
-    assert_eq!(note["error"]["code"], "conversation_deleted", "{note}");
+    assert_eq!(note["error"]["code"], "session_deleted", "{note}");
     fixture
         .grant_to(crate::conversation::application::ShareGrantTransition::Revoke)
         .await;
     let read = fixture
-        .call(
-            "conversation.read",
-            json!({"conversationId": fixture.id.to_string()}),
-        )
+        .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
         .await;
-    assert_eq!(read["error"]["code"], "conversation_not_found", "{read}");
+    assert_eq!(read["error"]["code"], "session_not_found", "{read}");
 }
 
 /// Row J14: a driver sends text. A message naming an image or a linked
-/// file is refused `forbidden`, since either names something of the owner's
+/// file is refused `not_allowed`, since either names something of the owner's
 /// that was never shared, and so is the receipt of a create, which Drive
 /// never makes.
 #[tokio::test]
@@ -2214,12 +2220,20 @@ async fn a_driver_sends_text_and_names_nothing_of_the_owners() {
     fixture
         .grant_to(crate::conversation::application::ShareGrantTransition::Grant(drive_access()))
         .await;
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
-    for method in ["conversation.send", "conversation.steer"] {
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
+    for method in ["sessions.send", "sessions.steer"] {
         for (field, value) in [
             (
                 "attachments",
-                json!([{"digest": "a".repeat(64), "mimeType": "image/png", "size": 1}]),
+                json!([{"digest": "a".repeat(64), "mediaType": "image/png", "size": 1}]),
             ),
             ("files", json!([{"path": "/home/owner/.ssh/id_ed25519"}])),
         ] {
@@ -2227,19 +2241,19 @@ async fn a_driver_sends_text_and_names_nothing_of_the_owners() {
             params[field] = value;
             let answer = fixture.call(method, params).await;
             assert_eq!(
-                answer["error"]["code"], "forbidden",
+                answer["error"]["code"], "not_allowed",
                 "{method} {field}: {answer}"
             );
         }
     }
-    let mut params = drive_params("conversation.receipt", &fixture.id, "named");
+    let mut params = drive_params("sessions.getReceipt", &fixture.id, "named");
     params["files"] = json!([{"path": "/home/owner/notes.txt"}]);
-    let answer = fixture.call("conversation.receipt", params).await;
-    assert_eq!(answer["error"]["code"], "forbidden", "{answer}");
-    let mut params = drive_params("conversation.receipt", &fixture.id, "named");
+    let answer = fixture.call("sessions.getReceipt", params).await;
+    assert_eq!(answer["error"]["code"], "not_allowed", "{answer}");
+    let mut params = drive_params("sessions.getReceipt", &fixture.id, "named");
     params["operation"] = json!("create");
-    let answer = fixture.call("conversation.receipt", params).await;
-    assert_eq!(answer["error"]["code"], "forbidden", "{answer}");
+    let answer = fixture.call("sessions.getReceipt", params).await;
+    assert_eq!(answer["error"]["code"], "not_allowed", "{answer}");
 }
 
 /// Row J15: a turn is saved with who started it. The owner's turn says the
@@ -2253,7 +2267,9 @@ async fn a_driver_sends_text_and_names_nothing_of_the_owners() {
 async fn a_turn_is_saved_with_who_started_it() {
     use crate::conversation::application::{ShareGrantTransition, ShareGrants};
     use crate::conversation::domain::{Capabilities, ShareAccess, ToolPolicy, ToolPreset};
-    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation, ToolChecking};
+    use nessa_agent_domain::agent_execution::executions::{
+        GrantInitiator, Initiation, ToolChecking,
+    };
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     let fixture = fixture.with_devices(this_device(true));
@@ -2265,12 +2281,20 @@ async fn a_turn_is_saved_with_who_started_it() {
         held[0].policy_revision
     };
     let granted = revision().await;
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     fixture.turn("driven").await;
     let steered = fixture
         .call(
-            "conversation.steer",
-            drive_params("conversation.steer", &fixture.id, "steered"),
+            "sessions.steer",
+            drive_params("sessions.steer", &fixture.id, "steered"),
         )
         .await;
     assert_eq!(steered["ok"], true, "{steered}");
@@ -2314,11 +2338,11 @@ async fn a_turn_is_saved_with_who_started_it() {
     assert_eq!(owner.initiation_of("paired").await, Initiation::owner());
 }
 
-/// `conversation.message` params leaving `text` in conversation `id` under
+/// `sessions.addNote` params leaving `text` in conversation `id` under
 /// request `request`.
 fn note_params(id: &ConversationId, request: &str, text: &str) -> Value {
     json!({
-        "conversationId": id.to_string(),
+        "sessionId": id.to_string(),
         "requestId": request,
         "text": text,
         "delivery": "record_only",
@@ -2329,8 +2353,8 @@ fn note_params(id: &ConversationId, request: &str, text: &str) -> Value {
 /// status of request `request`.
 fn comment_params(method: &str, id: &ConversationId, request: &str) -> Value {
     match method {
-        "conversation.message" => note_params(id, request, "x"),
-        _ => json!({"conversationId": id.to_string(), "requestId": request}),
+        "sessions.addNote" => note_params(id, request, "x"),
+        _ => json!({"sessionId": id.to_string(), "requestId": request}),
     }
 }
 
@@ -2396,14 +2420,14 @@ impl SubscriptionFixture {
 /// actor; and it starts no turn.
 #[tokio::test]
 async fn the_owner_leaves_a_note_saved_with_who_left_it_and_no_turn() {
-    use nessa_agent_ports::agent_execution::sessions::NoteState;
     use nessa_agent_domain::agent_execution::executions::Initiator;
+    use nessa_agent_ports::agent_execution::sessions::NoteState;
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     let turns = fixture.turns().await;
     let answer = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "note-1", "the parser review is ready"),
         )
         .await;
@@ -2437,12 +2461,12 @@ async fn the_owner_leaves_a_note_saved_with_who_left_it_and_no_turn() {
     );
 }
 
-/// Row J17: a device holding pairing's `conversation.read` and a Comment
+/// Row J17: a device holding pairing's `sessions.get` and a Comment
 /// grant leaves notes on the conversation it names, saved with the grant and
 /// the revision read for it; a Drive grant does too. A Read grant is
-/// refused `forbidden`; no grant, or another of the owner's conversations,
-/// `conversation_not_found`; a party signed in as another principal, or
-/// without pairing's grant, `forbidden`. A Comment grant drives nothing.
+/// refused `not_allowed`; no grant, or another of the owner's conversations,
+/// `session_not_found`; a party signed in as another principal, or
+/// without pairing's grant, `not_allowed`. A Comment grant drives nothing.
 #[tokio::test]
 async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
     use crate::conversation::application::{ShareGrantTransition, ShareGrants};
@@ -2459,26 +2483,34 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
     grants(&fixture.authority, &["machines.read", "agents.read"]);
     let answer = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "no-pairing", "x"),
         )
         .await;
-    assert_eq!(answer["error"]["code"], "forbidden", "{answer}");
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    assert_eq!(answer["error"]["code"], "not_allowed", "{answer}");
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let revision =
         || async { fixture.metadata.grants(&fixture.id).await.unwrap().grants[0].policy_revision };
     let commented = revision().await;
     let answer = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "comment", "from the phone"),
         )
         .await;
     assert_eq!(answer["ok"], true, "{answer}");
     let status = fixture
         .call(
-            "conversation.messageStatus",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "comment"}),
+            "sessions.getNote",
+            json!({"sessionId": fixture.id.to_string(), "requestId": "comment"}),
         )
         .await;
     assert_eq!(status["payload"]["found"], true, "{status}");
@@ -2487,7 +2519,7 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
             .call(method, comment_params(method, &other, "elsewhere"))
             .await;
         assert_eq!(
-            answer["error"]["code"], "conversation_not_found",
+            answer["error"]["code"], "session_not_found",
             "{method}: {answer}"
         );
     }
@@ -2496,7 +2528,7 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
             .call(method, drive_params(method, &fixture.id, "commenter"))
             .await;
         assert_eq!(
-            answer["error"]["code"], "forbidden",
+            answer["error"]["code"], "not_allowed",
             "comment {method}: {answer}"
         );
     }
@@ -2506,14 +2538,14 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
     let driven = revision().await;
     let answer = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "drive", "from a driver"),
         )
         .await;
     assert_eq!(answer["ok"], true, "{answer}");
     let status = fixture
         .call(
-            "conversation.messageStatus",
+            "sessions.getNote",
             comment_params("status", &fixture.id, "drive"),
         )
         .await;
@@ -2528,21 +2560,15 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
             .call(method, comment_params(method, &fixture.id, "read"))
             .await;
         assert_eq!(
-            answer["error"]["code"], "forbidden",
+            answer["error"]["code"], "not_allowed",
             "read {method}: {answer}"
         );
     }
     fixture.grant_to(ShareGrantTransition::Revoke).await;
     let answer = fixture
-        .call(
-            "conversation.message",
-            note_params(&fixture.id, "revoked", "x"),
-        )
+        .call("sessions.addNote", note_params(&fixture.id, "revoked", "x"))
         .await;
-    assert_eq!(
-        answer["error"]["code"], "conversation_not_found",
-        "{answer}"
-    );
+    assert_eq!(answer["error"]["code"], "session_not_found", "{answer}");
     let grant = |revision| Initiator::Grant(GrantInitiator::new("receiver", revision).unwrap());
     let saved: Vec<_> = fixture
         .notes()
@@ -2560,11 +2586,16 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
     fixture.grant_to(ShareGrantTransition::Grant(comment)).await;
     let commented = revision().await;
     let fixture = fixture
-        .signed_in_as_peer(&["sessions.history", "artifacts.read", "machines.read", "agents.read"])
+        .signed_in_as_peer(&[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ])
         .await;
     let answer = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "peer", "from the peer"),
         )
         .await;
@@ -2579,16 +2610,16 @@ async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
     assert_eq!(peer_note.author, grant(commented));
     let send = fixture
         .call(
-            "conversation.send",
-            drive_params("conversation.send", &fixture.id, "peer"),
+            "sessions.send",
+            drive_params("sessions.send", &fixture.id, "peer"),
         )
         .await;
-    assert_eq!(send["error"]["code"], "forbidden", "{send}");
+    assert_eq!(send["error"]["code"], "not_allowed", "{send}");
 }
 
 /// Row J18: the same request again answers its first receipt, unchanged and
 /// saving nothing more; another note under the same request, from the same
-/// or another authority, is refused `idempotency_conflict`.
+/// or another authority, is refused `request_reused`.
 #[tokio::test]
 async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
     use crate::conversation::application::{ShareGrantTransition, ShareGrants};
@@ -2597,28 +2628,25 @@ async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
     fixture.turn("first").await;
     let first = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "note", "hello"),
         )
         .await;
     assert_eq!(first["ok"], true, "{first}");
     let again = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "note", "hello"),
         )
         .await;
     assert_eq!(again["payload"], first["payload"]);
     let changed = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "note", "changed"),
         )
         .await;
-    assert_eq!(
-        changed["error"]["code"], "idempotency_conflict",
-        "{changed}"
-    );
+    assert_eq!(changed["error"]["code"], "request_reused", "{changed}");
     // The same request from a device: another surface and authority.
     let fixture = fixture.with_devices(this_device(true));
     fixture
@@ -2626,20 +2654,28 @@ async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
             ShareAccess::new(Capabilities::comment(), None).unwrap(),
         ))
         .await;
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let device = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "note", "hello"),
         )
         .await;
-    assert_eq!(device["error"]["code"], "idempotency_conflict", "{device}");
+    assert_eq!(device["error"]["code"], "request_reused", "{device}");
     // The device's own note, retried after the owner raised its grant to
     // Drive, answers its first receipt and keeps the revision it was left
     // under.
     let left = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "device-note", "hi"),
         )
         .await;
@@ -2654,7 +2690,7 @@ async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
     );
     let retried = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "device-note", "hi"),
         )
         .await;
@@ -2673,7 +2709,7 @@ async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
 }
 
 /// Row J19: one author leaves at most its rate of notes in any window; the
-/// next is refused `message_quota_exceeded` and saves nothing. Another
+/// next is refused `note_limit_reached` and saves nothing. Another
 /// author, a device under its grant, is counted apart.
 #[tokio::test]
 async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
@@ -2685,7 +2721,7 @@ async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
     for index in 0..NoteRecord::MAX_PER_AUTHOR_IN_WINDOW {
         let answer = fixture
             .call(
-                "conversation.message",
+                "sessions.addNote",
                 note_params(&fixture.id, &format!("note-{index}"), "x"),
             )
             .await;
@@ -2693,18 +2729,15 @@ async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
     }
     let refused = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "one-more", "x"),
         )
         .await;
-    assert_eq!(
-        refused["error"]["code"], "message_quota_exceeded",
-        "{refused}"
-    );
+    assert_eq!(refused["error"]["code"], "note_limit_reached", "{refused}");
     let status = fixture
         .call(
-            "conversation.messageStatus",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "one-more"}),
+            "sessions.getNote",
+            json!({"sessionId": fixture.id.to_string(), "requestId": "one-more"}),
         )
         .await;
     assert_eq!(status["payload"]["found"], false, "{status}");
@@ -2720,37 +2753,31 @@ async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
         &nessa_types::permissions::person_and(&[]),
     );
     let device = fixture
-        .call(
-            "conversation.message",
-            note_params(&fixture.id, "device", "x"),
-        )
+        .call("sessions.addNote", note_params(&fixture.id, "device", "x"))
         .await;
     assert_eq!(device["ok"], true, "{device}");
     let owner = owner_call(
         &fixture,
-        "conversation.message",
+        "sessions.addNote",
         note_params(&fixture.id, "owner-again", "x"),
     )
     .await;
-    assert_eq!(owner["error"]["code"], "message_quota_exceeded", "{owner}");
+    assert_eq!(owner["error"]["code"], "note_limit_reached", "{owner}");
     assert_eq!(
         fixture.notes().await.len(),
         NoteRecord::MAX_PER_AUTHOR_IN_WINDOW + 1
     );
 }
 
-/// Row J20: `conversation.messageStatus` finds the caller's own saved note
+/// Row J20: `sessions.getNote` finds the caller's own saved note
 /// by its request, with the receipt it was answered with, and answers
 /// `found: false` for a request that left none. It writes nothing.
 #[tokio::test]
 async fn message_status_finds_the_callers_own_note_by_its_request() {
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
-    let status =
-        |request: &str| json!({"conversationId": fixture.id.to_string(), "requestId": request});
-    let unknown = fixture
-        .call("conversation.messageStatus", status("never"))
-        .await;
+    let status = |request: &str| json!({"sessionId": fixture.id.to_string(), "requestId": request});
+    let unknown = fixture.call("sessions.getNote", status("never")).await;
     assert_eq!(
         unknown["payload"],
         json!({"found": false, "requestId": "never"}),
@@ -2758,13 +2785,11 @@ async fn message_status_finds_the_callers_own_note_by_its_request() {
     );
     let receipt = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "note", "hello"),
         )
         .await;
-    let found = fixture
-        .call("conversation.messageStatus", status("note"))
-        .await;
+    let found = fixture.call("sessions.getNote", status("note")).await;
     assert_eq!(found["payload"]["found"], true, "{found}");
     for key in ["requestId", "messageId", "acceptedAtMs", "deliveryState"] {
         assert_eq!(found["payload"][key], receipt["payload"][key], "{key}");
@@ -2775,7 +2800,7 @@ async fn message_status_finds_the_callers_own_note_by_its_request() {
 /// Row J21: a note's text is 1 to 8192 bytes and not all blank, and its
 /// delivery is `record_only` or `next_turn`; anything else is refused `invalid_request`
 /// and saves nothing. A deleted conversation refuses a note
-/// `conversation_deleted`.
+/// `session_deleted`.
 #[tokio::test]
 async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
     use nessa_agent_ports::agent_execution::sessions::NoteText;
@@ -2785,10 +2810,7 @@ async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
     let over = "x".repeat(NoteText::MAX_BYTES + 1);
     for (request, text) in [("empty", ""), ("blank", " \n "), ("over", over.as_str())] {
         let answer = fixture
-            .call(
-                "conversation.message",
-                note_params(&fixture.id, request, text),
-            )
+            .call("sessions.addNote", note_params(&fixture.id, request, text))
             .await;
         assert_eq!(
             answer["error"]["code"], "invalid_request",
@@ -2797,40 +2819,34 @@ async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
     }
     let mut later = note_params(&fixture.id, "later", "x");
     later["delivery"] = json!("later");
-    let answer = fixture.call("conversation.message", later).await;
+    let answer = fixture.call("sessions.addNote", later).await;
     assert_eq!(answer["error"]["code"], "invalid_request", "{answer}");
     assert!(fixture.notes().await.is_empty());
     let answer = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             note_params(&fixture.id, "longest", &longest),
         )
         .await;
     assert_eq!(answer["ok"], true, "{answer}");
     let deleted = fixture
         .call(
-            "conversation.delete",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "delete"}),
+            "sessions.delete",
+            json!({"sessionId": fixture.id.to_string(), "requestId": "delete"}),
         )
         .await;
     assert_eq!(deleted["ok"], true, "{deleted}");
     let message = fixture
-        .call(
-            "conversation.message",
-            note_params(&fixture.id, "after", "x"),
-        )
+        .call("sessions.addNote", note_params(&fixture.id, "after", "x"))
         .await;
-    assert_eq!(
-        message["error"]["code"], "conversation_deleted",
-        "{message}"
-    );
+    assert_eq!(message["error"]["code"], "session_deleted", "{message}");
     let status = fixture
         .call(
-            "conversation.messageStatus",
-            json!({"conversationId": fixture.id.to_string(), "requestId": "longest"}),
+            "sessions.getNote",
+            json!({"sessionId": fixture.id.to_string(), "requestId": "longest"}),
         )
         .await;
-    assert_eq!(status["error"]["code"], "conversation_deleted", "{status}");
+    assert_eq!(status["error"]["code"], "session_deleted", "{status}");
 }
 
 // Application audit is called after the SDK acknowledgement and observed
@@ -2874,8 +2890,8 @@ impl ConversationModeAudit for HeldModeAudit {
 #[tokio::test]
 async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
     use conversation_support::{MemoryRepository, ModeReadbackFault};
-    use nessa_session_view::domain::ConversationApprovalMode;
     use nessa_agent_ports::agent_execution::agents::AgentError;
+    use nessa_session_view::domain::ConversationApprovalMode;
     for terminal_mode in [false, true] {
         let expected_mode = if terminal_mode { "auto" } else { "ask" };
         let mut fixture = SubscriptionFixture::new().await;
@@ -2955,20 +2971,18 @@ async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
                 .is_err());
             follow
         };
-        for method in ["conversation.read"] {
+        for method in ["sessions.get"] {
             let response = fixture
-                .call(method, json!({"conversationId":fixture.id.to_string()}))
+                .call(method, json!({"sessionId":fixture.id.to_string()}))
                 .await;
             assert_eq!(response["ok"], false, "{response}");
-            assert_eq!(response["error"]["code"], "conversation_closed");
+            assert_eq!(response["error"]["code"], "session_closed");
             assert!(
                 response.get("payload").is_none(),
                 "no clean replacement on refusal"
             );
         }
-        let ended = client
-            .until(&follow, has_ended)
-            .await;
+        let ended = client.until(&follow, has_ended).await;
         assert!(
             ended
                 .iter()
@@ -2977,10 +2991,13 @@ async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
         );
         let end = &ended.last().unwrap()["payload"];
         assert_eq!(end["again"], true, "{end}");
-        assert_eq!(end["refusal"]["code"], "conversation_closed", "{end}");
+        assert_eq!(end["refusal"]["code"], "session_closed", "{end}");
         client.follow_view("blocked", &fixture.id).await;
         let blocked = client.told("blocked").await;
-        assert_eq!(blocked["payload"]["refusal"]["code"], "conversation_closed", "{blocked}");
+        assert_eq!(
+            blocked["payload"]["refusal"]["code"], "session_closed",
+            "{blocked}"
+        );
         assert_eq!(fixture.provider.open_calls.load(Ordering::SeqCst), opens);
         *fixture.provider.close_failure.lock().unwrap() = None;
         fixture
@@ -2992,10 +3009,7 @@ async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
             .await
             .unwrap();
         let after = fixture
-            .call(
-                "conversation.read",
-                json!({"conversationId":fixture.id.to_string()}),
-            )
+            .call("sessions.get", json!({"sessionId":fixture.id.to_string()}))
             .await;
         assert_eq!(after["ok"], true, "{after}");
         assert_eq!(after["payload"]["approvalMode"], expected_mode);
@@ -3006,16 +3020,16 @@ async fn retained_stopping_publication_refuses_wire_and_follow_until_cleanup() {
     }
 }
 
-/// `conversation.message` params leaving `text` for the next turn.
+/// `sessions.addNote` params leaving `text` for the next turn.
 fn next_turn_params(id: &ConversationId, request: &str, text: &str) -> Value {
     let mut params = note_params(id, request, text);
     params["delivery"] = json!("next_turn");
     params
 }
 
-/// `conversation.messageStatus` params for request `request`.
+/// `sessions.getNote` params for request `request`.
 fn status_params(id: &ConversationId, request: &str) -> Value {
-    json!({"conversationId": id.to_string(), "requestId": request})
+    json!({"sessionId": id.to_string(), "requestId": request})
 }
 
 /// Rows J22 and J24: the owner leaves a note for the next turn. It is
@@ -3032,14 +3046,14 @@ async fn the_next_turn_takes_a_pending_note_and_it_stays_assigned_to_that_turn()
     fixture.settled_read(1).await;
     let answer = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             next_turn_params(&fixture.id, "note", "use the May figures"),
         )
         .await;
     assert_eq!(answer["ok"], true, "{answer}");
     let receipt = &answer["payload"];
     assert_eq!(receipt["deliveryState"], "pending", "{receipt}");
-    assert!(receipt.get("executionId").is_none(), "{receipt}");
+    assert!(receipt.get("turnId").is_none(), "{receipt}");
     let message_id = receipt["messageId"].clone();
     let view = fixture.settled_read(1).await;
     assert_eq!(
@@ -3050,7 +3064,7 @@ async fn the_next_turn_takes_a_pending_note_and_it_stays_assigned_to_that_turn()
             "acceptedAtMs": receipt["acceptedAtMs"],
             "delivery": "next_turn",
             "deliveryState": "pending",
-            "afterExecutionId": "first",
+            "afterTurnId": "first",
             "author": {"kind": "owner", "surface": "credential"},
         }]),
         "{view}"
@@ -3059,13 +3073,10 @@ async fn the_next_turn_takes_a_pending_note_and_it_stays_assigned_to_that_turn()
     fixture.turn("second").await;
     fixture.settled_read(2).await;
     let status = fixture
-        .call(
-            "conversation.messageStatus",
-            status_params(&fixture.id, "note"),
-        )
+        .call("sessions.getNote", status_params(&fixture.id, "note"))
         .await;
     assert_eq!(status["payload"]["deliveryState"], "assigned", "{status}");
-    assert_eq!(status["payload"]["executionId"], "second", "{status}");
+    assert_eq!(status["payload"]["turnId"], "second", "{status}");
     assert_eq!(
         fixture.notes_taken_by("second").await,
         vec![message_id.as_str().unwrap().to_owned()]
@@ -3094,11 +3105,11 @@ async fn the_next_turn_takes_a_pending_note_and_it_stays_assigned_to_that_turn()
         .all(|record| record.request.user_message.notes().is_empty()));
     let view = fixture.settled_read(2).await;
     assert_eq!(view["notes"][0]["deliveryState"], "assigned", "{view}");
-    assert_eq!(view["notes"][0]["executionId"], "second", "{view}");
+    assert_eq!(view["notes"][0]["turnId"], "second", "{view}");
     // The same request again answers the same note, where it stands now.
     let again = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             next_turn_params(&fixture.id, "note", "use the May figures"),
         )
         .await;
@@ -3110,10 +3121,7 @@ async fn the_next_turn_takes_a_pending_note_and_it_stays_assigned_to_that_turn()
     assert!(fixture.notes_taken_by("third").await.is_empty());
     // A record_only note is never taken.
     let recorded = fixture
-        .call(
-            "conversation.message",
-            note_params(&fixture.id, "kept", "fyi"),
-        )
+        .call("sessions.addNote", note_params(&fixture.id, "kept", "fyi"))
         .await;
     assert_eq!(
         recorded["payload"]["deliveryState"], "recorded",
@@ -3140,13 +3148,21 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
     fixture
         .grant_to(ShareGrantTransition::Grant(comment.clone()))
         .await;
-    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+    grants(
+        &fixture.authority,
+        &[
+            "sessions.history",
+            "artifacts.read",
+            "machines.read",
+            "agents.read",
+        ],
+    );
     let leave = |request: &'static str| {
         let fixture = &fixture;
         async move {
             let answer = fixture
                 .call(
-                    "conversation.message",
+                    "sessions.addNote",
                     next_turn_params(&fixture.id, request, request),
                 )
                 .await;
@@ -3158,10 +3174,7 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
         let fixture = &fixture;
         async move {
             fixture
-                .call(
-                    "conversation.messageStatus",
-                    status_params(&fixture.id, request),
-                )
+                .call("sessions.getNote", status_params(&fixture.id, request))
                 .await["payload"]
                 .clone()
         }
@@ -3177,7 +3190,15 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
             );
             fixture.owner_turn(execution).await;
             fixture.settled_read(settled).await;
-            grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
+            grants(
+                &fixture.authority,
+                &[
+                    "sessions.history",
+                    "artifacts.read",
+                    "machines.read",
+                    "agents.read",
+                ],
+            );
         }
     };
 
@@ -3257,18 +3278,18 @@ async fn a_steer_takes_no_note() {
     fixture.settled_read(1).await;
     let answer = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             next_turn_params(&fixture.id, "note", "x"),
         )
         .await;
     assert_eq!(answer["ok"], true, "{answer}");
     let steered = fixture
         .call(
-            "conversation.steer",
+            "sessions.steer",
             json!({
-                "conversationId": fixture.id.to_string(),
+                "sessionId": fixture.id.to_string(),
                 "requestId": "steer",
-                "executionId": "steered",
+                "turnId": "steered",
                 "text": "steer",
                 "attachments": [],
                 "files": [],
@@ -3279,10 +3300,7 @@ async fn a_steer_takes_no_note() {
     fixture.settled_read(2).await;
     assert!(fixture.notes_taken_by("steered").await.is_empty());
     let status = fixture
-        .call(
-            "conversation.messageStatus",
-            status_params(&fixture.id, "note"),
-        )
+        .call("sessions.getNote", status_params(&fixture.id, "note"))
         .await;
     assert_eq!(status["payload"]["deliveryState"], "pending", "{status}");
 }
@@ -3318,11 +3336,11 @@ async fn a_drive_turn_is_refused_where_its_tools_cannot_be_checked() {
             timeout(EXPECTED, async {
                 for attempt in 0.. {
                     let params = json!({
-                        "conversationId": fixture.id.to_string(),
+                        "sessionId": fixture.id.to_string(),
                         "requestId": format!("mode-{label}-{attempt}"),
                         "mode": mode,
                     });
-                    let changed = owner_call(fixture, "conversation.setApprovalMode", params).await;
+                    let changed = owner_call(fixture, "sessions.setApprovalMode", params).await;
                     if changed["error"]["code"] != "turn_running" {
                         assert_eq!(changed["ok"], true, "{changed}");
                         return;
@@ -3336,7 +3354,7 @@ async fn a_drive_turn_is_refused_where_its_tools_cannot_be_checked() {
     };
     set_mode("auto", "auto").await;
     let turns = fixture.turns().await;
-    for method in ["conversation.send", "conversation.steer"] {
+    for method in ["sessions.send", "sessions.steer"] {
         let answer = fixture
             .call(
                 method,
@@ -3566,7 +3584,7 @@ async fn a_queued_drive_turn_is_sent_when_the_agents_hooks_are_allowed_meanwhile
 }
 
 /// A waiting-review notice names its conversation by the title
-/// `conversation.list` shows, read from the gateway when the set is
+/// `sessions.list` shows, read from the gateway when the set is
 /// published: a client can hear of the review before its list names the
 /// conversation, and then had only the id to show.
 #[tokio::test]
@@ -3591,8 +3609,14 @@ async fn a_review_notice_is_titled_as_the_list_titles_its_conversation() {
         view.title
     );
     let unknown = Uuid::new_v4().to_string();
-    assert_eq!(super::super::forwarding::review_title(&fixture.state, &unknown).await, None);
-    assert_eq!(super::super::forwarding::review_title(&fixture.state, "not-an-id").await, None);
+    assert_eq!(
+        super::super::forwarding::review_title(&fixture.state, &unknown).await,
+        None
+    );
+    assert_eq!(
+        super::super::forwarding::review_title(&fixture.state, "not-an-id").await,
+        None
+    );
 }
 
 /// A full waiting set keeps within one frame: titles are dropped when they
@@ -3808,11 +3832,11 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
     let mut sending = tokio::spawn(async move {
         let frame = RequestFrame::new(
             "call",
-            "conversation.send",
+            "sessions.send",
             &json!({
-                "conversationId": conversation,
+                "sessionId": conversation,
                 "requestId": "send-early-text",
-                "executionId": "early-text",
+                "turnId": "early-text",
                 "text": "question early-text",
                 "attachments": [],
                 "files": [],
@@ -3909,11 +3933,11 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
 
     let retried = fixture
         .call(
-            "conversation.send",
+            "sessions.send",
             json!({
-                "conversationId": fixture.id.to_string(),
+                "sessionId": fixture.id.to_string(),
                 "requestId": "send-early-text",
-                "executionId": "early-text",
+                "turnId": "early-text",
                 "text": "question early-text",
                 "attachments": [],
                 "files": [],
@@ -3988,8 +4012,8 @@ impl crate::conversation::application::HostNoteGate for PausingGate {
 /// note, and the gate never judges it.
 #[tokio::test]
 async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() {
-    use nessa_agent_ports::agent_execution::permissions::ActionContext;
     use nessa_agent_engine::agent_execution::sessions::NoteWithdrawal;
+    use nessa_agent_ports::agent_execution::permissions::ActionContext;
     use nessa_agent_ports::agent_execution::sessions::{HostMark, NoteRetirementReason, NoteState};
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
@@ -4062,7 +4086,7 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
     leave("b").await;
     let lookalike = fixture
         .call(
-            "conversation.message",
+            "sessions.addNote",
             next_turn_params(&fixture.id, "issnote:b", "not the host's"),
         )
         .await;
@@ -4118,7 +4142,7 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
     assert_eq!(reasons, ["withdrawn", "withdrawn"], "{view}");
 }
 
-/// directory.share names an active paired device of the owner, by its
+/// folderGrants.set names an active paired device of the owner, by its
 /// canonical folder; a revoked grant stays listed, without its folder.
 #[cfg(unix)]
 #[tokio::test]
@@ -4138,7 +4162,10 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
         ]));
     *fixture.authority.snapshot.lock().unwrap() =
         snapshot(MembershipRole::Admin, MembershipStatus::Active);
-    grants(&fixture.authority, &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]));
+    grants(
+        &fixture.authority,
+        &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
+    );
     let store = TempDir::new().unwrap();
     std::fs::set_permissions(store.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let path = directory_grants_path(store.path());
@@ -4165,27 +4192,32 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
     fixture.state = fixture.state.with_areas(folders.routes());
     let folder = TempDir::new().unwrap();
     let canonical = std::fs::canonicalize(folder.path()).unwrap();
-    let share = |credential: &str, path: &str| {
-        json!({"requestId": format!("share-{credential}"), "credentialId": credential, "path": path, "capabilities": ["read", "write"]})
-    };
+    let share = |credential: &str, path: &str| json!({"requestId": format!("share-{credential}"), "credentialId": credential, "path": path, "capabilities": ["read", "write"]});
     let shown = folder.path().join(".").to_str().unwrap().to_owned();
     // Another person's pairing, or one that ended, is the folder policy's
     // to refuse; a credential with no pairing names no one.
     for (credential, code) in [
-        ("stranger", "forbidden"),
-        ("gone", "forbidden"),
-        ("nobody", "share_target_not_paired"),
+        ("stranger", "not_allowed"),
+        ("gone", "not_allowed"),
+        ("nobody", "device_not_paired"),
     ] {
-        let answer = fixture.call("directory.share", share(credential, &shown)).await;
+        let answer = fixture
+            .call("folderGrants.set", share(credential, &shown))
+            .await;
         assert_eq!(answer["error"]["code"], code, "{answer}");
     }
     let answer = fixture
-        .call("directory.share", share("phone", "/no/such/folder"))
+        .call("folderGrants.set", share("phone", "/no/such/folder"))
         .await;
     assert_eq!(answer["error"]["code"], "not_found", "{answer}");
-    let answer = fixture.call("directory.share", share("phone", &shown)).await;
-    assert!(answer["payload"]["revision"].as_u64().unwrap() > 0, "{answer}");
-    let listed = fixture.call("directory.grants", json!({})).await;
+    let answer = fixture
+        .call("folderGrants.set", share("phone", &shown))
+        .await;
+    assert!(
+        answer["payload"]["revision"].as_u64().unwrap() > 0,
+        "{answer}"
+    );
+    let listed = fixture.call("folderGrants.list", json!({})).await;
     assert_eq!(
         listed["payload"]["grants"],
         json!([{
@@ -4198,20 +4230,23 @@ async fn the_owner_shares_and_revokes_one_folder_with_a_paired_device() {
     );
     assert!(listed["payload"].get("next").is_none());
     let rest = fixture
-        .call("directory.grants", json!({"after": "r:phone-receiver"}))
+        .call("folderGrants.list", json!({"after": "r:phone-receiver"}))
         .await;
     assert_eq!(rest["payload"], json!({"grants":[]}));
     let revoke = json!({"requestId": "revoke-phone", "credentialId": "phone"});
-    let revoked = fixture.call("directory.revoke", revoke.clone()).await;
-    assert!(revoked["payload"]["revision"].as_u64().unwrap() > 0, "{revoked}");
+    let revoked = fixture.call("folderGrants.revoke", revoke.clone()).await;
+    assert!(
+        revoked["payload"]["revision"].as_u64().unwrap() > 0,
+        "{revoked}"
+    );
     let again = fixture
         .call(
-            "directory.revoke",
+            "folderGrants.revoke",
             json!({"requestId": "revoke-again", "credentialId": "phone"}),
         )
         .await;
     assert_eq!(again["payload"], json!({}), "{again}");
-    let listed = fixture.call("directory.grants", json!({})).await;
+    let listed = fixture.call("folderGrants.list", json!({})).await;
     assert_eq!(listed["payload"]["grants"][0]["capabilities"], json!([]));
     assert!(listed["payload"]["grants"][0].get("path").is_none());
 }

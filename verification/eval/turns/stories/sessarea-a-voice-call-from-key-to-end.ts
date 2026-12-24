@@ -85,26 +85,28 @@ export default story(
       await openVault(client)
       assert.equal((await voice.getStatus()).keySaved, false)
       await assert.rejects(
-        voice.startCall({ conversationId }),
+        voice.startCall({ sessionId: conversationId }),
         refusedAs("voice_key_missing"),
       )
       await voice.setKey({ key: "a-key-nobody-knows" })
       await assert.rejects(
-        voice.startCall({ conversationId }),
+        voice.startCall({ sessionId: conversationId }),
         refusedAs("voice_key_rejected"),
       )
       assert.equal((await voice.setKey({ key: KEY })).keySaved, true)
-      const about: VoiceCall = await voice.startCall({ conversationId })
+      const about: VoiceCall = await voice.startCall({ sessionId: conversationId })
       assert.equal(about.clientSecret, "ek_eval")
       assert.equal(about.grantId, undefined)
 
-      const { rev } = await chats.getDecisionHelper()
+      const { revision: rev } = await chats.getDecisionHelper()
       await chats.setDecisionHelper({
         change: { kind: "set", key: "screen", value: false },
-        baseRev: rev,
+        ifRevision: rev,
       })
       const seen = new Set(
-        (await chats.get({ conversationId })).messages.map((each) => each.executionId),
+        (await chats.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
+        ),
       )
       await codex.queueTurn({
         steps: [
@@ -129,9 +131,8 @@ export default story(
       )
       const ask = await waitFor(
         async () =>
-          (await chats.list({})).conversations.find(
-            (each) => each.conversationId === conversationId,
-          )?.ask,
+          (await chats.list({})).items.find((each) => each.sessionId === conversationId)
+            ?.ask,
         (found) => found !== undefined,
         abort,
         "the decision to wait",
@@ -139,8 +140,8 @@ export default story(
       assert.ok(ask)
 
       const paused = async () =>
-        (await chats.listDecisions({ conversationId })).decisions[0]?.autoPickPaused ===
-        true
+        (await chats.listDecisions({ sessionId: conversationId })).items[0]
+          ?.autoPickPaused === true
       assert.equal(await paused(), false)
       const call = await voice.startCall({ place: "decisions" })
       assert.equal(await paused(), true)
@@ -152,7 +153,7 @@ export default story(
       const read = await voice.callTool({
         grantId,
         askId: ask.askId,
-        tool: "read_chat",
+        tool: "read_session",
         arguments: {},
       })
       assert.ok(read.text.length > 0)
@@ -160,7 +161,7 @@ export default story(
         voice.callTool({
           grantId: NO_GRANT,
           askId: ask.askId,
-          tool: "read_chat",
+          tool: "read_session",
           arguments: {},
         }),
         refusedAs("voice_grant_unknown"),
@@ -169,12 +170,12 @@ export default story(
         voice.callTool({
           grantId,
           askId: "f".repeat(32),
-          tool: "read_chat",
+          tool: "read_session",
           arguments: {},
         }),
         refusedAs("decision_not_waiting"),
       )
-      assert.ok((await voice.renewCall({ grantId })).expiresAt > 0)
+      assert.ok((await voice.renewCall({ grantId })).expiresAtMs > 0)
       await voice.endCall({ grantId })
       assert.equal(await paused(), false)
       await assert.rejects(voice.renewCall({ grantId }), refusedAs("voice_grant_unknown"))

@@ -7,8 +7,7 @@ use crate::application::{
     AgentToolRequest, ConversationService,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationReadAttachmentParams, ConversationReadTranscriptParams,
-    ConversationSearchTranscriptParams,
+    AttachmentsReadParams, SessionsGetTranscriptParams, SessionsSearchTranscriptParams,
 };
 use nessa_conversation_core::ConversationId;
 use serde_json::{json, Value};
@@ -22,10 +21,10 @@ pub(super) fn definitions() -> Vec<Value> {
     let schema: Value = serde_json::from_str(include_str!("../../../../protocol/product/v1.json"))
         .expect("valid product schema");
     let tools = [
-            (WHOAMI, "ConversationWhoamiParams", "Show this session’s title, selected model and access, fork ancestry, visible child agents, delegating chat and suggested tools."),
-            (READ, "ConversationReadTranscriptParams", "Read this chat newest first, including copied fork text. Set includeTools for reported tool inputs and results. Pass next as before for older turns. A clipped turn has shortened text or tool activity."),
-            (SEARCH, "ConversationSearchTranscriptParams", "Find literal text in this chat's messages and tool activity, ignoring case. Set before to the current turn index to exclude the search itself. Pass next as before even on empty pages until absent."),
-            (ATTACHMENT, "ConversationReadAttachmentParams", "Read an upload by attachmentId from read_transcript. Omit offset for a native image when it fits. Otherwise decode base64 data and continue at nextOffset until absent."),
+            (WHOAMI, "SessionsGetIdentityParams", "Show this session’s title, selected model and access, fork ancestry, visible child agents, delegating chat and suggested tools."),
+            (READ, "SessionsGetTranscriptParams", "Read this chat newest first, including copied fork text. Set includeTools for reported tool inputs and results. Pass next as before for older turns. A clipped turn has shortened text or tool activity."),
+            (SEARCH, "SessionsSearchTranscriptParams", "Find literal text in this chat's messages and tool activity, ignoring case. Set before to the current turn index to exclude the search itself. Pass next as before even on empty pages until absent."),
+            (ATTACHMENT, "AttachmentsReadParams", "Read an upload by attachmentId from read_transcript. Omit offset for a native image when it fits. Otherwise decode base64 data and continue at nextOffset until absent."),
         ];
     tools
         .into_iter()
@@ -47,9 +46,9 @@ pub(super) fn definitions() -> Vec<Value> {
 
 pub(super) enum TranscriptArgs {
     Whoami,
-    Read(ConversationReadTranscriptParams),
-    Search(ConversationSearchTranscriptParams),
-    Attachment(ConversationReadAttachmentParams),
+    Read(SessionsGetTranscriptParams),
+    Search(SessionsSearchTranscriptParams),
+    Attachment(AttachmentsReadParams),
 }
 
 pub(super) fn parse_args(
@@ -103,7 +102,7 @@ pub(super) async fn run(
     let result = match parsed {
         TranscriptArgs::Whoami => {
             let identity = service.whoami(id, &caller).await.map_err(code)?;
-            if identity.active_execution_id.as_deref() != Some(admitted.execution()) {
+            if identity.active_turn_id.as_deref() != Some(admitted.execution()) {
                 return Err("temporarily_unavailable".into());
             }
             serde_json::to_value(identity)
@@ -145,13 +144,13 @@ pub(super) async fn run(
                 .map_err(code)?;
             if p.offset.is_none()
                 && nessa_agent_domain::common::value_objects::ImageMediaType::parse(
-                    &range.mime_type,
+                    &range.media_type,
                 )
                 .is_ok()
                 && range.next_offset.is_none()
             {
                 return Ok(
-                    json!({"content":[{"type":"image","mimeType":range.mime_type,"data":range.data}],"structuredContent":{"attachmentId":range.attachment_id,"mimeType":range.mime_type,"size":range.size},"isError":false}),
+                    json!({"content":[{"type":"image","mimeType":range.media_type,"data":range.data}],"structuredContent":{"attachmentId":range.attachment_id,"mimeType":range.media_type,"size":range.size},"isError":false}),
                 );
             }
             serde_json::to_value(range)

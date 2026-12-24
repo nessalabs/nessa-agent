@@ -54,7 +54,7 @@ export default story(
       const owned = await owner.account.listModelKeys({ groupId: team.groupId })
       await owner.account.setModelKey(
         {
-          revision: owned.revision,
+          ifRevision: owned.revision,
           groupId: team.groupId,
           provider: "openai",
           apiKey: provider.key(`eval-prices-${seed}-team`),
@@ -72,19 +72,19 @@ export default story(
           },
           { requestId: `eval-prices-${seed}-channel` },
         )
-      ).channel
+      ).project
       await owner.organization.setOwner(
-        { channelId: channel.channelId, to: team.owner, profileId: team.profileId },
+        { projectId: channel.projectId, to: team.owner, profileId: team.profileId },
         { requestId: `eval-prices-${seed}-transfer` },
       )
       const chat = randomUUID()
       await newChat(owner, {
-        conversationId: chat,
+        sessionId: chat,
         agent: agents.codex.kind,
-        channelId: channel.channelId,
+        projectId: channel.projectId,
       })
       await owner.sessions.setProfile({
-        conversationId: chat,
+        sessionId: chat,
         profileId: team.profileId,
       })
       await replyTurn({
@@ -112,7 +112,7 @@ export default story(
         }
         const settled = async (prompt: string) => {
           assert.equal(await settleTurn(owner, chat, prompt, abort), "completed")
-          const view = await owner.sessions.get({ conversationId: chat })
+          const view = await owner.sessions.get({ sessionId: chat })
           return statuses(view.messages.find((each) => each.userText === prompt)?.parts)
         }
 
@@ -150,7 +150,7 @@ export default story(
         await waitFor(
           async () => {
             if (provider.seen().length <= calls) return undefined
-            const current = await owner.sessions.get({ conversationId: chat })
+            const current = await owner.sessions.get({ sessionId: chat })
             return current.permissions[0]
           },
           (entry) => entry !== undefined,
@@ -165,7 +165,7 @@ export default story(
           `${ADDED_MODEL} removed while the turn runs`,
         )
         const atRemoval = provider.seen().length
-        const view = await owner.sessions.get({ conversationId: chat })
+        const view = await owner.sessions.get({ sessionId: chat })
         assert.deepEqual(
           statuses(view.messages.find((each) => each.userText === across)?.parts),
           [200],

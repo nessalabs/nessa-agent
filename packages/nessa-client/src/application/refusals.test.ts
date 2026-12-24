@@ -6,7 +6,7 @@ import { refusalCode } from "./refusal-code.js"
 import { computeReason } from "./refusals.js"
 
 const stopped = (error: Error) =>
-  answeringClient({ "compute.stop": () => Promise.reject(error) })
+  answeringClient({ "computeGroups.stop": () => Promise.reject(error) })
     .calls.machines.stopComputeGroup({ cloud: "lambda", group: "g" })
     .catch((refused: unknown) => refused)
 

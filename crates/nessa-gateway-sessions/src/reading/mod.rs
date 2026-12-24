@@ -5,12 +5,11 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::{
-    ConversationList, ConversationObserve, ConversationPeek, ConversationRead,
-    ConversationReadAttachment, ConversationReadEarlier, ConversationReadTranscript,
-    ConversationSearchTranscript, ConversationWhoami,
+    AttachmentsRead, SessionsGet, SessionsGetActiveTurn, SessionsGetEarlier, SessionsGetIdentity,
+    SessionsGetTranscript, SessionsList, SessionsListAll, SessionsSearchTranscript,
 };
 use nessa_contract_sessions::shapes::{
-    ConversationListResult, ConversationObserveCursor, ConversationObserveResult, ConversationView,
+    SessionObserveCursor, SessionView, SessionsListAllResult, SessionsListResult,
 };
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::ReadBack;
@@ -48,11 +47,7 @@ pub trait ChatViews: Send + Sync {
 
     async fn may_open_files(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut>;
 
-    async fn read(
-        &self,
-        caller: &Caller,
-        chat: &ConversationId,
-    ) -> Result<ConversationView, Unread>;
+    async fn read(&self, caller: &Caller, chat: &ConversationId) -> Result<SessionView, Unread>;
 
     async fn earlier(
         &self,
@@ -61,15 +56,14 @@ pub trait ChatViews: Send + Sync {
         between: Between,
     ) -> Result<ConversationEarlier, Unread>;
 
-    async fn list(&self, caller: &Caller, archived: bool)
-        -> Result<ConversationListResult, Unread>;
+    async fn list(&self, caller: &Caller, archived: bool) -> Result<SessionsListResult, Unread>;
 
     async fn observe(
         &self,
         caller: &Caller,
         archived: bool,
-        from: Option<ConversationObserveCursor>,
-    ) -> Result<ConversationObserveResult, Unread>;
+        from: Option<SessionObserveCursor>,
+    ) -> Result<SessionsListAllResult, Unread>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,14 +100,14 @@ impl ReadingArea {
     pub fn routes(self) -> Routes {
         let area = Arc::new(self);
         Routes::new()
-            .on::<ConversationRead, _>(&area)
-            .on::<ConversationReadEarlier, _>(&area)
-            .on::<ConversationPeek, _>(&area)
-            .on::<ConversationList, _>(&area)
-            .on::<ConversationObserve, _>(&area)
-            .on::<ConversationWhoami, _>(&area)
-            .on::<ConversationReadTranscript, _>(&area)
-            .on::<ConversationSearchTranscript, _>(&area)
-            .on::<ConversationReadAttachment, _>(&area)
+            .on::<SessionsGet, _>(&area)
+            .on::<SessionsGetEarlier, _>(&area)
+            .on::<SessionsGetActiveTurn, _>(&area)
+            .on::<SessionsList, _>(&area)
+            .on::<SessionsListAll, _>(&area)
+            .on::<SessionsGetIdentity, _>(&area)
+            .on::<SessionsGetTranscript, _>(&area)
+            .on::<SessionsSearchTranscript, _>(&area)
+            .on::<AttachmentsRead, _>(&area)
     }
 }

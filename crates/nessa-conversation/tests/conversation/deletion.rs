@@ -50,7 +50,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
 };
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_store::{InMemoryStorage, RecordStorage};
 use nessa_session_view::domain::ConversationSummary;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -793,7 +793,7 @@ impl ConversationRepository for Unfenceable {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         self.0.note_switch_failure(id, request_id, code)
     }
@@ -838,7 +838,7 @@ impl ConversationRepository for Unfenceable {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         self.0
             .finish_model_change(id, request_id, state, terminal_failure_code)
@@ -1054,7 +1054,7 @@ impl ConversationRepository for Faulty {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         self.repository.note_switch_failure(id, request_id, code)
     }
@@ -1099,7 +1099,7 @@ impl ConversationRepository for Faulty {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         self.repository
             .finish_model_change(id, request_id, state, terminal_failure_code)
@@ -2267,7 +2267,7 @@ impl ConversationRepository for PausingRepository {
         &self,
         id: &ConversationId,
         request_id: &str,
-        code: ConversationErrorCode,
+        code: SessionErrorCode,
     ) -> ConversationFuture<'_, ()> {
         self.inner.note_switch_failure(id, request_id, code)
     }
@@ -2312,7 +2312,7 @@ impl ConversationRepository for PausingRepository {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
-        terminal_failure_code: Option<ConversationErrorCode>,
+        terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         self.inner
             .finish_model_change(id, request_id, state, terminal_failure_code)
@@ -3528,7 +3528,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
     use nessa_agent_ports::agent_execution::sessions::{
         ChangeWatchState, CommittedChangeWatch, StorageError,
     };
-    use nessa_product_values::shapes::ConversationErrorCode;
+    use nessa_product_values::shapes::SessionErrorCode;
     use nessa_session_records::UNMARKED_SESSION_BATCH;
     use std::task::{Context, Poll, Waker};
 
@@ -3670,10 +3670,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
         ),
         "{read:?}"
     );
-    assert_eq!(
-        error_code(&read),
-        ConversationErrorCode::ConversationStateUnreadable
-    );
+    assert_eq!(error_code(&read), SessionErrorCode::SessionUnreadable);
     let attach = service
         .create(
             id.clone(),
@@ -3689,10 +3686,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
         ),
         "{attach:?}"
     );
-    assert_eq!(
-        error_code(&attach),
-        ConversationErrorCode::ConversationStateUnreadable
-    );
+    assert_eq!(error_code(&attach), SessionErrorCode::SessionUnreadable);
     assert!(service
         .read(sibling.clone(), caller("read-sibling-again"))
         .await
@@ -3739,7 +3733,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
 async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
     use crate::application::error_code::error_code;
     use nessa_agent_ports::agent_execution::sessions::StorageError;
-    use nessa_product_values::shapes::ConversationErrorCode;
+    use nessa_product_values::shapes::SessionErrorCode;
     use nessa_session_records::ROLE_COPYING_SESSION_BATCH;
     use std::path::Path;
 
@@ -3788,10 +3782,7 @@ async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
             matches!(&read, ConversationError::Storage(StorageError::Corrupt(_))),
             "{read:?}"
         );
-        assert_eq!(
-            error_code(&read),
-            ConversationErrorCode::ConversationStateUnreadable
-        );
+        assert_eq!(error_code(&read), SessionErrorCode::SessionUnreadable);
     }
 
     let root = tempfile::tempdir().unwrap();

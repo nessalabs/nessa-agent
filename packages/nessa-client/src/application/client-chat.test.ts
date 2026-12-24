@@ -3,10 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import { permissionTargets } from "../domain/permission-target.js"
 import { questionTargets } from "../domain/question-target.js"
 import { answeringClient, losing, refusing, type Answers } from "../entrances/testing.js"
-import type {
-  ConversationPermission,
-  ConversationQuestion,
-} from "../generated/product.js"
+import type { SessionPermission, SessionQuestion } from "../generated/product.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { CallFailed, Refusal } from "./call-errors.js"
 import { clientChat } from "./client-chat.js"
@@ -27,9 +24,9 @@ const message = (over: Partial<SubmissionInput> = {}) =>
     ...over,
   })
 
-const review: ConversationPermission = {
-  review: key,
-  executionId: "turn",
+const review: SessionPermission = {
+  reviewId: key,
+  turnId: "turn",
   permissionId: "permission",
   toolId: "tool",
   title: "Write",
@@ -39,9 +36,9 @@ const review: ConversationPermission = {
   ask: "tool",
   options: [{ id: "allow", label: "Allow once", effect: "allow", remembers: false }],
 }
-const question: ConversationQuestion = {
-  question: key,
-  executionId: "turn",
+const question: SessionQuestion = {
+  questionSetId: key,
+  turnId: "turn",
   questionId: "ask",
   message: '"'.repeat(1024),
   questions: Array.from({ length: 16 }, (_, index) => ({
@@ -90,18 +87,18 @@ function inTurn(method: keyof Answers, ...outcomes: readonly unknown[]) {
 }
 
 describe("sending a prepared message", () => {
-  const taken = { executionId: "turn", disposition: "queued" }
+  const taken = { turnId: "turn", disposition: "queued" }
 
   it("[GROUPS-010|test|message-as-prepared] sends exactly what was prepared and answers with its identities", async () => {
-    const { chat, asked } = inTurn("conversation.send", taken)
+    const { chat, asked } = inTurn("sessions.send", taken)
     const image = {
       digest: `sha256:${"a".repeat(64)}`,
-      mimeType: "image/png" as const,
+      mediaType: "image/png" as const,
       size: 1,
     }
     const upload = {
       digest: `sha256:${"b".repeat(64)}`,
-      mimeType: "text/plain",
+      mediaType: "text/plain",
       name: "a.txt",
       size: 2,
     }
@@ -119,13 +116,13 @@ describe("sending a prepared message", () => {
     })
     await expect(chat.send(prepared)).resolves.toEqual({
       ...taken,
-      conversationId,
+      sessionId,
       requestId: "one",
       target: prepared.target,
     })
     expect(asked).toEqual([
       {
-        method: "conversation.send",
+        method: "sessions.send",
         params: {
           conversationId,
           executionId: "turn",
@@ -146,18 +143,18 @@ describe("sending a prepared message", () => {
   })
 
   it("[GROUPS-010|test|message-as-prepared] names the decision a message follows up on", async () => {
-    const { chat, asked } = inTurn("conversation.send", taken)
+    const { chat, asked } = inTurn("sessions.send", taken)
     await chat.send(message({ followUpOf: "b".repeat(32) }))
     expect(asked[0].params).toMatchObject({ followUpOf: "b".repeat(32) })
   })
 
   it("[GROUPS-010|test|message-as-prepared] steers a message prepared to steer, and takes no copy of one", async () => {
-    const { chat, asked } = inTurn("conversation.steer", taken)
+    const { chat, asked } = inTurn("sessions.steer", taken)
     const prepared = message({ mode: "steering" })
     await chat.send(prepared)
     expect(asked).toEqual([
       {
-        method: "conversation.steer",
+        method: "sessions.steer",
         params: {
           conversationId,
           executionId: "turn",
@@ -190,7 +187,10 @@ describe("sending a prepared message", () => {
     const { signal } = new AbortController()
     const again = { requestId: "one", signal }
     await chat.send(message(), { signal })
-    await chat.addNote({ conversationId, text: "Later", delivery: "record_only" }, again)
+    await chat.addNote(
+      { sessionId: conversationId, text: "Later", delivery: "record_only" },
+      again,
+    )
     expect(request.mock.calls.map((call) => call[2])).toEqual([
       { ...again, timeoutMs: 45_000 },
       again,
@@ -199,7 +199,7 @@ describe("sending a prepared message", () => {
 
   it("[CALL-011|test|earlier-try-in-doubt] stays unknown after a lost try, whatever is refused next, until it is answered", async () => {
     const { chat } = inTurn(
-      "conversation.steer",
+      "sessions.steer",
       losing(),
       new NessaRpcError("invalid_request", "refused", { why: "x" }, "run-2", "no"),
       taken,
@@ -210,7 +210,7 @@ describe("sending a prepared message", () => {
     const refused = await failure(send())
     expect(refused).toBeInstanceOf(Refusal)
     expect(refused).toMatchObject({
-      method: "conversation.steer",
+      method: "sessions.steer",
       code: "invalid_request",
       message: "refused",
       applied: "unknown",
@@ -225,8 +225,8 @@ describe("sending a prepared message", () => {
 
   it("[CALL-011|test|same-message-again] stays unknown for the same message under a new request, and for no other", async () => {
     const { chat } = inTurn(
-      "conversation.steer",
-      refusing("temporarily_unavailable", { applied: "unknown" }),
+      "sessions.steer",
+      refusing("busy", { applied: "unknown" }),
       refusing("invalid_request"),
       refusing("invalid_request"),
       refusing("invalid_request"),
@@ -245,15 +245,11 @@ describe("sending a prepared message", () => {
   it("[CALL-011|test|earlier-try-in-doubt] says a try that never left may have happened when an earlier one may have", async () => {
     const cause = new Error("no connection")
     const never = () =>
-      new CallFailed("conversation.steer", "not_connected", "no", {
+      new CallFailed("sessions.steer", "not_connected", "no", {
         runId: "run-3",
         cause,
       })
-    const left = [
-      never(),
-      new CallFailed("conversation.steer", "lost", "unknown"),
-      never(),
-    ]
+    const left = [never(), new CallFailed("sessions.steer", "lost", "unknown"), never()]
     const chat = clientChat({ request: () => Promise.reject(left.shift()) } as never, 1)
     const send = () => chat.send(message({ mode: "steering" }))
     expect(await applied(send())).toBe("no")
@@ -275,12 +271,8 @@ describe("choices and notes sent again under their own request", () => {
   })
 
   it.each([
-    ["conversation.setModel", "setModel", { conversationId, model: "opus" }],
-    [
-      "conversation.switchAgent",
-      "setAgent",
-      { conversationId, agent: "codex", model: "gpt" },
-    ],
+    ["sessions.setModel", "setModel", { conversationId, model: "opus" }],
+    ["sessions.setAgent", "setAgent", { conversationId, agent: "codex", model: "gpt" }],
   ] as const)(
     "[CALL-011|test|gateway-settles-the-choice] %s stays unknown until the gateway settles the choice",
     async (method, action, params) => {
@@ -306,18 +298,18 @@ describe("choices and notes sent again under their own request", () => {
 
   it("[CALL-011|test|earlier-try-in-doubt] a note stays unknown after a try that may have been kept", async () => {
     const { chat, asked } = inTurn(
-      "conversation.message",
-      refusing("temporarily_unavailable", { applied: "unknown" }),
+      "sessions.addNote",
+      refusing("busy", { applied: "unknown" }),
       settled,
       refusing("invalid_request"),
     )
-    const note = { conversationId, text: "Later", delivery: "record_only" } as const
+    const note = { sessionId, text: "Later", delivery: "record_only" } as const
     const add = (requestId: string) => chat.addNote(note, { requestId })
     expect(await applied(add("note"))).toBe("unknown")
     expect(await applied(add("note"))).toBe("unknown")
     expect(await applied(add("another"))).toBe("no")
     expect(asked[0]).toEqual({
-      method: "conversation.message",
+      method: "sessions.addNote",
       params: { ...note, requestId: "note" },
     })
   })
@@ -326,23 +318,23 @@ describe("choices and notes sent again under their own request", () => {
 describe("reading what a review or a question shows", () => {
   it("[GROUPS-010|test|shown-whole] puts a review and a question together from their ranges", async () => {
     const { chat, asked } = answeringClient({
-      "conversation.permissionReview": ranges(review),
-      "conversation.questionReview": ranges(question),
+      "reviews.read": ranges(review),
+      "questions.read": ranges(question),
     })
-    await expect(chat.readReview({ conversationId, review: key })).resolves.toEqual(
-      review,
-    )
+    await expect(
+      chat.readReview({ sessionId: conversationId, reviewId: key }),
+    ).resolves.toEqual(review)
     const pieces = asked.length
     expect(pieces).toBeGreaterThan(1)
     expect(asked[0]).toEqual({
-      method: "conversation.permissionReview",
+      method: "reviews.read",
       params: { conversationId, review: key, offset: 0, maxBytes: 32_768 },
     })
-    await expect(chat.readQuestion({ conversationId, question: key })).resolves.toEqual(
-      question,
-    )
+    await expect(
+      chat.readQuestion({ sessionId: conversationId, questionSetId: key }),
+    ).resolves.toEqual(question)
     expect(asked[pieces]).toEqual({
-      method: "conversation.questionReview",
+      method: "questions.read",
       params: { conversationId, question: key, offset: 0, maxBytes: 32_768 },
     })
   })
@@ -350,8 +342,8 @@ describe("reading what a review or a question shows", () => {
   it.each([
     [
       "another one's",
-      { ...review, review: "f".repeat(32) },
-      { ...question, question: "f".repeat(32) },
+      { ...review, reviewId: "f".repeat(32) },
+      { ...question, questionSetId: "f".repeat(32) },
     ],
     ["nothing it can read", new Uint8Array([0xff]), new TextEncoder().encode("{")],
     [
@@ -370,12 +362,12 @@ describe("reading what a review or a question shows", () => {
     "[GROUPS-010|test|shown-whole] hands over nothing when the bytes are %s",
     async (_name, asReview, asQuestion) => {
       const { chat } = answeringClient({
-        "conversation.permissionReview": ranges(asReview),
-        "conversation.questionReview": ranges(asQuestion),
+        "reviews.read": ranges(asReview),
+        "questions.read": ranges(asQuestion),
       })
       for (const read of [
-        chat.readReview({ conversationId, review: key }),
-        chat.readQuestion({ conversationId, question: key }),
+        chat.readReview({ sessionId: conversationId, reviewId: key }),
+        chat.readQuestion({ sessionId: conversationId, questionSetId: key }),
       ])
         expect(await failure(read)).toMatchObject({
           name: "CallFailed",
@@ -388,12 +380,11 @@ describe("reading what a review or a question shows", () => {
   it("[GROUPS-010|test|shown-whole] hands over nothing when its length changes between ranges", async () => {
     const changed = { ...review, argumentsJson: `${review.argumentsJson} ` }
     const { chat, asked } = answeringClient({
-      "conversation.permissionReview": (range) =>
-        ranges(range.offset === 0 ? review : changed)(range),
+      "reviews.read": (range) => ranges(range.offset === 0 ? review : changed)(range),
     })
-    expect(await failure(chat.readReview({ conversationId, review: key }))).toMatchObject(
-      { reason: "unreadable" },
-    )
+    expect(
+      await failure(chat.readReview({ sessionId: conversationId, reviewId: key })),
+    ).toMatchObject({ reason: "unreadable" })
     expect(asked).toHaveLength(2)
   })
 
@@ -405,10 +396,10 @@ describe("reading what a review or a question shows", () => {
         return ranges(value)(range)
       }
       const { chat, asked } = answeringClient({
-        "conversation.permissionReview": serve(review),
-        "conversation.questionReview": serve(question),
+        "reviews.read": serve(review),
+        "questions.read": serve(question),
       })
-      const what = { conversationId, review: key, question: key }
+      const what = { sessionId, review: key, question: key }
       expect(await failure(chat[read](what, { signal: leaving.signal }))).toMatchObject({
         reason: "cancelled",
       })
@@ -418,24 +409,26 @@ describe("reading what a review or a question shows", () => {
 
   it("[GROUPS-010|test|shown-whole] keeps the gateway's refusal, stops when the caller leaves, and asks for no made-up key", async () => {
     const { chat, asked } = answeringClient({
-      "conversation.permissionReview": () => {
+      "reviews.read": () => {
         throw refusing("stale_permission")
       },
-      "conversation.questionReview": ranges(question),
+      "questions.read": ranges(question),
     })
-    expect(await failure(chat.readReview({ conversationId, review: key }))).toMatchObject(
-      { name: "Refusal", code: "stale_permission" },
-    )
+    expect(
+      await failure(chat.readReview({ sessionId: conversationId, reviewId: key })),
+    ).toMatchObject({ name: "Refusal", code: "stale_permission" })
     const signal = AbortSignal.abort()
     const left = asked.length
     expect(
-      await failure(chat.readQuestion({ conversationId, question: key }, { signal })),
+      await failure(
+        chat.readQuestion({ sessionId: conversationId, questionSetId: key }, { signal }),
+      ),
     ).toMatchObject({ name: "CallFailed", reason: "cancelled" })
     expect(
-      await failure(chat.readReview({ conversationId, review: "review" })),
+      await failure(chat.readReview({ sessionId: conversationId, reviewId: "review" })),
     ).toBeInstanceOf(TypeError)
     expect(
-      await failure(chat.readQuestion({ conversationId: "chat", question: key })),
+      await failure(chat.readQuestion({ sessionId: "chat", questionSetId: key })),
     ).toBeInstanceOf(TypeError)
     expect(asked).toHaveLength(left)
   })
@@ -446,9 +439,9 @@ describe("answering what was captured from a view", () => {
   const [ask] = questionTargets({ conversationId, questions: [question] })
   const done = ({ requestId }: { requestId: string }) => ({ requestId, applied: true })
   const answers: Answers = {
-    "conversation.answer": done,
-    "conversation.cancel": done,
-    "conversation.answerQuestion": done,
+    "reviews.answer": done,
+    "reviews.cancel": done,
+    "questions.answer": done,
   }
 
   it("[GROUPS-010|test|answer-as-captured] names the review or question it was captured from", async () => {
@@ -461,28 +454,28 @@ describe("answering what was captured from a view", () => {
     await answering
     await chat.answerQuestion(ask, null)
     const reviewed = {
-      conversationId,
+      sessionId,
       review: key,
-      executionId: "turn",
+      turnId: "turn",
       permissionId: "permission",
     }
     const questioned = {
-      conversationId,
+      sessionId,
       question: key,
-      executionId: "turn",
+      turnId: "turn",
       questionId: "ask",
     }
     expect(asked).toEqual([
       {
-        method: "conversation.answer",
+        method: "reviews.answer",
         params: { ...reviewed, optionId: "allow", requestId: "request-1" },
       },
       {
-        method: "conversation.cancel",
+        method: "reviews.cancel",
         params: { ...reviewed, reason: "Dismissed", requestId: "request-2" },
       },
       {
-        method: "conversation.answerQuestion",
+        method: "questions.answer",
         params: {
           ...questioned,
           choices: [{ key: "field-0", values: ["staging"], ownWords: null }],
@@ -490,7 +483,7 @@ describe("answering what was captured from a view", () => {
         },
       },
       {
-        method: "conversation.answerQuestion",
+        method: "questions.answer",
         params: { ...questioned, choices: null, requestId: "request-4" },
       },
     ])
@@ -512,8 +505,8 @@ describe("answering what was captured from a view", () => {
   it("[GROUPS-010|test|review-still-waiting] reads whether the review was taken from the refusal alone", async () => {
     const said = async (details: unknown) => {
       const { chat } = inTurn(
-        "conversation.answer",
-        refusing("temporarily_unavailable", { applied: "unknown", details }),
+        "reviews.answer",
+        refusing("busy", { applied: "unknown", details }),
       )
       return reviewSelection(await failure(chat.answerReview(permission, "allow")))
     }

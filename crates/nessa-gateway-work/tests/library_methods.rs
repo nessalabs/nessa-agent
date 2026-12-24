@@ -23,17 +23,17 @@ use serde_json::{json, Value};
 
 const ARTIFACT: &str = "0123456789abcdef0123456789abcdef";
 const CHAT: &str = "00000000-0000-4000-8000-000000000001";
-const STORE: &str = "library_storage_unavailable";
+const STORE: &str = "unavailable";
 const METHODS: [&str; 9] = [
-    "artifact.library",
-    "artifact.opened",
-    "artifact.chats",
-    "artifact.create",
-    "artifact.rename",
-    "artifact.move",
-    "artifact.delete",
-    "artifact.link",
-    "artifact.unlink",
+    "artifacts.list",
+    "artifacts.markOpened",
+    "artifacts.listSessions",
+    "artifacts.createBlank",
+    "artifacts.rename",
+    "artifacts.move",
+    "artifacts.delete",
+    "artifacts.linkSession",
+    "artifacts.unlinkSession",
 ];
 
 struct Door(Result<(), SharedRefusal>);
@@ -108,16 +108,16 @@ impl Gateway {
 
 fn params(method: &str) -> Value {
     match method {
-        "artifact.library" => json!({"sort": "newest"}),
-        "artifact.opened" | "artifact.chats" => json!({"artifactId": ARTIFACT}),
-        "artifact.create" => json!({"requestId": "change", "name": "Plan.md", "place": {}}),
-        "artifact.rename" => json!({
-            "requestId": "change", "artifactId": ARTIFACT, "expectedName": "Plan.md",
+        "artifacts.list" => json!({"sort": "newest"}),
+        "artifacts.markOpened" | "artifacts.listSessions" => json!({"artifactId": ARTIFACT}),
+        "artifacts.createBlank" => json!({"requestId": "change", "name": "Plan.md", "place": {}}),
+        "artifacts.rename" => json!({
+            "requestId": "change", "artifactId": ARTIFACT, "ifName": "Plan.md",
             "name": "Trip.md"
         }),
-        "artifact.move" => json!({"requestId": "change", "artifactId": ARTIFACT, "place": {}}),
-        "artifact.delete" => json!({"requestId": "change", "artifactId": ARTIFACT}),
-        _ => json!({"requestId": "change", "artifactId": ARTIFACT, "conversationId": CHAT}),
+        "artifacts.move" => json!({"requestId": "change", "artifactId": ARTIFACT, "place": {}}),
+        "artifacts.delete" => json!({"requestId": "change", "artifactId": ARTIFACT}),
+        _ => json!({"requestId": "change", "artifactId": ARTIFACT, "sessionId": CHAT}),
     }
 }
 
@@ -226,7 +226,7 @@ impl Artifacts for StandIn {
 async fn spec_workarea_021_an_artifact_is_made_listed_arranged_and_deleted() {
     let gateway = Gateway::real();
     let made = gateway
-        .answer("artifact.create", params("artifact.create"))
+        .answer("artifacts.createBlank", params("artifacts.createBlank"))
         .await;
     let id = made["artifactId"].clone();
     assert_eq!(
@@ -234,48 +234,48 @@ async fn spec_workarea_021_an_artifact_is_made_listed_arranged_and_deleted() {
         json!({"requestId": "change", "artifactId": id, "name": "Plan.md", "place": {}, "change": 1})
     );
     let listed = gateway
-        .answer("artifact.library", json!({"sort": "newest"}))
+        .answer("artifacts.list", json!({"sort": "newest"}))
         .await;
     assert_eq!(listed["rows"][0]["artifactId"], id);
     assert_eq!(listed["rows"][0]["name"], "Plan.md");
     assert_eq!(
         gateway
-            .answer("artifact.opened", json!({"artifactId": id}))
+            .answer("artifacts.markOpened", json!({"artifactId": id}))
             .await,
         json!({"marked": true})
     );
     assert_eq!(
         gateway
-            .answer("artifact.chats", json!({"artifactId": id}))
+            .answer("artifacts.listSessions", json!({"artifactId": id}))
             .await,
         json!({"artifactId": id, "chats": []})
     );
     let rename = json!({
-        "requestId": "rename", "artifactId": id, "expectedName": "Plan.md", "name": "Trip.md"
+        "requestId": "rename", "artifactId": id, "ifName": "Plan.md", "name": "Trip.md"
     });
     assert_eq!(
-        gateway.answer("artifact.rename", rename).await,
+        gateway.answer("artifacts.rename", rename).await,
         json!({"requestId": "rename", "artifactId": id, "name": "Trip.md", "place": {}, "change": 2})
     );
     let stale = json!({
-        "requestId": "again", "artifactId": id, "expectedName": "Plan.md", "name": "Other.md"
+        "requestId": "again", "artifactId": id, "ifName": "Plan.md", "name": "Other.md"
     });
     assert_eq!(
-        gateway.refusal("artifact.rename", stale).await,
+        gateway.refusal("artifacts.rename", stale).await,
         ("stale_change", Happened::No)
     );
     let to = json!({"requestId": "move", "artifactId": id, "place": {"folderId": ARTIFACT}});
     assert_eq!(
-        gateway.refusal("artifact.move", to).await,
+        gateway.refusal("artifacts.move", to).await,
         ("folder_not_found", Happened::No)
     );
     let delete = json!({"requestId": "delete", "artifactId": id});
     assert_eq!(
-        gateway.answer("artifact.delete", delete).await,
+        gateway.answer("artifacts.delete", delete).await,
         json!({"requestId": "delete", "applied": true})
     );
     let listed = gateway
-        .answer("artifact.library", json!({"sort": "newest"}))
+        .answer("artifacts.list", json!({"sort": "newest"}))
         .await;
     assert_eq!(listed["rows"], json!([]));
 }
@@ -286,32 +286,32 @@ async fn spec_workarea_021_a_chat_is_linked_unlinked_and_told() {
     let gateway = Gateway::behind(Ok(()), Some(stand_in.clone()));
     assert_eq!(
         gateway
-            .answer("artifact.link", params("artifact.link"))
+            .answer("artifacts.linkSession", params("artifacts.linkSession"))
             .await,
         json!({"requestId": "change", "applied": true})
     );
     assert_eq!(
         gateway
-            .answer("artifact.unlink", params("artifact.unlink"))
+            .answer("artifacts.unlinkSession", params("artifacts.unlinkSession"))
             .await,
         json!({"requestId": "change", "applied": false})
     );
     assert_eq!(
         gateway
             .answer(
-                "artifact.chats",
+                "artifacts.listSessions",
                 json!({"artifactId": ARTIFACT, "cursor": CHAT})
             )
             .await,
         json!({
             "artifactId": ARTIFACT,
-            "chats": [{"conversationId": CHAT, "title": "A chat", "made": true, "linkedAt": 7}],
+            "chats": [{"sessionId": CHAT, "title": "A chat", "made": true, "linkedAtMs": 7}],
             "next": CHAT
         })
     );
-    let in_a_chat = json!({"artifactId": ARTIFACT, "conversationId": CHAT});
-    for params in [in_a_chat, params("artifact.opened")] {
-        gateway.answer("artifact.opened", params).await;
+    let in_a_chat = json!({"artifactId": ARTIFACT, "sessionId": CHAT});
+    for params in [in_a_chat, params("artifacts.markOpened")] {
+        gateway.answer("artifacts.markOpened", params).await;
     }
     let chat = ConversationId::new(CHAT).unwrap();
     assert_eq!(
@@ -334,8 +334,8 @@ async fn spec_workarea_021_a_chat_is_linked_unlinked_and_told() {
 async fn spec_workarea_022_each_method_names_what_it_was_refused_for() {
     use ArtifactRule as Rule;
     let gone = "artifact_not_found";
-    let no_chat = "conversation_not_found";
-    let reused = (Rule::RequestReused, "request_conflict");
+    let no_chat = "session_not_found";
+    let reused = (Rule::RequestReused, "request_reused");
     let place = [
         (Rule::ArtifactNotFound, gone),
         (Rule::FolderNotFound, "folder_not_found"),
@@ -349,21 +349,24 @@ async fn spec_workarea_022_each_method_names_what_it_was_refused_for() {
         reused,
     ];
     let told: [(&str, Vec<(Rule, &str)>); 9] = [
-        ("artifact.library", vec![]),
+        ("artifacts.list", vec![]),
         (
-            "artifact.opened",
+            "artifacts.markOpened",
             vec![
                 (Rule::ArtifactNotFound, gone),
                 (Rule::ChatNotFound, no_chat),
             ],
         ),
-        ("artifact.chats", vec![(Rule::ArtifactNotFound, gone)]),
         (
-            "artifact.create",
+            "artifacts.listSessions",
+            vec![(Rule::ArtifactNotFound, gone)],
+        ),
+        (
+            "artifacts.createBlank",
             [&place[..], &[(Rule::StorageFull, "artifact_storage_full")]].concat(),
         ),
         (
-            "artifact.rename",
+            "artifacts.rename",
             vec![
                 (Rule::ArtifactNotFound, gone),
                 (Rule::NameMoved, "stale_change"),
@@ -371,16 +374,16 @@ async fn spec_workarea_022_each_method_names_what_it_was_refused_for() {
                 reused,
             ],
         ),
-        ("artifact.move", place.to_vec()),
+        ("artifacts.move", place.to_vec()),
         (
-            "artifact.delete",
+            "artifacts.delete",
             vec![(Rule::ArtifactNotFound, gone), (Rule::ChatNotFound, gone)],
         ),
         (
-            "artifact.link",
-            [&of_a_chat[..], &[(Rule::LinksFull, "links_full")]].concat(),
+            "artifacts.linkSession",
+            [&of_a_chat[..], &[(Rule::LinksFull, "link_limit_reached")]].concat(),
         ),
-        ("artifact.unlink", of_a_chat.to_vec()),
+        ("artifacts.unlinkSession", of_a_chat.to_vec()),
     ];
     for (method, rules) in told {
         for rule in [
@@ -399,12 +402,12 @@ async fn spec_workarea_022_each_method_names_what_it_was_refused_for() {
         ] {
             let gateway = Gateway::behind(Ok(()), Some(StandIn::new(Some(Failed::Refused(rule)))));
             let lost = match method {
-                "artifact.library" | "artifact.opened" => "temporarily_unavailable",
+                "artifacts.list" | "artifacts.markOpened" => "busy",
                 _ => STORE,
             };
             let code = match rule {
                 Rule::Malformed => "invalid_request",
-                Rule::NoneKept => "unknown_method",
+                Rule::NoneKept => "not_supported",
                 rule => rules
                     .iter()
                     .find(|(told, _)| *told == rule)
@@ -424,9 +427,9 @@ async fn spec_workarea_022_a_change_whose_end_was_lost_may_have_happened() {
     let gateway = Gateway::behind(Ok(()), Some(StandIn::new(Some(Failed::Lost))));
     for method in METHODS {
         let expected = match method {
-            "artifact.library" => ("temporarily_unavailable", Happened::No),
-            "artifact.opened" => ("temporarily_unavailable", Happened::Unknown),
-            "artifact.chats" => (STORE, Happened::No),
+            "artifacts.list" => ("busy", Happened::No),
+            "artifacts.markOpened" => ("busy", Happened::Unknown),
+            "artifacts.listSessions" => (STORE, Happened::No),
             _ => (STORE, Happened::Unknown),
         };
         assert_eq!(
@@ -447,24 +450,28 @@ async fn spec_workarea_022_a_bad_request_reaches_no_artifact() {
         params
     };
     for (method, field, value) in [
-        ("artifact.library", "limit", json!(0)),
-        ("artifact.library", "app", json!("Not An App")),
-        ("artifact.opened", "artifactId", json!("short")),
-        ("artifact.opened", "conversationId", json!("short")),
-        ("artifact.chats", "artifactId", json!("short")),
-        ("artifact.chats", "cursor", json!("short")),
-        ("artifact.create", "name", json!("a/b.md")),
-        ("artifact.create", "place", json!({"folderId": "short"})),
-        ("artifact.rename", "expectedName", json!("")),
-        ("artifact.rename", "name", json!("a\nb")),
-        ("artifact.rename", "artifactId", json!("short")),
-        ("artifact.move", "artifactId", json!("short")),
-        ("artifact.move", "place", json!({"folderId": "short"})),
-        ("artifact.delete", "artifactId", json!("short")),
-        ("artifact.link", "artifactId", json!("short")),
-        ("artifact.link", "conversationId", json!("short")),
-        ("artifact.unlink", "artifactId", json!("short")),
-        ("artifact.unlink", "conversationId", json!("short")),
+        ("artifacts.list", "limit", json!(0)),
+        ("artifacts.list", "app", json!("Not An App")),
+        ("artifacts.markOpened", "artifactId", json!("short")),
+        ("artifacts.markOpened", "sessionId", json!("short")),
+        ("artifacts.listSessions", "artifactId", json!("short")),
+        ("artifacts.listSessions", "cursor", json!("short")),
+        ("artifacts.createBlank", "name", json!("a/b.md")),
+        (
+            "artifacts.createBlank",
+            "place",
+            json!({"folderId": "short"}),
+        ),
+        ("artifacts.rename", "ifName", json!("")),
+        ("artifacts.rename", "name", json!("a\nb")),
+        ("artifacts.rename", "artifactId", json!("short")),
+        ("artifacts.move", "artifactId", json!("short")),
+        ("artifacts.move", "place", json!({"folderId": "short"})),
+        ("artifacts.delete", "artifactId", json!("short")),
+        ("artifacts.linkSession", "artifactId", json!("short")),
+        ("artifacts.linkSession", "sessionId", json!("short")),
+        ("artifacts.unlinkSession", "artifactId", json!("short")),
+        ("artifacts.unlinkSession", "sessionId", json!("short")),
     ] {
         assert_eq!(
             gateway.refusal(method, with(method, field, value)).await,
@@ -496,7 +503,7 @@ async fn spec_workarea_023_a_closed_door_and_a_gateway_without_chats_refuse_ever
     for method in METHODS {
         assert_eq!(
             gateway.refusal(method, params(method)).await,
-            ("unknown_method", Happened::No),
+            ("not_supported", Happened::No),
             "{method}"
         );
     }

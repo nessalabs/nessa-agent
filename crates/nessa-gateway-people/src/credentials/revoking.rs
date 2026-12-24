@@ -2,9 +2,9 @@ use async_trait::async_trait;
 use nessa_auth::application::credential_admin::RevokeCredentialRequest;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::CredentialId;
-use nessa_contract_people::methods::CredentialRevoke;
-use nessa_contract_people::methods::CredentialRevokeError;
-use nessa_contract_people::shapes::{CredentialRevokeParams, CredentialRevokeResult};
+use nessa_contract_people::methods::CredentialsRevoke;
+use nessa_contract_people::methods::CredentialsRevokeError;
+use nessa_contract_people::shapes::{CredentialsRevokeParams, CredentialsRevokeResult};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::SharedRefusal;
 
@@ -12,13 +12,13 @@ use super::refusals::FromCredentials;
 use super::{invalid, CredentialsArea, MOST_REQUEST_ID_BYTES};
 
 #[async_trait]
-impl Handle<CredentialRevoke> for CredentialsArea {
+impl Handle<CredentialsRevoke> for CredentialsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: CredentialRevokeParams,
-    ) -> Result<CredentialRevokeResult, Refused<CredentialRevokeError>> {
-        self.admin::<CredentialRevokeError>()?;
+        params: CredentialsRevokeParams,
+    ) -> Result<CredentialsRevokeResult, Refused<CredentialsRevokeError>> {
+        self.admin::<CredentialsRevokeError>()?;
         let request_id = &params.request_id;
         if request_id.trim().is_empty() || request_id.len() > MOST_REQUEST_ID_BYTES {
             return Err(invalid());
@@ -40,19 +40,19 @@ impl CredentialsArea {
         &self,
         caller: &Caller,
         credential: &CredentialId,
-        params: CredentialRevokeParams,
-    ) -> Result<CredentialRevokeResult, Refused<CredentialRevokeError>> {
+        params: CredentialsRevokeParams,
+    ) -> Result<CredentialsRevokeResult, Refused<CredentialsRevokeError>> {
         let kept = self.access.read(credential).await;
         let kept = kept.map_err(|error| {
             Refused::Because(match error {
-                AccessError::InvalidCredential => CredentialRevokeError::CredentialNotFound,
+                AccessError::InvalidCredential => CredentialsRevokeError::CredentialNotFound,
                 AccessError::Denied
                 | AccessError::CredentialRevoked
                 | AccessError::CredentialExpired
                 | AccessError::InactiveMembership
                 | AccessError::IdentityMismatch
                 | AccessError::StaleRevision
-                | AccessError::Unavailable => CredentialRevokeError::CredentialStoreUnavailable,
+                | AccessError::Unavailable => CredentialsRevokeError::CredentialStoreUnavailable,
             })
         })?;
         if kept.credential.organization_id() != caller.organization()
@@ -68,13 +68,13 @@ impl CredentialsArea {
             revoked_at: self.clock.unix_seconds(),
         };
         let revoked = self.admin()?.revoke(request).await;
-        let revoked = revoked.map_err(CredentialRevokeError::asked)?;
+        let revoked = revoked.map_err(CredentialsRevokeError::asked)?;
         if let Some(secrets) = &self.tunnel_secrets {
             secrets
                 .revoke(credential, by)
-                .map_err(|_| Refused::Unknown(CredentialRevokeError::AuditUnavailable))?;
+                .map_err(|_| Refused::Unknown(CredentialsRevokeError::AuditUnavailable))?;
         }
-        Ok(CredentialRevokeResult {
+        Ok(CredentialsRevokeResult {
             credential_id: params.credential_id,
             revision: revoked.revision,
         })

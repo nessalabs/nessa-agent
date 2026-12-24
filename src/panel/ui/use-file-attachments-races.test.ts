@@ -124,7 +124,7 @@ function appElement(targetStore: AppStore, targetResources: typeof resources) {
           followConversationChoices: (show) => {
             show({
               catalog: {
-                agents: [],
+                items: [],
                 defaultAgent: "claude",
                 nativeHooks: { claude: "off", codex: "off" },
                 catalog: { revision: 1, source: "baseline", overrideState: "none" },

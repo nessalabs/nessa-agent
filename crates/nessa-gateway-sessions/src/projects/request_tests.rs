@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::*;
 
-fn params(value: serde_json::Value) -> ChannelCreateParams {
+fn params(value: serde_json::Value) -> ProjectsCreateParams {
     serde_json::from_value(value).unwrap()
 }
 
@@ -44,7 +44,7 @@ fn spec_sessarea_062_a_create_that_is_not_a_channel_is_refused_before_the_servic
     ] {
         assert!(project(&params(refused.clone())).is_none(), "{refused}");
     }
-    assert!(serde_json::from_value::<ChannelCreateParams>(
+    assert!(serde_json::from_value::<ProjectsCreateParams>(
         json!({"requestId": "r", "name": "x", "agent": "builder", "model": "m", "threadPlacement": "local"})
     )
     .is_err());

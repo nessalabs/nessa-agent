@@ -129,7 +129,7 @@ export async function issueCredential(
       role,
       state: "active",
     },
-    expiresAt: null,
+    expiresAtSeconds: null,
     grants: MEMBER_GRANTS.map((action) => ({
       action,
       resource: { organizationId: session.organizationId, id: session.gatewayId },

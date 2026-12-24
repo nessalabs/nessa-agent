@@ -1,6 +1,6 @@
 use nessa_contract_machines::shapes::{
-    Cloud as WireCloud, CloudBoxCreateResult, CloudBoxRefusedFor, CloudBoxResult,
-    CloudBoxState as WireState, CloudBoxSummary as WireSummary, CloudBoxesListResult, CloudMachine,
+    BoxesListResult, Cloud as WireCloud, CloudBoxCreateResult, CloudBoxRefusedFor, CloudBoxResult,
+    CloudBoxState as WireState, CloudBoxSummary as WireSummary, CloudMachine,
 };
 
 use crate::workspaces::domain::{
@@ -43,14 +43,14 @@ fn refused_for(why: RefusedFor) -> CloudBoxRefusedFor {
     }
 }
 
-pub(super) fn list(list: CloudBoxList) -> CloudBoxesListResult {
+pub(super) fn list(list: CloudBoxList) -> BoxesListResult {
     let others = list.others.into_iter().map(|other| CloudMachine {
         cloud: wire_cloud(other.cloud),
         id: other.id,
     });
-    CloudBoxesListResult {
+    BoxesListResult {
         complete: true,
-        boxes: list.boxes.into_iter().map(summary).collect(),
+        items: list.boxes.into_iter().map(summary).collect(),
         other_machines: others.collect(),
         unread: list.unread.into_iter().map(wire_cloud).collect(),
     }

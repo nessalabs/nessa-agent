@@ -36,13 +36,13 @@ export default story(
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       handle: (method, params) => {
-        if (method === "pairing.pending") {
+        if (method === "pairings.list") {
           return { ok: true, payload: { complete: true, items: [] } }
         }
-        if (method === "pairing.tunnel") {
+        if (method === "pairings.getTunnel") {
           return { ok: true, payload: tunnelPayload() }
         }
-        if (method === "pairing.setTunnel") {
+        if (method === "pairings.setTunnel") {
           tunnelEnabled = Boolean(params.enabled)
           tunnelStatus = tunnelEnabled ? "ready" : "off"
           return {

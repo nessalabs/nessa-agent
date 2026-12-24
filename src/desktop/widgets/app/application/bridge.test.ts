@@ -1467,7 +1467,7 @@ describe("an app in its conversation (#390)", () => {
     const sent: string[] = []
     const answers: (() => void)[] = []
     const gateway: AppConversationCalls = {
-      sendMcpAppMessage: async () => ({ executionId: "turn" }),
+      sendMcpAppMessage: async () => ({ turnId: "turn" }),
       setMcpAppModelContext: async (context) => {
         sent.push(context.text ?? "(clear)")
         await new Promise<void>((resolve) => answers.push(resolve))

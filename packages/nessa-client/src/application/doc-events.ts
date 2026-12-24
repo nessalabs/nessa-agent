@@ -40,28 +40,28 @@ export const docEvents = (wire: Pick<SessionTransport, "onEvent">): DocEvents =>
           told = read(checkedEvent(event, payload) as T)
         } catch {
           told = () => {
-            if (event !== ProductEvent.DocPresence) listener.unreadable()
+            if (event !== ProductEvent.DocsPresenceChanged) listener.unreadable()
           }
         }
         told()
       })
     const stops = [
       on<DocChanged>(
-        ProductEvent.DocChanged,
+        ProductEvent.DocsChanged,
         ({ liveId, seq, data, more = false, by }) => {
           const change = { liveId, seq, data: fromBase64(data), more, by }
           return () => listener.changed(change)
         },
       ),
       on<DocPresence>(
-        ProductEvent.DocPresence,
+        ProductEvent.DocsPresenceChanged,
         ({ liveId, writerId: writer, by, here, data }) => {
           const at = data ? { at: fromBase64(data) } : {}
           return () => listener.presence({ liveId, writer, by, here, ...at })
         },
       ),
       on<DocEnded>(
-        ProductEvent.DocEnded,
+        ProductEvent.DocsFollowEnded,
         ({ liveId, reason }) =>
           () =>
             listener.ended(liveId, reason),

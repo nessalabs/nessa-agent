@@ -65,7 +65,7 @@ to, by one of two routes.
   restart is a new generation of the reach.
 
 Either route gives the window three things for that gateway: a client, a
-conversation source (a bridged one is never listed), and `share.received`,
+conversation source (a bridged one is never listed), and `shares.listReceived`,
 what the gateway shares with the person. Which work the person may read,
 comment on or use is decided by that gateway alone, from its own share rows;
 the route never widens it. A guest owns nothing there: every issue call from
@@ -76,10 +76,10 @@ a guest names its owner, and a board is never the guest's own
 
 | Fact | Owner | How the window learns it |
 | --- | --- | --- |
-| What a gateway shares with the person | that gateway (`share.received`) | read when the window opens, is focused, every half minute, and after any refusal |
-| A shared project's chats | that gateway (`share.chats`, each row admitted by its own share) | asked after each newer read, for each project it shares |
-| Which methods a guest may call at all | the gateway's manifest (`guest: true`), decided by Cedar `guest_call` | refused `forbidden` otherwise |
-| Whether a guest's share-admitted issue write still holds | the gateway, under `shared_hold`: guest roster, registry, owner moves, share rows, the order every path takes | refused `issue_not_permitted` |
+| What a gateway shares with the person | that gateway (`shares.listReceived`) | read when the window opens, is focused, every half minute, and after any refusal |
+| A shared project's chats | that gateway (`shares.listSessions`, each row admitted by its own share) | asked after each newer read, for each project it shares |
+| Which methods a guest may call at all | the gateway's manifest (`guest: true`), decided by Cedar `guest_call` | refused `not_allowed` otherwise |
+| Whether a guest's share-admitted issue write still holds | the gateway, under `shared_hold`: guest roster, registry, owner moves, share rows, the order every path takes | refused `not_allowed` |
 | Which gateway an open view reads | the view (`gatewayId` on its open target) | fixed when it opens |
 
 ## One open view
@@ -130,7 +130,7 @@ stateDiagram-v2
 
 ## What is not shared
 
-`changes.*` and `attachment.*` stay owner-only by Cedar on every gateway; a
+`changes.*` and `attachments.*` stay owner-only by Cedar on every gateway; a
 guest calls only methods the manifest marks `guest: true`.
 
 ## Verification

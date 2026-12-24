@@ -50,11 +50,11 @@ async function holdImage(client: PersonClient, conversationId: string) {
   const { asImageAttachment } = await nessaClient()
   const file = {
     digest: `sha256:${createHash("sha256").update(TINY_PNG).digest("hex")}`,
-    mimeType: "image/png",
+    mediaType: "image/png",
     size: TINY_PNG.length,
   }
   const { ticket } = await client.sessions.beginAttachmentUpload({
-    conversationId,
+    sessionId: conversationId,
     ...file,
   })
   assert.ok(ticket, "a chat that holds nothing yet asks for the bytes")
@@ -178,7 +178,7 @@ export default story(
         const chatId = randomUUID()
         const said = `teammate-reach hello ${seed}`
         await newChat(personal.client, {
-          conversationId: chatId,
+          sessionId: chatId,
           agent: agents.claude.kind,
         })
         const image = await holdImage(personal.client, chatId)
@@ -191,8 +191,8 @@ export default story(
         await sendText(personal.client, chatId, said, { attachments: [image] })
         await waitFor(
           async () =>
-            (await personal!.client.sessions.get({ conversationId: chatId })).messages
-              .length > 0,
+            (await personal!.client.sessions.get({ sessionId: chatId })).messages.length >
+            0,
           (answered) => answered,
           AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
           "colleague chat to answer",
@@ -278,7 +278,7 @@ export default story(
         await waitFor(
           async () => {
             const view = await personal!.client.sessions.get({
-              conversationId: chatId,
+              sessionId: chatId,
             })
             return view.notes.some((note) => note.text === remark)
           },
@@ -317,16 +317,16 @@ export default story(
             },
             { requestId: requestId("project") },
           )
-        ).channel
-        const channelId = madeProject.channelId
+        ).project
+        const channelId = madeProject.projectId
 
         const projectSaid: string[] = []
         const chatIn = async (label: string, inProject: boolean) => {
           const conversationId = randomUUID()
           await newChat(personal!.client, {
-            conversationId,
+            sessionId: conversationId,
             agent: agents.claude.kind,
-            ...(inProject ? { channelId } : {}),
+            ...(inProject ? { projectId: channelId } : {}),
           })
           const text = `teammate-reach ${label} ${seed}`
           await agents.claude.queueTurn({
@@ -335,13 +335,13 @@ export default story(
           await sendText(personal!.client, conversationId, text)
           await waitFor(
             async () =>
-              (await personal!.client.sessions.get({ conversationId })).messages.length >
-              0,
+              (await personal!.client.sessions.get({ sessionId: conversationId }))
+                .messages.length > 0,
             (done) => done,
             AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
             `colleague ${label} chat to answer`,
           )
-          return { conversationId, text }
+          return { sessionId, text }
         }
         for (const label of ["first", "second"]) {
           const created = await chatIn(label, true)
@@ -396,7 +396,7 @@ export default story(
         })
         await waitFor(
           async () => {
-            const read = await personal!.client.issues.get({ issue: issueId })
+            const read = await personal!.client.issues.get({ issueId: issueId })
             return read.entries.some((entry) => entry.body === issueRemark)
           },
           (landed) => landed,

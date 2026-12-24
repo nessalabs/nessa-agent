@@ -1,6 +1,6 @@
 use nessa_contract_people::methods::{
-    OrgAttestGatewayError, OrgAttestSessionError, ShareOfferError, ShareOfferRevokeError,
-    ShareOffersError,
+    OrganizationAttestGatewayError, OrganizationAttestGuestError, ShareOffersCreateError,
+    ShareOffersListError, ShareOffersRevokeError,
 };
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
@@ -26,28 +26,28 @@ macro_rules! from_registry {
 }
 
 from_registry! {
-    OrgAttestGatewayError Unknown {
+    OrganizationAttestGatewayError Unknown {
         NotAMember => NotAMember,
         ProofInvalid => GatewayProofInvalid,
-        Capacity => OfferCapacity,
+        Capacity => OfferLimitReached,
     } never { NoOffer NotRegistered SubjectNotFound OfferNotFound }
-    OrgAttestSessionError Unknown {
+    OrganizationAttestGuestError Unknown {
         NotAMember => NotAMember,
         NoOffer => NoOffer,
-        Capacity => OfferCapacity,
+        Capacity => OfferLimitReached,
     } never { ProofInvalid NotRegistered SubjectNotFound OfferNotFound }
-    ShareOfferError Unknown {
+    ShareOffersCreateError Unknown {
         NotAMember => NotAMember,
         NotRegistered => NotRegistered,
         SubjectNotFound => SubjectNotFound,
-        Capacity => OfferCapacity,
+        Capacity => OfferLimitReached,
     } never { ProofInvalid NoOffer OfferNotFound }
-    ShareOfferRevokeError Unknown {
+    ShareOffersRevokeError Unknown {
         NotAMember => NotAMember,
         OfferNotFound => OfferNotFound,
-        Capacity => OfferCapacity,
+        Capacity => OfferLimitReached,
     } never { ProofInvalid NoOffer NotRegistered SubjectNotFound }
-    ShareOffersError Because {
+    ShareOffersListError Because {
         NotAMember => NotAMember,
     } never { ProofInvalid NoOffer NotRegistered SubjectNotFound OfferNotFound Capacity }
 }

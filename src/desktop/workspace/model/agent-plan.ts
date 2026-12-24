@@ -7,7 +7,7 @@ export interface AgentPlanStep {
 }
 
 /**
- * The agent's plan as the gateway's view gives it (`ConversationAgentPlan`).
+ * The agent's plan as the gateway's view gives it (`SessionAgentPlan`).
  * `version` names the call that set it, so a pill the person removed comes
  * back when the agent updates the plan.
  */

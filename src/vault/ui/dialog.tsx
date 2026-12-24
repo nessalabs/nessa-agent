@@ -235,7 +235,7 @@ function UnlockForm({
       ) : view.failure === "vault_cooldown" ? null : (
         <Refusals failure={view.failure} />
       )}
-      {standing.recoveryCodeSetAt === undefined ? null : (
+      {standing.recoveryCodeSetAtMs === undefined ? null : (
         <Button
           type="button"
           variant="link"

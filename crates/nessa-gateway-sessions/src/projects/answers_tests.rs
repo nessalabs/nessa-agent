@@ -62,10 +62,10 @@ fn spec_sessarea_060_the_default_project_is_first_and_files_are_not_told() {
     assert_eq!(
         rows[0],
         json!({
-            "channelId": "default", "name": "Conversations", "folder": "/work/default",
+            "projectId": "default", "name": "Conversations", "folder": "/work/default",
             "folderMade": false, "agent": null, "model": null, "approvalMode": "ask",
             "notes": "", "createdAtMs": 0,
-            "coordinatorConversationId": coordinator.to_string(),
+            "coordinatorSessionId": coordinator.to_string(),
             "coordinatorOn": true,
             "place": { "version": 0, "homeBox": null, "twins": [] },
             "twinOf": null,
@@ -79,7 +79,7 @@ fn spec_sessarea_060_the_default_project_is_first_and_files_are_not_told() {
     assert!(rows[1].get("resources").is_none());
 
     let unkept = to_value(listed(&listing(None), None, &person())).unwrap();
-    assert_eq!(unkept[0]["coordinatorConversationId"], json!(null));
+    assert_eq!(unkept[0]["coordinatorSessionId"], json!(null));
     assert_eq!(unkept[0]["coordinatorOn"], false);
     let without = ChannelListing {
         default: None,

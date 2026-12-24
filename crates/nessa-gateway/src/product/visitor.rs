@@ -107,28 +107,28 @@ pub fn dispatch_visitor_method(method: &str) -> bool {
         "visitor.refresh"
             | "visitor.hangUp"
             | "visitor.status"
-            | "conversation.read"
-            | "conversation.observe"
-            | "conversation.readEarlier"
-            | "conversation.peek"
-            | "conversation.receipt"
-            | "conversation.messageStatus"
-            | "conversation.decisions"
-            | "conversation.message"
-            | "conversation.send"
-            | "conversation.steer"
-            | "conversation.stop"
-            | "conversation.answer"
-            | "artifact.read"
-            | "artifact.get"
-            | "artifact.versions"
-            | "artifact.comments"
-            | "artifact.replies"
-            | "artifact.comment"
-            | "artifact.reply"
-            | "artifact.resolve"
-            | "share.received"
-            | "share.chats"
+            | "sessions.get"
+            | "sessions.listAll"
+            | "sessions.getEarlier"
+            | "sessions.getActiveTurn"
+            | "sessions.getReceipt"
+            | "sessions.getNote"
+            | "sessions.listDecisions"
+            | "sessions.addNote"
+            | "sessions.send"
+            | "sessions.steer"
+            | "turns.stop"
+            | "reviews.answer"
+            | "artifacts.read"
+            | "artifacts.get"
+            | "artifacts.listVersions"
+            | "artifacts.listComments"
+            | "artifacts.listReplies"
+            | "artifacts.addComment"
+            | "artifacts.addReply"
+            | "artifacts.resolveComment"
+            | "shares.listReceived"
+            | "shares.listSessions"
     )
 }
 
@@ -203,7 +203,7 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                         .roster
                         .journal_forbidden_call(&session, &frame.method)
                         .await;
-                    let resp = nothing_done(&frame.id, "forbidden");
+                    let resp = nothing_done(&frame.id, "not_allowed");
                     if send_response(&mut socket, &resp).await.is_err() {
                         break;
                     }
@@ -321,7 +321,7 @@ pub(super) async fn shared_answer(
     }
     let answer = match way_in::standing(state, identity, &frame).await {
         Err(code) => nothing_done(&frame.id, code),
-        Ok(_) => nothing_done(&frame.id, "unknown_method"),
+        Ok(_) => nothing_done(&frame.id, "not_supported"),
     };
     from_handler(&method, answer)
 }
@@ -338,7 +338,7 @@ async fn read_prove_and_auth(
     };
     let prove_frame = serde_json::from_str::<RequestFrame>(&text).ok()?;
     if prove_frame.method != "visitor.prove" {
-        let _ = send_response(socket, &nothing_done(&prove_frame.id, "forbidden")).await;
+        let _ = send_response(socket, &nothing_done(&prove_frame.id, "not_allowed")).await;
         return None;
     }
     let Ok(prove) = serde_json::from_value::<ProveParams>(prove_frame.params) else {
@@ -373,8 +373,8 @@ async fn read_prove_and_auth(
         return None;
     };
     let auth_frame = serde_json::from_str::<RequestFrame>(&auth_text).ok()?;
-    if auth_frame.method != "session.authenticate" {
-        let _ = send_response(socket, &nothing_done(&auth_frame.id, "forbidden")).await;
+    if auth_frame.method != "connection.authenticate" {
+        let _ = send_response(socket, &nothing_done(&auth_frame.id, "not_allowed")).await;
         return None;
     }
     let Ok(auth) = serde_json::from_value::<AuthParams>(auth_frame.params) else {
@@ -860,17 +860,17 @@ mod tests {
         assert!(dispatch_visitor_method("visitor.hangUp"));
 
         for disallowed in [
-            "visitor.statement",
-            "conversation.list",
-            "conversation.create",
-            "channel.list",
-            "enterprise.status",
-            "enterprise.people",
-            "directory.search",
-            "terminal.open",
+            "visitors.attest",
+            "sessions.list",
+            "sessions.create",
+            "projects.list",
+            "enterprise.get",
+            "enterprise.listPeople",
+            "enterprise.searchPeople",
+            "terminals.open",
             "vault.read",
-            "guest.refresh",
-            "org.unlink",
+            "guests.refresh",
+            "organization.unlink",
             "issues.list",
         ] {
             assert!(
@@ -882,11 +882,11 @@ mod tests {
 
     #[test]
     fn spec_visit006_visitor_reaches_the_shared_chat_methods() {
-        assert!(dispatch_visitor_method("conversation.read"));
-        assert!(dispatch_visitor_method("conversation.send"));
-        assert!(dispatch_visitor_method("share.received"));
-        assert!(dispatch_visitor_method("share.chats"));
-        assert!(!dispatch_visitor_method("conversation.list"));
-        assert!(!dispatch_visitor_method("terminal.open"));
+        assert!(dispatch_visitor_method("sessions.get"));
+        assert!(dispatch_visitor_method("sessions.send"));
+        assert!(dispatch_visitor_method("shares.listReceived"));
+        assert!(dispatch_visitor_method("shares.listSessions"));
+        assert!(!dispatch_visitor_method("sessions.list"));
+        assert!(!dispatch_visitor_method("terminals.open"));
     }
 }

@@ -10,7 +10,7 @@ use crate::read_only_sync::application::held_file::{
 use crate::read_only_sync::application::{GatewayError, HeldFileRefusal};
 use crate::read_only_sync::domain::HeldRange;
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::ConversationId;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -751,7 +751,7 @@ impl HeldFileSource for BusyOnce {
         if n == 0 {
             self.asked.store(true, Ordering::SeqCst);
             return Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-                ConversationErrorCode::TemporarilyUnavailable,
+                SessionErrorCode::Busy,
             )));
         }
         let start = usize::try_from(range.offset()).unwrap();
@@ -792,13 +792,13 @@ fn refused_once(error: GatewayError) -> (ScriptedRefusal, Arc<AtomicUsize>) {
 #[test]
 fn a_held_file_product_code_stays_that_code() {
     let codes = [
-        ConversationErrorCode::ConversationDeleted,
-        ConversationErrorCode::ConversationNotFound,
-        ConversationErrorCode::AttachmentNotFound,
-        ConversationErrorCode::AttachmentUnavailable,
-        ConversationErrorCode::ConversationsNotConfigured,
-        ConversationErrorCode::InvalidRequest,
-        ConversationErrorCode::AttachmentCapacity,
+        SessionErrorCode::SessionDeleted,
+        SessionErrorCode::SessionNotFound,
+        SessionErrorCode::AttachmentNotFound,
+        SessionErrorCode::AttachmentUnavailable,
+        SessionErrorCode::NotSupported,
+        SessionErrorCode::InvalidRequest,
+        SessionErrorCode::AttachmentLimitReached,
     ];
     for code in codes {
         let failure = ReadFailure::Product(code);
@@ -837,8 +837,8 @@ fn a_held_file_product_code_stays_that_code() {
         );
     }
     assert_ne!(
-        ReadFailure::Product(ConversationErrorCode::AttachmentNotFound),
-        ReadFailure::Product(ConversationErrorCode::AttachmentUnavailable)
+        ReadFailure::Product(SessionErrorCode::AttachmentNotFound),
+        ReadFailure::Product(SessionErrorCode::AttachmentUnavailable)
     );
     let conversation = conversation();
     let digest = digest_of(b"ab");
@@ -889,7 +889,7 @@ impl HeldFileSource for AlwaysBusy {
     ) -> Result<RangeAnswer, GatewayError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::TemporarilyUnavailable,
+            SessionErrorCode::Busy,
         )))
     }
 }
@@ -1025,7 +1025,7 @@ impl HeldFileSource for BusyBeforeBudget {
             .max(1);
         self.clock.asked_ms.store(now, Ordering::SeqCst);
         Err(GatewayError::HeldFile(HeldFileRefusal::Conversation(
-            ConversationErrorCode::TemporarilyUnavailable,
+            SessionErrorCode::Busy,
         )))
     }
 }

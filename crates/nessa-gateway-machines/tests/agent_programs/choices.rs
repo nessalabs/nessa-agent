@@ -19,15 +19,15 @@ async fn agents_are_listed_or_the_gateway_says_why_not() {
     let area = AgentProgramsArea::new(parts());
     assert_eq!(
         call::<AgentsList>(&area, json!({})).await,
-        nothing("conversations_not_configured")
+        nothing("not_supported")
     );
     let mut broken = parts();
     broken.shown.listing = Some(Arc::new(Unlistable));
     assert_eq!(
         call::<AgentsList>(&AgentProgramsArea::new(broken), json!({})).await,
-        nothing("temporarily_unavailable")
+        nothing("busy")
     );
-    let described = call::<AgentsDescribe>(&area, json!({})).await.unwrap();
+    let described = call::<AgentsListDetails>(&area, json!({})).await.unwrap();
     assert!(!described["agents"].as_array().unwrap().is_empty());
 }
 
@@ -86,7 +86,7 @@ async fn an_agent_may_run_its_own_hooks_and_who_asked_is_recorded() {
 async fn hooks_that_can_not_be_changed_say_so() {
     assert_eq!(
         call::<AgentsSetNativeHooks>(&AgentProgramsArea::new(parts()), hooks_on("turn")).await,
-        nothing("conversations_not_configured")
+        nothing("not_supported")
     );
     let directory = tempfile::tempdir().unwrap();
     let directory = directory.path().join("data");
@@ -123,11 +123,11 @@ async fn a_launch_source_is_refused_where_none_is_kept() {
     let none_kept = AgentProgramsArea::new(parts());
     assert_eq!(
         call::<AgentsSetLaunchSource>(&none_kept, mock("codex")).await,
-        nothing("conversations_not_configured")
+        nothing("not_supported")
     );
     assert_eq!(
         call::<AgentsApplyLaunchSources>(&none_kept, json!({ "requestId": "r" })).await,
-        nothing("conversations_not_configured")
+        nothing("not_supported")
     );
 }
 
@@ -246,11 +246,7 @@ async fn an_enablement_that_is_refused_says_whether_it_may_be_in_effect() {
             EnablerRefusal::Unaudited,
             unknown("agent_runtime_audit_failed"),
         ),
-        (
-            run(),
-            EnablerRefusal::Stale,
-            unknown("temporarily_unavailable"),
-        ),
+        (run(), EnablerRefusal::Stale, unknown("busy")),
         (
             Ok(EnablementAttempt::Reused),
             EnablerRefusal::Invalid,
@@ -267,6 +263,6 @@ async fn an_enablement_that_is_refused_says_whether_it_may_be_in_effect() {
     }
     assert_eq!(
         call::<AgentsSetEnabled>(&AgentProgramsArea::new(parts()), on()).await,
-        nothing("conversations_not_configured")
+        nothing("not_supported")
     );
 }

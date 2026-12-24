@@ -1,14 +1,14 @@
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
-    GithubCancel, GithubConnect, GithubDisconnect, GithubLiveEvents, GithubStatus,
+    GithubCancelConnect, GithubConnect, GithubDisconnect, GithubGetStatus, GithubSetLiveEvents,
 };
 use nessa_contract_work::methods::{
-    GithubCancelError, GithubConnectError, GithubDisconnectError, GithubLiveEventsError,
-    GithubStatusError,
+    GithubCancelConnectError, GithubConnectError, GithubDisconnectError, GithubGetStatusError,
+    GithubSetLiveEventsError,
 };
 use nessa_contract_work::shapes::{
     GithubAccount, GithubCode, GithubConnectEnd, GithubConnectState, GithubConnection,
-    GithubLiveEvents as LiveEventsTold, GithubLiveEventsParams,
+    GithubLiveEvents as LiveEventsTold, GithubSetLiveEventsParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_github::domain::{ConnectEnd, GithubStatus as Standing};
@@ -83,12 +83,12 @@ impl Desk {
 }
 
 #[async_trait]
-impl Handle<GithubStatus> for Desk {
+impl Handle<GithubGetStatus> for Desk {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<GithubConnection, Refused<GithubStatusError>> {
+    ) -> Result<GithubConnection, Refused<GithubGetStatusError>> {
         let (github, unlock) = self.open()?;
         let _change = self.changes.lock().await;
         self.still(unlock)?;
@@ -99,17 +99,17 @@ impl Handle<GithubStatus> for Desk {
 }
 
 #[async_trait]
-impl Handle<GithubLiveEvents> for Desk {
+impl Handle<GithubSetLiveEvents> for Desk {
     async fn handle(
         &self,
         caller: &Caller,
-        params: GithubLiveEventsParams,
-    ) -> Result<GithubConnection, Refused<GithubLiveEventsError>> {
+        params: GithubSetLiveEventsParams,
+    ) -> Result<GithubConnection, Refused<GithubSetLiveEventsError>> {
         let (github, unlock) = self.open()?;
         let _change = self.changes.lock().await;
         self.still(unlock)?;
         let live = github.live.as_deref().ok_or(Refused::Because(
-            GithubLiveEventsError::GithubLiveUnavailable,
+            GithubSetLiveEventsError::GithubLiveUnavailable,
         ))?;
         let choice = LiveChoice {
             generation: unlocked(unlock)?,
@@ -117,7 +117,12 @@ impl Handle<GithubLiveEvents> for Desk {
             accept_gaps: params.accept_gaps.unwrap_or(false),
             initiator: initiator(&github_caller(caller)),
         };
-        choose(live, choice, GithubLiveEventsError::GithubLiveCapacity).await?;
+        choose(
+            live,
+            choice,
+            GithubSetLiveEventsError::GithubLiveLimitReached,
+        )
+        .await?;
         self.still_after_a_change(unlock)?;
         told(github, github.connections.status())
             .await
@@ -143,8 +148,8 @@ impl Handle<GithubConnect> for Desk {
                 Refused::Because(match error {
                     GithubError::Unreachable => GithubConnectError::GithubUnreachable,
                     GithubError::Rejected => GithubConnectError::GithubRejected,
-                    GithubError::StoreUnavailable => GithubConnectError::GithubStorageUnavailable,
-                    GithubError::AuditUnavailable => GithubConnectError::GithubAuditUnavailable,
+                    GithubError::StoreUnavailable => GithubConnectError::Unavailable,
+                    GithubError::AuditUnavailable => GithubConnectError::AuditUnavailable,
                 })
             })?;
         told(github, standing).await.map_err(Refused::Unknown)
@@ -152,12 +157,12 @@ impl Handle<GithubConnect> for Desk {
 }
 
 #[async_trait]
-impl Handle<GithubCancel> for Desk {
+impl Handle<GithubCancelConnect> for Desk {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<GithubConnection, Refused<GithubCancelError>> {
+    ) -> Result<GithubConnection, Refused<GithubCancelConnectError>> {
         let (github, unlock) = self.open()?;
         let _change = self.changes.lock().await;
         self.still(unlock)?;
@@ -167,10 +172,10 @@ impl Handle<GithubCancel> for Desk {
             .await
             .map_err(|error| {
                 Refused::Unknown(match error {
-                    GithubError::AuditUnavailable => GithubCancelError::GithubAuditUnavailable,
+                    GithubError::AuditUnavailable => GithubCancelConnectError::AuditUnavailable,
                     GithubError::StoreUnavailable
                     | GithubError::Unreachable
-                    | GithubError::Rejected => GithubCancelError::GithubStorageUnavailable,
+                    | GithubError::Rejected => GithubCancelConnectError::Unavailable,
                 })
             })?;
         told(github, standing).await.map_err(Refused::Unknown)
@@ -204,10 +209,10 @@ impl Handle<GithubDisconnect> for Desk {
             .await
             .map_err(|error| {
                 Refused::Unknown(match error {
-                    GithubError::AuditUnavailable => GithubDisconnectError::GithubAuditUnavailable,
+                    GithubError::AuditUnavailable => GithubDisconnectError::AuditUnavailable,
                     GithubError::StoreUnavailable
                     | GithubError::Unreachable
-                    | GithubError::Rejected => GithubDisconnectError::GithubStorageUnavailable,
+                    | GithubError::Rejected => GithubDisconnectError::Unavailable,
                 })
             })?;
         told(github, standing).await.map_err(Refused::Unknown)

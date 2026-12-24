@@ -1,7 +1,7 @@
-//! Notes left in a conversation (`conversation.message`, ADR 0011 phase B;
+//! Notes left in a conversation (`sessions.addNote`, ADR 0011 phase B;
 //! slice J3 of #707): what a Comment grant, or the owner, leaves for the
 //! conversation without starting or steering a turn, and where the sender's
-//! own note stands (`conversation.messageStatus`).
+//! own note stands (`sessions.getNote`).
 //!
 //! ```text
 //! leave_note(conversation, caller, author, text, delivery)

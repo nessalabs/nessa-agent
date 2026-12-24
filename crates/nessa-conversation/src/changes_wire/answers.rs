@@ -2,26 +2,26 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_changes::application::{ChangesError, ChangesRead, FileAnswer};
 use nessa_changes::domain::{ChangedFile, ChangedStatus, MAX_TEXT_BYTES};
 use nessa_contract_sessions::shapes::{
-    ChangesErrorCode, ChangesFileResult, ChangesReadResult, ChangesRepository, ChangesTotals,
+    ChangesErrorCode, ChangesListResult, ChangesReadFileResult, ChangesRepository, ChangesTotals,
 };
 
-/// The most bytes of JSON one `changes.read` page takes.
+/// The most bytes of JSON one `changes.list` page takes.
 pub const MAX_PAGE_BYTES: usize = 61_440;
-/// The most rows one `changes.read` page holds.
+/// The most rows one `changes.list` page holds.
 pub const MAX_PAGE_ROWS: usize = 256;
 
-/// `changes.read`'s answer for `read` from row `offset`; `None` read is a
+/// `changes.list`'s answer for `read` from row `offset`; `None` read is a
 /// folder on another machine. A page ends before its JSON would pass
 /// [`MAX_PAGE_BYTES`], holds at most [`MAX_PAGE_ROWS`] rows and at least
 /// one unless the listing is empty. `None` when `offset` is past the last
 /// row of a listing that has rows.
-pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesReadResult> {
-    let state = |state: &str| ChangesReadResult {
+pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesListResult> {
+    let state = |state: &str| ChangesListResult {
         state: state.to_owned(),
         version: None,
         root: None,
         repository: None,
-        files: None,
+        items: None,
         offset: None,
         next: None,
         totals: None,
@@ -40,7 +40,7 @@ pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesRea
         return None;
     }
     let totals = ready.listing.totals();
-    let mut page = ChangesReadResult {
+    let mut page = ChangesListResult {
         state: "ready".into(),
         version: Some(ready.listing.version().to_string()),
         root: Some(ready.root.to_string_lossy().into_owned()),
@@ -54,7 +54,7 @@ pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesRea
                 .as_ref()
                 .map(ToString::to_string),
         }),
-        files: Some(Vec::new()),
+        items: Some(Vec::new()),
         offset: Some(offset),
         next: Some(rows.len() as u64),
         totals: Some(ChangesTotals {
@@ -76,7 +76,7 @@ pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesRea
         taken.push(row);
     }
     let end = start + taken.len();
-    page.files = Some(taken);
+    page.items = Some(taken);
     page.next = (end < rows.len()).then_some(end as u64);
     Some(page)
 }
@@ -109,8 +109,8 @@ pub fn status(status: ChangedStatus) -> nessa_contract_sessions::shapes::Changed
     }
 }
 
-pub fn file_result(answer: FileAnswer) -> ChangesFileResult {
-    let state = |state: &str| ChangesFileResult {
+pub fn file_result(answer: FileAnswer) -> ChangesReadFileResult {
+    let state = |state: &str| ChangesReadFileResult {
         state: state.to_owned(),
         size: None,
         offset: None,
@@ -118,14 +118,14 @@ pub fn file_result(answer: FileAnswer) -> ChangesFileResult {
         limit: None,
     };
     match answer {
-        FileAnswer::Ready { size, offset, data } => ChangesFileResult {
+        FileAnswer::Ready { size, offset, data } => ChangesReadFileResult {
             size: Some(size),
             offset: Some(offset),
             data: Some(STANDARD.encode(data)),
             ..state("ready")
         },
         FileAnswer::Binary => state("binary"),
-        FileAnswer::TooLarge { .. } => ChangesFileResult {
+        FileAnswer::TooLarge { .. } => ChangesReadFileResult {
             limit: Some(MAX_TEXT_BYTES),
             ..state("tooLarge")
         },
@@ -142,9 +142,9 @@ pub fn error_code(error: &ChangesError) -> Option<ChangesErrorCode> {
         ChangesError::InvalidRequest(_) => ChangesErrorCode::InvalidRequest,
         ChangesError::GitUnavailable => ChangesErrorCode::ChangesGitUnavailable,
         ChangesError::GitFailed(_) => ChangesErrorCode::ChangesGitFailed,
-        ChangesError::Unavailable => ChangesErrorCode::ChangesUnavailable,
+        ChangesError::Unavailable => ChangesErrorCode::NotARepository,
         ChangesError::Guide(refusal) => match refusal {
-            nessa_changes::domain::GuideRefusal::Stale { .. } => ChangesErrorCode::GuideStale,
+            nessa_changes::domain::GuideRefusal::Stale { .. } => ChangesErrorCode::RevisionMoved,
             nessa_changes::domain::GuideRefusal::UnknownPath(_) => {
                 ChangesErrorCode::GuideUnknownPath
             }

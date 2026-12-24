@@ -16,7 +16,7 @@ use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationSummary};
 use nessa_session_view::view::{OwnerAsk, RaisedAccess};
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use std::sync::Arc;
 use tokio::sync::watch;
 use tokio::sync::OwnedMutexGuard;
@@ -130,12 +130,12 @@ pub(in crate::application::service) enum AnswerState {
     Answered,
 }
 
-fn app_needs(tool: &str) -> Option<AppRight> {
+fn app_needs(tool: &str) -> Option<PluginRight> {
     match tool {
         CREATE_THREAD_TOOL | "send_message" | "stop_thread" | CLOSE_THREAD_TOOL => {
-            Some(AppRight::ChatsChange)
+            Some(PluginRight::ChatsChange)
         }
-        "subscribe" => Some(AppRight::ChatsRead),
+        "subscribe" => Some(PluginRight::ChatsRead),
         _ => None,
     }
 }
@@ -152,7 +152,10 @@ impl ConversationService {
         let _ = self.inner.tools.app_holdings.set(holdings);
     }
 
-    async fn app_holds(&self, source: &ConversationId) -> Result<Vec<AppRight>, ConversationError> {
+    async fn app_holds(
+        &self,
+        source: &ConversationId,
+    ) -> Result<Vec<PluginRight>, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), source)
             .await?
             .ok_or(ConversationError::NotFound)?;

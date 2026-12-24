@@ -164,7 +164,7 @@ waiting and confirmation as part of the flight. It does not check the wire guard
 2. **One answer at a time to a chat.** Send is disabled while an answer to the
    same chat is going, whatever ask it was for.
 3. **An answered ask is never offered again.** After delivery, the holder
-   reads `conversation.decisions`. It counts the answer only if that ask
+   reads `sessions.listDecisions`. It counts the answer only if that ask
    records a manual decision matching the submitted words. A missing read,
    a different or shortened answer, auto-pick or any other state leaves the
    answer unconfirmed. The person can check the chat.
@@ -186,7 +186,7 @@ is going and what is unsure, so opening it again only chooses what is in
 front. Whether a send may go is decided in one place, the reducer. The view asks it
 to start the send and sends the message only when the reducer took it.
 
-The outbox keeps the original `expectedAskId` through
+The outbox keeps the original `ifAskId` through
 [model selection and Retry](../../../../design/conversation-handoffs.md).
 The window checks the listed ask before selection and dispatch. The
 [gateway checks the exact ask](../../../../design/agent-thread-tools.md)

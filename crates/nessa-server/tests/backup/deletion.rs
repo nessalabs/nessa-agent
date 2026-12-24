@@ -83,7 +83,7 @@ async fn revoked_grants_of_every_role_are_inventoried() {
     assert_eq!(facts.grants.len(), 1);
     let live = String::from_utf8(facts.grants[0].bytes.clone()).unwrap();
     assert!(live.contains("\"capabilities\":\"read+comment+drive\""));
-    assert!(live.contains("policyRevision"));
+    assert!(live.contains("revision"));
     assert!(live.contains("kept-party"));
 
     let source = GrantFences {
@@ -339,9 +339,9 @@ async fn a_skipped_credential_row_does_not_commit_fences() {
                 "principalId": "user:one",
                 "organizationId": "org",
                 "audienceId": "gateway",
-                "issuedAt": 1,
+                "issuedAtSeconds": 1,
                 "expiresAt": null,
-                "revokedAt": 9,
+                "revokedAtSeconds": 9,
                 "grants": [{"action": "machines.read", "resource": {"organizationId": "org", "id": "gateway"}}]
             }, "verifier": "SECRET-VERIFIER"},
             {"metadata": "not-a-credential"}

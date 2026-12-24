@@ -73,9 +73,9 @@ export default story(
       "the card to move again once the board is live",
     )
     const stored = await asApp(people, (client) =>
-      client.issues.get({ issue: opened.issueId }),
+      client.issues.get({ issueId: opened.issueId }),
     )
     assert.equal(stored.issue.status, "todo")
-    assert.equal(stored.issue.version, opened.version)
+    assert.equal(stored.issue.revision, opened.revision)
   },
 )

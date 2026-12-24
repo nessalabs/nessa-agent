@@ -130,7 +130,7 @@ async function sentWith(store: Store, source: FakeSource, sessionId: string) {
 
 describe("Send before the window knows which agent runs the chat", () => {
   const known = described as Parameters<typeof learnAgents>[0]
-  const forget = () => learnAgents({ ...known, agents: [] })
+  const forget = () => learnAgents({ ...known, items: [] })
   afterEach(() => learnAgents(known))
   const sendButton = () =>
     host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
@@ -243,7 +243,7 @@ describe("a pane's composer shows the model the next message is sent with", () =
       const { store, source } = await conversation()
       source.setModel = async () => {
         throw new WorkspaceModelError("unavailable", uncertain, {
-          code: "conversation_configuration_changed",
+          code: "session_setup_changed",
           message: "changed",
         })
       }

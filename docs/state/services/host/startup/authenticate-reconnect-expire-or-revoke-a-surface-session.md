@@ -36,8 +36,8 @@ stateDiagram-v2
     [*] --> Connecting
     Connecting --> Discovering: Native credential source
     Discovering --> Authenticating: Verified endpoint and assigned token
-    Authenticating --> CheckingHealth: ProductSessionReady
-    CheckingHealth --> Ready: Authorized server.health succeeds
+    Authenticating --> CheckingHealth: ConnectionReady
+    CheckingHealth --> Ready: Authorized gateway.getHealth succeeds
     CheckingHealth --> CheckingHealth: Socket dropped / client reconnects and asks again
     Discovering --> Backoff: Retryable transport failure
     Authenticating --> Backoff: Retryable connection failure

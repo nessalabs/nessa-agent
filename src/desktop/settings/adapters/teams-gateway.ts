@@ -61,10 +61,10 @@ export function teamsGateway({
   return {
     async list() {
       const { organization } = await connected()
-      const { revision, groups: listed } = await organization.listGroups()
+      const { revision, items: listed } = await organization.listGroups()
       return {
         revision,
-        teams: listed.map(({ id, parentId, name, memberCount }) => ({
+        teams: listed.map(({ groupId: id, parentId, name, memberCount }) => ({
           id,
           parentId,
           name,
@@ -74,13 +74,13 @@ export function teamsGateway({
     },
     async people(teamId) {
       const { organization } = await connected()
-      const [{ revision, members }, reaching] = await Promise.all([
+      const [{ revision, items: members }, reaching] = await Promise.all([
         organization.listGroupMembers({ groupId: teamId }),
         organization
           .listOwnerPeople({ owner: { kind: "group", id: teamId } })
           .catch(() => undefined),
       ])
-      const you = reaching?.people.find((person) => person.you)?.principalId
+      const you = reaching?.items.find((person) => person.you)?.principalId
       return members.map(({ principalId, membershipId, displayName }) => ({
         principalId,
         membershipId,
@@ -92,7 +92,11 @@ export function teamsGateway({
     },
     async create(revision, parentId, name) {
       const { organization } = await connected()
-      const made = await organization.createGroup({ revision, parentId, name })
+      const made = await organization.createGroup({
+        ifRevision: revision,
+        parentId,
+        name,
+      })
       return { id: made.groupId, revision: made.revision }
     },
     async change(revision, teamId, change) {
@@ -102,17 +106,19 @@ export function teamsGateway({
       return sendTeamChange(
         {
           rename: (at, groupId, name) =>
-            left(organization.renameGroup({ revision: at, groupId, name })),
+            left(organization.renameGroup({ ifRevision: at, groupId, name })),
           move: (at, groupId, parentId) =>
-            left(organization.moveGroup({ revision: at, groupId, parentId })),
+            left(organization.moveGroup({ ifRevision: at, groupId, parentId })),
           delete: (at, groupId) =>
-            left(organization.deleteGroup({ revision: at, groupId })),
+            left(organization.deleteGroup({ ifRevision: at, groupId })),
           addMember: (at, groupId, membershipId) =>
-            left(organization.addGroupMember({ revision: at, groupId, membershipId })),
+            left(organization.addGroupMember({ ifRevision: at, groupId, membershipId })),
           removeMember: (at, groupId, membershipId) =>
-            left(organization.removeGroupMember({ revision: at, groupId, membershipId })),
+            left(
+              organization.removeGroupMember({ ifRevision: at, groupId, membershipId }),
+            ),
           renamePerson: (at, principalId, displayName) =>
-            left(organization.renamePerson({ revision: at, principalId, displayName })),
+            left(organization.renamePerson({ ifRevision: at, principalId, displayName })),
         },
         revision,
         teamId,
@@ -122,7 +128,7 @@ export function teamsGateway({
     },
     async profiles(teamId) {
       const { organization } = await connected()
-      const { revision, profiles } = await organization.listAgentProfiles({
+      const { revision, items: profiles } = await organization.listAgentProfiles({
         ownerId: teamId,
       })
       return {
@@ -135,14 +141,14 @@ export function teamsGateway({
             agent: profile.agent,
             model: profile.model,
             access: profile.approvalMode,
-            bound: profile.boundConversations,
+            bound: profile.boundSessions,
           })),
       }
     },
     async saveProfile(revision, teamId, draft) {
       const { organization } = await connected()
       const saved = await organization.saveAgentProfile({
-        revision,
+        ifRevision: revision,
         ...(draft.id ? { profileId: draft.id } : {}),
         ownerId: teamId,
         name: draft.name,
@@ -156,15 +162,16 @@ export function teamsGateway({
     },
     async removeProfile(revision, profileId) {
       const { organization } = await connected()
-      return (await organization.deleteAgentProfile({ revision, profileId })).revision
+      return (await organization.deleteAgentProfile({ ifRevision: revision, profileId }))
+        .revision
     },
     async invited(after) {
       const { organization } = await connected()
       const { managed, source } = await organization.getMembershipSource()
       if (!managed) return { managed: false, reason: source ? "provider" : "local" }
       const read = await organization.listInvites(after === undefined ? {} : { after })
-      const invites = read.invites.map(
-        ({ inviteId, email, role, displayName, expiresAt }) => ({
+      const invites = read.items.map(
+        ({ inviteId, email, role, displayName, expiresAtSeconds: expiresAt }) => ({
           id: inviteId,
           email,
           role,
@@ -195,9 +202,11 @@ export function teamsGateway({
       })
     },
     async modelKeys(teamId) {
-      const { revision, keys, fallsBackToOrganization } = await (
-        await connected()
-      ).account.listModelKeys({ groupId: teamId })
+      const {
+        revision,
+        items: keys,
+        fallsBackToOrganization,
+      } = await (await connected()).account.listModelKeys({ groupId: teamId })
       return { revision, keys, fallsBackToOrganization }
     },
     async changeKey(revision, teamId, change) {

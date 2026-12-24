@@ -343,9 +343,7 @@ fn foreign_close_observation_preserves_actual_tls_child_failure_after_release_an
     .unwrap();
     let child = parent.open_product("phone-instance".into()).unwrap();
     child.wait_ready().unwrap();
-    let ticket = child
-        .request("conversation.list".into(), "{}".into())
-        .unwrap();
+    let ticket = child.request("sessions.list".into(), "{}".into()).unwrap();
     assert_eq!(ticket.wait().kind(), NativeProductCompletionKind::Uncertain);
     let observation = parent.close_observed();
     assert!(observation.released());

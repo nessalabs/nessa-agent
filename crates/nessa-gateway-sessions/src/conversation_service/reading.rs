@@ -22,14 +22,14 @@ impl ChatHistory for ServiceHistory {
         self.0
             .active_execution(chat.chat, chat.acting)
             .await
-            .map_err(not_answered(names::CONVERSATION_PEEK))
+            .map_err(not_answered(names::SESSIONS_GET_ACTIVE_TURN))
     }
 
     async fn transcript(&self, chat: Opened, pages: Pages) -> Result<TranscriptPage, NotRun> {
         let saying = pages.saying.as_deref();
         let method = match saying {
-            Some(_) => names::CONVERSATION_SEARCH_TRANSCRIPT,
-            None => names::CONVERSATION_READ_TRANSCRIPT,
+            Some(_) => names::SESSIONS_SEARCH_TRANSCRIPT,
+            None => names::SESSIONS_GET_TRANSCRIPT,
         };
         let (Opened { chat, acting }, Pages { before, most, .. }) = (&chat, &pages);
         self.0
@@ -47,13 +47,13 @@ impl ChatHistory for ServiceHistory {
         self.0
             .read_attachment(&chat.chat, &chat.acting, &file, offset)
             .await
-            .map_err(not_answered(names::CONVERSATION_READ_ATTACHMENT))
+            .map_err(not_answered(names::ATTACHMENTS_READ))
     }
 
     async fn who(&self, chat: Opened) -> Result<SessionIdentity, NotRun> {
         self.0
             .whoami(&chat.chat, &chat.acting)
             .await
-            .map_err(not_answered(names::CONVERSATION_WHOAMI))
+            .map_err(not_answered(names::SESSIONS_GET_IDENTITY))
     }
 }

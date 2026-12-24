@@ -28,7 +28,7 @@ modelCheck:
 # Check a change guide against a fresh listing
 
 The agent explains a change by writing a guide with `set_change_guide`; the
-owner can do the same with `changes.guide.set`. Both go through one check,
+owner can do the same with `changes.setGuide`. Both go through one check,
 described with the methods in [change review](../../../design/change-review.md).
 [#1568](https://github.com/nessalabs/nessa-agent/issues/1568) builds it.
 Status is proposed.
@@ -52,7 +52,7 @@ stateDiagram-v2
     [*] --> Waiting: guide arrives
     Waiting --> Joined: the next listing starts
     Joined --> Stored: listing ends, its version is the guide's
-    Joined --> Stale: listing ends, another version / guide_stale
+    Joined --> Stale: listing ends, another version / revision_moved
     Stored --> [*]
     Stale --> [*]
 ```
@@ -69,7 +69,7 @@ sequenceDiagram
     L-->>G: listing 1 ends (A), not shared with this guide
     G->>L: listing 2 starts
     L-->>G: listing 2 ends (B)
-    G-->>A: guide_stale, current version B
+    G-->>A: revision_moved, current version B
 ```
 
 ## Rules the model checks

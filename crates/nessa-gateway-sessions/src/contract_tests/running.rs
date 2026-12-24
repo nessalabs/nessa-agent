@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_conversation::application::{ConversationCaller, ConversationModelSelection};
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_session_view::view::{ConversationModelChangeEffect, ConversationReorderOutcome};
@@ -115,10 +115,7 @@ async fn a_model_is_changed_once(harness: &dyn RunningHarness) {
 
     assert_eq!(to("one", OTHER_MODEL).await, changed);
     assert_eq!(to("one", OTHER_MODEL).await, changed);
-    assert_eq!(
-        to("one", FIRST_MODEL).await,
-        unknown(Code::ApprovalRequestConflict)
-    );
+    assert_eq!(to("one", FIRST_MODEL).await, unknown(Code::RequestReused));
     assert_eq!(
         to("two", OTHER_MODEL).await,
         refused(Code::ModelChangeNotApplied)
@@ -165,7 +162,7 @@ async fn a_chat_may_do_more_unasked_only_when_told(harness: &dyn RunningHarness)
     );
     assert_eq!(
         to("one", ConversationApprovalMode::Ask).await,
-        unknown(Code::ApprovalRequestConflict)
+        unknown(Code::RequestReused)
     );
     asking
         .has(FIRST_MODEL, ConversationApprovalMode::Full)
@@ -257,7 +254,7 @@ async fn every_answer(harness: &dyn RunningHarness, by: impl Fn() -> Opened) -> 
 async fn nobody_runs_a_chat_that_is_not_theirs(harness: &dyn RunningHarness) {
     let asking = Asking::new(harness, "own").await;
     let nowhere = ConversationId::new("6ba7b810-9dad-41d1-80b4-00c04fd430c8").expect("an id");
-    let unseen = refused::<()>(Code::ConversationNotFound).unwrap_err();
+    let unseen = refused::<()>(Code::SessionNotFound).unwrap_err();
 
     for (chat, principal) in [(asking.chat.clone(), "other"), (nowhere, "own")] {
         let by = || Opened {
@@ -282,7 +279,7 @@ async fn a_request_without_an_id_runs_nothing(harness: &dyn RunningHarness) {
 
 async fn a_deleted_chat_says_it_is_deleted(harness: &dyn RunningHarness) {
     let asking = Asking::new(harness, "deleted").await;
-    let deleted = refused::<()>(Code::ConversationDeleted).unwrap_err();
+    let deleted = refused::<()>(Code::SessionDeleted).unwrap_err();
     let owner = harness.person("deleted", "delete");
     harness.delete(&owner, &asking.chat).await;
 

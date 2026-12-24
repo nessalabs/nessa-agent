@@ -28,7 +28,7 @@ import { everyVersion, sameAsk } from "../../src/client-steps.ts"
 
 const FILE = "trip.html"
 const OTHERS = ["Maya", "Sam"] as const
-const SAID_AGAIN = new Set(["publish_unconfirmed", "nessa_cloud_upstream_unavailable"])
+const SAID_AGAIN = new Set(["publish_unconfirmed", "cloud_unreachable"])
 
 type Building = BuiltPage & { readonly chat: string; readonly artifactId: string }
 
@@ -128,13 +128,18 @@ async function editsOfVersion(
   wanted: number,
 ): Promise<readonly string[]> {
   const { versions } = await everyVersion(client, {
-    conversationId: chat,
+    sessionId: chat,
     artifactId,
   })
   const found = versions.find(({ version }) => version === wanted)
   assert.ok(found, `version ${wanted} is kept`)
-  const { digest, mimeType, size } = found
-  const bytes = await client.files.read({ conversationId: chat, digest, mimeType, size })
+  const { digest, mediaType: mimeType, size } = found
+  const bytes = await client.files.read({
+    sessionId: chat,
+    digest,
+    mediaType: mimeType,
+    size,
+  })
   return editsIn(await bytes.text())
 }
 
@@ -177,7 +182,7 @@ const publishHere: Action = {
       artifactId,
       version: newest,
       pageId: page,
-      expectedChange: read.page.summary.change,
+      ifRevision: read.page.summary.revision,
     }
     const live = await asked(
       () => client.cloud.publishPage(...sameAsk(params)),
@@ -234,7 +239,7 @@ async function putDraftLive(
   const params = {
     requestId: randomUUID(),
     pageId,
-    expectedChange: page.summary.change,
+    ifRevision: page.summary.revision,
     release: page.draft.release,
     fromDraft: true,
   }
@@ -300,7 +305,7 @@ const copyIntoFolder: Action = {
     )
     assert.equal(copy === undefined, gone, "a copy goes into a folder that is there")
     if (copy === undefined) return
-    const { rows } = await client.artifacts.list({ folderId, sort: "newest" })
+    const { items: rows } = await client.artifacts.list({ folderId, sort: "newest" })
     assert.deepEqual(
       rows.map(({ artifactId }) => artifactId),
       [copy.artifactId],
@@ -410,7 +415,7 @@ const ownWorkIsOffered: Invariant = {
 export default modelRun({
   name: "builders-publish-in-any-order",
   rules: ["PAGEBUILD-003", "PAGEBUILD-005", "PAGEBUILD-009"],
-  needs: ["world.local", "records.read", "agent.mock", "artifact.versions"],
+  needs: ["world.local", "records.read", "agent.mock", "artifacts.listVersions"],
   world: {
     gateway: gateway.local(),
     records: [builtPageRecords],

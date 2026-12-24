@@ -1,6 +1,6 @@
 //! The `agents.mcpServers` block of `config.json`, the one reader and writer
 //! of its shape: what `AgentsConfig` parses at startup and what
-//! `mcpServers.save` and `mcpServers.remove` write back.
+//! `mcpServers.save` and `mcpServers.delete` write back.
 //!
 //! An entry is `{name, command, args?, enabled?, env?}`. One without
 //! `enabled` is on, and one without `env` has no variables of its own: that

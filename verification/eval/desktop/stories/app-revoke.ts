@@ -25,7 +25,7 @@ export default story(
     try {
       for (let index = 0; index < 3; index += 1) {
         const id = randomUUID()
-        await newChat(app, { conversationId: id, agent: AGENT })
+        await newChat(app, { sessionId: id, agent: AGENT })
         await startLongTurn(world, app, id, `keep working ${index}`, abort)
         await waitFor(
           () => activity(owner, "busy"),
@@ -46,7 +46,7 @@ export default story(
         "a call while they run is not held back",
       )
       await owner.plugins.revokeCredentials(
-        { appId: "busy" },
+        { pluginId: "busy" },
         { requestId: randomUUID() },
       )
       await waitFor(

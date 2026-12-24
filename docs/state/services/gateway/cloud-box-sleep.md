@@ -71,7 +71,7 @@ modelCheck:
 ---
 # Put a persistent cloud gateway to sleep
 
-A cloud box sleeps only once nothing can be cut off by its stop. The box service first drains the gateway inside the box: `server.drain` joins admitted commands, then closes admission and terminal opening only if nothing runs, in the same step that counts. It then saves a Stopping receipt, asks the cloud to stop the VM, and reads the VM's own state until the stop settles. A stop answers once it is asked, not once it is done, so only the VM's state says whether it took effect.
+A cloud box sleeps only once nothing can be cut off by its stop. The box service first drains the gateway inside the box: `gateway.drain` joins admitted commands, then closes admission and terminal opening only if nothing runs, in the same step that counts. It then saves a Stopping receipt, asks the cloud to stop the VM, and reads the VM's own state until the stop settles. A stop answers once it is asked, not once it is done, so only the VM's state says whether it took effect.
 
 ## Current behavior
 
@@ -84,7 +84,7 @@ stateDiagram-v2
     Drained --> Stopping: Stopping receipt saved, stop asked
     Stopping --> Sleeping: VM reads resting or gone
     Stopping --> Running: VM still runs past the deadline, gateway reopened
-    Stopping --> Stopping: Anything else, cloud_box_stopping
+    Stopping --> Stopping: Anything else, box_stopping
     Sleeping --> Running: Wake saves that the VM may run, then starts it
     Running --> Sleeping: The sweep reads it at rest, past the deadline of a start
     Sleeping --> Running: The sweep reads it running
@@ -92,12 +92,12 @@ stateDiagram-v2
 
 | Step | What happens |
 | --- | --- |
-| Drain | The box's helper runs `server.drain`. Busy, or any failure to ask, is not drained and nothing changes. A drain whose answer is lost is followed by a reopen. The gateway runs one `server.drain` or `server.reopen` at a time, so that reopen waits for the drain still under way and then undoes it. |
+| Drain | The box's helper runs `gateway.drain`. Busy, or any failure to ask, is not drained and nothing changes. A drain whose answer is lost is followed by a reopen. The gateway runs one `gateway.drain` or `gateway.reopen` at a time, so that reopen waits for the drain still under way and then undoes it. |
 | Stopping receipt | Saved before the stop is asked for, so a restart of the box service finds the stop and settles it before anything wakes the box. |
 | Stop | Boat archives the VM and Agent37 stops its instance. An error from the stop call is not trusted either way. |
-| Settle | The service reads the VM every 2 seconds. Resting or gone records Sleeping. A VM that carries another key, or none, isn't gone: it counts as running. A VM that is gone is found out by the next wake, which says so. Running past the 3-minute deadline, measured on the monotonic clock from when the stop was asked, records Running and reopens the gateway. Anything else past the deadline leaves Stopping and answers `cloud_box_stopping`. |
+| Settle | The service reads the VM every 2 seconds. Resting or gone records Sleeping. A VM that carries another key, or none, isn't gone: it counts as running. A VM that is gone is found out by the next wake, which says so. Running past the 3-minute deadline, measured on the monotonic clock from when the stop was asked, records Running and reopens the gateway. Anything else past the deadline leaves Stopping and answers `box_stopping`. |
 | Wake | "May run" is saved, with a fresh time, before the cloud is asked to start the VM, also when an earlier wake already saved it. So a wake that fails halfway leaves a box that says it may run, and that can be put to sleep again. A start whose answer was lost may still take effect, so a failed wake leaves the box recorded as one that may run, even if its VM reads at rest just then. A wake of a Stopping box settles it first, waiting a whole deadline again because a restored receipt has no monotonic start. It never starts a VM whose earlier stop could still take effect. The helper's `status` starts a stopped gateway, or reopens a drained one that kept running. |
-| Sweep | The sweep compares each listed box with its VM. A VM that rests is recorded asleep only once the record is older than the 3-minute deadline, so no start is still on its way. A VM that runs while its box says it sleeps, for example one started on the cloud's own site, is recorded as running. Pressing Sleep on a resting VM within that deadline answers `cloud_box_stopping`. |
+| Sweep | The sweep compares each listed box with its VM. A VM that rests is recorded asleep only once the record is older than the 3-minute deadline, so no start is still on its way. A VM that runs while its box says it sleeps, for example one started on the cloud's own site, is recorded as running. Pressing Sleep on a resting VM within that deadline answers `box_stopping`. |
 
 Only the helper starts the box's gateway, and only when the box service asks it to under the box's lock. So the drain lives in the gateway's memory. A gateway whose process ends while drained stays down until the next wake starts it. The negative control "Start the box gateway again outside the box service" shows what would break if anything else, such as an init system, restarted it.
 
@@ -137,4 +137,4 @@ The code is tested in three places:
 
 - the `sleep` tests of `cloud_boxes` cover asleep-only-at-rest, busy refusal, the reopen past the deadline, a wake waiting on an unsettled stop, a lost stop answer, a wake that failed halfway, a VM that never started, and one that started late.
 - `drain.rs` covers admission held while drained, a busy refusal, and retirement releasing a drain.
-- The terminal hub and `server.drain` socket tests cover terminals and the administrator-only grant.
+- The terminal hub and `gateway.drain` socket tests cover terminals and the administrator-only grant.

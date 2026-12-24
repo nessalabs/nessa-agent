@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest"
 import type {
-  ConversationPermission,
-  ConversationQuestion,
-  ConversationReviewEntry,
+  SessionPermission,
+  SessionQuestion,
+  SessionReviewEntry,
 } from "../generated/product.js"
 import {
   questionDetails,
@@ -12,17 +12,17 @@ import {
   type ReviewDetailsTimer,
 } from "./review-details.js"
 
-function entry(index: number): ConversationReviewEntry {
+function entry(index: number): SessionReviewEntry {
   return {
-    review: index.toString(16).padStart(32, "0"),
+    reviewId: index.toString(16).padStart(32, "0"),
     origin: "harness",
     toolName: "Write",
   }
 }
-function permission(id: string): ConversationPermission {
+function permission(id: string): SessionPermission {
   return {
-    review: "0".repeat(32),
-    executionId: "execution",
+    reviewId: "0".repeat(32),
+    turnId: "execution",
     permissionId: id,
     toolId: "tool",
     title: "Write",
@@ -78,13 +78,13 @@ it("reads a review that failed again with a doubling wait while it is listed, an
   expect(waited).toEqual([1000, 2000, 4000, 8000, 16_000])
   expect(details.details()[0]!.state).toBe("failed")
   // A person asks again: at once, and the wait starts over.
-  details.retry(entry(1).review)
+  details.retry(entry(1).reviewId)
   expect(details.details()[0]!.state).toBe("loading")
   expect(clock.waits.size).toBe(0)
   await settled()
   const loaded = details.details()[0]!
   expect(loaded.state).toBe("loaded")
-  expect(loaded.state === "loaded" && loaded.shown.permissionId).toBe(entry(1).review)
+  expect(loaded.state === "loaded" && loaded.shown.permissionId).toBe(entry(1).reviewId)
   expect(read).toHaveBeenCalledTimes(7)
   expect(clock.waits.size).toBe(0)
   details.dispose()
@@ -93,7 +93,7 @@ it("reads a review that failed again with a doubling wait while it is listed, an
 it("never waits longer than the most, and lets a review go once it is no longer listed", async () => {
   const clock = manualTimer()
   const read = vi.fn(
-    async (_review: string, _signal: AbortSignal): Promise<ConversationPermission> => {
+    async (_review: string, _signal: AbortSignal): Promise<SessionPermission> => {
       throw new Error("unavailable")
     },
   )
@@ -123,8 +123,8 @@ it("reads every listed review, the most a view lists, each once, and leaves noth
   const signals: AbortSignal[] = []
   const read = vi.fn((review: string, signal: AbortSignal) => {
     signals.push(signal)
-    return review === entry(0).review
-      ? new Promise<ConversationPermission>(() => {})
+    return review === entry(0).reviewId
+      ? new Promise<SessionPermission>(() => {})
       : Promise.resolve(permission(review))
   })
   const changed = vi.fn()
@@ -137,7 +137,7 @@ it("reads every listed review, the most a view lists, each once, and leaves noth
   expect(details.details().filter((detail) => detail.state === "loaded")).toHaveLength(
     143,
   )
-  expect(details.get(entry(0).review)?.state).toBe("loading")
+  expect(details.get(entry(0).reviewId)?.state).toBe("loading")
   details.dispose()
   expect(signals[0]!.aborted).toBe(true)
   expect(clock.waits.size).toBe(0)
@@ -147,9 +147,9 @@ it("reads every listed review, the most a view lists, each once, and leaves noth
 it("reads each listed question by its own key, as reviews are read, and lets one go once answered", async () => {
   const clock = manualTimer()
   const key = (index: number) => index.toString(16).padStart(32, "0")
-  const question = (asked: string): ConversationQuestion => ({
-    question: asked,
-    executionId: "execution",
+  const question = (asked: string): SessionQuestion => ({
+    questionSetId: asked,
+    turnId: "execution",
     questionId: `ask-${asked}`,
     message: "Which?",
     questions: [],
@@ -167,7 +167,7 @@ it("reads each listed question by its own key, as reviews are read, and lets one
     listed.map((entry) => entry.question),
   )
   const loaded = details.get(key(3))
-  expect(loaded?.state === "loaded" && loaded.shown.question).toBe(key(3))
+  expect(loaded?.state === "loaded" && loaded.shown.questionSetId).toBe(key(3))
   details.follow(listed.slice(1))
   expect(details.get(key(0))).toBeUndefined()
   expect(details.details()).toHaveLength(7)

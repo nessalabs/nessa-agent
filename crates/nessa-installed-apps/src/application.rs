@@ -30,7 +30,7 @@ use nessa_auth::application::app_credential::{AppCredentials, AppRights};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use uuid::Uuid;
 
 use super::records::AppRecords;
@@ -85,7 +85,7 @@ pub enum AppsError {
     PackageTooLarge,
     ReviewStale,
     AlreadyInstalled,
-    /// As many apps are installed as `apps.installed` can list.
+    /// As many apps are installed as `plugins.list` can list.
     LimitReached,
     NotInstalled,
     StorageUnavailable,
@@ -107,7 +107,7 @@ pub enum AppsError {
     PermissionNotRequested,
 }
 
-/// The most apps one gateway keeps: as many as `apps.installed` answers
+/// The most apps one gateway keeps: as many as `plugins.list` answers
 /// (`maxItems` in the protocol). An install past it is refused, so the list
 /// always fits.
 pub const MAX_INSTALLED_APPS: usize = 256;
@@ -128,7 +128,7 @@ pub struct CatalogueEntry {
     pub digest: String,
     pub description: Option<String>,
     pub trust: VersionTrust,
-    pub requested_capabilities: Vec<AppRight>,
+    pub requested_capabilities: Vec<PluginRight>,
     pub desktop: Vec<DesktopRequest>,
     pub replaces: Option<String>,
 }
@@ -202,7 +202,7 @@ pub struct Review {
     pub digest: String,
     /// What the app asks to do in Nessa, in a fixed order. Installing it
     /// approves exactly these.
-    pub requested_capabilities: Vec<AppRight>,
+    pub requested_capabilities: Vec<PluginRight>,
     /// A dynamic app's program: its entry, and what runs it. None for a
     /// static app.
     pub server: Option<(String, ServerRuntime)>,
@@ -240,11 +240,11 @@ impl Review {
     }
 }
 
-fn requested(package: &VerifiedPackage) -> Vec<AppRight> {
+fn requested(package: &VerifiedPackage) -> Vec<PluginRight> {
     requested_of(package.manifest())
 }
 
-pub(super) fn requested_of(manifest: &PackageManifest) -> Vec<AppRight> {
+pub(super) fn requested_of(manifest: &PackageManifest) -> Vec<PluginRight> {
     manifest.requested_capabilities().iter().copied().collect()
 }
 
@@ -252,7 +252,7 @@ fn asks_of(package: &VerifiedPackage) -> Vec<&'static str> {
     let desktop = package.manifest().desktop();
     requested(package)
         .into_iter()
-        .map(AppRight::as_str)
+        .map(PluginRight::as_str)
         .chain(
             DesktopRequest::ALL
                 .into_iter()
@@ -268,7 +268,7 @@ pub struct IssuedAppCredential {
     pub credential_id: String,
     pub secret: String,
     pub expires_at: u64,
-    pub rights: Vec<AppRight>,
+    pub rights: Vec<PluginRight>,
 }
 
 /// Why the credential store refused.
@@ -385,13 +385,13 @@ pub trait AppProjects: Send + Sync {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SetupChoice {
-    pub turned_off: Option<Vec<AppRight>>,
+    pub turned_off: Option<Vec<PluginRight>>,
     pub sidebar: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeptChoice {
-    pub turned_off: Vec<AppRight>,
+    pub turned_off: Vec<PluginRight>,
     pub sidebar: bool,
 }
 
@@ -409,15 +409,15 @@ pub struct Installed {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppPermissions {
-    pub requested: Vec<AppRight>,
-    pub turned_off: Vec<AppRight>,
+    pub requested: Vec<PluginRight>,
+    pub turned_off: Vec<PluginRight>,
 }
 
 impl AppPermissions {
     pub(super) fn chosen(
         &self,
-        requested: Vec<AppRight>,
-        turned_off: Option<Vec<AppRight>>,
+        requested: Vec<PluginRight>,
+        turned_off: Option<Vec<PluginRight>>,
     ) -> Self {
         let turned_off = turned_off.unwrap_or_else(|| {
             let still_on: Vec<_> = self
@@ -433,15 +433,15 @@ impl AppPermissions {
         Self::of(requested, &turned_off)
     }
 
-    pub(super) fn stored(requested: Vec<AppRight>, turned_off: &[String]) -> Self {
+    pub(super) fn stored(requested: Vec<PluginRight>, turned_off: &[String]) -> Self {
         let turned_off: Vec<_> = turned_off
             .iter()
-            .filter_map(|name| AppRight::named(name))
+            .filter_map(|name| PluginRight::named(name))
             .collect();
         Self::of(requested, &turned_off)
     }
 
-    pub(super) fn of(requested: Vec<AppRight>, turned_off: &[AppRight]) -> Self {
+    pub(super) fn of(requested: Vec<PluginRight>, turned_off: &[PluginRight]) -> Self {
         let turned_off = requested
             .iter()
             .copied()
@@ -453,7 +453,7 @@ impl AppPermissions {
         }
     }
 
-    pub(super) fn turned(&self, permission: AppRight, on: bool) -> Self {
+    pub(super) fn turned(&self, permission: PluginRight, on: bool) -> Self {
         let mut turned_off = self.turned_off.clone();
         if on {
             turned_off.retain(|each| !permission.includes(*each));
@@ -463,7 +463,7 @@ impl AppPermissions {
         Self::of(self.requested.clone(), &turned_off)
     }
 
-    pub fn on(&self) -> Vec<AppRight> {
+    pub fn on(&self) -> Vec<PluginRight> {
         self.requested
             .iter()
             .copied()
@@ -495,7 +495,7 @@ pub trait AppStore: AppRecords + Send {
         &mut self,
         package: &VerifiedPackage,
         install_id: &str,
-        turned_off: &[AppRight],
+        turned_off: &[PluginRight],
     ) -> Result<AppSetup, StoreRefusal>;
     fn setup(&mut self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreRefusal>;
     fn record_step(
@@ -509,7 +509,7 @@ pub trait AppStore: AppRecords + Send {
     fn set_turned_off(
         &mut self,
         app: &ExtensionAppId,
-        turned_off: &[AppRight],
+        turned_off: &[PluginRight],
     ) -> Result<AppSetup, StoreRefusal>;
     fn inventory(&mut self) -> Result<Vec<Installed>, StoreRefusal>;
     fn set_mounted(
@@ -742,7 +742,7 @@ pub enum UpdateApprover {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateApproval {
     pub reviewed_digest: String,
-    pub turned_off: Option<Vec<AppRight>>,
+    pub turned_off: Option<Vec<PluginRight>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -754,8 +754,8 @@ pub enum UpdateOutcome {
     },
     Asked {
         review: Review,
-        turned_off: Vec<AppRight>,
-        added: Vec<AppRight>,
+        turned_off: Vec<PluginRight>,
+        added: Vec<PluginRight>,
     },
 }
 
@@ -990,13 +990,13 @@ impl InstalledApps {
         let named = |names: &[String]| -> Vec<_> {
             names
                 .iter()
-                .filter_map(|name| AppRight::named(name))
+                .filter_map(|name| PluginRight::named(name))
                 .collect()
         };
         let (requested_before, requested) = &renamed.requested;
         let after = AppPermissions::stored(named(requested), &renamed.turned_off.1);
         let spelled =
-            |rights: &[AppRight]| rights.iter().map(|each| each.as_str().to_owned()).collect();
+            |rights: &[PluginRight]| rights.iter().map(|each| each.as_str().to_owned()).collect();
         self.record_upgrade(
             &operation_id,
             &renamed.app,
@@ -1296,7 +1296,7 @@ impl InstalledApps {
         conversations: Option<&dyn AppConversations>,
         request_id: String,
         app: ExtensionAppId,
-        permission: AppRight,
+        permission: PluginRight,
         on: bool,
     ) -> Result<AppPermissions, AppsError> {
         let _change = self.changes.lock().await;
@@ -2854,7 +2854,7 @@ pub fn reason(error: AppsError) -> &'static str {
         AppsError::Blocked => "blocked",
         AppsError::TeamRulesFull => "team_rules_full",
         AppsError::SourceMissing => "source_missing",
-        AppsError::RequestConflict => "request_conflict",
+        AppsError::RequestConflict => "request_reused",
         AppsError::PermissionNotRequested => "permission_not_requested",
     }
 }

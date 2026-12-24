@@ -2,8 +2,8 @@
  * Auto-pick on a waiting decision: when the gateway sends its recommended
  * choice for the person, with a button that holds it ("Wait for me") and one
  * that lets it go again; and, once it picked, "Change my answer". The
- * gateway owns the deadline and the pick (`conversation.decisions`,
- * `conversation.pauseAutoPick`); this only says it and asks for a pause.
+ * gateway owns the deadline and the pick (`sessions.listDecisions`,
+ * `decisions.setAutoPick`); this only says it and asks for a pause.
  */
 import { useEffect, useState } from "react"
 import { Button } from "@nessa-ui/react/button"

@@ -52,7 +52,8 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChanges {
           const steps = client.artifacts.follow(artifactId, { ...options, signal })
           for await (const { changes } of steps) {
             wait = ports.retryMs
-            for (const { change } of changes) tell({ kind: "changed", key, change })
+            for (const { revision: change } of changes)
+              tell({ kind: "changed", key, change })
           }
         }
         await withOrWithoutChat(

@@ -69,10 +69,17 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
         await here()
       ).listCopies({
         computerId,
-        ...(after === undefined ? {} : { cursor: after }),
+        ...(after === undefined ? {} : { after: after }),
       })
-      const found = page.copies.map(
-        ({ artifactId, name, mimeType, size, version, copiedAt }): CopyRow => ({
+      const found = page.items.map(
+        ({
+          artifactId,
+          name,
+          mediaType: mimeType,
+          size,
+          version,
+          copiedAtMs: copiedAt,
+        }): CopyRow => ({
           computerId,
           artifactId,
           version,
@@ -104,7 +111,7 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
     standing: () =>
       answered(async (): Promise<CopiesStanding> => {
         const api = await here()
-        const { lastCopiedAt, ...status } = await api.getCopyStatus()
+        const { lastCopiedAtMs: lastCopiedAt, ...status } = await api.getCopyStatus()
         if (isMoving[status.state]) sawMoving()
         const others = status.state === "off" ? [] : await computersOf(api)
         return {
@@ -179,9 +186,9 @@ async function computersOf(api: Api): Promise<readonly CopyComputer[]> {
   let after: string | undefined
   do {
     const answer = await api.listCopyComputers(
-      after === undefined ? {} : { cursor: after },
+      after === undefined ? {} : { after: after },
     )
-    found.push(...answer.computers.map(anotherComputer))
+    found.push(...answer.items.map(anotherComputer))
     after = answer.next
   } while (after !== undefined)
   return found
@@ -191,7 +198,7 @@ function anotherComputer({
   computerId,
   name,
   copies,
-  lastCopiedAt,
+  lastCopiedAtMs: lastCopiedAt,
 }: ComputerWithCopies): CopyComputer {
   return {
     computerId,
@@ -256,27 +263,27 @@ const copiesRefusal = refusalAmong(CopiesErrorCode)
 
 const refusals: Readonly<Record<CopiesErrorCode, CloudRefusalKind>> = {
   [CopiesErrorCode.VaultLocked]: "locked",
-  [CopiesErrorCode.NessaCloudNotConfigured]: "not_available",
-  [CopiesErrorCode.NessaCloudNotConnected]: "signed_out",
-  [CopiesErrorCode.NessaCloudUpstreamUnavailable]: "unavailable",
+  [CopiesErrorCode.CloudNotSetUp]: "not_available",
+  [CopiesErrorCode.CloudNotConnected]: "signed_out",
+  [CopiesErrorCode.CloudUnreachable]: "unavailable",
   [CopiesErrorCode.AccountKeyMissing]: "locked",
   [CopiesErrorCode.ArtifactNotFound]: "gone",
   [CopiesErrorCode.ComputerNotFound]: "gone",
   [CopiesErrorCode.CopyNotFound]: "gone",
   [CopiesErrorCode.NotCopyable]: "not_available",
-  [CopiesErrorCode.RequestConflict]: "changed_since",
+  [CopiesErrorCode.RequestReused]: "changed_since",
   [CopiesErrorCode.CopyUnreadable]: "not_available",
-  [CopiesErrorCode.CopiesStorageUnavailable]: "unavailable",
+  [CopiesErrorCode.Unavailable]: "unavailable",
 }
 
 const beforeTheCopies: ReadonlyMap<string | undefined, CloudRefusal> = new Map([
-  ["forbidden", { kind: "not_your_account" }],
+  ["not_allowed", { kind: "not_your_account" }],
   ["invalid_request", { kind: "malformed" }],
-  ["temporarily_unavailable", { kind: "unavailable" }],
+  ["busy", { kind: "unavailable" }],
 ])
 
 function isSomebodyElses(cause: unknown): boolean {
-  return refusalCode(cause) === "forbidden"
+  return refusalCode(cause) === "not_allowed"
 }
 
 function kindOf(cause: unknown): CloudRefusal {

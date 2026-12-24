@@ -24,8 +24,8 @@ use nessa_auth::application::session::SessionKind;
 use nessa_gateway_frame::ConnectionId;
 use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
 #[cfg(test)]
-use nessa_product_values::shapes::wire_shape_product_session_ready;
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::wire_shape_connection_ready;
+use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_protocol::protocol::{
     unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES,
 };
@@ -223,7 +223,7 @@ async fn serve_authenticated<S>(
     let (close_send, close_receive) = oneshot::channel();
     // Why this owner ended the session, if it chose to. Sent once, after the
     // loop, on its own slot (#979).
-    let mut close: Option<SessionCloseReason> = None;
+    let mut close: Option<ConnectionCloseReason> = None;
     let (refusal_send, refusal_receive) = mpsc::channel(REFUSAL_LANE);
     let (ordinary_send, ordinary_receive) = mpsc::channel(limits.ordinary_lane());
     let (record_send, record_receive) = mpsc::channel(RECORD_LANE);
@@ -399,14 +399,14 @@ async fn serve_authenticated<S>(
                     }
                     Ok(Ok(())) | Err(_) => {
                         tracing::error!(%connection, "review snapshot publisher ended unexpectedly");
-                        SessionCloseReason::TemporaryUnavailable
+                        ConnectionCloseReason::TemporaryUnavailable
                     }
                 };
                 close = Some(reason);
                 break;
             }
             _ = state.closed() => {
-                close = Some(SessionCloseReason::TemporaryUnavailable);
+                close = Some(ConnectionCloseReason::TemporaryUnavailable);
                 break;
             }
             Some(result) = requests.next(), if !requests.is_empty() => {
@@ -444,7 +444,7 @@ async fn serve_authenticated<S>(
                 None
             }
             _ = &mut expiry => {
-                close = Some(SessionCloseReason::CredentialExpired);
+                close = Some(ConnectionCloseReason::CredentialExpired);
                 break;
             }
             current = async { refresh.as_mut().expect("refresh selected while pending").await }, if refresh.is_some() => {
@@ -705,16 +705,16 @@ async fn serve_authenticated<S>(
                 Ok((message, class, slot, record_work, mount_guard))
             } else {
                 let frame = admitted.request().frame();
-                let closes =
-                    frame.method == nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE;
+                let closes = frame.method
+                    == nessa_contract_work::methods::names::ISSUE_PROVIDERS_CLOSE_ISSUE;
                 let request = frame.id.clone();
                 let board = (closes
-                    || frame.method == "issue.list"
-                        && (frame.params.get("providerSourceVersion").is_some()
+                    || frame.method == "issues.list"
+                        && (frame.params.get("ifSourceRevision").is_some()
                             || frame.params.get("providerReviewsFor").is_some()
                             || frame.params.get("providerDiscussionFor").is_some()))
                 .then(|| frame.params.clone());
-                let refreshing = admitted.request().frame().method == "session.refresh";
+                let refreshing = admitted.request().frame().method == "connection.refresh";
                 let message = dispatch_on(
                     &request_state,
                     &request_session,
@@ -727,7 +727,7 @@ async fn serve_authenticated<S>(
                 )
                 .await;
                 if refreshing && refused_with(&message, super::session_refresh::UNCONFIRMED) {
-                    return Err(SessionCloseReason::TemporaryUnavailable);
+                    return Err(ConnectionCloseReason::TemporaryUnavailable);
                 }
                 let response = match (board, message) {
                     (Some(params), OutgoingMessage::Response(response)) if response.ok => {
@@ -798,7 +798,7 @@ async fn serve_authenticated<S>(
     }
 }
 
-const FULL: &str = "temporarily_unavailable";
+const FULL: &str = "busy";
 
 pub(super) fn valid_product_request(frame: &RequestFrame) -> bool {
     frame.kind == "req" && !frame.id.is_empty() && frame.id.len() <= 256
@@ -859,7 +859,7 @@ async fn dispatch_on(
         super::request_runs::answered(&run, &method, answering, |answer| Some(answer)).await;
     let response = from_handler(&method, answered);
     super::conversation::trace_refused_command(&method, &response);
-    if let Some(journal) = journal.filter(|_| refused_with(&response, "forbidden")) {
+    if let Some(journal) = journal.filter(|_| refused_with(&response, "not_allowed")) {
         journal.denied(session, &method);
     }
     response
@@ -886,7 +886,7 @@ async fn answer_request(
     if frame.method == PRODUCT_HANDSHAKE_METHOD {
         return nothing_done(&frame.id, "already_authenticated");
     }
-    if frame.method == "auth.session" {
+    if frame.method == "connection.get" {
         if let Err(code) = super::owner_phone::admit_method(state, &session, &frame.method).await {
             return nothing_done(&frame.id, code);
         }
@@ -898,7 +898,7 @@ async fn answer_request(
         }
         return bounded_success(&frame.id, &session_ready(state, &session, &standing));
     }
-    if frame.method == "session.refresh" {
+    if frame.method == "connection.refresh" {
         return super::session_refresh::answer(state, session_of_socket, frame).await;
     }
     match super::read_access::admit_request(state, &session, frame).await {
@@ -907,7 +907,7 @@ async fn answer_request(
             match Authorized::new(request) {
                 Some(authorized) => dispatch_authorized(authorized),
                 // Authorization refuses a method the manifest lacks first.
-                None => nothing_done(&id, "unknown_method"),
+                None => nothing_done(&id, "not_supported"),
             }
         }
         Err(code) => nothing_done(&frame.id, code),
@@ -919,23 +919,23 @@ fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
     let frame = authorized.into_frame();
     match method {
         super::areas::answered_by_an_area!()
-        | ProductMethod::ConversationRecordsHead
-        | ProductMethod::ConversationRecordsPage
-        | ProductMethod::ConversationCatalogueHead
-        | ProductMethod::ConversationCatalogueManifest
-        | ProductMethod::ConversationCatalogueResolve => failure(&frame.id, "unknown_method"),
-        ProductMethod::TabOpen => nothing_done(&frame.id, "forbidden"),
-        ProductMethod::SessionAuthenticate
-        | ProductMethod::AuthSession
-        | ProductMethod::SessionRefresh
+        | ProductMethod::SessionsGetRecordsHead
+        | ProductMethod::SessionsListRecords
+        | ProductMethod::SessionsGetCatalogHead
+        | ProductMethod::SessionsListCatalog
+        | ProductMethod::SessionsGetCatalogEntry => failure(&frame.id, "not_supported"),
+        ProductMethod::WindowOpenTab => nothing_done(&frame.id, "not_allowed"),
+        ProductMethod::ConnectionAuthenticate
+        | ProductMethod::ConnectionGet
+        | ProductMethod::ConnectionRefresh
         | ProductMethod::AgentsFollow
-        | ProductMethod::ConversationFollowEvents
-        | ProductMethod::ConversationFollowView
-        | ProductMethod::ConversationFollowList
+        | ProductMethod::SessionsFollow
+        | ProductMethod::SessionsFollowView
+        | ProductMethod::SessionsFollowList
         | ProductMethod::FollowsStop
         | ProductMethod::GrantsFollow
-        | ProductMethod::IssueFollow
-        | ProductMethod::ArtifactFollow => nothing_done(&frame.id, "unknown_method"),
+        | ProductMethod::IssuesFollow
+        | ProductMethod::ArtifactsFollow => nothing_done(&frame.id, "not_supported"),
     }
 }
 
@@ -980,7 +980,7 @@ pub(super) fn bounded(id: &str, response: OutgoingMessage) -> OutgoingMessage {
     if fits(&response) {
         response
     } else {
-        failure(id, "response_too_large")
+        failure(id, "too_large")
     }
 }
 
@@ -1047,7 +1047,7 @@ mod tests {
     use nessa_product_values::ProductLane;
     use nessa_product_values::{
         limits::{MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES},
-        shapes::SessionTermination,
+        shapes::ConnectionEnded,
     };
     use nessa_timer::clock::{timeout, timeout_at, Instant};
     use std::task::Poll;
@@ -1055,7 +1055,7 @@ mod tests {
     use tokio::sync::OwnedSemaphorePermit;
 
     /// A writer's close slot whose owner ended without a reason.
-    fn no_close() -> oneshot::Receiver<SessionCloseReason> {
+    fn no_close() -> oneshot::Receiver<ConnectionCloseReason> {
         oneshot::channel().1
     }
 
@@ -1103,7 +1103,7 @@ mod tests {
         MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
     };
     use nessa_contract_sessions::shapes::{
-        ConversationRecordsPageResult, RecordPageRequest, RecordWireRecord,
+        RecordPageRequest, RecordWireRecord, SessionsListRecordsResult,
     };
     use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
     use nessa_product_values::shapes::RecordScope;
@@ -1320,7 +1320,10 @@ mod tests {
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(advertised, runtime);
         for method in PRODUCT_READY_METHODS {
-            if matches!(*method, "auth.session" | "session.refresh" | "follows.stop") {
+            if matches!(
+                *method,
+                "connection.get" | "connection.refresh" | "follows.stop"
+            ) {
                 continue;
             }
             assert!(
@@ -1331,7 +1334,7 @@ mod tests {
     }
 
     /// The removed change-watch methods are not part of the product: on an
-    /// authenticated socket each is refused `unknown_method` by the ordinary
+    /// authenticated socket each is refused `not_supported` by the ordinary
     /// dispatch path, and the socket stays open for the next request.
     #[tokio::test]
     async fn a_removed_watch_method_is_refused_as_unknown() {
@@ -1363,9 +1366,9 @@ mod tests {
             let refused = response(&mut peer).await;
             assert_eq!(refused["id"], method, "{refused}");
             assert_eq!(refused["ok"], false, "{refused}");
-            assert_eq!(refused["error"]["code"], "unknown_method", "{refused}");
+            assert_eq!(refused["error"]["code"], "not_supported", "{refused}");
         }
-        request(&peer, "health", "server.health");
+        request(&peer, "health", "gateway.getHealth");
         let health = response(&mut peer).await;
         assert_eq!(health["id"], "health", "{health}");
         assert_eq!(health["ok"], true, "{health}");
@@ -1388,7 +1391,7 @@ mod tests {
         };
         assert_eq!(
             close.code,
-            SessionCloseReason::TemporaryUnavailable.web_socket_code()
+            ConnectionCloseReason::TemporaryUnavailable.web_socket_code()
         );
         timeout(Duration::from_secs(1), task)
             .await
@@ -1598,14 +1601,17 @@ mod tests {
         );
         let state = state.with_permission_rules(board.clone());
         let session = authenticate(&state).await;
-        let mut list = request("list", "conversation.permissionRules");
+        let mut list = request("list", "permissionRules.list");
         list.params = json!({ "requestId": "list" });
-        assert_eq!(code_of(dispatch(&state, &session, list).await), "forbidden");
-        let mut revoke = request("revoke", "conversation.revokePermissionRule");
+        assert_eq!(
+            code_of(dispatch(&state, &session, list).await),
+            "not_allowed"
+        );
+        let mut revoke = request("revoke", "permissionRules.revoke");
         revoke.params = json!({ "requestId": "revoke", "ruleId": rule_id });
         assert_eq!(
             code_of(dispatch(&state, &session, revoke).await),
-            "forbidden"
+            "not_allowed"
         );
         assert_eq!(board.list(RulePrincipal::Owner).unwrap().len(), 1);
         *authority.snapshot.lock().unwrap() = snapshot_with(
@@ -1613,7 +1619,7 @@ mod tests {
             MembershipStatus::Active,
             &nessa_types::permissions::work_and(&[]),
         );
-        let mut list = request("list-owner", "conversation.permissionRules");
+        let mut list = request("list-owner", "permissionRules.list");
         list.params = json!({ "requestId": "list-owner" });
         let OutgoingMessage::Response(response) = dispatch(&state, &session, list).await else {
             panic!("response expected");
@@ -1719,7 +1725,7 @@ mod tests {
         )
         .await;
         assert_eq!(one_grant.reviews.len(), 1);
-        assert_eq!(one_grant.reviews[0].conversation_id, id_a);
+        assert_eq!(one_grant.reviews[0].session_id, id_a);
         assert_eq!(one_grant.reviews[0].tool, "Bash");
 
         let paired_admin = member_sees(
@@ -1731,7 +1737,7 @@ mod tests {
         )
         .await;
         assert_eq!(paired_admin.reviews.len(), 1);
-        assert_eq!(paired_admin.reviews[0].conversation_id, id_a);
+        assert_eq!(paired_admin.reviews[0].session_id, id_a);
         assert_eq!(paired_admin.reviews[0].tool, "Bash");
 
         let owns_one = member_sees(
@@ -1743,7 +1749,7 @@ mod tests {
         )
         .await;
         assert_eq!(owns_one.reviews.len(), 1);
-        assert_eq!(owns_one.reviews[0].conversation_id, id_a);
+        assert_eq!(owns_one.reviews[0].session_id, id_a);
         assert_eq!(owns_one.reviews[0].tool, "Bash");
     }
 
@@ -1797,7 +1803,7 @@ mod tests {
                 };
                 assert_eq!(
                     event.event,
-                    nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING
+                    nessa_contract_sessions::events::REVIEWS_WAITING_CHANGED
                 );
                 let payload: PermissionReviewWaiting =
                     serde_json::from_value(event.payload).unwrap();
@@ -1838,7 +1844,7 @@ mod tests {
                 sequence = next;
                 let mut ids: Vec<_> = reviews
                     .iter()
-                    .map(|review| review.conversation_id.as_str())
+                    .map(|review| review.session_id.as_str())
                     .collect();
                 ids.sort_unstable();
                 assert_eq!(ids, expected);
@@ -1858,8 +1864,8 @@ mod tests {
             let Message::Close(Some(frame)) = peer.message().await else {
                 panic!("disabled membership closes the live connection")
             };
-            let termination: SessionTermination = serde_json::from_str(&frame.reason).unwrap();
-            assert_eq!(termination.code, SessionCloseReason::AuthorizationLost);
+            let termination: ConnectionEnded = serde_json::from_str(&frame.reason).unwrap();
+            assert_eq!(termination.code, ConnectionCloseReason::AuthorizationLost);
             task.await.unwrap();
         }
     }
@@ -1918,7 +1924,7 @@ mod tests {
             };
             assert_eq!(
                 event.event,
-                nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING
+                nessa_contract_sessions::events::REVIEWS_WAITING_CHANGED
             );
             let payload: PermissionReviewWaiting = serde_json::from_value(event.payload).unwrap();
             (event.state_version, payload.reviews.len())
@@ -2427,7 +2433,7 @@ mod tests {
 
             let accepted = notice_snapshot(board.clone(), state, session).await;
             assert_eq!(accepted.reviews.len(), 1);
-            assert_eq!(accepted.reviews[0].conversation_id, id_a);
+            assert_eq!(accepted.reviews[0].session_id, id_a);
             assert_eq!(accepted.reviews[0].tool, "Bash");
             assert!(policy.asked() > 0, "the correlated counterpart asks Cedar");
         }
@@ -2530,11 +2536,11 @@ mod tests {
             .filter(|method| matches!(ResponseClass::for_method(method), ResponseClass::Record))
             .collect::<std::collections::BTreeSet<_>>();
         let expected = [
-            "conversation.recordsHead",
-            "conversation.recordsPage",
-            "conversation.catalogueHead",
-            "conversation.catalogueManifest",
-            "conversation.catalogueResolve",
+            "sessions.getRecordsHead",
+            "sessions.listRecords",
+            "sessions.getCatalogHead",
+            "sessions.listCatalog",
+            "sessions.getCatalogEntry",
         ]
         .into_iter()
         .collect::<std::collections::BTreeSet<_>>();
@@ -2573,7 +2579,7 @@ mod tests {
             let OutgoingMessage::Response(response) = *message else {
                 panic!("{method}: refusal expected");
             };
-            assert_eq!(response.error.unwrap().code, "forbidden", "{method}");
+            assert_eq!(response.error.unwrap().code, "not_allowed", "{method}");
             let grant = grants[method]["grant"]
                 .as_str()
                 .unwrap_or_else(|| panic!("{method} has no manifest grant"));
@@ -2610,13 +2616,13 @@ mod tests {
             "generation": "1",
         });
         match method {
-            "conversation.recordsHead" => json!({
-                "conversationId": conversation_id,
+            "sessions.getRecordsHead" => json!({
+                "sessionId": conversation_id,
                 "receiverId": "receiver",
                 "accessEpoch": "3",
             }),
-            "conversation.recordsPage" => json!({
-                "conversationId": conversation_id,
+            "sessions.listRecords" => json!({
+                "sessionId": conversation_id,
                 "accessEpoch": "3",
                 "request": {
                     "scope": scope,
@@ -2627,15 +2633,15 @@ mod tests {
                     "maxRecordBytes": MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
                 },
             }),
-            "conversation.catalogueHead" => json!({
+            "sessions.getCatalogHead" => json!({
                 "receiverId": "receiver",
                 "accessEpoch": "3",
             }),
-            "conversation.catalogueManifest" => json!({
+            "sessions.listCatalog" => json!({
                 "accessEpoch": "3",
                 "request": { "pass": pass, "maxEntries": 1 },
             }),
-            "conversation.catalogueResolve" => json!({
+            "sessions.getCatalogEntry" => json!({
                 "accessEpoch": "3",
                 "pass": pass,
                 "descriptor": {
@@ -2655,7 +2661,7 @@ mod tests {
             .iter()
             .filter(|method| method.starts_with("pairing."))
         {
-            let control = matches!(*method, "pairing.deny" | "pairing.cancel");
+            let control = matches!(*method, "pairings.deny" | "pairings.cancel");
             assert_eq!(
                 matches!(ResponseClass::for_method(method), ResponseClass::Control),
                 control,
@@ -2685,7 +2691,7 @@ mod tests {
             (AccessError::StaleRevision, "temporary_unavailable", true),
         ] {
             let reason = close_reason(error);
-            let value = serde_json::to_value(SessionTermination {
+            let value = serde_json::to_value(ConnectionEnded {
                 code: reason,
                 retryable: reason.retryable(),
                 retry_after_ms: None,
@@ -2811,9 +2817,9 @@ mod tests {
             let state = with_credentials(state.with_admin(Arc::new(RejectingAdmin(error))));
             let session = authenticate(&state).await;
             for (method, params) in [
-                ("credential.issue", issue_params()),
+                ("credentials.issue", issue_params()),
                 (
-                    "credential.revoke",
+                    "credentials.revoke",
                     json!({"requestId": "revoke", "credentialId": "credential"}),
                 ),
             ] {
@@ -2835,7 +2841,7 @@ mod tests {
             state.with_admin(Arc::new(RejectingAdmin(CredentialAdminError::Unavailable))),
         );
         let session = authenticate(&state).await;
-        let mut frame = request("empty", "credential.issue");
+        let mut frame = request("empty", "credentials.issue");
         frame.params = issue_params();
         frame.params["grants"] = json!([]);
         let OutgoingMessage::Response(response) = dispatch(&state, &session, frame).await else {
@@ -2866,21 +2872,21 @@ mod tests {
         }
         let session = authenticate(&state).await;
         for method in [
-            "conversation.read",
-            "conversation.list",
-            "conversation.observe",
-            "conversation.send",
-            "conversation.answer",
-            "conversation.answerQuestion",
-            "conversation.archive",
-            "conversation.delete",
+            "sessions.get",
+            "sessions.list",
+            "sessions.listAll",
+            "sessions.send",
+            "reviews.answer",
+            "questions.answer",
+            "sessions.archive",
+            "sessions.delete",
         ] {
             let OutgoingMessage::Response(response) =
                 dispatch(&state, &session, request("read-only", method)).await
             else {
                 panic!("response expected");
             };
-            assert_eq!(response.error.unwrap().code, "forbidden", "{method}");
+            assert_eq!(response.error.unwrap().code, "not_allowed", "{method}");
         }
     }
 
@@ -2982,9 +2988,9 @@ mod tests {
             )
             .with_record_source(source.clone());
         let session = authenticate(&state).await;
-        let mut head_frame = request("head", "conversation.recordsHead");
+        let mut head_frame = request("head", "sessions.getRecordsHead");
         head_frame.params = serde_json::json!({
-            "conversationId": id.to_string(), "accessEpoch": "3", "receiverId": "receiver",
+            "sessionId": id.to_string(), "accessEpoch": "3", "receiverId": "receiver",
         });
         let (head_wire, lease) = dispatch_passive_read(
             &state,
@@ -3002,9 +3008,9 @@ mod tests {
         assert_eq!(head_json["payload"]["scope"]["accessEpoch"], "epoch-3");
         drop(lease);
         for target in ["1", "2"] {
-            let mut page_frame = request("page", "conversation.recordsPage");
+            let mut page_frame = request("page", "sessions.listRecords");
             page_frame.params = serde_json::json!({
-                "conversationId": id.to_string(), "accessEpoch": "3",
+                "sessionId": id.to_string(), "accessEpoch": "3",
                 "request": {
                     "scope": scope_json.clone(), "after": "0", "target": target, "maxRecords": 16,
                     "maxPayloadBytes": SDK_MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
@@ -3043,9 +3049,9 @@ mod tests {
             }
             drop(lease);
         }
-        let mut wrong = request("wrong", "conversation.recordsHead");
+        let mut wrong = request("wrong", "sessions.getRecordsHead");
         wrong.params = serde_json::json!({
-            "conversationId": id.to_string(), "accessEpoch": "3",
+            "sessionId": id.to_string(), "accessEpoch": "3",
             "receiverId": "wrong",
         });
         let (failure, _) = dispatch_passive_read(
@@ -3070,7 +3076,7 @@ mod tests {
 
     #[tokio::test]
     async fn drain_and_reopen_are_the_administrators_alone() {
-        for method in ["server.drain", "server.reopen"] {
+        for method in ["gateway.drain", "gateway.reopen"] {
             assert_eq!(action_for_method(method), Some("machines.manage"));
         }
         let (state, authority) = fixture(MembershipRole::Member);
@@ -3083,10 +3089,10 @@ mod tests {
             &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
-        for method in ["server.drain", "server.reopen"] {
+        for method in ["gateway.drain", "gateway.reopen"] {
             let (ok, answer) = mcp_servers_call(&state, &session, method, json!({})).await;
             assert!(!ok);
-            assert_eq!(answer["code"], "forbidden");
+            assert_eq!(answer["code"], "not_allowed");
         }
 
         let (state, authority) = fixture(MembershipRole::Admin);
@@ -3103,22 +3109,22 @@ mod tests {
             "drained": true,
             "activity": {
                 "busy": false,
-                "runningConversations": 0,
+                "runningSessions": 0,
                 "backgroundCommands": 0,
                 "appCalls": 0,
                 "openTerminals": 0
             }
         });
         for _ in 0..2 {
-            let (ok, answer) = mcp_servers_call(&state, &session, "server.drain", json!({})).await;
+            let (ok, answer) = mcp_servers_call(&state, &session, "gateway.drain", json!({})).await;
             assert!(ok, "{answer}");
             assert_eq!(answer, idle);
         }
-        let (ok, answer) = mcp_servers_call(&state, &session, "server.reopen", json!({})).await;
+        let (ok, answer) = mcp_servers_call(&state, &session, "gateway.reopen", json!({})).await;
         assert!(ok, "{answer}");
         assert_eq!(answer, json!({}));
         let (ok, answer) =
-            mcp_servers_call(&state, &session, "server.drain", json!({"all": true})).await;
+            mcp_servers_call(&state, &session, "gateway.drain", json!({"all": true})).await;
         assert!(!ok);
         assert_eq!(answer["code"], "invalid_request");
     }
@@ -3126,7 +3132,7 @@ mod tests {
     #[tokio::test]
     async fn spec_runupd_001_only_an_admin_reaches_the_runtime_commands() {
         let commands = [
-            ("agents.recheckRuntimes", json!({"requestId": "again"})),
+            ("agents.checkRuntimes", json!({"requestId": "again"})),
             (
                 "agents.setExecutablePath",
                 json!({"agent": "codex", "path": null, "requestId": "pin"}),
@@ -3140,7 +3146,7 @@ mod tests {
             assert_eq!(action_for_method(method), Some("agents.manage"));
         }
         assert_eq!(
-            action_for_method("agents.runtimeStatus"),
+            action_for_method("agents.listRuntimes"),
             Some("agents.read")
         );
         for (role, reached) in [
@@ -3162,17 +3168,15 @@ mod tests {
                 let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
                 assert!(!ok);
                 let expected = match (reached, *method) {
-                    (false, _) => "forbidden",
-                    (true, "agents.setExecutablePath" | "agents.setEnabled") => {
-                        "conversations_not_configured"
-                    }
-                    (true, _) => "temporarily_unavailable",
+                    (false, _) => "not_allowed",
+                    (true, "agents.setExecutablePath" | "agents.setEnabled") => "not_supported",
+                    (true, _) => "busy",
                 };
                 assert_eq!(answer["code"], expected, "{method} for {role:?}");
             }
             let malformed = [
                 (
-                    "agents.recheckRuntimes",
+                    "agents.checkRuntimes",
                     json!({"agent": null, "requestId": "again"}),
                 ),
                 (
@@ -3206,7 +3210,7 @@ mod tests {
                 assert_eq!(answer["code"], "invalid_request", "{method} {params}");
             }
             let (ok, answer) =
-                mcp_servers_call(&state, &session, "agents.runtimeStatus", json!({})).await;
+                mcp_servers_call(&state, &session, "agents.listRuntimes", json!({})).await;
             assert!(ok, "{answer}");
             assert_eq!(answer["snapshotId"], 1);
             assert_eq!(answer["gatewayEpoch"].as_str().unwrap().len(), 32);
@@ -3216,7 +3220,7 @@ mod tests {
     #[tokio::test]
     async fn activity_is_the_administrators_alone() {
         assert_eq!(
-            action_for_method("server.activity"),
+            action_for_method("gateway.getActivity"),
             Some("machines.manage")
         );
         let (state, authority) = fixture(MembershipRole::Member);
@@ -3229,9 +3233,10 @@ mod tests {
             &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
-        let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
+        let (ok, answer) =
+            mcp_servers_call(&state, &session, "gateway.getActivity", json!({})).await;
         assert!(!ok);
-        assert_eq!(answer["code"], "forbidden");
+        assert_eq!(answer["code"], "not_allowed");
 
         let (state, authority) = fixture(MembershipRole::Admin);
         *authority
@@ -3243,20 +3248,26 @@ mod tests {
             &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
         );
         let session = authenticate(&state).await;
-        let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
+        let (ok, answer) =
+            mcp_servers_call(&state, &session, "gateway.getActivity", json!({})).await;
         assert!(ok, "{answer}");
         assert_eq!(
             answer,
             json!({
                 "busy": false,
-                "runningConversations": 0,
+                "runningSessions": 0,
                 "backgroundCommands": 0,
                 "appCalls": 0,
                 "openTerminals": 0
             })
         );
-        let (ok, answer) =
-            mcp_servers_call(&state, &session, "server.activity", json!({"all": true})).await;
+        let (ok, answer) = mcp_servers_call(
+            &state,
+            &session,
+            "gateway.getActivity",
+            json!({"all": true}),
+        )
+        .await;
         assert!(!ok);
         assert_eq!(answer["code"], "invalid_request");
     }
@@ -3312,7 +3323,7 @@ mod tests {
         assert!(refused > 400, "{refused}");
 
         let unknown = refusal_of(&state, &session, "nobody.knows").await.unwrap();
-        assert_eq!(unknown, ("unknown_method".into(), Applied::No));
+        assert_eq!(unknown, ("not_supported".into(), Applied::No));
         *authority.snapshot.lock().unwrap() =
             snapshot(MembershipRole::Member, MembershipStatus::Disabled);
         for method in ProductMethod::ALL {
@@ -3326,7 +3337,7 @@ mod tests {
         let (state, authority) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
         let OutgoingMessage::Response(allowed) =
-            dispatch(&state, &session, request("1", "server.health")).await
+            dispatch(&state, &session, request("1", "gateway.getHealth")).await
         else {
             panic!("response expected")
         };
@@ -3365,19 +3376,19 @@ mod tests {
             .unwrap();
         }
         let session = authenticate(&state).await;
-        let prepared = crate::cli::application::prepare("server.health", &json!({}))
-            .expect("server.health is a surface method");
+        let prepared = crate::cli::application::prepare("gateway.getHealth", &json!({}))
+            .expect("gateway.getHealth is a surface method");
         let mut frame = request("surface", &prepared.method);
         frame.params = prepared.params;
         let OutgoingMessage::Response(denied) = dispatch(&state, &session, frame).await else {
             panic!("response expected")
         };
         assert!(!denied.ok);
-        assert_eq!(denied.error.unwrap().code, "forbidden");
+        assert_eq!(denied.error.unwrap().code, "not_allowed");
 
         let (state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
-        let prepared = crate::cli::application::prepare("server.health", &json!({})).unwrap();
+        let prepared = crate::cli::application::prepare("gateway.getHealth", &json!({})).unwrap();
         let mut frame = request("surface", &prepared.method);
         frame.params = prepared.params;
         let OutgoingMessage::Response(allowed) = dispatch(&state, &session, frame).await else {
@@ -3392,12 +3403,12 @@ mod tests {
         let (state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
         let OutgoingMessage::Response(denied) =
-            dispatch(&state, &session, request("2", "credential.list")).await
+            dispatch(&state, &session, request("2", "credentials.list")).await
         else {
             panic!("response expected")
         };
         assert!(!denied.ok);
-        assert_eq!(denied.error.unwrap().code, "forbidden");
+        assert_eq!(denied.error.unwrap().code, "not_allowed");
     }
 
     /// What the MCP server methods answer through `dispatch` on `state` for
@@ -3443,8 +3454,8 @@ mod tests {
         for method in [
             "mcpServers.list",
             "mcpServers.save",
-            "mcpServers.remove",
-            "mcpServers.inspect",
+            "mcpServers.delete",
+            "mcpServers.check",
             "mcpServers.authorize",
             "mcpServers.revoke",
         ] {
@@ -3452,7 +3463,7 @@ mod tests {
             let (ok, answer) =
                 mcp_servers_call(&state, &session, method, json!({"not": "params"})).await;
             assert!(!ok);
-            assert_eq!(answer["code"], "forbidden", "{method}");
+            assert_eq!(answer["code"], "not_allowed", "{method}");
         }
         assert!(audit.records().is_empty());
         assert_eq!(files.locks.load(std::sync::atomic::Ordering::SeqCst), 0);
@@ -3527,7 +3538,7 @@ mod tests {
             })
         }
 
-        fn described(&self) -> nessa_contract_machines::shapes::AgentsDescribeResult {
+        fn described(&self) -> nessa_contract_machines::shapes::AgentsListDetailsResult {
             nessa_gateway_machines::agent_programs::describe(&self.0.gateway_catalog)
         }
 
@@ -3597,7 +3608,7 @@ mod tests {
         )
         .await;
         assert!(!ok);
-        assert_eq!(answer["code"], "forbidden");
+        assert_eq!(answer["code"], "not_allowed");
         assert!(!directory.join("native-hooks.json").exists());
         let audit = directory.join("audit").join("native-hooks");
         let records = std::fs::read_dir(&audit)
@@ -3697,21 +3708,21 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn passive_socket_preserves_retryable_authority_failures() {
         for (error, expected) in [
-            (AccessError::Denied, "forbidden"),
+            (AccessError::Denied, "not_allowed"),
             (AccessError::Unavailable, "unverifiable"),
             (AccessError::StaleRevision, "unverifiable"),
-            (AccessError::InvalidCredential, "unauthorized"),
-            (AccessError::CredentialRevoked, "unauthorized"),
-            (AccessError::CredentialExpired, "unauthorized"),
-            (AccessError::InactiveMembership, "unauthorized"),
-            (AccessError::IdentityMismatch, "unauthorized"),
+            (AccessError::InvalidCredential, "not_signed_in"),
+            (AccessError::CredentialRevoked, "not_signed_in"),
+            (AccessError::CredentialExpired, "not_signed_in"),
+            (AccessError::InactiveMembership, "not_signed_in"),
+            (AccessError::IdentityMismatch, "not_signed_in"),
         ] {
             for method in [
-                "conversation.recordsHead",
-                "conversation.recordsPage",
-                "conversation.catalogueHead",
-                "conversation.catalogueManifest",
-                "conversation.catalogueResolve",
+                "sessions.getRecordsHead",
+                "sessions.listRecords",
+                "sessions.getCatalogHead",
+                "sessions.listCatalog",
+                "sessions.getCatalogEntry",
             ] {
                 let (mut state, authority) = fixture(MembershipRole::Member);
                 let session = authenticate(&state).await;
@@ -3756,7 +3767,7 @@ mod tests {
                         .lock()
                         .unwrap()
                         .iter()
-                        .filter(|told| told.ends_with(" read temporarily_unavailable"))
+                        .filter(|told| told.ends_with(" read busy"))
                         .count(),
                     usize::from(expected == "unverifiable"),
                     "{error:?} {method}"
@@ -3820,7 +3831,7 @@ mod tests {
             let (response, lease) = dispatch_passive_read(
                 &state,
                 &session,
-                request("deadline", "conversation.recordsHead"),
+                request("deadline", "sessions.getRecordsHead"),
                 lease,
                 start + PASSIVE_READ_TIMEOUT,
             )
@@ -3864,7 +3875,7 @@ mod tests {
         let session = authenticate(&state).await;
         let telemetry = failures.told_by(&mut state);
         let read = async |state: &ProductRouteState, id: &str, kind: &str, time: Duration| {
-            let mut frame = request(id, "conversation.recordsHead");
+            let mut frame = request(id, "sessions.getRecordsHead");
             frame.kind = kind.into();
             dispatch_passive_read(
                 state,
@@ -3881,18 +3892,18 @@ mod tests {
         assert!(telemetry.flush(Duration::from_secs(10)));
         assert_eq!(
             *failures.0.lock().unwrap(),
-            ["0123456789AB conversation.recordsHead read_timeout"]
+            ["0123456789AB sessions.getRecordsHead read_timeout"]
         );
     }
 
     #[tokio::test(start_paused = true)]
     async fn socket_passive_read_uses_one_deadline_for_slow_authority() {
         for method in [
-            "conversation.recordsHead",
-            "conversation.recordsPage",
-            "conversation.catalogueHead",
-            "conversation.catalogueManifest",
-            "conversation.catalogueResolve",
+            "sessions.getRecordsHead",
+            "sessions.listRecords",
+            "sessions.getCatalogHead",
+            "sessions.listCatalog",
+            "sessions.getCatalogEntry",
         ] {
             let (mut state, _) = fixture(MembershipRole::Member);
             let session = authenticate(&state).await;
@@ -3939,11 +3950,11 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn expired_passive_read_does_not_poll_ready_authority() {
         for method in [
-            "conversation.recordsHead",
-            "conversation.recordsPage",
-            "conversation.catalogueHead",
-            "conversation.catalogueManifest",
-            "conversation.catalogueResolve",
+            "sessions.getRecordsHead",
+            "sessions.listRecords",
+            "sessions.getCatalogHead",
+            "sessions.listCatalog",
+            "sessions.getCatalogEntry",
         ] {
             for (elapsed, code, reads) in [
                 (9, "invalid_request", 1),
@@ -4003,7 +4014,7 @@ mod tests {
         let (response, lease) = dispatch_passive_read(
             &state,
             &session,
-            request("ready", "conversation.recordsHead"),
+            request("ready", "sessions.getRecordsHead"),
             lease,
             start + PASSIVE_READ_TIMEOUT,
         )
@@ -4082,9 +4093,9 @@ mod tests {
             state.access = authority;
             let permits = Arc::new(Semaphore::new(1));
             let lease = RecordReadLease::new(permits.clone().try_acquire_owned().unwrap());
-            let mut frame = request("admission", "conversation.recordsHead");
+            let mut frame = request("admission", "sessions.getRecordsHead");
             frame.params =
-                json!({"conversationId":id.to_string(),"accessEpoch":"3","receiverId":"receiver"});
+                json!({"sessionId":id.to_string(),"accessEpoch":"3","receiverId":"receiver"});
             let start = Instant::now();
             let (response, lease) =
                 dispatch_passive_read(&state, &session, frame, lease, start + PASSIVE_READ_TIMEOUT)
@@ -4098,11 +4109,7 @@ mod tests {
             assert_eq!(response.id, "admission");
             assert_eq!(
                 response.error.unwrap().code,
-                if delay < 10 {
-                    "temporarily_unavailable"
-                } else {
-                    "read_timeout"
-                }
+                if delay < 10 { "busy" } else { "read_timeout" }
             );
             assert_eq!(
                 source.0.load(Ordering::SeqCst),
@@ -4164,7 +4171,7 @@ mod tests {
                 _ => unreachable!(),
             }
             let OutgoingMessage::Response(response) =
-                dispatch(&state, &session, request("attack", "server.health")).await
+                dispatch(&state, &session, request("attack", "gateway.getHealth")).await
             else {
                 panic!("response expected")
             };
@@ -4178,11 +4185,11 @@ mod tests {
         let (mut state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
         state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
-        let mut forged = request("forged", "server.health");
+        let mut forged = request("forged", "gateway.getHealth");
         forged.params = json!({"principalId": "owner", "role": "admin"});
         for frame in [
             forged,
-            request("", "server.health"),
+            request("", "gateway.getHealth"),
             request("unknown", "conversation.unknown"),
         ] {
             assert!(!dispatch(&state, &session, frame).await.is_success());
@@ -4192,7 +4199,7 @@ mod tests {
     #[test]
     fn malformed_correlatable_request_gets_invalid_request() {
         let response = correlatable_invalid_request(
-            r#"{"type":"req","id":"request-7","method":"server.health","params":{},"extra":true}"#,
+            r#"{"type":"req","id":"request-7","method":"gateway.getHealth","params":{},"extra":true}"#,
         )
         .expect("request id is recoverable");
         let OutgoingMessage::Response(response) = response else {
@@ -4206,10 +4213,10 @@ mod tests {
     #[test]
     fn a_nested_lone_surrogate_is_answered_invalid_request() {
         for (method, id_first) in [
-            ("mcp.callTool", true),
-            ("mcp.callTool", false),
-            ("server.health", true),
-            ("server.health", false),
+            ("mcpApps.callTool", true),
+            ("mcpApps.callTool", false),
+            ("gateway.getHealth", true),
+            ("gateway.getHealth", false),
         ] {
             let params = r#"{"nested":"\ud800"}"#;
             let text = if id_first {
@@ -4234,8 +4241,8 @@ mod tests {
             assert_eq!(response.error.unwrap().code, "invalid_request");
         }
         for (method, params) in [
-            ("mcp.callTool", r#"{"a":"\ud800\x"}"#),
-            ("server.health", r#"{"a":"\udfff\x"}"#),
+            ("mcpApps.callTool", r#"{"a":"\ud800\x"}"#),
+            ("gateway.getHealth", r#"{"a":"\udfff\x"}"#),
         ] {
             let text = format!(
                 r#"{{"type":"req","method":"{method}","params":{params},"id":"request-9"}}"#
@@ -4249,11 +4256,11 @@ mod tests {
             assert_eq!(response.error.unwrap().code, "invalid_request");
         }
         assert!(correlatable_invalid_request(
-            r#"{"type":"req","id":"\ud800","method":"server.health","params":{}}"#
+            r#"{"type":"req","id":"\ud800","method":"gateway.getHealth","params":{}}"#
         )
         .is_none());
         assert!(correlatable_invalid_request(
-            r#"{"type":"req","id":"a","id":"b","method":"mcp.callTool","params":{"nested":"\ud800"}}"#
+            r#"{"type":"req","id":"a","id":"b","method":"mcpApps.callTool","params":{"nested":"\ud800"}}"#
         )
         .is_none());
         assert!(correlatable_invalid_request(
@@ -4323,7 +4330,7 @@ mod tests {
         ))
         .unwrap();
         assert!(
-            wire_shape_product_session_ready(&value),
+            wire_shape_connection_ready(&value),
             "producer readiness must satisfy its published schema: {} methods",
             value["methods"].as_array().unwrap().len()
         );
@@ -4333,7 +4340,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .any(|method| method == "credential.revoke"));
+            .any(|method| method == "credentials.revoke"));
     }
 
     #[tokio::test]
@@ -4347,12 +4354,12 @@ mod tests {
         let session = authenticate(&state).await;
         let snapshot = current_snapshot(&state, &session).await.unwrap();
         let org_methods = [
-            ProductMethod::OrgKeys,
-            ProductMethod::OrgAttestGateway,
-            ProductMethod::OrgAttestSession,
-            ProductMethod::ShareOffer,
-            ProductMethod::ShareOfferRevoke,
-            ProductMethod::ShareOffers,
+            ProductMethod::OrganizationListKeys,
+            ProductMethod::OrganizationAttestGateway,
+            ProductMethod::OrganizationAttestGuest,
+            ProductMethod::ShareOffersCreate,
+            ProductMethod::ShareOffersRevoke,
+            ProductMethod::ShareOffersList,
         ];
         let unconfigured = session_ready(
             &state,
@@ -4360,7 +4367,7 @@ mod tests {
             &Standing::Registry(Box::new(snapshot.clone())),
         );
         let unconfigured_json = serde_json::to_value(&unconfigured).unwrap();
-        assert!(wire_shape_product_session_ready(&unconfigured_json));
+        assert!(wire_shape_connection_ready(&unconfigured_json));
         for method in org_methods {
             let wire = method.as_str();
             assert!(
@@ -4378,7 +4385,7 @@ mod tests {
                 OutgoingMessage::Response(response) => response.error.map(|error| error.code),
                 _ => None,
             };
-            let not_answered = error_code.as_deref() == Some("unknown_method");
+            let not_answered = error_code.as_deref() == Some("not_supported");
             assert_eq!(
                 not_answered,
                 !unconfigured.methods.iter().any(|entry| entry == wire),
@@ -4451,7 +4458,7 @@ mod tests {
             panic!("response expected")
         };
         let payload = frame.payload.unwrap();
-        assert!(wire_shape_product_session_ready(&payload));
+        assert!(wire_shape_connection_ready(&payload));
         assert_eq!(payload["complete"], true);
         assert_eq!(payload["grants"].as_array().unwrap().len(), 17);
         let first = payload["grants"][0].clone();
@@ -4461,7 +4468,7 @@ mod tests {
         let OutgoingMessage::Response(frame) = bounded_success("r", &ready) else {
             panic!("response expected")
         };
-        assert_eq!(frame.error.unwrap().code, "response_too_large");
+        assert_eq!(frame.error.unwrap().code, "too_large");
         assert!(frame.payload.is_none());
     }
 
@@ -4479,7 +4486,7 @@ mod tests {
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state, session.clone()));
         peer.input.send(Ok(Message::Text(json!({
-            "type": "req", "id":"refresh", "method":"session.refresh", "params":{"identityToken":"secret"}
+            "type": "req", "id":"refresh", "method":"connection.refresh", "params":{"identityToken":"secret"}
         }).to_string().into()))).unwrap();
         let Message::Close(Some(close)) = peer.message().await else {
             panic!("close expected")
@@ -4487,7 +4494,7 @@ mod tests {
         assert_eq!(session.expires_at(), Some(190));
         assert_eq!(
             close.code,
-            SessionCloseReason::TemporaryUnavailable.web_socket_code()
+            ConnectionCloseReason::TemporaryUnavailable.web_socket_code()
         );
         task.await.unwrap();
     }
@@ -4580,7 +4587,7 @@ mod tests {
             self.input
                 .send(Ok(Message::Text(
                     serde_json::to_string(
-                        &json!({"type": "req", "id": id, "method": "server.health", "params": {}}),
+                        &json!({"type": "req", "id": id, "method": "gateway.getHealth", "params": {}}),
                     )
                     .unwrap()
                     .into(),
@@ -4676,7 +4683,7 @@ mod tests {
         };
         let record = encode_response(
             &"\u{0001}".repeat(256),
-            &ConversationRecordsPageResult {
+            &SessionsListRecordsResult {
                 request: RecordPageRequest {
                     scope,
                     after: u64::MAX.to_string(),
@@ -4685,7 +4692,7 @@ mod tests {
                     max_payload_bytes: MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as u64,
                     max_record_bytes: MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as u64,
                 },
-                records: vec![RecordWireRecord {
+                items: vec![RecordWireRecord {
                     position: u64::MAX.to_string(),
                     id: escaped,
                     payload: STANDARD.encode(vec![0xff; MAX_PHYSICAL_RECORD_PAYLOAD_BYTES]),
@@ -5097,7 +5104,7 @@ mod tests {
         peer.input
             .send(Ok(Message::Text(
                 json!({
-                    "type": "req", "id": "auth", "method": "session.authenticate", "params": {
+                    "type": "req", "id": "auth", "method": "connection.authenticate", "params": {
                         "minVersion": 1, "maxVersion": 1, "nonce": challenge["payload"]["nonce"],
                         "credential": "secret", "client": {"id": "test"},
                         "surface": {"kind": "cli", "instance": "test"}
@@ -5130,7 +5137,7 @@ mod tests {
         peer.input
             .send(Ok(Message::Text(
                 format!(
-                    r#"{{"type":"req","id":"auth","method":"session.authenticate","params":{{"minVersion":1,"maxVersion":1,"nonce":"{nonce}","credential":"wrong","credential":"secret","client":{{"id":"test"}},"surface":{{"kind":"cli","instance":"test"}}}}}}"#
+                    r#"{{"type":"req","id":"auth","method":"connection.authenticate","params":{{"minVersion":1,"maxVersion":1,"nonce":"{nonce}","credential":"wrong","credential":"secret","client":{{"id":"test"}},"surface":{{"kind":"cli","instance":"test"}}}}}}"#
                 )
                 .into(),
             )))
@@ -5141,7 +5148,7 @@ mod tests {
         let value: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(value["id"], "");
         assert_eq!(value["ok"], false);
-        assert_eq!(value["error"]["code"], "unauthorized");
+        assert_eq!(value["error"]["code"], "not_signed_in");
         let Message::Close(Some(close)) = peer.message().await else {
             panic!("close expected")
         };
@@ -5163,7 +5170,7 @@ mod tests {
             peer.input
                 .send(Ok(Message::Text(
                     json!({
-                        "type": "req", "id": "auth", "method": "session.authenticate",
+                        "type": "req", "id": "auth", "method": "connection.authenticate",
                         "params": {
                             "minVersion": 1, "maxVersion": 1,
                             "nonce": challenge["payload"]["nonce"],
@@ -5227,7 +5234,7 @@ mod tests {
             peer.input
                 .send(Ok(Message::Text(
                     json!({
-                        "type": "req", "id": "auth", "method": "session.authenticate",
+                        "type": "req", "id": "auth", "method": "connection.authenticate",
                         "params": params
                     })
                     .to_string()
@@ -5240,7 +5247,7 @@ mod tests {
             let value: Value = serde_json::from_str(&text).unwrap();
             assert_eq!(value["id"], "auth");
             assert_eq!(value["ok"], false);
-            assert_eq!(value["error"]["code"], "unauthorized");
+            assert_eq!(value["error"]["code"], "not_signed_in");
             let Message::Close(Some(close)) = peer.message().await else {
                 panic!("close expected")
             };
@@ -5270,7 +5277,7 @@ mod tests {
             peer.input
                 .send(Ok(Message::Text(
                     json!({
-                        "type": "req", "id": "auth", "method": "session.authenticate",
+                        "type": "req", "id": "auth", "method": "connection.authenticate",
                         "params": {
                             "minVersion": 1, "maxVersion": 1,
                             "nonce": challenge["payload"]["nonce"],
@@ -5289,7 +5296,7 @@ mod tests {
             let value: Value = serde_json::from_str(&text).unwrap();
             assert_eq!(value["ok"], admitted, "{value}");
             if !admitted {
-                assert_eq!(value["error"]["code"], "unauthorized");
+                assert_eq!(value["error"]["code"], "not_signed_in");
             }
             task.abort();
         }
@@ -5323,7 +5330,7 @@ mod tests {
             peer.input
                 .send(Ok(Message::Text(
                     format!(
-                        r#"{{"type":"req","id":"issue","method":"credential.issue","params":{{"requestId":"issue","principal":{{"id":"reader","kind":"integration"}},"membership":{{"id":"reader","principalId":"reader","organizationId":"organization","role":"member","state":"active"}},"grants":[{grant}]}}}}"#
+                        r#"{{"type":"req","id":"issue","method":"credentials.issue","params":{{"requestId":"issue","principal":{{"id":"reader","kind":"integration"}},"membership":{{"id":"reader","principalId":"reader","organizationId":"organization","role":"member","state":"active"}},"grants":[{grant}]}}}}"#
                     )
                     .into(),
                 )))
@@ -5349,7 +5356,7 @@ mod tests {
         let task = tokio::spawn(run_authenticated(socket, state, session));
         peer.input
             .send(Ok(Message::Text(
-                r#"{"type":"req","id":"first","id":"second","method":"server.health","params":{}}"#
+                r#"{"type":"req","id":"first","id":"second","method":"gateway.getHealth","params":{}}"#
                     .into(),
             )))
             .unwrap();
@@ -5374,7 +5381,7 @@ mod tests {
         let task = tokio::spawn(run_authenticated(socket, state, session));
         peer.input
             .send(Ok(Message::Text(
-                json!({"type":"req","id":"issue","method":"credential.issue","params":issue_params()})
+                json!({"type":"req","id":"issue","method":"credentials.issue","params":issue_params()})
                     .to_string()
                     .into(),
             )))
@@ -5447,7 +5454,7 @@ mod tests {
             params["membership"]["role"] = json!(role);
             params["grants"][0]["action"] = json!(action);
             params["grants"][0]["resource"]["id"] = json!("gateway");
-            json!({"type":"req","id":request,"method":"credential.issue","params":params})
+            json!({"type":"req","id":request,"method":"credentials.issue","params":params})
         };
         for (frame, expected) in [
             (
@@ -5579,7 +5586,7 @@ mod tests {
         let task = tokio::spawn(run_authenticated(socket, no_windows, session));
         peer.input
             .send(Ok(Message::Text(
-                json!({"type":"req","id":"no-store","method":"credential.issueWindow","params":{"client":"laptop-1"}})
+                json!({"type":"req","id":"no-store","method":"credentials.issueForWindow","params":{"client":"laptop-1"}})
                     .to_string()
                     .into(),
             )))
@@ -5599,7 +5606,7 @@ mod tests {
         let task = tokio::spawn(run_authenticated(socket, member_state, member_session));
         peer.input
             .send(Ok(Message::Text(
-                json!({"type":"req","id":"denied","method":"credential.issueWindow","params":{"client":"laptop-1"}})
+                json!({"type":"req","id":"denied","method":"credentials.issueForWindow","params":{"client":"laptop-1"}})
                     .to_string()
                     .into(),
             )))
@@ -5609,7 +5616,7 @@ mod tests {
         };
         let value: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(value["ok"], false);
-        assert_eq!(value["error"]["code"], "forbidden");
+        assert_eq!(value["error"]["code"], "not_allowed");
         task.abort();
 
         let (state, _) = fixture(MembershipRole::Admin);
@@ -5620,7 +5627,7 @@ mod tests {
             let task = tokio::spawn(run_authenticated(socket, state.clone(), session.clone()));
             peer.input
                 .send(Ok(Message::Text(
-                    json!({"type":"req","id":"bad","method":"credential.issueWindow","params":{"client":bad}})
+                    json!({"type":"req","id":"bad","method":"credentials.issueForWindow","params":{"client":bad}})
                         .to_string()
                         .into(),
                 )))
@@ -5637,7 +5644,7 @@ mod tests {
         let task = tokio::spawn(run_authenticated(socket, state, session));
         peer.input
             .send(Ok(Message::Text(
-                json!({"type":"req","id":"ok","method":"credential.issueWindow","params":{"client":"laptop-1"}})
+                json!({"type":"req","id":"ok","method":"credentials.issueForWindow","params":{"client":"laptop-1"}})
                     .to_string()
                     .into(),
             )))
@@ -5750,7 +5757,7 @@ mod tests {
         };
         assert_eq!(
             close.code,
-            SessionCloseReason::CredentialRevoked.web_socket_code()
+            ConnectionCloseReason::CredentialRevoked.web_socket_code()
         );
         // Already admitted output is allowed to finish even after publication.
         release.send(()).unwrap();
@@ -5880,11 +5887,11 @@ mod tests {
             // Current identity reads twice; the third read rechecks presence.
             for fail_at in [3, 1] {
                 for method in [
-                    "conversation.recordsHead",
-                    "conversation.recordsPage",
-                    "conversation.catalogueHead",
-                    "conversation.catalogueManifest",
-                    "conversation.catalogueResolve",
+                    "sessions.getRecordsHead",
+                    "sessions.listRecords",
+                    "sessions.getCatalogHead",
+                    "sessions.listCatalog",
+                    "sessions.getCatalogEntry",
                 ] {
                     let (mut state, _) = fixture(MembershipRole::Member);
                     let session = authenticate(&state).await;
@@ -5995,12 +6002,16 @@ mod tests {
         });
         state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
 
-        let OutgoingMessage::Response(response) =
-            dispatch(&state, &session, request("logout-race", "server.health")).await
+        let OutgoingMessage::Response(response) = dispatch(
+            &state,
+            &session,
+            request("logout-race", "gateway.getHealth"),
+        )
+        .await
         else {
             panic!("response expected")
         };
-        assert_eq!(response.error.unwrap().code, "unauthorized");
+        assert_eq!(response.error.unwrap().code, "not_signed_in");
     }
 
     #[tokio::test]
@@ -6022,9 +6033,9 @@ mod tests {
         state.browser.session_id = Some("a".repeat(64));
         state.browser.session_origin = Some(origin);
         let standing = crate::product::areas::standing_of(&state);
-        assert!(standing.may_call(&session, "server.drain").await);
+        assert!(standing.may_call(&session, "gateway.drain").await);
         present.store(false, Ordering::SeqCst);
-        assert!(!standing.may_call(&session, "server.drain").await);
+        assert!(!standing.may_call(&session, "gateway.drain").await);
     }
 
     #[tokio::test]
@@ -6047,11 +6058,11 @@ mod tests {
         state.access = Arc::new(RemoveBrowserAfterAuthorityRead { authority, present });
 
         let OutgoingMessage::Response(response) =
-            dispatch(&state, &session, request("logout-race", "auth.session")).await
+            dispatch(&state, &session, request("logout-race", "connection.get")).await
         else {
             panic!("response expected")
         };
-        assert_eq!(response.error.unwrap().code, "unauthorized");
+        assert_eq!(response.error.unwrap().code, "not_signed_in");
     }
     impl PolicyEvaluator for RevokeAfterAdmission {
         fn evaluate(
@@ -6086,7 +6097,7 @@ mod tests {
         };
         assert_eq!(
             close.code,
-            SessionCloseReason::CredentialRevoked.web_socket_code()
+            ConnectionCloseReason::CredentialRevoked.web_socket_code()
         );
         timeout(Duration::from_secs(1), task)
             .await
@@ -6139,34 +6150,34 @@ mod tests {
     #[tokio::test]
     async fn a_closed_server_limit_is_named_on_the_refusal() {
         for (method, limit, assign) in [
-            ("server.health", "server.requests", AssignLimit::Requests),
             (
-                "conversation.cancel",
-                "server.controls",
-                AssignLimit::Controls,
+                "gateway.getHealth",
+                "server.requests",
+                AssignLimit::Requests,
             ),
+            ("reviews.cancel", "server.controls", AssignLimit::Controls),
             (
-                "conversation.recordsHead",
+                "sessions.getRecordsHead",
                 "server.record_reads",
                 AssignLimit::RecordReads,
             ),
             (
-                "conversation.delete",
+                "sessions.delete",
                 "server.deletions",
                 AssignLimit::Deletions,
             ),
             (
-                "attachment.begin",
+                "attachments.beginUpload",
                 "server.upload_begins",
                 AssignLimit::Uploads,
             ),
             (
-                "artifact.read",
+                "artifacts.read",
                 "server.artifact_reads",
                 AssignLimit::ArtifactReads,
             ),
             (
-                "changes.read",
+                "changes.list",
                 "server.change_reads",
                 AssignLimit::ChangeReads,
             ),
@@ -6204,9 +6215,9 @@ mod tests {
             assert!(telemetry.flush(Duration::from_secs(10)));
             assert_eq!(
                 *failures.0.lock().unwrap(),
-                [format!("0123456789AB {method} temporarily_unavailable")]
+                [format!("0123456789AB {method} busy")]
             );
-            assert_eq!(value["error"]["code"], "temporarily_unavailable");
+            assert_eq!(value["error"]["code"], "busy");
             named(&captured, limit);
             task.abort();
         }
@@ -6215,13 +6226,13 @@ mod tests {
     #[tokio::test]
     async fn spec_library_028_lists_answer_while_every_file_read_is_taken() {
         for method in [
-            "folder.list",
-            "artifact.library",
-            "artifact.get",
-            "artifact.versions",
-            "artifact.comments",
-            "artifact.replies",
-            "artifact.chats",
+            "folders.list",
+            "artifacts.list",
+            "artifacts.get",
+            "artifacts.listVersions",
+            "artifacts.listComments",
+            "artifacts.listReplies",
+            "artifacts.listSessions",
         ] {
             let (mut state, _) = fixture(MembershipRole::Member);
             state
@@ -6236,10 +6247,7 @@ mod tests {
             };
             let value: Value = serde_json::from_str(&text).unwrap();
             assert_eq!(value["id"], "list");
-            assert_ne!(
-                value["error"]["code"], "temporarily_unavailable",
-                "{method}"
-            );
+            assert_ne!(value["error"]["code"], "busy", "{method}");
             task.abort();
         }
     }
@@ -6260,10 +6268,10 @@ mod tests {
     #[tokio::test]
     async fn a_full_socket_slot_set_names_that_limit() {
         for (method, held, limit) in [
-            ("server.health", 16, "socket.ordinary_slots"),
-            ("conversation.cancel", 4, "socket.control_slots"),
-            ("conversation.recordsHead", 1, "socket.record_slot"),
-            ("mcp.callTool", 4, "socket.app_calls"),
+            ("gateway.getHealth", 16, "socket.ordinary_slots"),
+            ("reviews.cancel", 4, "socket.control_slots"),
+            ("sessions.getRecordsHead", 1, "socket.record_slot"),
+            ("mcpApps.callTool", 4, "socket.app_calls"),
         ] {
             let (captured, _guard) = limit_log();
             let (state, _) = fixture(MembershipRole::Member);
@@ -6274,8 +6282,8 @@ mod tests {
             // A record reply gives its slot back before the physical send, so the
             // writer has to be parked on an earlier frame or that slot is free
             // again by the time the next record is admitted.
-            let stall = if method == "conversation.recordsHead" {
-                "server.health"
+            let stall = if method == "sessions.getRecordsHead" {
+                "gateway.getHealth"
             } else {
                 method
             };
@@ -6304,15 +6312,15 @@ mod tests {
         let (release, gate) = tokio::sync::oneshot::channel();
         let (socket, mut peer) = test_socket(Some(gate));
         let task = tokio::spawn(run_authenticated(socket, state, session));
-        admit(&peer, "server.health", "held-0").await;
+        admit(&peer, "gateway.getHealth", "held-0").await;
         timeout(Duration::from_secs(1), peer.writing.recv())
             .await
             .expect("the stalled writer has taken the first response");
         for id in 1..16 {
-            admit(&peer, "server.health", &format!("held-{id}")).await;
+            admit(&peer, "gateway.getHealth", &format!("held-{id}")).await;
         }
         for id in 0..4 {
-            admit(&peer, "server.health", &format!("over-{id}")).await;
+            admit(&peer, "gateway.getHealth", &format!("over-{id}")).await;
         }
         release.send(()).unwrap();
         let mut refused = Vec::new();
@@ -6323,7 +6331,7 @@ mod tests {
             };
             let value: Value = serde_json::from_str(&text).unwrap();
             answered += 1;
-            if value["error"]["code"] == "temporarily_unavailable" {
+            if value["error"]["code"] == "busy" {
                 refused.push(value["id"].as_str().unwrap().to_owned());
             }
         }
@@ -6351,16 +6359,16 @@ mod tests {
         let (release, gate) = tokio::sync::oneshot::channel();
         let (socket, mut peer) = test_socket(Some(gate));
         let task = tokio::spawn(run_authenticated(socket, state.clone(), session));
-        admit(&peer, "server.health", "held-0").await;
+        admit(&peer, "gateway.getHealth", "held-0").await;
         timeout(Duration::from_secs(1), peer.writing.recv())
             .await
             .expect("the stalled writer has taken the first response");
         for id in 1..16 {
-            admit(&peer, "server.health", &format!("held-{id}")).await;
+            admit(&peer, "gateway.getHealth", &format!("held-{id}")).await;
         }
         // The first refusal takes the lane's place; the second waits.
-        admit(&peer, "server.health", "over-0").await;
-        admit(&peer, "server.health", "over-1").await;
+        admit(&peer, "gateway.getHealth", "over-0").await;
+        admit(&peer, "gateway.getHealth", "over-1").await;
         nessa_timer::clock::sleep(Duration::from_millis(50)).await;
         state.close_sockets();
         nessa_timer::clock::sleep(Duration::from_millis(50)).await;
@@ -6378,7 +6386,7 @@ mod tests {
         };
         assert_eq!(
             close.map(|close| close.code),
-            Some(SessionCloseReason::TemporaryUnavailable.web_socket_code())
+            Some(ConnectionCloseReason::TemporaryUnavailable.web_socket_code())
         );
         // Stuck waiting for the lane, the loop would see the close only once
         // the writer had sent the queued refusal and every held reply.
@@ -6397,15 +6405,15 @@ mod tests {
         let (_release, gate) = tokio::sync::oneshot::channel();
         let (socket, mut peer) = test_socket(Some(gate));
         let task = tokio::spawn(run_authenticated(socket, state, session));
-        admit(&peer, "server.health", "held-0").await;
+        admit(&peer, "gateway.getHealth", "held-0").await;
         timeout(Duration::from_secs(1), peer.writing.recv())
             .await
             .expect("the stalled writer has taken the first response");
         for id in 1..16 {
-            admit(&peer, "server.health", &format!("held-{id}")).await;
+            admit(&peer, "gateway.getHealth", &format!("held-{id}")).await;
         }
-        admit(&peer, "server.health", "overflow").await;
-        admit(&peer, "server.health", "dropped").await;
+        admit(&peer, "gateway.getHealth", "overflow").await;
+        admit(&peer, "gateway.getHealth", "dropped").await;
         named(&captured, "socket.ordinary_slots");
         named(&captured, "socket.refusal_lane");
         task.abort();
@@ -6498,7 +6506,7 @@ mod tests {
             close_session(
                 Duration::from_secs(5),
                 &mut socket,
-                SessionCloseReason::CredentialExpired,
+                ConnectionCloseReason::CredentialExpired,
             )
             .await
         });
@@ -6546,12 +6554,12 @@ mod tests {
             state.access = Arc::new(FailingAccess(error));
             assert_eq!(
                 current_session_now(&state, &session).await.err(),
-                Some("temporarily_unavailable"),
+                Some("busy"),
                 "{error:?}"
             );
             assert_eq!(
-                admit_now(&state, &session, "pairing.pending").await.err(),
-                Some("temporarily_unavailable"),
+                admit_now(&state, &session, "pairings.list").await.err(),
+                Some("busy"),
                 "{error:?}"
             );
         }
@@ -6563,8 +6571,8 @@ mod tests {
         let session = authenticate(&state).await;
         state.policy = Arc::new(UnavailablePolicy);
         assert_eq!(
-            admit_grant(&state, &session, "pairing.pending").await,
-            Err("temporarily_unavailable")
+            admit_grant(&state, &session, "pairings.list").await,
+            Err("busy")
         );
     }
 
@@ -6591,8 +6599,8 @@ mod tests {
             state.browser.session_id = Some("a".repeat(64));
             state.browser.session_origin = Some(origin.to_owned());
             assert_eq!(
-                admit_now(&state, &session, "pairing.pending").await.err(),
-                Some("temporarily_unavailable"),
+                admit_now(&state, &session, "pairings.list").await.err(),
+                Some("busy"),
                 "browser read {fail_at}"
             );
         }
@@ -6611,8 +6619,8 @@ mod tests {
             let session = authenticate(&state).await;
             state.access = Arc::new(FailingAccess(error));
             assert_eq!(
-                admit_now(&state, &session, "pairing.pending").await.err(),
-                Some("unauthorized"),
+                admit_now(&state, &session, "pairings.list").await.err(),
+                Some("not_signed_in"),
                 "{error:?}"
             );
         }
@@ -6631,13 +6639,9 @@ mod tests {
             AccessError::Unavailable,
         ] {
             let waits = error.is_momentary();
+            assert_eq!(admission_code(error) == "busy", waits, "{error:?}");
             assert_eq!(
-                admission_code(error) == "temporarily_unavailable",
-                waits,
-                "{error:?}"
-            );
-            assert_eq!(
-                close_reason(error) == SessionCloseReason::TemporaryUnavailable,
+                close_reason(error) == ConnectionCloseReason::TemporaryUnavailable,
                 waits,
                 "{error:?}"
             );
@@ -6647,9 +6651,9 @@ mod tests {
     #[test]
     fn spec_ndev_062_a_phone_check_that_could_not_be_verified_stays_a_wait_in_record_reads() {
         for (code, refusal) in [
-            ("temporarily_unavailable", ReadRefusal::Unverifiable),
-            ("unauthorized", ReadRefusal::Unauthorized),
-            ("forbidden", ReadRefusal::Forbidden),
+            ("busy", ReadRefusal::Unverifiable),
+            ("not_signed_in", ReadRefusal::Unauthorized),
+            ("not_allowed", ReadRefusal::Forbidden),
         ] {
             assert_eq!(
                 super::super::owner_phone::refusal_of_code(code),

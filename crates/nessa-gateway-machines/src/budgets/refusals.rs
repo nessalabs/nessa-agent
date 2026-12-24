@@ -1,5 +1,5 @@
 use nessa_contract_machines::methods::{
-    BudgetListError, BudgetRemoveError, BudgetSetError, ModelUsageListError,
+    BudgetsDeleteError, BudgetsListError, BudgetsSetError, UsageListModelRequestsError,
 };
 use nessa_gateway_frame::Refused;
 
@@ -18,17 +18,17 @@ macro_rules! from_the_ledger {
 }
 
 from_the_ledger! {
-    BudgetListError BudgetSetError BudgetRemoveError ModelUsageListError
+    BudgetsListError BudgetsSetError BudgetsDeleteError UsageListModelRequestsError
 }
 
-impl From<Unsaved> for Refused<BudgetSetError> {
+impl From<Unsaved> for Refused<BudgetsSetError> {
     fn from(_: Unsaved) -> Self {
-        Self::Unknown(BudgetSetError::BudgetStoreUnavailable)
+        Self::Unknown(BudgetsSetError::Unavailable)
     }
 }
 
-impl From<Unsaved> for Refused<BudgetRemoveError> {
+impl From<Unsaved> for Refused<BudgetsDeleteError> {
     fn from(_: Unsaved) -> Self {
-        Self::Unknown(BudgetRemoveError::BudgetStoreUnavailable)
+        Self::Unknown(BudgetsDeleteError::Unavailable)
     }
 }

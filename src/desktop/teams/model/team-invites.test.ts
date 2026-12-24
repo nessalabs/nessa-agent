@@ -24,7 +24,7 @@ const states: readonly InvitesState[] = [
     kind: "drafting",
     seq: 4,
     draft: ready,
-    refusal: { code: "person_capacity", change: "invite" },
+    refusal: { code: "person_limit_reached", change: "invite" },
   },
   {
     kind: "sending",
@@ -50,8 +50,8 @@ const events: readonly InvitesEvent[] = [
   { type: "settled", seq: 4 },
   { type: "settled", seq: 3 },
   { type: "settled", seq: 5 },
-  { type: "refused", seq: 4, code: "person_capacity" },
-  { type: "refused", seq: 3, code: "person_capacity" },
+  { type: "refused", seq: 4, code: "person_limit_reached" },
+  { type: "refused", seq: 3, code: "person_limit_reached" },
   { type: "refused", seq: 4, code: undefined },
 ]
 

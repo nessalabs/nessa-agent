@@ -60,11 +60,11 @@ A conversation's model is two facts with two keepers. The agent's history
 records the model it runs (the SDK's provider identity), and metadata records
 the model the gateway committed. An opening prepares its agent from metadata,
 and the history refuses one that disagrees: the person sees
-`conversation_configuration_changed`.
+`session_setup_changed`.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: conversation.setModel / request saved pending
+    [*] --> Pending: sessions.setModel / request saved pending
     Pending --> Claiming: native call applied / history holds the new model
     Claiming --> Claiming: a turn moved the history / facts read again, claim asked again
     Claiming --> Applied: claim lands / metadata commits the new model

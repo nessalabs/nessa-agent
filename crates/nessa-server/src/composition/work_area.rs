@@ -3,9 +3,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_contract_work::methods::names;
 use nessa_contract_work::shapes::{
-    IssueErrorCode, IssueSlotCallParams, IssueSlotCallResult, IssueSlotName, IssueSlotResult,
-    IssueStartLead, IssueSyncParams, IssueSyncStatus, ProviderCloseOutcome, ProviderCloseParams,
-    ProviderProbeParams,
+    IssueErrorCode, IssueProvidersCheckParams, IssueProvidersCloseIssueParams, IssueSlotName,
+    IssueStartLead, IssueSyncStatus, IssuesCallSlotParams, IssuesCallSlotResult,
+    IssuesOpenSlotResult, IssuesSyncSourceParams, ProviderCloseOutcome,
 };
 use nessa_conversation::application::{CommentReader, ConversationCaller};
 use nessa_gateway::product::{
@@ -168,7 +168,7 @@ impl ProjectDefaults for DefaultAgent {
     fn now(&self) -> Option<StartsWith> {
         let listing = self.0.agents.listed().ok()?;
         let listed = listing
-            .agents
+            .items
             .iter()
             .find(|entry| entry.agent == listing.default_agent)?;
         let model = std::iter::once(&listed.default_model)
@@ -381,7 +381,7 @@ impl Trackers for ToTrackers {
     async fn sync(
         &self,
         caller: &Caller,
-        params: &IssueSyncParams,
+        params: &IssuesSyncSourceParams,
     ) -> Result<IssueSyncStatus, TrackerRefused> {
         self.0.sync(caller, params).await
     }
@@ -392,8 +392,8 @@ impl Trackers for ToTrackers {
         board: &Board,
         issue: &Issue,
         slot: IssueSlotName,
-    ) -> Result<IssueSlotResult, TrackerRefused> {
-        let method = names::ISSUE_SLOT;
+    ) -> Result<IssuesOpenSlotResult, TrackerRefused> {
+        let method = names::ISSUES_OPEN_SLOT;
         self.0
             .open_page(method, caller, &at(board), issue, slot)
             .await
@@ -403,9 +403,9 @@ impl Trackers for ToTrackers {
         &self,
         caller: &Caller,
         board: &Board,
-        params: IssueSlotCallParams,
-    ) -> Result<IssueSlotCallResult, TrackerRefused> {
-        let method = names::ISSUE_SLOT_CALL;
+        params: IssuesCallSlotParams,
+    ) -> Result<IssuesCallSlotResult, TrackerRefused> {
+        let method = names::ISSUES_CALL_SLOT;
         self.0.call_page(method, caller, &at(board), params).await
     }
 
@@ -416,7 +416,7 @@ impl Trackers for ToTrackers {
     async fn probe(
         &self,
         caller: &Caller,
-        params: ProviderProbeParams,
+        params: IssueProvidersCheckParams,
     ) -> Result<(), ProbeRefused> {
         self.0.probe(caller, params).await
     }
@@ -424,7 +424,7 @@ impl Trackers for ToTrackers {
     async fn close_issue(
         &self,
         caller: &Caller,
-        params: ProviderCloseParams,
+        params: IssueProvidersCloseIssueParams,
     ) -> Result<ProviderCloseOutcome, TrackerRefused> {
         self.0.close_issue(caller, params).await
     }

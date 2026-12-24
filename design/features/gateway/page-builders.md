@@ -34,7 +34,7 @@ The orders of steps are on two state pages:
   files. Nessa publishes apps as `index.html` and docs as `index.md`.
 - Nessa pages knows who made each release and has no notes. A note is known only
   on the gateway that published.
-- An answer can be lost after the change was made. `temporarily_unavailable`
+- An answer can be lost after the change was made. `busy`
   says no more than that.
 - Closing or replacing a draft doesn't move the page's change number. So the
   switch says that it puts the draft live, and Nessa pages refuses it when that
@@ -159,7 +159,7 @@ Nessa pages' revision and the artifact's newest version, not by this gateway.
 - [x] `core` `nessa-builders-core` with its proofs.
 - [x] `steps` `nessa-builders`: ports, stand-ins, the record of releases, people, taking in, copying, drafts and saves.
 - [x] `adapter` The same port tests on the stand-in and through the requests and answers of the contract. The HTTP client itself is the publishing part's.
-- [x] `gateway` The handlers in `crates/nessa-gateway-cloud/src/methods/`, and `page.standing`.
+- [x] `gateway` The handlers in `crates/nessa-gateway-cloud/src/methods/`, and `pages.getStanding`.
 - [x] `join` The server builds `PageBuilders` over the artifact store, publishing and the signed-in account.
 - [x] `keys` Private pages: `BuilderKeys` of shared documents answers `PageKeys`. When shared documents could not start, `PageKeysNotReady` refuses what needs a key.
 

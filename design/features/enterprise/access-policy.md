@@ -65,7 +65,7 @@ Sources, each quoted where a rule below rests on it:
 
 ### One permission for each thing, in place of four
 
-`conversation.write`, `conversation.read` and `server.read` used to stand for a
+`conversation.write`, `sessions.get` and `server.read` used to stand for a
 person's own work and reading: about 216 methods, from sending a message to listing the
 gateway's agents. `credential.manage` stood for administration, with eleven names beside
 it that asked for the same grant. These are in their place. The list is `permissions` in
@@ -99,7 +99,7 @@ what a reader may be given beside it, and one of `manage` is administration.
 | `sharing.change` | Change shares, offers and guests. | 5 |
 | `sharing.read` | Read shares, offers and guests. | 6 |
 | `voice.change` | Start, keep and end a voice call. | 3 |
-| `voice.read` | Read what a voice call about a decision asks for. | 1 |
+| `voice.callTool` | Read what a voice call about a decision asks for. | 1 |
 | `window.change` | Report what the window shows, and arrange it. | 6 |
 | `window.read` | Read the desktop window. | 1 |
 
@@ -141,7 +141,7 @@ differences, each of them less than before unless it says so:
 - A credential with only the old reading word, a paired device's included, could list the
   people of an enterprise. That is `organization.read` now.
 - A browser signed in with a code holds a person's own work, so it can list them. This is
-  the one thing a holder gained. It also passes the first check of `reference.open`,
+  the one thing a holder gained. It also passes the first check of `window.show`,
   whose handler answers only an installed app.
 - A webhook holds `sessions.history` and nothing else. The one reading word also covered
   artifacts, docs and records, which no webhook asks for.
@@ -179,7 +179,7 @@ A pairing says what it gave, and an owner's phone signed it. When that is not wh
 credential holds, or the signature no longer fits, the device is not let in and is paired
 again. The record still opens, so the owner can see the device and remove it. The gateway
 decides both and tells a window which credentials to make again (`outdated` in
-`credential.list`), so no window compares words to find out. Settings says so beside a
+`credentials.list`), so no window compares words to find out. Settings says so beside a
 linked device and beside a key for an outside app. A key that still holds some known
 permissions is not named, since it still works for those: Settings says it was made
 elsewhere or by an older Nessa.

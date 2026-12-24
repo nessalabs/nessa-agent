@@ -11,9 +11,9 @@ use futures_util::stream::SplitSink;
 use futures_util::{Sink, SinkExt, Stream};
 use nessa_contract_machines::shapes::PairingWaiting;
 use nessa_contract_sessions::shapes::{PermissionReviewWaiting, RuleChanged};
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_product_values::ProductLane;
-use nessa_product_values::{limits::MAX_RECORD_RESPONSE_BYTES, shapes::SessionTermination};
+use nessa_product_values::{limits::MAX_RECORD_RESPONSE_BYTES, shapes::ConnectionEnded};
 use nessa_protocol::protocol::{OutgoingMessage, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::{timeout, timeout_at, Elapsed, Instant};
 use tokio::sync::mpsc::Receiver;
@@ -158,7 +158,7 @@ pub(super) enum WriterResponse {
 pub(super) async fn write_authenticated<S>(
     mut sink: SplitSink<S, Message>,
     mut controls: Receiver<ControlOutput>,
-    close: oneshot::Receiver<SessionCloseReason>,
+    close: oneshot::Receiver<ConnectionCloseReason>,
     mut refusals: Receiver<OutgoingMessage>,
     mut ordinary: Receiver<QueuedResponse>,
     mut records: Receiver<QueuedRecordResponse>,
@@ -463,11 +463,11 @@ pub(super) async fn send_text<S: Sink<Message> + Unpin>(
 pub(in crate::product) async fn close_session<S: Sink<Message> + Unpin>(
     write_timeout: Duration,
     socket: &mut S,
-    reason: SessionCloseReason,
+    reason: ConnectionCloseReason,
 ) {
     let close = Message::Close(Some(CloseFrame {
         code: reason.web_socket_code(),
-        reason: serde_json::to_string(&SessionTermination {
+        reason: serde_json::to_string(&ConnectionEnded {
             code: reason,
             retryable: reason.retryable(),
             retry_after_ms: None,
@@ -491,7 +491,7 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
     {
         let seq = sequence.next()?;
         let frame = EventFrame::push(
-            nessa_contract_machines::events::PAIRING_WAITING,
+            nessa_contract_machines::events::PAIRINGS_WAITING_CHANGED,
             payload,
             seq,
             *generation,
@@ -502,7 +502,7 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
     if let WireResponse::RuleChanged { payload } = &message {
         let seq = sequence.next()?;
         let frame = EventFrame::push(
-            nessa_contract_sessions::events::RULE_CHANGED,
+            nessa_contract_sessions::events::PROJECTS_RULE_CHANGED,
             payload,
             seq,
             0,
@@ -519,7 +519,7 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
     };
     let seq = sequence.next()?;
     let frame = EventFrame::push(
-        nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING,
+        nessa_contract_sessions::events::REVIEWS_WAITING_CHANGED,
         &payload,
         seq,
         generation,

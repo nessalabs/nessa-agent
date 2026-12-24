@@ -7,9 +7,9 @@ use nessa_auth::application::ports::{
 };
 use nessa_auth::domain::{CredentialId, GroupId, MembershipRole, OrganizationId};
 use nessa_contract_people::methods::{
-    ConnectorAuthorize, ConnectorCreate, ConnectorList, ConnectorRemove, ConnectorRevoke,
-    GithubAppRead, GithubAppRegister, ProfileAttachConnector, ProfileDetachConnector, ProfileList,
-    ProfileRemove, ProfileSave,
+    AgentProfilesAddConnector, AgentProfilesDelete, AgentProfilesList,
+    AgentProfilesRemoveConnector, AgentProfilesSave, ConnectorsAuthorize, ConnectorsCreate,
+    ConnectorsDelete, ConnectorsList, ConnectorsRevoke, GithubAppGet, GithubAppRegister,
 };
 use nessa_conversation::application::agent_profiles::{
     profile_id_from_entropy, AgentProfile, ProfileChange, ProfileName,
@@ -524,16 +524,16 @@ async fn profiles_are_listed_for_a_team_a_chat_or_a_project() {
     let profile = json!({
         "profileId": PROFILE, "ownerId": "team", "name": "Reviewer", "agent": "claude",
         "model": "claude-model", "approvalMode": "auto", "connectorIds": [CONNECTOR],
-        "boundConversations": 3,
+        "boundSessions": 3,
     });
     let listed = json!({ "revision": 7, "profiles": [profile] });
-    let of_the_chat = with(listed.clone(), "conversationProfileId", json!(PROFILE));
+    let of_the_chat = with(listed.clone(), "sessionProfileId", json!(PROFILE));
     for (params, expected) in [
         (json!({ "ownerId": "team" }), listed.clone()),
-        (json!({ "conversationId": CHAT }), of_the_chat),
-        (json!({ "channelId": PROJECT }), listed),
+        (json!({ "sessionId": CHAT }), of_the_chat),
+        (json!({ "projectId": PROJECT }), listed),
     ] {
-        assert_eq!(say::<ProfileList>(&area, params).await, Ok(expected));
+        assert_eq!(say::<AgentProfilesList>(&area, params).await, Ok(expected));
     }
 }
 
@@ -541,15 +541,15 @@ async fn profiles_are_listed_for_a_team_a_chat_or_a_project() {
 async fn a_list_of_profiles_names_one_thing_at_most() {
     let area = world().area;
     for params in [
-        json!({ "conversationId": CHAT, "channelId": PROJECT }),
-        json!({ "conversationId": CHAT, "ownerId": "team" }),
-        json!({ "channelId": PROJECT, "ownerId": "team" }),
-        json!({ "conversationId": "none" }),
-        json!({ "channelId": "" }),
+        json!({ "sessionId": CHAT, "projectId": PROJECT }),
+        json!({ "sessionId": CHAT, "ownerId": "team" }),
+        json!({ "projectId": PROJECT, "ownerId": "team" }),
+        json!({ "sessionId": "none" }),
+        json!({ "projectId": "" }),
         json!({ "ownerId": "" }),
     ] {
         assert_eq!(
-            say::<ProfileList>(&area, params.clone()).await,
+            say::<AgentProfilesList>(&area, params.clone()).await,
             nothing("invalid_request"),
             "{params}"
         );
@@ -559,10 +559,10 @@ async fn a_list_of_profiles_names_one_thing_at_most() {
 #[tokio::test]
 async fn a_new_profile_keeps_its_id_when_the_request_comes_again() {
     let World { area, registry, .. } = world();
-    let first = say::<ProfileSave>(&area, saving()).await.unwrap();
-    let again = say::<ProfileSave>(&area, saving()).await.unwrap();
+    let first = say::<AgentProfilesSave>(&area, saving()).await.unwrap();
+    let again = say::<AgentProfilesSave>(&area, saving()).await.unwrap();
     let other = with(saving(), "requestId", json!("r2"));
-    let other = say::<ProfileSave>(&area, other).await.unwrap();
+    let other = say::<AgentProfilesSave>(&area, other).await.unwrap();
     assert_eq!(first["profileId"], again["profileId"]);
     assert_ne!(first["profileId"], other["profileId"]);
     let asked = registry.asked.lock().unwrap();
@@ -588,11 +588,14 @@ async fn saving_a_kept_profile_says_its_approval_mode() {
     let World { area, registry, .. } = world();
     let kept = with(saving(), "profileId", json!(PROFILE));
     assert_eq!(
-        say::<ProfileSave>(&area, kept.clone()).await,
+        say::<AgentProfilesSave>(&area, kept.clone()).await,
         nothing("invalid_request")
     );
     let kept = with(kept, "approvalMode", json!("full"));
-    assert_eq!(say::<ProfileSave>(&area, kept).await, Ok(changed_profile()));
+    assert_eq!(
+        say::<AgentProfilesSave>(&area, kept).await,
+        Ok(changed_profile())
+    );
     let asked = registry.asked.lock().unwrap();
     assert!(matches!(
         &asked[..],
@@ -609,7 +612,7 @@ async fn a_model_nobody_offers_is_left_for_the_registry_to_judge_after_a_repeat(
     ] {
         let World { mut area, registry } = world();
         area.models = Arc::new(Offered(offered));
-        say::<ProfileSave>(&area, saving()).await.unwrap();
+        say::<AgentProfilesSave>(&area, saving()).await.unwrap();
         assert!(matches!(
             &registry.asked.lock().unwrap()[..],
             [Asked::Profile { allowed_now: Err(error), .. }] if *error == allowed_now
@@ -627,14 +630,14 @@ async fn a_profile_that_is_not_well_formed_is_refused_before_anything_is_asked()
         ("profileId", json!("nope")),
     ] {
         assert_eq!(
-            say::<ProfileSave>(&area, with(saving(), key, value)).await,
+            say::<AgentProfilesSave>(&area, with(saving(), key, value)).await,
             nothing("invalid_request"),
             "{key}"
         );
     }
     let opencode = with(saving(), "agent", json!("opencode"));
     assert_eq!(
-        say::<ProfileSave>(&area, opencode).await,
+        say::<AgentProfilesSave>(&area, opencode).await,
         nothing("profile_agent_unsupported")
     );
     assert!(registry.steps.taken().is_empty());
@@ -644,9 +647,9 @@ async fn a_profile_that_is_not_well_formed_is_refused_before_anything_is_asked()
 async fn a_profile_goes_or_gets_and_loses_a_connector() {
     let World { area, registry, .. } = world();
     let said = [
-        say::<ProfileRemove>(&area, one_profile()).await,
-        say::<ProfileAttachConnector>(&area, both()).await,
-        say::<ProfileDetachConnector>(&area, both()).await,
+        say::<AgentProfilesDelete>(&area, one_profile()).await,
+        say::<AgentProfilesAddConnector>(&area, both()).await,
+        say::<AgentProfilesRemoveConnector>(&area, both()).await,
     ];
     assert_eq!(said, [(); 3].map(|()| Ok(changed_profile())));
     let (profile, connector) = (
@@ -673,57 +676,69 @@ async fn a_profile_goes_or_gets_and_loses_a_connector() {
 async fn each_refusal_of_a_profile_change_says_that_nothing_happened() {
     use TeamRegistryError as Error;
     for (error, code) in [
-        (Error::Forbidden, "profile_forbidden"),
+        (Error::Forbidden, "not_allowed"),
         (Error::OwnerNotFound, "profile_owner_not_found"),
         (Error::ProfileNotFound, "profile_not_found"),
         (Error::AgentUnsupported, "profile_agent_unsupported"),
         (Error::ModelUnknown, "profile_model_unknown"),
-        (Error::ProfileCapacity, "profile_capacity"),
-        (Error::Unavailable, "profile_store_unavailable"),
+        (Error::ProfileCapacity, "profile_limit_reached"),
+        (Error::Unavailable, "unavailable"),
         (Error::Invalid, "invalid_request"),
         (Error::Reused, "request_reused"),
     ] {
         let area = failing(error);
-        assert_eq!(say::<ProfileSave>(&area, saving()).await, nothing(code));
+        assert_eq!(
+            say::<AgentProfilesSave>(&area, saving()).await,
+            nothing(code)
+        );
     }
     let area = failing(Error::ProfileInUse);
     assert_eq!(
-        say::<ProfileRemove>(&area, one_profile()).await,
+        say::<AgentProfilesDelete>(&area, one_profile()).await,
         nothing("profile_in_use")
     );
     for (error, code) in [
         (Error::ConnectorNotFound, "connector_not_found"),
         (Error::NotAttachable, "connector_not_attachable"),
-        (Error::ProfileCapacity, "profile_capacity"),
+        (Error::ProfileCapacity, "profile_limit_reached"),
     ] {
         let area = failing(error);
         assert_eq!(
-            say::<ProfileAttachConnector>(&area, both()).await,
+            say::<AgentProfilesAddConnector>(&area, both()).await,
             nothing(code)
         );
     }
     let area = failing(Error::Forbidden);
     assert_eq!(
-        say::<ProfileDetachConnector>(&area, both()).await,
-        nothing("profile_forbidden")
+        say::<AgentProfilesRemoveConnector>(&area, both()).await,
+        nothing("not_allowed")
     );
 }
 
 #[tokio::test]
 async fn a_change_whose_save_got_no_answer_may_have_happened() {
     let area = failing(TeamRegistryError::Unsettled);
-    let profile = unknown("profile_store_unavailable");
-    assert_eq!(say::<ProfileSave>(&area, saving()).await, profile);
-    assert_eq!(say::<ProfileRemove>(&area, one_profile()).await, profile);
-    assert_eq!(say::<ProfileAttachConnector>(&area, both()).await, profile);
-    assert_eq!(say::<ProfileDetachConnector>(&area, both()).await, profile);
-    let connector = unknown("connector_store_unavailable");
+    let profile = unknown("unavailable");
+    assert_eq!(say::<AgentProfilesSave>(&area, saving()).await, profile);
     assert_eq!(
-        say::<ConnectorCreate>(&area, creating_slack()).await,
+        say::<AgentProfilesDelete>(&area, one_profile()).await,
+        profile
+    );
+    assert_eq!(
+        say::<AgentProfilesAddConnector>(&area, both()).await,
+        profile
+    );
+    assert_eq!(
+        say::<AgentProfilesRemoveConnector>(&area, both()).await,
+        profile
+    );
+    let connector = unknown("unavailable");
+    assert_eq!(
+        say::<ConnectorsCreate>(&area, creating_slack()).await,
         connector
     );
     assert_eq!(
-        say::<ConnectorRemove>(&area, one_connector()).await,
+        say::<ConnectorsDelete>(&area, one_connector()).await,
         connector
     );
 }
@@ -733,16 +748,19 @@ async fn a_revision_that_moved_is_told() {
     let area = failing(TeamRegistryError::Stale(Revision::new(9)));
     let moved = Err((
         Happened::Nothing,
-        "revision_conflict",
+        "revision_moved",
         Some(json!({ "revision": 9 })),
     ));
-    assert_eq!(say::<ProfileSave>(&area, saving()).await, moved);
-    assert_eq!(say::<ConnectorCreate>(&area, creating_slack()).await, moved);
+    assert_eq!(say::<AgentProfilesSave>(&area, saving()).await, moved);
     assert_eq!(
-        say::<ConnectorAuthorize>(&area, one_connector()).await,
+        say::<ConnectorsCreate>(&area, creating_slack()).await,
         moved
     );
-    assert_eq!(say::<ConnectorRevoke>(&area, one_connector()).await, moved);
+    assert_eq!(
+        say::<ConnectorsAuthorize>(&area, one_connector()).await,
+        moved
+    );
+    assert_eq!(say::<ConnectorsRevoke>(&area, one_connector()).await, moved);
 }
 
 #[tokio::test]
@@ -763,12 +781,12 @@ async fn connectors_are_listed_with_their_sign_in() {
         Ok(json!({ "revision": 7, "connectors": [slack, github] }))
     };
     assert_eq!(
-        say::<ConnectorList>(&area, json!({})).await,
+        say::<ConnectorsList>(&area, json!({})).await,
         connectors(["ready", "not_required"], Some(4))
     );
     area.sign_ins = None;
     assert_eq!(
-        say::<ConnectorList>(&area, json!({})).await,
+        say::<ConnectorsList>(&area, json!({})).await,
         connectors(["unavailable", "not_required"], None)
     );
 }
@@ -777,7 +795,7 @@ async fn connectors_are_listed_with_their_sign_in() {
 async fn a_connector_is_made_for_a_service_or_an_installation_github_knows() {
     for (params, kind) in [(creating_slack(), slack()), (creating_github(), github(5))] {
         let World { area, registry, .. } = world();
-        let made = say::<ConnectorCreate>(&area, params).await.unwrap();
+        let made = say::<ConnectorsCreate>(&area, params).await.unwrap();
         let asked = registry.asked.lock().unwrap();
         let [Asked::Connector {
             change: ConnectorChange::Create(connector),
@@ -801,13 +819,13 @@ async fn github_is_not_asked_again_for_a_connector_that_is_made() {
     };
     let made = Some(connector(github(5)));
     let same = world_of(None, made, SignIns::default(), lost()).area;
-    assert!(say::<ConnectorCreate>(&same, creating_github())
+    assert!(say::<ConnectorsCreate>(&same, creating_github())
         .await
         .is_ok());
     let made = Some(connector(github(6)));
     let other = world_of(None, made, SignIns::default(), lost()).area;
     assert_eq!(
-        say::<ConnectorCreate>(&other, creating_github()).await,
+        say::<ConnectorsCreate>(&other, creating_github()).await,
         nothing("request_reused")
     );
 }
@@ -830,7 +848,7 @@ async fn github_says_why_an_installation_cannot_be_used() {
             ..Github::default()
         });
         assert_eq!(
-            say::<ConnectorCreate>(&area, creating_github()).await,
+            say::<ConnectorsCreate>(&area, creating_github()).await,
             nothing(code)
         );
     }
@@ -847,14 +865,14 @@ async fn a_connector_names_what_its_kind_needs_and_nothing_else() {
         with(creating_github(), "ownerId", json!("")),
     ] {
         assert_eq!(
-            say::<ConnectorCreate>(&area, params.clone()).await,
+            say::<ConnectorsCreate>(&area, params.clone()).await,
             nothing("invalid_request"),
             "{params}"
         );
     }
     let nowhere = creating("remote_mcp", "url", json!("ftp://slack.example"));
     assert_eq!(
-        say::<ConnectorCreate>(&area, nowhere).await,
+        say::<ConnectorsCreate>(&area, nowhere).await,
         nothing("connector_url_invalid")
     );
     assert!(registry.asked.lock().unwrap().is_empty());
@@ -864,39 +882,39 @@ async fn a_connector_names_what_its_kind_needs_and_nothing_else() {
 async fn each_refusal_of_a_connector_change_says_that_nothing_happened() {
     use TeamRegistryError as Error;
     for (error, code) in [
-        (Error::Forbidden, "connector_forbidden"),
+        (Error::Forbidden, "not_allowed"),
         (Error::OwnerNotFound, "connector_owner_not_found"),
         (Error::ConnectorNotFound, "connector_not_found"),
-        (Error::ConnectorCapacity, "connector_capacity"),
-        (Error::Unavailable, "connector_store_unavailable"),
+        (Error::ConnectorCapacity, "connector_limit_reached"),
+        (Error::Unavailable, "unavailable"),
         (Error::Reused, "request_reused"),
     ] {
         let area = failing(error);
         assert_eq!(
-            say::<ConnectorCreate>(&area, creating_slack()).await,
+            say::<ConnectorsCreate>(&area, creating_slack()).await,
             nothing(code)
         );
         assert_eq!(
-            say::<ConnectorCreate>(&area, creating_github()).await,
+            say::<ConnectorsCreate>(&area, creating_github()).await,
             nothing(code)
         );
     }
     for (error, code) in [
-        (Error::Forbidden, "connector_forbidden"),
+        (Error::Forbidden, "not_allowed"),
         (Error::ConnectorNotFound, "connector_not_found"),
     ] {
         let area = failing(error);
         for said in [
-            say::<ConnectorRemove>(&area, one_connector()).await,
-            say::<ConnectorAuthorize>(&area, one_connector()).await,
-            say::<ConnectorRevoke>(&area, one_connector()).await,
+            say::<ConnectorsDelete>(&area, one_connector()).await,
+            say::<ConnectorsAuthorize>(&area, one_connector()).await,
+            say::<ConnectorsRevoke>(&area, one_connector()).await,
         ] {
             assert_eq!(said, nothing(code));
         }
     }
     let area = failing(Error::ConnectorInUse);
     assert_eq!(
-        say::<ConnectorRemove>(&area, one_connector()).await,
+        say::<ConnectorsDelete>(&area, one_connector()).await,
         nothing("connector_in_use")
     );
 }
@@ -911,7 +929,7 @@ async fn a_removed_connector_loses_its_sign_in_and_the_answer_does_not_depend_on
         let World { mut area, .. } = world();
         area.sign_ins = Some(sign_ins.clone());
         assert_eq!(
-            say::<ConnectorRemove>(&area, one_connector()).await,
+            say::<ConnectorsDelete>(&area, one_connector()).await,
             Ok(changed_connector())
         );
         assert_eq!(sign_ins.removes.load(Ordering::SeqCst), tries);
@@ -923,7 +941,7 @@ async fn a_refused_removal_leaves_the_sign_in() {
     let sign_ins = Arc::new(SignIns::default());
     let mut area = failing(TeamRegistryError::ConnectorInUse);
     area.sign_ins = Some(sign_ins.clone());
-    say::<ConnectorRemove>(&area, one_connector())
+    say::<ConnectorsDelete>(&area, one_connector())
         .await
         .unwrap_err();
     assert_eq!(sign_ins.removes.load(Ordering::SeqCst), 0);
@@ -959,7 +977,7 @@ async fn signing_a_connector_in_says_what_is_left_to_do() {
         let World { mut area, registry } = world();
         area.sign_ins = Some(sign_ins.clone());
         assert_eq!(
-            say::<ConnectorAuthorize>(&area, one_connector()).await,
+            say::<ConnectorsAuthorize>(&area, one_connector()).await,
             Ok(expected)
         );
         assert_eq!(
@@ -973,13 +991,13 @@ async fn signing_a_connector_in_says_what_is_left_to_do() {
 #[tokio::test(start_paused = true)]
 async fn a_membership_is_held_through_a_save_and_a_revoke_but_not_a_sign_in_or_a_clean_up() {
     let World { area, registry } = world();
-    say::<ConnectorAuthorize>(&area, one_connector())
+    say::<ConnectorsAuthorize>(&area, one_connector())
         .await
         .unwrap();
-    say::<ConnectorRevoke>(&area, one_connector())
+    say::<ConnectorsRevoke>(&area, one_connector())
         .await
         .unwrap();
-    say::<ConnectorRemove>(&area, one_connector())
+    say::<ConnectorsDelete>(&area, one_connector())
         .await
         .unwrap();
     assert_eq!(
@@ -1008,19 +1026,16 @@ async fn a_sign_in_that_broke_off_may_have_reached_the_service() {
             Refusal::RegistrationUnsupported,
             unknown("connector_registration_unsupported"),
         ),
-        (Refusal::Capacity, unknown("connector_capacity")),
+        (Refusal::Capacity, unknown("connector_limit_reached")),
         (Refusal::Removed, unknown("connector_not_found")),
-        (
-            Refusal::StoreUnavailable,
-            unknown("connector_store_unavailable"),
-        ),
+        (Refusal::StoreUnavailable, unknown("unavailable")),
     ] {
         let area = signing_in(SignIns {
             authorize: Err(refusal),
             ..SignIns::default()
         });
         assert_eq!(
-            say::<ConnectorAuthorize>(&area, one_connector()).await,
+            say::<ConnectorsAuthorize>(&area, one_connector()).await,
             said
         );
     }
@@ -1036,16 +1051,13 @@ async fn a_revoked_sign_in_is_gone_was_gone_or_is_in_doubt() {
     for (revoke, said) in [
         (Ok(TeamRevoke::Removed), answer(true)),
         (Ok(TeamRevoke::Absent), answer(false)),
-        (
-            Err(RecordFailure::Unavailable),
-            unknown("connector_store_unavailable"),
-        ),
+        (Err(RecordFailure::Unavailable), unknown("unavailable")),
     ] {
         let area = signing_in(SignIns {
             revoke,
             ..SignIns::default()
         });
-        assert_eq!(say::<ConnectorRevoke>(&area, one_connector()).await, said);
+        assert_eq!(say::<ConnectorsRevoke>(&area, one_connector()).await, said);
     }
 }
 
@@ -1060,7 +1072,7 @@ async fn the_github_app_is_read_and_registered_once() {
     let register = json!({ "requestId": "r1" });
     let none = world().area;
     assert_eq!(
-        say::<GithubAppRead>(&none, json!({})).await,
+        say::<GithubAppGet>(&none, json!({})).await,
         Ok(json!({ "registered": false }))
     );
     assert_eq!(
@@ -1080,7 +1092,7 @@ async fn the_github_app_is_read_and_registered_once() {
         ..Github::default()
     });
     assert_eq!(
-        say::<GithubAppRead>(&registered, json!({})).await,
+        say::<GithubAppGet>(&registered, json!({})).await,
         Ok(json!({
             "registered": true, "appId": 7, "slug": "acme", "owner": "acme-org",
             "installUrl": "https://github.com/apps/acme/installations/new",
@@ -1095,14 +1107,14 @@ async fn the_github_app_is_read_and_registered_once() {
         ..Github::default()
     });
     let unavailable = nothing("github_app_unavailable");
-    assert_eq!(say::<GithubAppRead>(&unread, json!({})).await, unavailable);
+    assert_eq!(say::<GithubAppGet>(&unread, json!({})).await, unavailable);
     assert_eq!(
         say::<GithubAppRegister>(&unread, register.clone()).await,
         unavailable
     );
     let forbidden = failing(TeamRegistryError::Forbidden);
-    let refused = nothing("connector_forbidden");
-    assert_eq!(say::<GithubAppRead>(&forbidden, json!({})).await, refused);
+    let refused = nothing("not_allowed");
+    assert_eq!(say::<GithubAppGet>(&forbidden, json!({})).await, refused);
     assert_eq!(
         say::<GithubAppRegister>(&forbidden, register).await,
         refused
@@ -1111,24 +1123,24 @@ async fn the_github_app_is_read_and_registered_once() {
 
 #[tokio::test]
 async fn a_gateway_that_lacks_a_part_answers_unavailable() {
-    let profile = nothing("profile_store_unavailable");
-    let connector = nothing("connector_store_unavailable");
+    let profile = nothing("unavailable");
+    let connector = nothing("unavailable");
     let mut bare = world().area;
     bare.registry = None;
     assert_eq!(
-        say::<ProfileList>(&bare, json!({ "ownerId": "team" })).await,
+        say::<AgentProfilesList>(&bare, json!({ "ownerId": "team" })).await,
         profile
     );
-    assert_eq!(say::<ConnectorList>(&bare, json!({})).await, connector);
+    assert_eq!(say::<ConnectorsList>(&bare, json!({})).await, connector);
     for gone in [
         None,
         Some(Arc::new(Admission(None)) as Arc<dyn AccessAdmission>),
     ] {
         let World { mut area, registry } = world();
         area.admission = gone;
-        assert_eq!(say::<ProfileSave>(&area, saving()).await, profile);
+        assert_eq!(say::<AgentProfilesSave>(&area, saving()).await, profile);
         assert_eq!(
-            say::<ConnectorRemove>(&area, one_connector()).await,
+            say::<ConnectorsDelete>(&area, one_connector()).await,
             connector
         );
         assert!(registry.steps.taken().is_empty());
@@ -1136,17 +1148,17 @@ async fn a_gateway_that_lacks_a_part_answers_unavailable() {
     let mut area = world().area;
     area.access = Arc::new(SignedIn::now("grace", "acme", MembershipRole::Admin));
     assert_eq!(
-        say::<ProfileList>(&area, json!({ "ownerId": "team" })).await,
+        say::<AgentProfilesList>(&area, json!({ "ownerId": "team" })).await,
         profile
     );
     let mut area = world().area;
     (area.sign_ins, area.github) = (None, None);
     assert_eq!(
-        say::<ConnectorAuthorize>(&area, one_connector()).await,
+        say::<ConnectorsAuthorize>(&area, one_connector()).await,
         connector
     );
     assert_eq!(
-        say::<ConnectorCreate>(&area, creating_github()).await,
+        say::<ConnectorsCreate>(&area, creating_github()).await,
         nothing("github_app_unavailable")
     );
 }

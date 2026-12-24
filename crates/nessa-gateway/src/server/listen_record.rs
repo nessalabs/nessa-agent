@@ -99,7 +99,7 @@ mod tests {
                 "gatewayId",
                 "pid",
                 "socket",
-                "startedAt",
+                "startedAtMs",
                 "tcp"
             ]
         );

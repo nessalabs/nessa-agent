@@ -1,16 +1,14 @@
 use async_trait::async_trait;
 use nessa_auth::domain::CredentialId;
-use nessa_contract_people::methods::{ConversationShare, ConversationUnshare};
-use nessa_contract_people::methods::{ConversationShareError, ConversationUnshareError};
-use nessa_contract_people::shapes::{
-    ConversationShareParams, ConversationShareResult, ConversationUnshareParams,
-};
+use nessa_contract_people::methods::{GrantsRevoke, GrantsSet};
+use nessa_contract_people::methods::{GrantsRevokeError, GrantsSetError};
+use nessa_contract_people::shapes::{GrantsRevokeParams, GrantsSetParams, GrantsSetResult};
 use nessa_conversation::application::{
     load_conversation, AccessAction, ConversationCaller, ConversationError, OwnerAccess,
 };
 use nessa_conversation::domain::ShareAccess;
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::shapes::ConversationMutationResult;
+use nessa_product_values::shapes::SessionMutationResult;
 use nessa_session_view::domain::ConversationId;
 
 use super::refusals::FromGrants;
@@ -18,13 +16,13 @@ use super::wire::{capabilities, chat, credential, revision, tool_policy};
 use super::{invalid, ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke, WebhookGrants};
 
 #[async_trait]
-impl Handle<ConversationShare> for ChatGrantsArea {
+impl Handle<GrantsSet> for ChatGrantsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationShareParams,
-    ) -> Result<ConversationShareResult, Refused<ConversationShareError>> {
-        let chat = chat(&params.conversation_id)?;
+        params: GrantsSetParams,
+    ) -> Result<GrantsSetResult, Refused<GrantsSetError>> {
+        let chat = chat(&params.session_id)?;
         let grants = self.grants(caller, AccessAction::Share, &chat).await?;
         let grant = ChatGrant {
             caller: by(caller, &params.request_id),
@@ -32,7 +30,7 @@ impl Handle<ConversationShare> for ChatGrantsArea {
             credential: credential(params.credential_id)?,
             capabilities: capabilities(&params.capabilities)?,
             policy: params.policy.map(tool_policy).transpose()?,
-            expected_revision: revision(params.expected_policy_revision)?,
+            expected_revision: revision(params.if_revision)?,
             at_ms: self.clock.unix_milliseconds(),
         };
         ShareAccess::new(grant.capabilities, grant.policy.clone()).map_err(|_| invalid())?;
@@ -42,32 +40,32 @@ impl Handle<ConversationShare> for ChatGrantsArea {
             Some(webhooks) => webhooks.share(grants.clone(), grant).await,
             None => grants.share(grant).await,
         };
-        let shared = shared.map_err(ConversationShareError::asked)?;
+        let shared = shared.map_err(GrantsSetError::asked)?;
         if shared.applied {
             self.reviews_may_have_changed();
         }
-        Ok(ConversationShareResult {
+        Ok(GrantsSetResult {
             request_id: params.request_id,
             applied: shared.applied,
-            policy_revision: shared.policy_revision,
+            revision: shared.policy_revision,
         })
     }
 }
 
 #[async_trait]
-impl Handle<ConversationUnshare> for ChatGrantsArea {
+impl Handle<GrantsRevoke> for ChatGrantsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationUnshareParams,
-    ) -> Result<ConversationMutationResult, Refused<ConversationUnshareError>> {
-        let chat = chat(&params.conversation_id)?;
+        params: GrantsRevokeParams,
+    ) -> Result<SessionMutationResult, Refused<GrantsRevokeError>> {
+        let chat = chat(&params.session_id)?;
         let grants = self.grants(caller, AccessAction::Unshare, &chat).await?;
         let revoke = ChatRevoke {
             caller: by(caller, &params.request_id),
             chat,
             credential: credential(params.credential_id)?,
-            expected_revision: revision(params.expected_policy_revision)?,
+            expected_revision: revision(params.if_revision)?,
             at_ms: self.clock.unix_milliseconds(),
         };
         let (who, chat, target) = (&revoke.caller, &revoke.chat, &revoke.credential);
@@ -76,11 +74,11 @@ impl Handle<ConversationUnshare> for ChatGrantsArea {
             Some(webhooks) => webhooks.unshare(grants.clone(), revoke).await,
             None => grants.unshare(revoke).await,
         };
-        let applied = revoked.map_err(ConversationUnshareError::asked)?;
+        let applied = revoked.map_err(GrantsRevokeError::asked)?;
         if applied {
             self.reviews_may_have_changed();
         }
-        Ok(ConversationMutationResult {
+        Ok(SessionMutationResult {
             request_id: params.request_id,
             applied,
         })

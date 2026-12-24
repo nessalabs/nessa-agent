@@ -1,9 +1,9 @@
 ------------------------------ MODULE ShareDialog ------------------------------
 \* The owner's side of sharing (phase 8D). The window reads the shares on
-\* one piece of work (share.list) and sends a change naming the revision it
-\* read (share.grant / share.revoke with expectedRevision). The gateway alone
+\* one piece of work (shares.list) and sends a change naming the revision it
+\* read (shares.set / shares.revoke with expectedRevision). The gateway alone
 \* decides: a change lands only from the share's revision now, else it is
-\* refused share_changed and the window reads again. Someone else in the
+\* refused revision_moved and the window reads again. Someone else in the
 \* owning team may change the same share at any time, and its end time may
 \* pass. An answer to an older read is dropped by its sequence number.
 EXTENDS Naturals
@@ -27,7 +27,7 @@ Healthy == saved
 Elsewhere(r) == rev < MaxRev /\ r # role /\ role' = r /\ rev' = rev + 1
   /\ UNCHANGED saved /\ UNCHANGED window
 
-\* The window reads share.list: what the gateway holds now.
+\* The window reads shares.list: what the gateway holds now.
 Read == asked < MaxSeq /\ asked' = asked + 1
   /\ reads' = reads \cup {[seq |-> asked + 1, rev |-> rev, role |-> role]}
   /\ UNCHANGED <<role, rev, shownSeq, shownRev, shownRole, seenRev, saved>>

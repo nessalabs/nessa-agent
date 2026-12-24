@@ -134,8 +134,8 @@ async fn owner_phone_remember_answer_stores_no_rule() {
         &state,
         &phone.session,
         "create",
-        "conversation.create",
-        json!({"conversationId": id, "requestId": "create"}),
+        "sessions.create",
+        json!({"sessionId": id, "requestId": "create"}),
     )
     .await;
     assert!(created.ok, "{created:?}");
@@ -144,11 +144,11 @@ async fn owner_phone_remember_answer_stores_no_rule() {
         &state,
         &phone.session,
         "send",
-        "conversation.send",
+        "sessions.send",
         json!({
-            "conversationId": id,
+            "sessionId": id,
             "requestId": "send-1",
-            "executionId": "exec-send",
+            "turnId": "exec-send",
             "text": "hello",
             "attachments": [],
             "files": []
@@ -166,9 +166,9 @@ async fn owner_phone_remember_answer_stores_no_rule() {
     );
     let answer = |request: &str, option: &str| {
         json!({
-            "conversationId": id,
+            "sessionId": id,
             "requestId": request,
-            "executionId": "exec-1",
+            "turnId": "exec-1",
             "review": "0123456789abcdef0123456789abcdef",
             "permissionId": "perm-1",
             "optionId": option,
@@ -178,12 +178,12 @@ async fn owner_phone_remember_answer_stores_no_rule() {
         &state,
         &phone.session,
         "remember",
-        "conversation.answer",
+        "reviews.answer",
         answer("remember", "nessa.remember.allow"),
     )
     .await;
     assert!(!remembered.ok, "{remembered:?}");
-    assert_eq!(remembered.error.unwrap().code, "forbidden");
+    assert_eq!(remembered.error.unwrap().code, "not_allowed");
     assert!(rules.list(RulePrincipal::Owner).unwrap().is_empty());
     assert!(rules
         .answerer(id, &ExecutionId::new("exec-1").unwrap(), "remember",)
@@ -192,25 +192,25 @@ async fn owner_phone_remember_answer_stores_no_rule() {
         &state,
         &phone.session,
         "remember-deny",
-        "conversation.answer",
+        "reviews.answer",
         answer("remember-deny", "nessa.remember.deny"),
     )
     .await;
     assert!(!denied.ok, "{denied:?}");
-    assert_eq!(denied.error.unwrap().code, "forbidden");
+    assert_eq!(denied.error.unwrap().code, "not_allowed");
     assert!(rules.list(RulePrincipal::Owner).unwrap().is_empty());
     phone_policy.seen.lock().unwrap().clear();
     let once = call(
         &state,
         &phone.session,
         "once",
-        "conversation.answer",
+        "reviews.answer",
         answer("once", "allow"),
     )
     .await;
     assert_ne!(
         once.error.as_ref().map(|error| error.code.as_str()),
-        Some("forbidden"),
+        Some("not_allowed"),
         "a one-shot answer stays admitted: {once:?}"
     );
     assert!(

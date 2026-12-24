@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import type { ConversationView } from "@nessa/client/internal"
+import type { SessionView } from "@nessa/client/internal"
 import type { Page } from "playwright"
 import {
   NotReachedError,
@@ -30,10 +30,10 @@ export async function seedSelection(
     mode,
   )
   assert.equal(firstTurn.status, "completed")
-  const before = await client.sessions.get({ conversationId })
+  const before = await client.sessions.get({ sessionId: conversationId })
   assert.equal(before.approvalMode, mode)
   assert.equal(before.runtime?.agent, from)
-  const { agents } = await client.agents.list()
+  const { items: agents } = await client.agents.list()
   const current = agents
     .find((entry) => entry.agent === from)
     ?.models.find((model) => model.modelId === before.model)
@@ -51,7 +51,7 @@ export async function seedSelection(
   assert.ok(target, `No selectable target for ${from} to ${to}`)
   return {
     client,
-    conversationId,
+    sessionId,
     firstTurn,
     current,
     target,
@@ -159,14 +159,14 @@ export async function assertClaudeControl(selection: Selection) {
 export async function assertHandoff(
   selection: Selection,
   page: Page,
-  view: ConversationView,
+  view: SessionView,
   priorPrompts = 0,
 ) {
   const { firstTurn, current, target, source, destination, seed, abort } = selection
   assert.equal(view.handoffs.length, 1)
   const [handoff] = view.handoffs
   assert.equal(handoff.kind, "switch")
-  assert.equal(handoff.afterExecutionId, firstTurn.executionId)
+  assert.equal(handoff.afterTurnId, firstTurn.turnId)
   assert.deepEqual(handoff.from, { agent: source.kind, model: current.modelId })
   assert.deepEqual(handoff.to, { agent: destination.kind, model: target.modelId })
   const prompts = (await promptFrames(destination)).slice(priorPrompts)

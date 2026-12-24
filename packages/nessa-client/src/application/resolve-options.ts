@@ -15,7 +15,7 @@ export type ResolvedConnectOptions = ResolvedProductConnectOptions
 function productUrl(url: string): string {
   const parsed = new URL(url)
   const path = parsed.pathname.replace(/\/$/, "")
-  parsed.pathname = path.endsWith("/session") ? path : `${path}/session`
+  parsed.pathname = path.endsWith("/connection") ? path : `${path}/connection`
   return parsed.toString()
 }
 

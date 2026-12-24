@@ -3,21 +3,21 @@ import {
   FileMismatch,
   refusalCode,
   type ClientFiles,
-  type ConversationErrorCode,
+  type SessionErrorCode,
 } from "@nessa/client/internal"
 import { HeldFileReadError } from "../../application/ports"
 import type { HeldFile, HeldFileFailure } from "../../model"
 
-const refusals: Partial<Record<ConversationErrorCode, HeldFileFailure>> = {
+const refusals: Partial<Record<SessionErrorCode, HeldFileFailure>> = {
   attachment_not_found: "not-held",
-  conversation_deleted: "deleted",
+  session_deleted: "deleted",
 }
 
 function failureOf(error: unknown): HeldFileFailure {
   if (error instanceof CallFailed && error.cause instanceof FileMismatch) return "damaged"
   const code = refusalCode(error)
   return code !== undefined && Object.hasOwn(refusals, code)
-    ? (refusals[code as ConversationErrorCode] ?? "unavailable")
+    ? (refusals[code as SessionErrorCode] ?? "unavailable")
     : "unavailable"
 }
 
@@ -49,9 +49,9 @@ export function heldFileReader(
       const client = await unlessAborted(Promise.resolve().then(files), signal)
       const held =
         typeof holder === "string"
-          ? { conversationId: holder }
+          ? { sessionId: holder }
           : { artifactId: holder.artifactId }
-      return await client.read({ ...held, digest, mimeType, size }, { signal })
+      return await client.read({ ...held, digest, mediaType: mimeType, size }, { signal })
     } catch (error) {
       throw new HeldFileReadError(failureOf(error), error)
     }

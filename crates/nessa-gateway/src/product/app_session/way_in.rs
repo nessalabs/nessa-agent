@@ -68,7 +68,7 @@ impl Asking {
             Ok(false) if method == TAB_OPEN => Err(Stopped::Denied(
                 app_tabs::refusal(state, session, asks).await,
             )),
-            Ok(false) => Err(Stopped::Denied("forbidden")),
+            Ok(false) => Err(Stopped::Denied("not_allowed")),
             Err(error) => Err(Stopped::SessionEnds(error)),
         }
     }
@@ -134,7 +134,7 @@ impl AppCall {
             Some(stopped) => matches!(stopped, Stopped::Denied(_)),
             None => {
                 super::is_journaled(method, code)
-                    || code == IssueErrorCode::IssueNotPermitted.as_str()
+                    || code == IssueErrorCode::NotAllowed.as_str()
                         && self.out_of_reach.load(Ordering::Acquire)
             }
         };

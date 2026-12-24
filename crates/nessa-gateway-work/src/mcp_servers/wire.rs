@@ -1,8 +1,8 @@
 use crate::page_limits::{ui_csp, ui_permissions};
 use nessa_contract_work::shapes::{
     McpAuthorizationPhase, McpInspectedTool, McpInspectedUi, McpRemoteObservation,
-    McpServerAuthorization, McpServerKind, McpServerListEntry, McpServersInspectCut,
-    McpServersInspectResult, McpServersListResult,
+    McpServerAuthorization, McpServerKind, McpServerListEntry, McpServersCheckResult,
+    McpServersInspectCut, McpServersListResult,
 };
 use nessa_conversation::mcp_servers::application::{
     InspectCut, Inspection, ListedServer, ServerList,
@@ -30,7 +30,11 @@ pub(super) fn fits<T: Serialize>(answer: &T) -> bool {
 
 pub fn list_fits(list: &ServerList) -> bool {
     let mut list = listed(list.clone());
-    for server in list.servers.iter_mut().filter(|server| server.id.is_some()) {
+    for server in list
+        .items
+        .iter_mut()
+        .filter(|server| server.mcp_server_id.is_some())
+    {
         server.authorization = Some(longest_sign_in());
     }
     fits(&list)
@@ -70,7 +74,7 @@ fn row(listed: ListedServer) -> McpServerListEntry {
         env_names: launched.then_some(env_names),
         enabled,
         managed,
-        id: remote_id,
+        mcp_server_id: remote_id,
         url,
         authorization: None,
     }
@@ -80,7 +84,7 @@ pub(super) fn listed(list: ServerList) -> McpServersListResult {
     McpServersListResult {
         complete: true,
         revision: list.revision,
-        servers: list.servers.into_iter().map(row).collect(),
+        items: list.servers.into_iter().map(row).collect(),
     }
 }
 
@@ -113,8 +117,8 @@ pub(super) fn observed(remote: RemoteObservation) -> McpRemoteObservation {
     }
 }
 
-pub(super) fn inspected(inspection: Inspection) -> McpServersInspectResult {
-    let mut result = McpServersInspectResult {
+pub(super) fn inspected(inspection: Inspection) -> McpServersCheckResult {
+    let mut result = McpServersCheckResult {
         complete: inspection.cut.is_none(),
         cut: inspection.cut.map(|cut| match cut {
             InspectCut::Tools => McpServersInspectCut::Tools,

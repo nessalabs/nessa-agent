@@ -3,7 +3,7 @@ import type { ProductCredentialMetadata } from "../../generated/product.js"
 const utf8 = new TextEncoder()
 
 export function credential(item: ProductCredentialMetadata): void {
-  if (item.expiresAt !== null && item.expiresAt <= item.issuedAt)
+  if (item.expiresAtSeconds !== null && item.expiresAtSeconds <= item.issuedAtSeconds)
     throw new Error("credential response has invalid lifetime")
   if (item.grants.some((grant) => grant.resource.organizationId !== item.organizationId))
     throw new Error("credential response has invalid grant")

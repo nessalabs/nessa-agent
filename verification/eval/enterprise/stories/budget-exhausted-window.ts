@@ -50,7 +50,7 @@ async function openConversationRow(
 ) {
   return waitFor(
     async () => {
-      const view = await client.sessions.get({ conversationId })
+      const view = await client.sessions.get({ sessionId: conversationId })
       const turn = view.messages.find((each) => each.userText === userText)
       return turn && ["completed", "failed", "cancelled"].includes(turn.status)
         ? { view, turn }
@@ -80,18 +80,18 @@ export default story(
       const account = `${base}-team`
 
       const listed = await owner.organization.listGroups()
-      const root = listed.groups.find((each) => each.parentId === null)
+      const root = listed.items.find((each) => each.parentId === null)
       assert.ok(root, "organization root group exists")
-      await setOrgOpenAiKey(owner, root.id, `${base}-org-key`)
+      await setOrgOpenAiKey(owner, root.groupId, `${base}-org-key`)
 
       const team = await owner.organization.createGroup({
-        revision: (await owner.organization.listGroups()).revision,
-        parentId: root.id,
+        ifRevision: (await owner.organization.listGroups()).revision,
+        parentId: root.groupId,
         name: `${base} team`,
       })
       const session = await owner.connection.get()
       await owner.organization.addGroupMember({
-        revision: (await owner.organization.listGroups()).revision,
+        ifRevision: (await owner.organization.listGroups()).revision,
         groupId: team.groupId,
         membershipId: session.membershipId,
       })
@@ -101,7 +101,7 @@ export default story(
         ownerId: team.groupId,
       })
       const saved = await owner.organization.saveAgentProfile({
-        revision: profiles.revision,
+        ifRevision: profiles.revision,
         ownerId: team.groupId,
         name: `${base} profile`,
         agent: "codex",
@@ -110,7 +110,7 @@ export default story(
       const owned = await owner.account.listModelKeys({ groupId: team.groupId })
       await owner.account.setModelKey(
         {
-          revision: owned.revision,
+          ifRevision: owned.revision,
           groupId: team.groupId,
           provider: "openai",
           apiKey: provider.key(account),
@@ -128,10 +128,10 @@ export default story(
           },
           { requestId: `${base}-channel` },
         )
-      ).channel
+      ).project
       await owner.organization.setOwner(
         {
-          channelId: channel.channelId,
+          projectId: channel.projectId,
           to: { kind: "group", id: team.groupId },
           profileId: saved.profileId,
         },
@@ -140,12 +140,12 @@ export default story(
 
       const conversationId = randomUUID()
       await newChat(owner, {
-        conversationId,
+        sessionId: conversationId,
         agent: agents.codex.kind,
-        channelId: channel.channelId,
+        projectId: channel.projectId,
       })
       await owner.sessions.setProfile({
-        conversationId,
+        sessionId: conversationId,
         profileId: saved.profileId,
       })
       await replyTurn({
@@ -160,7 +160,7 @@ export default story(
       const scope = { kind: "team" as const, id: team.groupId }
       const limits = await owner.account.listBudgets()
       await owner.account.setBudget(
-        { revision: limits.revision, scope, period: "day", limitMicros: 1 },
+        { ifRevision: limits.revision, scope, period: "day", limitMicros: 1 },
         { requestId: `${base}-limit` },
       )
 
@@ -243,7 +243,7 @@ export default story(
 
         const currentLimits = await owner.account.listBudgets()
         await owner.account.deleteBudget(
-          { revision: currentLimits.revision, scope, period: "day" },
+          { ifRevision: currentLimits.revision, scope, period: "day" },
           { requestId: `${base}-unlimit` },
         )
 
@@ -253,7 +253,7 @@ export default story(
         const status = await settleTurn(owner, conversationId, afterPrompt, abort)
         assert.equal(status, "completed")
 
-        const finalView = await owner.sessions.get({ conversationId })
+        const finalView = await owner.sessions.get({ sessionId: conversationId })
         const nextTurn = finalView.messages.find((each) => each.userText === afterPrompt)
         assert.ok(nextTurn)
         assert.equal(smokeStatus(nextTurn.parts), 200)

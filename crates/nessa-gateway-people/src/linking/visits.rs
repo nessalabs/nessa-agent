@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_contract_people::methods::{GuestDial, GuestHangUp, GuestKey};
-use nessa_contract_people::methods::{GuestDialError, GuestHangUpError, GuestKeyError};
+use nessa_contract_people::methods::{GuestsDial, GuestsGetKey, GuestsHangUp};
+use nessa_contract_people::methods::{GuestsDialError, GuestsGetKeyError, GuestsHangUpError};
 use nessa_contract_people::shapes::{
-    GuestDialParams, GuestDialResult, GuestHangUpParams, GuestKeyResult,
+    GuestsDialParams, GuestsDialResult, GuestsGetKeyResult, GuestsHangUpParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::EmptyResult;
@@ -19,44 +19,44 @@ impl LinkingArea {
 }
 
 #[async_trait]
-impl Handle<GuestKey> for LinkingArea {
+impl Handle<GuestsGetKey> for LinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<GuestKeyResult, Refused<GuestKeyError>> {
+    ) -> Result<GuestsGetKeyResult, Refused<GuestsGetKeyError>> {
         let key = self.visits()?.key(caller.principal()).await?;
-        Ok(GuestKeyResult {
+        Ok(GuestsGetKeyResult {
             guest_key: key.hex(),
         })
     }
 }
 
 #[async_trait]
-impl Handle<GuestDial> for LinkingArea {
+impl Handle<GuestsDial> for LinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: GuestDialParams,
-    ) -> Result<GuestDialResult, Refused<GuestDialError>> {
+        params: GuestsDialParams,
+    ) -> Result<GuestsDialResult, Refused<GuestsDialError>> {
         let gateway = well_formed(DeviceKey::from_hex(&params.gateway_key))?;
         let visits = self.visits().map_err(not_dialed)?;
         let dialed = visits
             .dial(caller.principal(), gateway, params.statement)
             .await;
-        Ok(GuestDialResult {
+        Ok(GuestsDialResult {
             path: dialed.map_err(not_dialed)?,
         })
     }
 }
 
 #[async_trait]
-impl Handle<GuestHangUp> for LinkingArea {
+impl Handle<GuestsHangUp> for LinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: GuestHangUpParams,
-    ) -> Result<EmptyResult, Refused<GuestHangUpError>> {
+        params: GuestsHangUpParams,
+    ) -> Result<EmptyResult, Refused<GuestsHangUpError>> {
         let gateway = well_formed(DeviceKey::from_hex(&params.gateway_key))?;
         self.visits()?.hang_up(caller.principal(), &gateway).await?;
         Ok(EmptyResult {})

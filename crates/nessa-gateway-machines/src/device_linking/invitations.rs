@@ -2,14 +2,14 @@ use async_trait::async_trait;
 use nessa_auth::application::pairing::OwnerDecision;
 use nessa_auth::domain::pairing::{ConsentClass, DeviceKey, InvitationId};
 use nessa_contract_machines::methods::{
-    PairingApprove, PairingApproveError, PairingCancel, PairingCancelError, PairingCreate,
-    PairingCreateError, PairingDeny, PairingDenyError, PairingPending, PairingPendingError,
-    PairingStatus, PairingStatusError,
+    PairingsApprove, PairingsApproveError, PairingsCancel, PairingsCancelError, PairingsCreate,
+    PairingsCreateError, PairingsDeny, PairingsDenyError, PairingsGet, PairingsGetError,
+    PairingsList, PairingsListError,
 };
 use nessa_contract_machines::shapes::{
-    PairingActivationStop, PairingApproveParams, PairingApproveResult, PairingCreateParams,
-    PairingCreateResult, PairingEnrollee, PairingInvitationParams, PairingOwnerStatus,
-    PairingPendingResult,
+    PairingActivationStop, PairingEnrollee, PairingInvitationParams, PairingOwnerStatus,
+    PairingsApproveParams, PairingsApproveResult, PairingsCreateParams, PairingsCreateResult,
+    PairingsListResult,
 };
 use nessa_device_pairing::application::ActivationError;
 use nessa_gateway_frame::{Caller, Handle, Refused};
@@ -36,12 +36,12 @@ fn class_of(enrollee: Option<PairingEnrollee>) -> ConsentClass {
 }
 
 #[async_trait]
-impl Handle<PairingCreate> for DeviceLinkingArea {
+impl Handle<PairingsCreate> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PairingCreateParams,
-    ) -> Result<PairingCreateResult, Refused<PairingCreateError>> {
+        params: PairingsCreateParams,
+    ) -> Result<PairingsCreateResult, Refused<PairingsCreateError>> {
         let class = class_of(params.enrollee);
         let same_person = params.same_person.unwrap_or(false);
         let invited = self
@@ -49,7 +49,7 @@ impl Handle<PairingCreate> for DeviceLinkingArea {
             .create(caller.session(), class, same_person)
             .await
             .map_err(ByPairing)?;
-        Ok(PairingCreateResult {
+        Ok(PairingsCreateResult {
             code: invited.code.to_string(),
             status: owner_status(&invited.record),
         })
@@ -57,18 +57,18 @@ impl Handle<PairingCreate> for DeviceLinkingArea {
 }
 
 #[async_trait]
-impl Handle<PairingPending> for DeviceLinkingArea {
+impl Handle<PairingsList> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<PairingPendingResult, Refused<PairingPendingError>> {
+    ) -> Result<PairingsListResult, Refused<PairingsListError>> {
         let records = self
             .pairing()?
             .pending(caller.session())
             .await
             .map_err(ByPairing)?;
-        Ok(PairingPendingResult {
+        Ok(PairingsListResult {
             complete: true,
             items: records.iter().map(owner_status).collect(),
         })
@@ -76,12 +76,12 @@ impl Handle<PairingPending> for DeviceLinkingArea {
 }
 
 #[async_trait]
-impl Handle<PairingStatus> for DeviceLinkingArea {
+impl Handle<PairingsGet> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: PairingInvitationParams,
-    ) -> Result<PairingOwnerStatus, Refused<PairingStatusError>> {
+    ) -> Result<PairingOwnerStatus, Refused<PairingsGetError>> {
         let invitation = InvitationId::new(params.invitation_id);
         let record = self
             .pairing()?
@@ -93,12 +93,12 @@ impl Handle<PairingStatus> for DeviceLinkingArea {
 }
 
 #[async_trait]
-impl Handle<PairingApprove> for DeviceLinkingArea {
+impl Handle<PairingsApprove> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PairingApproveParams,
-    ) -> Result<PairingApproveResult, Refused<PairingApproveError>> {
+        params: PairingsApproveParams,
+    ) -> Result<PairingsApproveResult, Refused<PairingsApproveError>> {
         let invitation = InvitationId::new(params.invitation_id);
         let device = DeviceKey::new(params.device_key);
         let approval = self
@@ -106,7 +106,7 @@ impl Handle<PairingApprove> for DeviceLinkingArea {
             .approve(caller.session(), invitation, device)
             .await
             .map_err(ByPairing)?;
-        Ok(PairingApproveResult {
+        Ok(PairingsApproveResult {
             status: owner_status(&approval.record),
             activation_stopped: approval.stopped.as_ref().map(stopped),
         })
@@ -114,12 +114,12 @@ impl Handle<PairingApprove> for DeviceLinkingArea {
 }
 
 #[async_trait]
-impl Handle<PairingDeny> for DeviceLinkingArea {
+impl Handle<PairingsDeny> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: PairingInvitationParams,
-    ) -> Result<PairingOwnerStatus, Refused<PairingDenyError>> {
+    ) -> Result<PairingOwnerStatus, Refused<PairingsDenyError>> {
         let invitation = InvitationId::new(params.invitation_id);
         let denied = self
             .pairing()?
@@ -131,12 +131,12 @@ impl Handle<PairingDeny> for DeviceLinkingArea {
 }
 
 #[async_trait]
-impl Handle<PairingCancel> for DeviceLinkingArea {
+impl Handle<PairingsCancel> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: PairingInvitationParams,
-    ) -> Result<PairingOwnerStatus, Refused<PairingCancelError>> {
+    ) -> Result<PairingOwnerStatus, Refused<PairingsCancelError>> {
         let invitation = InvitationId::new(params.invitation_id);
         let cancelled = self
             .pairing()?

@@ -5,7 +5,12 @@ export default story(
   {
     rule: "DOCWIRE-009",
     scenario: "killed-and-started-again",
-    needs: ["world.local", "world.window.chromium", "agent.mock", "artifact.versions"],
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "agent.mock",
+      "artifacts.listVersions",
+    ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   (context) => liveDocKilled("chromium", context),

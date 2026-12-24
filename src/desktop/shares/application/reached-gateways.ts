@@ -7,8 +7,8 @@
  * reach's own loop; this keeps the window's side of it.
  */
 import type {
-  ConversationSummary as ConversationRow,
-  ShareOffersResult,
+  SessionSummary as ConversationRow,
+  ShareOffersListResult,
 } from "@nessa/client/internal"
 import type { GuestChat } from "../../workspace"
 import {
@@ -40,7 +40,7 @@ export interface ReachView<S> {
 
 /** The reaches the window runs, over one organization. */
 export interface Reaches {
-  read(offers: ShareOffersResult): void
+  read(offers: ShareOffersListResult): void
   stop(): Promise<void>
 }
 
@@ -52,7 +52,7 @@ export interface ReachOrganization<S> {
    */
   readonly id: string
   readonly organizationId: string
-  offers(): Promise<ShareOffersResult>
+  offers(): Promise<ShareOffersListResult>
   /** Starts the reaches, each told as it changes. */
   reaches(changed: (gatewayKey: string, view: ReachView<S> | undefined) => void): Reaches
 }
@@ -73,7 +73,7 @@ export interface ReachedPorts<S, W extends GuestSource> {
   organization(): Promise<ReachOrganization<S> | "unlinked" | "unreachable">
   /** What a gateway shares with the person, read over its live session, at most `pages` pages. */
   received(session: S, pages: number): Promise<SharesRead>
-  /** The chats of one project the gateway shares with the person (`share.chats`). */
+  /** The chats of one project the gateway shares with the person (`shares.listSessions`). */
   chats(
     session: S,
     channelId: string,
@@ -379,7 +379,7 @@ export function reachedGateways<S, W extends GuestSource>(
     set(
       reachedOffers(
         held,
-        offeredGateways(organization.organizationId, offers.offers),
+        offeredGateways(organization.organizationId, offers.items),
         () => ++generations,
       ),
     )

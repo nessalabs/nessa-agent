@@ -3,10 +3,11 @@ use nessa_app_package::{
     ServerRuntime, ViewOpens, ViewPlace,
 };
 use nessa_contract_work::shapes::{
-    AppCatalogueEntry, AppCatalogueTrust, AppCommand as WireAppCommand, AppDesktopRequest,
-    AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime, AppSetupView, AppTrust,
-    AppView as WireAppView, AppViewOpens, AppViewPlace, AppsCatalogueResult, AppsInstalledResult,
-    AppsIssueCredentialParams, AppsIssueCredentialResult, InstalledApp,
+    InstalledPlugin, PluginCatalogueEntry, PluginCatalogueTrust, PluginCommand as WireAppCommand,
+    PluginDesktopRequest, PluginPackage, PluginPackageAsset, PluginReview, PluginServer,
+    PluginServerRuntime, PluginSetupView, PluginTrust, PluginView as WireAppView, PluginViewOpens,
+    PluginViewPlace, PluginsIssueCredentialParams, PluginsIssueCredentialResult,
+    PluginsListCatalogResult, PluginsListResult,
 };
 use nessa_installed_apps::application::{
     admits_use, step_name, AppActivity, CatalogueEntry, Installed, IssuedAppCredential, Review,
@@ -15,24 +16,24 @@ use nessa_installed_apps::setup::SetupStep;
 use nessa_installed_apps::update::VersionTrust;
 use nessa_product_values::shapes::ReferenceKind;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use serde::Serialize;
 
 pub(super) fn issued_result(
-    params: AppsIssueCredentialParams,
+    params: PluginsIssueCredentialParams,
     issued: IssuedAppCredential,
-) -> AppsIssueCredentialResult {
-    AppsIssueCredentialResult {
+) -> PluginsIssueCredentialResult {
+    PluginsIssueCredentialResult {
         request_id: params.request_id,
-        app_id: params.app_id,
+        plugin_id: params.plugin_id,
         credential_id: issued.credential_id,
         credential: issued.secret,
-        expires_at: issued.expires_at,
+        expires_at_seconds: issued.expires_at,
         capabilities: issued.rights.into_iter().map(Into::into).collect(),
     }
 }
 
-pub(super) fn inline(package: AppPackage) -> InlinePackage {
+pub(super) fn inline(package: PluginPackage) -> InlinePackage {
     InlinePackage {
         manifest_base64: package.manifest,
         assets: package
@@ -46,13 +47,13 @@ pub(super) fn inline(package: AppPackage) -> InlinePackage {
     }
 }
 
-pub(super) fn wire_package(package: InlinePackage) -> AppPackage {
-    AppPackage {
+pub(super) fn wire_package(package: InlinePackage) -> PluginPackage {
+    PluginPackage {
         manifest: package.manifest_base64,
         assets: package
             .assets
             .into_iter()
-            .map(|asset| AppPackageAsset {
+            .map(|asset| PluginPackageAsset {
                 path: asset.path,
                 bytes: asset.bytes_base64,
             })
@@ -60,9 +61,9 @@ pub(super) fn wire_package(package: InlinePackage) -> AppPackage {
     }
 }
 
-pub(super) fn wire_review(review: Review) -> AppReview {
-    AppReview {
-        app_id: review.app_id,
+pub(super) fn wire_review(review: Review) -> PluginReview {
+    PluginReview {
+        plugin_id: review.app_id,
         package_version: review.package_version,
         entrypoint: review.entrypoint,
         asset_count: review.asset_count as u64,
@@ -72,11 +73,11 @@ pub(super) fn wire_review(review: Review) -> AppReview {
             .into_iter()
             .map(Into::into)
             .collect(),
-        server: review.server.map(|(entry, runtime)| AppServer {
+        server: review.server.map(|(entry, runtime)| PluginServer {
             entry,
             runtime: match runtime {
-                ServerRuntime::Node => AppServerRuntime::Node,
-                ServerRuntime::Bun => AppServerRuntime::Bun,
+                ServerRuntime::Node => PluginServerRuntime::Node,
+                ServerRuntime::Bun => PluginServerRuntime::Bun,
             },
         }),
         desktop: review.desktop.into_iter().map(wire_desktop).collect(),
@@ -94,13 +95,13 @@ fn wire_view(view: &AppView) -> WireAppView {
             .places()
             .iter()
             .map(|place| match place {
-                ViewPlace::Sidebar => AppViewPlace::Sidebar,
-                ViewPlace::Pane => AppViewPlace::Pane,
+                ViewPlace::Sidebar => PluginViewPlace::Sidebar,
+                ViewPlace::Pane => PluginViewPlace::Pane,
             })
             .collect(),
         opens: match view.opens() {
-            ViewOpens::Here => AppViewOpens::Here,
-            ViewOpens::Beside => AppViewOpens::Beside,
+            ViewOpens::Here => PluginViewOpens::Here,
+            ViewOpens::Beside => PluginViewOpens::Beside,
         },
     }
 }
@@ -113,7 +114,7 @@ fn wire_command(command: &AppCommand) -> WireAppCommand {
             .on()
             .iter()
             .map(|subject| match subject {
-                CommandSubject::Chat => ReferenceKind::Chat,
+                CommandSubject::Chat => ReferenceKind::Session,
             })
             .collect(),
         view: command.view().to_owned(),
@@ -125,10 +126,10 @@ pub(super) fn wire_app(
     activity: Option<AppActivity>,
     setup: Option<AppSetup>,
     setup_runs: bool,
-) -> InstalledApp {
+) -> InstalledPlugin {
     let admitted = admits_use(setup.as_ref(), setup_runs);
-    InstalledApp {
-        app_id: app.app_id,
+    InstalledPlugin {
+        plugin_id: app.app_id,
         package_version: app.package_version,
         digest: app.digest,
         source: app.source,
@@ -144,7 +145,7 @@ pub(super) fn wire_app(
             .filter(|_| admitted)
             .map(wire_command)
             .collect(),
-        conversations: activity.map(|activity| activity.conversations),
+        sessions: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
         mounted_sidebar: (app.mounted_sidebar && admitted).then_some(true),
         setup: setup.map(|setup| wire_setup(setup, setup_runs)),
@@ -159,27 +160,27 @@ pub fn listing_fits(listed: &[Installed]) -> bool {
     let apps = listed
         .iter()
         .cloned()
-        .map(|app| InstalledApp {
+        .map(|app| InstalledPlugin {
             mounted_sidebar: Some(true),
-            setup: Some(AppSetupView {
+            setup: Some(PluginSetupView {
                 step: step_name(SetupStep::Project).to_owned(),
                 project_id: Some(format!("ch_{}", "a".repeat(10))),
-                trust: AppTrust::Blocked,
+                trust: PluginTrust::Blocked,
             }),
             ..wire_app(app, most, None, false)
         })
         .collect();
-    fits_one_frame(&AppsInstalledResult { apps })
+    fits_one_frame(&PluginsListResult { items: apps })
 }
 
-pub(super) fn wire_entry(entry: CatalogueEntry) -> Option<AppCatalogueEntry> {
+pub(super) fn wire_entry(entry: CatalogueEntry) -> Option<PluginCatalogueEntry> {
     let trust = match entry.trust {
-        VersionTrust::MadeByNessa => AppCatalogueTrust::Nessa,
-        VersionTrust::ApprovedByTeam => AppCatalogueTrust::Team,
+        VersionTrust::MadeByNessa => PluginCatalogueTrust::Nessa,
+        VersionTrust::ApprovedByTeam => PluginCatalogueTrust::Team,
         VersionTrust::Local | VersionTrust::Blocked => return None,
     };
-    Some(AppCatalogueEntry {
-        app_id: entry.app_id,
+    Some(PluginCatalogueEntry {
+        plugin_id: entry.app_id,
         name: entry.name,
         package_version: entry.package_version,
         digest: entry.digest,
@@ -195,11 +196,11 @@ pub(super) fn wire_entry(entry: CatalogueEntry) -> Option<AppCatalogueEntry> {
     })
 }
 
-fn wire_desktop(request: DesktopRequest) -> AppDesktopRequest {
+fn wire_desktop(request: DesktopRequest) -> PluginDesktopRequest {
     match request {
-        DesktopRequest::LocalCode => AppDesktopRequest::LocalCode,
-        DesktopRequest::Notifications => AppDesktopRequest::Notifications,
-        DesktopRequest::Tray => AppDesktopRequest::Tray,
+        DesktopRequest::LocalCode => PluginDesktopRequest::LocalCode,
+        DesktopRequest::Notifications => PluginDesktopRequest::Notifications,
+        DesktopRequest::Tray => PluginDesktopRequest::Tray,
     }
 }
 
@@ -210,33 +211,33 @@ pub fn catalogue_fits(entries: &[CatalogueEntry]) -> bool {
         .filter_map(|entry| {
             wire_entry(CatalogueEntry {
                 trust: VersionTrust::MadeByNessa,
-                requested_capabilities: AppRight::ALL.to_vec(),
+                requested_capabilities: PluginRight::ALL.to_vec(),
                 desktop: DesktopRequest::ALL.to_vec(),
                 ..entry
             })
         })
         .collect();
-    fits_one_frame(&AppsCatalogueResult { entries })
+    fits_one_frame(&PluginsListCatalogResult { items: entries })
 }
 
-fn wire_setup(setup: AppSetup, setup_runs: bool) -> AppSetupView {
+fn wire_setup(setup: AppSetup, setup_runs: bool) -> PluginSetupView {
     let step = match admits_use(Some(&setup), setup_runs) {
         true => SetupStep::Live,
         false => setup.step,
     };
-    AppSetupView {
+    PluginSetupView {
         step: step_name(step).to_owned(),
         project_id: setup.project_id,
         trust: wire_trust(setup.trust),
     }
 }
 
-fn wire_trust(trust: VersionTrust) -> AppTrust {
+fn wire_trust(trust: VersionTrust) -> PluginTrust {
     match trust {
-        VersionTrust::MadeByNessa => AppTrust::Nessa,
-        VersionTrust::ApprovedByTeam => AppTrust::Team,
-        VersionTrust::Local => AppTrust::Local,
-        VersionTrust::Blocked => AppTrust::Blocked,
+        VersionTrust::MadeByNessa => PluginTrust::Nessa,
+        VersionTrust::ApprovedByTeam => PluginTrust::Team,
+        VersionTrust::Local => PluginTrust::Local,
+        VersionTrust::Blocked => PluginTrust::Blocked,
     }
 }
 

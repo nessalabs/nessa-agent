@@ -13,9 +13,9 @@ use nessa_auth::application::session::{
 };
 use nessa_contract_machines::shapes::{AgentRuntimeCommandErrorCode, ComputeErrorCode};
 use nessa_contract_people::shapes::ShareErrorCode;
-use nessa_contract_sessions::shapes::{ConversationCreateParams, VoiceErrorCode};
-use nessa_contract_work::shapes::AppsErrorCode;
-use nessa_product_values::shapes::{ApprovalMode, ChannelErrorCode};
+use nessa_contract_sessions::shapes::{SessionsCreateParams, VoiceErrorCode};
+use nessa_contract_work::shapes::PluginErrorCode;
+use nessa_product_values::shapes::{ApprovalMode, ProjectErrorCode};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::{interval, timeout};
 use nessa_types::app_identity::ExtensionAppId;
@@ -31,7 +31,7 @@ use super::socket::{bounded, bounded_success, close_reason, close_session, send}
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
 use nessa_installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::ConnectionCloseReason;
 
 mod way_in;
 
@@ -82,14 +82,14 @@ pub(super) enum SignInRefused {
 }
 
 enum NotAdmitted {
-    Refused(AppsErrorCode),
+    Refused(PluginErrorCode),
     Unavailable,
 }
 
 async fn standing(apps: &InstalledApps, app: &ExtensionAppId) -> Result<(), NotAdmitted> {
     apps.admits(app).await.map_err(|error| match error {
-        AppsError::Blocked => NotAdmitted::Refused(AppsErrorCode::AppBlocked),
-        AppsError::NotInstalled => NotAdmitted::Refused(AppsErrorCode::AppNotInstalled),
+        AppsError::Blocked => NotAdmitted::Refused(PluginErrorCode::PluginBlocked),
+        AppsError::NotInstalled => NotAdmitted::Refused(PluginErrorCode::PluginNotInstalled),
         _ => NotAdmitted::Unavailable,
     })
 }
@@ -256,7 +256,7 @@ pub(super) async fn serve<S>(
     let methods = match offered(&state, &session).await {
         Ok(methods) => methods,
         Err(error) => {
-            refused(&journal, &session, "session.authenticate", error);
+            refused(&journal, &session, "connection.authenticate", error);
             close_session(write_timeout, &mut socket, close_reason(error)).await;
             return;
         }
@@ -295,8 +295,8 @@ pub(super) async fn serve<S>(
     tokio::pin!(expiry);
     let close = loop {
         let text = tokio::select! {
-            _ = state.closed() => break Some(SessionCloseReason::TemporaryUnavailable),
-            _ = &mut expiry => break Some(SessionCloseReason::CredentialExpired),
+            _ = state.closed() => break Some(ConnectionCloseReason::TemporaryUnavailable),
+            _ = &mut expiry => break Some(ConnectionCloseReason::CredentialExpired),
             _ = recheck.tick() => {
                 if let Err(error) = current(&state, &session).await {
                     refused(&journal, &session, "session.recheck", error);
@@ -350,7 +350,7 @@ pub(super) async fn serve<S>(
             }
         } else {
             journal.denied_to_app(&session, &frame.method, target(&frame));
-            nothing_done(&frame.id, "forbidden")
+            nothing_done(&frame.id, "not_allowed")
         };
         if send(write_timeout, &mut socket, response).await.is_err() {
             break None;
@@ -425,7 +425,7 @@ async fn keep_opened(
 
 fn opened_terminal(method: &str, response: &OutgoingMessage) -> Option<String> {
     match response {
-        OutgoingMessage::Response(frame) if method == "terminal.open" => frame
+        OutgoingMessage::Response(frame) if method == "terminals.open" => frame
             .payload
             .as_ref()?
             .pointer("/terminal/terminalId")?
@@ -450,7 +450,7 @@ fn target(frame: &RequestFrame) -> Option<String> {
             .pointer(&format!("/scope/{field}"))
             .and_then(Value::as_str)
     };
-    if matches!(frame.method.as_str(), "budget.set" | "budget.remove") {
+    if matches!(frame.method.as_str(), "budgets.set" | "budgets.delete") {
         let kind = scope("kind")?;
         let named = scope("id").map_or(kind.to_owned(), |id| format!("{kind}:{id}"));
         return (named.len() <= MAX_TARGET_BYTES).then_some(named);
@@ -462,27 +462,28 @@ fn target(frame: &RequestFrame) -> Option<String> {
         return (target.len() <= MAX_TARGET_BYTES).then_some(target);
     }
     let named = match frame.method.as_str() {
-        "conversation.fork" => frame.params.get("sourceConversationId"),
-        "project.rules" => frame.params.get("projectId"),
-        "remote.remove" => frame.params.get("id"),
-        "cloud.choose" => frame.params.get("cloud"),
-        "cloud.boxes.wake" | "cloud.boxes.sleep" | "cloud.boxes.rename" | "cloud.boxes.delete"
-        | "cloud.boxes.remove" => frame.params.get("boxId"),
-        "artifact.delete" => frame.params.get("artifactId"),
-        "share.grant" | "share.revoke" | "share.list" => frame.params.pointer("/resource/id"),
-        "terminal.open" => frame
+        "sessions.fork" => frame.params.get("sourceSessionId"),
+        "projects.listRules" => frame.params.get("projectId"),
+        "remoteGateways.remove" => frame.params.get("id"),
+        "boxes.setProvider" => frame.params.get("cloud"),
+        "boxes.wake" | "boxes.sleep" | "boxes.rename" | "boxes.delete" | "boxes.remove" => {
+            frame.params.get("boxId")
+        }
+        "artifacts.delete" => frame.params.get("artifactId"),
+        "shares.set" | "shares.revoke" | "shares.list" => frame.params.pointer("/resource/id"),
+        "terminals.open" => frame
             .params
-            .get("conversationId")
-            .or_else(|| frame.params.get("channelId")),
+            .get("sessionId")
+            .or_else(|| frame.params.get("projectId")),
         method if method.starts_with("terminal.") => frame.params.get("terminalId"),
-        "workspace.arrange" => frame.params.pointer("/action/conversationId"),
+        "window.arrange" => frame.params.pointer("/action/sessionId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
-        "channel.create" => frame
+        "projects.create" => frame
             .params
             .get("folder")
             .or_else(|| frame.params.get("name")),
-        method if method.starts_with("channel.") => frame.params.get("channelId"),
-        _ => frame.params.get("conversationId"),
+        method if method.starts_with("channel.") => frame.params.get("projectId"),
+        _ => frame.params.get("sessionId"),
     };
     named
         .and_then(Value::as_str)
@@ -492,9 +493,9 @@ fn target(frame: &RequestFrame) -> Option<String> {
 
 fn is_journaled(method: &str, refused: &str) -> bool {
     if keeps_each_call(method) {
-        return refused != "terminal_unavailable";
+        return refused != "unavailable";
     }
-    refused == "forbidden" || refuses_a_change(method, refused)
+    refused == "not_allowed" || refuses_a_change(method, refused)
 }
 
 fn refuses_a_change(method: &str, refused: &str) -> bool {
@@ -505,11 +506,11 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             ..
         }) => &[
             "artifact_not_found",
-            "conversation_not_found",
-            "conversation_deleted",
-            "channel_not_found",
+            "session_not_found",
+            "session_deleted",
+            "project_not_found",
             "capabilities_refused",
-            "app_limit_reached",
+            "plugin_limit_reached",
             "revoked",
         ],
         Some(AppMethodRight {
@@ -528,15 +529,15 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             access: AppRightAccess::Change,
             ..
         }) => &[
-            "conversation_not_found",
-            ChannelErrorCode::ChannelFolderNotFound.as_str(),
-            ChannelErrorCode::ChannelFolderRefused.as_str(),
-            ChannelErrorCode::ChannelFolderNotADirectory.as_str(),
-            ChannelErrorCode::ChannelFolderTooLarge.as_str(),
-            ChannelErrorCode::ChannelRequestConflict.as_str(),
-            ChannelErrorCode::OwnerRequired.as_str(),
-            ChannelErrorCode::ChannelLimitReached.as_str(),
-            ChannelErrorCode::ChannelResourceNotFound.as_str(),
+            "session_not_found",
+            ProjectErrorCode::ProjectFolderNotFound.as_str(),
+            ProjectErrorCode::ProjectFolderRefused.as_str(),
+            ProjectErrorCode::ProjectFolderNotADirectory.as_str(),
+            ProjectErrorCode::ProjectFolderTooLarge.as_str(),
+            ProjectErrorCode::RequestReused.as_str(),
+            ProjectErrorCode::OwnerRequired.as_str(),
+            ProjectErrorCode::ProjectLimitReached.as_str(),
+            ProjectErrorCode::ProjectResourceNotFound.as_str(),
         ],
         Some(AppMethodRight {
             group: AppRightGroup::Devices,
@@ -544,13 +545,13 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             ..
         }) => &[
             "remote_not_found",
-            "cloud_box_not_found",
-            "cloud_box_not_active",
-            "cloud_box_active_work",
-            "cloud_box_in_use",
-            "cloud_box_stopping",
-            "cloud_box_admission_refused",
-            "cloud_not_configured",
+            "box_not_found",
+            "box_not_active",
+            "box_active_work",
+            "box_in_use",
+            "box_stopping",
+            "box_admission_refused",
+            "box_provider_not_connected",
             "vault_locked",
         ],
         Some(AppMethodRight {
@@ -584,7 +585,7 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             access: AppRightAccess::Change,
             ..
         }) => &[
-            "conversation_not_found",
+            "session_not_found",
             VoiceErrorCode::VoiceKeyMissing.as_str(),
             VoiceErrorCode::VaultLocked.as_str(),
         ],
@@ -601,7 +602,7 @@ async fn dispatch(
     let Some((method, right)) = ProductMethod::parse(&frame.method)
         .and_then(|method| method.right().map(|right| (method, right)))
     else {
-        return nothing_done(&frame.id, "forbidden");
+        return nothing_done(&frame.id, "not_allowed");
     };
     match right.group {
         AppRightGroup::Agents
@@ -609,8 +610,8 @@ async fn dispatch(
         | AppRightGroup::Chats
         | AppRightGroup::Devices
         | AppRightGroup::Projects
-        | AppRightGroup::Usage => nothing_done(&frame.id, "unknown_method"),
-        AppRightGroup::Workspace if method == ProductMethod::TabOpen => {
+        | AppRightGroup::Usage => nothing_done(&frame.id, "not_supported"),
+        AppRightGroup::Workspace if method == ProductMethod::WindowOpenTab => {
             app_tabs::answer(state, session, &frame.id).await
         }
         AppRightGroup::Terminals
@@ -619,7 +620,7 @@ async fn dispatch(
         | AppRightGroup::Issues
         | AppRightGroup::Records
         | AppRightGroup::Sharing
-        | AppRightGroup::Voice => nothing_done(&frame.id, "forbidden"),
+        | AppRightGroup::Voice => nothing_done(&frame.id, "not_allowed"),
     }
 }
 
@@ -642,13 +643,12 @@ fn asked(
         asks: always_asks(&frame.method).to_vec(),
     };
     match frame.method.as_str() {
-        "conversation.create" => {
-            let Ok(params) =
-                serde_json::from_value::<ConversationCreateParams>(frame.params.clone())
+        "sessions.create" => {
+            let Ok(params) = serde_json::from_value::<SessionsCreateParams>(frame.params.clone())
             else {
                 return Err("invalid_request");
             };
-            if let Some(channel) = params.channel_id.as_deref() {
+            if let Some(channel) = params.project_id.as_deref() {
                 asked.reach = reach_of(Some(channel));
             }
             if params.environment.is_some() {
@@ -667,36 +667,36 @@ fn asked(
                 }
             }
         }
-        "issue.create" | "issue.list" | "issue.read" | "artifact.save" => {
+        "issues.create" | "issues.list" | "issues.get" | "artifacts.create" => {
             let named = frame.params.get("projectId").and_then(Value::as_str);
             asked.reach = match own_project {
                 Some(own) => reach_of(named.or(Some(own))),
                 None => AppRightReach::Everywhere,
             };
-            if frame.method == "issue.create" && frame.params.get("startLead").is_some() {
+            if frame.method == "issues.create" && frame.params.get("startLead").is_some() {
                 asked.asks.push(AppCallAsk::StartLead);
             }
-            if frame.method == "artifact.save" && asked.reach == AppRightReach::Everywhere {
+            if frame.method == "artifacts.create" && asked.reach == AppRightReach::Everywhere {
                 asked.asks.push(AppCallAsk::StartChat);
             }
         }
-        "channel.create" => {
+        "projects.create" => {
             if frame.params.get("approvalMode").and_then(Value::as_str)
                 == Some(ApprovalMode::Full.as_str())
             {
                 asked.asks.push(AppCallAsk::FullAccess);
             }
         }
-        "channel.setCoordinator"
-        | "channel.setDefaults"
-        | "channel.folderPack"
-        | "channel.folderRead"
-        | "channel.icon"
-        | "project.rules" => {
-            let key = if frame.method == "project.rules" {
+        "projects.setCoordinator"
+        | "projects.setDefaults"
+        | "projects.packFolder"
+        | "projects.readFolderPack"
+        | "projects.getIcon"
+        | "projects.listRules" => {
+            let key = if frame.method == "projects.listRules" {
                 "projectId"
             } else {
-                "channelId"
+                "projectId"
             };
             let named = frame.params.get(key).and_then(Value::as_str);
             asked.reach = if own_project.is_some() && named == own_project {
@@ -708,7 +708,7 @@ fn asked(
         "voice.startCall" if frame.params.get("place").is_some() => {
             asked.asks.push(AppCallAsk::DecisionsCall);
         }
-        "conversation.send" | "conversation.steer" => {
+        "sessions.send" | "sessions.steer" => {
             let links = |key: &str| {
                 frame
                     .params

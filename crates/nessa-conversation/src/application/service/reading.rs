@@ -18,7 +18,7 @@ pub(super) struct ReadingState {
     /// Acknowledges each person's changes decision before it is served.
     /// Unbound refuses every changes command.
     changes_audit: OnceLock<Arc<dyn crate::application::ChangesAudit>>,
-    /// Releases the admission a drain holds closed (`server.drain`), while
+    /// Releases the admission a drain holds closed (`gateway.drain`), while
     /// one does.
     drain: std::sync::Mutex<Option<oneshot::Sender<()>>>,
 }

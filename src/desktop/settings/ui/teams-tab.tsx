@@ -3,7 +3,7 @@
  * team's page. Lists, people and every change are the gateway's: a change
  * names the revision last read, a refusal shows the gateway's reason and the
  * list is read again (TeamOwners.tla). The projects a team owns are the
- * index's, as the gateway listed them; moving one is `owner.transfer`.
+ * index's, as the gateway listed them; moving one is `owners.set`.
  */
 import { useCallback, useContext, useMemo, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
@@ -49,7 +49,7 @@ import type { TeamsGateway } from "../adapters/teams-gateway"
 
 const keyRefusalCode = (error: unknown): string | undefined =>
   modelAccountRefusal(error) ??
-  (refusalCode(error) === "forbidden" ? "forbidden" : undefined)
+  (refusalCode(error) === "not_allowed" ? "not_allowed" : undefined)
 
 /** What a just-made team is called until it is renamed. */
 const newTeamName = "New team"

@@ -6,10 +6,10 @@ use async_trait::async_trait;
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{Owner, PrincipalId};
 use nessa_contract_work::methods::{
-    IssueChildren, IssueComment, IssueCreate, IssueHandOff, IssueLinkExternal, IssueList,
-    IssueRead, IssueReadGithub, IssueReadSource, IssueReadText, IssueSetHelper, IssueSetSource,
-    IssueSetStatus, IssueSlot, IssueSlotCall, IssueSlotClose, IssueSync, IssueUpdate,
-    ProvidersCloseIssue, ProvidersProbe,
+    IssueProvidersCheck, IssueProvidersCloseIssue, IssuesAddComment, IssuesCallSlot,
+    IssuesCloseSlot, IssuesCreate, IssuesGet, IssuesGetGithub, IssuesGetSource, IssuesGetText,
+    IssuesList, IssuesListChildren, IssuesOpenSlot, IssuesSetExternalLink, IssuesSetHelper,
+    IssuesSetLead, IssuesSetSource, IssuesSetStatus, IssuesSyncSource, IssuesUpdate,
 };
 use nessa_contract_work::shapes::{IssueErrorCode, IssueStartLead};
 use nessa_gateway_frame::testing::{admitted, person};
@@ -98,7 +98,7 @@ impl IssueDoor for Door {
         owner: Option<&WorkOwner>,
     ) -> Result<(Board, Held), IssueErrorCode> {
         self.ask(Asked::Open)?;
-        assert!(method.starts_with("issue."));
+        assert!(method.starts_with("issues."));
         assert!(owner.is_none());
         let owner = Owner::person(caller.organization().clone(), principal("ann"));
         self.held.store(true, Ordering::SeqCst);
@@ -133,7 +133,7 @@ impl IssueDoor for Door {
     ) -> Result<(), IssueErrorCode> {
         self.ask(Asked::Project)?;
         match project.as_str() {
-            HIDDEN => Err(IssueErrorCode::IssueNotPermitted),
+            HIDDEN => Err(IssueErrorCode::NotAllowed),
             _ => Ok(()),
         }
     }
@@ -362,26 +362,26 @@ where
 
 pub async fn call(area: &IssuesArea, caller: &Caller, method: &str, params: Value) -> Told {
     match method {
-        "issue.readText" => ask::<IssueReadText>(area, caller, params).await,
-        "issue.children" => ask::<IssueChildren>(area, caller, params).await,
-        "issue.readGithub" => ask::<IssueReadGithub>(area, caller, params).await,
-        "issue.update" => ask::<IssueUpdate>(area, caller, params).await,
-        "issue.setStatus" => ask::<IssueSetStatus>(area, caller, params).await,
-        "issue.handOff" => ask::<IssueHandOff>(area, caller, params).await,
-        "issue.setHelper" => ask::<IssueSetHelper>(area, caller, params).await,
-        "issue.comment" => ask::<IssueComment>(area, caller, params).await,
-        "issue.linkExternal" => ask::<IssueLinkExternal>(area, caller, params).await,
-        "issue.create" => ask::<IssueCreate>(area, caller, params).await,
-        "issue.list" => ask::<IssueList>(area, caller, params).await,
-        "issue.read" => ask::<IssueRead>(area, caller, params).await,
-        "issue.readSource" => ask::<IssueReadSource>(area, caller, params).await,
-        "issue.setSource" => ask::<IssueSetSource>(area, caller, params).await,
-        "issue.sync" => ask::<IssueSync>(area, caller, params).await,
-        "issue.slot" => ask::<IssueSlot>(area, caller, params).await,
-        "issue.slotCall" => ask::<IssueSlotCall>(area, caller, params).await,
-        "issue.slotClose" => ask::<IssueSlotClose>(area, caller, params).await,
-        "providers.probe" => ask::<ProvidersProbe>(area, caller, params).await,
-        "providers.closeIssue" => ask::<ProvidersCloseIssue>(area, caller, params).await,
+        "issues.getText" => ask::<IssuesGetText>(area, caller, params).await,
+        "issues.listChildren" => ask::<IssuesListChildren>(area, caller, params).await,
+        "issues.getGithub" => ask::<IssuesGetGithub>(area, caller, params).await,
+        "issues.update" => ask::<IssuesUpdate>(area, caller, params).await,
+        "issues.setStatus" => ask::<IssuesSetStatus>(area, caller, params).await,
+        "issues.setLead" => ask::<IssuesSetLead>(area, caller, params).await,
+        "issues.setHelper" => ask::<IssuesSetHelper>(area, caller, params).await,
+        "issues.addComment" => ask::<IssuesAddComment>(area, caller, params).await,
+        "issues.setExternalLink" => ask::<IssuesSetExternalLink>(area, caller, params).await,
+        "issues.create" => ask::<IssuesCreate>(area, caller, params).await,
+        "issues.list" => ask::<IssuesList>(area, caller, params).await,
+        "issues.get" => ask::<IssuesGet>(area, caller, params).await,
+        "issues.getSource" => ask::<IssuesGetSource>(area, caller, params).await,
+        "issues.setSource" => ask::<IssuesSetSource>(area, caller, params).await,
+        "issues.syncSource" => ask::<IssuesSyncSource>(area, caller, params).await,
+        "issues.openSlot" => ask::<IssuesOpenSlot>(area, caller, params).await,
+        "issues.callSlot" => ask::<IssuesCallSlot>(area, caller, params).await,
+        "issues.closeSlot" => ask::<IssuesCloseSlot>(area, caller, params).await,
+        "issueProviders.check" => ask::<IssueProvidersCheck>(area, caller, params).await,
+        "issueProviders.closeIssue" => ask::<IssueProvidersCloseIssue>(area, caller, params).await,
         other => panic!("{other} is not asked of the area"),
     }
 }

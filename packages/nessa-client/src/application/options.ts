@@ -13,7 +13,7 @@ export type CommonConnectOptions = {
    * non-loopback URLs outside dev require wss. Authentication is required in every stage.
    */
   stage?: Stage
-  /** Gateway WebSocket URL. Explicit values bypass discovery. Product sessions use the /session endpoint. */
+  /** Gateway WebSocket URL. Explicit values bypass discovery. Product sessions use the /connection endpoint. */
   url?: string
   /**
    * Trusted local endpoint publication source. Used only when `url` is omitted,
@@ -38,14 +38,14 @@ export type CommonConnectOptions = {
 }
 
 /**
- * Mandatory-authentication product profile served at `/session`.
+ * Mandatory-authentication product profile served at `/connection`.
  */
 export type ProductConnectOptions = CommonConnectOptions & {
   profile?: "product"
   /** Require recovered transports to report the gateway ID from the first authenticated handshake. Defaults to false. */
   pinGatewayIdentity?: boolean
   /**
-   * Explicit evidence is sent only in `session.authenticate`. Browser cookies use
+   * Explicit evidence is sent only in `connection.authenticate`. Browser cookies use
    * `/browser/session` over WSS, or numeric-loopback WS in dev/CI, and never load
    * a native credential source.
    */

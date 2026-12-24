@@ -26,9 +26,9 @@ public final class NativeSessionWorker: @unchecked Sendable {
 
     /// Compose a session off the caller's executor. Cancellation before this call
     /// refuses construction; once queued, await its result and close its owner.
-    /// `tunnel` is the origin `server.reach` last named; status and product
+    /// `tunnel` is the origin `gateway.getReach` last named; status and product
     /// dials fall back on it when the direct one does not connect. `relay` is
-    /// the relay `server.reach` last named (`host:port`); product dials and
+    /// the relay `gateway.getReach` last named (`host:port`); product dials and
     /// retained reads fall back on it when the direct one does not connect.
     /// With none, the session dials no relay. Like `tunnel`, one this build
     /// cannot read is left out rather than refused. `address` is nil for a
@@ -218,7 +218,7 @@ public final class NativeSessionWorker: @unchecked Sendable {
         capture: @escaping @Sendable (NativeRefresh) throws -> Value
     ) async throws -> Value {
         try await perform { session, stop in
-            try capture(try session.refresh(stop: stop))
+            try capture(try connection.refresh(stop: stop))
         }
     }
     #if NESSA_JOINED_RECORD_APP

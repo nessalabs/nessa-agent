@@ -316,7 +316,7 @@ export interface WorkspaceSource {
    * for every review decided after it. Resolves once the source has
    * committed it; the conversation saying so reaches subscribers as an
    * update. A source that cannot change it now refuses: the gateway changes
-   * it only while no turn runs (`conversation.setApprovalMode`), and refuses
+   * it only while no turn runs (`sessions.setApprovalMode`), and refuses
    * one the session's model does not offer. Like an answer, the gateway's
    * source records nothing itself: the gateway records the change, its
    * refusal included, as this window's authenticated caller.
@@ -504,7 +504,7 @@ export interface ChangesSource {
 
 /**
  * Who a session is shared with, and sharing it (nessa_ui#128, #129): the
- * gateway's `conversation.share`, `.unshare` and `.shares`, the linked
+ * gateway's `grants.set`, `.unshare` and `.shares`, the linked
  * devices it could be shared with, and the hosts the owner's turns may run
  * commands on. `adapters/gateway/sharing-gateway.ts` implements it over the
  * window's client, `adapters/in-memory/in-memory-sharing.ts` for the sample
@@ -560,7 +560,7 @@ export function sharingFailure(error: unknown): SharingFailure {
 }
 
 /**
- * Making channels (`channel.create`): `adapters/gateway/channel-gateway.ts`
+ * Making channels (`projects.create`): `adapters/gateway/channel-gateway.ts`
  * over the window's client, `adapters/in-memory/in-memory-channels.ts` for
  * the sample and tests. A made channel is answered with its id as the index
  * names it, and the source's index lists it from then on. A call settles: it
@@ -593,18 +593,18 @@ export interface ChannelSource {
   readPack?(channelId: string, digest: string, offset: number): Promise<Uint8Array>
   readIcon?(channelId: string): Promise<string | null>
   /**
-   * Who the person may give a channel on `gatewayId` to (`owner.choices`):
+   * Who the person may give a channel on `gatewayId` to (`owners.list`):
    * themself, then each team they reach. Absent where channels have no
    * owners to choose.
    */
   ownerChoices?(gatewayId: string): Promise<readonly OwnerOption[]>
   /**
-   * Who reaches work `owner` owns on `gatewayId` (`owner.people`), the person
+   * Who reaches work `owner` owns on `gatewayId` (`owners.listPeople`), the person
    * first. `complete` is false when the gateway listed only the first of them.
    */
   ownerPeople?(gatewayId: string, owner: ChannelOwner): Promise<OwnerPeople>
   /**
-   * Give a made channel, with its conversations, to `to` (`owner.transfer`).
+   * Give a made channel, with its conversations, to `to` (`owners.set`).
    * Refused with the gateway's reason as a `ChannelCreationError`.
    */
   transferOwner?(channelId: string, to: ChannelOwner, requestId: string): Promise<void>
@@ -615,13 +615,13 @@ export interface ChannelSource {
   ): Promise<{ readonly received: number; readonly seeded: boolean }>
 }
 
-/** The people `owner.people` lists, and whether that is all of them. */
+/** The people `owners.listPeople` lists, and whether that is all of them. */
 export interface OwnerPeople {
   readonly people: readonly OwnerPerson[]
   readonly complete: boolean
 }
 
-/** A person who reaches an owner's work, as `owner.people` lists them. */
+/** A person who reaches an owner's work, as `owners.listPeople` lists them. */
 export interface OwnerPerson {
   readonly principalId: string
   readonly displayName?: string

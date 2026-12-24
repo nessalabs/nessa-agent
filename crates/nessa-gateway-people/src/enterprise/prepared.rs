@@ -2,10 +2,10 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, PersonName};
-use nessa_contract_people::methods::{EnterprisePrepareAdmin, EnterprisePrepareAdminError};
+use nessa_contract_people::methods::{EnterprisePrepareChange, EnterprisePrepareChangeError};
 use nessa_contract_people::shapes::{
-    EnterpriseIdentitySource, EnterpriseMembershipSource, EnterprisePrepareAdminParams,
-    EnterprisePrepareAdminPayload, EnterprisePrepareAdminResult, OrgRule,
+    EnterpriseIdentitySource, EnterpriseMembershipSource, EnterprisePrepareAdminPayload,
+    EnterprisePrepareChangeParams, EnterprisePrepareChangeResult, OrganizationRule,
 };
 use nessa_enterprise::application::AdminChange;
 use nessa_enterprise::domain::{
@@ -19,19 +19,18 @@ use super::{well_formed, EnterpriseArea};
 use crate::org_policy::stored_rule;
 
 #[async_trait]
-impl Handle<EnterprisePrepareAdmin> for EnterpriseArea {
+impl Handle<EnterprisePrepareChange> for EnterpriseArea {
     async fn handle(
         &self,
         _: &Caller,
-        params: EnterprisePrepareAdminParams,
-    ) -> Result<EnterprisePrepareAdminResult, Refused<EnterprisePrepareAdminError>> {
+        params: EnterprisePrepareChangeParams,
+    ) -> Result<EnterprisePrepareChangeResult, Refused<EnterprisePrepareChangeError>> {
         let change = well_formed(change_of(&params.method, params.params))?;
         let prepared = self.linked()?.prepare_admin(&change);
-        let prepared = prepared.ok_or(Refused::Because(
-            EnterprisePrepareAdminError::EnterpriseUnavailable,
-        ))?;
-        Ok(EnterprisePrepareAdminResult {
-            expected_revision: prepared.expected_revision.get(),
+        let prepared =
+            prepared.ok_or(Refused::Because(EnterprisePrepareChangeError::Unavailable))?;
+        Ok(EnterprisePrepareChangeResult {
+            revision: prepared.expected_revision.get(),
             nonce: prepared.nonce,
             issuer: prepared.issuer,
             client_id: prepared.client_id,
@@ -39,7 +38,7 @@ impl Handle<EnterprisePrepareAdmin> for EnterpriseArea {
     }
 }
 
-pub(super) fn policy(rule: &OrgRule) -> OrgPolicy {
+pub(super) fn policy(rule: &OrganizationRule) -> OrgPolicy {
     policy_of(stored_rule(rule))
 }
 
@@ -63,14 +62,14 @@ pub(super) fn admin_set(admins: Vec<String>) -> Option<AdminSet> {
 
 fn change_of(method: &str, mut given: EnterprisePrepareAdminPayload) -> Option<AdminChange> {
     let change = match method {
-        "enterprise.invite" => AdminChange::Invite {
+        "enterprise.createInvite" => AdminChange::Invite {
             organization_name: OrgName::new(given.organization_name.take()?).ok()?,
             expires_at_ms: Milliseconds::new(given.expires_at_ms.take()?).ok()?,
         },
-        "enterprise.withdrawInvite" => AdminChange::WithdrawInvite {
+        "enterprise.revokeInvite" => AdminChange::WithdrawInvite {
             invite: InviteRef::parse(&given.invite.take()?).ok()?,
         },
-        "enterprise.removeOrg" => AdminChange::RemoveOrg {
+        "enterprise.removeOrganization" => AdminChange::RemoveOrg {
             organization: OrganizationId::new(given.organization.take()?).ok()?,
         },
         "enterprise.setPolicy" => AdminChange::SetPolicy {
@@ -79,20 +78,20 @@ fn change_of(method: &str, mut given: EnterprisePrepareAdminPayload) -> Option<A
         "enterprise.setIdentity" => AdminChange::SetIdentity {
             identity: identity_source(given.identity.take()?)?,
         },
-        "enterprise.admins.set" => AdminChange::SetAdmins {
+        "enterprise.setAdmins" => AdminChange::SetAdmins {
             admins: admin_set(given.admins.take()?)?,
         },
-        "enterprise.person.rename" => AdminChange::Rename {
+        "enterprise.renamePerson" => AdminChange::Rename {
             person: PersonId::new(given.person.take()?).ok()?,
             display_name: PersonName::new(given.display_name.take()?).ok()?,
         },
-        "enterprise.person.suspend" => AdminChange::Suspend {
+        "enterprise.suspendPerson" => AdminChange::Suspend {
             person: PersonId::new(given.person.take()?).ok()?,
         },
-        "enterprise.person.remove" => AdminChange::Remove {
+        "enterprise.removePerson" => AdminChange::Remove {
             person: PersonId::new(given.person.take()?).ok()?,
         },
-        "enterprise.person.restore" => AdminChange::Restore {
+        "enterprise.restorePerson" => AdminChange::Restore {
             person: PersonId::new(given.person.take()?).ok()?,
         },
         _ => return None,

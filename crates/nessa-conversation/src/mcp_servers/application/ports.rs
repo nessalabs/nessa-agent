@@ -245,7 +245,7 @@ pub struct McpServerChangeRequest {
 pub enum McpServerAction {
     Save,
     Remove,
-    /// `mcpServers.inspect`: the stored server started once and looked at.
+    /// `mcpServers.check`: the stored server started once and looked at.
     /// Nothing stored changes; the record is of a process the gateway ran
     /// with the server's variables.
     Inspect,

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import type { ProductSessionReady } from "../protocol/product-types.js"
+import type { ConnectionReady } from "../protocol/product-types.js"
 import { connectionContract } from "../ports/testing/connection-contract.js"
 import { FakeConnection, home } from "../ports/testing/fake-connection.js"
 import { countedIds } from "../ports/testing/counted-ids.js"
@@ -25,15 +25,13 @@ const ready = {
   gatewayId: "gateway",
   organizationId: "organization",
   principalId: "person",
-} as ProductSessionReady
+} as ConnectionReady
 
-function fixture(
-  options: { reconnect?: boolean; next?: Partial<ProductSessionReady> } = {},
-) {
+function fixture(options: { reconnect?: boolean; next?: Partial<ConnectionReady> } = {}) {
   const clock = new ManualClock()
   const ids = countedIds()
   const wires: FakeWire[] = []
-  const connect = (as: Partial<ProductSessionReady> = {}): ConnectedSession => {
+  const connect = (as: Partial<ConnectionReady> = {}): ConnectedSession => {
     const wire = new FakeWire()
     wire.accept()
     wires.push(wire)
@@ -69,7 +67,7 @@ function fixture(
     clock,
     session,
     wires,
-    rename: () => calls.request("group.rename", { name: "New" }),
+    rename: () => calls.request("groups.rename", { name: "New" }),
     reconnected: async () => {
       await clock.advance(250)
       await settle()

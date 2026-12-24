@@ -189,7 +189,7 @@ end of input (Nessa's own shell server) still does.
   (`camera`, `microphone`, `geolocation`, `clipboardWrite`, each asked for as
   `{}` or `true`; anything else, and any other permission, is never granted),
   `domain`, `prefersBorder`.
-- **The view.** `ConversationTool.mcp.resourceUri` is filled when the view
+- **The view.** `SessionTool.mcp.resourceUri` is filled when the view
   is read, from the conversation's own newest open session of the call's
   server — the one its harness talks to now — for the one listed tool the
   call names (`McpTool::names`: exactly, or in Claude's replaced spelling;
@@ -424,7 +424,7 @@ structured results already do.
 ### Forwarded arguments
 
 A call's arguments reach the conversation view, today, only when a permission
-request showed them (`ConversationTool.input`). The gateway's MCP connection
+request showed them (`SessionTool.input`). The gateway's MCP connection
 sees every `tools/call`'s arguments, and an MCP App is told its call's
 arguments in `ui/notifications/tool-input` before `tool-result`. Sending `{}`
 while they are still unknown locks that notification: the spec sends it at
@@ -497,7 +497,7 @@ them. Results stay (A16).
 | A14 | an ACP update before the request is seen | that update carries none; a later update after the request takes them. The harness sends `tools/call` before it can report the call completed, so the update that arrives first is the running announcement. A last update that still arrived first leaves the arguments in the store until they are dropped, and the app is told `{}` |
 | A15 | the execution ends with the session still open | arguments no update took are dropped; results are not. The next execution's running update cannot be told the previous execution's arguments, which `tool-input` would then keep |
 | A16 | the worker leaves with arguments still kept (the prompt fails, or the provider reports the turn cancelled without a turn cancel) and the grant stays with the provider session | those arguments are dropped before the next generation's execution; results are not |
-| V1 | the arguments fit the view's byte budget | on `ConversationMcpTool.argumentsJson` |
+| V1 | the arguments fit the view's byte budget | on `SessionMcpTool.argumentsJson` |
 | V2 | the view is over budget and the arguments are why a tool row would be removed | the arguments omitted, the tool kept; the view does not say it was truncated |
 | V3 | the view is over budget because of an older message | the message yields first; the arguments stay |
 
@@ -597,7 +597,7 @@ Each row above has at least one test, named after it:
   (`an_unsolicited_cancellation_drops_arguments_before_the_next_generation`)
   each drop arguments the turn did not take before the restarted generation
   runs, and leave the result.
-- Protocol: a call's arguments are on `ConversationMcpTool.argumentsJson` and
+- Protocol: a call's arguments are on `SessionMcpTool.argumentsJson` and
   stay when a later update of the same server and tool does not repeat them
   (V1); past the view's budget they yield after the history and before the
   tool row (V2, V3) (`crates/nessa-projection/tests/projection.rs`).
@@ -670,7 +670,7 @@ rule — its fields are private, so nothing builds one around it — and
 in the file is refused, in either order, before decoding into a map could
 keep one value silently: at startup by the runtime configuration's parse,
 and on a write by the store's check of the file it reads
-(`mcp_servers_config_invalid`,
+(`mcp_config_invalid`,
 `a_repeated_variable_name_in_the_file_is_refused_in_either_order`). The
 SDK's numeric bounds — `MAX_MCP_SERVERS`, a name's bytes, the arguments'
 count and bytes, a variable name's bytes — are published in the product
@@ -681,7 +681,7 @@ client reads them as `mcpServerRules`.
 `nessa` is Nessa's own server (`MANAGED_SERVER_NAME`). The desktop drops any
 stored `nessa` and adds the bundled one in memory; the gateway takes it from
 the startup configuration into `LaunchSettings`, lists it `managed`, and
-refuses every save or remove naming it (`mcp_servers_reserved_name`). A write
+refuses every save or remove naming it (`mcp_server_reserved_name`). A write
 edits the file, not the composed configuration, so the file never gains it.
 
 The desktop drops a stored `nessa` from its startup copy only; the file can
@@ -704,8 +704,8 @@ desktop's is composed once — so a hand edit to it in the file reaches the
 next start, and an entry under that name is never launched in its place
 (`a_stored_nessa_on_a_headless_gateway_is_the_managed_server_on_or_off`).
 
-`mcpServers.list`, `mcpServers.save` and `mcpServers.remove` all ask for
-`plugins.manage`; a caller without it is refused `forbidden` before the
+`mcpServers.list`, `mcpServers.save` and `mcpServers.delete` all ask for
+`plugins.manage`; a caller without it is refused `not_allowed` before the
 params are read.
 
 - `mcpServers.list` → `{revision, servers: [{kind: "stdio", name, command,
@@ -726,10 +726,10 @@ params are read.
   `LD_PRELOAD`, `NODE_OPTIONS` or `PYTHONPATH` loads code as surely as a new
   command does, so adding one, changing one, or leaving one out means giving
   every value again. A save whose resulting list would not fit one frame is
-  refused `mcp_servers_config_too_large`, even one that shortens a list
+  refused `mcp_config_too_large`, even one that shortens a list
   already past it: that is intended, and remove is the way out of such a
   list.
-- `mcpServers.remove {revision, name}` → `{revision, live}`. A remove is
+- `mcpServers.delete {revision, name}` → `{revision, live}`. A remove is
   never refused for a bound on the list (count, frame size, an entry that
   breaks a rule): it only shortens the list and is how a hand-edited one is
   brought back. Its file is written, and it always takes its server out of
@@ -766,14 +766,14 @@ task that panics answers by how far it got, which it marks as it goes: past
 the publish — for an inspection, once its server's launch has begun (the
 inspector marks it just before it asks the SDK to start the server) —
 `audit_unavailable` with `applied: true`, as its outcome was never recorded;
-before it, `mcp_servers_storage_unavailable` with `applied: false`, and the
+before it, `mcp_config_unavailable` with `applied: false`, and the
 owner, not the caller, writes a `failed` outcome with reason `panicked` once
 the `requested` record was written.
 
 Gateway shutdown closes admission as it begins
 (`ProductRouteState::close_mcp_server_admission`, right after the product
 sockets close and before the conversations drain): a later request answers
-`mcp_servers_stopping`, unaudited, having started nothing. The same close
+`mcp_server_stopping`, unaudited, having started nothing. The same close
 stops the inspections under way at once — they change nothing, so they are
 not waited out: one not yet started is recorded `stopping` with
 `started: false`, one started is cut (`cut: stopping`, no tools) and its
@@ -805,9 +805,9 @@ Each change, in order:
    it cannot be written: `audit_unavailable` (`applied: false`), and nothing
    is locked, written or applied.
 2. `config.json.lock`, tried every 20 ms for at most 2 s on the gateway
-   clock; still held: `mcp_servers_busy`. The lock file is opened without
+   clock; still held: `busy`. The lock file is opened without
    blocking and must be a regular file, so one planted as a FIFO is refused
-   (`mcp_servers_storage_unavailable`) rather than holding a blocking thread
+   (`mcp_config_unavailable`) rather than holding a blocking thread
    in `open`
    (`a_lock_that_is_not_a_regular_file_is_refused_without_blocking`).
    The dev script (`scripts/dev-agent-config.mjs`) takes this same lock
@@ -831,7 +831,7 @@ Each change, in order:
    (`McpServerLaunch::problem_in`, managed server included).
 4. Re-read the file and compare its revision with the one the edit was made
    to — an edit made outside the lock since the read is
-   `mcp_servers_revision_conflict` with the revision now
+   `mcp_config_moved` with the revision now
    (`a_change_made_outside_the_lock_after_the_read_is_a_conflict`). That
    narrows the window for an edit outside the lock; it does not close it: one
    that lands between this re-read and the publish is overwritten. Write the
@@ -868,7 +868,7 @@ Each change, in order:
    before and after, what it did to the live set (`liveSet`: `replaced`,
    `withdrawn` or `kept`) and whether it was made `durable`, or
    `refused`/`failed` with the reason and what was stored when it was read.
-   Applied but not durable answers `mcp_servers_storage_unavailable` with
+   Applied but not durable answers `mcp_config_unavailable` with
    `applied: true`. Each side names the target as stored there —
    `{name, command, args, enabled, envNames}`, before under `previousName`
    for a rename, `null` where none is stored
@@ -889,27 +889,27 @@ the `requested` record with the same `operationId`
 carry no sequence number: an operation's `requested` record is made durable
 before its outcome, and between operations — and across a restart — the
 only order is `observedAtMs`, on the wall clock, which may step backwards. The file is never repaired: one that does not parse is
-refused `mcp_servers_config_invalid` before and after the edit. So is one
+refused `mcp_config_invalid` before and after the edit. So is one
 holding a stored name longer than `MAX_MCP_SERVER_NAME_BYTES` (LS20): every
 other rule for a stored server is the SDK's, asked of the whole list and
-named in `mcp_servers_invalid`, but a request naming a longer one would not
+named in `mcp_server_invalid`, but a request naming a longer one would not
 fit a frame, so it could not be removed through the gateway. The refusal
 carries no details, so the gateway logs which entry it was, by its index and
 its name's length, never the name or a value.
 
-Errors are `McpServersErrorCode`: `mcp_servers_not_configured`,
-`mcp_servers_invalid` (details `{problem, server?, name?}`: `server` names the
+Errors are `McpServersErrorCode`: `not_supported`,
+`mcp_server_invalid` (details `{problem, server?, name?}`: `server` names the
 server for every problem but `too_many` — an entry added to the file by hand
 too, as startup's error does — and `name` the variable, `environment_name`'s
 among them; a repeated name is said before a missing value),
-`mcp_servers_reserved_name`,
-`mcp_servers_not_found`, `mcp_servers_revision_conflict` (details
-`{revision}`), `mcp_servers_busy`, `mcp_servers_config_invalid`,
-`mcp_servers_config_too_large`, `mcp_servers_storage_unavailable` (details
+`mcp_server_reserved_name`,
+`mcp_server_not_found`, `mcp_config_moved` (details
+`{revision}`), `busy`, `mcp_config_invalid`,
+`mcp_config_too_large`, `mcp_config_unavailable` (details
 `{applied}`: `true` only for a change published whose directory sync
 failed),
-`audit_unavailable` (details `{applied, code?}`), `mcp_servers_stopping`, and
-the inspection codes below. `mcp_servers_not_configured` means
+`audit_unavailable` (details `{applied, code?}`), `mcp_server_stopping`, and
+the inspection codes below. `not_supported` means
 this gateway holds no live set to manage: not Unix, no agents configured, or
 MCP off this run because the relay socket could not be bound, a path is not
 UTF-8 — the running catalog or workspace, which a first write to a file with
@@ -926,23 +926,23 @@ meet the stand-in and forwarded-result rows above.
 
 | # | State / event | Expected | Test |
 | --- | --- | --- | --- |
-| LS1 | Caller lacks `plugins.manage` | `forbidden` before params are read; nothing audited, locked or written | `s1_mcp_servers_are_forbidden_without_plugins_manage_before_params` |
-| LS2 | `save` or `remove` with a stale revision | `revision_conflict` with the current revision; nothing written; `requested`, then `refused` | `s2_a_stale_revision_is_refused_with_the_current_one_and_nothing_is_written`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals` |
+| LS1 | Caller lacks `plugins.manage` | `not_allowed` before params are read; nothing audited, locked or written | `s1_mcp_servers_are_forbidden_without_plugins_manage_before_params` |
+| LS2 | `save` or `remove` with a stale revision | `revision_moved` with the current revision; nothing written; `requested`, then `refused` | `s2_a_stale_revision_is_refused_with_the_current_one_and_nothing_is_written`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals` |
 | LS3 | Two saves at one revision at once | The lock serialises them: with the first held between its re-read and its publish, or in its live set replacement, the second does not lock or read; the first wins, the second gets LS2 | `s3_two_saves_at_one_revision_are_serialised_and_the_second_conflicts`, `s3_two_saves_at_one_revision_over_the_real_lock_are_serialised`, `a_second_writer_waits_for_the_first_writers_live_replace` |
-| LS3a | The file edited outside the lock between a change's read and its re-read | `revision_conflict` with the revision now; nothing written; the live set kept. Between the re-read and the publish it is overwritten: narrowed, not closed | `a_change_made_outside_the_lock_after_the_read_is_a_conflict` |
+| LS3a | The file edited outside the lock between a change's read and its re-read | `revision_moved` with the revision now; nothing written; the live set kept. Between the re-read and the publish it is overwritten: narrowed, not closed | `a_change_made_outside_the_lock_after_the_read_is_a_conflict` |
 | LS3b | The caller goes away while the write is under way | The change's own task runs on: the lock held until the write has finished, the live set replaced, the outcome recorded | `a_caller_gone_mid_write_still_replaces_the_live_set_and_records_the_outcome` |
 | LS3c | Shutdown while a save or remove runs | Admission closes; the MCP stop returns only after its outcome is recorded — its live set replaced — and only then stops the servers, within `drain_bound` | `shutdown_during_a_save_returns_after_its_outcome_is_recorded`, `the_mcp_stop_drains_admitted_writes_before_the_servers_stop` |
 | LS3e | Shutdown while an inspection runs, started | Stopped at once, not waited out: outcome `inspected`, `cut: stopping`, no tools, recorded before the MCP stop returns; its process group killed; the stop returns well within `drain_bound` | `shutdown_stops_a_running_inspection_and_records_it_cut`, `shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_stop`, `a_stop_mid_read_cuts_the_inspection_and_kills_its_group` |
-| LS3f | Shutdown while an inspection is admitted, not yet started | Nothing launched: `mcp_servers_stopping`, recorded `failed`, `stopping`, `started: false` | `a_stop_given_before_the_launch_starts_nothing`, `an_inspection_is_not_started_unaudited_and_keeps_both_causes`, `a_stopping_record_says_the_server_was_not_started` |
+| LS3f | Shutdown while an inspection is admitted, not yet started | Nothing launched: `mcp_server_stopping`, recorded `failed`, `stopping`, `started: false` | `a_stop_given_before_the_launch_starts_nothing`, `an_inspection_is_not_started_unaudited_and_keeps_both_causes`, `a_stopping_record_says_the_server_was_not_started` |
 | LS3g | The drain runs out of time (a write held past `drain_bound`) | The servers stop all the same; the shutdown report's MCP stop is `Failed(Unfinished { running })`, unconfirmed | `an_unfinished_drain_is_an_unconfirmed_shutdown` |
 | LS3h | `drain_bound` against the supervisors' 30 s stop window | The lock wait plus the grace, not an inspection's deadline: at most a quarter of the window | `the_drain_bound_is_inside_the_supervisors_stop_window` |
 | LS3i | An owned task panics after the publish, or once the inspected server's launch began | `audit_unavailable`, `applied: true`, the file new, no outcome record. The lock and the admission let go | `a_panic_after_the_publish_answers_applied_and_before_it_storage_unavailable` |
-| S-panic-pre | An owned task panics before the publish, or before the inspected server's launch began | Outcome `failed`, reason `panicked` (an inspection's `started: false`), written by the owner; wire `mcp_servers_storage_unavailable {applied: false}`; nothing written. That outcome unwritable too: `audit_unavailable {applied: false, code: mcp_servers_storage_unavailable}` | `a_panic_after_the_publish_answers_applied_and_before_it_storage_unavailable`, `a_panic_whose_outcome_cannot_be_recorded_keeps_both_causes` |
-| X-early | Shutdown begins, conversations still draining | Admission closed, so new requests get `mcp_servers_stopping`; running inspections cut now, recorded `gateway_stopping`; the MCP stop, and the servers' stop, only after the conversations | `x_early_admission_closes_and_inspections_are_cut_while_conversations_drain` |
-| LS3d | A save, remove or inspection once shutdown has begun | `mcp_servers_stopping`; nothing locked, read, started or recorded | `a_request_after_shutdown_began_is_stopping_and_starts_nothing`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals` |
+| S-panic-pre | An owned task panics before the publish, or before the inspected server's launch began | Outcome `failed`, reason `panicked` (an inspection's `started: false`), written by the owner; wire `mcp_config_unavailable {applied: false}`; nothing written. That outcome unwritable too: `audit_unavailable {applied: false, code: mcp_config_unavailable}` | `a_panic_after_the_publish_answers_applied_and_before_it_storage_unavailable`, `a_panic_whose_outcome_cannot_be_recorded_keeps_both_causes` |
+| X-early | Shutdown begins, conversations still draining | Admission closed, so new requests get `mcp_server_stopping`; running inspections cut now, recorded `gateway_stopping`; the MCP stop, and the servers' stop, only after the conversations | `x_early_admission_closes_and_inspections_are_cut_while_conversations_drain` |
+| LS3d | A save, remove or inspection once shutdown has begun | `mcp_server_stopping`; nothing locked, read, started or recorded | `a_request_after_shutdown_began_is_stopping_and_starts_nothing`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals` |
 | LS4 | Lock held past its bound | `busy`; nothing written | `s4_a_lock_held_past_its_bound_is_busy_and_nothing_is_written`, `composed_settings_publish_privately_under_the_lock_and_audit_without_values` |
 | LS5 | Publish fails | `storage_unavailable {applied: false}`; the old file and live set kept; outcome `failed` | `s5_a_failed_publish_keeps_the_old_file_and_live_set`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals` |
-| S-sync | Rename ok, directory sync fails | The live set follows as far as it can (replaced, withdrawn, or kept), as after any publish; a client lists again to see it. Outcome `applied`, `durable: false`. Wire `storage_unavailable {applied: true}`; that outcome unwritable: `audit_unavailable {applied: true, code: mcp_servers_storage_unavailable}` | `s_sync_a_publish_whose_directory_sync_fails_is_applied_not_durable`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals` |
+| S-sync | Rename ok, directory sync fails | The live set follows as far as it can (replaced, withdrawn, or kept), as after any publish; a client lists again to see it. Outcome `applied`, `durable: false`. Wire `storage_unavailable {applied: true}`; that outcome unwritable: `audit_unavailable {applied: true, code: mcp_config_unavailable}` | `s_sync_a_publish_whose_directory_sync_fails_is_applied_not_durable`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals` |
 | LS6 | `requested` can't be written | `audit_unavailable`; no lock, no write, no apply | `s6_an_unwritable_requested_record_stops_everything` |
 | LS7 | Published, then the outcome fails | `audit_unavailable` with `applied: true`; the file and live set are new. Refused or failed, then the outcome fails: `applied: false` with the refusal's `code` | `s7_an_unwritable_outcome_after_a_publish_says_it_applied`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals` |
 | LS8 | `config.json` doesn't parse, before or after the edit | `config_invalid`; nothing written, nothing repaired | `s8_a_configuration_that_does_not_parse_is_refused_and_never_repaired` |
@@ -950,7 +950,7 @@ meet the stand-in and forwarded-result rows above.
 | C-null | `"agents": null` | Treated as absent by both the reader (no agents) and the writer (no stored server; a save writes a block from the running catalog and workspace) | `c_null_agents_is_read_and_written_as_absent`, `c_null_agents_is_no_block_to_the_store` |
 | LS9 | The result would pass 64 KiB | `config_too_large`; nothing written. Exactly 65536 bytes is read and written; one past it pretty-printed but within it compact is written compact; 65537 compact is refused; at the edge a remove still writes | `s9_a_result_past_the_bound_is_refused_and_nothing_is_written`, `the_configuration_bound_holds_at_exactly_its_edge` |
 | LS10 | A 17th server, a bad name, a duplicate, `nessa`, a bad or reserved variable name | `invalid` with the typed problem and the server it is about, or `reserved_name`; nothing written | `s10_an_invalid_or_reserved_server_is_refused_with_its_problem`, `no_edit_names_the_managed_server` |
-| LS10a | An entry added to the file by hand breaks a rule | Named: startup's error, and `mcp_servers_invalid`'s `server`, say which | `every_problem_about_one_server_names_it`, `servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming_the_server`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals` |
+| LS10a | An entry added to the file by hand breaks a rule | Named: startup's error, and `mcp_server_invalid`'s `server`, say which | `every_problem_about_one_server_names_it`, `servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming_the_server`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals` |
 | LS11 | A server edited while a conversation's harness has it — its command, arguments, or only its variables | The running harness and its server process are untouched (a relaunch of the same provider session keeps its set); its stand-in's next hello is refused `configuration-changed`; the next open gets the new stand-in | `a_replaced_set_refuses_old_stand_ins_and_leaves_running_ones_alone`, `s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_refused`, `each_open_reads_the_hosts_servers_and_keeps_them_through_a_relaunch`, `a_replaced_set_is_read_by_the_next_opening_and_leaves_open_sessions_alone` |
 | LS12 | A server removed or turned off while open | Its stand-in's next hello is refused `unknown-server`; a new open does not list it; an open session of it is untouched | the same, `a_disabled_server_stays_stored_and_out_of_the_live_set` |
 | LS13 | Added back, or turned on again | It is in the next open, and its stand-ins are let through | the same |
@@ -960,8 +960,8 @@ meet the stand-in and forwarded-result rows above.
 | LS17 | `save` keeps a variable with `value: null` | The stored value is kept only when the save launches the server as stored apart from the kept values: the same command and arguments, the same variable names, each other one `null` or its stored value. A changed command or argument, a variable added (`LD_PRELOAD`), swapped, left out, or given another value → `invalid` (`environment_value_missing`), so a secret never reaches code it was not given to; a null for a name with no stored value → the same; an entry with no `value` at all → `invalid_request`; a name given twice → `environment_name_repeated`, said before a missing value | `s17_a_null_value_keeps_the_stored_one_and_needs_one_to_keep`, `a_kept_value_is_refused_when_anything_else_in_the_launch_changes`, `spec_workarea_008_stored_servers_carry_names_only_and_typed_refusals`, `a_repeated_name_is_said_before_a_missing_value` |
 | LS19 | `remove` of a live server from a hand-edited list still past a bound after it | Written; the server leaves the live set and the rest stay; outcome `liveSet: withdrawn`; wire `live: false`. The remove that brings the list within its bounds answers `live: true`, outcome `replaced` | `a_remove_takes_its_server_out_of_the_live_set_while_the_list_is_past_a_bound`, `a_remove_from_a_list_past_its_bounds_is_written_and_recovers`, `spec_workarea_008_a_remove_answers_whether_the_list_went_live` |
 | LS19a | `remove` of a server not live — turned off, or added by hand and never live — from a list still past a bound after it | Written; the live set as it was; outcome `liveSet: kept`, never `withdrawn` | `a_remove_of_a_server_not_live_from_a_list_past_a_bound_keeps_the_set` |
-| LS20 | A stored name longer than `MAX_MCP_SERVER_NAME_BYTES` (64), by one byte or by most of the file | The configuration does not parse (`stored_servers`, the one reader for startup and the store): list, save, remove and inspect answer `mcp_servers_config_invalid`, nothing written, so every request naming a stored server fits a frame. The `auth` CLI commands, which read the file through the same `RuntimeConfig::load`, refuse it too. The entry is logged by its index and its name's length, never the name or a value. 64 bytes is read | `a_stored_name_past_the_sdks_bound_makes_the_configuration_invalid`, `a_name_past_the_bound_is_logged_by_its_index_and_length_alone` |
-| LS21 | The running catalog or workspace path not UTF-8, which a first write to a file with no `agents` block would store | No settings composed, logged: every method answers `mcp_servers_not_configured`, with or without an `agents` block in the file; nothing written, never a lossy path the next start would use | `a_fallback_path_that_is_not_utf8_composes_no_settings` |
+| LS20 | A stored name longer than `MAX_MCP_SERVER_NAME_BYTES` (64), by one byte or by most of the file | The configuration does not parse (`stored_servers`, the one reader for startup and the store): list, save, remove and inspect answer `mcp_config_invalid`, nothing written, so every request naming a stored server fits a frame. The `auth` CLI commands, which read the file through the same `RuntimeConfig::load`, refuse it too. The entry is logged by its index and its name's length, never the name or a value. 64 bytes is read | `a_stored_name_past_the_sdks_bound_makes_the_configuration_invalid`, `a_name_past_the_bound_is_logged_by_its_index_and_length_alone` |
+| LS21 | The running catalog or workspace path not UTF-8, which a first write to a file with no `agents` block would store | No settings composed, logged: every method answers `not_supported`, with or without an `agents` block in the file; nothing written, never a lossy path the next start would use | `a_fallback_path_that_is_not_utf8_composes_no_settings` |
 | LS18 | No servers at startup, then one added | The relay exists; a new open gets the server and its stand-in is let through | `s18_with_no_server_configured_the_relay_exists_and_a_server_added_reaches_the_next_open` |
 | — | A replacement that breaks a rule | Refused `InvalidConfiguration` with the problem; the set is kept | `an_invalid_replacement_is_refused_and_keeps_the_set`, `the_sets_count_and_each_servers_environment_are_checked_by_one_owner` |
 | — | `replace` lands between a hello's admission and its open, before the open reads the set (after it, LS12) | The open is refused as the admission would refuse it now: `configuration-changed` for an edit, `unknown-server` for a removal; nothing launched | `a_replacement_between_admission_and_opening_refuses_the_opening`, `an_opening_admitted_on_a_replaced_configuration_is_refused` |
@@ -977,7 +977,7 @@ meet the stand-in and forwarded-result rows above.
 
 ### Inspecting a stored server
 
-`mcpServers.inspect {name}` starts the stored server under `name` once —
+`mcpServers.check {name}` starts the stored server under `name` once —
 turned on or off, never one not yet saved — outside any conversation, with no
 relay and no session token, through `McpOnceOpener::open_once(launch)`: launched
 as the live set launches it (`LaunchSettings`), on the live set's SDK client —
@@ -985,11 +985,11 @@ which the gateway stops only after it has stopped and drained the
 inspections, so a stop past the drain's bound still ends one — never kept
 for `tool_ui`, and with no background list. It lists the tools (`McpSession::list_tool_pages`) with
 `readOnlyHint` and `destructiveHint` as the server gave them, reads each
-distinct UI resource's CSP and permissions as `mcp.readResource` does, then
+distinct UI resource's CSP and permissions as `mcpApps.getResource` does, then
 closes the session, which kills the process group, before it answers:
 
 `{complete, cut?, tools: [{name, readOnlyHint?, destructiveHint?, ui?: {uri,
-csp, permissions}}]}`, `csp` and `permissions` in `mcp.readResource`'s shapes.
+csp, permissions}}]}`, `csp` and `permissions` in `mcpApps.getResource`'s shapes.
 
 Its bounds are published in the schema (`x-mcpServerInspect`) and read as
 generated constants: one deadline (30 s) on the injected gateway clock from
@@ -997,7 +997,7 @@ before the launch until the close, past which the reading — or the close —
 is dropped and the process group killed at once, not left the two seconds'
 grace a server asked to exit gets; shutdown's stop is observed beside it at
 each step the same way; at most 8 pages of tools; at most 32 distinct UI
-reads; at most 2 inspections at once, a third answered `mcp_servers_busy`.
+reads; at most 2 inspections at once, a third answered `busy`.
 `cut` names the first bound that stopped the reading early — `tools`, `ui`,
 `stopping` (shutdown, after the server was started; no tools) — or `bytes`,
 when the answer would pass the frame's 64 KiB and tools were
@@ -1016,15 +1016,15 @@ launch — when it cannot be, nothing is started — and the outcome
 whether the server was `started`) after
 the server has stopped; when that cannot be written, `audit_unavailable` says
 whether the server was started, with the failure's `code`. What starts
-nothing is not audited: `nessa` (`mcp_servers_reserved_name`), an unknown
-name (`mcp_servers_not_found`), no free slot, an unreadable file, a gateway
-already stopping (`mcp_servers_stopping`).
+nothing is not audited: `nessa` (`mcp_server_reserved_name`), an unknown
+name (`mcp_server_not_found`), no free slot, an unreadable file, a gateway
+already stopping (`mcp_server_stopping`).
 
-Failures: `mcp_servers_invalid` with `{problem, server, name?}` (the stored
+Failures: `mcp_server_invalid` with `{problem, server, name?}` (the stored
 server breaks the SDK's rules for what a server is started with — an entry
 added to the file by hand — so the SDK refused it before launching: recorded
 `failed`, `invalid`, `started: false`), `mcp_server_start_failed` (could not
-launch), `mcp_servers_stopping`
+launch), `mcp_server_stopping`
 (shutdown began before it was started, or the SDK refused to start it
 because its client is stopping: recorded `stopping`, `started: false` —
 never `gone`), `mcp_server_timed_out` (the
@@ -1037,19 +1037,19 @@ answer is only ever one a bound cut.
 | # | State / event | Expected | Test |
 | --- | --- | --- | --- |
 | I1 | The command is missing | `mcp_server_start_failed` | `i1_a_missing_command_fails_to_start` |
-| I-invalid | Inspect a stored server that fails validation | `mcp_servers_invalid {problem, server, name?}`; audit `invalid`, not started; nothing launched | `i_invalid_a_stored_server_that_breaks_a_rule_is_invalid_and_not_started`, `an_invalid_stored_server_inspected_is_invalid_and_recorded_not_started`, `spec_workarea_008_an_inspection_answers_typed_tools_and_typed_failures` |
-| I1a | The SDK client is stopping | `mcp_servers_stopping`, recorded `stopping` with the server not started; nothing launched | `an_inspection_once_the_servers_stop_is_refused_as_stopping_and_starts_nothing`, `an_inspection_is_not_started_unaudited_and_keeps_both_causes`, `spec_workarea_008_an_inspection_answers_typed_tools_and_typed_failures` |
+| I-invalid | Inspect a stored server that fails validation | `mcp_server_invalid {problem, server, name?}`; audit `invalid`, not started; nothing launched | `i_invalid_a_stored_server_that_breaks_a_rule_is_invalid_and_not_started`, `an_invalid_stored_server_inspected_is_invalid_and_recorded_not_started`, `spec_workarea_008_an_inspection_answers_typed_tools_and_typed_failures` |
+| I1a | The SDK client is stopping | `mcp_server_stopping`, recorded `stopping` with the server not started; nothing launched | `an_inspection_once_the_servers_stop_is_refused_as_stopping_and_starts_nothing`, `an_inspection_is_not_started_unaudited_and_keeps_both_causes`, `spec_workarea_008_an_inspection_answers_typed_tools_and_typed_failures` |
 | I2 | It never answers `initialize` | `mcp_server_timed_out` at the deadline on a manual clock, not before; its process group — the server and its child — killed | `i2_a_server_that_never_initializes_times_out_and_its_group_is_killed` |
 | I2a | It answers `initialize`, then never answers `tools/list` and ignores its stdin closing | `mcp_server_timed_out` at the deadline; killed with its group at once, the slot free within a small real margin | `a_server_that_hangs_after_initialize_is_killed_at_the_deadline` |
 | I3 | It exits while listed | `mcp_server_gone` | `i3_a_server_that_exits_mid_list_is_gone` |
 | I4 | Tools or UIs past their caps | `complete: false`, `cut` `tools` or `ui`; within both, complete | `i4_tools_or_apps_past_their_caps_are_cut_and_named` |
 | I5 | The answer would pass 64 KiB | Tools dropped from the end until it fits; `complete: false`, `cut: "bytes"` unless a bound cut it first. Exactly 65536 bytes is sent whole | `spec_workarea_010_an_inspection_past_the_frame_drops_tools_from_the_end`, `spec_workarea_010_an_inspection_is_whole_up_to_the_last_byte` |
-| I6 | A third inspection at once | `mcp_servers_busy`; nothing started | `i6_a_third_inspection_at_once_is_busy` |
-| I7 | An unknown name, or `nessa` | `mcp_servers_not_found`, `mcp_servers_reserved_name`; nothing started or audited | `i7_an_unknown_or_managed_name_starts_nothing_and_records_nothing` |
+| I6 | A third inspection at once | `busy`; nothing started | `i6_a_third_inspection_at_once_is_busy` |
+| I7 | An unknown name, or `nessa` | `mcp_server_not_found`, `mcp_server_reserved_name`; nothing started or audited | `i7_an_unknown_or_managed_name_starts_nothing_and_records_nothing` |
 | — | A server that answers | Its tools, hints and apps' CSP and permissions; stopped before the answer | `an_inspection_lists_hints_and_apps_then_stops_the_server`, `spec_workarea_008_an_inspection_answers_typed_tools_and_typed_failures` |
 | — | The audit | `requested` before the launch, the outcome after the stop; an unwritable `requested` starts nothing; an unwritable outcome keeps both causes | `an_inspection_starts_a_stored_server_on_or_off_and_is_audited_both_sides`, `an_inspection_is_not_started_unaudited_and_keeps_both_causes`, `composed_settings_publish_privately_under_the_lock_and_audit_without_values` |
 | I8 | Shutdown's stop while it is opened or read | `cut: stopping`, no tools — on the wire `{complete: false, cut: "stopping", tools: []}`; killed with its group at once, well before the deadline | `a_stop_mid_read_cuts_the_inspection_and_kills_its_group`, `shutdown_cuts_an_inspection_blocked_mid_read_and_records_it_before_the_stop`, `spec_workarea_008_an_inspection_answers_typed_tools_and_typed_failures` |
-| I9 | Shutdown's stop before it is launched | `mcp_servers_stopping`, nothing launched, no launch begun | `a_stop_given_before_the_launch_starts_nothing` |
+| I9 | Shutdown's stop before it is launched | `mcp_server_stopping`, nothing launched, no launch begun | `a_stop_given_before_the_launch_starts_nothing` |
 | I9a | Shutdown's stop lands as the opening begins | The opening is polled first: a server the SDK refuses before launching answers that refusal, never `cut: stopping` | `a_stop_landing_as_the_opening_begins_never_cuts_a_server_never_started` |
 | I10 | The deadline, or the stop, while a server that ignores its stdin closing is being closed after a complete reading | Killed with its group at once, not after the SDK's grace; the reading answered | `the_close_ends_at_the_deadline_or_the_stop` |
 | — | `open_once` | No SDK session, no background list, nothing for `tool_ui`; an invalid launch refused before launching; ended by `stop` | `a_session_opened_once_belongs_to_no_conversation_and_stops_with_the_servers`, `listing_tool_pages_stops_at_its_bound_and_says_there_was_more` |
@@ -1062,7 +1062,7 @@ not hash the MCP servers. Its inputs are listed once, on `fingerprint` in
 [`acp/sessions/identity.rs`](../../crates/nessa-acp/src/sessions/identity.rs)
 (#391, [ADR 344](../adr/done/344-mcp-ui.md)).
 
-- **A per-open attachment.** The server list — for the gateway, its stand-ins
+- **A per-open attachments.** The server list — for the gateway, its stand-ins
   — is given to each provider open, like the session token, and selects no
   provider context. Adding, editing or removing a server, or a stand-in's
   command (the gateway's executable) moving, keeps a saved conversation's
@@ -1086,7 +1086,7 @@ not hash the MCP servers. Its inputs are listed once, on `fingerprint` in
   process's arguments to every user, and its environment only to its own
   user; the token is in the stand-in's environment instead, where the
   gateway's own user can still read it (what the token keeps apart, above).
-- **A fingerprint change opens a new native session.** The earlier
+- **A fingerprint change opens a new native connection.** The earlier
   fingerprint hashed the number of servers, even when it was zero, and each
   server's name, command and arguments; for a stand-in the command is the
   gateway's executable. Dropping them changes every identity saved before

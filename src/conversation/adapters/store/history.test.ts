@@ -252,7 +252,7 @@ describe("archive or unarchive answered, not applied", () => {
   })
 })
 
-describe("delete answered (acknowledged, or conversation_erasure_incomplete or audit_unavailable)", () => {
+describe("delete answered (acknowledged, or session_erase_incomplete or audit_unavailable)", () => {
   it("lets go of the tabs on X and drops it from the list for good", async () => {
     const { store } = await gateway()
     store.dispatch(openListed({ serverConversationId: gone, title: "Gone" }))
@@ -408,7 +408,7 @@ describe("refused with a reason", () => {
   })
 })
 
-describe("refused as conversation_deleted", () => {
+describe("refused as session_deleted", () => {
   it("never lists X again, keeps its tabs, and says why", async () => {
     const { store, effects } = await gateway()
     store.dispatch(openListed({ serverConversationId: kept, title: "Kept" }))

@@ -11,7 +11,7 @@ use nessa_account_key::application::{AccountKeeper, Caller as KeyCaller, Initiat
 use nessa_account_key::infrastructure::vault_codes::VaultCodes;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_cloud::shapes::{
-    AccountKeyErrorCode, AccountKeyUnlocksParams, AccountKeyUnlocksResult,
+    AccountKeyErrorCode, AccountKeyListUnlocksParams, AccountKeyListUnlocksResult,
 };
 use nessa_gateway_frame::Caller;
 
@@ -44,22 +44,22 @@ pub struct AccountKeyArea {
 
 answers! {
     AccountKeyArea {
-        AccountKeyStatus => status,
+        AccountKeyGetStatus => status,
         AccountKeyCreate => create,
         AccountKeyRequestApproval => request_approval,
         AccountKeyConfirmRequest => confirm_request,
         AccountKeyCancelRequest => cancel_request,
-        AccountKeyApprovals => approvals,
+        AccountKeyListApprovals => approvals,
         AccountKeyApprove => approve,
         AccountKeyDeny => deny,
         AccountKeyRecover => recover,
-        AccountKeyDevices => devices,
+        AccountKeyListDevices => devices,
         AccountKeyRemoveDevice => remove_device,
         AccountKeySignOutDevice => sign_out_device,
         AccountKeyReplaceCode => replace_code,
         AccountKeyAcceptReplaced => accept_replaced,
         AccountKeySetServerAccess => set_server_access,
-        AccountKeyUnlocks => unlocks,
+        AccountKeyListUnlocks => unlocks,
     }
 }
 
@@ -67,16 +67,16 @@ impl AccountKeyArea {
     fn key(&self) -> Result<&AccountKeyParts, Refusal> {
         self.key
             .as_deref()
-            .ok_or_else(|| own(AccountKeyErrorCode::NessaCloudNotConfigured))
+            .ok_or_else(|| own(AccountKeyErrorCode::CloudNotSetUp))
     }
 }
 
 async fn unlocks(
     _: &AccountKeyArea,
     _: &Caller,
-    _: AccountKeyUnlocksParams,
-) -> Result<AccountKeyUnlocksResult, Refusal> {
-    Err(own(AccountKeyErrorCode::NotAvailableYet))
+    _: AccountKeyListUnlocksParams,
+) -> Result<AccountKeyListUnlocksResult, Refusal> {
+    Err(own(AccountKeyErrorCode::NotSupported))
 }
 
 fn person(session: &AuthenticatedSession) -> KeyCaller {

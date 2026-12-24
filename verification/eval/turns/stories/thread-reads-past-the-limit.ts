@@ -67,7 +67,7 @@ export default story(
     const { turn } = await waitForTurn(
       client,
       conversationId,
-      new Set([firstTurn.executionId]),
+      new Set([firstTurn.turnId]),
       prompt,
       abort,
       "watch capacity turn to complete",

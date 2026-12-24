@@ -12,8 +12,8 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import {
   NessaCloudHookProvider,
-  type NessaCloudHookCreateParams,
-  type NessaCloudHookCreateResult,
+  type WebhooksCreateParams,
+  type WebhooksCreateResult,
 } from "@nessa/client/internal"
 import { ChoiceMenu, type ChoiceOption } from "../../ui/choice-menu"
 import {
@@ -46,7 +46,7 @@ export interface WebhookConversationChoice {
   readonly title: string
 }
 
-export type MadeWebhook = Pick<NessaCloudHookCreateResult, "hook" | "signingSecret">
+export type MadeWebhook = Pick<WebhooksCreateResult, "hook" | "signingSecret">
 
 export function WebhookCreateDialog({
   open,
@@ -67,7 +67,7 @@ export function WebhookCreateDialog({
   error: NessaCloudProblem
   created: MadeWebhook | undefined
   onOpenChange: (open: boolean) => void
-  onCreate: (params: NessaCloudHookCreateParams) => Promise<void>
+  onCreate: (params: WebhooksCreateParams) => Promise<void>
   onSetSecret: (hookId: string, signingSecret: string) => Promise<void>
   onCopy: (text: string) => Promise<void>
 }) {
@@ -166,7 +166,7 @@ export function WebhookCreateDialog({
     void onCreate({
       label: trimmedLabel,
       provider,
-      conversationId,
+      sessionId: conversationId,
     })
   }
 

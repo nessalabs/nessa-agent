@@ -18,7 +18,7 @@ import {
   showError,
 } from "./slice"
 import { followByReading } from "../../testing"
-import { ConversationErrorCode } from "@nessa/client/internal"
+import { SessionErrorCode } from "@nessa/client/internal"
 import { conversationNotice } from "../../ui/notification"
 
 it("a failed creation cannot make an unattempted message admission uncertain", async () => {
@@ -57,7 +57,7 @@ it("a failed creation cannot make an unattempted message admission uncertain", a
  */
 function refusingCreation(code: string) {
   const client = answeringClient({
-    "conversation.create": () => {
+    "sessions.create": () => {
       throw refusing(code)
     },
   }).client as unknown as ChatConnection
@@ -73,7 +73,7 @@ function refusingCreation(code: string) {
 }
 
 it("carries the gateway's startup deadline into the notice as the panel's own reason", async () => {
-  const store = refusingCreation(ConversationErrorCode.AgentStartupDeadline)
+  const store = refusingCreation(SessionErrorCode.AgentStartupDeadline)
   await store.dispatch(sendDraft({ content: textContent("first message") }))
   const tab = store.getState().conversation.conversations[0]!
   expect(tab.failure).toBe("agent-startup-deadline")
@@ -121,7 +121,7 @@ it("leaves a rejection this build has no word for untyped, and its sentence alon
 })
 it("client loss after cached creation is known unsent rather than an uncertain admission", async () => {
   let client: ChatConnection | null = answeringClient({
-    "conversation.create": ({ conversationId }) => ({ conversationId }),
+    "sessions.create": ({ sessionId: conversationId }) => ({ sessionId: conversationId }),
   }).client as unknown as ChatConnection
   const effects = gatewayEffects(
     () => client,
@@ -444,8 +444,8 @@ it("discarding the current refusal offers the older one with its own error", asy
 it("retains the default agent actually requested and the original diagnostic for setup and copying", async () => {
   let selected = "claude"
   const { calls, asked } = answeringClient({
-    "conversation.create": () => {
-      throw refusing(ConversationErrorCode.AgentNotConfigured)
+    "sessions.create": () => {
+      throw refusing(SessionErrorCode.AgentNotConfigured)
     },
   })
   const client = { ...calls } as unknown as ChatConnection
@@ -465,7 +465,7 @@ it("retains the default agent actually requested and the original diagnostic for
     receipt: "failed",
     diagnostic: {
       agent: "claude",
-      code: ConversationErrorCode.AgentNotConfigured,
+      code: SessionErrorCode.AgentNotConfigured,
       message: expect.stringContaining("names no runtime under that name"),
     },
   })

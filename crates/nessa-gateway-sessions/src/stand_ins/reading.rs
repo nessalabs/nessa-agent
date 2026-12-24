@@ -3,10 +3,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nessa_contract_sessions::shapes::{
-    ConversationListResult, ConversationObserveCursor, ConversationObserveResult, ConversationView,
+    SessionObserveCursor, SessionView, SessionsListAllResult, SessionsListResult,
 };
 use nessa_gateway_frame::Caller;
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_projection::transcript::{SessionIdentity, TranscriptAttachmentRange, TranscriptPage};
 use nessa_session_view::domain::ConversationId;
@@ -47,7 +47,7 @@ fn held<T>(kept: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 const NOTHING: NotRun = NotRun {
-    code: Code::ConversationNotFound,
+    code: Code::SessionNotFound,
     applied: Applied::No,
     beside: None,
 };
@@ -107,7 +107,7 @@ impl ChatViews for KeptReads {
         self.may(Looked::Files(chat.clone()))
     }
 
-    async fn read(&self, _: &Caller, chat: &ConversationId) -> Result<ConversationView, Unread> {
+    async fn read(&self, _: &Caller, chat: &ConversationId) -> Result<SessionView, Unread> {
         self.see(Looked::Read(chat.clone()))?;
         given(&self.view).map_err(Unread::NotRun)
     }
@@ -129,12 +129,12 @@ impl ChatViews for KeptReads {
         })
     }
 
-    async fn list(&self, _: &Caller, archived: bool) -> Result<ConversationListResult, Unread> {
+    async fn list(&self, _: &Caller, archived: bool) -> Result<SessionsListResult, Unread> {
         self.see(Looked::List(archived))?;
-        Ok(ConversationListResult {
-            conversations: Vec::new(),
+        Ok(SessionsListResult {
+            items: Vec::new(),
             complete: true,
-            shared_conversation_ids: None,
+            shared_session_ids: None,
             server_now_ms: 9,
         })
     }
@@ -143,13 +143,13 @@ impl ChatViews for KeptReads {
         &self,
         _: &Caller,
         archived: bool,
-        from: Option<ConversationObserveCursor>,
-    ) -> Result<ConversationObserveResult, Unread> {
+        from: Option<SessionObserveCursor>,
+    ) -> Result<SessionsListAllResult, Unread> {
         self.see(Looked::Observe(archived, from.map(|from| from.id)))?;
-        Ok(ConversationObserveResult {
-            conversations: Vec::new(),
+        Ok(SessionsListAllResult {
+            items: Vec::new(),
             complete: true,
-            cursor: None,
+            next: None,
         })
     }
 }
@@ -165,11 +165,11 @@ impl ChatHistory for KeptReads {
         let id = chat.chat.to_string();
         self.look(Looked::Pages(chat, pages))?;
         Ok(TranscriptPage {
-            conversation_id: id.clone(),
-            root_conversation_id: id,
-            parent_conversation_id: None,
+            session_id: id.clone(),
+            root_session_id: id,
+            parent_session_id: None,
             omitted_turns: 0,
-            turns: Vec::new(),
+            items: Vec::new(),
             next: Some(4),
         })
     }
@@ -183,7 +183,7 @@ impl ChatHistory for KeptReads {
         self.look(Looked::File(chat, file.clone(), offset))?;
         Ok(TranscriptAttachmentRange {
             attachment_id: file,
-            mime_type: "text/plain".to_owned(),
+            media_type: "text/plain".to_owned(),
             size: offset,
             offset,
             data: String::new(),

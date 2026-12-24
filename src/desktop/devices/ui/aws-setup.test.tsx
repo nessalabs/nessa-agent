@@ -368,7 +368,7 @@ it("reads the setup again after any press the gateway refused", async () => {
   const { gateway, state } = gatewayAt(view("foreign"))
   gateway.close = async () => {
     state.open = undefined
-    return { ok: false, refusal: AwsSetupErrorCode.AwsAuditUnavailable }
+    return { ok: false, refusal: AwsSetupErrorCode.AuditUnavailable }
   }
   await show(gateway)
   await press("another-profile")
@@ -453,7 +453,7 @@ it("offers no retry on a gateway that does not set up AWS", async () => {
   const { gateway } = gatewayAt(undefined)
   gateway.read = async () => ({
     ok: false,
-    refusal: AwsSetupErrorCode.AwsSetupUnavailable,
+    refusal: AwsSetupErrorCode.NotSupported,
   })
   await show(gateway)
   expect(page()).toBe("failed")

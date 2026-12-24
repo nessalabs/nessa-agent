@@ -32,7 +32,7 @@ modelCheck:
 ---
 # Follow the chat list
 
-Showing the chat list never reads a transcript. `conversation.followList` tells the
+Showing the chat list never reads a transcript. `sessions.followList` tells the
 catalogue's rows (title, preview, times, project, ask), and two things no stored
 change records: which chats run now, and the chats other gateways share. It is one of
 the [followed things](../../../../design/features/gateway/following.md), so

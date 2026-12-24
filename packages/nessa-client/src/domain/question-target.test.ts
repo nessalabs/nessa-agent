@@ -10,7 +10,7 @@ const first = "00000000-0000-4000-8000-000000000001"
 const second = "00000000-0000-4000-8000-000000000002"
 function source(conversationId = first) {
   return {
-    conversationId,
+    sessionId,
     questions: ["a", "b"].map((suffix) => ({
       question: suffix.repeat(32),
       executionId: `turn-${suffix}`,
@@ -108,8 +108,8 @@ it("QT3: copied, forged and mixed valid identities fail before RPC", async () =>
   const { api, request } = requester()
   for (const forged of [
     { ...target },
-    { ...target, conversationId: second },
-    { ...target, executionId: "turn-b" },
+    { ...target, sessionId: second },
+    { ...target, turnId: "turn-b" },
     { ...target, questionId: "ask-b" },
     JSON.parse(JSON.stringify(target)) as QuestionTarget,
   ])
@@ -140,7 +140,7 @@ function rejectedSignatures(api: ClientChat, target: QuestionTarget) {
   // @ts-expect-error a private brand excludes arbitrary identity tuples
   const forged: QuestionTarget = {
     conversationId: first,
-    executionId: "turn-a",
+    turnId: "turn-a",
     questionId: "ask-a",
     message: "Ask",
     questions: [],
@@ -361,7 +361,7 @@ it("QT12: serialization hooks on source records do not replace captured choice d
 it("QT12: one enclosing conversation identity is read for the whole projection", async () => {
   const view = source()
   let reads = 0
-  Object.defineProperty(view, "conversationId", {
+  Object.defineProperty(view, "sessionId", {
     get: () => (++reads === 1 ? first : second),
   })
   const targets = questionTargets(view)
@@ -448,9 +448,9 @@ it("QT14: choice capture rejects boxed scalars and preserves primitive/null repl
 })
 
 it.each([
-  "conversationId",
+  "sessionId",
   "question",
-  "executionId",
+  "turnId",
   "questionId",
   "message",
   "key",
@@ -470,8 +470,8 @@ it.each([
     const ask = view.questions[0]!
     const question = ask.questions[0]!
     const option = question.options[0]!
-    if (field === "conversationId") Object.assign(view, { [field]: mutable })
-    else if (["question", "executionId", "questionId", "message"].includes(field))
+    if (field === "sessionId") Object.assign(view, { [field]: mutable })
+    else if (["question", "turnId", "questionId", "message"].includes(field))
       Object.assign(ask, { [field]: mutable })
     else if (["value", "label", "description"].includes(field))
       Object.assign(option, { [field]: mutable })

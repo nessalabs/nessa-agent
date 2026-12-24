@@ -21,7 +21,7 @@ export default story(
     const ada = await people.ada.client()
     const { groupId, rootId } = await teamWith(owner, people.ada.membershipId)
     const other = await owner.organization.createGroup({
-      revision: (await owner.organization.listGroups()).revision,
+      ifRevision: (await owner.organization.listGroups()).revision,
       parentId: rootId,
       name: "other",
     })
@@ -29,22 +29,22 @@ export default story(
     const { principalId: ownerId } = await owner.connection.get()
     const moveTo = (to: { kind: "person" | "group"; id: string }, tag: string) =>
       ada.organization.setOwner(
-        { channelId: made.channelId, to },
+        { projectId: made.projectId, to },
         { requestId: `${tag}-${seed}` },
       )
     assert.equal(
       await refused(moveTo({ kind: "person", id: ownerId }, "person"), channelRefusal),
-      "forbidden",
+      "not_allowed",
     )
     assert.equal(
       await refused(
         moveTo({ kind: "group", id: other.groupId }, "group"),
         channelRefusal,
       ),
-      "forbidden",
+      "not_allowed",
     )
     const still = (await everyProject(ada)).channels.find(
-      (channel) => channel.channelId === made.channelId,
+      (channel) => channel.projectId === made.projectId,
     )
     assert.deepEqual(still?.owner, { kind: "group", id: groupId })
     const adaId = people.ada.principalId

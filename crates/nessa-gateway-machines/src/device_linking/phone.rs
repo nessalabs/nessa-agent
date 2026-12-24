@@ -4,12 +4,12 @@ use async_trait::async_trait;
 use nessa_auth::domain::pairing::{OwnerPhoneRequestId, OwnerPhoneSource};
 use nessa_auth::domain::{AuthContext, Resource};
 use nessa_contract_machines::methods::{
-    PhoneAuthorize, PhoneAuthorizeError, PhoneEndpoint, PhoneEndpointError, PhoneStatus,
-    PhoneStatusError,
+    PhonesAuthorize, PhonesAuthorizeError, PhonesGetAuthorization, PhonesGetAuthorizationError,
+    PhonesGetEndpoint, PhonesGetEndpointError,
 };
 use nessa_contract_machines::shapes::{
-    PhoneAuthorizationStatus, PhoneAuthorizeParams, PhoneDiscovery, PhoneEndpointParams,
-    PhoneStatusParams,
+    PhoneAuthorizationStatus, PhoneDiscovery, PhonesAuthorizeParams, PhonesGetAuthorizationParams,
+    PhonesGetEndpointParams,
 };
 use nessa_device_pairing::infrastructure::PhoneAuthorization;
 use nessa_gateway_frame::{Caller, Handle, Refused};
@@ -26,13 +26,13 @@ fn unreadable<E>(_: PhoneDtoError) -> Refused<E> {
 }
 
 #[async_trait]
-impl Handle<PhoneEndpoint> for DeviceLinkingArea {
+impl Handle<PhonesGetEndpoint> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        _: PhoneEndpointParams,
-    ) -> Result<PhoneDiscovery, Refused<PhoneEndpointError>> {
-        let unavailable = Refused::Because(PhoneEndpointError::PairingUnavailable);
+        _: PhonesGetEndpointParams,
+    ) -> Result<PhoneDiscovery, Refused<PhonesGetEndpointError>> {
+        let unavailable = Refused::Because(PhonesGetEndpointError::Unavailable);
         let Some((endpoint, pin)) = self.pairing()?.native_endpoint() else {
             return Err(unavailable);
         };
@@ -41,15 +41,15 @@ impl Handle<PhoneEndpoint> for DeviceLinkingArea {
 }
 
 #[async_trait]
-impl Handle<PhoneAuthorize> for DeviceLinkingArea {
+impl Handle<PhonesAuthorize> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PhoneAuthorizeParams,
-    ) -> Result<PhoneAuthorizationStatus, Refused<PhoneAuthorizeError>> {
+        params: PhonesAuthorizeParams,
+    ) -> Result<PhoneAuthorizationStatus, Refused<PhonesAuthorizeError>> {
         let pairing = self.pairing()?;
         let source = source(caller.session().context(), &self.gateway)
-            .map_err(|_| Refused::Because(PhoneAuthorizeError::PairingUnavailable))?;
+            .map_err(|_| Refused::Because(PhonesAuthorizeError::Unavailable))?;
         let request = owner_phone::request(params.original).map_err(unreadable)?;
         let signature = owner_phone::octets::<64>(&params.signature).map_err(unreadable)?;
         if request.source() != &source {
@@ -59,21 +59,21 @@ impl Handle<PhoneAuthorize> for DeviceLinkingArea {
             .authorize_phone(caller.session(), request, signature)
             .await
             .map_err(may_have_authorized)?;
-        told(authorized).map_err(|_| Refused::Unknown(PhoneAuthorizeError::PairingUnavailable))
+        told(authorized).map_err(|_| Refused::Unknown(PhonesAuthorizeError::Unavailable))
     }
 }
 
 #[async_trait]
-impl Handle<PhoneStatus> for DeviceLinkingArea {
+impl Handle<PhonesGetAuthorization> for DeviceLinkingArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: PhoneStatusParams,
-    ) -> Result<PhoneAuthorizationStatus, Refused<PhoneStatusError>> {
+        params: PhonesGetAuthorizationParams,
+    ) -> Result<PhoneAuthorizationStatus, Refused<PhonesGetAuthorizationError>> {
         let pairing = self.pairing()?;
-        let unavailable = |_| Refused::Because(PhoneStatusError::PairingUnavailable);
+        let unavailable = |_| Refused::Because(PhonesGetAuthorizationError::Unavailable);
         let source = source(caller.session().context(), &self.gateway).map_err(unavailable)?;
-        let request = owner_phone::octets::<16>(&params.request_id).map_err(unreadable)?;
+        let request = owner_phone::octets::<16>(&params.of_request_id).map_err(unreadable)?;
         let request = OwnerPhoneRequestId::new(request)
             .map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
         let digest = owner_phone::octets::<32>(&params.original_digest).map_err(unreadable)?;

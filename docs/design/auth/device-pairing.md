@@ -124,7 +124,7 @@ After owner approval and staged activation, send the ActivationReceipt with cred
 ### The owner's phone by code
 
 An owner can make the code enroll their own phone with full access:
-`pairing.create {"enrollee": "ownerPhone"}` gives the invitation the class
+`pairings.create {"enrollee": "ownerPhone"}` gives the invitation the class
 `gateway-owner-conversation-read-write`, whose disclosure carries its
 grants: `sessions.history`, and what its methods ask for
 (`ConsentClass::grants`). Everything
@@ -271,8 +271,8 @@ key.
 | `Introduce(attempt, D, introduction)` on a new introduced record | Available to Claimed with one attempt, outcome Claimed, input the SHA-256 of the statement the listed phone signed, actor `Device(D)`, expiry 900 s after creation | `spec_ndev_015_an_introduction_claims_its_record_for_the_proved_key`, `spec_ndev_021_an_introduction_commits_one_claimed_record_for_the_owner` |
 | Any class other than `gateway-owner-conversation-read-write` | `new_account_introduced` refuses | `spec_ndev_016_only_an_owner_phone_intent_is_introduced` |
 | Reserve or `OwnerPhoneApproved` on an introduced record; `Introduce` on a code record or a record already claimed | Refused; the kinds never mix | `spec_ndev_017_an_introduced_record_refuses_code_and_signed_paths` |
-| `pairing.approve` with the introduced key, then stage and activate | Approved, `owner_approved_key` is `D`, then Active | `spec_ndev_018_approval_names_the_introduced_key_then_activates`, `spec_ndev_028_an_approved_introduction_names_the_introduced_key`, `spec_ndev_036_approving_the_introduced_key_makes_the_phone_active` |
-| `pairing.deny` | Terminal Denied at the decision's time, owner as initiator; starts a 10 minute cool-down for that phone | `spec_ndev_019_a_declined_introduction_ends_denied_at_its_time`, `spec_ndev_025_a_declined_phone_is_refused_for_ten_minutes` |
+| `pairings.approve` with the introduced key, then stage and activate | Approved, `owner_approved_key` is `D`, then Active | `spec_ndev_018_approval_names_the_introduced_key_then_activates`, `spec_ndev_028_an_approved_introduction_names_the_introduced_key`, `spec_ndev_036_approving_the_introduced_key_makes_the_phone_active` |
+| `pairings.deny` | Terminal Denied at the decision's time, owner as initiator; starts a 10 minute cool-down for that phone | `spec_ndev_019_a_declined_introduction_ends_denied_at_its_time`, `spec_ndev_025_a_declined_phone_is_refused_for_ten_minutes` |
 | Expiry passes unanswered | Terminal Expired, actor System; approval then refuses Expired | `spec_ndev_020_an_unanswered_introduction_expires_and_cannot_be_approved`, `spec_ndev_027_an_introduced_record_expires_unanswered`, `spec_ndev_031_a_lapsed_record_ends_expired_before_the_next_introduction` |
 | Same `(A_p, D)` again | The existing record; no new transition | `spec_ndev_022_the_same_phone_and_key_is_answered_with_its_record` |
 | Another `D` while `A_p` has an open record; a fifth open introduced record | `busy` | `spec_ndev_023_another_key_for_a_waiting_phone_is_busy`, `spec_ndev_024_more_than_the_open_cap_is_busy`, `spec_ndev_030_only_an_open_record_for_the_phone_is_busy` |
@@ -298,7 +298,7 @@ The credential transition journal owns revocation meaning. A linked enrollment c
 
 | Row | Existing state / event | Ordered result | Enforcing evidence |
 | --- | --- | --- | --- |
-| P34 | Active device credential; explicit principal `credential.revoke` | Credential revocation and linked Terminal(CredentialRevoked) commit together; original Principal and Explicit cause remain canonical; receiver cleanup stays pending | explicit revoke identity/cause, atomic failed-write test, reopen |
+| P34 | Active device credential; explicit principal `credentials.revoke` | Credential revocation and linked Terminal(CredentialRevoked) commit together; original Principal and Explicit cause remain canonical; receiver cleanup stays pending | explicit revoke identity/cause, atomic failed-write test, reopen |
 | P35 | LocalOperator owner recovery on the current registry | Recovery replaces the credentials the owner was given at setup or an earlier recovery, and any other of theirs that may issue credentials (`organization.manage`); an exact read-only device credential remains Active. If a canonical LocalOperator revocation actually targets a key binding, the bridge preserves its actual cause/initiator | real recovery scope, Admin membership unchanged, reopen; pure canonical LocalOperator bridge replay |
 | P36 | Same-second enrollment create/publication/revoke | Canonical seconds remain unchanged. Pairing `orderingTimeMs` is explicitly a **derived lower bound** `max(checked(seconds * 1000), createdAtMs)` for this bridge; it is not an observed millisecond timestamp | same-second replay, checked multiplication overflow |
 | P37 | Repeated canonical revoke or reopen; final publication competes | No second credential transition or enrollment cause; stale Active publication fails current revision/phase; receiver fence failure keeps exact cleanup target and original evidence | idempotent retry, stale CAS, cleanup retry/reopen |
@@ -775,23 +775,23 @@ S7/S8 pre-bind reconciliation consumes every required terminal obligation within
 
 ### Current owner protocol wiring
 
-Approved owner transport: **existing authenticated product `/session`**, with generated schema/DTOs owned by `protocol/product/manifest.json` and the existing generator; server adapters in product/socket.rs/feature module, use cases in existing device_pairing application/runtime. Existing online CLI auth/session source can invoke these methods; no CLI direct registry write. Native unauthenticated enrollment/status surface remains the current TLS/PAKE codec; owner consent never arrives there.
+Approved owner transport: **existing authenticated product `/connection`**, with generated schema/DTOs owned by `protocol/product/manifest.json` and the existing generator; server adapters in product/socket.rs/feature module, use cases in existing device_pairing application/runtime. Existing online CLI auth/session source can invoke these methods; no CLI direct registry write. Native unauthenticated enrollment/status surface remains the current TLS/PAKE codec; owner consent never arrives there.
 
 No request supplies owner/member/org/audience/resource/grants/expiry/approval booleans. Fixed read class and generation are published by canonical server intent. Invitation and consent locators retain their existing fixed byte-array representation; approve's exact32-byte device key through current DeviceKey constructor; generated DTO validation bounds arrays/unknown fields before domain use.
 
 | Method | Exact params | Exact result shape / existing owner |
 | --- | --- | --- |
-| pairing.create | empty object | `{invitationId, expiresAtMs, code}` plus fixed public intent reference `{consentId,generation,class}`; GatewayPairing.create does current prepare/registration/CAS before code. Code shown once; no secret in logs or audit. |
-| pairing.pending | empty object | bounded unfinished `{complete:true, items:[PairingOwnerStatus]}` from existing pending_pairings collection and current exact-intent owner authorization for each result; no broad registry-history listing. Needed to discover an Available invitation after lost create answer without replaying stored secret. |
-| pairing.status | `{invitationId}` | `PairingOwnerStatus` from current owner_status; canonical phase/terminal/cleanup plus exact claimed key and consent projection when present. |
-| pairing.approve | `{invitationId,deviceKey:[32 bytes]}` | canonical status after exact OwnerDecision::Approve and existing ActivatePairing with server-generated credential/request reserved at registry owner. Intermediate Approved/Staging remains visible if physical activation fails; route must retain typed effect/cleanup outcome. |
-| pairing.deny | `{invitationId}` | current owner decide Deny + exact cleanup coordinator where required; returns canonical status or typed pending cleanup failure. |
-| pairing.cancel | `{invitationId}` | current owner decide Cancel + exact cleanup; preserve first terminal cause. Useful after lost create answer; a new create does not silently replace Available. |
-| credential.revoke (existing) | existing `{credentialId}` | retain existing explicit revoke semantics; linked Active key enrollment terminalizes through canonical credential transition bridge and cleanup. No separate pairing.revoke algorithm. |
+| pairings.create | empty object | `{invitationId, expiresAtMs, code}` plus fixed public intent reference `{consentId,generation,class}`; GatewayPairing.create does current prepare/registration/CAS before code. Code shown once; no secret in logs or audit. |
+| pairings.list | empty object | bounded unfinished `{complete:true, items:[PairingOwnerStatus]}` from existing pending_pairings collection and current exact-intent owner authorization for each result; no broad registry-history listing. Needed to discover an Available invitation after lost create answer without replaying stored secret. |
+| pairings.get | `{invitationId}` | `PairingOwnerStatus` from current owner_status; canonical phase/terminal/cleanup plus exact claimed key and consent projection when present. |
+| pairings.approve | `{invitationId,deviceKey:[32 bytes]}` | canonical status after exact OwnerDecision::Approve and existing ActivatePairing with server-generated credential/request reserved at registry owner. Intermediate Approved/Staging remains visible if physical activation fails; route must retain typed effect/cleanup outcome. |
+| pairings.deny | `{invitationId}` | current owner decide Deny + exact cleanup coordinator where required; returns canonical status or typed pending cleanup failure. |
+| pairings.cancel | `{invitationId}` | current owner decide Cancel + exact cleanup; preserve first terminal cause. Useful after lost create answer; a new create does not silently replace Available. |
+| credentials.revoke (existing) | existing `{credentialId}` | retain existing explicit revoke semantics; linked Active key enrollment terminalizes through canonical credential transition bridge and cleanup. No separate pairing.revoke algorithm. |
 
 `PairingOwnerStatus` fields: `invitationId`, `publicIntent {consentId,generation,class,expiresAtMs}`, `phase` from existing PairingPhase, optional `claimedDeviceKey:[32 bytes]`, optional `credentialId`, optional canonical `receiver {id,accessEpoch}`, optional `terminal {cause,initiator}` through current audit actor projection, and `cleanupPending` **derived from record**, never separately persisted. Authenticated owner also receives the exact immutable full consent resource/action projection already owned by ConsentIntent. No new enum renames/synthetic Connecting state. Status is historical enrollment plus cleanup fact, not current product-read authorization; current authorization is reevaluated per operation.
 
-Create answer loss: code is not durably replayed/reconstructed. pairing.pending reports actual invitation; owner explicitly cancels then creates a new one if code was lost. A retry of pairing.create while Available remains gets current AvailableSlotOccupied; no same-name replacement or second retained request ledger. Code JSON representation is transient private owner response; choose generated bounded-string DTO, zeroize owned mutable code/serialized buffers where actually supported, never claim all serializer/native copies erase. Inspect current response/log path before code; secret must not become ordinary diagnostics. No protocol/version bump or older contract reader.
+Create answer loss: code is not durably replayed/reconstructed. pairings.list reports actual invitation; owner explicitly cancels then creates a new one if code was lost. A retry of pairings.create while Available remains gets current AvailableSlotOccupied; no same-name replacement or second retained request ledger. Code JSON representation is transient private owner response; choose generated bounded-string DTO, zeroize owned mutable code/serialized buffers where actually supported, never claim all serializer/native copies erase. Inspect current response/log path before code; secret must not become ordinary diagnostics. No protocol/version bump or older contract reader.
 
 ### Owner ordering table
 
@@ -805,7 +805,7 @@ Create answer loss: code is not durably replayed/reconstructed. pairing.pending 
 | O6 | current SQL revoke before publication read versus after admitted read | before read no Active; after admitted read historical completion may publish, later product reads denied. Canonical receipt/cause retained. `owner_route_current_receiver_admission`. |
 | O7 | deny/cancel/revoke versus in-flight registration/KE3/stage/fence | current transition owner retains first cause/initiator; late physical receipt remembered/cleaned, never recreates owner authority. `owner_route_terminal_preserves_original_cause`. |
 | O8 | caller loss after owner commit or SQL effect before response | status/restart shows actual canonical stage; owned physical dispatch retained/drained; failure does not claim rollback. `owner_route_caller_loss_retains_effect_and_cleanup`. |
-| O9 | owner recovery / explicit credential.revoke | existing recovery scope preserves read-only key and Admin membership; actual explicit revoke terminalizes exact key link, cleanup retains real initiator. Existing combined fixtures plus route counterpart. |
+| O9 | owner recovery / explicit credentials.revoke | existing recovery scope preserves read-only key and Admin membership; actual explicit revoke terminalizes exact key link, cleanup retains real initiator. Existing combined fixtures plus route counterpart. |
 
 Route caller dispatch should reuse the existing product request/control capacity and physical owner, not add another Connect semaphore or control path. Pairing create's KSF continues sole RegistrationWorker permit. Cancellation must remain admissible according to current product controls; queued/prepoll versus admitted/dropped owner calls need row-derived evidence on actual route. Actual protocol limits derive owner-published identity/key/intent bounds; do not hand-copy constants into schema and adapter. If generator cannot represent those existing bounds, publish them at their existing owner rather than invent stricter selectors.
 
@@ -944,7 +944,7 @@ identity comparison; direct foreign status continues to refuse.
 
 After admission and expiry checks, the owner reads the unfinished set again.
 A matching invitation added during those checks makes this read stale. The
-gateway returns `pairing_unavailable`, and a fresh request checks the new
+gateway returns `unavailable`, and a fresh request checks the new
 invitation. A successful response includes every matching record in that final
 snapshot.
 
@@ -1094,7 +1094,7 @@ The current enrollment implementation only closes its semaphore and waits for ph
 
 The native live adapter consumes the existing generic product `run_authenticated` Stream/Sink boundary and its writer/admission/reaping implementation. It does not implement a second dispatch or deadline loop. The adapter owns one TLS stream with nonblocking physical readiness, one bounded in-progress prefix/body and one bounded output offset/flush state. It must attempt buffered TLS progress before waiting for physical readiness; a blocking read holding shared TLS ownership cannot gate ready delivery. The original native physical closure owns this adapter until the existing loop and all actual retained work drain. Directional ceilings are checked before input allocation/output. The auth pairing pure contract publishes MAX_ENROLLMENT_MESSAGE_BYTES once. Raw OPAQUE message length and the encoded enrollment whole-envelope length each consume this value at their actual owner; fitting raw bytes does not waive JSON/base64 envelope overhead.
 
-The native mapping consumes manifest-published `session.terminated` with the existing generated SessionTermination shape: write that ordinary event under the directional output deadline, then physically close even if delivery fails. Browser CloseFrame presentation remains current. The same native client reader validates this event and records typed Closed(reason); real EOF without a valid termination retains honest disconnected/unknown meaning. Which of those outcomes the client retries, stops as a revoked authorization, or keeps is the lifecycle table in ADR 811, not a second reading of this paragraph. Authentication failure uses the enrollment/auth-pending ceiling and cannot construct ready. Termination does not authorize deleting cached data or infer current scope revocation. Duplicate/malformed termination, every valid reason, delivery failure before actual close and plain EOF require distinct fixtures. WebSocket bytes are never written to this profile.
+The native mapping consumes manifest-published `connection.ended` with the existing generated ConnectionEnded shape: write that ordinary event under the directional output deadline, then physically close even if delivery fails. Browser CloseFrame presentation remains current. The same native client reader validates this event and records typed Closed(reason); real EOF without a valid termination retains honest disconnected/unknown meaning. Which of those outcomes the client retries, stops as a revoked authorization, or keeps is the lifecycle table in ADR 811, not a second reading of this paragraph. Authentication failure uses the enrollment/auth-pending ceiling and cannot construct ready. Termination does not authorize deleting cached data or infer current scope revocation. Duplicate/malformed termination, every valid reason, delivery failure before actual close and plain EOF require distinct fixtures. WebSocket bytes are never written to this profile.
 
 The calling-side application port lives in `crates/nessa-client-core/src/read_only_sync/application/gateway.rs`; product continues owning wire/routing and selectively publishes the same generated DTOs/codec. The port owns the one current GatewayError/Cancellation/attempt outcome meanings; no native duplicate error or renewed per-RPC operation budget. Generated DTOs remain untrusted wire values. Public request/response wrappers validate through current codec/scope owners and retain private fields with immutable access; exposing a generated public-field DTO alone is not this application contract.
 
@@ -1156,7 +1156,7 @@ The existing native listener receives its immutable product route state at const
 | Auth pending | Enrollment codec and original absolute enrollment deadline retain the live TLS channel; selector and every auth byte consume that deadline. | Original socket retirement wakes this owner even while blocked. Selector cannot change the ceiling. |
 | Ready publication | Successful private proof factory retains the channel and authenticated session; current identity is rechecked before ready. | Failed authentication/current identity emits the shared correlated typed error under the enrollment ceiling when delivery is possible, then closes without protected dispatch. Timeout or failed error delivery makes no invented typed reason; ready write failure also closes without dispatch. |
 | Protected IO | One TLS stream, one incremental frame parser and at most one pending output frame feed the existing generic product loop. Original native slot remains held. | Set the actual socket nonblocking only after auth; poll TLS buffered progress before registering read/write readiness. Partial prefix/body/output survives WouldBlock. Each poll permits finite physical TLS ingress/egress work derived from the existing directional frame publications; exhausting that scheduling quantum explicitly self-wakes and yields, rather than pretending a socket edge is absent. Continuously readable TLS control traffic cannot monopolize one synchronous poll. The real rustls fixture interleaves up to 32 actual KeyUpdates with one partial application-frame byte: the library rejects a KeyUpdate-only flood, but application data resets its update counter. Quantum exhaustion retains the partial parser/TLS state and self-wakes; another writer, deadline or retirement branch must progress before the partial frame completes. The quantum changes no frame acceptance ceiling. No renewed connection deadline. |
-| Product close | The existing schema generator emits the termination wire validator from its current finite enum and retry-delay bounds; close-policy metadata remains with that same generator owner. Existing termination payload becomes `session.terminated`, then the original physical socket closes after the final attempted flush. | Flush failure remains an IO failure; an EOF without a valid termination conveys no typed reason. Original wake/drain and final CAS remain separate evidence. |
+| Product close | The existing schema generator emits the termination wire validator from its current finite enum and retry-delay bounds; close-policy metadata remains with that same generator owner. Existing termination payload becomes `connection.ended`, then the original physical socket closes after the final attempted flush. | Flush failure remains an IO failure; an EOF without a valid termination conveys no typed reason. Original wake/drain and final CAS remain separate evidence. |
 
 
 The existing native entry owns authenticate_product separately from its subsequent generic product loop: selector admission, nonce, actual same-proof verification, current identity refresh and correlated ready occur once in this helper. It returns the same sealed channel and session only after those effects; serve_product consumes that result in the existing dispatcher. Owning polling fixtures retain the original registered native closure/permit while consuming the actual successful factory result, rather than constructing proof-bearing state.
@@ -1264,18 +1264,18 @@ params must still be charged. Admitted task state and retained response state us
 the same existing slots, not an additional native ledger. Refused passive
 responses retain the canonical bounded active/pending/channel positions.
 
-An initial sizing trace incorrectly treated `conversation.list` as admitted by
-the native read grant. Actual `action_for_method` maps both `conversation.list`
-and `conversation.read` to `sessions.read`; only the five passive methods
+An initial sizing trace incorrectly treated `sessions.list` as admitted by
+the native read grant. Actual `action_for_method` maps both `sessions.list`
+and `sessions.get` to `sessions.read`; only the five passive methods
 map to `sessions.history`. Cedar forbids missing credential grants regardless
 of the owner's admin role. Their 500-row list bound is not a reachable response
 class for this read-only credential. The raw fixture must observe correlated
-`forbidden` for both before conversation dispatch; source absence would instead
-return `conversations_not_configured`, so it is not substituted for authorization.
+`not_allowed` for both before conversation dispatch; source absence would instead
+return `not_supported`, so it is not substituted for authorization.
 
-Reachable ordinary raw replies include `auth.session`'s current ready publication,
-`already_authenticated`, `unknown_method`, malformed/invalid request refusals,
-and missing-grant `forbidden`. The same control admission can retain rejected
+Reachable ordinary raw replies include `connection.get`'s current ready publication,
+`already_authenticated`, `not_supported`, malformed/invalid request refusals,
+and missing-grant `not_allowed`. The same control admission can retain rejected
 write methods. Transport Ping/Pong message variants are ignored as before;
 there is no native ping RPC inferred from them. Native response framing consumes
 the same published record ceiling, while the original ordinary encoding owner
@@ -1728,7 +1728,7 @@ Mounting needs three things this slice does not have, each already designed
 above and each its own change:
 
 1. An owner surface. Codes are created inside the gateway process, because the
-   PAKE setup is volatile. The approved surface is the product `/session`
+   PAKE setup is volatile. The approved surface is the product `/connection`
    methods in [current owner protocol wiring](#current-owner-protocol-wiring),
    which need generated schema and a client. Without it a mounted listener
    could only refuse every Hello.
@@ -1842,11 +1842,11 @@ The owner routes and startup composition rows are implemented by
 
 ### What this slice is
 
-The owner product methods on the authenticated `/session` socket, and the
+The owner product methods on the authenticated `/connection` socket, and the
 startup composition that mounts the B1 native listener when it is configured.
 In this slice enrollment still ended at **Approved**: approval recorded consent
 and nothing else; slice 2b carries it to Active. Receiver staging, Active and credential publication (P19–P25, O5, O6) are
-the next slice, so `pairing.approve` in this slice is
+the next slice, so `pairings.approve` in this slice is
 `OwnerDecision::Approve` alone, and no record can reach Staging, Active or a
 cleanup-pending Terminal yet.
 
@@ -1865,12 +1865,12 @@ the route parses, asks, and maps the record it gets back.
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `pairing.create` | `PairingCreateParams {enrollee?}` (`device`, the default, or `gateway` for a [peer gateway](peer-gateways.md)) | `PairingCreateResult {code, status}`; `code` is the grouped display form, shown once |
-| `pairing.pending` | `{}` | `PairingPendingResult {complete: true, items: PairingOwnerStatus[]}` |
-| `pairing.status` | `PairingInvitationParams {invitationId}` | `PairingOwnerStatus` |
-| `pairing.approve` | `PairingApproveParams {invitationId, deviceKey}` | `PairingApproveResult {status: PairingOwnerStatus, activationStopped?}` (slice 2b; in 2a it was `PairingOwnerStatus`) |
-| `pairing.deny` | `PairingInvitationParams` | `PairingOwnerStatus` |
-| `pairing.cancel` | `PairingInvitationParams` | `PairingOwnerStatus` |
+| `pairings.create` | `PairingsCreateParams {enrollee?}` (`device`, the default, or `gateway` for a [peer gateway](peer-gateways.md)) | `PairingsCreateResult {code, status}`; `code` is the grouped display form, shown once |
+| `pairings.list` | `{}` | `PairingsListResult {complete: true, items: PairingOwnerStatus[]}` |
+| `pairings.get` | `PairingInvitationParams {invitationId}` | `PairingOwnerStatus` |
+| `pairings.approve` | `PairingsApproveParams {invitationId, deviceKey}` | `PairingsApproveResult {status: PairingOwnerStatus, activationStopped?}` (slice 2b; in 2a it was `PairingOwnerStatus`) |
+| `pairings.deny` | `PairingInvitationParams` | `PairingOwnerStatus` |
+| `pairings.cancel` | `PairingInvitationParams` | `PairingOwnerStatus` |
 
 `PairingOwnerStatus` is the record's projection: `invitationId`, `consentId`,
 `generation`, `class`, `grant` (the consent's action and resource),
@@ -1886,20 +1886,20 @@ node. The product generator fills their bounds from Auth's
 `wire-values.json` (the same derivation that writes
 `pairing-values.generated.json`) and writes the Rust field as
 `[u8; InvitationId::LENGTH]` or `[u8; DeviceKey::LENGTH]`, so serde refuses a
-wrong length and the width has one owner. `pairing.pending` carries no
+wrong length and the width has one owner. `pairings.list` carries no
 `maxItems`: the list includes cleanup-pending Terminal records, which
 `MAX_LIVE_PAIRINGS` does not bound; the registry's configured receipt and byte
 limits bound it, and the response is still subject to the ordinary response
 ceiling.
 
-Refusals use the session's existing codes (`unauthorized`, `forbidden`,
-`invalid_request`, `temporarily_unavailable`) and the generated
-`PairingErrorCode`: `pairing_not_configured`, `pairing_not_found`,
-`pairing_slot_occupied`, `pairing_capacity`, `pairing_conflict`,
-`pairing_ineligible`, `pairing_busy`, `pairing_unavailable`. One total `match`
+Refusals use the session's existing codes (`not_signed_in`, `not_allowed`,
+`invalid_request`, `busy`) and the generated
+`PairingErrorCode`: `not_supported`, `pairing_not_found`,
+`pairing_slot_occupied`, `pairing_limit_reached`, `pairing_conflict`,
+`pairing_ineligible`, `busy`, `unavailable`. One total `match`
 in `device_linking/refusals.rs` maps every `PairingRuntimeError`.
 
-The code is copied into the response JSON the same way `credential.issue`
+The code is copied into the response JSON the same way `credentials.issue`
 copies a secret. This slice does not add the erasing response wrapper proposed
 under [owner code response ownership](#owner-code-response-ownership); the
 code never reaches a log or audit record (the route formats no
@@ -1918,7 +1918,7 @@ TLS 1.3 raw-public-key profile.
 
 | Row | Event or ordering | Result | Test |
 | --- | --- | --- | --- |
-| S1 | `native` absent or `null` | No private-state directory, no key, no socket. Owner methods answer `pairing_not_configured`; every other method is unchanged. | `native_disabled_has_no_native_effect`; `owner_route_without_native_pairing_is_not_configured` |
+| S1 | `native` absent or `null` | No private-state directory, no key, no socket. Owner methods answer `not_supported`; every other method is unchanged. | `native_disabled_has_no_native_effect`; `owner_route_without_native_pairing_is_not_configured` |
 | S2 | `native` malformed: unknown field, hostname, address without port | `RuntimeConfig` refuses before any private-state or socket effect. The refusal is `RunError::RuntimeConfig`, reported as the `configuration` reason and `Restart::Pointless`: re-reading an unchanged `config.json` cannot succeed, so a managed gateway records the startup-failure file and exits 0 instead of relaunching forever. This holds for every refusal `RuntimeConfig::parse` makes (serde shape, registry and session limits), on every startup path including first-start provisioning; checks made later outside that parser (for example the `agents` section's selected agent and paths) keep their own classification. | `native_config_refuses_before_effect`; `invalid_runtime_configuration_stops_the_service_and_says_why`; `refused_runtime_configuration_survives_provisioning` |
 | S3 | First start with native configured | Composition creates `native-pairing/` beneath the namespace, opens `FilePairingState`, and `restore_gateway_identity` publishes the first key through Auth's guarded `publish_first_gateway_key` (key, then audit). Only then `GatewayPairing::open`, then the browser bind, then the native bind. | `mounted_gateway_enrolls_a_device_to_approved`; `native_restart_ends_available_and_keeps_the_key` |
 | S4 | Key file absent, enrollment history present | Startup fails with `RunError::Native` before either socket is bound; nothing is regenerated or erased. Which typed cause depends on what else is missing: the key file alone gone while its publication audit remains is `Identity(PrivateState(Corrupt))` (the private state contradicts itself); the whole `native-pairing/` directory gone is `Identity(Registry(GatewayKeyHistoryExists))` (the registry's history refuses a first publication). Both are permanent (row S16). | `native_startup_history_without_key_refuses_before_bind` (both cases) |
@@ -1929,22 +1929,22 @@ TLS 1.3 raw-public-key profile.
 | S10 | Preparation succeeds, native bind fails | Typed `RunError::Native(Bind)`; the browser listener is dropped unserved; key and history are untouched. | `native_bind_failure_preserves_key_and_history` |
 | S11 | Expiry or owner decision while serving | B1 and Auth decide; the route maps the record. | B1 rows P06, S11 |
 | S12 | Stop while peers, registration, a create, or any owner command is in flight | The cleanup owner signals the native listener to stop before it waits on anything else. The listener closes admission, wakes and collects its peers and drains its connection owner; then `GatewayPairing::shutdown` closes owner-command admission (`OwnerAdmission`), closes and drains registration (so an admitted create that has not registered yet publishes nothing, B1 P77), and waits for every admitted owner command (create, pending, status, approve, deny, cancel) to end. Each command holds an `OwnerLease` from admission until its blocking job ends, so a dropped caller does not release it. That join is the last stage of the combined shutdown report: its failure is retained beside reader and conversation outcomes (the report's native outcome is `Failed`), and a report taken before it finishes says so (stage `Native`), never confirmed. | `native_shutdown_joins_a_held_peer`; `native_shutdown_failure_is_retained_beside_other_cleanup`; `unreported_native_drain_is_not_confirmed`; `native_shutdown_waits_for_an_admitted_owner_command` |
-| S19 | An owner command arrives after shutdown closed owner admission, or while every owner lease is held | After close: refused `PairingRuntimeError::ShuttingDown` before any store call. With every lease held (callers that left while their store work still runs): refused `PairingRuntimeError::Busy`, answered `pairing_busy`. After close the route answers `pairing_unavailable`. Nothing is done either way. | `native_shutdown_waits_for_an_admitted_owner_command` |
+| S19 | An owner command arrives after shutdown closed owner admission, or while every owner lease is held | After close: refused `PairingRuntimeError::ShuttingDown` before any store call. With every lease held (callers that left while their store work still runs): refused `PairingRuntimeError::Busy`, answered `busy`. After close the route answers `unavailable`. Nothing is done either way. | `native_shutdown_waits_for_an_admitted_owner_command` |
 | S13 | One gateway, its connection owner | `native_pairing::bind` consumes the one `PreparedNative` that `prepare` returned and is the only production construction of `NativeEnrollmentConnections`; `PreparedNative` is not `Clone`, and the product state receives `PairingOwnerCommands`, which exposes no `GatewayPairing`. So one opened gateway has exactly one connection owner. This is structural: no test can build a second one through composition. | structural (types and the single call site) |
 | S14 | The listening socket itself fails (the P67 row for EBADF, EINVAL, ENOTSOCK, EFAULT) | The `failed` callback publishes the `ErrorKind`; the root's stop signal resolves on it as on a process signal, so the whole gateway stops through the ordinary shutdown path, and the process result is `RunError::Native(Listener(kind))`, taken after the shutdown report has been read so it cannot hide it. | `native_listener_failure_stops_the_gateway_and_is_the_process_result` |
 | S15 | The listener task ends while the gateway is serving without a stop having been asked for: an accept failure (S14) or a panic | The failure publisher lives inside the listener task, so a panic drops it. The root's stop signal resolves on any change of that channel, including its closing, so a vanished listener stops the whole gateway like a failed one; the shutdown report's native outcome is then `Failed(ListenerFault(Panic))`. With native off there is no channel, and only a process signal stops the gateway. Superseded: the first 2a cut treated a closed channel as "no listener", so a panicked listener left the gateway serving codes nobody could claim. | `native_listener_failure_stops_the_gateway_and_is_the_process_result`; `a_vanished_native_listener_stops_the_gateway` |
 | S16 | Restart policy of a native startup failure | Permanent, so `Restart::Pointless` (a managed gateway records `logs/gateway-startup-failure.json` and exits 0 rather than relaunching forever): `GatewayKeyHistoryExists`, and private state `Corrupt` or `Conflict` wherever it is met: opening the private state, restoring the key, or the first key publication (`Registry(PrivateState(..))` from `publish_first_gateway_key`). Everything else can clear and stays `Worthwhile`: a held private-state lock, a taken port, a failed listener, unavailable or uncertain storage, a worker fault. | `a_registry_this_build_cannot_read_is_not_worth_starting_for_again`; `a_failure_that_can_clear_on_its_own_is_still_retried` (native cases in both) |
-| S17 | Default local owner provisioning | `nessa auth init --local` issues the owner credential, and the default `nessa-panel` surface (at init, or `provision-surface --surface-id nessa-panel` without `--grants`), with one composition-owned set: every permission of administration and of a person's own reading and work. Cedar already permits an active admin to read conversations; the credential grant was what refused it, because `AuthorizePairing` requires the consent's own grant (`conversation.read`). | `mounted_gateway_enrolls_a_device_to_approved` (the default owner credential creates and approves); `default_panel_surface_carries_the_owner_grants` |
+| S17 | Default local owner provisioning | `nessa auth init --local` issues the owner credential, and the default `nessa-panel` surface (at init, or `provision-surface --surface-id nessa-panel` without `--grants`), with one composition-owned set: every permission of administration and of a person's own reading and work. Cedar already permits an active admin to read conversations; the credential grant was what refused it, because `AuthorizePairing` requires the consent's own grant (`sessions.get`). | `mounted_gateway_enrolls_a_device_to_approved` (the default owner credential creates and approves); `default_panel_surface_carries_the_owner_grants` |
 | S18 | An owner credential issued before S17 (without a permission of today's owner set) | `nessa auth recover-owner --local` re-issues the owner credential with the current owner set for the same principal, membership and organization, and revokes the earlier owner credentials in the same commit with their revocation history kept, as recovery always has. Recovery no longer copies the old credential's grants forward: the owner set has one owner, composition. A set without `organization.manage` is refused as `Conflict` before any change, because it would revoke every manager and issue a replacement that a later recovery could not select. The panel surface is re-provisioned with `provision-surface --surface-id nessa-panel`. | `recovery_issues_the_given_owner_grants_and_revokes_the_old_owner`, `recovery_refuses_an_owner_set_that_cannot_manage_credentials` (Auth); `recovered_old_owner_can_pair_devices` (composed process) |
 | S20 | Unix gateway publishes its endpoint, then receives SIGTERM before its shutdown waiter is polled | The root subscribes to SIGTERM and SIGINT before binding either listener and before publishing any endpoint. The existing cleanup owner receives the pending notification and follows the ordinary shutdown path. If either subscription fails, startup reports the I/O error before binding. Non-Unix keeps its existing Ctrl-C wait. | `an_agentless_gateway_can_stop_as_soon_as_its_endpoint_is_published` (mounted); subscription order enforced by the synchronous root constructor |
 | O1 | Current owner creates into an empty slot | Socket admission asks Cedar for `machines.manage`; `GatewayPairing::create` registers, commits, then returns the code. The response is built from the committed record. | `owner_route_create_orders_code_after_commit`; `mounted_gateway_enrolls_a_device_to_approved` |
-| O2 | Create answer lost; owner creates again | The second create is refused `pairing_slot_occupied`; `pairing.pending` lists the Available record without its code; `pairing.cancel` ends it Cancelled by the owner; a new create succeeds. | `owner_route_lost_create_answer_keeps_slot` |
-| O3 | A member session (not admin) asks any pairing method; an admin whose credential does not allow the consent's grant creates; another admin of the same organization names an invitation it does not own | Member: Cedar refuses `machines.manage` at socket admission, `forbidden`, before any registry read; no record is created. Admin without the grant: Auth's `AuthorizePairing` refuses (`Denied`), mapped to `forbidden`; nothing is created. Another owner's invitation: `AuthorizePairing` refuses it as `IdentityMismatch`, which the route answers `pairing_not_found`, the same as an unknown id, so its existence is not disclosed; the record is unchanged. | `owner_route_refuses_a_member_before_disclosure`; `owner_route_without_the_consent_grant_is_forbidden`; `owner_route_hides_another_owners_invitation` |
+| O2 | Create answer lost; owner creates again | The second create is refused `pairing_slot_occupied`; `pairings.list` lists the Available record without its code; `pairings.cancel` ends it Cancelled by the owner; a new create succeeds. | `owner_route_lost_create_answer_keeps_slot` |
+| O3 | A member session (not admin) asks any pairing method; an admin whose credential does not allow the consent's grant creates; another admin of the same organization names an invitation it does not own | Member: Cedar refuses `machines.manage` at socket admission, `not_allowed`, before any registry read; no record is created. Admin without the grant: Auth's `AuthorizePairing` refuses (`Denied`), mapped to `not_allowed`; nothing is created. Another owner's invitation: `AuthorizePairing` refuses it as `IdentityMismatch`, which the route answers `pairing_not_found`, the same as an unknown id, so its existence is not disclosed; the record is unchanged. | `owner_route_refuses_a_member_before_disclosure`; `owner_route_without_the_consent_grant_is_forbidden`; `owner_route_hides_another_owners_invitation` |
 | O4 | Approve names another valid key, then the claimed key; deny | Another key: `pairing_conflict`, record unchanged. Claimed key: phase `approved`, no credential. Deny on a claimed record: Terminal, cause `denied`, initiator the owner principal. | `owner_route_approve_exact_claim_before_effect` |
 | O7 | Deny or cancel arrives with other owner work in flight | Classified as socket controls (`ResponseClass::Control`, `controls` capacity), so ordinary requests cannot crowd them out; the decision itself is Auth's, which keeps the first terminal cause. | `pairing_deny_and_cancel_are_controls`; Auth's terminal-cause tests |
 | O8 | The socket goes after admission | The route runs on the socket's detached request task (existing behaviour), and `GatewayPairing` keeps its own create worker through commit (B1 P77). | B1 `native_create_observer_loss_keeps_original_owner_until_drain` |
 | W1 | Malformed params: unknown field, wrong array length, non-empty params for create or pending | `invalid_request` from the generated DTO (`deny_unknown_fields`, fixed arrays) before `GatewayPairing` is asked. | `owner_route_refuses_malformed_params_before_the_store` |
-| O5, O6, O9 | Activation, receiver admission, revocation of an Active key | Implemented by [slice 2b](#activation-and-credential-delivery-slice-2b) (rows A1–A9). `credential.revoke` is unchanged. | — |
+| O5, O6, O9 | Activation, receiver admission, revocation of an Active key | Implemented by [slice 2b](#activation-and-credential-delivery-slice-2b) (rows A1–A9). `credentials.revoke` is unchanged. | — |
 
 ### Open items found while mounting
 
@@ -1956,7 +1956,7 @@ TLS 1.3 raw-public-key profile.
 
 Done in [slice 2b](#activation-and-credential-delivery-slice-2b):
 
-- `pairing.approve` must go on to `stage_pairing`, receiver dispatch, and
+- `pairings.approve` must go on to `stage_pairing`, receiver dispatch, and
   `publish_pairing` with the original stage capability, returning the
   intermediate phase on a physical failure (O5, O6, P19–P25).
 - Startup must run S7/S8 terminal cleanup lookup before the native bind, and
@@ -1968,14 +1968,14 @@ Done in [slice 2b](#activation-and-credential-delivery-slice-2b):
 
 ### What this slice is
 
-`pairing.approve` now carries the exact claimed key through to an issued
+`pairings.approve` now carries the exact claimed key through to an issued
 device credential, and the device's pinned status delivers it. An enrollment
 that ends after it was staged has its receiver settled, lookup only, at once
 when nothing else holds its stage, before the native bind on startup, and
 after the native and owner drains on shutdown.
 
 ```text
-pairing.approve --> decide(Approve) --> stage_pairing --> acquire_stage (lease held)
+pairings.approve --> decide(Approve) --> stage_pairing --> acquire_stage (lease held)
                 --> receivers.pair --> remember_receiver --> receivers.current
                 --> publish_pairing --> Active
 deny/cancel, startup, shutdown --> SettleCleanup: acquire_stage --> lookup only
@@ -2014,8 +2014,8 @@ physical exclusion, not an enrollment state.
 ### Decisions
 
 - **Approval answers the record as it stands, with a typed stop.** If a step
-  after the decision does not complete, `pairing.approve` returns
-  `PairingApproveResult {status, activationStopped?}` rather than an error:
+  after the decision does not complete, `pairings.approve` returns
+  `PairingsApproveResult {status, activationStopped?}` rather than an error:
   the record (phase `approved`, `staging`, or `terminal` if it ended
   meanwhile) and, when activation stopped short of Active, whether approving
   again can finish it (`retryable`: storage, receiver or worker unavailable, a
@@ -2046,7 +2046,7 @@ physical exclusion, not an enrollment state.
   stay projections of the record: `receiver` is the original pair receipt and
   its epoch, `cleanupPending` is `PairingRecord::cleanup_pending`. The owner's
   status is enrollment history; the current epoch is not owner status.
-- **One rule says a receiver still holds its pairing.** The conversation
+- **One rule says a receiver still holds its pairings.** The conversation
   domain's `PairedReceiver` (receiver, credential, organization, owner, paired
   epoch) admits a current binding only when it is active, names the same
   receiver, credential, organization and owner at the paired epoch or later;
@@ -2062,13 +2062,13 @@ physical exclusion, not an enrollment state.
   device needs the current one to read. A receiver that no longer holds the
   pairing refuses the status rather than delivering another receiver's or an
   inactive epoch.
-- **An authenticated Terminal status ends the device's record.** When the
+- **An authenticated Terminal status ends the device's records.** When the
   pinned status for its own enrollment reads Terminal, the client removes its
   pending record or credential (`end_enrollment`) before returning the
   status, which is the trusted end signal a cache owner acts on (P29). The
   device can then enroll again. Timeouts, refusals and unclaimed attempts
   change nothing.
-- **The device keeps one enrollment record.** `FilePairingState` keeps a
+- **The device keeps one enrollment records.** `FilePairingState` keeps a
   single `client-enrollment` file holding either the pending record or the
   issued credential (key, gateway pin, correlation, credential id, receiver
   id). `save_credential` replaces the pending record in one publication; no
@@ -2106,7 +2106,7 @@ physical exclusion, not an enrollment state.
 | A4 (P22, O5) | Receiver pair committed, its answer lost; owner approves again (also after a gateway restart) | The same stage correlation returns the original pair receipt: one receiver, epoch 1, no second credential; the retry publishes Active | `approval_retry_rejoins_the_original_receiver`; `pair_retry_returns_the_original_receipt_and_fence_is_exact` |
 | A5 (O6, P46) | The paired receiver is revoked before the publication read; or revoked, regranted to another credential, revoked and regranted back before it | No publication: the record stays Staging, approval answers `staging` with `activationStopped: permanent`, the credential is never published | `revoked_receiver_before_publication_stays_staging`; `intervening_fence_refuses_publication_even_when_regranted_back` |
 | A6 (P25) | Device's Active status reply lost; it asks again; a policy change advances the receiver's epoch; another key asks | Same credential and receiver, no new issuance; the epoch is the receiver's current one (2 after the policy change, while the record keeps 1); another device key asking for the Active enrollment is refused (`WrongActor`) and its reply carries no credential | `approval_stages_pairs_and_publishes_a_device_credential`; `another_key_cannot_read_an_active_enrollment` |
-| A11 | Activation stops short of Active | `PairingApproveResult.activationStopped` is `retryable` for an unavailable receiver (approve again then reaches Active) or an expired owner session or inactive membership (cleared by signing in again or an admin re-enabling the membership), and `permanent` for a receiver no longer current; the warn log names the invitation. Approve's classification and startup's restart policy agree for every failure | `approval_reports_whether_a_stop_is_retryable`; `owner_route_reports_activation_stops_on_the_wire`; `one_classifier_decides_retry_and_relaunch` |
+| A11 | Activation stops short of Active | `PairingsApproveResult.activationStopped` is `retryable` for an unavailable receiver (approve again then reaches Active) or an expired owner session or inactive membership (cleared by signing in again or an admin re-enabling the membership), and `permanent` for a receiver no longer current; the warn log names the invitation. Approve's classification and startup's restart policy agree for every failure | `approval_reports_whether_a_stop_is_retryable`; `owner_route_reports_activation_stops_on_the_wire`; `one_classifier_decides_retry_and_relaunch` |
 | A15 | A read's or expiry's cleanup gets partway (receiver remembered) and then fails (fence unavailable) | The read still answers, with the record as it now stands (receiver shown, `cleanupPending` true), re-read after the failed cleanup | `a_read_answers_with_the_record_as_cleanup_left_it` |
 | A16 | Device's pinned status shows its own attempt is no longer pending: Unclaimed (Failed or Superseded), whether or not the invitation has ended, e.g. its handshake dropped and another device then claimed the invitation | The client removes its pending record (`end_enrollment`) before returning the status; the person enters a code again, and `enroll` with a fresh key reserves a new attempt (the same code works while its invitation is still Available). Only a Pending attempt keeps the record. `retry` reads the original status itself and keeps the record for its new attempt on the same invitation | `dropped_attempt_then_another_claim_lets_the_device_enroll_again`; `native_claim_losing_to_expiry_is_settled_and_recoverable`; `native_client_observer_loss_keeps_pending_save_and_operation_owned` (retry) |
 | A12 (P25, F5) | Device asks status of an Active enrollment whose receiver no longer holds the pairing (another receiver reported, or inactive) | Refused (`Receiver(NotPaired)`), no epoch delivered | `active_status_refuses_a_receiver_that_no_longer_holds_the_pairing` |
@@ -2114,7 +2114,7 @@ physical exclusion, not an enrollment state.
 | A14 (H3) | Device's pinned status reads Terminal for its enrollment (credential revoked, denied, cancelled, expired) | The client removes its credential or pending record before returning the status; a new enrollment is then admitted | `terminal_status_ends_the_device_record_and_allows_a_new_enrollment`; `ended_enrollment_is_removed_exactly` (Auth) |
 | A7 (P23) | Owner cancels a Staging enrollment, with and without a remembered receiver | Terminal Cancelled by the owner; remembered receiver: system fence then `finish_cleanup`; none: lookup finds no receipt, `finish_no_receiver`. `cleanupPending` false; the first cause and initiator stay | `cancel_during_staging_settles_the_exact_receiver` |
 | A8 (P23, P48) | Cancel arrives while the activation holds the stage lease | Cancel answers Terminal with `cleanupPending` true (`StageOccupied`); the activation, still holding the lease, remembers its late receiver and fences it; the record ends cleaned | `cancel_during_activation_is_settled_by_the_activation` |
-| A9 (P34, O9) | Owner revokes the Active device credential with `credential.revoke` | Auth ends the enrollment Terminal(CredentialRevoked) by the owner with cleanup pending; the device verifier refuses at once; the receiver is fenced by the next owner read or device status (A13), startup (S7) or stop (D5), whichever comes first; the device's status reads Terminal and removes its credential (A14) | `mounted_gateway_issues_a_device_credential_and_revokes_it`; `revoked_active_receiver_is_fenced_by_the_next_read` |
+| A9 (P34, O9) | Owner revokes the Active device credential with `credentials.revoke` | Auth ends the enrollment Terminal(CredentialRevoked) by the owner with cleanup pending; the device verifier refuses at once; the receiver is fenced by the next owner read or device status (A13), startup (S7) or stop (D5), whichever comes first; the device's status reads Terminal and removes its credential (A14) | `mounted_gateway_issues_a_device_credential_and_revokes_it`; `revoked_active_receiver_is_fenced_by_the_next_read` |
 | A10 | Device receives Active | The client saves the credential, replacing its pending record in one publication, before returning the status. A failed save keeps the pending record and the next status delivers again; another credential conflicts; a new enrollment is refused (`Enrolled`) | `issued_credential_replaces_pending_once_and_reopens` (Auth); `device_keeps_the_issued_credential_and_clears_pending` |
 | RJ1 | Native pairing is configured and no agent is. A journal already at `conversations/receiver-access.sqlite3` is moved to the current path; that old path is not opened. Its `-journal`, `-wal`, and `-shm` files move with it, including when an earlier start moved only the database. A symlink is not one of those files, so it stays and the directory stays. An empty `conversations/` is removed. A directory that still holds another file stays. Both files present: the current file is opened and the old one is left. After the names move, the new directory is synced, then the namespace, then the old directory, so the new directory is durable before the old name is. An empty old directory is then removed and the namespace is synced again. When the old directory stays, that first namespace sync is the one that finishes the move. A failed sync is `RunError::Agent`. A stat that fails other than NotFound, on the current path or the old one, is `RunError::Agent`, not a missing journal | The journal is at `namespace/receiver-access/receiver-access.sqlite3`. `conversations/` is not created for the journal. Retirement, asked with nothing left running, reports that conversation data as missing. The move reads and renames through `JournalFiles`, which startup constructs and a test replaces | `a_native_only_journal_is_not_conversation_data`; `a_journal_left_under_conversations_is_moved`; `both_journals_present_leaves_the_current_file`; `a_symlink_sidecar_is_left_and_keeps_conversations`; `a_non_notfound_stat_is_agent_not_a_missing_journal`; `a_legacy_move_syncs_its_directories_before_it_finishes`; `a_legacy_move_syncs_the_namespace_when_the_old_directory_stays`; `a_directory_sync_failure_leaves_the_move_unfinished` |
 | RJ2 | The journal file is absent and an enrollment still has cleanup pending. While cleanup is owed the existing file is opened, so a file that disappears before that open is not replaced with an empty database. A pending-pairings read that fails is authentication setup and creates no journal | `RunError::ReceiverJournal` before the journal is created and before cleanup runs. The file stays absent. Restart is pointless. The process reason is `receiverJournalMissing`, not `datasetRefused`. The desktop sentence says the journal is missing and has to be restored. An existing file is opened, and an absent file is created when nothing owes cleanup | `a_missing_journal_is_not_recreated_while_cleanup_is_owed`; `a_missing_journal_stops_a_gateway_that_still_owes_cleanup`; `a_failed_pending_pairings_read_is_authentication_and_creates_no_journal`; `a_missing_receiver_journal_is_said_as_one_that_has_to_be_restored`; `each_fatal_reason_has_its_own_non_zero_code` |
@@ -2122,7 +2122,7 @@ physical exclusion, not an enrollment state.
 | S8 | Startup cleanup cannot complete (receiver authority unavailable) | `reconcile_cleanup` returns `Cleanup(..)`, which `prepare` returns as `RunError::Native(Open(..))`; nothing is bound; the record keeps its cause and `cleanupPending`. A receiver failure is `CleanupError::Receiver` on both the lookup and the fence path. Restart policy (S16): `CleanupError::recurs` (the one classifier) — a receiver missing, conflicting, exhausted or no longer paired, a registry refusal naming the record's own state or a capacity limit, a missing record or corrupt/conflicting private state is `Restart::Pointless`; an unavailable receiver or a clock behind the record (`Invalid`) stays `Worthwhile` | `startup_settles_ended_enrollments_before_serving`; `a_registry_this_build_cannot_read_is_not_worth_starting_for_again`, `a_failure_that_can_clear_on_its_own_is_still_retried` (cleanup cases in both) |
 | D5 | Shutdown with an ended enrollment pending cleanup | `RunningNative::join`: listener drain, then `GatewayPairing::shutdown` closes owner admission (`ShuttingDown`, slice 2a's `OwnerAdmission`) and waits for every admitted owner command, an approval's receiver work included; then `reconcile_cleanup` settles it and the report is confirmed | `shutdown_settles_ended_enrollments_after_the_drains`; `mounted_gateway_issues_a_device_credential_and_revokes_it` (second device) |
 | D6 | Shutdown reconciliation cannot complete | `NativeShutdownFailure::Cleanup`; the record keeps `cleanupPending` and its first cause. A faulted listener (drain unknown) returns its `ListenerFault` without reconciling | `shutdown_settles_ended_enrollments_after_the_drains`; `faulted_listener_join_reports_the_fault_without_reconciling` |
-| E1 | Composed `nessa server`: owner creates, device enrolls, owner approves, device status, revoke | Device status Active with credential, receiver and epoch; client holds the credential; the gateway's registry authenticates the device key as that credential scoped to `sessions.history` and `artifacts.read` and its receiver is active; after `credential.revoke` the device reads Terminal, authentication refuses and the receiver is fenced | `mounted_gateway_issues_a_device_credential_and_revokes_it` |
+| E1 | Composed `nessa server`: owner creates, device enrolls, owner approves, device status, revoke | Device status Active with credential, receiver and epoch; client holds the credential; the gateway's registry authenticates the device key as that credential scoped to `sessions.history` and `artifacts.read` and its receiver is active; after `credentials.revoke` the device reads Terminal, authentication refuses and the receiver is fenced | `mounted_gateway_issues_a_device_credential_and_revokes_it` |
 
 Not in this slice: section 9's general product request drain; periodic
 maintenance (M1–M12). Protected reads with this credential and two-device
@@ -2143,8 +2143,8 @@ only after the gateway's pinned enrollment status says Terminal.
 
 | Option | Who authorizes each read | New surface | Verdict |
 | --- | --- | --- | --- |
-| A. The native listener accepts a first envelope `openProduct`, then hands the same TLS connection to the product session loop (`serve_session`): challenge, `session.authenticate` with the credential id as evidence checked by `registry.device_verifier(transport.device_proof())` through `AuthenticateSession`, ready, then the existing `run_authenticated` loop and its passive-read admission | The product socket and `AdmitPassiveRead`, exactly as for the browser | One request variant; one length-prefixed framing owner shared with enrollment; one verifier seam (`SessionProof`) | **Chosen** |
-| B. The `/session` WebSocket accepts device keys | Same owner, but the HTTP listener has no TLS and no raw-key client proof; browsers cannot present RFC 7250 keys | TLS termination on the browser listener, a second handshake profile | Rejected: a key credential cannot be proved there |
+| A. The native listener accepts a first envelope `openProduct`, then hands the same TLS connection to the product session loop (`serve_session`): challenge, `connection.authenticate` with the credential id as evidence checked by `registry.device_verifier(transport.device_proof())` through `AuthenticateSession`, ready, then the existing `run_authenticated` loop and its passive-read admission | The product socket and `AdmitPassiveRead`, exactly as for the browser | One request variant; one length-prefixed framing owner shared with enrollment; one verifier seam (`SessionProof`) | **Chosen** |
+| B. The `/connection` WebSocket accepts device keys | Same owner, but the HTTP listener has no TLS and no raw-key client proof; browsers cannot present RFC 7250 keys | TLS termination on the browser listener, a second handshake profile | Rejected: a key credential cannot be proved there |
 | C. A separate native read route with its own dispatcher calling the record and catalogue sources | A second admission loop, deadline owner and refusal mapping beside the product socket | A whole dispatcher | Rejected: two owners of one decision (gate 13) |
 
 A is the smallest surface with one owner. The verifier is the only thing that
@@ -2178,7 +2178,7 @@ an incoming announced length above `MAX_PAYLOAD_BYTES` (65536) before reading
 or allocating the body; the client refuses one above
 `MAX_RECORD_RESPONSE_BYTES` (131072). Both bounds are the existing published
 constants. The same frame reader (`frames.rs`) frames enrollment
-envelopes at 4096. There is no WebSocket close frame: the gateway writes `session.terminated`
+envelopes at 4096. There is no WebSocket close frame: the gateway writes `connection.ended`
 when it has a reason, then closes the TLS connection. The client records that
 reason, or `Closed(None)` when the stream ends with no valid termination.
 What the client does next is the lifecycle table in ADR 811.
@@ -2189,12 +2189,12 @@ What the client does next is the lifecycle table in ADR 811.
 | --- | --- | --- | --- |
 | PR1 | First envelope is `openProduct` on a TLS connection whose key holds a device credential | The connection moves to the product session pool (row PR10), returns its connection permit, and becomes a product session: challenge, authentication, ready. Enrollment Hello/Status are unchanged | `protected_session_reads_with_the_issued_credential` |
 | PR2 | `openProduct` after Hello | Not a first envelope: refused as Phase and answered `Refused`, as any out-of-order request | `open_product_is_only_a_first_envelope_and_needs_sessions` |
-| PR3 | Credential id of the TLS-proved key's Active credential | Ready; each passive read admitted by `AdmitPassiveRead` with the issued receiver and current epoch; a write method is `forbidden` | `protected_session_reads_with_the_issued_credential` |
-| PR4 | Another device's credential id on this key; the owner's bearer secret; an unknown id | `unauthorized` before ready, then close; no read is possible | `protected_session_refuses_another_devices_credential` |
-| PR5 | Credential revoked before a new connection | `openProduct` is refused (row PR15) before a product permit; a session that reached authentication first is refused `unauthorized`. The client reads the `Refused` reply answering `openProduct` as the typed `ProductRefused` (only that opening frame goes through the enrollment reply decoder; a later one is `Protocol`), and either refusal asks pinned status again, which reads Terminal | `protected_session_refuses_after_revocation`; `open_product_refusal_is_typed_and_other_frames_stay_protocol`; harness `b.revoked_reads_terminal_and_purges` |
-| PR6 | Credential revoked while a session is open | The next read's fresh admission refuses (`unauthorized`), or the periodic current-state check has closed the session; no further page is served | `protected_session_refuses_after_revocation` |
+| PR3 | Credential id of the TLS-proved key's Active credential | Ready; each passive read admitted by `AdmitPassiveRead` with the issued receiver and current epoch; a write method is `not_allowed` | `protected_session_reads_with_the_issued_credential` |
+| PR4 | Another device's credential id on this key; the owner's bearer secret; an unknown id | `not_signed_in` before ready, then close; no read is possible | `protected_session_refuses_another_devices_credential` |
+| PR5 | Credential revoked before a new connection | `openProduct` is refused (row PR15) before a product permit; a session that reached authentication first is refused `not_signed_in`. The client reads the `Refused` reply answering `openProduct` as the typed `ProductRefused` (only that opening frame goes through the enrollment reply decoder; a later one is `Protocol`), and either refusal asks pinned status again, which reads Terminal | `protected_session_refuses_after_revocation`; `open_product_refusal_is_typed_and_other_frames_stay_protocol`; harness `b.revoked_reads_terminal_and_purges` |
+| PR6 | Credential revoked while a session is open | The next read's fresh admission refuses (`not_signed_in`), or the periodic current-state check has closed the session; no further page is served | `protected_session_refuses_after_revocation` |
 | PR7 | Request names another receiver or a stale epoch | `wrong_receiver` / `stale_epoch` from admission, before the source; the exact scope still reads | `protected_session_refuses_scope_substitution`; harness `probe.*` |
-| PR8 | An authentication frame carrying another connection's nonce | `unauthorized`: the nonce is per connection. Replayed TLS records cannot complete a new handshake | `protected_session_refuses_replayed_authentication` |
+| PR8 | An authentication frame carrying another connection's nonce | `not_signed_in`: the nonce is per connection. Replayed TLS records cannot complete a new handshake | `protected_session_refuses_replayed_authentication` |
 | PR9 | Announced length above the inbound bound; a frame cut short by a close | Gateway: the session ends before the body is read, with no reply, and the next connection is served. Client: `ResponseTooLarge` before the body, or an untyped close; no page is applied | `frame_reader_refuses_oversize_before_body_and_keeps_partial_progress`; `protected_session_ends_on_truncated_and_oversized_frames`; client `bounded_event_and_frame_refusals_preserve_actual_typed_cause`, `truncated_frame_is_an_untyped_close` |
 | PR10 | Eight product sessions held; a ninth `openProduct`; enrollment or pinned status meanwhile | Product sessions have a pool of their own (eight). Admission to it happens in the connection worker, under the lock shutdown closes it with, and the connection permit then returns. The ninth `openProduct` is answered `Refused`; enrollment and pinned status, which a purge depends on, keep their eight connection permits. There is no idle bound on an authenticated session: the product session settings have no idle timeout to reuse, so a paired device can still hold all eight product permits | `protected_sessions_have_their_own_pool_and_are_woken_by_shutdown` |
 | PR11 | Gateway stop while protected sessions are idle, authenticated or not | The wake endpoint wakes the session's reading task at once (it registered with the endpoint), and the TLS stream refuses every further read and write. The session ends, drains, every permit returns, and the listener's stop completes well inside the handshake deadline | `protected_sessions_have_their_own_pool_and_are_woken_by_shutdown` |
@@ -2207,7 +2207,7 @@ What the client does next is the lifecycle table in ADR 811.
 | PC2 | Pinned status reads Active | Its receiver and epoch are the read parameters; the credential id is the evidence | composition `online_*` tests; harness |
 | PC3 | Pinned status reads Terminal (authenticated by the pin) | The enrollment client ends the device's record (Auth `end_enrollment`). The record store it was given, `PurgeBeforeEnd`, first deletes the receiver's cached rows from the profile's own cache (online commands take no cache argument, so no other cache can be purged in its place) with a purge receipt (receiver, cause Terminal enrollment status, initiator gateway status, rows deleted, observed time) in one transaction, and only then lets the record go. The receipt fences the receiver: later record or catalogue applies refuse `Fenced`. The next command is `notPaired` | `purge_precedes_record_removal`; `online_terminal_status_purges_with_one_receipt`; harness |
 | PC4 | Status fails (IO, `Refused`, TLS/pin failure, timeout) or reads a pre-Active phase; the purge itself fails; or a pending record is ended by an authenticated Unclaimed status | No purge and no read. A failed purge keeps the enrollment record, so the next authenticated Terminal status purges again. Ending a pending record purges nothing: only ending an issued credential record purges, since the gateway never reports Unclaimed for a claimed attempt. Every command output reports any purge that ran | `a_failed_purge_keeps_the_enrollment_record`; `only_ending_an_issued_credential_purges`; `online_unusable_enrollment_does_not_open_cache`; `online_revocation_after_admission_preserves_confirmed_page` |
-| PC5 | A read is refused for authority (`unauthorized`, `forbidden`, `wrong_receiver`, `stale_epoch`, an authentication refusal, or `openProduct` answered `Refused`, whose redacted reply does not tell a revoked key from a full pool: the status read does) | The client asks pinned status once more; only Terminal purges; Active reports its current epoch for the next command; a refused status (the receiver no longer holds the pairing) purges nothing; no automatic reset or retry | `only_authority_refusals_ask_status_again`; `online_revocation_after_admission_preserves_confirmed_page` |
+| PC5 | A read is refused for authority (`not_signed_in`, `not_allowed`, `wrong_receiver`, `stale_epoch`, an authentication refusal, or `openProduct` answered `Refused`, whose redacted reply does not tell a revoked key from a full pool: the status read does) | The client asks pinned status once more; only Terminal purges; Active reports its current epoch for the next command; a refused status (the receiver no longer holds the pairing) purges nothing; no automatic reset or retry | `only_authority_refusals_ask_status_again`; `online_revocation_after_admission_preserves_confirmed_page` |
 | PC7 | A cache at an older schema version is opened (every cache made before the current shape: version 1, before retained walks were noted, and before purge receipts) | Refused at open with `outdatedSchema`, nothing changed; development caches are not migrated, and the device does not delete one itself, since it holds the device's reset and purge receipts: delete it and sync again. A peer gateway's cache is derived and holds no such receipts, so it empties and reads again (row R8 in [peer gateways](peer-gateways.md)) | `an_older_cache_file_is_refused_as_outdated_schema` |
 | PC8 | The code is typed at a terminal | `pair` reads one line (to its line ending, the byte bound or end of input), so it does not wait for end of input | `code_is_read_from_one_line` |
 | PC6 | Two devices paired to one owner, separate client stores | Separate credentials and receivers; both converge on the gateway's turns; revoking one purges it and leaves the other's reads admitted. The purge waits for that device's next authenticated Terminal status; the other device's cache is untouched until then | harness `protected_sync_bench` (`n*.initial.*`, `n*.after_new_turn.*`, `n*.a.keeps_converging`); `online::online_two_devices_catch_up_after_restart_and_revocation_purges_only_the_victim` |
@@ -2242,7 +2242,7 @@ keeps that, and the command's output reports the status it read.
 Settings › Connections › Linked devices (#462) is the owner's window over
 slices 2a and 2b. The code, the fingerprint and the orbs are the UI kit's
 (`SettingsGroup`, `SettingsRow`, `Switch`, `PairingCode`, `KeyFingerprint`,
-`SignalOrb`, `QrOrb`). They take plain props and do not know `pairing.*`.
+`SignalOrb`, `QrOrb`). They take plain props and do not know `pairings.*`.
 This window wires them, and it owns every sentence. The phone's scanner, and
 how a phone finds the gateway, are not this screen: an orb carries only the
 8-character code. The gateway's display form is those eight symbols with a
@@ -2253,8 +2253,8 @@ The quiet poll asks that read again. Linking off or refused is an answer,
 so it is not asked again. When the gateway cannot be reached, approve,
 deny and revoke are disabled: the reducer would ignore the click.
 
-Native linking is on only when `pairing.pending` succeeds. `pairing_not_configured`
-is off. The switch turns it on or off with `pairing.setLinking`
+Native linking is on only when `pairings.list` succeeds. `not_supported`
+is off. The switch turns it on or off with `pairings.setLinking`
 (`machines.manage`, answered whether linking is on or not): the gateway
 saves the choice in `config.json` and, when the running gateway does not
 match it, drains and replaces itself with the same executable (`execve`, so
@@ -2302,30 +2302,30 @@ Off writes `"enabled": false` and keeps the addresses. Each change is
 audited in `conversations/audit/native-linking` (requested, then outcome,
 then how a restart ended, naming the caller). The switch holds its new value until a read after the
 reconnect, or until its wait passes; no method returns the address. Unix
-only: elsewhere the method answers `pairing_unavailable`.
+only: elsewhere the method answers `unavailable`.
 
 The gateway side's orderings, owned by `SelfRestart` and `ConfigLinking`:
 
 | Row | Event or ordering | Result | Test |
 | --- | --- | --- | --- |
 | NL1 | A change the running gateway does not match | Saved under `config.json.lock`, outcome recorded, then the restart is asked for 250 ms after the answer | `native_linking.rs` `turning_on_restarts_once_the_answer_had_its_grace` |
-| NL2 | A second change while a restart is held, or while the gateway stops | `pairing_busy`; nothing saved, so the gateway that comes back is the one the last answer named | `a_change_while_a_restart_is_held_or_the_gateway_stops_is_busy` |
+| NL2 | A second change while a restart is held, or while the gateway stops | `busy`; nothing saved, so the gateway that comes back is the one the last answer named | `a_change_while_a_restart_is_held_or_the_gateway_stops_is_busy` |
 | NL3 | SIGTERM or Ctrl-C before the restart is asked, or during its drain; or the native listener ending before it is asked | The stop wins: the run ends, does not start again, and the restart is recorded cancelled. One signal future is kept from before the restart to the end of its drain | `self_restart.rs` `a_signal_first_stops_the_run_and_cancels_what_is_held`, `a_signal_during_the_restart_s_drain_still_stops_for_good`, `a_stop_during_the_restart_s_drain_wins`, `a_run_ending_on_its_own_closes_a_held_restart_only` |
-| NL4 | The requested record cannot be kept | `pairing_audit_unavailable`; nothing saved | `a_requested_record_not_kept_changes_nothing` |
-| NL5 | The outcome record cannot be kept | `pairing_audit_unavailable`; the change stays saved and nothing restarts, so it applies at the next start | `an_outcome_not_kept_leaves_the_change_for_the_next_start` |
+| NL4 | The requested record cannot be kept | `audit_unavailable`; nothing saved | `a_requested_record_not_kept_changes_nothing` |
+| NL5 | The outcome record cannot be kept | `audit_unavailable`; the change stays saved and nothing restarts, so it applies at the next start | `an_outcome_not_kept_leaves_the_change_for_the_next_start` |
 | NL6 | The listen address cannot be bound, whether or not `config.json` already says on | `pairing_address_in_use`; nothing saved, nothing restarted | `an_address_this_machine_cannot_bind_saves_nothing`, `a_file_already_on_is_still_bound_before_a_restart` |
 | NL7 | The drain ends and the process replaces itself, or the exec fails | `exec` is recorded before it; a failed exec is recorded and ends the run as a serve failure (non-zero, so launchd starts a managed gateway again) | `the_restart_s_end_is_recorded_with_the_change`; the exec itself by `conversation-stress.mjs` `linking` (same pid) |
 
-`forbidden` is a refused owner, named as recovering
+`not_allowed` is a refused owner, named as recovering
 with `auth recover-owner`. A wire code is never the sentence.
 
-`pairing.pending` does not list an Active device. `credential.list` has no
+`pairings.list` does not list an Active device. `credentials.list` has no
 device marker. A linked device here is a non-revoked credential that is not
 the session credential and whose only grants are `sessions.history` and `artifacts.read`. A
 credential issued by hand with only that grant looks the same. The
 fingerprint is SHA-256 of the RFC 8410 Ed25519 SubjectPublicKeyInfo, joined
 from an enrollment that still names the credential. Without a fingerprint,
-Approve is withheld; Deny remains. Revoke is `credential.revoke`. The window
+Approve is withheld; Deny remains. Revoke is `credentials.revoke`. The window
 says an open connection ends the next time it reads.
 
 One request owns the current result. Explicit Cancel can supersede a quiet
@@ -2366,9 +2366,9 @@ already saved either way.
 | L20 | The session credential, a revoked credential, or any other grant | Not listed as a device | `linked-devices-gateway.test.ts`; `linked-devices.mjs` `revoke` |
 | L21 | The gateway cannot be reached | Said; pairing is not offered; approve, deny and revoke are disabled | `linked-devices.test.ts`; `linked-devices-tab.test.tsx` |
 | L22 | A first read fails, then the quiet poll | The read is asked again; success leaves the failure sentence | `linked-devices.test.ts` |
-| L23 | The switch is flipped and `pairing.setLinking` answers restarting | The switch holds the new value, polls stop, and the "cannot reach" sentence is not shown, until a read after the connection drops says where linking stands | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; `linked-devices.mjs` `toggle`; `conversation-stress.mjs` `linking` |
+| L23 | The switch is flipped and `pairings.setLinking` answers restarting | The switch holds the new value, polls stop, and the "cannot reach" sentence is not shown, until a read after the connection drops says where linking stands | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; `linked-devices.mjs` `toggle`; `conversation-stress.mjs` `linking` |
 | L24 | The answer is lost to the restart, or the gateway is not back within the switch's wait | A lost answer holds the switch as restarting does; past the wait the switch shows the gateway's last state and says the change is saved (or, for a lost answer, only that the gateway has not answered), until the gateway answers again. A wait ending while the returned gateway's read is out leaves that read to answer | `linked-devices.test.ts`; `linked-devices-tab.test.tsx` |
-| L25 | `pairing.setLinking` is refused (address in use, busy, unavailable, audit) or answers unchanged | A refusal is said under the switch; either way the switch shows the gateway's state, read again | `linked-devices.test.ts` |
+| L25 | `pairings.setLinking` is refused (address in use, busy, unavailable, audit) or answers unchanged | A refusal is said under the switch; either way the switch shows the gateway's state, read again | `linked-devices.test.ts` |
 | L26 | The modal is closed (Escape or its close button) with the code still open | The code stays open; the row says so and offers Show code, which takes focus and reopens the same code even when pointer activation left focus on an unrelated control. Closing is view state only and sends nothing | `linked-devices-tab.test.tsx`; `linked-devices.mjs` `pair`; `conversation-stress.mjs` `linking` |
 | L27 | The window's injected clock passes an open code's deadline, or a code is shown already past it | No orb is drawn; the code says expired | `linked-devices-tab.test.tsx`; `linked-devices.mjs` `expired` |
 | L28 | A device uses the code while the modal is up | Its fingerprint, Approve and Deny are in the modal, not again on the page; a notice is said in the modal while it is up | `linked-devices-tab.test.tsx` |
@@ -2377,4 +2377,4 @@ already saved either way.
 | L31 | The poll settles before Cancel is admitted | A captured A command remains admissible only while A is held. Removing A or replacing it with B rejects the stale A command; a fresh B gesture explicitly targets B. Cancel buttons change DOM identity with their invitation so a pressed A target cannot be rebound to B | `linked-devices-cancel.test.ts`; `linked-devices-tab.test.tsx`; `linked-devices.mjs` `cancel-retarget` |
 | L32 | Initial/reconciliation read, mutation, status, restart, disconnected state or revoke confirmation | Cancel stays held. An unanswered cancellation reconciles through the existing read; reconnect never replays the mutation | `linked-devices-cancel.test.ts`; `linked-devices-tab.test.tsx` |
 | L33 | A quiet poll is pending for a hidden invitation whose code is not held | Cancel captures that invitation without inventing a secret; its old poll cannot restore it after cancellation | `linked-devices-cancel.test.ts` |
-| L34 | Pair is pressed while linking is off | One `pairing.setLinking` on, which restarts the gateway; the row says it is turning on. The first read for the gateway that came back settles it: linking on with nothing open creates one code (the modal opens); off, a code already open, a refusal or a stalled restart ends the wait with no create. A read before the drop keeps waiting | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; eval `linked-devices` |
+| L34 | Pair is pressed while linking is off | One `pairings.setLinking` on, which restarts the gateway; the row says it is turning on. The first read for the gateway that came back settles it: linking on with nothing open creates one code (the modal opens); off, a code already open, a refusal or a stalled restart ends the wait with no create. A read before the drop keeps waiting | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; eval `linked-devices` |

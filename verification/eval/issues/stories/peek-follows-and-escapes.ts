@@ -32,7 +32,7 @@ export default story(
     await peek.getByText("What the peek reads first.").waitFor({ timeout: 10_000 })
     await asApp(people, (client) =>
       client.issues.addComment({
-        issue: opened.issueId,
+        issueId: opened.issueId,
         body: "Said while it was open.",
       }),
     )

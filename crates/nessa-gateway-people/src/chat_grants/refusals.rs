@@ -1,7 +1,5 @@
-use nessa_contract_people::methods::{
-    ConversationShareError, ConversationSharesError, ConversationUnshareError,
-};
-use nessa_contract_people::shapes::ConversationCapabilitiesRefusedDetails;
+use nessa_contract_people::methods::{GrantsListError, GrantsRevokeError, GrantsSetError};
+use nessa_contract_people::shapes::SessionCapabilitiesRefusedDetails;
 use nessa_conversation::application::ConversationError;
 use nessa_gateway_frame::Refused;
 
@@ -30,46 +28,46 @@ pub(super) trait FromGrants: Sized {
     }
 }
 
-impl FromGrants for ConversationShareError {
-    const NOT_CONFIGURED: Self = Self::ConversationsNotConfigured;
-    const UNAVAILABLE: Self = Self::ConversationStorageUnavailable;
+impl FromGrants for GrantsSetError {
+    const NOT_CONFIGURED: Self = Self::NotSupported;
+    const UNAVAILABLE: Self = Self::Unavailable;
 
     fn told(error: ConversationError) -> Option<Self> {
         Some(match error {
-            ConversationError::NotFound => Self::ConversationNotFound,
-            ConversationError::Deleted => Self::ConversationDeleted,
-            ConversationError::ShareTargetNotPaired => Self::ShareTargetNotPaired,
-            ConversationError::ShareGrantChanged => Self::ShareGrantChanged,
+            ConversationError::NotFound => Self::SessionNotFound,
+            ConversationError::Deleted => Self::SessionDeleted,
+            ConversationError::ShareTargetNotPaired => Self::DeviceNotPaired,
+            ConversationError::ShareGrantChanged => Self::RevisionMoved,
             ConversationError::CapabilitiesRefused { policies } => {
-                Self::CapabilitiesRefused(ConversationCapabilitiesRefusedDetails { policies })
+                Self::CapabilitiesRefused(SessionCapabilitiesRefusedDetails { policies })
             }
             _ => return None,
         })
     }
 }
 
-impl FromGrants for ConversationUnshareError {
-    const NOT_CONFIGURED: Self = Self::ConversationsNotConfigured;
-    const UNAVAILABLE: Self = Self::ConversationStorageUnavailable;
+impl FromGrants for GrantsRevokeError {
+    const NOT_CONFIGURED: Self = Self::NotSupported;
+    const UNAVAILABLE: Self = Self::Unavailable;
 
     fn told(error: ConversationError) -> Option<Self> {
         match error {
-            ConversationError::NotFound => Some(Self::ConversationNotFound),
-            ConversationError::Deleted => Some(Self::ConversationDeleted),
-            ConversationError::ShareGrantChanged => Some(Self::ShareGrantChanged),
+            ConversationError::NotFound => Some(Self::SessionNotFound),
+            ConversationError::Deleted => Some(Self::SessionDeleted),
+            ConversationError::ShareGrantChanged => Some(Self::RevisionMoved),
             _ => None,
         }
     }
 }
 
-impl FromGrants for ConversationSharesError {
-    const NOT_CONFIGURED: Self = Self::ConversationsNotConfigured;
-    const UNAVAILABLE: Self = Self::ConversationStorageUnavailable;
+impl FromGrants for GrantsListError {
+    const NOT_CONFIGURED: Self = Self::NotSupported;
+    const UNAVAILABLE: Self = Self::Unavailable;
 
     fn told(error: ConversationError) -> Option<Self> {
         match error {
-            ConversationError::NotFound => Some(Self::ConversationNotFound),
-            ConversationError::Deleted => Some(Self::ConversationDeleted),
+            ConversationError::NotFound => Some(Self::SessionNotFound),
+            ConversationError::Deleted => Some(Self::SessionDeleted),
             _ => None,
         }
     }

@@ -22,7 +22,7 @@ model:
 # Place an issue under another
 
 An issue can be part of a bigger one: its parent. A person sets the parent
-with `issue.update` or opens an issue under one with `issue.create`; a lead
+with `issues.update` or opens an issue under one with `issues.create`; a lead
 thread opens one under the issue it leads with `split_issue`. The issues
 store owns the links, and keeps three rules:
 
@@ -32,12 +32,12 @@ store owns the links, and keeps three rules:
   parent's depth, plus one, plus how many levels hang under the moved issue.
   Checking the parent's depth alone lets an issue with 6 levels under it go
   under one at depth 4, and its lowest issue lands at 11.
-- **One project.** A parent is in the same project.
+- **One projects.** A parent is in the same project.
 
 A fourth rule comes from where the project takes its issues from. In a
 project that takes them from GitHub, every top-level issue is a mirror of a
 GitHub issue: a person cannot open a top-level Nessa issue there
-(`issue_project_external`). Issues under a mirror, a split's child among
+(`project_issues_external`). Issues under a mirror, a split's child among
 them, are Nessa's and allowed.
 
 ## Every check runs inside the write

@@ -2,9 +2,10 @@ use nessa_auth::application::pairing::PairingStoreError;
 use nessa_auth::application::ports::{AccessError, AccessRefusal};
 use nessa_auth::domain::pairing::PairingError;
 use nessa_contract_machines::methods::{
-    PairingApproveError, PairingCancelError, PairingCreateError, PairingDenyError,
-    PairingPendingError, PairingSetLinkingError, PairingSetTunnelError, PairingStatusError,
-    PairingTunnelError, PhoneAuthorizeError, PhoneEndpointError, PhoneStatusError,
+    PairingsApproveError, PairingsCancelError, PairingsCreateError, PairingsDenyError,
+    PairingsGetError, PairingsGetTunnelError, PairingsListError, PairingsSetLinkingError,
+    PairingsSetTunnelError, PhonesAuthorizeError, PhonesGetAuthorizationError,
+    PhonesGetEndpointError,
 };
 use nessa_device_pairing::application::{LinkingError, OwnerError};
 use nessa_device_pairing::infrastructure::{PairingRuntimeError, RegistrationError};
@@ -28,8 +29,8 @@ macro_rules! not_paired {
 }
 
 not_paired! {
-    PairingCreateError PairingPendingError PairingStatusError PairingApproveError PairingDenyError
-    PairingCancelError PhoneEndpointError PhoneAuthorizeError PhoneStatusError
+    PairingsCreateError PairingsListError PairingsGetError PairingsApproveError PairingsDenyError
+    PairingsCancelError PhonesGetEndpointError PhonesAuthorizeError PhonesGetAuthorizationError
 }
 
 enum Why {
@@ -62,75 +63,75 @@ macro_rules! from_pairing_error {
 }
 
 from_pairing_error! {
-    PairingCreateError {
+    PairingsCreateError {
         NotFound => PairingNotFound,
         SlotOccupied => PairingSlotOccupied,
-        Capacity => PairingCapacity,
+        Capacity => PairingLimitReached,
         Conflict => PairingConflict,
         Ineligible => PairingIneligible,
-        Busy => PairingBusy,
-        Unavailable => PairingUnavailable,
+        Busy => Busy,
+        Unavailable => Unavailable,
     } never {}
-    PhoneAuthorizeError {
+    PhonesAuthorizeError {
         NotFound => PairingNotFound,
         SlotOccupied => PairingSlotOccupied,
-        Capacity => PairingCapacity,
+        Capacity => PairingLimitReached,
         Conflict => PairingConflict,
         Ineligible => PairingIneligible,
-        Busy => PairingBusy,
-        Unavailable => PairingUnavailable,
+        Busy => Busy,
+        Unavailable => Unavailable,
     } never {}
-    PairingPendingError {
+    PairingsListError {
         NotFound => PairingNotFound,
         Conflict => PairingConflict,
         Ineligible => PairingIneligible,
-        Busy => PairingBusy,
-        Unavailable => PairingUnavailable,
+        Busy => Busy,
+        Unavailable => Unavailable,
     } never {
         SlotOccupied Capacity
     }
-    PairingStatusError {
+    PairingsGetError {
         NotFound => PairingNotFound,
         Conflict => PairingConflict,
         Ineligible => PairingIneligible,
-        Busy => PairingBusy,
-        Unavailable => PairingUnavailable,
+        Busy => Busy,
+        Unavailable => Unavailable,
     } never {
         SlotOccupied Capacity
     }
-    PairingApproveError {
+    PairingsApproveError {
         NotFound => PairingNotFound,
         Conflict => PairingConflict,
         Ineligible => PairingIneligible,
-        Busy => PairingBusy,
-        Unavailable => PairingUnavailable,
+        Busy => Busy,
+        Unavailable => Unavailable,
     } never {
         SlotOccupied Capacity
     }
-    PairingDenyError {
+    PairingsDenyError {
         NotFound => PairingNotFound,
         Conflict => PairingConflict,
         Ineligible => PairingIneligible,
-        Busy => PairingBusy,
-        Unavailable => PairingUnavailable,
+        Busy => Busy,
+        Unavailable => Unavailable,
     } never {
         SlotOccupied Capacity
     }
-    PairingCancelError {
+    PairingsCancelError {
         NotFound => PairingNotFound,
         Conflict => PairingConflict,
         Ineligible => PairingIneligible,
-        Busy => PairingBusy,
-        Unavailable => PairingUnavailable,
+        Busy => Busy,
+        Unavailable => Unavailable,
     } never {
         SlotOccupied Capacity
     }
-    PhoneStatusError {
+    PhonesGetAuthorizationError {
         NotFound => PairingNotFound,
         Conflict => PairingConflict,
         Ineligible => PairingIneligible,
-        Busy => PairingBusy,
-        Unavailable => PairingUnavailable,
+        Busy => Busy,
+        Unavailable => Unavailable,
     } never {
         SlotOccupied Capacity
     }
@@ -199,7 +200,7 @@ fn rule(error: PairingError) -> Why {
     }
 }
 
-pub(super) fn may_have_authorized(error: PairingRuntimeError) -> Refused<PhoneAuthorizeError> {
+pub(super) fn may_have_authorized(error: PairingRuntimeError) -> Refused<PhonesAuthorizeError> {
     let read_again_after_it = matches!(
         error,
         PairingRuntimeError::Owner(
@@ -230,25 +231,25 @@ macro_rules! from_linking_error {
 }
 
 from_linking_error! {
-    PairingSetLinkingError {
-        Busy => Because PairingBusy,
+    PairingsSetLinkingError {
+        Busy => Because Busy,
         AddressInUse => Because PairingAddressInUse,
-        Unavailable => Unknown PairingUnavailable,
-        AuditUnavailable => Unknown PairingAuditUnavailable,
+        Unavailable => Unknown Unavailable,
+        AuditUnavailable => Unknown AuditUnavailable,
     } never {
         LinkingOff TunnelIncomplete
     }
-    PairingSetTunnelError {
-        Busy => Because PairingBusy,
+    PairingsSetTunnelError {
+        Busy => Because Busy,
         AddressInUse => Because PairingAddressInUse,
         LinkingOff => Because PairingLinkingOff,
         TunnelIncomplete => Because PairingTunnelIncomplete,
-        Unavailable => Unknown PairingUnavailable,
-        AuditUnavailable => Unknown PairingAuditUnavailable,
+        Unavailable => Unknown Unavailable,
+        AuditUnavailable => Unknown AuditUnavailable,
     } never {}
-    PairingTunnelError {
-        Busy => Because PairingBusy,
-        Unavailable => Because PairingUnavailable,
+    PairingsGetTunnelError {
+        Busy => Because Busy,
+        Unavailable => Because Unavailable,
     } never {
         AddressInUse AuditUnavailable LinkingOff TunnelIncomplete
     }

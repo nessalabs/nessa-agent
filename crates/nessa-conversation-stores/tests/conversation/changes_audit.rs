@@ -78,7 +78,7 @@ async fn spec_devrun_010_a_new_guide_and_a_refusal_are_told_and_an_allowed_read_
         ..record()
     };
     let told = nessa_telemetry::testing::told_lines_in(async {
-        for action in ["changes.guide_write", "changes.read"] {
+        for action in ["changes.guide_write", "changes.list"] {
             audit.record(decided(action, true)).await.unwrap();
             audit.record(decided(action, false)).await.unwrap();
             audit.record(decided(action, false)).await.unwrap();

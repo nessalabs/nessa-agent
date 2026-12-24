@@ -320,13 +320,13 @@ export const TOOLS = {
           type: "resource_link",
           uri: "file:///nessa-test/rows.csv",
           name: "rows.csv",
-          mimeType: "text/csv",
+          mediaType: "text/csv",
         },
         {
           type: "resource",
           resource: {
             uri: "file:///nessa-test/notes.txt",
-            mimeType: "text/plain",
+            mediaType: "text/plain",
             text: "Embedded note from nessa-test.",
           },
         },
@@ -414,19 +414,19 @@ export const TOOLS = {
 const RESOURCES = {
   [CHART_URI]: {
     name: "chart",
-    mimeType: APP_MIME_TYPE,
+    mediaType: APP_MIME_TYPE,
     text: CHART_HTML,
     _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] } } },
   },
   [REVIEW_URI]: {
     name: "review",
-    mimeType: APP_MIME_TYPE,
+    mediaType: APP_MIME_TYPE,
     text: REVIEW_HTML,
     _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] } } },
   },
   [TALK_URI]: {
     name: "talk",
-    mimeType: APP_MIME_TYPE,
+    mediaType: APP_MIME_TYPE,
     text: TALK_HTML,
     _meta: {
       ui: {
@@ -487,18 +487,18 @@ export function answer(message) {
     }
     case "resources/list":
       return ok({
-        resources: Object.entries(RESOURCES).map(([uri, { name, mimeType }]) => ({
+        resources: Object.entries(RESOURCES).map(([uri, { name, mediaType }]) => ({
           uri,
           name,
-          mimeType,
+          mediaType,
         })),
       })
     case "resources/read": {
       const uri = params?.uri
       if (typeof uri !== "string" || !Object.hasOwn(RESOURCES, uri))
         return failure(id, -32002, `Resource not found: ${String(uri)}`)
-      const { mimeType, text, _meta } = RESOURCES[uri]
-      return ok({ contents: [{ uri, mimeType, text, _meta }] })
+      const { mediaType, text, _meta } = RESOURCES[uri]
+      return ok({ contents: [{ uri, mediaType, text, _meta }] })
     }
     default:
       return failure(id, -32601, `Method not found: ${String(method)}`)

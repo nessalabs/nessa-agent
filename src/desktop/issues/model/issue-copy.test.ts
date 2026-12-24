@@ -70,11 +70,11 @@ describe("issue copy rules", () => {
 
   it("[IFEED-010|test|why-it-is-down] keeps why it went down until it is live again", () => {
     let copy = following(emptyCopy<Card, string>())
-    copy = feedDown(copy, { feed, code: "temporarily_unavailable" })
+    copy = feedDown(copy, { feed, code: "busy" })
     expect(copy.phase).toBe("down")
-    expect(copy.downBecause).toBe("temporarily_unavailable")
+    expect(copy.downBecause).toBe("busy")
     copy = changesArrived(copy, { feed, issues: [card("1", 1)] })
-    expect(copy.downBecause).toBe("temporarily_unavailable")
+    expect(copy.downBecause).toBe("busy")
     copy = feedLive(copy, { feed })
     expect(copy.downBecause).toBeUndefined()
     copy = feedDown(copy, { feed, catchingUp: true })
@@ -97,9 +97,9 @@ describe("issue copy rules", () => {
 
   it("[IFEED-011|test|refused] refused drops the copy, and late answers stay dropped", () => {
     let copy = detailOpened(live(), "1")
-    copy = feedRefused(copy, { feed: 1, code: "issue_not_permitted" })
+    copy = feedRefused(copy, { feed: 1, code: "not_allowed" })
     expect(copy.phase).toBe("ended")
-    expect(copy.ended).toBe("issue_not_permitted")
+    expect(copy.ended).toBe("not_allowed")
     copy = startArrived(copy, { feed, issues: [card("1", 20)] })
     copy = changesArrived(copy, { feed, issues: [card("1", 20)] })
     copy = feedLive(following(copy), { feed })

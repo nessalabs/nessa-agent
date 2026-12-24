@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    self, VaultChangePassphrase, VaultChangePassphraseError, VaultConfirmRecoveryCode,
-    VaultConfirmRecoveryCodeError, VaultLock, VaultLockError, VaultMakeRecoveryCode,
-    VaultMakeRecoveryCodeError, VaultSetup, VaultSetupError, VaultStatusError, VaultUnlock,
-    VaultUnlockError, VaultUnlockWithRecoveryCode, VaultUnlockWithRecoveryCodeError,
+    self, VaultConfirmRecoveryCode, VaultConfirmRecoveryCodeError, VaultCreate, VaultCreateError,
+    VaultCreateRecoveryCode, VaultCreateRecoveryCodeError, VaultGetStatusError, VaultLock,
+    VaultLockError, VaultSetPassphrase, VaultSetPassphraseError, VaultUnlock, VaultUnlockError,
+    VaultUnlockWithRecoveryCode, VaultUnlockWithRecoveryCodeError,
 };
 use nessa_contract_machines::shapes::{
     VaultPassphraseChangeState, VaultPassphraseChangeStatus, VaultPassphraseParams,
@@ -82,11 +82,11 @@ impl VaultArea {
 
     pub fn routes(self: &Arc<Self>) -> Routes {
         Routes::new()
-            .on::<methods::VaultStatus, _>(self)
-            .on::<VaultSetup, _>(self)
+            .on::<methods::VaultGetStatus, _>(self)
+            .on::<VaultCreate, _>(self)
             .on::<VaultUnlock, _>(self)
-            .on::<VaultChangePassphrase, _>(self)
-            .on::<VaultMakeRecoveryCode, _>(self)
+            .on::<VaultSetPassphrase, _>(self)
+            .on::<VaultCreateRecoveryCode, _>(self)
             .on::<VaultConfirmRecoveryCode, _>(self)
             .on::<VaultUnlockWithRecoveryCode, _>(self)
             .on::<VaultLock, _>(self)
@@ -130,7 +130,7 @@ impl VaultArea {
             retry_after_seconds: standing
                 .retry_after_seconds
                 .min(MAXIMUM_COOLDOWN_SECONDS as u64),
-            recovery_code_set_at: standing.recovery_code_set_at_unix_ms,
+            recovery_code_set_at_ms: standing.recovery_code_set_at_unix_ms,
         }
     }
 
@@ -244,12 +244,12 @@ fn code(params: VaultRecoveryCodeParams) -> Result<RecoveryCode, NotDone> {
 }
 
 #[async_trait]
-impl Handle<methods::VaultStatus> for VaultArea {
+impl Handle<methods::VaultGetStatus> for VaultArea {
     async fn handle(
         &self,
         _: &Caller,
         NoParams {}: NoParams,
-    ) -> Result<VaultStatus, Refused<VaultStatusError>> {
+    ) -> Result<VaultStatus, Refused<VaultGetStatusError>> {
         let vault = self.kept()?.vault.clone();
         let asked = vault.clone();
         let standing = nessa_telemetry::blocking(move || asked.standing()).await;
@@ -260,12 +260,12 @@ impl Handle<methods::VaultStatus> for VaultArea {
 }
 
 #[async_trait]
-impl Handle<VaultSetup> for VaultArea {
+impl Handle<VaultCreate> for VaultArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: VaultPassphraseParams,
-    ) -> Result<VaultStatus, Refused<VaultSetupError>> {
+    ) -> Result<VaultStatus, Refused<VaultCreateError>> {
         let passphrase = passphrase(params)?;
         let opened = self.opens(caller, |kept, lease| moved::setup(kept, lease, passphrase));
         Ok(opened.await?)
@@ -301,12 +301,12 @@ impl Handle<VaultUnlockWithRecoveryCode> for VaultArea {
 }
 
 #[async_trait]
-impl Handle<VaultMakeRecoveryCode> for VaultArea {
+impl Handle<VaultCreateRecoveryCode> for VaultArea {
     async fn handle(
         &self,
         caller: &Caller,
         NoParams {}: NoParams,
-    ) -> Result<VaultRecoveryCode, Refused<VaultMakeRecoveryCodeError>> {
+    ) -> Result<VaultRecoveryCode, Refused<VaultCreateRecoveryCodeError>> {
         let made = self.attempt(caller, Clears::WhenSealed, |kept, lease| {
             let made = kept.vault.make_recovery_code(lease);
             made.map_err(NotDone::nothing)
@@ -349,12 +349,12 @@ impl Handle<VaultLock> for VaultArea {
 }
 
 #[async_trait]
-impl Handle<VaultChangePassphrase> for VaultArea {
+impl Handle<VaultSetPassphrase> for VaultArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: VaultPassphraseParams,
-    ) -> Result<VaultPassphraseChangeStatus, Refused<VaultChangePassphraseError>> {
+    ) -> Result<VaultPassphraseChangeStatus, Refused<VaultSetPassphraseError>> {
         let passphrase = passphrase(params)?;
         let changed = self.attempt(caller, Clears::Always, |kept, lease| {
             Ok(moved::change_passphrase(&kept.vault, lease, passphrase))

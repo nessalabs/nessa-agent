@@ -1,11 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_desk::methods::ConversationSetUsageLimitAutoContinue;
-use nessa_contract_desk::methods::ConversationSetUsageLimitAutoContinueError;
-use nessa_contract_desk::shapes::{
-    ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
-};
+use nessa_contract_desk::methods::GatewaySetAutoContinue;
+use nessa_contract_desk::methods::GatewaySetAutoContinueError;
+use nessa_contract_desk::shapes::{GatewaySetAutoContinueParams, GatewaySetAutoContinueResult};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 
@@ -32,20 +30,17 @@ impl AutoContinueArea {
     }
 
     pub fn routes(self: &Arc<Self>) -> Routes {
-        Routes::new().on::<ConversationSetUsageLimitAutoContinue, _>(self)
+        Routes::new().on::<GatewaySetAutoContinue, _>(self)
     }
 }
 
 #[async_trait]
-impl Handle<ConversationSetUsageLimitAutoContinue> for AutoContinueArea {
+impl Handle<GatewaySetAutoContinue> for AutoContinueArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationSetUsageLimitAutoContinueParams,
-    ) -> Result<
-        ConversationSetUsageLimitAutoContinueResult,
-        Refused<ConversationSetUsageLimitAutoContinueError>,
-    > {
+        params: GatewaySetAutoContinueParams,
+    ) -> Result<GatewaySetAutoContinueResult, Refused<GatewaySetAutoContinueError>> {
         let enabled = self
             .0
             .set(caller, &params.request_id, params.enabled)
@@ -58,7 +53,7 @@ impl Handle<ConversationSetUsageLimitAutoContinue> for AutoContinueArea {
                 NotSet::NobodyAnswered => Refused::Shared(SharedRefusal::Unavailable),
                 NotSet::Unsure => Refused::UnknownShared(SharedRefusal::Unavailable),
             })?;
-        Ok(ConversationSetUsageLimitAutoContinueResult {
+        Ok(GatewaySetAutoContinueResult {
             request_id: params.request_id,
             enabled,
         })

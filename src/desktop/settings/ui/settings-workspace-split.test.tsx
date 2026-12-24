@@ -567,7 +567,7 @@ describe("Settings This device vs Workspace split", () => {
     await flush()
     expect(source?.isEnabling?.("claude")).toBe(true)
     await act(async () => {
-      learnAgents({ gatewayEpoch: "ep-org", snapshotId: 7, agents: [] })
+      learnAgents({ gatewayEpoch: "ep-org", snapshotId: 7, items: [] })
       await freshOp
     })
     await flush()

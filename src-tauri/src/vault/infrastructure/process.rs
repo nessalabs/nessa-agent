@@ -86,7 +86,7 @@ impl NativeVault {
         let address = url
             .strip_prefix("ws://")
             .ok_or(Failure::VaultUnavailable)?
-            .trim_end_matches("/session");
+            .trim_end_matches("/connection");
         let address: std::net::SocketAddr =
             address.parse().map_err(|_| Failure::VaultUnavailable)?;
         let mut child = ProcessCommand::new(&self.binary)
@@ -252,9 +252,9 @@ fn connection_unusable(result: &Result<serde_json::Value, Failure>) -> bool {
                 && matches!(
                     reply["code"].as_str(),
                     Some(
-                        "vault_unavailable"
-                            | "vault_change_not_confirmed"
-                            | "vault_change_not_confirmed_audit_unavailable"
+                        "unavailable"
+                            | "vault_change_unconfirmed"
+                            | "vault_change_unconfirmed_unrecorded"
                             | "vault_recovery_code_not_confirmed"
                     )
                 )

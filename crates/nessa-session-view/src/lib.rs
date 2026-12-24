@@ -10,7 +10,7 @@
 //!
 //! - `domain`: model and approval choice, the summary a
 //!   list shows, and the identity of an owner's catalogue.
-//! - `view`: the `conversation.read` shape. The one bounded fold of committed
+//! - `view`: the `sessions.get` shape. The one bounded fold of committed
 //!   SDK records into it is `nessa-projection`, so this crate does not depend
 //!   on the SDK. Live gateway reads and a device's offline `show` both read
 //!   through it.

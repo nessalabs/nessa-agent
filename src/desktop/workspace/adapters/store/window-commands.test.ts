@@ -74,7 +74,7 @@ describe("a change asked of the window", () => {
     const run = (change: WindowChange) => carryOutWindowChange(store, change, after)
     expect(await run({ kind: "open", sessionId: "nobody", place: "here" })).toEqual({
       kind: "refused",
-      code: "conversation_not_listed",
+      code: "session_not_listed",
     })
     expect(await run({ kind: "focus", sessionId: "b" })).toEqual({
       kind: "refused",

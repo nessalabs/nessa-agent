@@ -15,11 +15,11 @@ use axum::Error;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_contract_people::shapes::GuestRefreshParams;
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_contract_people::shapes::GuestsRefreshParams;
+use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_product_values::{
     limits::{PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION},
-    shapes::SessionAuthenticateParams,
+    shapes::ConnectionAuthenticateParams,
 };
 use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::product_contract::bridged_close;
@@ -45,17 +45,17 @@ impl Drop for OpenBridge {
 }
 
 pub fn bridge_path(gateway: &DeviceKey) -> String {
-    format!("/guest/{}/session", gateway.hex())
+    format!("/guest/{}/connection", gateway.hex())
 }
 
 pub(super) async fn bridge_admits(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     journal: &SocketJournal,
-) -> Result<(), SessionCloseReason> {
+) -> Result<(), ConnectionCloseReason> {
     let admitted = bridge_admission(state, session).await;
-    if admitted == Err(SessionCloseReason::AuthorizationLost) {
-        journal.denied(session, ProductMethod::GuestDial.as_str());
+    if admitted == Err(ConnectionCloseReason::AuthorizationLost) {
+        journal.denied(session, ProductMethod::GuestsDial.as_str());
     }
     admitted
 }
@@ -63,18 +63,18 @@ pub(super) async fn bridge_admits(
 async fn bridge_admission(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-) -> Result<(), SessionCloseReason> {
+) -> Result<(), ConnectionCloseReason> {
     let refused = |code: &str| {
-        if code == "temporarily_unavailable" {
-            SessionCloseReason::TemporaryUnavailable
+        if code == "busy" {
+            ConnectionCloseReason::TemporaryUnavailable
         } else {
-            SessionCloseReason::AuthorizationLost
+            ConnectionCloseReason::AuthorizationLost
         }
     };
     super::socket::admit_grant(state, session, "owner.surface")
         .await
         .map_err(refused)?;
-    super::socket::admit_now(state, session, ProductMethod::GuestDial.as_str())
+    super::socket::admit_now(state, session, ProductMethod::GuestsDial.as_str())
         .await
         .map(|_| ())
         .map_err(refused)
@@ -94,13 +94,13 @@ async fn bridge<S>(
     socket: &mut S,
     state: &ProductRouteState,
     gateway: DeviceKey,
-) -> Option<SessionCloseReason>
+) -> Option<ConnectionCloseReason>
 where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
     let signed = sign_in(socket, state, &BearerProof).await?;
     let SignedIn::Session(signed) = signed else {
-        return Some(SessionCloseReason::GuestEnded);
+        return Some(ConnectionCloseReason::GuestEnded);
     };
     let SignedInSession {
         request_id,
@@ -112,16 +112,16 @@ where
     journal.bridging(gateway);
     match bridge_admits(state, &session, &journal).await {
         Ok(()) => {}
-        Err(SessionCloseReason::TemporaryUnavailable) => {
-            return Some(SessionCloseReason::GuestRetry)
+        Err(ConnectionCloseReason::TemporaryUnavailable) => {
+            return Some(ConnectionCloseReason::GuestRetry)
         }
-        Err(_) => return Some(SessionCloseReason::GuestEnded),
+        Err(_) => return Some(ConnectionCloseReason::GuestEnded),
     }
     let (Some(bridges), Some(service)) = (
         state.accounts.bridges.clone(),
         state.conversation.service.as_ref(),
     ) else {
-        return Some(SessionCloseReason::GuestRetry);
+        return Some(ConnectionCloseReason::GuestRetry);
     };
     let lease = match bridges
         .open_bridge(
@@ -133,10 +133,10 @@ where
     {
         Ok(lease) => lease,
         Err(DialRefusal::NotTheLinker) => {
-            journal.denied(&session, ProductMethod::GuestDial.as_str());
-            return Some(SessionCloseReason::GuestEnded);
+            journal.denied(&session, ProductMethod::GuestsDial.as_str());
+            return Some(ConnectionCloseReason::GuestEnded);
         }
-        Err(_) => return Some(SessionCloseReason::GuestRetry),
+        Err(_) => return Some(ConnectionCloseReason::GuestRetry),
     };
     let lease_id = lease.id;
     let _open = OpenBridge {
@@ -153,8 +153,8 @@ where
     let setup = async {
         let mut link = match dialer.dial(lease.route).await {
             Ok(link) => link,
-            Err(DialFailure::Away) => return Err(SessionCloseReason::GuestAway),
-            Err(DialFailure::Unreachable) => return Err(SessionCloseReason::GuestRetry),
+            Err(DialFailure::Away) => return Err(ConnectionCloseReason::GuestAway),
+            Err(DialFailure::Unreachable) => return Err(ConnectionCloseReason::GuestRetry),
         };
         let ready = timeout(
             handshake_timeout,
@@ -168,7 +168,7 @@ where
             ),
         )
         .await
-        .unwrap_or(Err(SessionCloseReason::GuestRetry))?;
+        .unwrap_or(Err(ConnectionCloseReason::GuestRetry))?;
         Ok((link, ready))
     };
     let (mut link, ready) = match unless_ended(&mut ended.clone(), setup).await {
@@ -191,12 +191,12 @@ where
                     match refused_from_window(text.as_str()) {
                         None => {
                             if to_personal_gateway(state, &mut link, text.as_str().as_bytes().to_vec()).await.is_err() {
-                                return Some(SessionCloseReason::GuestRetry);
+                                return Some(ConnectionCloseReason::GuestRetry);
                             }
                         }
                         Some(refusal) => {
                             let Ok(text) = refusal.to_wire_text() else {
-                                return Some(SessionCloseReason::GuestRetry);
+                                return Some(ConnectionCloseReason::GuestRetry);
                             };
                             if to_window(state, socket, text).await.is_err() {
                                 return None;
@@ -213,7 +213,7 @@ where
             frame = link.next() => match frame {
                 Some(Ok(bytes)) => {
                     let Ok(text) = String::from_utf8(bytes) else {
-                        return Some(SessionCloseReason::GuestRetry);
+                        return Some(ConnectionCloseReason::GuestRetry);
                     };
                     match from_personal_gateway(&text) {
                         Passage::Forward => {
@@ -226,7 +226,7 @@ where
                         Passage::Close(reason) => return Some(reason),
                     }
                 }
-                Some(Err(_)) | None => return Some(SessionCloseReason::GuestRetry),
+                Some(Err(_)) | None => return Some(ConnectionCloseReason::GuestRetry),
             },
             reason = lease_end(&mut ended) => {
                 let _ = link.close().await;
@@ -234,27 +234,27 @@ where
             },
             refreshed = refreshes.recv() => {
                 let Some(statement) = refreshed else {
-                    return Some(SessionCloseReason::GuestEnded);
+                    return Some(ConnectionCloseReason::GuestEnded);
                 };
                 refresh_sequence += 1;
                 let id = format!("{BRIDGE_REQUEST_PREFIX}{refresh_sequence}");
-                let Some(bytes) = RequestFrame::new(&id, "guest.refresh", &GuestRefreshParams { statement })
+                let Some(bytes) = RequestFrame::new(&id, "guests.refresh", &GuestsRefreshParams { statement })
                     .ok()
                     .and_then(|frame| serde_json::to_vec(&frame).ok())
                 else {
-                    return Some(SessionCloseReason::GuestRetry);
+                    return Some(ConnectionCloseReason::GuestRetry);
                 };
                 if to_personal_gateway(state, &mut link, bytes).await.is_err() {
-                    return Some(SessionCloseReason::GuestRetry);
+                    return Some(ConnectionCloseReason::GuestRetry);
                 }
             },
             _ = state.closed() => {
                 let _ = link.close().await;
-                return Some(SessionCloseReason::TemporaryUnavailable);
+                return Some(ConnectionCloseReason::TemporaryUnavailable);
             },
             _ = &mut expiry => {
                 let _ = link.close().await;
-                return Some(SessionCloseReason::CredentialExpired);
+                return Some(ConnectionCloseReason::CredentialExpired);
             },
             _ = recheck.tick() => {
                 bridges.follow_link(&ServiceLinks(service)).await;
@@ -278,34 +278,34 @@ async fn authenticate_on(
     statement: String,
     client: Value,
     surface: Value,
-) -> Result<String, SessionCloseReason> {
+) -> Result<String, ConnectionCloseReason> {
     let challenge = next_text(link).await?;
     let challenge: Value =
-        serde_json::from_str(&challenge).map_err(|_| SessionCloseReason::GuestRetry)?;
-    let nonce = (challenge["type"] == "event" && challenge["event"] == "session.challenge")
+        serde_json::from_str(&challenge).map_err(|_| ConnectionCloseReason::GuestRetry)?;
+    let nonce = (challenge["type"] == "event" && challenge["event"] == "connection.challenged")
         .then(|| challenge["payload"]["nonce"].as_str())
         .flatten()
-        .ok_or(SessionCloseReason::GuestRetry)?
+        .ok_or(ConnectionCloseReason::GuestRetry)?
         .to_owned();
-    let params = SessionAuthenticateParams {
+    let params = ConnectionAuthenticateParams {
         min_version: PRODUCT_VERSION,
         max_version: PRODUCT_VERSION,
         nonce,
         credential: statement,
-        client: serde_json::from_value(client).map_err(|_| SessionCloseReason::GuestRetry)?,
-        surface: serde_json::from_value(surface).map_err(|_| SessionCloseReason::GuestRetry)?,
+        client: serde_json::from_value(client).map_err(|_| ConnectionCloseReason::GuestRetry)?,
+        surface: serde_json::from_value(surface).map_err(|_| ConnectionCloseReason::GuestRetry)?,
     };
     let bytes = RequestFrame::new(request_id, PRODUCT_HANDSHAKE_METHOD, &params)
         .ok()
         .and_then(|frame| serde_json::to_vec(&frame).ok())
-        .ok_or(SessionCloseReason::GuestRetry)?;
+        .ok_or(ConnectionCloseReason::GuestRetry)?;
     to_personal_gateway(state, link, bytes)
         .await
-        .map_err(|()| SessionCloseReason::GuestRetry)?;
+        .map_err(|()| ConnectionCloseReason::GuestRetry)?;
     loop {
         let answer = next_text(link).await?;
         let parsed: Value =
-            serde_json::from_str(&answer).map_err(|_| SessionCloseReason::GuestRetry)?;
+            serde_json::from_str(&answer).map_err(|_| ConnectionCloseReason::GuestRetry)?;
         if parsed["type"] == "res" && parsed["id"] == request_id {
             if parsed["ok"] == true {
                 return Ok(answer);
@@ -314,7 +314,7 @@ async fn authenticate_on(
         }
         match from_personal_gateway(&answer) {
             Passage::Close(reason) => return Err(reason),
-            Passage::RefreshRefused => return Err(SessionCloseReason::GuestRetry),
+            Passage::RefreshRefused => return Err(ConnectionCloseReason::GuestRetry),
             Passage::Forward | Passage::Kept => {}
         }
     }
@@ -322,8 +322,8 @@ async fn authenticate_on(
 
 async fn unless_ended<T>(
     ended: &mut watch::Receiver<Option<BridgeEnd>>,
-    work: impl std::future::Future<Output = Result<T, SessionCloseReason>>,
-) -> Result<T, SessionCloseReason> {
+    work: impl std::future::Future<Output = Result<T, ConnectionCloseReason>>,
+) -> Result<T, ConnectionCloseReason> {
     tokio::select! {
         biased;
         reason = lease_end(ended) => Err(reason),
@@ -331,11 +331,11 @@ async fn unless_ended<T>(
     }
 }
 
-async fn lease_end(ended: &mut watch::Receiver<Option<BridgeEnd>>) -> SessionCloseReason {
+async fn lease_end(ended: &mut watch::Receiver<Option<BridgeEnd>>) -> ConnectionCloseReason {
     match ended.wait_for(Option::is_some).await.map(|end| end.clone()) {
-        Ok(Some(BridgeEnd::RefreshRefused)) => SessionCloseReason::GuestRetry,
+        Ok(Some(BridgeEnd::RefreshRefused)) => ConnectionCloseReason::GuestRetry,
         Ok(Some(BridgeEnd::Replaced | BridgeEnd::HungUp { .. } | BridgeEnd::Unlinked) | None)
-        | Err(_) => SessionCloseReason::GuestEnded,
+        | Err(_) => ConnectionCloseReason::GuestEnded,
     }
 }
 
@@ -350,10 +350,10 @@ async fn to_personal_gateway(
     }
 }
 
-async fn next_text(link: &mut GuestLink) -> Result<String, SessionCloseReason> {
+async fn next_text(link: &mut GuestLink) -> Result<String, ConnectionCloseReason> {
     match link.next().await {
-        Some(Ok(bytes)) => String::from_utf8(bytes).map_err(|_| SessionCloseReason::GuestRetry),
-        Some(Err(_)) | None => Err(SessionCloseReason::GuestRetry),
+        Some(Ok(bytes)) => String::from_utf8(bytes).map_err(|_| ConnectionCloseReason::GuestRetry),
+        Some(Err(_)) | None => Err(ConnectionCloseReason::GuestRetry),
     }
 }
 
@@ -382,8 +382,8 @@ fn refused_from_window(text: &str) -> Option<nessa_protocol::protocol::OutgoingM
     let id = frame["id"].as_str().unwrap_or_default();
     let method = frame["method"].as_str().unwrap_or_default();
     if id.starts_with(BRIDGE_REQUEST_PREFIX)
-        || method.starts_with("session.")
-        || method.starts_with("guest.")
+        || method.starts_with("connection.")
+        || method.starts_with("guests.")
     {
         return Some(nothing_done(id, "invalid_request"));
     }
@@ -394,12 +394,12 @@ enum Passage {
     Forward,
     Kept,
     RefreshRefused,
-    Close(SessionCloseReason),
+    Close(ConnectionCloseReason),
 }
 
 fn from_personal_gateway(text: &str) -> Passage {
     if !text.contains(BRIDGE_REQUEST_PREFIX)
-        && !text.contains(nessa_product_values::events::SESSION_TERMINATED)
+        && !text.contains(nessa_product_values::events::CONNECTION_ENDED)
     {
         return Passage::Forward;
     }
@@ -417,8 +417,7 @@ fn from_personal_gateway(text: &str) -> Passage {
             Passage::RefreshRefused
         };
     }
-    if frame["type"] == "event"
-        && frame["event"] == nessa_product_values::events::SESSION_TERMINATED
+    if frame["type"] == "event" && frame["event"] == nessa_product_values::events::CONNECTION_ENDED
     {
         let code = accepted_termination(&frame["payload"]).map(|termination| termination.code);
         return Passage::Close(bridged_close(code));

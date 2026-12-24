@@ -1705,7 +1705,7 @@ fn fences_from_facts(facts: &ExportFences) -> Vec<DeletionFence> {
         let Ok(value) = serde_json::from_slice::<Value>(&tombstone.bytes) else {
             continue;
         };
-        let Some(id) = value.get("conversationId").and_then(Value::as_str) else {
+        let Some(id) = value.get("sessionId").and_then(Value::as_str) else {
             continue;
         };
         let Some(deleted_at_ms) = value.get("deletedAtMs").and_then(Value::as_u64) else {

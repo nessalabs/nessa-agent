@@ -47,7 +47,7 @@ function usageOf(usage: NessaCloudUsage): CloudUsage {
     publishedPages: meter(usage.pages),
     liveSeconds: meter(usage.liveSeconds),
     storedBytes: meter(usage.storedBytes),
-    readAt: usage.readAt,
+    readAt: usage.readAtMs,
   }
 }
 
@@ -57,14 +57,14 @@ function meter({ used, limit }: NessaCloudUsageAmount): Meter {
 
 const refusals: Readonly<Record<CloudUsageErrorCode, CloudRefusal["kind"]>> = {
   [CloudUsageErrorCode.VaultLocked]: "locked",
-  [CloudUsageErrorCode.NessaCloudNotConfigured]: "not_available",
-  [CloudUsageErrorCode.NessaCloudNotConnected]: "signed_out",
-  [CloudUsageErrorCode.NessaCloudUpstreamUnavailable]: "unavailable",
+  [CloudUsageErrorCode.CloudNotSetUp]: "not_available",
+  [CloudUsageErrorCode.CloudNotConnected]: "signed_out",
+  [CloudUsageErrorCode.CloudUnreachable]: "unavailable",
 }
 
 const beforeTheUsage: ReadonlyMap<string | undefined, CloudRefusal["kind"]> = new Map([
   ["invalid_request", "malformed"],
-  ["temporarily_unavailable", "unavailable"],
+  ["busy", "unavailable"],
 ])
 
 function refusalFrom(cause: unknown): CloudRefusal {

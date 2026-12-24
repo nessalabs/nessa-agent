@@ -44,7 +44,7 @@ pub fn told_ask(ask: view::OwnerAsk) -> OwnerAsk {
                         .rule_ref()
                         .map(|(id, rev)| OwnerAskRuleRef {
                             id: id.to_owned(),
-                            rev,
+                            revision: rev,
                         }),
                 })
                 .collect()

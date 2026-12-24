@@ -59,7 +59,7 @@ function turn(
 ): Turn {
   return {
     turn,
-    executionId: `turn-${turn}`,
+    turnId: `turn-${turn}`,
     userText,
     status,
     attachments: [],
@@ -85,23 +85,23 @@ const first = turn(
   running ? "Checking the changes." : "The release notes cover the latest changes.",
 )
 const atMs = now()
-const afterExecutionId = first.executionId
+const afterTurnId = first.turnId
 const handoffs: ConversationView["handoffs"] = [
   { handoffId: "fork", kind: "fork", atMs, omittedTurns: 1 },
   {
     handoffId: "switch",
     kind: "switch",
     atMs,
-    afterExecutionId,
+    afterTurnId,
     from: { agent: "codex", model: "gpt-5.6-sol" },
     to: current,
   },
-  { handoffId: "restart", kind: "restart", atMs, afterExecutionId, to: current },
+  { handoffId: "restart", kind: "restart", atMs, afterTurnId, to: current },
 ]
 
 async function teamChannel() {
   const ownerId = "g_design"
-  const { channelId } = await gateway.createChannel({
+  const { projectId } = await gateway.createChannel({
     name: "Design",
     owner: { kind: "group", id: ownerId },
     coordinator: false,
@@ -115,10 +115,10 @@ async function teamChannel() {
     ...current,
     approvalMode: "ask",
     connectorIds: [],
-    boundConversations: 1,
+    boundSessions: 1,
   })
   gateway.profileBindings.set(sessionId, profileId)
-  return channelId
+  return projectId
 }
 
 const ask = {
@@ -134,7 +134,7 @@ const ask = {
 }
 const messages = state === "outcomes" ? outcomes : [first]
 const title = state === "outcomes" ? "Turn outcomes" : "Release notes"
-const channelId = team ? await teamChannel() : undefined
+const projectId = team ? await teamChannel() : undefined
 gateway.rows.set(
   sessionId,
   row(sessionId, {
@@ -142,7 +142,7 @@ gateway.rows.set(
     running,
     preview: messages.at(-1)?.userText,
     updatedAtMs: now(),
-    channelId,
+    projectId,
     ...(asks ? { ask } : {}),
   }),
 )
@@ -202,7 +202,7 @@ function issueWithQuestion() {
     projectId: "default",
     title,
     status: "working",
-    lead: { threadId: sessionId, startedAt: now() },
+    lead: { threadId: sessionId, startedAtMs: now() },
   })
   issues.touch(issue.issueId, {
     question: { body: ask.question, decisionId: ask.askId },
@@ -218,7 +218,7 @@ const dependencies = createDesktopDependencies({
 const store = makeDesktopStore(dependencies)
 store.dispatch(followWorkspace())
 await store.dispatch(loadWorkspace())
-if (channelId) store.dispatch(selectChannel({ channelId }))
+if (projectId) store.dispatch(selectChannel({ projectId }))
 store.dispatch(openSession({ sessionId }))
 
 const root = document.getElementById("root")

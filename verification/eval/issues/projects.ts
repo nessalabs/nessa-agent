@@ -3,7 +3,7 @@ import type { WindowClient } from "@nessa/client/internal"
 import { LEAD_AGENT } from "./world.ts"
 
 export async function secondProject(client: WindowClient): Promise<string> {
-  const lead = (await client.agents.list()).agents.find(
+  const lead = (await client.agents.list()).items.find(
     (each) => each.agent === LEAD_AGENT,
   )
   if (lead === undefined)
@@ -18,6 +18,6 @@ export async function secondProject(client: WindowClient): Promise<string> {
       },
       { requestId: randomUUID() },
     )
-  ).channel
-  return made.channelId
+  ).project
+  return made.projectId
 }

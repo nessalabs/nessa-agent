@@ -1,4 +1,4 @@
-//! Owner pairing methods over the real `/session` route, registry, Cedar and
+//! Owner pairing methods over the real `/connection` route, registry, Cedar and
 //! native enrollment runtime. Design rows O1–O4, W1 and S1 in
 //! `docs/design/auth/device-pairing.md` ("Owner routes and mounting").
 use super::product_client::ProductClient;
@@ -51,7 +51,7 @@ use std::{
     },
 };
 
-/// What `pairing.setLinking` and `pairing.setTunnel` asked, answering
+/// What `pairings.setLinking` and `pairings.setTunnel` asked, answering
 /// `answer` to each.
 struct Linking {
     asked: std::sync::Mutex<Vec<(LinkingCaller, bool)>>,
@@ -125,7 +125,7 @@ pub(super) async fn serve(fixture: &Fixture, pairing: bool) -> SocketAddr {
     serve_with(fixture, pairing, None).await
 }
 
-/// [`serve`], with `linking` behind `pairing.setLinking`.
+/// [`serve`], with `linking` behind `pairings.setLinking`.
 async fn serve_with(fixture: &Fixture, pairing: bool, linking: Option<Arc<Linking>>) -> SocketAddr {
     serve_relaying(fixture, pairing, linking, None).await
 }
@@ -194,7 +194,7 @@ async fn owner_route_create_orders_code_after_commit() {
     let address = serve(&fixture, true).await;
     let token = fixture.owner_token.clone();
     let created =
-        blocking(|| ProductClient::connect(address, &token).ok("pairing.create", json!({})));
+        blocking(|| ProductClient::connect(address, &token).ok("pairings.create", json!({})));
     let code = created["code"].as_str().unwrap();
     assert!(ManualCode::parse(code.as_bytes()).is_ok(), "{code}");
     let status = &created["status"];
@@ -232,10 +232,10 @@ async fn owner_route_creates_a_peer_gateway_invitation() {
     let token = fixture.owner_token.clone();
     let (peer, device) = blocking(|| {
         let mut owner = ProductClient::connect(address, &token);
-        let peer = owner.ok("pairing.create", json!({"enrollee": "gateway"}));
+        let peer = owner.ok("pairings.create", json!({"enrollee": "gateway"}));
         let id = invitation(&peer["status"]);
-        owner.ok("pairing.cancel", json!({"invitationId": id}));
-        let device = owner.ok("pairing.create", json!({"enrollee": "device"}));
+        owner.ok("pairings.cancel", json!({"invitationId": id}));
+        let device = owner.ok("pairings.create", json!({"enrollee": "device"}));
         (peer, device)
     });
     assert_eq!(peer["status"]["class"], "peer-gateway-conversation-read");
@@ -269,7 +269,7 @@ async fn owner_route_refuses_an_environment_invitation() {
     blocking(|| {
         let mut owner = ProductClient::connect(address, &token);
         assert_eq!(
-            owner.refused("pairing.create", json!({"enrollee": "environment"})),
+            owner.refused("pairings.create", json!({"enrollee": "environment"})),
             "invalid_request"
         );
     });
@@ -285,12 +285,12 @@ async fn owner_route_lost_create_answer_keeps_slot() {
     let token = fixture.owner_token.clone();
     blocking(|| {
         let mut owner = ProductClient::connect(address, &token);
-        let first = owner.ok("pairing.create", json!({}));
+        let first = owner.ok("pairings.create", json!({}));
         assert_eq!(
-            owner.refused("pairing.create", json!({})),
+            owner.refused("pairings.create", json!({})),
             "pairing_slot_occupied"
         );
-        let pending = owner.ok("pairing.pending", json!({}));
+        let pending = owner.ok("pairings.list", json!({}));
         let items = pending["items"].as_array().unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0]["invitationId"], invitation(&first["status"]));
@@ -301,7 +301,7 @@ async fn owner_route_lost_create_answer_keeps_slot() {
             "pending never carries a code"
         );
         let cancelled = owner.ok(
-            "pairing.cancel",
+            "pairings.cancel",
             json!({"invitationId": invitation(&first["status"])}),
         );
         assert_eq!(cancelled["phase"], "terminal");
@@ -310,10 +310,10 @@ async fn owner_route_lost_create_answer_keeps_slot() {
             cancelled["terminal"]["initiator"],
             json!({"kind": "principal", "principalId": "owner"})
         );
-        let second = owner.ok("pairing.create", json!({}));
+        let second = owner.ok("pairings.create", json!({}));
         assert_ne!(invitation(&second["status"]), invitation(&first["status"]));
         // An ended invitation is not pending; the new one is.
-        let pending = owner.ok("pairing.pending", json!({}));
+        let pending = owner.ok("pairings.list", json!({}));
         assert_eq!(
             pending["items"]
                 .as_array()
@@ -325,7 +325,7 @@ async fn owner_route_lost_create_answer_keeps_slot() {
         );
         // Status of the cancelled one still reads its first cause.
         let status = owner.ok(
-            "pairing.status",
+            "pairings.get",
             json!({"invitationId": invitation(&first["status"])}),
         );
         assert_eq!(status["terminal"]["cause"], "cancelled");
@@ -376,28 +376,28 @@ async fn owner_route_refuses_a_member_before_disclosure() {
     let address = serve_with(&fixture, true, Some(linking.clone())).await;
     let token = fixture.owner_token.clone();
     let owned =
-        blocking(|| ProductClient::connect(address, &token).ok("pairing.create", json!({})));
+        blocking(|| ProductClient::connect(address, &token).ok("pairings.create", json!({})));
     let id = invitation(&owned["status"]);
     let before = fixture.registry.pending_pairings().unwrap();
     blocking(|| {
         let mut client = ProductClient::connect(address, &member);
         for (method, params) in [
-            ("pairing.create", json!({})),
-            ("pairing.create", json!({"enrollee": "gateway"})),
-            ("pairing.create", json!({"enrollee": "environment"})),
-            ("pairing.pending", json!({})),
-            ("pairing.status", json!({"invitationId": id})),
-            ("pairing.cancel", json!({"invitationId": id})),
-            ("pairing.deny", json!({"invitationId": id})),
+            ("pairings.create", json!({})),
+            ("pairings.create", json!({"enrollee": "gateway"})),
+            ("pairings.create", json!({"enrollee": "environment"})),
+            ("pairings.list", json!({})),
+            ("pairings.get", json!({"invitationId": id})),
+            ("pairings.cancel", json!({"invitationId": id})),
+            ("pairings.deny", json!({"invitationId": id})),
             (
-                "pairing.approve",
+                "pairings.approve",
                 json!({"invitationId": id, "deviceKey": vec![7; 32]}),
             ),
-            ("pairing.setLinking", json!({"enabled": false})),
-            ("pairing.setTunnel", json!({"enabled": true})),
-            ("pairing.tunnel", json!({})),
+            ("pairings.setLinking", json!({"enabled": false})),
+            ("pairings.setTunnel", json!({"enabled": true})),
+            ("pairings.getTunnel", json!({})),
         ] {
-            assert_eq!(client.refused(method, params), "forbidden", "{method}");
+            assert_eq!(client.refused(method, params), "not_allowed", "{method}");
         }
     });
     assert_eq!(fixture.registry.pending_pairings().unwrap(), before);
@@ -405,7 +405,7 @@ async fn owner_route_refuses_a_member_before_disclosure() {
     assert!(linking.tunnels.lock().unwrap().is_empty());
     let missing = blocking(|| {
         ProductClient::connect(address, &token)
-            .refused("pairing.status", json!({"invitationId": vec![9; 16]}))
+            .refused("pairings.get", json!({"invitationId": vec![9; 16]}))
     });
     assert_eq!(missing, "pairing_not_found");
 }
@@ -421,7 +421,7 @@ async fn owner_route_approve_exact_claim_before_effect() {
     let token = fixture.owner_token.clone();
     for deny in [false, true] {
         let created =
-            blocking(|| ProductClient::connect(address, &token).ok("pairing.create", json!({})));
+            blocking(|| ProductClient::connect(address, &token).ok("pairings.create", json!({})));
         let id = invitation(&created["status"]);
         let (_, store) = pending(
             fixture.directory.path(),
@@ -443,11 +443,11 @@ async fn owner_route_approve_exact_claim_before_effect() {
         assert!(matches!(claimed, NativePairingStatus::Claimed(_)));
         blocking(|| {
             let mut owner = ProductClient::connect(address, &token);
-            let status = owner.ok("pairing.status", json!({"invitationId": id}));
+            let status = owner.ok("pairings.get", json!({"invitationId": id}));
             assert_eq!(status["phase"], "claimed");
             let key: Vec<u8> = serde_json::from_value(status["claimedDeviceKey"].clone()).unwrap();
             if deny {
-                let denied = owner.ok("pairing.deny", json!({"invitationId": id}));
+                let denied = owner.ok("pairings.deny", json!({"invitationId": id}));
                 assert_eq!(denied["phase"], "terminal");
                 assert_eq!(denied["terminal"]["cause"], "denied");
                 assert_eq!(
@@ -460,18 +460,18 @@ async fn owner_route_approve_exact_claim_before_effect() {
             other[0] ^= 1;
             assert_eq!(
                 owner.refused(
-                    "pairing.approve",
+                    "pairings.approve",
                     json!({"invitationId": id, "deviceKey": other})
                 ),
                 "pairing_conflict"
             );
             assert_eq!(
-                owner.ok("pairing.status", json!({"invitationId": id}))["phase"],
+                owner.ok("pairings.get", json!({"invitationId": id}))["phase"],
                 "claimed",
                 "a conflicting approval changes nothing"
             );
             let approved = owner.ok(
-                "pairing.approve",
+                "pairings.approve",
                 json!({"invitationId": id, "deviceKey": key}),
             );
             assert!(approved.get("activationStopped").is_none(), "{approved}");
@@ -519,17 +519,17 @@ async fn owner_route_hides_another_owners_invitation() {
     let address = serve(&fixture, true).await;
     let token = fixture.owner_token.clone();
     let owned =
-        blocking(|| ProductClient::connect(address, &token).ok("pairing.create", json!({})));
+        blocking(|| ProductClient::connect(address, &token).ok("pairings.create", json!({})));
     let id = invitation(&owned["status"]);
     let before = fixture.registry.pending_pairings().unwrap();
     blocking(|| {
         let mut other = ProductClient::connect(address, &second);
         for (method, params) in [
-            ("pairing.status", json!({"invitationId": id})),
-            ("pairing.cancel", json!({"invitationId": id})),
-            ("pairing.deny", json!({"invitationId": id})),
+            ("pairings.get", json!({"invitationId": id})),
+            ("pairings.cancel", json!({"invitationId": id})),
+            ("pairings.deny", json!({"invitationId": id})),
             (
-                "pairing.approve",
+                "pairings.approve",
                 json!({"invitationId": id, "deviceKey": vec![7; 32]}),
             ),
         ] {
@@ -544,18 +544,18 @@ async fn owner_route_hides_another_owners_invitation() {
             );
         }
         assert_eq!(
-            other.refused("pairing.status", json!({"invitationId": id})),
+            other.refused("pairings.get", json!({"invitationId": id})),
             "pairing_not_found"
         );
         // Listing shows only the caller's own enrollments.
-        assert_eq!(other.ok("pairing.pending", json!({}))["items"], json!([]));
+        assert_eq!(other.ok("pairings.list", json!({}))["items"], json!([]));
     });
     assert_eq!(fixture.registry.pending_pairings().unwrap(), before);
 }
 
 /// Row O3: an administrator whose credential does not allow what the consent
-/// grants (`conversation.read`) passes socket admission and is refused by
-/// Auth's exact consent check, as `forbidden`, with nothing created.
+/// grants (`sessions.get`) passes socket admission and is refused by
+/// Auth's exact consent check, as `not_allowed`, with nothing created.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_without_the_consent_grant_is_forbidden() {
     let fixture = Fixture::with_read(false).await;
@@ -564,10 +564,10 @@ async fn owner_route_without_the_consent_grant_is_forbidden() {
     blocking(|| {
         let mut owner = ProductClient::connect(address, &token);
         for params in [json!({}), json!({"enrollee": "gateway"})] {
-            assert_eq!(owner.refused("pairing.create", params), "forbidden");
+            assert_eq!(owner.refused("pairings.create", params), "not_allowed");
         }
         // Listing asks the same check per record; with none, nothing is shown.
-        assert_eq!(owner.ok("pairing.pending", json!({}))["items"], json!([]));
+        assert_eq!(owner.ok("pairings.list", json!({}))["items"], json!([]));
     });
     assert!(fixture.registry.pending_pairings().unwrap().is_empty());
 }
@@ -582,30 +582,30 @@ async fn owner_route_refuses_malformed_params_before_the_store() {
     blocking(|| {
         let mut owner = ProductClient::connect(address, &token);
         for (method, params) in [
-            ("pairing.create", json!({"code": "ABCD-2345"})),
-            ("pairing.create", json!({"enrollee": "admin"})),
+            ("pairings.create", json!({"code": "ABCD-2345"})),
+            ("pairings.create", json!({"enrollee": "admin"})),
             (
-                "pairing.create",
+                "pairings.create",
                 json!({"enrollee": "gateway", "grant": "sessions.change"}),
             ),
-            ("pairing.pending", json!({"all": true})),
-            ("pairing.status", json!({"invitationId": vec![1; 15]})),
-            ("pairing.status", json!({"invitationId": vec![1; 17]})),
-            ("pairing.status", json!({"invitationId": vec![256; 16]})),
-            ("pairing.status", json!({})),
+            ("pairings.list", json!({"all": true})),
+            ("pairings.get", json!({"invitationId": vec![1; 15]})),
+            ("pairings.get", json!({"invitationId": vec![1; 17]})),
+            ("pairings.get", json!({"invitationId": vec![256; 16]})),
+            ("pairings.get", json!({})),
             (
-                "pairing.cancel",
+                "pairings.cancel",
                 json!({"invitationId": vec![1; 16], "reason": "x"}),
             ),
             (
-                "pairing.approve",
+                "pairings.approve",
                 json!({"invitationId": vec![1; 16], "deviceKey": vec![1; 31]}),
             ),
-            ("pairing.approve", json!({"invitationId": vec![1; 16]})),
-            ("pairing.setLinking", json!({})),
-            ("pairing.setLinking", json!({"enabled": "yes"})),
+            ("pairings.approve", json!({"invitationId": vec![1; 16]})),
+            ("pairings.setLinking", json!({})),
+            ("pairings.setLinking", json!({"enabled": "yes"})),
             (
-                "pairing.setLinking",
+                "pairings.setLinking",
                 json!({"enabled": true, "requestId": "r"}),
             ),
         ] {
@@ -620,7 +620,7 @@ async fn owner_route_refuses_malformed_params_before_the_store() {
 }
 
 /// Row S1 (route side): without native pairing every pairing method answers
-/// `pairing_not_configured`.
+/// `not_supported`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owner_route_without_native_pairing_is_not_configured() {
     let fixture = Fixture::new().await;
@@ -629,18 +629,18 @@ async fn owner_route_without_native_pairing_is_not_configured() {
     blocking(|| {
         let mut owner = ProductClient::connect(address, &token);
         for (method, params) in [
-            ("pairing.create", json!({})),
-            ("pairing.pending", json!({})),
-            ("pairing.status", json!({"invitationId": vec![1; 16]})),
-            ("pairing.cancel", json!({"invitationId": vec![1; 16]})),
+            ("pairings.create", json!({})),
+            ("pairings.list", json!({})),
+            ("pairings.get", json!({"invitationId": vec![1; 16]})),
+            ("pairings.cancel", json!({"invitationId": vec![1; 16]})),
         ] {
-            assert_eq!(owner.refused(method, params), "pairing_not_configured");
+            assert_eq!(owner.refused(method, params), "not_supported");
         }
     });
     assert!(fixture.registry.pending_pairings().unwrap().is_empty());
 }
 
-/// Row L23 (route side): `pairing.setLinking` is answered while native
+/// Row L23 (route side): `pairings.setLinking` is answered while native
 /// pairing is off — turning it on is how it comes to run — with the caller
 /// named to the port, and each refusal said as its own code. Without a port
 /// it is unavailable.
@@ -651,7 +651,7 @@ async fn set_linking_is_answered_while_pairing_is_off() {
     let linking = Linking::answering(Ok(LinkingApply::Restarting));
     let address = serve_with(&fixture, false, Some(linking.clone())).await;
     let answer = blocking(|| {
-        ProductClient::connect(address, &token).ok("pairing.setLinking", json!({"enabled": true}))
+        ProductClient::connect(address, &token).ok("pairings.setLinking", json!({"enabled": true}))
     });
     assert_eq!(answer, json!({"enabled": true, "applies": "restarting"}));
     let asked = linking.asked();
@@ -659,24 +659,24 @@ async fn set_linking_is_answered_while_pairing_is_off() {
     assert_eq!(asked[0].0.principal_id, "owner");
     assert!(asked[0].1);
     for (error, code) in [
-        (LinkingError::Busy, "pairing_busy"),
+        (LinkingError::Busy, "busy"),
         (LinkingError::AddressInUse, "pairing_address_in_use"),
-        (LinkingError::Unavailable, "pairing_unavailable"),
-        (LinkingError::AuditUnavailable, "pairing_audit_unavailable"),
+        (LinkingError::Unavailable, "unavailable"),
+        (LinkingError::AuditUnavailable, "audit_unavailable"),
     ] {
         let address = serve_with(&fixture, false, Some(Linking::answering(Err(error)))).await;
         let refused = blocking(|| {
             ProductClient::connect(address, &token)
-                .refused("pairing.setLinking", json!({"enabled": false}))
+                .refused("pairings.setLinking", json!({"enabled": false}))
         });
         assert_eq!(refused, code);
     }
     let address = serve(&fixture, true).await;
     let refused = blocking(|| {
         ProductClient::connect(address, &token)
-            .refused("pairing.setLinking", json!({"enabled": true}))
+            .refused("pairings.setLinking", json!({"enabled": true}))
     });
-    assert_eq!(refused, "pairing_unavailable");
+    assert_eq!(refused, "unavailable");
 }
 
 /// Row A11: approval's typed stop reaches the wire, `retryable` for a
@@ -690,7 +690,7 @@ async fn owner_route_reports_activation_stops_on_the_wire() {
         let (native, stop, listener, _) = fixture.listener().await;
         let token = fixture.owner_token.clone();
         let created =
-            blocking(|| ProductClient::connect(address, &token).ok("pairing.create", json!({})));
+            blocking(|| ProductClient::connect(address, &token).ok("pairings.create", json!({})));
         let id = invitation(&created["status"]);
         let (_, store) = pending(fixture.directory.path(), "client");
         let client = NativeEnrollmentClient::new(store, RuntimeDependencies::default().clock);
@@ -710,15 +710,15 @@ async fn owner_route_reports_activation_stops_on_the_wire() {
         blocking(|| {
             let mut owner = ProductClient::connect(address, &token);
             let key =
-                owner.ok("pairing.status", json!({"invitationId": id}))["claimedDeviceKey"].clone();
+                owner.ok("pairings.get", json!({"invitationId": id}))["claimedDeviceKey"].clone();
             let approve = json!({"invitationId": id, "deviceKey": key});
-            let stopped = owner.ok("pairing.approve", approve.clone());
+            let stopped = owner.ok("pairings.approve", approve.clone());
             assert_eq!(stopped["status"]["phase"], "staging", "{stopped}");
             assert_eq!(
                 stopped["activationStopped"],
                 if retryable { "retryable" } else { "permanent" }
             );
-            let again = owner.ok("pairing.approve", approve);
+            let again = owner.ok("pairings.approve", approve);
             if retryable {
                 assert_eq!(again["status"]["phase"], "active", "{again}");
                 assert!(again.get("activationStopped").is_none());
@@ -747,9 +747,9 @@ async fn pairing_cancel_records_the_inventory_and_a_failure_still_cancels() {
     let token = fixture.owner_token.clone();
     blocking(|| {
         let mut owner = ProductClient::connect(address, &token);
-        let created = owner.ok("pairing.create", json!({}));
+        let created = owner.ok("pairings.create", json!({}));
         let id = invitation(&created["status"]);
-        let cancelled = owner.ok("pairing.cancel", json!({"invitationId": id}));
+        let cancelled = owner.ok("pairings.cancel", json!({"invitationId": id}));
         assert_eq!(cancelled["phase"], "terminal", "{cancelled}");
         assert_eq!(cancelled["terminal"]["cause"], "cancelled", "{cancelled}");
     });
@@ -757,9 +757,9 @@ async fn pairing_cancel_records_the_inventory_and_a_failure_still_cancels() {
     asked.store(false, Ordering::SeqCst);
     blocking(|| {
         let mut owner = ProductClient::connect(address, &token);
-        let created = owner.ok("pairing.create", json!({}));
+        let created = owner.ok("pairings.create", json!({}));
         let id = invitation(&created["status"]);
-        let denied = owner.ok("pairing.deny", json!({"invitationId": id}));
+        let denied = owner.ok("pairings.deny", json!({"invitationId": id}));
         assert_eq!(denied["phase"], "terminal", "{denied}");
         assert_eq!(denied["terminal"]["cause"], "denied", "{denied}");
     });
@@ -778,9 +778,9 @@ impl FenceCapture for FlagCapture {
     }
 }
 
-/// Tunnel rows T7 and T8 (route side): `pairing.setTunnel` reaches the port
+/// Tunnel rows T7 and T8 (route side): `pairings.setTunnel` reaches the port
 /// with a checked request, a hostname or token that is not one is refused
-/// before it, each refusal is its own code, and `pairing.tunnel` never
+/// before it, each refusal is its own code, and `pairings.getTunnel` never
 /// carries the token. With no tunnel running, it is off.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn set_tunnel_reaches_the_port_checked_and_the_saved_tunnel_reads_without_its_token() {
@@ -791,7 +791,7 @@ async fn set_tunnel_reaches_the_port_checked_and_the_saved_tunnel_reads_without_
     let (answer, saved) = blocking(|| {
         let mut owner = ProductClient::connect(address, &token);
         let answer = owner.ok(
-            "pairing.setTunnel",
+            "pairings.setTunnel",
             json!({
                 "enabled": true,
                 "mode": "named",
@@ -807,12 +807,12 @@ async fn set_tunnel_reaches_the_port_checked_and_the_saved_tunnel_reads_without_
             json!({"enabled": "yes"}),
         ] {
             assert_eq!(
-                owner.refused("pairing.setTunnel", params.clone()),
+                owner.refused("pairings.setTunnel", params.clone()),
                 "invalid_request",
                 "{params}"
             );
         }
-        let saved = owner.ok("pairing.tunnel", json!({}));
+        let saved = owner.ok("pairings.getTunnel", json!({}));
         (answer, saved)
     });
     assert_eq!(
@@ -834,7 +834,7 @@ async fn set_tunnel_reaches_the_port_checked_and_the_saved_tunnel_reads_without_
         })
     );
     for (error, code) in [
-        (LinkingError::Busy, "pairing_busy"),
+        (LinkingError::Busy, "busy"),
         (LinkingError::LinkingOff, "pairing_linking_off"),
         (LinkingError::TunnelIncomplete, "pairing_tunnel_incomplete"),
         (LinkingError::AddressInUse, "pairing_address_in_use"),
@@ -842,7 +842,7 @@ async fn set_tunnel_reaches_the_port_checked_and_the_saved_tunnel_reads_without_
         let address = serve_with(&fixture, false, Some(Linking::answering(Err(error)))).await;
         let refused = blocking(|| {
             ProductClient::connect(address, &token)
-                .refused("pairing.setTunnel", json!({"enabled": true}))
+                .refused("pairings.setTunnel", json!({"enabled": true}))
         });
         assert_eq!(refused, code);
     }
@@ -865,8 +865,9 @@ async fn tunnel_names_the_served_relay_and_omits_it_when_none() {
     ] {
         let linking = Linking::answering(Ok(LinkingApply::Unchanged));
         let address = serve_relaying(&fixture, false, Some(linking), relay).await;
-        let tunnel =
-            blocking(|| ProductClient::connect(address, &token).ok("pairing.tunnel", json!({})));
+        let tunnel = blocking(|| {
+            ProductClient::connect(address, &token).ok("pairings.getTunnel", json!({}))
+        });
         assert_eq!(
             tunnel.get("relay").cloned(),
             named.map(Value::from),
@@ -907,7 +908,7 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
     let address = serve(&fixture, true).await;
     blocking(|| {
         let mut surface = ProductClient::connect(address, &token);
-        let plain = surface.ok("pairing.create", json!({"enrollee":"gateway"}));
+        let plain = surface.ok("pairings.create", json!({"enrollee":"gateway"}));
         assert_eq!(plain["status"]["samePerson"], false);
         let id = invitation(&plain["status"]);
         assert!(!fixture
@@ -918,7 +919,7 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
             .unwrap()
             .intent()
             .same_person());
-        let ended = surface.ok("pairing.cancel", json!({"invitationId":id}));
+        let ended = surface.ok("pairings.cancel", json!({"invitationId":id}));
         assert_eq!(ended["samePerson"], false);
     });
     let before = fixture.registry.pending_pairings().unwrap();
@@ -927,7 +928,7 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
         let mut surface = ProductClient::connect(address, &token);
         assert_eq!(
             surface.refused(
-                "pairing.create",
+                "pairings.create",
                 json!({"enrollee":"gateway","samePerson":true})
             ),
             "pairing_ineligible"
@@ -949,7 +950,7 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
             nessa_server::cli::infrastructure::LocalGateway::connect(address, &credential).unwrap();
         let human = nessa_server::cli::application::invoke(
             &mut cli,
-            "pairing.create",
+            "pairings.create",
             json!({"enrollee":"gateway","samePerson":true}),
         )
         .unwrap();
@@ -957,13 +958,13 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
         let id = invitation(&human["status"]);
         let read = nessa_server::cli::application::invoke(
             &mut cli,
-            "pairing.status",
+            "pairings.get",
             json!({"invitationId":id}),
         )
         .unwrap();
         assert_eq!(read["samePerson"], true);
         let pending =
-            nessa_server::cli::application::invoke(&mut cli, "pairing.pending", json!({})).unwrap();
+            nessa_server::cli::application::invoke(&mut cli, "pairings.list", json!({})).unwrap();
         assert_eq!(pending["items"][0]["samePerson"], true);
         let record = fixture
             .registry
@@ -981,7 +982,7 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
         );
         let ended = nessa_server::cli::application::invoke(
             &mut cli,
-            "pairing.cancel",
+            "pairings.cancel",
             json!({"invitationId":id}),
         )
         .unwrap();
@@ -999,14 +1000,14 @@ async fn non_peer_owner_status_does_not_advertise_a_gateway_choice() {
         let address = serve(&fixture, true).await;
         blocking(|| {
             let mut owner = ProductClient::connect(address, &fixture.owner_token);
-            let created = owner.ok("pairing.create", json!({"enrollee":enrollee}));
+            let created = owner.ok("pairings.create", json!({"enrollee":enrollee}));
             assert!(created["status"].get("samePerson").is_none());
             let id = invitation(&created["status"]);
-            let read = owner.ok("pairing.status", json!({"invitationId":id}));
+            let read = owner.ok("pairings.get", json!({"invitationId":id}));
             assert!(read.get("samePerson").is_none());
-            let pending = owner.ok("pairing.pending", json!({}));
+            let pending = owner.ok("pairings.list", json!({}));
             assert!(pending["items"][0].get("samePerson").is_none());
-            let ended = owner.ok("pairing.cancel", json!({"invitationId":id}));
+            let ended = owner.ok("pairings.cancel", json!({"invitationId":id}));
             assert!(ended.get("samePerson").is_none());
         });
         fixture.gateway.shutdown().await;

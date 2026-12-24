@@ -310,7 +310,7 @@ impl Gateway {
         let begun = self
             .call(
                 window,
-                "apps.transferBegin",
+                "plugins.beginTransfer",
                 json!({"size": bytes.len(), "digest": hex::encode(Sha256::digest(bytes))}),
             )
             .await;
@@ -319,7 +319,7 @@ impl Gateway {
         for (at, part) in parts.iter().enumerate() {
             self.call(
                 window,
-                "apps.transferWrite",
+                "plugins.writeTransfer",
                 json!({
                     "transferId": id,
                     "offset": at * 32 * 1024,
@@ -334,11 +334,11 @@ impl Gateway {
 
     async fn installed(&self, window: &Window, app: &str, package: &Value) -> Value {
         let review = self
-            .call(window, "apps.review", json!({"package": package}))
+            .call(window, "plugins.review", json!({"package": package}))
             .await;
         self.call(
             window,
-            "apps.install",
+            "plugins.install",
             json!({
                 "requestId": format!("install-{app}"),
                 "package": package,
@@ -378,18 +378,18 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
     assert_eq!(installed["app"]["appId"], "notes");
     assert_eq!(installed["app"]["setup"]["step"], "live");
 
-    let listed = gateway.call(&window, "apps.installed", json!({})).await;
+    let listed = gateway.call(&window, "plugins.list", json!({})).await;
     assert_eq!(listed["apps"].as_array().unwrap().len(), 1);
     assert_eq!(listed["apps"][0]["conversations"], 3);
     assert_eq!(listed["apps"][0]["running"], 2);
 
     let read = gateway
-        .call(&window, "apps.read", json!({"appId": "notes"}))
+        .call(&window, "plugins.getPackage", json!({"appId": "notes"}))
         .await;
     assert_eq!(read["package"], notes());
 
     let held = gateway
-        .call(&window, "apps.permissions", json!({"appId": "notes"}))
+        .call(&window, "plugins.getPermissions", json!({"appId": "notes"}))
         .await;
     assert_eq!(
         held,
@@ -398,7 +398,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
     let issued = gateway
         .call(
             &window,
-            "apps.issueCredential",
+            "plugins.issueCredential",
             json!({"requestId": "i", "appId": "notes"}),
         )
         .await;
@@ -407,7 +407,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
     let stopped = gateway
         .call(
             &window,
-            "apps.stop",
+            "plugins.stopSessions",
             json!({"requestId": "s", "appId": "notes"}),
         )
         .await;
@@ -415,7 +415,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
     let revoked = gateway
         .call(
             &window,
-            "apps.revokeCredentials",
+            "plugins.revokeCredentials",
             json!({"requestId": "r", "appId": "notes"}),
         )
         .await;
@@ -423,7 +423,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
     let off = gateway
         .call(
             &window,
-            "apps.setPermission",
+            "plugins.setPermission",
             json!({
                 "requestId": "p", "appId": "notes", "permission": "chats.change", "on": false,
             }),
@@ -433,7 +433,7 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
     let pinned = gateway
         .call(
             &window,
-            "apps.setMounted",
+            "plugins.setPinned",
             json!({"requestId": "m", "appId": "notes", "sidebar": true}),
         )
         .await;
@@ -447,23 +447,23 @@ async fn spec_workarea_031_an_app_is_reviewed_installed_changed_and_removed() {
         params
     };
     let shown = gateway
-        .call(&window, "apps.update", update(json!({})))
+        .call(&window, "plugins.update", update(json!({})))
         .await;
     assert!(shown.get("app").is_none());
     assert_eq!(shown["turnedOff"], json!(["chats.change"]));
     let approved = update(json!({"reviewedDigest": shown["review"]["digest"]}));
-    let updated = gateway.call(&window, "apps.update", approved).await;
+    let updated = gateway.call(&window, "plugins.update", approved).await;
     assert_eq!(updated["app"]["packageVersion"], "1.1.0");
 
     let gone = gateway
         .call(
             &window,
-            "apps.uninstall",
+            "plugins.uninstall",
             json!({"requestId": "g", "appId": "notes"}),
         )
         .await;
     assert_eq!(gone["appId"], "notes");
-    let listed = gateway.call(&window, "apps.installed", json!({})).await;
+    let listed = gateway.call(&window, "plugins.list", json!({})).await;
     assert_eq!(listed, json!({"apps": []}));
 }
 
@@ -472,15 +472,19 @@ async fn spec_workarea_031_a_team_approves_a_version_and_blocks_a_source() {
     let gateway = gateway();
     let window = gateway.window();
     let review = gateway
-        .call(&window, "apps.review", json!({"package": notes()}))
+        .call(&window, "plugins.review", json!({"package": notes()}))
         .await;
     let approve = json!({
         "requestId": "a", "appId": "notes", "digest": review["digest"],
         "approved": true, "package": notes(),
     });
-    let changed = gateway.call(&window, "apps.approveVersion", approve).await;
+    let changed = gateway
+        .call(&window, "plugins.setVersionApproved", approve)
+        .await;
     assert_eq!(changed["changed"], true);
-    let catalogue = gateway.call(&window, "apps.catalogue", json!({})).await;
+    let catalogue = gateway
+        .call(&window, "plugins.listCatalog", json!({}))
+        .await;
     let offered = |entries: &Value| {
         entries["entries"]
             .as_array()
@@ -490,24 +494,30 @@ async fn spec_workarea_031_a_team_approves_a_version_and_blocks_a_source() {
     };
     assert!(offered(&catalogue));
     let asked_for = json!({"appId": "notes", "digest": review["digest"]});
-    let read = gateway.call(&window, "apps.catalogueRead", asked_for).await;
+    let read = gateway
+        .call(&window, "plugins.getCatalogPackage", asked_for)
+        .await;
     assert_eq!(read["package"], notes());
 
     gateway.installed(&window, "notes", &notes()).await;
     let block = json!({"requestId": "b", "source": "example.com", "blocked": true});
-    let blocked = gateway.call(&window, "apps.blockSource", block).await;
+    let blocked = gateway
+        .call(&window, "plugins.setSourceBlocked", block)
+        .await;
     assert_eq!(blocked["ended"], json!(["notes"]));
     let again = json!({
         "requestId": "again", "package": notes(), "reviewedDigest": review["digest"],
     });
     assert_eq!(
-        gateway.refused(&window, "apps.install", again).await,
-        ("app_blocked", Happened::No)
+        gateway.refused(&window, "plugins.install", again).await,
+        ("plugin_blocked", Happened::No)
     );
     let other = json!({"requestId": "b", "source": "other.com", "blocked": true});
     assert_eq!(
-        gateway.refused(&window, "apps.blockSource", other).await,
-        ("app_request_conflict", Happened::No)
+        gateway
+            .refused(&window, "plugins.setSourceBlocked", other)
+            .await,
+        ("request_reused", Happened::No)
     );
 }
 
@@ -518,14 +528,16 @@ async fn spec_workarea_032_what_one_window_sends_no_other_can_name() {
     let transfer = gateway.send(&mine, notes().to_string().as_bytes()).await;
     let review = json!({"transfer": transfer});
     assert_eq!(
-        gateway.refused(&other, "apps.review", review.clone()).await,
-        ("app_transfer_not_found", Happened::No)
+        gateway
+            .refused(&other, "plugins.review", review.clone())
+            .await,
+        ("plugin_transfer_not_found", Happened::No)
     );
-    let found = gateway.call(&mine, "apps.review", review.clone()).await;
+    let found = gateway.call(&mine, "plugins.review", review.clone()).await;
     assert_eq!(found["appId"], "notes");
     assert_eq!(
-        gateway.refused(&mine, "apps.review", review).await,
-        ("app_transfer_not_found", Happened::No)
+        gateway.refused(&mine, "plugins.review", review).await,
+        ("plugin_transfer_not_found", Happened::No)
     );
 }
 
@@ -536,13 +548,15 @@ async fn spec_workarea_032_an_answer_past_one_frame_is_read_back_in_parts() {
     let page = vec![b'x'; 700 * 1024];
     let sent = gateway.send(&window, &page).await;
     let starter = json!({"appId": "big", "packageVersion": "1.0.0", "pageTransfer": sent});
-    let made = gateway.call(&window, "apps.starter", starter).await;
+    let made = gateway
+        .call(&window, "plugins.createStarter", starter)
+        .await;
     assert!(made.get("package").is_none());
     let (transfer, size) = (&made["transfer"]["transferId"], &made["transfer"]["size"]);
     let mut bytes = Vec::new();
     while (bytes.len() as u64) < size.as_u64().unwrap() {
         let part = json!({"transferId": transfer, "offset": bytes.len(), "maxBytes": 32 * 1024});
-        let part = gateway.call(&window, "apps.transferRead", part).await;
+        let part = gateway.call(&window, "plugins.readTransfer", part).await;
         bytes.extend(STANDARD.decode(part["data"].as_str().unwrap()).unwrap());
     }
     assert_eq!(
@@ -558,11 +572,11 @@ async fn spec_workarea_032_an_answer_past_one_frame_is_read_back_in_parts() {
         gateway
             .refused(
                 &window,
-                "apps.transferRead",
+                "plugins.readTransfer",
                 json!({"transferId": transfer, "offset": 0, "maxBytes": 1}),
             )
             .await,
-        ("app_transfer_not_found", Happened::No)
+        ("plugin_transfer_not_found", Happened::No)
     );
 }
 
@@ -576,8 +590,10 @@ async fn spec_workarea_032_what_a_window_sent_goes_with_it() {
         }
         let full = json!({"size": 2, "digest": "0".repeat(64)});
         assert_eq!(
-            gateway.refused(&window, "apps.transferBegin", full).await,
-            ("app_transfer_capacity", Happened::No)
+            gateway
+                .refused(&window, "plugins.beginTransfer", full)
+                .await,
+            ("plugin_transfer_limit_reached", Happened::No)
         );
     }
 }
@@ -587,69 +603,79 @@ async fn spec_workarea_033_a_refusal_says_whether_anything_happened() {
     let gateway = gateway();
     let window = gateway.window();
     let digest = gateway
-        .call(&window, "apps.review", json!({"package": notes()}))
+        .call(&window, "plugins.review", json!({"package": notes()}))
         .await["digest"]
         .clone();
     let install = |request: &str, digest: &Value| json!({"requestId": request, "package": notes(), "reviewedDigest": digest});
     *gateway.chats.no_agent.lock().unwrap() = true;
     assert_eq!(
         gateway
-            .refused(&window, "apps.install", install("i", &digest))
+            .refused(&window, "plugins.install", install("i", &digest))
             .await,
-        ("app_conversations_unavailable", Happened::No)
+        ("unavailable", Happened::No)
     );
     *gateway.chats.no_agent.lock().unwrap() = false;
     let stale = json!("0".repeat(64));
     assert_eq!(
         gateway
-            .refused(&window, "apps.install", install("i", &stale))
+            .refused(&window, "plugins.install", install("i", &stale))
             .await,
-        ("app_review_stale", Happened::No)
+        ("plugin_review_stale", Happened::No)
     );
     *gateway.chats.projects_fail.lock().unwrap() = true;
     assert_eq!(
         gateway
-            .refused(&window, "apps.install", install("i", &digest))
+            .refused(&window, "plugins.install", install("i", &digest))
             .await,
-        ("app_conversations_unavailable", Happened::Unknown)
+        ("unavailable", Happened::Unknown)
     );
     *gateway.chats.projects_fail.lock().unwrap() = false;
     gateway
-        .call(&window, "apps.install", install("i", &digest))
+        .call(&window, "plugins.install", install("i", &digest))
         .await;
 
     let notes = |request: &str| json!({"requestId": request, "appId": "notes"});
     let absent = json!({"requestId": "r", "appId": "absent"});
-    for method in ["apps.uninstall", "apps.stop", "apps.issueCredential"] {
+    for method in [
+        "plugins.uninstall",
+        "plugins.stopSessions",
+        "plugins.issueCredential",
+    ] {
         assert_eq!(
             gateway.refused(&window, method, absent.clone()).await,
-            ("app_not_installed", Happened::No),
+            ("plugin_not_installed", Happened::No),
             "{method}"
         );
     }
     assert_eq!(
         gateway
-            .refused(&window, "apps.issueCredential", notes("used"))
+            .refused(&window, "plugins.issueCredential", notes("used"))
             .await,
-        ("app_credential_conflict", Happened::Unknown)
+        ("plugin_credential_conflict", Happened::Unknown)
     );
     *gateway.chats.lost.lock().unwrap() = true;
-    for method in ["apps.uninstall", "apps.stop", "apps.revokeCredentials"] {
+    for method in [
+        "plugins.uninstall",
+        "plugins.stopSessions",
+        "plugins.revokeCredentials",
+    ] {
         assert_eq!(
             gateway.refused(&window, method, notes("lost")).await,
-            ("app_conversations_unavailable", Happened::Unknown),
+            ("unavailable", Happened::Unknown),
             "{method}"
         );
     }
     let block = json!({"requestId": "b", "source": "example.com", "blocked": true});
     assert_eq!(
-        gateway.refused(&window, "apps.blockSource", block).await,
-        ("app_conversations_unavailable", Happened::Unknown)
+        gateway
+            .refused(&window, "plugins.setSourceBlocked", block)
+            .await,
+        ("unavailable", Happened::Unknown)
     );
     *gateway.audit.0.lock().unwrap() = true;
     assert_eq!(
         gateway
-            .refused(&window, "apps.revokeCredentials", notes("unrecorded"))
+            .refused(&window, "plugins.revokeCredentials", notes("unrecorded"))
             .await
             .1,
         Happened::Unknown
@@ -662,50 +688,56 @@ async fn spec_workarea_033_what_is_not_well_formed_is_refused_before_anything() 
     let window = gateway.window();
     let digest = "a".repeat(64);
     for (method, params) in [
-        ("apps.installed", json!({"app": "x"})),
-        ("apps.read", json!({"appId": "No Such"})),
-        ("apps.review", json!({})),
+        ("plugins.list", json!({"app": "x"})),
+        ("plugins.getPackage", json!({"appId": "No Such"})),
+        ("plugins.review", json!({})),
         (
-            "apps.review",
+            "plugins.review",
             json!({"package": notes(), "transfer": "0".repeat(36)}),
         ),
         (
-            "apps.starter",
+            "plugins.createStarter",
             json!({"appId": "a", "packageVersion": "1", "server": "node", "page": "eA=="}),
         ),
-        ("apps.stop", json!({"requestId": "", "appId": "notes"})),
         (
-            "apps.revokeCredentials",
+            "plugins.stopSessions",
+            json!({"requestId": "", "appId": "notes"}),
+        ),
+        (
+            "plugins.revokeCredentials",
             json!({"requestId": "r".repeat(129), "appId": "notes"}),
         ),
         (
-            "apps.uninstall",
+            "plugins.uninstall",
             json!({"requestId": "r".repeat(257), "appId": "notes"}),
         ),
         (
-            "apps.update",
+            "plugins.update",
             json!({"requestId": "u", "package": notes(), "turnedOff": []}),
         ),
         (
-            "apps.approveVersion",
+            "plugins.setVersionApproved",
             json!({"requestId": "a", "appId": "notes", "digest": digest, "approved": true}),
         ),
         (
-            "apps.approveVersion",
+            "plugins.setVersionApproved",
             json!({
                 "requestId": "a", "appId": "notes", "digest": digest, "approved": false,
                 "package": notes(),
             }),
         ),
         (
-            "apps.catalogueRead",
+            "plugins.getCatalogPackage",
             json!({"appId": "notes", "digest": "A".repeat(64)}),
         ),
         (
-            "apps.blockSource",
+            "plugins.setSourceBlocked",
             json!({"requestId": "b", "source": "not a domain", "blocked": true}),
         ),
-        ("apps.transferBegin", json!({"size": 0, "digest": digest})),
+        (
+            "plugins.beginTransfer",
+            json!({"size": 0, "digest": digest}),
+        ),
     ] {
         assert_eq!(
             gateway.refused(&window, method, params.clone()).await,
@@ -724,12 +756,15 @@ async fn spec_workarea_033_a_gateway_that_keeps_no_apps_says_so() {
     };
     let way_in = WayIn::new(area.routes(), StandInWire::default());
     for (method, params) in [
-        ("apps.installed", json!({})),
-        ("apps.catalogue", json!({})),
-        ("apps.read", json!({"appId": "notes"})),
-        ("apps.stop", json!({"requestId": "s", "appId": "notes"})),
+        ("plugins.list", json!({})),
+        ("plugins.listCatalog", json!({})),
+        ("plugins.getPackage", json!({"appId": "notes"})),
         (
-            "apps.transferBegin",
+            "plugins.stopSessions",
+            json!({"requestId": "s", "appId": "notes"}),
+        ),
+        (
+            "plugins.beginTransfer",
             json!({"size": 1, "digest": "a".repeat(64)}),
         ),
     ] {
@@ -737,7 +772,7 @@ async fn spec_workarea_033_a_gateway_that_keeps_no_apps_says_so() {
         let Told::Refusal(refusal) = told else {
             panic!("{method} was answered");
         };
-        assert_eq!(refusal.code, "apps_not_configured", "{method}");
+        assert_eq!(refusal.code, "not_supported", "{method}");
         assert_eq!(refusal.happened, Happened::No, "{method}");
     }
 }
@@ -786,12 +821,12 @@ async fn spec_workarea_034_an_always_allowed_app_is_listed_until_it_is_taken_bac
     });
     let ask = |method: &'static str, params: Value| on_trust(Some(trusts.clone()), method, params);
     assert_eq!(
-        ask("apps.trusted", json!({})).await,
+        ask("plugins.listTrusted", json!({})).await,
         Told::Answer(json!({"servers": ["figma"]}))
     );
     for applied in [true, false] {
         assert_eq!(
-            ask("apps.untrust", untrust("figma")).await,
+            ask("plugins.revokeTrust", untrust("figma")).await,
             Told::Answer(json!({"requestId": "u", "applied": applied}))
         );
     }
@@ -808,13 +843,8 @@ async fn spec_workarea_034_an_untrust_that_did_not_answer_may_have_happened() {
         ..Trusts::default()
     });
     for (trusts, params, code, happened) in [
-        (
-            Some(lost),
-            untrust("figma"),
-            "temporarily_unavailable",
-            Happened::Unknown,
-        ),
-        (None, untrust("figma"), "unknown_method", Happened::No),
+        (Some(lost), untrust("figma"), "busy", Happened::Unknown),
+        (None, untrust("figma"), "not_supported", Happened::No),
         (
             Some(Arc::default()),
             untrust(""),
@@ -822,7 +852,7 @@ async fn spec_workarea_034_an_untrust_that_did_not_answer_may_have_happened() {
             Happened::No,
         ),
     ] {
-        let Told::Refusal(refusal) = on_trust(trusts, "apps.untrust", params).await else {
+        let Told::Refusal(refusal) = on_trust(trusts, "plugins.revokeTrust", params).await else {
             panic!("{code} expected");
         };
         assert_eq!((refusal.code, refusal.happened), (code, happened));

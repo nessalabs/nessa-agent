@@ -112,7 +112,7 @@ const refused = (error: unknown): PlaceFailure | undefined =>
   error instanceof ChannelCreationError
     ? error.reason === "place-changed"
       ? "changed"
-      : error.reason === "box-not-found" || error.reason === "forbidden"
+      : error.reason === "box-not-found" || error.reason === "not_allowed"
         ? "refused"
         : undefined
     : undefined

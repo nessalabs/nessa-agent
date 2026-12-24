@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { ConversationView } from "@nessa/client/internal"
+import type { SessionView } from "@nessa/client/internal"
 import { listedModels, otherModel } from "../pages/listed-models.ts"
 import {
   advancedMode,
@@ -43,7 +43,7 @@ export default story(
       "seed failed model control chat",
       abort,
     )
-    const before = await client.sessions.get({ conversationId })
+    const before = await client.sessions.get({ sessionId: conversationId })
     const listed = await listedModels(client)
     const current = listed.find(
       (row) => row.agent === "codex" && row.modelId === before.runtime?.model,
@@ -57,7 +57,7 @@ export default story(
       await closeSettings(window.page, abort)
       const dock = await openChat(window.page, conversationId)
 
-      let latest: ConversationView | null = null
+      let latest: SessionView | null = null
       const stop = new AbortController()
       const following = (async () => {
         const { signal } = stop
@@ -86,7 +86,7 @@ export default story(
         let answer: string
         try {
           answer = await client.sessions
-            .setModel({ conversationId, model: target.modelId })
+            .setModel({ sessionId: conversationId, model: target.modelId })
             .then(
               () => "applied",
               (error: { readonly code?: string; readonly message?: string }) =>
@@ -152,7 +152,7 @@ export default story(
       writeFileSync(resumeFault, "")
       try {
         const answer = await client.sessions
-          .setModel({ conversationId, model: target.modelId })
+          .setModel({ sessionId: conversationId, model: target.modelId })
           .then(
             () => "applied",
             (error: { readonly code?: string; readonly message?: string }) =>
@@ -163,7 +163,9 @@ export default story(
 
         const settled = await waitFor(
           async () => {
-            const view = await client.sessions.get({ conversationId }).catch(() => null)
+            const view = await client.sessions
+              .get({ sessionId: conversationId })
+              .catch(() => null)
             return view !== null &&
               view.modelChange === undefined &&
               view.messages.every((each) => isEnded(each.status)) &&

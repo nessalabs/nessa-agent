@@ -178,7 +178,7 @@ export default story(
           assumption: 0,
         },
       })
-      const rule = (await client.sessions.list()).conversations.find(
+      const rule = (await client.sessions.list()).items.find(
         (each) => each.ask?.askId === asked.askId,
       )?.ask
       assert.ok(rule, "the rule question is asked")
@@ -276,17 +276,17 @@ export default story(
         "the switch in the window lets the helper send an ask back",
       )
       const lintDecision = async () =>
-        (
-          await client.sessions.listDecisions({ conversationId: lintChat })
-        ).decisions.find((each) => each.outcome?.state === "returned")
+        (await client.sessions.listDecisions({ sessionId: lintChat })).items.find(
+          (each) => each.outcome?.state === "returned",
+        )
       const lint = await lintDecision()
       assert.ok(lint)
       assert.equal(lint.outcome?.settledBy, "helper")
       assert.equal(lint.canShowAnyway, true)
       await waitFor(
         async () =>
-          (await client.sessions.get({ conversationId: lintChat })).messages.find(
-            (each) => each.userText.includes(`[Decision helper] ${LINT_REASON}`),
+          (await client.sessions.get({ sessionId: lintChat })).messages.find((each) =>
+            each.userText.includes(`[Decision helper] ${LINT_REASON}`),
           )?.status,
         isEnded,
         abort,

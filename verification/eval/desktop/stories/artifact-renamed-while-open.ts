@@ -22,7 +22,7 @@ export default story(
       "world.window.chromium",
       "world.window.host",
       "agent.mock",
-      "artifact.library",
+      "artifacts.list",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -49,11 +49,11 @@ export default story(
     await chooseLayout(page, "Issues")
     const rename = (artifactId: string, expectedName: string, name: string) =>
       owner.artifacts.rename(
-        { artifactId, expectedName, name },
+        { artifactId, ifName: expectedName, name },
         { requestId: randomUUID() },
       )
     const [published] = (await libraryRows(owner)).rows
-    assert.ok(published?.conversationId)
+    assert.ok(published?.sessionId)
     await openLibraryPlace(page)
     await openCard(page, "plan.md")
     await inFront("Plan")
@@ -68,7 +68,7 @@ export default story(
 
     const made = (await libraryRows(owner)).rows.find((row) => row.name === "Untitled.md")
     assert.ok(made)
-    assert.equal(made.conversationId, undefined, "it is in no chat")
+    assert.equal(made.sessionId, undefined, "it is in no chat")
     await rename(made.artifactId, "Untitled.md", "Lisbon.md")
     await inFront("Lisbon")
     await rename(made.artifactId, "Lisbon.md", "Porto.md")

@@ -15,7 +15,7 @@ export default story(
     const review = await install(owner, "exact", FULL)
     assert.deepEqual(review.requestedCapabilities, ["chats.read", "chats.change"])
     const issued = await owner.plugins.issueCredential(
-      { appId: "exact" },
+      { pluginId: "exact" },
       { requestId: randomUUID() },
     )
     assert.deepEqual(issued.capabilities, ["chats.read", "chats.change"])

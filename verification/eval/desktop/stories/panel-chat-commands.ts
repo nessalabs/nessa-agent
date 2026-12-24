@@ -42,7 +42,7 @@ export default story(
       "ask",
     )
     const title = "Panel commands chat"
-    await client.sessions.rename({ conversationId, title })
+    await client.sessions.rename({ sessionId: conversationId, title })
 
     const hostWindow = await people.owner.window("chromium", { host: "desktop" })
     const credential = readFileSync(served.appTokenFile, "utf8").trim()
@@ -68,8 +68,8 @@ export default story(
         .click({ timeout: STEP_MS })
 
       const send = async (text: string) => {
-        const view = await client.sessions.get({ conversationId })
-        const seen = new Set(view.messages.map((message) => message.executionId))
+        const view = await client.sessions.get({ sessionId: conversationId })
+        const seen = new Set(view.messages.map((message) => message.turnId))
         await panel.locator(PANEL_COMPOSER).click({ timeout: STEP_MS })
         await panel.keyboard.type(text)
         await panel.keyboard.press("Enter")
@@ -158,8 +158,8 @@ export default story(
         .click({ timeout: STEP_MS })
       const stopped = await waitFor(
         async () => {
-          const view = await client.sessions.get({ conversationId })
-          return view.messages.find((message) => !beforeStop.has(message.executionId))
+          const view = await client.sessions.get({ sessionId: conversationId })
+          return view.messages.find((message) => !beforeStop.has(message.turnId))
         },
         (turn) => isEnded(turn?.status),
         abort,

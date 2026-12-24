@@ -4,11 +4,11 @@ use serde_json::Value;
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SessionChallenge {
+pub struct ConnectionChallenge {
     pub min_version: u64,
     pub max_version: u64,
     pub nonce: String,
-    pub expires_at: u64,
+    pub expires_at_seconds: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -44,7 +44,7 @@ pub struct ProductSurface {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SessionAuthenticateParams {
+pub struct ConnectionAuthenticateParams {
     pub min_version: u64,
     pub max_version: u64,
     pub nonce: String,
@@ -54,7 +54,7 @@ pub struct SessionAuthenticateParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProductSessionReady {
+pub struct ConnectionReady {
     pub version: u64,
     pub gateway_id: String,
     pub build_version: String,
@@ -64,7 +64,7 @@ pub struct ProductSessionReady {
     pub credential_id: String,
     pub audience_id: String,
     #[serde(deserialize_with = "Option::deserialize")]
-    pub expires_at: Option<u64>,
+    pub expires_at_seconds: Option<u64>,
     pub complete: bool,
     pub grants: Vec<ProductGrant>,
     pub methods: Vec<String>,
@@ -82,7 +82,7 @@ pub struct ProductGrant {
     pub resource: ProductResource,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum SessionCloseReason {
+pub enum ConnectionCloseReason {
     #[serde(rename = "authentication_failed")]
     AuthenticationFailed,
     #[serde(rename = "credential_revoked")]
@@ -112,7 +112,7 @@ pub enum SessionCloseReason {
     #[serde(rename = "guest_ended")]
     GuestEnded,
 }
-impl SessionCloseReason {
+impl ConnectionCloseReason {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::AuthenticationFailed => "authentication_failed",
@@ -132,7 +132,7 @@ impl SessionCloseReason {
         }
     }
 }
-impl SessionCloseReason {
+impl ConnectionCloseReason {
     pub fn web_socket_code(self) -> u16 {
         match self {
             Self::AuthenticationFailed => 4001,
@@ -172,15 +172,15 @@ impl SessionCloseReason {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SessionTermination {
-    pub code: SessionCloseReason,
+pub struct ConnectionEnded {
+    pub code: ConnectionCloseReason,
     pub retryable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_after_ms: Option<u64>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationAgentExit {
+pub struct SessionAgentExit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -209,15 +209,15 @@ pub enum ArtifactSourceKind {
     Lease,
     #[serde(rename = "person")]
     Person,
-    #[serde(rename = "app")]
-    App,
+    #[serde(rename = "plugin")]
+    Plugin,
 }
 impl ArtifactSourceKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Lease => "lease",
             Self::Person => "person",
-            Self::App => "app",
+            Self::Plugin => "plugin",
         }
     }
 }
@@ -228,7 +228,7 @@ pub struct ArtifactSource {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<String>,
+    pub plugin: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ArtifactActorKind {
@@ -254,7 +254,7 @@ pub struct ArtifactActor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub execution_id: Option<String>,
+    pub turn_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
 }
@@ -326,7 +326,7 @@ pub struct ArtifactCommentReply {
     pub reply_id: ArtifactCommentId,
     pub author: ArtifactActor,
     pub text: String,
-    pub created_at: u64,
+    pub created_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -339,7 +339,7 @@ pub struct ArtifactComment {
     pub outdated: bool,
     pub author: ArtifactActor,
     pub text: String,
-    pub created_at: u64,
+    pub created_at_ms: u64,
     pub replies: Vec<ArtifactCommentReply>,
     pub reply_count: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -349,34 +349,34 @@ pub struct ArtifactComment {
 pub type ArtifactCommentCursor = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactCommentsResult {
+pub struct ArtifactsListCommentsResult {
     pub artifact_id: ArtifactId,
-    pub comments: Vec<ArtifactComment>,
+    pub items: Vec<ArtifactComment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ArtifactCommentCursor>,
-    pub change: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationQuestionEntry {
-    pub question: String,
+pub struct SessionQuestionEntry {
+    pub question_set_id: String,
     pub message: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationArtifact {
+pub struct SessionArtifact {
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
     pub source: ArtifactSource,
     pub actor: ArtifactActor,
-    pub recorded_at: u64,
+    pub recorded_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub execution_id: Option<String>,
+    pub turn_id: Option<String>,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub digest: String,
-    pub mime_type: String,
+    pub media_type: String,
     pub size: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment_id: Option<ArtifactCommentId>,
@@ -421,7 +421,7 @@ pub struct OwnerAsk {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OwnerAskRuleRef {
     pub id: String,
-    pub rev: u64,
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -455,15 +455,15 @@ pub struct OwnerAskChoice {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationPlanProgress {
+pub struct SessionPlanProgress {
     pub completed: u64,
     pub in_progress: u64,
     pub total: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSummary {
-    pub conversation_id: String,
+pub struct SessionSummary {
+    pub session_id: String,
     #[serde(deserialize_with = "Option::deserialize")]
     pub title: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -474,18 +474,18 @@ pub struct ConversationSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running_since_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plan: Option<ConversationPlanProgress>,
+    pub plan: Option<SessionPlanProgress>,
     pub archived: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<OwnerAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub questions: Option<Vec<ConversationQuestionEntry>>,
+    pub questions: Option<Vec<SessionQuestionEntry>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationMutationResult {
+pub struct SessionMutationResult {
     pub request_id: String,
     pub applied: bool,
 }
@@ -497,18 +497,18 @@ pub struct McpRemoteErrorDetails {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ReferenceKind {
-    #[serde(rename = "chat")]
-    Chat,
+    #[serde(rename = "session")]
+    Session,
 }
 impl ReferenceKind {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Chat => "chat",
+            Self::Session => "session",
         }
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ConversationErrorCode {
+pub enum SessionErrorCode {
     #[serde(rename = "agent_not_configured")]
     AgentNotConfigured,
     #[serde(rename = "agent_unsupported")]
@@ -537,38 +537,34 @@ pub enum ConversationErrorCode {
     AgentSignInRequired,
     #[serde(rename = "agent_unavailable")]
     AgentUnavailable,
-    #[serde(rename = "approval_request_conflict")]
-    ApprovalRequestConflict,
+    #[serde(rename = "request_reused")]
+    RequestReused,
     #[serde(rename = "turn_running")]
     TurnRunning,
-    #[serde(rename = "conversations_not_configured")]
-    ConversationsNotConfigured,
-    #[serde(rename = "unknown_method")]
-    UnknownMethod,
+    #[serde(rename = "not_supported")]
+    NotSupported,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "conversation_not_found")]
-    ConversationNotFound,
-    #[serde(rename = "conversation_capacity")]
-    ConversationCapacity,
-    #[serde(rename = "conversation_closed")]
-    ConversationClosed,
-    #[serde(rename = "conversation_configuration_changed")]
-    ConversationConfigurationChanged,
-    #[serde(rename = "conversation_state_unreadable")]
-    ConversationStateUnreadable,
+    #[serde(rename = "session_not_found")]
+    SessionNotFound,
+    #[serde(rename = "session_limit_reached")]
+    SessionLimitReached,
+    #[serde(rename = "session_closed")]
+    SessionClosed,
+    #[serde(rename = "session_setup_changed")]
+    SessionSetupChanged,
+    #[serde(rename = "session_unreadable")]
+    SessionUnreadable,
     #[serde(rename = "deferred_source_unavailable")]
     DeferredSourceUnavailable,
     #[serde(rename = "deferred_source_changed")]
     DeferredSourceChanged,
-    #[serde(rename = "conversation_storage_unavailable")]
-    ConversationStorageUnavailable,
-    #[serde(rename = "temporarily_unavailable")]
-    TemporarilyUnavailable,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "busy")]
+    Busy,
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
-    #[serde(rename = "submission_conflict")]
-    SubmissionConflict,
     #[serde(rename = "submission_unresolved")]
     SubmissionUnresolved,
     #[serde(rename = "stale_permission")]
@@ -585,10 +581,8 @@ pub enum ConversationErrorCode {
     AttachmentNotFound,
     #[serde(rename = "attachment_unavailable")]
     AttachmentUnavailable,
-    #[serde(rename = "attachment_capacity")]
-    AttachmentCapacity,
-    #[serde(rename = "attachment_storage_unavailable")]
-    AttachmentStorageUnavailable,
+    #[serde(rename = "attachment_limit_reached")]
+    AttachmentLimitReached,
     #[serde(rename = "attachment_cleanup_unavailable")]
     AttachmentCleanupUnavailable,
     #[serde(rename = "upload_ticket_invalid")]
@@ -599,18 +593,18 @@ pub enum ConversationErrorCode {
     UnsupportedImage,
     #[serde(rename = "image_too_large")]
     ImageTooLarge,
-    #[serde(rename = "conversation_deleted")]
-    ConversationDeleted,
-    #[serde(rename = "conversation_erasure_incomplete")]
-    ConversationErasureIncomplete,
+    #[serde(rename = "session_deleted")]
+    SessionDeleted,
+    #[serde(rename = "session_erase_incomplete")]
+    SessionEraseIncomplete,
     #[serde(rename = "mcp_app_unknown")]
     McpAppUnknown,
     #[serde(rename = "mcp_server_mismatch")]
     McpServerMismatch,
     #[serde(rename = "mcp_tool_not_for_app")]
     McpToolNotForApp,
-    #[serde(rename = "mcp_session_unavailable")]
-    McpSessionUnavailable,
+    #[serde(rename = "mcp_server_unavailable")]
+    McpServerUnavailable,
     #[serde(rename = "mcp_approval_denied")]
     McpApprovalDenied,
     #[serde(rename = "mcp_approval_expired")]
@@ -635,14 +629,12 @@ pub enum ConversationErrorCode {
     CapabilitiesRefused,
     #[serde(rename = "share_target_not_paired")]
     ShareTargetNotPaired,
-    #[serde(rename = "share_grant_changed")]
-    ShareGrantChanged,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "share_comment_only")]
     ShareCommentOnly,
-    #[serde(rename = "idempotency_conflict")]
-    IdempotencyConflict,
-    #[serde(rename = "message_quota_exceeded")]
-    MessageQuotaExceeded,
+    #[serde(rename = "note_limit_reached")]
+    NoteLimitReached,
     #[serde(rename = "drive_policy_unenforceable")]
     DrivePolicyUnenforceable,
     #[serde(rename = "revoked")]
@@ -651,10 +643,10 @@ pub enum ConversationErrorCode {
     RevokedAfterSave,
     #[serde(rename = "unavailable_after_save")]
     UnavailableAfterSave,
-    #[serde(rename = "channel_not_found")]
-    ChannelNotFound,
-    #[serde(rename = "app_limit_reached")]
-    AppLimitReached,
+    #[serde(rename = "project_not_found")]
+    ProjectNotFound,
+    #[serde(rename = "plugin_limit_reached")]
+    PluginLimitReached,
     #[serde(rename = "profile_required")]
     ProfileRequired,
     #[serde(rename = "profile_not_usable")]
@@ -665,12 +657,8 @@ pub enum ConversationErrorCode {
     SandboxResetDenied,
     #[serde(rename = "model_account_missing")]
     ModelAccountMissing,
-    #[serde(rename = "method_unavailable")]
-    MethodUnavailable,
     #[serde(rename = "artifact_not_found")]
     ArtifactNotFound,
-    #[serde(rename = "stale_version")]
-    StaleVersion,
     #[serde(rename = "replace_required")]
     ReplaceRequired,
     #[serde(rename = "edit_not_found")]
@@ -679,12 +667,12 @@ pub enum ConversationErrorCode {
     EditAmbiguous,
     #[serde(rename = "not_a_document")]
     NotADocument,
-    #[serde(rename = "version_cap")]
-    VersionCap,
-    #[serde(rename = "quota")]
-    Quota,
-    #[serde(rename = "outputs_full")]
-    OutputsFull,
+    #[serde(rename = "version_limit_reached")]
+    VersionLimitReached,
+    #[serde(rename = "artifact_limit_reached")]
+    ArtifactLimitReached,
+    #[serde(rename = "output_limit_reached")]
+    OutputLimitReached,
     #[serde(rename = "comment_target_gone")]
     CommentTargetGone,
     #[serde(rename = "rate_limited")]
@@ -701,10 +689,8 @@ pub enum ConversationErrorCode {
     AskNotSettled,
     #[serde(rename = "rule_not_found")]
     RuleNotFound,
-    #[serde(rename = "rule_stale")]
-    RuleStale,
-    #[serde(rename = "stale_rule_basis")]
-    StaleRuleBasis,
+    #[serde(rename = "rule_basis_moved")]
+    RuleBasisMoved,
     #[serde(rename = "rule_limit_reached")]
     RuleLimitReached,
     #[serde(rename = "rule_question_not_allowed")]
@@ -712,7 +698,7 @@ pub enum ConversationErrorCode {
     #[serde(rename = "ask_not_returned")]
     AskNotReturned,
 }
-impl ConversationErrorCode {
+impl SessionErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::AgentNotConfigured => "agent_not_configured",
@@ -729,22 +715,20 @@ impl ConversationErrorCode {
             Self::ModelChangeUncertain => "model_change_uncertain",
             Self::AgentSignInRequired => "agent_sign_in_required",
             Self::AgentUnavailable => "agent_unavailable",
-            Self::ApprovalRequestConflict => "approval_request_conflict",
+            Self::RequestReused => "request_reused",
             Self::TurnRunning => "turn_running",
-            Self::ConversationsNotConfigured => "conversations_not_configured",
-            Self::UnknownMethod => "unknown_method",
+            Self::NotSupported => "not_supported",
             Self::InvalidRequest => "invalid_request",
-            Self::ConversationNotFound => "conversation_not_found",
-            Self::ConversationCapacity => "conversation_capacity",
-            Self::ConversationClosed => "conversation_closed",
-            Self::ConversationConfigurationChanged => "conversation_configuration_changed",
-            Self::ConversationStateUnreadable => "conversation_state_unreadable",
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionLimitReached => "session_limit_reached",
+            Self::SessionClosed => "session_closed",
+            Self::SessionSetupChanged => "session_setup_changed",
+            Self::SessionUnreadable => "session_unreadable",
             Self::DeferredSourceUnavailable => "deferred_source_unavailable",
             Self::DeferredSourceChanged => "deferred_source_changed",
-            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
-            Self::TemporarilyUnavailable => "temporarily_unavailable",
+            Self::Unavailable => "unavailable",
+            Self::Busy => "busy",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::SubmissionConflict => "submission_conflict",
             Self::SubmissionUnresolved => "submission_unresolved",
             Self::StalePermission => "stale_permission",
             Self::AgentStartupDeadline => "agent_startup_deadline",
@@ -753,19 +737,18 @@ impl ConversationErrorCode {
             Self::ImageInputUnsupported => "image_input_unsupported",
             Self::AttachmentNotFound => "attachment_not_found",
             Self::AttachmentUnavailable => "attachment_unavailable",
-            Self::AttachmentCapacity => "attachment_capacity",
-            Self::AttachmentStorageUnavailable => "attachment_storage_unavailable",
+            Self::AttachmentLimitReached => "attachment_limit_reached",
             Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
             Self::UploadTicketInvalid => "upload_ticket_invalid",
             Self::UploadFailed => "upload_failed",
             Self::UnsupportedImage => "unsupported_image",
             Self::ImageTooLarge => "image_too_large",
-            Self::ConversationDeleted => "conversation_deleted",
-            Self::ConversationErasureIncomplete => "conversation_erasure_incomplete",
+            Self::SessionDeleted => "session_deleted",
+            Self::SessionEraseIncomplete => "session_erase_incomplete",
             Self::McpAppUnknown => "mcp_app_unknown",
             Self::McpServerMismatch => "mcp_server_mismatch",
             Self::McpToolNotForApp => "mcp_tool_not_for_app",
-            Self::McpSessionUnavailable => "mcp_session_unavailable",
+            Self::McpServerUnavailable => "mcp_server_unavailable",
             Self::McpApprovalDenied => "mcp_approval_denied",
             Self::McpApprovalExpired => "mcp_approval_expired",
             Self::McpCancelled => "mcp_cancelled",
@@ -778,31 +761,28 @@ impl ConversationErrorCode {
             Self::McpInsufficientScope => "mcp_insufficient_scope",
             Self::CapabilitiesRefused => "capabilities_refused",
             Self::ShareTargetNotPaired => "share_target_not_paired",
-            Self::ShareGrantChanged => "share_grant_changed",
+            Self::RevisionMoved => "revision_moved",
             Self::ShareCommentOnly => "share_comment_only",
-            Self::IdempotencyConflict => "idempotency_conflict",
-            Self::MessageQuotaExceeded => "message_quota_exceeded",
+            Self::NoteLimitReached => "note_limit_reached",
             Self::DrivePolicyUnenforceable => "drive_policy_unenforceable",
             Self::Revoked => "revoked",
             Self::RevokedAfterSave => "revoked_after_save",
             Self::UnavailableAfterSave => "unavailable_after_save",
-            Self::ChannelNotFound => "channel_not_found",
-            Self::AppLimitReached => "app_limit_reached",
+            Self::ProjectNotFound => "project_not_found",
+            Self::PluginLimitReached => "plugin_limit_reached",
             Self::ProfileRequired => "profile_required",
             Self::ProfileNotUsable => "profile_not_usable",
             Self::OwnerRequired => "owner_required",
             Self::SandboxResetDenied => "sandbox_reset_denied",
             Self::ModelAccountMissing => "model_account_missing",
-            Self::MethodUnavailable => "method_unavailable",
             Self::ArtifactNotFound => "artifact_not_found",
-            Self::StaleVersion => "stale_version",
             Self::ReplaceRequired => "replace_required",
             Self::EditNotFound => "edit_not_found",
             Self::EditAmbiguous => "edit_ambiguous",
             Self::NotADocument => "not_a_document",
-            Self::VersionCap => "version_cap",
-            Self::Quota => "quota",
-            Self::OutputsFull => "outputs_full",
+            Self::VersionLimitReached => "version_limit_reached",
+            Self::ArtifactLimitReached => "artifact_limit_reached",
+            Self::OutputLimitReached => "output_limit_reached",
             Self::CommentTargetGone => "comment_target_gone",
             Self::RateLimited => "rate_limited",
             Self::ContextNotRestored => "context_not_restored",
@@ -811,15 +791,14 @@ impl ConversationErrorCode {
             Self::ExplainWindowExpired => "explain_window_expired",
             Self::AskNotSettled => "ask_not_settled",
             Self::RuleNotFound => "rule_not_found",
-            Self::RuleStale => "rule_stale",
-            Self::StaleRuleBasis => "stale_rule_basis",
+            Self::RuleBasisMoved => "rule_basis_moved",
             Self::RuleLimitReached => "rule_limit_reached",
             Self::RuleQuestionNotAllowed => "rule_question_not_allowed",
             Self::AskNotReturned => "ask_not_returned",
         }
     }
 }
-impl crate::ErrorCode for ConversationErrorCode {
+impl crate::ErrorCode for SessionErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -898,89 +877,89 @@ pub struct RecordScope {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationViewCursor {
+pub struct SessionViewCursor {
     pub incarnation: String,
     pub position: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ChannelErrorCode {
+pub enum ProjectErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
-    #[serde(rename = "forbidden")]
-    Forbidden,
-    #[serde(rename = "conversations_not_configured")]
-    ConversationsNotConfigured,
-    #[serde(rename = "channel_folder_not_found")]
-    ChannelFolderNotFound,
-    #[serde(rename = "channel_folder_not_a_directory")]
-    ChannelFolderNotADirectory,
-    #[serde(rename = "channel_folder_refused")]
-    ChannelFolderRefused,
-    #[serde(rename = "channel_resource_not_found")]
-    ChannelResourceNotFound,
-    #[serde(rename = "channel_limit_reached")]
-    ChannelLimitReached,
-    #[serde(rename = "channel_request_conflict")]
-    ChannelRequestConflict,
-    #[serde(rename = "channel_storage_unavailable")]
-    ChannelStorageUnavailable,
-    #[serde(rename = "temporarily_unavailable")]
-    TemporarilyUnavailable,
-    #[serde(rename = "channel_issues_source_not_found")]
-    ChannelIssuesSourceNotFound,
-    #[serde(rename = "channel_issues_source_not_connected")]
-    ChannelIssuesSourceNotConnected,
-    #[serde(rename = "channel_issues_source_unauthorized")]
-    ChannelIssuesSourceUnauthorized,
-    #[serde(rename = "channel_issues_source_unreachable")]
-    ChannelIssuesSourceUnreachable,
-    #[serde(rename = "place_changed")]
-    PlaceChanged,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "not_supported")]
+    NotSupported,
+    #[serde(rename = "project_folder_not_found")]
+    ProjectFolderNotFound,
+    #[serde(rename = "project_folder_not_a_directory")]
+    ProjectFolderNotADirectory,
+    #[serde(rename = "project_folder_refused")]
+    ProjectFolderRefused,
+    #[serde(rename = "project_resource_not_found")]
+    ProjectResourceNotFound,
+    #[serde(rename = "project_limit_reached")]
+    ProjectLimitReached,
+    #[serde(rename = "request_reused")]
+    RequestReused,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "busy")]
+    Busy,
+    #[serde(rename = "project_issues_source_not_found")]
+    ProjectIssuesSourceNotFound,
+    #[serde(rename = "project_issues_source_not_connected")]
+    ProjectIssuesSourceNotConnected,
+    #[serde(rename = "project_issues_source_unauthorized")]
+    ProjectIssuesSourceUnauthorized,
+    #[serde(rename = "project_issues_source_unreachable")]
+    ProjectIssuesSourceUnreachable,
+    #[serde(rename = "revision_moved")]
+    RevisionMoved,
     #[serde(rename = "box_not_found")]
     BoxNotFound,
-    #[serde(rename = "channel_folder_too_large")]
-    ChannelFolderTooLarge,
-    #[serde(rename = "channel_copy_gone")]
-    ChannelCopyGone,
-    #[serde(rename = "channel_copy_mismatch")]
-    ChannelCopyMismatch,
-    #[serde(rename = "channel_holds_issues")]
-    ChannelHoldsIssues,
+    #[serde(rename = "project_folder_too_large")]
+    ProjectFolderTooLarge,
+    #[serde(rename = "folder_pack_gone")]
+    FolderPackGone,
+    #[serde(rename = "folder_pack_mismatch")]
+    FolderPackMismatch,
+    #[serde(rename = "project_holds_issues")]
+    ProjectHoldsIssues,
     #[serde(rename = "owner_required")]
     OwnerRequired,
     #[serde(rename = "profile_not_usable")]
     ProfileNotUsable,
 }
-impl ChannelErrorCode {
+impl ProjectErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidRequest => "invalid_request",
-            Self::Forbidden => "forbidden",
-            Self::ConversationsNotConfigured => "conversations_not_configured",
-            Self::ChannelFolderNotFound => "channel_folder_not_found",
-            Self::ChannelFolderNotADirectory => "channel_folder_not_a_directory",
-            Self::ChannelFolderRefused => "channel_folder_refused",
-            Self::ChannelResourceNotFound => "channel_resource_not_found",
-            Self::ChannelLimitReached => "channel_limit_reached",
-            Self::ChannelRequestConflict => "channel_request_conflict",
-            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
-            Self::TemporarilyUnavailable => "temporarily_unavailable",
-            Self::ChannelIssuesSourceNotFound => "channel_issues_source_not_found",
-            Self::ChannelIssuesSourceNotConnected => "channel_issues_source_not_connected",
-            Self::ChannelIssuesSourceUnauthorized => "channel_issues_source_unauthorized",
-            Self::ChannelIssuesSourceUnreachable => "channel_issues_source_unreachable",
-            Self::PlaceChanged => "place_changed",
+            Self::NotAllowed => "not_allowed",
+            Self::NotSupported => "not_supported",
+            Self::ProjectFolderNotFound => "project_folder_not_found",
+            Self::ProjectFolderNotADirectory => "project_folder_not_a_directory",
+            Self::ProjectFolderRefused => "project_folder_refused",
+            Self::ProjectResourceNotFound => "project_resource_not_found",
+            Self::ProjectLimitReached => "project_limit_reached",
+            Self::RequestReused => "request_reused",
+            Self::Unavailable => "unavailable",
+            Self::Busy => "busy",
+            Self::ProjectIssuesSourceNotFound => "project_issues_source_not_found",
+            Self::ProjectIssuesSourceNotConnected => "project_issues_source_not_connected",
+            Self::ProjectIssuesSourceUnauthorized => "project_issues_source_unauthorized",
+            Self::ProjectIssuesSourceUnreachable => "project_issues_source_unreachable",
+            Self::RevisionMoved => "revision_moved",
             Self::BoxNotFound => "box_not_found",
-            Self::ChannelFolderTooLarge => "channel_folder_too_large",
-            Self::ChannelCopyGone => "channel_copy_gone",
-            Self::ChannelCopyMismatch => "channel_copy_mismatch",
-            Self::ChannelHoldsIssues => "channel_holds_issues",
+            Self::ProjectFolderTooLarge => "project_folder_too_large",
+            Self::FolderPackGone => "folder_pack_gone",
+            Self::FolderPackMismatch => "folder_pack_mismatch",
+            Self::ProjectHoldsIssues => "project_holds_issues",
             Self::OwnerRequired => "owner_required",
             Self::ProfileNotUsable => "profile_not_usable",
         }
     }
 }
-impl crate::ErrorCode for ChannelErrorCode {
+impl crate::ErrorCode for ProjectErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -1023,7 +1002,7 @@ pub struct IssueSourceView {
 pub struct EmptyResult {}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SessionRefreshParams {
+pub struct ConnectionRefreshParams {
     pub identity_token: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -1049,7 +1028,7 @@ pub struct ArtifactPlace {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder_id: Option<ArtifactFolderId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
+    pub project_id: Option<String>,
 }
 pub type CloudPageId = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -1085,7 +1064,7 @@ impl PageKind {
         }
     }
 }
-pub fn wire_shape_session_challenge(value: &Value) -> bool {
+pub fn wire_shape_connection_challenge(value: &Value) -> bool {
     value.as_object().is_some_and(|object| {
         object.get("minVersion").is_some_and(|field| {
             let _ = field;
@@ -1102,14 +1081,14 @@ pub fn wire_shape_session_challenge(value: &Value) -> bool {
             field
                 .as_str()
                 .is_some_and(|text| text.chars().count() >= 1 && text.chars().count() <= 256)
-        }) && object.get("expiresAt").is_some_and(|field| {
+        }) && object.get("expiresAtSeconds").is_some_and(|field| {
             let _ = field;
             field
                 .as_u64()
                 .is_some_and(|number| number <= 9007199254740991)
-        }) && object
-            .keys()
-            .all(|key| ["minVersion", "maxVersion", "nonce", "expiresAt"].contains(&key.as_str()))
+        }) && object.keys().all(|key| {
+            ["minVersion", "maxVersion", "nonce", "expiresAtSeconds"].contains(&key.as_str())
+        })
     })
 }
 pub fn wire_shape_product_client_metadata(value: &Value) -> bool {
@@ -1142,7 +1121,7 @@ pub fn wire_shape_product_surface(value: &Value) -> bool {
             .all(|key| ["kind", "instance"].contains(&key.as_str()))
     })
 }
-pub fn wire_shape_session_authenticate_params(value: &Value) -> bool {
+pub fn wire_shape_connection_authenticate_params(value: &Value) -> bool {
     value.as_object().is_some_and(|object| {
         object.get("minVersion").is_some_and(|field| {
             let _ = field;
@@ -1215,7 +1194,7 @@ pub fn wire_shape_product_grant(value: &Value) -> bool {
             .all(|key| ["action", "resource"].contains(&key.as_str()))
     })
 }
-pub fn wire_shape_product_session_ready(value: &Value) -> bool {
+pub fn wire_shape_connection_ready(value: &Value) -> bool {
     value.as_object().is_some_and(|object| {
         object.get("version").is_some_and(|field| {
             let _ = field;
@@ -1255,7 +1234,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
             field
                 .as_str()
                 .is_some_and(|text| text.chars().count() >= 1 && text.chars().count() <= 256)
-        }) && object.get("expiresAt").is_some_and(|field| {
+        }) && object.get("expiresAtSeconds").is_some_and(|field| {
             let _ = field;
             field.is_null()
                 || field
@@ -1288,7 +1267,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
                 "membershipId",
                 "credentialId",
                 "audienceId",
-                "expiresAt",
+                "expiresAtSeconds",
                 "complete",
                 "grants",
                 "methods",

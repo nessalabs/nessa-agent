@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use nessa_auth::application::ports::Clock;
-use nessa_contract_machines::methods::{AwayKeyForget, AwayKeyLend, AwayKeyList, AwayKeySave};
+use nessa_contract_machines::methods::{AwayKeysDelete, AwayKeysLend, AwayKeysList, AwayKeysSet};
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_types::agents::AgentId;
 use nessa_vault::application::{SecretStore, SecretUnavailable};
@@ -166,22 +166,22 @@ type Answer = Result<Value, Said>;
 
 impl Desk {
     async fn list(&self) -> Answer {
-        ask::<AwayKeyList>(&self.area, &owner(person("ada", "o1")), json!({})).await
+        ask::<AwayKeysList>(&self.area, &owner(person("ada", "o1")), json!({})).await
     }
 
     async fn save(&self, agent: &str, key: &str) -> Answer {
         let params = json!({ "requestId": "r1", "agent": agent, "key": key });
-        ask::<AwayKeySave>(&self.area, &owner(person("ada", "o1")), params).await
+        ask::<AwayKeysSet>(&self.area, &owner(person("ada", "o1")), params).await
     }
 
     async fn forget(&self, agent: &str) -> Answer {
         let params = json!({ "requestId": "r1", "agent": agent });
-        ask::<AwayKeyForget>(&self.area, &owner(person("ada", "o1")), params).await
+        ask::<AwayKeysDelete>(&self.area, &owner(person("ada", "o1")), params).await
     }
 
     async fn lend(&self, agent: &str, key: &str) -> Answer {
         let params = json!({ "requestId": "r1", "agent": agent, "key": key });
-        ask::<AwayKeyLend>(
+        ask::<AwayKeysLend>(
             self.area.borrowing.as_deref().unwrap(),
             &owner(person("ada", "o1")),
             params,
@@ -244,7 +244,9 @@ async fn spec_threadkey_004_the_key_is_only_in_the_vault() {
         assert!(!text.contains(KEY), "{text}");
         let record: Value = serde_json::from_str(&text).unwrap();
         let initiator = match record["action"].as_str().unwrap() {
-            "lent" | "lend_asked" => json!({"kind": "thread", "threadId": "t1", "threadOf": "ada"}),
+            "lent" | "lend_asked" => {
+                json!({"kind": "thread", "sessionId": "t1", "threadOf": "ada"})
+            }
             _ => json!({"kind": "principal", "principalId": "ada"}),
         };
         assert_eq!(record["initiator"], initiator);
@@ -442,9 +444,9 @@ async fn spec_threadkey_003_only_a_machine_of_a_thread_can_be_lent_a_key() {
         keys: keys.clone(),
         borrowing: None,
     };
-    assert!(here.routes().waits("awayKey.lend"));
+    assert!(here.routes().waits("awayKeys.lend"));
     let there = AwayKeysArea { keys, borrowing };
-    assert!(!there.routes().waits("awayKey.lend"));
+    assert!(!there.routes().waits("awayKeys.lend"));
 }
 
 #[test]
@@ -452,9 +454,9 @@ fn spec_threadkey_006_the_protocol_takes_the_same_keys() {
     let protocol: Value =
         serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
     for (params, field, shortest, longest) in [
-        ("AwayKeySaveParams", "key", 32, 512),
+        ("AwayKeySetParams", "key", 32, 512),
         ("AwayKeyLendParams", "key", 32, 512),
-        ("AwayKeySaveParams", "requestId", 1, 256),
+        ("AwayKeySetParams", "requestId", 1, 256),
     ] {
         let field = &protocol["$defs"][params]["properties"][field];
         assert_eq!(field["minLength"], shortest, "{params}");

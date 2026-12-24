@@ -1,7 +1,7 @@
 /**
  * Access: the approval preset a session's agent runs at — ask before tools,
  * approve automatically, or full access (Claude's `bypassPermissions`). The
- * gateway owns it (`conversation.setApprovalMode`, `ConversationView.approvalMode`);
+ * gateway owns it (`sessions.setApprovalMode`, `SessionView.approvalMode`);
  * the composer's shield shows it and asks for another.
  *
  * Two facts, two owners. What the session runs at is the source's

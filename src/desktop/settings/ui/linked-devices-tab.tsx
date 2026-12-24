@@ -2,7 +2,7 @@
  * Settings › Connections › Linked devices (#462). The rules are the
  * reducer's (`model/linked-devices.ts`); this draws its state and sends the
  * one request it names. The code, the fingerprint and the orbs are the UI
- * kit's: this screen only wires them to `pairing.*` and says what went wrong.
+ * kit's: this screen only wires them to `pairings.*` and says what went wrong.
  * With no gateway — the sample preview — the page stays pending.
  *
  * Pair a device is one row; the code it opens is drawn in a modal, beside

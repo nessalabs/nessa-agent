@@ -103,7 +103,10 @@ export default story(
         assert.equal(bare.headers.location, "/?gateway")
 
         assert.equal((await front.send("/?gateway", { host: "evil.test" })).status, 421)
-        assert.equal((await front.send("/session", { host: "team.fly.dev" })).status, 421)
+        assert.equal(
+          (await front.send("/connection", { host: "team.fly.dev" })).status,
+          421,
+        )
         assert.equal(
           (
             await front.send("/?gateway", {

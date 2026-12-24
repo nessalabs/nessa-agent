@@ -65,19 +65,19 @@ sequenceDiagram
 
 `RecordWriter` in `crates/nessa-session-store/src/record_writer.rs` is the exclusive semantic save owner. Units stay private until a durable completion. The physical append goes through the event stream (`record.rs` `append_encoded_batch`, and the batch helpers beside it). After that commit, `NessaRecordSource::head` can return the new position. `RecordChanges` wakes local follows. The wake is a signal that something committed. It does not carry the record body to followers.
 
-A passive read is a separate request. `conversation.recordsHead` and `conversation.recordsPage` are admitted on the product socket, then `ReadRecords` reads `NessaRecordSource` for the authorized scope. The source enqueues `Command::Head` or `Command::Page` onto its worker and waits for that worker. The page is committed frames only.
+A passive read is a separate request. `sessions.getRecordsHead` and `sessions.listRecords` are admitted on the product socket, then `ReadRecords` reads `NessaRecordSource` for the authorized scope. The source enqueues `Command::Head` or `Command::Page` onto its worker and waits for that worker. The page is committed frames only.
 
 ## The follower captures a head
 
 `run_records` calls `begin_pass`. Inside the library that function authorizes the exact scope, loads the local checkpoint, then reads `head`. A missing checkpoint starts at position 0. A saved checkpoint with a different scope is `ScopeMismatch`. A head older than the local position is `SourceBehindCheckpoint`. Otherwise the pass freezes `target` and sets `next` to the loaded position.
 
-In this repository the authorizer and the record source are both the gateway session. `GatewayAuthorizer::authorize` calls `discover`, which performs `conversation.recordsHead` and checks that the origin is this gateway and the schema is the physical record schema. `RecordSource::head` discovers again and returns `IdentityChanged` when the scope drifted. So the first pass pays for more than one head RPC before any page.
+In this repository the authorizer and the record source are both the gateway session. `GatewayAuthorizer::authorize` calls `discover`, which performs `sessions.getRecordsHead` and checks that the origin is this gateway and the schema is the physical record schema. `RecordSource::head` discovers again and returns `IdentityChanged` when the scope drifted. So the first pass pays for more than one head RPC before any page.
 
 `check-records` uses the same begin path with `max_pages` of 0, so the loop body never calls `step`.
 
 ## One page is validated and saved
 
-Each `step` authorizes again, builds a `PageRequest` from `next` and the frozen `target`, and calls `page`. The adapter's `conversation.recordsPage` decodes the wire page. `validate_page` then checks the echo, the bounds, and the positions. An empty page, a gap, a duplicate id inside the page, a foreign scope, or a record past `target` is a validation error. The in-memory pass does not advance.
+Each `step` authorizes again, builds a `PageRequest` from `next` and the frozen `target`, and calls `page`. The adapter's `sessions.listRecords` decodes the wire page. `validate_page` then checks the echo, the bounds, and the positions. An empty page, a gap, a duplicate id inside the page, a foreign scope, or a record past `target` is a validation error. The in-memory pass does not advance.
 
 `ReadOnlyCache::apply_plan` opens an immediate SQLite transaction. It refuses a fenced receiver, a scope change, a fact id already stored with a different meaning, and a local `downloaded` position that is not the plan's expected position. When the plan is exactly what is already stored, the call succeeds again. Otherwise it folds `plan.records()` through `TranscriptFold`, writes `downloaded`, `applied`, and `facts` from that fold, inserts the raw rows, and commits. If `candidate.downloaded()` is not the plan's next position, the cache returns `Corrupt` and does not commit.
 

@@ -1,8 +1,8 @@
-import { SessionCloseReason, sessionClosePolicy } from "../generated/product.js"
+import { ConnectionCloseReason, sessionClosePolicy } from "../generated/product.js"
 
 /** Typed termination of one transport. A failed RPC may already have executed. */
 export class NessaConnectionClosedError extends Error {
-  readonly closeReason: SessionCloseReason | "unknown"
+  readonly closeReason: ConnectionCloseReason | "unknown"
   readonly retryable: boolean
   readonly retryAfterMs?: number
 
@@ -14,10 +14,12 @@ export class NessaConnectionClosedError extends Error {
     this.name = "NessaConnectionClosedError"
     const fallback = Object.entries(sessionClosePolicy).find(
       ([, policy]) => policy.webSocketCode === code,
-    )?.[0] as SessionCloseReason | undefined
+    )?.[0] as ConnectionCloseReason | undefined
     this.closeReason =
       fallback ??
-      ([1001, 1011].includes(code) ? SessionCloseReason.TransportInterrupted : "unknown")
+      ([1001, 1011].includes(code)
+        ? ConnectionCloseReason.TransportInterrupted
+        : "unknown")
     this.retryable =
       this.closeReason !== "unknown" && sessionClosePolicy[this.closeReason].retryable
     try {

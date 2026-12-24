@@ -771,7 +771,7 @@ impl CompositionRoot {
         // A panic before publication leaves the report unconfirmed.
         let report: Arc<ReportSlot> = Arc::new(Mutex::new(None));
         let slot = report.clone();
-        // A restart `pairing.setLinking` asked for stops the run the way a
+        // A restart `pairings.setLinking` asked for stops the run the way a
         // process signal does; the run then starts itself again, below.
         // A signal stops it for good, before the restart or during its drain
         // (`SelfRestart` owns that order).

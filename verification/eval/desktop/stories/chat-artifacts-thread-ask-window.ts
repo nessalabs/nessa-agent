@@ -19,8 +19,8 @@ export default story(
       "world.local",
       "world.window.chromium",
       "agent.mock",
-      "artifact.versions",
-      "artifact.comments",
+      "artifacts.listVersions",
+      "artifacts.listComments",
       "artifact.agent",
       "artifact.window",
     ],
@@ -44,7 +44,7 @@ export default story(
     for (let n = 0; n < 12; n += 1)
       await owner.artifacts.addComment(
         {
-          conversationId: chat,
+          sessionId: chat,
           artifactId: plan.artifactId,
           version: 1,
           text: `Earlier note ${n}. ${"More words to fill the panel. ".repeat(6)}`,
@@ -53,7 +53,7 @@ export default story(
       )
     const { comment } = await owner.artifacts.addComment(
       {
-        conversationId: chat,
+        sessionId: chat,
         artifactId: plan.artifactId,
         version: 1,
         text: "Say more here",
@@ -101,11 +101,11 @@ export default story(
       "the agent's edit to show as version 2",
     )
     const versions = await everyVersion(owner, {
-      conversationId: chat,
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.equal(versions.versions.at(-1)?.commentId, thread, "the edit names the thread")
-    const sent = (await owner.sessions.get({ conversationId: chat })).messages.find(
+    const sent = (await owner.sessions.get({ sessionId: chat })).messages.find(
       (message) => message.userText?.includes("expand the first line"),
     )
     assert.equal(sent?.artifact?.commentId, thread, "the send names the thread")
@@ -114,10 +114,10 @@ export default story(
       async () =>
         (
           await owner.artifacts.listComments({
-            conversationId: chat,
+            sessionId: chat,
             artifactId: plan.artifactId,
           })
-        ).comments
+        ).items
           .find((each) => each.commentId === thread)
           ?.replies.map((reply) => reply.text)
           .join(" | ") ?? "",

@@ -1,13 +1,14 @@
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
-    AppsApproveVersion, AppsApproveVersionError, AppsBlockSource, AppsBlockSourceError,
-    AppsInstall, AppsInstallError, AppsInstalled, AppsInstalledError, AppsUninstall,
-    AppsUninstallError, AppsUpdate, AppsUpdateError,
+    PluginsInstall, PluginsInstallError, PluginsList, PluginsListError, PluginsSetSourceBlocked,
+    PluginsSetSourceBlockedError, PluginsSetVersionApproved, PluginsSetVersionApprovedError,
+    PluginsUninstall, PluginsUninstallError, PluginsUpdate, PluginsUpdateError,
 };
 use nessa_contract_work::shapes::{
-    AppRight, AppsApproveVersionParams, AppsApproveVersionResult, AppsBlockSourceParams,
-    AppsBlockSourceResult, AppsInstallParams, AppsInstallResult, AppsInstalledResult,
-    AppsUninstallParams, AppsUninstallResult, AppsUpdateParams, AppsUpdateResult, InstalledApp,
+    InstalledPlugin, PluginRight, PluginsInstallParams, PluginsInstallResult, PluginsListResult,
+    PluginsSetSourceBlockedParams, PluginsSetSourceBlockedResult, PluginsSetVersionApprovedParams,
+    PluginsSetVersionApprovedResult, PluginsUninstallParams, PluginsUninstallResult,
+    PluginsUpdateParams, PluginsUpdateResult,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_installed_apps::application::{
@@ -16,17 +17,17 @@ use nessa_installed_apps::application::{
 use nessa_installed_apps::source::AppSource;
 use nessa_product_values::NoParams;
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::AppRight as Right;
+use nessa_types::app_rights::PluginRight as Right;
 
 use super::refusals::{half_done, unchanged, unread};
 use super::wire::{wire_app, wire_review};
 use super::{asked, is_digest, malformed, named, InstalledAppsArea, LONGEST_REQUEST};
 
-fn rights(named: Option<Vec<AppRight>>) -> Option<Vec<Right>> {
+fn rights(named: Option<Vec<PluginRight>>) -> Option<Vec<Right>> {
     named.map(|named| named.into_iter().map(Into::into).collect())
 }
 
-pub(super) fn wire_rights(rights: Vec<Right>) -> Vec<AppRight> {
+pub(super) fn wire_rights(rights: Vec<Right>) -> Vec<PluginRight> {
     rights.into_iter().map(Into::into).collect()
 }
 
@@ -39,12 +40,12 @@ pub(super) async fn setup_of(
 }
 
 #[async_trait]
-impl Handle<AppsInstalled> for InstalledAppsArea {
+impl Handle<PluginsList> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
         _: NoParams,
-    ) -> Result<AppsInstalledResult, Refused<AppsInstalledError>> {
+    ) -> Result<PluginsListResult, Refused<PluginsListError>> {
         let apps = self.apps()?;
         let installed = apps.installed().await.map_err(unread)?;
         let activity = apps
@@ -54,30 +55,33 @@ impl Handle<AppsInstalled> for InstalledAppsArea {
                 &installed,
             )
             .await;
-        let mut listed: Vec<InstalledApp> = Vec::with_capacity(installed.len());
+        let mut listed: Vec<InstalledPlugin> = Vec::with_capacity(installed.len());
         for (app, activity) in installed.into_iter().zip(activity) {
             let setup = setup_of(apps, &app.app_id).await;
             listed.push(wire_app(app, activity, setup, self.sets_up()));
         }
-        Ok(AppsInstalledResult { apps: listed })
+        Ok(PluginsListResult { items: listed })
     }
 }
 
 #[async_trait]
-impl Handle<AppsInstall> for InstalledAppsArea {
+impl Handle<PluginsInstall> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsInstallParams,
-    ) -> Result<AppsInstallResult, Refused<AppsInstallError>> {
+        params: PluginsInstallParams,
+    ) -> Result<PluginsInstallResult, Refused<PluginsInstallError>> {
         asked(&params.request_id, LONGEST_REQUEST)?;
         let apps = self.apps()?;
         let package = self.package(caller.connection(), params.package, params.transfer)?;
         let projects = match &self.chats {
             None => None,
-            Some(chats) => Some(chats.projects.now().ok_or(Refused::Because(
-                AppsInstallError::AppConversationsUnavailable,
-            ))?),
+            Some(chats) => Some(
+                chats
+                    .projects
+                    .now()
+                    .ok_or(Refused::Because(PluginsInstallError::Unavailable))?,
+            ),
         };
         let by = caller_of(caller.session());
         let choice = SetupChoice {
@@ -95,7 +99,7 @@ impl Handle<AppsInstall> for InstalledAppsArea {
             .await
             .map_err(unchanged)?;
         let app = ExtensionAppId::new(installed.app_id.clone())
-            .map_err(|_| Refused::Unknown(AppsInstallError::AppPackageInvalid))?;
+            .map_err(|_| Refused::Unknown(PluginsInstallError::PluginPackageInvalid))?;
         let install_id = install_id.as_deref();
         let setup = match projects {
             Some(projects) => Some(
@@ -109,20 +113,20 @@ impl Handle<AppsInstall> for InstalledAppsArea {
                 .ok()
                 .filter(|setup| install_id.is_none_or(|id| id == setup.install_id)),
         };
-        Ok(AppsInstallResult {
+        Ok(PluginsInstallResult {
             request_id: params.request_id,
-            app: wire_app(installed, None, setup, self.sets_up()),
+            plugin: wire_app(installed, None, setup, self.sets_up()),
         })
     }
 }
 
 #[async_trait]
-impl Handle<AppsUpdate> for InstalledAppsArea {
+impl Handle<PluginsUpdate> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsUpdateParams,
-    ) -> Result<AppsUpdateResult, Refused<AppsUpdateError>> {
+        params: PluginsUpdateParams,
+    ) -> Result<PluginsUpdateResult, Refused<PluginsUpdateError>> {
         asked(&params.request_id, LONGEST_REQUEST)?;
         let apps = self.apps()?;
         let approval = match (params.reviewed_digest, params.turned_off) {
@@ -145,10 +149,10 @@ impl Handle<AppsUpdate> for InstalledAppsArea {
             .await
             .map_err(unchanged)?;
         Ok(match outcome {
-            UpdateOutcome::Updated { app, setup, review } => AppsUpdateResult {
+            UpdateOutcome::Updated { app, setup, review } => PluginsUpdateResult {
                 request_id: params.request_id,
                 review: wire_review(*review),
-                app: Some(wire_app(app, None, Some(setup), self.sets_up())),
+                plugin: Some(wire_app(app, None, Some(setup), self.sets_up())),
                 turned_off: None,
                 added: None,
             },
@@ -156,10 +160,10 @@ impl Handle<AppsUpdate> for InstalledAppsArea {
                 review,
                 turned_off,
                 added,
-            } => AppsUpdateResult {
+            } => PluginsUpdateResult {
                 request_id: params.request_id,
                 review: wire_review(review),
-                app: None,
+                plugin: None,
                 turned_off: Some(wire_rights(turned_off)),
                 added: Some(wire_rights(added)),
             },
@@ -168,14 +172,14 @@ impl Handle<AppsUpdate> for InstalledAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsUninstall> for InstalledAppsArea {
+impl Handle<PluginsUninstall> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsUninstallParams,
-    ) -> Result<AppsUninstallResult, Refused<AppsUninstallError>> {
+        params: PluginsUninstallParams,
+    ) -> Result<PluginsUninstallResult, Refused<PluginsUninstallError>> {
         asked(&params.request_id, LONGEST_REQUEST)?;
-        let app = named(&params.app_id)?;
+        let app = named(&params.plugin_id)?;
         let app_id = self
             .apps()?
             .uninstall(
@@ -186,22 +190,22 @@ impl Handle<AppsUninstall> for InstalledAppsArea {
             )
             .await
             .map_err(unchanged)?;
-        Ok(AppsUninstallResult {
+        Ok(PluginsUninstallResult {
             request_id: params.request_id,
-            app_id,
+            plugin_id,
         })
     }
 }
 
 #[async_trait]
-impl Handle<AppsApproveVersion> for InstalledAppsArea {
+impl Handle<PluginsSetVersionApproved> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsApproveVersionParams,
-    ) -> Result<AppsApproveVersionResult, Refused<AppsApproveVersionError>> {
+        params: PluginsSetVersionApprovedParams,
+    ) -> Result<PluginsSetVersionApprovedResult, Refused<PluginsSetVersionApprovedError>> {
         asked(&params.request_id, LONGEST_REQUEST)?;
-        let app = named(&params.app_id)?;
+        let app = named(&params.plugin_id)?;
         if !is_digest(&params.digest) {
             return Err(malformed());
         }
@@ -223,7 +227,7 @@ impl Handle<AppsApproveVersion> for InstalledAppsArea {
             )
             .await
             .map_err(unchanged)?;
-        Ok(AppsApproveVersionResult {
+        Ok(PluginsSetVersionApprovedResult {
             request_id: params.request_id,
             changed,
         })
@@ -231,12 +235,12 @@ impl Handle<AppsApproveVersion> for InstalledAppsArea {
 }
 
 #[async_trait]
-impl Handle<AppsBlockSource> for InstalledAppsArea {
+impl Handle<PluginsSetSourceBlocked> for InstalledAppsArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: AppsBlockSourceParams,
-    ) -> Result<AppsBlockSourceResult, Refused<AppsBlockSourceError>> {
+        params: PluginsSetSourceBlockedParams,
+    ) -> Result<PluginsSetSourceBlockedResult, Refused<PluginsSetSourceBlockedError>> {
         asked(&params.request_id, LONGEST_REQUEST)?;
         let source = AppSource::new(params.source).map_err(|_| malformed())?;
         let ended = self
@@ -250,14 +254,14 @@ impl Handle<AppsBlockSource> for InstalledAppsArea {
             )
             .await
             .map_err(blocked)?;
-        Ok(AppsBlockSourceResult {
+        Ok(PluginsSetSourceBlockedResult {
             request_id: params.request_id,
             ended,
         })
     }
 }
 
-fn blocked(error: AppsError) -> Refused<AppsBlockSourceError> {
+fn blocked(error: AppsError) -> Refused<PluginsSetSourceBlockedError> {
     match error {
         AppsError::RequestConflict | AppsError::TeamRulesFull => unchanged(error),
         _ => half_done(error),

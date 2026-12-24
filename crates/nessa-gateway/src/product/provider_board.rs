@@ -15,8 +15,8 @@ use nessa_auth::application::{
     session::AuthenticatedSession,
 };
 use nessa_contract_work::shapes::{
-    IssueSyncParams, IssueSyncStatus, ProviderBoard, ProviderBoardCard, ProviderCloseOutcome,
-    ProviderCloseParams, ProviderIssueDiscussion,
+    IssueProvidersCloseIssueParams, IssueSyncStatus, IssuesSyncSourceParams, ProviderBoard,
+    ProviderBoardCard, ProviderCloseOutcome, ProviderIssueDiscussion,
 };
 use nessa_issues::application::{provider::Binding, Making, MirrorBinding};
 use nessa_issues_wire::sync_status;
@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Weak;
 use uuid::Uuid;
 
-const UNAVAILABLE: &str = "issues_unavailable";
+const UNAVAILABLE: &str = "unavailable";
 type Guards = (
     AccessHold,
     OwnersSteady,
@@ -70,15 +70,15 @@ async fn execute(
         .as_ref()
         .filter(|b| b.durable)
         .ok_or(UNAVAILABLE)?;
-    let version = params["providerSourceVersion"]
+    let version = params["ifSourceRevision"]
         .as_u64()
         .ok_or("invalid_request")?;
-    let mut expected = json!({"projectId":bound.project.as_str(),"providerSourceVersion":version});
+    let mut expected = json!({"projectId":bound.project.as_str(),"ifSourceRevision":version});
     let open = match (
         params["providerReviewsFor"].as_str(),
         params["providerDiscussionFor"].as_str(),
     ) {
-        _ if method != nessa_contract_work::methods::names::ISSUE_LIST => None,
+        _ if method != nessa_contract_work::methods::names::ISSUES_LIST => None,
         (Some(issue), None) => {
             expected["providerReviewsFor"] = json!(issue);
             Some(Open::Reviews(issue.to_owned()))
@@ -89,8 +89,8 @@ async fn execute(
         }
         _ => None,
     };
-    let close = if method == nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE {
-        let request = serde_json::from_value::<ProviderCloseParams>(params.clone())
+    let close = if method == nessa_contract_work::methods::names::ISSUE_PROVIDERS_CLOSE_ISSUE {
+        let request = serde_json::from_value::<IssueProvidersCloseIssueParams>(params.clone())
             .map_err(|_| "invalid_request")?;
         expected["issueId"] = json!(request.issue_id);
         expected["closeToken"] = json!(request.close_token);
@@ -102,7 +102,7 @@ async fn execute(
         return Err("invalid_request");
     }
     let binding = Binding {
-        owner: requested_owner(session, None).ok_or("forbidden")?,
+        owner: requested_owner(session, None).ok_or("not_allowed")?,
         project: bound.project.clone(),
         registration: bound.registration,
         version,
@@ -111,7 +111,7 @@ async fn execute(
         version,
         binding.registration,
         if matches!(open, Some(Open::Reviews(_))) {
-            nessa_contract_sessions::methods::names::CHANGES_READ
+            nessa_contract_sessions::methods::names::CHANGES_LIST
         } else {
             method
         },
@@ -122,9 +122,9 @@ async fn execute(
         .and_then(|s| s.sources())
         .ok_or(UNAVAILABLE)?;
     let (_, initial) = project_admission(state, session, id, &binding.project, purpose).await?;
-    let initial = initial.ok_or("forbidden")?;
+    let initial = initial.ok_or("not_allowed")?;
     if socket.is_some_and(|(_, revision)| revision != initial.revision) {
-        return Err("forbidden");
+        return Err("not_allowed");
     }
     if let Some(source) = &probe.mcp {
         let run = McpRun {
@@ -146,7 +146,7 @@ async fn execute(
         .map_err(|_| UNAVAILABLE)?;
     let mut job = if let Some(request) = &close {
         Job::close(probe, &before, request).map_err(|_| UNAVAILABLE)?
-    } else if method == nessa_contract_work::methods::names::ISSUE_SYNC {
+    } else if method == nessa_contract_work::methods::names::ISSUES_SYNC_SOURCE {
         Job::Poll {
             cursor: before.cursor.clone(),
             credential: session.context().credential_id().as_str().to_owned(),
@@ -218,7 +218,7 @@ async fn execute(
                 admit_now(
                     state,
                     session,
-                    nessa_contract_work::methods::names::PROVIDERS_PROBE,
+                    nessa_contract_work::methods::names::ISSUE_PROVIDERS_CHECK,
                 )
                 .await
                 .ok()
@@ -239,7 +239,7 @@ async fn execute(
         return Ok(ResultView::Closed(outcome));
     }
     if let Job::Revoked = job {
-        return Err("forbidden");
+        return Err("not_allowed");
     }
     let (access, steady) = guarded(
         state,
@@ -270,7 +270,7 @@ async fn execute(
         {
             Ok(ResultView::Read(
                 ProviderBoard {
-                    source_version: version,
+                    source_revision: version,
                     more: before.more,
                     issues,
                 },
@@ -322,8 +322,8 @@ impl McpRun<'_> {
             Some(Open::Discussion(issue)) => Some(issue),
             Some(Open::Reviews(_)) => return Err(UNAVAILABLE),
         };
-        let listing = method == nessa_contract_work::methods::names::ISSUE_LIST;
-        if !listing && method != nessa_contract_work::methods::names::ISSUE_SYNC {
+        let listing = method == nessa_contract_work::methods::names::ISSUES_LIST;
+        if !listing && method != nessa_contract_work::methods::names::ISSUES_SYNC_SOURCE {
             return Err(UNAVAILABLE);
         }
         let discuss = match &opened {
@@ -337,7 +337,7 @@ impl McpRun<'_> {
                     .await
                     .map_err(|_| UNAVAILABLE)?
                     .filter(|link| link.shared)
-                    .ok_or("forbidden")?;
+                    .ok_or("not_allowed")?;
                 Some(DiscussKey {
                     scope: link.scope,
                     handle: link.handle,
@@ -352,7 +352,7 @@ impl McpRun<'_> {
         if listing {
             let revoked = audit.outcome == MirrorOutcome::Revoked;
             if revoked && opened.is_some() {
-                return Err("forbidden");
+                return Err("not_allowed");
             }
             if !revoked && audit.outcome != MirrorOutcome::Complete {
                 return Err(UNAVAILABLE);
@@ -381,7 +381,7 @@ impl McpRun<'_> {
             let mut discussion = match (&opened, discussion) {
                 (None, _) => None,
                 (Some(_), Some(Ok(discussion))) => Some(discussion),
-                (Some(_), Some(Err(Withheld::Forbidden))) => return Err("forbidden"),
+                (Some(_), Some(Err(Withheld::Forbidden))) => return Err("not_allowed"),
                 (Some(_), _) => return Err(UNAVAILABLE),
             };
             let mut cards = cards;
@@ -395,7 +395,7 @@ impl McpRun<'_> {
                         .mirror_card(self.mirror_binding(), issue)
                         .await
                         .map_err(|_| UNAVAILABLE)?
-                        .ok_or("forbidden")?;
+                        .ok_or("not_allowed")?;
                     cards.push(card);
                 }
             }
@@ -426,7 +426,7 @@ impl McpRun<'_> {
                 .collect();
             return Ok(ResultView::Read(
                 ProviderBoard {
-                    source_version: self.binding.version,
+                    source_revision: self.binding.version,
                     more,
                     issues,
                 },
@@ -435,8 +435,8 @@ impl McpRun<'_> {
         }
         match audit.outcome {
             MirrorOutcome::Complete | MirrorOutcome::Paging => {}
-            MirrorOutcome::Revoked => return Err("forbidden"),
-            MirrorOutcome::SourceMoved => return Err("issue_source_stale"),
+            MirrorOutcome::Revoked => return Err("not_allowed"),
+            MirrorOutcome::SourceMoved => return Err("revision_moved"),
             MirrorOutcome::Unavailable => return Err(UNAVAILABLE),
         }
         let view = sources
@@ -458,7 +458,7 @@ impl McpRun<'_> {
             .await
         {
             Ok(Ok(())) => {}
-            Ok(Err(_)) => return Err("issue_source_stale"),
+            Ok(Err(_)) => return Err("revision_moved"),
             Err(_) => return Err(UNAVAILABLE),
         }
         if let Some(sources) = issues.sources() {
@@ -513,7 +513,7 @@ impl McpRun<'_> {
                     admit_now(
                         self.state,
                         self.session,
-                        nessa_contract_work::methods::names::PROVIDERS_PROBE,
+                        nessa_contract_work::methods::names::ISSUE_PROVIDERS_CHECK,
                     )
                     .await
                     .ok()
@@ -579,7 +579,7 @@ pub(super) async fn sync(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: &str,
-    params: &IssueSyncParams,
+    params: &IssuesSyncSourceParams,
 ) -> Result<IssueSyncStatus, NotDone> {
     let state = state.clone();
     let session = session.clone();
@@ -600,7 +600,7 @@ pub(super) async fn sync(
             &session,
             &id,
             &params,
-            nessa_contract_work::methods::names::ISSUE_SYNC,
+            nessa_contract_work::methods::names::ISSUES_SYNC_SOURCE,
             &attempt,
             None,
         )
@@ -649,26 +649,24 @@ impl Ticket {
         } = self;
         let id = response.id.clone();
         let method = match delivers {
-            Delivers::Close(_) => nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
-            Delivers::Board => nessa_contract_work::methods::names::ISSUE_LIST,
+            Delivers::Close(_) => nessa_contract_work::methods::names::ISSUE_PROVIDERS_CLOSE_ISSUE,
+            Delivers::Board => nessa_contract_work::methods::names::ISSUES_LIST,
         };
         let result = tokio::spawn(async move {
             if let Delivers::Close(snapshot) = delivers {
-                let snapshot = snapshot.ok_or("forbidden")?;
+                let snapshot = snapshot.ok_or("not_allowed")?;
                 let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
                 let bound = probe.binding.as_ref().ok_or(UNAVAILABLE)?;
                 let binding = Binding {
-                    owner: requested_owner(&session, None).ok_or("forbidden")?,
+                    owner: requested_owner(&session, None).ok_or("not_allowed")?,
                     project: bound.project.clone(),
                     registration: bound.registration,
-                    version: params["providerSourceVersion"]
-                        .as_u64()
-                        .ok_or(UNAVAILABLE)?,
+                    version: params["ifSourceRevision"].as_u64().ok_or(UNAVAILABLE)?,
                 };
                 let purpose = Purpose::Board(
                     binding.version,
                     binding.registration,
-                    nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
+                    nessa_contract_work::methods::names::ISSUE_PROVIDERS_CLOSE_ISSUE,
                 );
                 let (access, steady) = guarded(
                     &state,
@@ -698,7 +696,7 @@ impl Ticket {
                 &session,
                 &response.id,
                 &params,
-                nessa_contract_work::methods::names::ISSUE_LIST,
+                nessa_contract_work::methods::names::ISSUES_LIST,
                 &Attempt::new(Uuid::new_v4()),
                 None,
             )
@@ -724,7 +722,7 @@ pub(super) async fn close(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: &str,
-    params: &ProviderCloseParams,
+    params: &IssueProvidersCloseIssueParams,
     connection: Weak<ProviderConnection>,
     revision: u64,
 ) -> Result<ProviderCloseOutcome, NotDone> {
@@ -752,7 +750,7 @@ pub(super) async fn close(
             &session,
             &id,
             &params,
-            nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
+            nessa_contract_work::methods::names::ISSUE_PROVIDERS_CLOSE_ISSUE,
             &Attempt::new(operation),
             Some((&connection, revision)),
         )

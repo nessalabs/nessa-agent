@@ -1,10 +1,10 @@
 import {
   appRightsIncluded,
   appRightsStartOff,
-  type AppDesktopRequest,
-  type AppRight,
-  type AppSetupView,
-  type AppTrust,
+  type PluginDesktopRequest,
+  type PluginRight,
+  type PluginSetupView,
+  type PluginTrust,
 } from "@nessa/client/internal"
 import { describe, expect, expectTypeOf, it } from "vitest"
 import { checkReachable, reachableStates } from "../../model/check-reachable"
@@ -113,9 +113,9 @@ const events: readonly SheetEvent[] = [
 
 describe("setup sheet", () => {
   it("[PLUGIN-004|unit|asks-match-protocol] names every ask and trust the protocol names, and no other", () => {
-    expectTypeOf<GatewayAsk>().toEqualTypeOf<AppRight>()
-    expectTypeOf<ComputerAsk>().toEqualTypeOf<AppDesktopRequest>()
-    expectTypeOf<Trust>().toEqualTypeOf<AppTrust>()
+    expectTypeOf<GatewayAsk>().toEqualTypeOf<PluginRight>()
+    expectTypeOf<ComputerAsk>().toEqualTypeOf<PluginDesktopRequest>()
+    expectTypeOf<Trust>().toEqualTypeOf<PluginTrust>()
     expect(GIVEN).toEqual(appRightsIncluded)
   })
 
@@ -438,7 +438,7 @@ describe("rights by group", () => {
   })
 
   it("[APPRIGHT-004|unit|everywhere-critical] makes every right that reaches everywhere critical and off at first, and no other", () => {
-    for (const name of Object.keys(appRightsIncluded) as AppRight[]) {
+    for (const name of Object.keys(appRightsIncluded) as PluginRight[]) {
       const everywhere = appRightsStartOff.includes(name)
       const facts = askFacts(name)
       expect([name, facts.critical, facts.startsOff === true]).toEqual([
@@ -524,7 +524,7 @@ describe("rights by group", () => {
 
 describe("host grants", () => {
   it("are kept only for an install the gateway set up to live", () => {
-    expectTypeOf<SetupStepName>().toEqualTypeOf<AppSetupView["step"]>()
+    expectTypeOf<SetupStepName>().toEqualTypeOf<PluginSetupView["step"]>()
     expect(setupIsLive({ step: "live" })).toBe(true)
     expect(setupIsLive(undefined)).toBe(true)
     for (const step of ["row", "project"] as const)

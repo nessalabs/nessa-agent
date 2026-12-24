@@ -38,8 +38,8 @@ async fn frozen(f: &Harness, client: &mut Client, credential: &str) -> Value {
         loop {
             let result = client
                 .call(
-                    "conversation.webhook.cursor",
-                    json!({"conversationId":f.a.to_string(),"credentialId":credential}),
+                    "sessions.getWebhookCursor",
+                    json!({"sessionId":f.a.to_string(),"credentialId":credential}),
                 )
                 .await;
             assert_eq!(result["ok"], true, "{result}");
@@ -71,13 +71,13 @@ async fn public_owner_reset_selects_canonical_incarnation_replays_and_delivers_o
     replace(storage.as_ref(), &f.a).await;
     f.runtime.wake_delivery();
     let before = frozen(&f, &mut client, &credential).await;
-    let params = json!({"conversationId":f.a.to_string(),"credentialId":credential,"requestId":before["requestId"]});
+    let params = json!({"sessionId":f.a.to_string(),"credentialId":credential,"requestId":before["requestId"]});
     let denied = unprivileged
-        .call("conversation.webhook.reset", params.clone())
+        .call("sessions.resetWebhookCursor", params.clone())
         .await;
     assert_eq!(denied["ok"], false, "{denied}");
     let result = client
-        .call("conversation.webhook.reset", params.clone())
+        .call("sessions.resetWebhookCursor", params.clone())
         .await;
     assert_eq!(result["ok"], true, "{result}");
     assert_eq!(result["payload"]["position"], "0");
@@ -87,10 +87,10 @@ async fn public_owner_reset_selects_canonical_incarnation_replays_and_delivers_o
     );
     assert!(recipient.requests.try_recv().is_err());
     let replay = client
-        .call("conversation.webhook.reset", params.clone())
+        .call("sessions.resetWebhookCursor", params.clone())
         .await;
     assert_eq!(replay["payload"], result["payload"]);
-    let wrong=client.call("conversation.webhook.reset",json!({"conversationId":f.b.to_string(),"credentialId":credential,"requestId":before["requestId"]})).await;
+    let wrong=client.call("sessions.resetWebhookCursor",json!({"sessionId":f.b.to_string(),"credentialId":credential,"requestId":before["requestId"]})).await;
     assert_eq!(wrong["ok"], false, "{wrong}");
     gate.open.store(true, Ordering::SeqCst);
     f.runtime.wake_delivery();
@@ -105,19 +105,19 @@ async fn public_owner_reset_selects_canonical_incarnation_replays_and_delivers_o
         );
     }
     two_fresh_cycles(&f).await;
-    let unshared=client.call("conversation.unshare",json!({"requestId":"reset-unshare","conversationId":f.a.to_string(),"credentialId":credential})).await;
+    let unshared=client.call("grants.revoke",json!({"requestId":"reset-unshare","sessionId":f.a.to_string(),"credentialId":credential})).await;
     assert_eq!(unshared["ok"], true, "{unshared}");
     f.clock.0.store(4000, Ordering::SeqCst);
     two_fresh_cycles(&f).await;
     assert!(recipient.requests.try_recv().is_err());
     let revoked = client
         .call(
-            "credential.revoke",
+            "credentials.revoke",
             json!({"requestId":"reset-revoke","credentialId":credential}),
         )
         .await;
     assert_eq!(revoked["ok"], true, "{revoked}");
-    let refused = client.call("conversation.webhook.reset", params).await;
+    let refused = client.call("sessions.resetWebhookCursor", params).await;
     assert_eq!(refused["ok"], false, "{refused}");
     two_fresh_cycles(&f).await;
     assert!(recipient.requests.try_recv().is_err());
@@ -197,10 +197,10 @@ async fn public_reset_commits_observed_j_after_k_replaces_it_then_fresh_read_ref
     two_fresh_cycles(&f).await;
     replace(storage.as_ref(), &f.a).await;
     let before = frozen(&f, &mut client, &credential).await;
-    let params = json!({"conversationId":f.a.to_string(),"credentialId":credential,"requestId":before["requestId"]});
+    let params = json!({"sessionId":f.a.to_string(),"credentialId":credential,"requestId":before["requestId"]});
     let original = params.clone();
     let call = tokio::spawn(async move {
-        let result = client.call("conversation.webhook.reset", params).await;
+        let result = client.call("sessions.resetWebhookCursor", params).await;
         (client, result)
     });
     tokio::time::timeout(WAIT, source.entered.notified())
@@ -220,13 +220,13 @@ async fn public_reset_commits_observed_j_after_k_replaces_it_then_fresh_read_ref
     assert_ne!(after["requestId"], before["requestId"]);
     assert_eq!(after["scope"], result["payload"]["scope"]);
     assert_eq!(after["position"], "0");
-    let replay = client.call("conversation.webhook.reset", original).await;
+    let replay = client.call("sessions.resetWebhookCursor", original).await;
     assert_eq!(replay["ok"], true, "{replay}");
     assert_eq!(replay["payload"], result["payload"]);
     let still = client
         .call(
-            "conversation.webhook.cursor",
-            json!({"conversationId":f.a.to_string(),"credentialId":credential}),
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential}),
         )
         .await;
     assert_eq!(still["payload"]["requestId"], after["requestId"]);
@@ -266,10 +266,10 @@ async fn public_reset_refuses_target_expiry_after_head_and_joins_before_queued_r
         two_fresh_cycles(&f).await;
         replace(storage.as_ref(), &f.a).await;
         let before = frozen(&f, &mut client, &credential).await;
-        let params = json!({"conversationId":f.a.to_string(),"credentialId":credential,"requestId":before["requestId"]});
+        let params = json!({"sessionId":f.a.to_string(),"credentialId":credential,"requestId":before["requestId"]});
         let replay = params.clone();
         let call = tokio::spawn(async move {
-            let response = client.call("conversation.webhook.reset", params).await;
+            let response = client.call("sessions.resetWebhookCursor", params).await;
             (client, response)
         });
         tokio::time::timeout(WAIT, source.entered.notified())
@@ -301,7 +301,7 @@ async fn public_reset_refuses_target_expiry_after_head_and_joins_before_queued_r
         assert_eq!(result["ok"], !expiry, "{result}");
         gate.open.store(true, Ordering::SeqCst);
         two_fresh_cycles(&f).await;
-        let refused = client.call("conversation.webhook.reset", replay).await;
+        let refused = client.call("sessions.resetWebhookCursor", replay).await;
         assert_eq!(
             refused["ok"], false,
             "replay must freshly refuse the revoked target: {refused}"
@@ -386,8 +386,8 @@ async fn actual_head_page_replacement_pauses_then_freezes_and_requires_owner_res
     two_fresh_cycles(&f).await;
     let before = client
         .call(
-            "conversation.webhook.cursor",
-            json!({"conversationId":f.a.to_string(),"credentialId":credential}),
+            "sessions.getWebhookCursor",
+            json!({"sessionId":f.a.to_string(),"credentialId":credential}),
         )
         .await;
     assert_eq!(before["ok"], true, "{before}");
@@ -423,7 +423,7 @@ async fn actual_head_page_replacement_pauses_then_freezes_and_requires_owner_res
     assert_eq!(frozen["scope"], before["payload"]["scope"]);
     assert_eq!(frozen["position"], "2");
     assert!(recipient.requests.is_empty());
-    let listed = client.call("credential.list", json!({})).await;
+    let listed = client.call("credentials.list", json!({})).await;
     assert_eq!(
         listed["ok"], true,
         "a physical identity race must not seal the shared command owner: {listed}"
@@ -437,7 +437,7 @@ async fn actual_head_page_replacement_pauses_then_freezes_and_requires_owner_res
         "the replaced Page cannot advance or queue its third record"
     );
     drop(c);
-    let reset=client.call("conversation.webhook.reset",json!({"conversationId":f.a.to_string(),"credentialId":credential,"requestId":frozen["requestId"]})).await;
+    let reset=client.call("sessions.resetWebhookCursor",json!({"sessionId":f.a.to_string(),"credentialId":credential,"requestId":frozen["requestId"]})).await;
     assert_eq!(reset["ok"], true, "{reset}");
     gate.open.store(true, Ordering::SeqCst);
     f.runtime.wake_delivery();

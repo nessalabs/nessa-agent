@@ -3,14 +3,14 @@
 use super::*;
 use serde_json::Value;
 
-/// The schema's `McpReadResourceResult.ticket`, as published.
+/// The schema's `McpAppsGetResourceResult.ticket`, as published.
 fn schema_ticket() -> Value {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../protocol/product/v1.json"
     );
     let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    schema["$defs"]["McpReadResourceResult"]["properties"]["ticket"].clone()
+    schema["$defs"]["McpAppsGetResourceResult"]["properties"]["ticket"].clone()
 }
 
 /// The characters a `^[…]{n}$` pattern's one class admits, and `n`.

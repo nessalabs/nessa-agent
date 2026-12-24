@@ -1,4 +1,4 @@
-use nessa_contract_sessions::shapes::{Channel, ChannelListResult};
+use nessa_contract_sessions::shapes::{Project, ProjectsListResult};
 use nessa_conversation::domain::ChannelId;
 use nessa_product_values::SharedRefusal;
 
@@ -6,23 +6,23 @@ use crate::room::{Room, Rows};
 
 pub(super) fn page(
     frame: &str,
-    mut projects: Vec<Channel>,
-) -> Result<ChannelListResult, SharedRefusal> {
-    let mut page = ChannelListResult {
-        channels: Vec::new(),
+    mut projects: Vec<Project>,
+) -> Result<ProjectsListResult, SharedRefusal> {
+    let mut page = ProjectsListResult {
+        items: Vec::new(),
         complete: false,
-        cursor: Some(ChannelId::from_random([0; 10]).as_str().to_owned()),
+        next: Some(ChannelId::from_random([0; 10]).as_str().to_owned()),
     };
     let mut rows = Rows::of(&mut projects);
     let mut room = Room::beside(frame, &page)?;
     while rows.take_next(&mut room)? {}
     page.complete = !rows.cut;
-    page.cursor = rows
+    page.next = rows
         .kept
         .last()
-        .filter(|last| rows.cut && last.channel_id != ChannelId::DEFAULT)
-        .map(|last| last.channel_id.clone());
-    page.channels = rows.kept;
+        .filter(|last| rows.cut && last.project_id != ChannelId::DEFAULT)
+        .map(|last| last.project_id.clone());
+    page.items = rows.kept;
     Ok(page)
 }
 

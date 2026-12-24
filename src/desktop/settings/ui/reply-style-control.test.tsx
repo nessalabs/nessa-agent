@@ -33,9 +33,9 @@ function memory() {
       (channelId === undefined ? undefined : channel[role]) ??
       nessa[role] ?? { mode: "plain" }
     return {
-      ...(channelId === undefined ? {} : { channelId, channel }),
+      ...(channelId === undefined ? {} : { projectId: channelId, project: channel }),
       nessa,
-      effective: { coordinator: pick("coordinator"), thread: pick("thread") },
+      effective: { coordinator: pick("coordinator"), session: pick("thread") },
     }
   }
   const gateway: ReplyStyleGateway = {

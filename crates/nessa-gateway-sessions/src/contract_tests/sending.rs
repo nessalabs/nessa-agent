@@ -5,7 +5,7 @@ use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteState};
 use nessa_conversation::application::{
     ConversationCaller, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
-use nessa_product_values::shapes::ConversationErrorCode as Code;
+use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationTitle};
 
@@ -107,7 +107,7 @@ fn refused<T>(code: Code) -> Result<T, NotRun> {
 
 fn conflict<T>() -> Result<T, NotRun> {
     Err(NotRun {
-        code: Code::SubmissionConflict,
+        code: Code::RequestReused,
         applied: Applied::Unknown,
         beside: None,
     })
@@ -145,7 +145,7 @@ async fn a_chat_is_made_once(harness: &dyn SendingHarness) {
     );
     assert_eq!(
         chats.created(asking.opened("make"), full()).await,
-        refused(Code::SubmissionConflict)
+        refused(Code::RequestReused)
     );
 }
 
@@ -176,14 +176,14 @@ async fn a_chat_is_copied_by_who_owns_it(harness: &dyn SendingHarness) {
             .chats()
             .fork(into("another"), of(&source.chat))
             .await,
-        refused(Code::ConversationNotFound)
+        refused(Code::SessionNotFound)
     );
     assert_eq!(
         harness
             .chats()
             .fork(into("copies"), of(&harness.new_id()))
             .await,
-        refused(Code::ConversationNotFound)
+        refused(Code::SessionNotFound)
     );
 }
 
@@ -219,7 +219,7 @@ async fn a_turn_is_taken_once(harness: &dyn SendingHarness) {
     assert_eq!(look("never", "turn", "hello").await, Ok(None));
     assert_eq!(
         look("send", "turn", "goodbye").await,
-        refused(Code::SubmissionConflict)
+        refused(Code::RequestReused)
     );
 }
 
@@ -259,7 +259,7 @@ async fn a_note_is_left_once(harness: &dyn SendingHarness) {
     );
     assert_eq!(
         leave("away", NoteDelivery::RecordOnly).await,
-        refused(Code::IdempotencyConflict)
+        refused(Code::RequestReused)
     );
     assert_eq!(notes.left(asking.by("note")).await, Ok(Some(left)));
     assert_eq!(notes.left(asking.by("never")).await, Ok(None));
@@ -290,7 +290,7 @@ async fn nobody_sends_into_a_chat_that_is_not_theirs(harness: &dyn SendingHarnes
                 notes.left(by("note")).await.err(),
             ]
             .map(|refused| refused.map(|refused| refused.code)),
-            [const { Some(Code::ConversationNotFound) }; 5],
+            [const { Some(Code::SessionNotFound) }; 5],
             "{principal}"
         );
     }

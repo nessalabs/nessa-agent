@@ -3,10 +3,10 @@ import {
   IssueStatus,
   type IssueCard,
   type IssueCursor,
-  type IssueListResult,
-  type IssueListParams,
-  type IssueFollowed,
-  type IssueChildrenResult,
+  type IssuesListResult,
+  type IssuesListParams,
+  type IssuesFollowed,
+  type IssuesListChildrenResult,
 } from "../generated/product.js"
 import { checkedChange, fitsProductShape } from "./product-shape.js"
 
@@ -54,10 +54,10 @@ function common(item: Record<string, unknown>, what: string): void {
   list(item.labels, `${what} labels`).forEach((label) => text(label, `${what} label`))
   list(item.external, `${what} external`)
   list(item.helpers, `${what} helpers`).forEach((helper) =>
-    text(record(helper, `${what} helper`).threadId, `${what} helper thread`),
+    text(record(helper, `${what} helper`).sessionId, `${what} helper thread`),
   )
   if (item.lead !== undefined)
-    text(record(item.lead, `${what} lead`).threadId, `${what} lead`)
+    text(record(item.lead, `${what} lead`).sessionId, `${what} lead`)
   whole(item.version, `${what} version`)
   whole(item.changeSeq, `${what} changeSeq`)
 }
@@ -69,11 +69,11 @@ export function issueCard(value: unknown): IssueCard {
   return item as unknown as IssueCard
 }
 
-export function issueList(value: unknown, request: IssueListParams): IssueListResult {
+export function issueList(value: unknown, request: IssuesListParams): IssuesListResult {
   const item = record(value, "list")
-  const board = item.providerBoard as IssueListResult["providerBoard"]
-  if (board) whole(board.sourceVersion, "source version")
-  if (board?.sourceVersion !== request.providerSourceVersion)
+  const board = item.providerBoard as IssuesListResult["providerBoard"]
+  if (board) whole(board.sourceRevision, "source version")
+  if (board?.sourceRevision !== request.ifSourceRevision)
     invalid("provider source version")
   const requested = request.providerReviewsFor
   let found = false
@@ -100,17 +100,20 @@ export function issueList(value: unknown, request: IssueListParams): IssueListRe
   if (typeof item.more !== "boolean") invalid("list more")
   return {
     ...(board ? { providerBoard: board } : {}),
-    issues: list(item.issues, "list issues").map(issueCard),
+    items: list(item.issues, "list issues").map(issueCard),
     head: issueCursor(item.head, "list head"),
     more: item.more,
     ...(item.before === undefined
       ? {}
-      : { before: issueCursor(item.before, "list before") }),
+      : { next: issueCursor(item.before, "list before") }),
     ...(item.restarted === true ? { restarted: true as const } : {}),
   }
 }
 
-export function issueChildren({ complete, cursor }: IssueChildrenResult): void {
+export function issueChildren({
+  complete,
+  next: cursor,
+}: IssuesListChildrenResult): void {
   if (!complete && !cursor) invalid("children cursor")
 }
 
@@ -141,8 +144,8 @@ export function checkIssueSource(value: unknown): void {
     invalid("provider source")
 }
 
-export function issueFollowed(value: unknown): IssueFollowed {
-  const change = checkedChange("issue.follow", value) as IssueFollowed
+export function issueFollowed(value: unknown): IssuesFollowed {
+  const change = checkedChange("issues.follow", value) as IssuesFollowed
   const { issue, source, sourceUnreadable, counts, github } = change
   const told = [issue, source, sourceUnreadable, counts, github]
   if (told.filter((one) => one !== undefined).length !== 1) invalid("change")

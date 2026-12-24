@@ -50,16 +50,12 @@ export default story(
     let refusedCount = 0
     await page
       .context()
-      .routeWebSocket(/\/browser\/session$/, (socket: WebSocketRoute) => {
+      .routeWebSocket(/\/browser\/connection$/, (socket: WebSocketRoute) => {
         const server = socket.connectToServer()
         socket.onMessage((message) => {
           const frame: unknown =
             typeof message === "string" ? safeParse(message) : undefined
-          if (
-            refusedCount < 2 &&
-            isRequest(frame) &&
-            frame.method === "conversation.send"
-          ) {
+          if (refusedCount < 2 && isRequest(frame) && frame.method === "sessions.send") {
             refusedCount += 1
             socket.send(
               JSON.stringify({
@@ -148,7 +144,7 @@ export default story(
       () => refusedCount,
       (count) => count === 2,
       abort,
-      "retry click to re-attempt conversation.send",
+      "retry click to re-attempt sessions.send",
     )
     await waitFor(
       () => page.locator(UNSENT_ROW).count(),

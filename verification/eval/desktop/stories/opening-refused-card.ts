@@ -34,7 +34,7 @@ function baseCapabilities() {
       elicitationForwarding: "unknown",
       preToolPolicy: "unknown",
       policyEndTurn: "unknown",
-      policyCloseSession: "unknown",
+      policyCloseAgentSession: "unknown",
       incomingElicitation: "unknown",
     },
   }
@@ -54,13 +54,13 @@ export default story(
     const calls: string[] = []
     const emitters: Array<() => void> = []
     const view = () => ({
-      conversationId: CHAT_ID,
+      sessionId: CHAT_ID,
       revision: refused ? "1" : "2",
       serverNowMs: now(),
       messages: [
         {
           turn: 0,
-          executionId: "exec-earlier-1",
+          turnId: "exec-earlier-1",
           userText: "Summarize the build log",
           attachments: [],
           files: [],
@@ -118,7 +118,7 @@ export default story(
       now,
       conversations: [
         {
-          conversationId: CHAT_ID,
+          sessionId: CHAT_ID,
           title: "Build log",
           preview: "The build passed on the second try.",
           createdAtMs: 1_000,
@@ -128,36 +128,36 @@ export default story(
         },
       ],
       methods: [
-        "server.health",
-        "auth.session",
-        "workspace.publish",
-        "conversation.followList",
+        "gateway.getHealth",
+        "connection.get",
+        "window.publish",
+        "sessions.followList",
         "follows.stop",
-        "conversation.read",
-        "conversation.followView",
-        "conversation.send",
-        "conversation.startFresh",
-        "channel.list",
+        "sessions.get",
+        "sessions.followView",
+        "sessions.send",
+        "sessions.startFresh",
+        "projects.list",
         "mcpServers.list",
-        "terminal.list",
-        "agents.describe",
+        "terminals.list",
+        "agents.listDetails",
         "agents.list",
-        "voice.status",
-        "share.received",
-        "share.candidates",
-        "org.linkStatus",
-        "budget.list",
-        "credential.list",
+        "voice.getStatus",
+        "shares.listReceived",
+        "shares.getCandidates",
+        "organization.getLink",
+        "budgets.list",
+        "credentials.list",
       ],
       handle: (method, params, _socket, emitEvent) => {
-        if (method === "conversation.read") return { ok: true, payload: view() }
-        if (method === "conversation.followView") {
+        if (method === "sessions.get") return { ok: true, payload: view() }
+        if (method === "sessions.followView") {
           const emit = () => tellView(emitEvent, params.followId, view(), refused ? 1 : 2)
           emitters.push(emit)
           queueMicrotask(emit)
           return { ok: true, payload: {} }
         }
-        if (method === "conversation.startFresh") {
+        if (method === "sessions.startFresh") {
           calls.push(method)
           refused = false
           queueMicrotask(() => emitters.forEach((emit) => emit()))
@@ -166,7 +166,7 @@ export default story(
             payload: { requestId: String(params.requestId ?? ""), applied: true },
           }
         }
-        if (method === "conversation.send") {
+        if (method === "sessions.send") {
           calls.push(method)
           return refused
             ? {
@@ -229,7 +229,7 @@ export default story(
         abort,
         "the card to go once the new session opened",
       )
-      assert.deepEqual(calls, ["conversation.startFresh"])
+      assert.deepEqual(calls, ["sessions.startFresh"])
       await page
         .locator(FOCUSED_PANE)
         .first()

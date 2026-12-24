@@ -167,7 +167,7 @@ impl Computer {
     }
 
     async fn copies_state(&self) -> Value {
-        self.asks("copies.status", json!({})).await
+        self.asks("copies.getStatus", json!({})).await
     }
 
     async fn listed(&self, computer: &str) -> Vec<Value> {
@@ -264,7 +264,7 @@ async fn spec_copy_016_another_computer_lists_and_reads_what_this_one_copied() {
     );
 
     lets_in(&first, &second).await;
-    let computers = second.asks("copies.computers", json!({})).await;
+    let computers = second.asks("copies.listComputers", json!({})).await;
     let rows = computers["computers"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["computerId"], first.device());
@@ -299,8 +299,8 @@ async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() 
     let copy =
         json!({"computerId": device, "artifactId": plan.to_string(), "version": 1, "offset": 0});
     for (method, params) in [
-        ("copies.status", json!({})),
-        ("copies.computers", json!({})),
+        ("copies.getStatus", json!({})),
+        ("copies.listComputers", json!({})),
         ("copies.list", json!({"computerId": device})),
         ("copies.find", json!({"artifactIds": [plan.to_string()]})),
         ("copies.read", copy),
@@ -317,7 +317,7 @@ async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() 
     ] {
         assert_eq!(
             second.refuses(method, params).await,
-            "forbidden",
+            "not_allowed",
             "{method}"
         );
     }
@@ -333,7 +333,7 @@ async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() 
             );
             assert_eq!(
                 (&one["outcome"], &one["cause"]),
-                (&json!("failed"), &json!("forbidden"))
+                (&json!("failed"), &json!("not_allowed"))
             );
             one["action"].as_str().unwrap()
         })
@@ -342,7 +342,7 @@ async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() 
     let events = second.records.events(USER).await.unwrap();
     let refused: Vec<_> = events
         .iter()
-        .filter(|one| one.cause == "forbidden")
+        .filter(|one| one.cause == "not_allowed")
         .map(|one| (one.asked.as_deref(), one.principal.as_deref()))
         .collect();
     let by = Some("colleague");
@@ -371,10 +371,13 @@ async fn spec_copy_025_a_refusal_is_kept_for_the_account_it_was_made_for() {
     let policy = first.front.policy.clone();
     first.front.policy = Arc::new(ForgetsTheSignIn(first.signed_in.clone(), policy));
     let one = json!({"requestId": "one", "artifactId": plan.to_string(), "copy": false});
-    assert_eq!(first.refuses("copies.setArtifact", one).await, "forbidden");
+    assert_eq!(
+        first.refuses("copies.setArtifact", one).await,
+        "not_allowed"
+    );
     assert!(first.signed_in.present().is_none());
     let events = first.records.events(USER).await.unwrap();
-    let refused = events.iter().filter(|one| one.cause == "forbidden");
+    let refused = events.iter().filter(|one| one.cause == "not_allowed");
     assert_eq!(refused.count(), 1);
 }
 
@@ -384,13 +387,13 @@ async fn spec_copy_025_a_change_refused_for_a_new_sign_in_is_kept_for_the_earlie
     let policy = first.front.policy.clone();
     first.front.policy = Arc::new(ForgetsTheSignIn(first.signed_in.clone(), policy));
     let off = json!({"requestId": "off", "on": false});
-    has_code(&first, "copies.set", off, "nessa_cloud_not_connected").await;
+    has_code(&first, "copies.set", off, "cloud_not_connected").await;
     let servers = json!({"requestId": "servers", "on": true, "confirmed": true});
     has_code(
         &first,
         "accountKey.setServerAccess",
         servers,
-        "nessa_cloud_not_connected",
+        "cloud_not_connected",
     )
     .await;
     let events = first.records.events(USER).await.unwrap();
@@ -418,7 +421,7 @@ async fn spec_copy_014_a_change_asked_while_nobody_is_signed_in_is_recorded() {
     let (_, first, _, plan) = a_computer_with_copies().await;
     first.signs_out().await.unwrap();
     let on = json!({"requestId": "late", "on": true});
-    has_code(&first, "copies.set", on, "nessa_cloud_not_connected").await;
+    has_code(&first, "copies.set", on, "cloud_not_connected").await;
     first.vault.lock(&first.window.lease()).unwrap();
     let one = json!({"requestId": "one", "artifactId": plan.to_string(), "copy": false});
     has_code(&first, "copies.setArtifact", one, "vault_locked").await;
@@ -447,7 +450,7 @@ async fn spec_copy_014_a_change_asked_while_nobody_is_signed_in_is_recorded() {
 async fn spec_copy_025_what_is_read_while_somebody_signs_in_is_not_answered() {
     let (_, first, _, plan) = a_computer_with_copies().await;
     for (method, params) in [
-        ("copies.status", json!({})),
+        ("copies.getStatus", json!({})),
         ("copies.find", json!({"artifactIds": [plan.to_string()]})),
     ] {
         first.asks(method, params.clone()).await;
@@ -467,10 +470,7 @@ async fn spec_copy_025_what_is_read_while_somebody_signs_in_is_not_answered() {
             }
         }
         let refused = refused.expect("the sign-in never changed while it was read");
-        assert_eq!(
-            refused["error"]["code"], "nessa_cloud_not_connected",
-            "{method}"
-        );
+        assert_eq!(refused["error"]["code"], "cloud_not_connected", "{method}");
     }
 }
 
@@ -539,7 +539,7 @@ async fn spec_copy_018_signing_out_leaves_no_copy_of_this_computer() {
     assert_eq!(clouds.copies.copies_held(), 0);
     assert_eq!(first.copies_state().await["state"], "off");
     let list = json!({"computerId": device});
-    has_code(&first, "copies.list", list, "nessa_cloud_not_connected").await;
+    has_code(&first, "copies.list", list, "cloud_not_connected").await;
 
     first.signs_in().await;
     first.turns_copies_on("again").await;
@@ -648,28 +648,16 @@ async fn spec_copy_020_each_refusal_has_its_own_code() {
     );
     first.turns_copies_on("on").await;
     let reused = json!({"requestId": "on", "on": false});
-    has_code(&first, "copies.set", reused, "request_conflict").await;
+    has_code(&first, "copies.set", reused, "request_reused").await;
     let read = json!({"computerId": first.device(), "artifactId": gone, "version": 1, "offset": 0});
     has_code(&first, "copies.read", read, "copy_not_found").await;
     has_code(&second, "copies.set", on, "account_key_missing").await;
     first.vault.lock(&first.window.lease()).unwrap();
-    has_code(&first, "copies.computers", json!({}), "vault_locked").await;
+    has_code(&first, "copies.listComputers", json!({}), "vault_locked").await;
     first.front.copies = Err(NoCopies::NotConfigured);
-    has_code(
-        &first,
-        "copies.status",
-        json!({}),
-        "nessa_cloud_not_configured",
-    )
-    .await;
+    has_code(&first, "copies.getStatus", json!({}), "cloud_not_set_up").await;
     first.front.copies = Err(NoCopies::StorageUnavailable);
-    has_code(
-        &first,
-        "copies.status",
-        json!({}),
-        "copies_storage_unavailable",
-    )
-    .await;
+    has_code(&first, "copies.getStatus", json!({}), "unavailable").await;
 }
 
 #[tokio::test]
@@ -681,7 +669,7 @@ async fn spec_copy_020_params_outside_the_contract_are_refused() {
     let many = |count: usize| json!({"artifactIds": (0..count).map(|n| format!("{n:032x}")).collect::<Vec<_>>()});
     let long = "x".repeat(257);
     for (method, params) in [
-        ("copies.status", json!({"extra": 1})),
+        ("copies.getStatus", json!({"extra": 1})),
         ("copies.set", json!({"requestId": "", "on": true})),
         ("copies.set", json!({"requestId": long, "on": true})),
         (
@@ -692,7 +680,7 @@ async fn spec_copy_020_params_outside_the_contract_are_refused() {
             "copies.setArtifact",
             json!({"requestId": "a", "artifactId": artifact.replace('0', "A"), "copy": true}),
         ),
-        ("copies.computers", json!({"cursor": ""})),
+        ("copies.listComputers", json!({"cursor": ""})),
         ("copies.list", json!({"computerId": "device_1"})),
         (
             "copies.list",
@@ -1001,12 +989,12 @@ async fn spec_copy_012_computers_are_not_shown_after_signing_out_while_names_wer
     lets_in(&first, &second).await;
     second.time.set(NOW_MS + 30_000);
     second.names.at_list.store(true, Ordering::SeqCst);
-    let (refused, ()) = tokio::join!(second.refuses("copies.computers", json!({})), async {
+    let (refused, ()) = tokio::join!(second.refuses("copies.listComputers", json!({})), async {
         second.names.reached.notified().await;
         second.connections.disconnect(cloud_caller()).await.unwrap();
         second.names.go_on.notify_one();
     });
-    assert_eq!(refused, "nessa_cloud_not_connected");
+    assert_eq!(refused, "cloud_not_connected");
 
     second.names.at_list.store(false, Ordering::SeqCst);
     second.signs_in().await;

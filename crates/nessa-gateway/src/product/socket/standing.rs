@@ -10,7 +10,7 @@ use nessa_auth::application::session::{
     GUEST_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::Action;
-use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_timer::clock::timeout;
 
 use crate::product::state::ProductRouteState;
@@ -160,7 +160,7 @@ pub(in crate::product) async fn admit_action(
     method: &str,
 ) -> Result<(), &'static str> {
     crate::product::owner_phone::admit_method(state, session, method).await?;
-    let action_name = action_for_method(method).ok_or("unknown_method")?;
+    let action_name = action_for_method(method).ok_or("not_supported")?;
     admit_grant(state, session, action_name).await
 }
 
@@ -173,7 +173,7 @@ pub(in crate::product) async fn admit_grant(
         Ok(Decision::Allow) => ensure_browser_session_present(state, session)
             .await
             .map_err(admission_code),
-        Ok(Decision::Deny) => Err("forbidden"),
+        Ok(Decision::Deny) => Err("not_allowed"),
         Err(error) => Err(admission_code(error)),
     }
 }
@@ -187,8 +187,8 @@ pub(in crate::product) async fn admit_now(
     if is_guest(&current) {
         return match guest_admits(state, &current, method) {
             Ok(true) => Ok(current),
-            Ok(false) => Err("forbidden"),
-            Err(_) => Err("temporarily_unavailable"),
+            Ok(false) => Err("not_allowed"),
+            Err(_) => Err("busy"),
         };
     }
     let phone = crate::product::owner_phone::admit_method(state, &current, method).await?;
@@ -198,7 +198,7 @@ pub(in crate::product) async fn admit_now(
         admit_grant(
             state,
             &current,
-            action_for_method(method).ok_or("unknown_method")?,
+            action_for_method(method).ok_or("not_supported")?,
         )
         .await?;
     }
@@ -370,24 +370,24 @@ pub(super) async fn current_session_error(
     current_identity(state, session).await.err()
 }
 
-pub(in crate::product) fn close_reason(error: AccessError) -> SessionCloseReason {
+pub(in crate::product) fn close_reason(error: AccessError) -> ConnectionCloseReason {
     match error.refusal() {
-        None => SessionCloseReason::TemporaryUnavailable,
-        Some(AccessRefusal::CredentialRevoked) => SessionCloseReason::CredentialRevoked,
-        Some(AccessRefusal::CredentialExpired) => SessionCloseReason::CredentialExpired,
+        None => ConnectionCloseReason::TemporaryUnavailable,
+        Some(AccessRefusal::CredentialRevoked) => ConnectionCloseReason::CredentialRevoked,
+        Some(AccessRefusal::CredentialExpired) => ConnectionCloseReason::CredentialExpired,
         Some(
             AccessRefusal::InvalidCredential
             | AccessRefusal::Denied
             | AccessRefusal::InactiveMembership
             | AccessRefusal::IdentityMismatch,
-        ) => SessionCloseReason::AuthorizationLost,
+        ) => ConnectionCloseReason::AuthorizationLost,
     }
 }
 
 pub(in crate::product) const fn admission_code(error: AccessError) -> &'static str {
     if error.is_momentary() {
-        "temporarily_unavailable"
+        "busy"
     } else {
-        "unauthorized"
+        "not_signed_in"
     }
 }

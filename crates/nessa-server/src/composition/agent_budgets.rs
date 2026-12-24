@@ -69,7 +69,7 @@ pub(super) fn kill_timeout() -> Duration {
     Duration::from_millis(BUDGETS.agent.kill_timeout_ms)
 }
 
-/// How long `conversation.delete` waits for the conversation's live agent to
+/// How long `sessions.delete` waits for the conversation's live agent to
 /// be confirmed stopped, and how long, after that, for the stopped agent to
 /// let go of the saved history's lease.
 pub(super) fn deletion() -> ConversationDeletionBudgets {

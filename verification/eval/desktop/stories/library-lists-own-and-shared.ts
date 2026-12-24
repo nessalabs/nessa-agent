@@ -8,7 +8,7 @@ export default story(
   {
     rule: "LIBRARY-005",
     scenario: "lists-own-and-shared",
-    needs: ["world.local", "people.many", "agent.mock", "artifact.library"],
+    needs: ["world.local", "people.many", "agent.mock", "artifacts.list"],
     world: {
       gateway: gateway.local(),
       people: { owner: person({ role: "owner" }), reader: person() },
@@ -69,7 +69,7 @@ export default story(
     assert.equal(granted.applied, true)
     const { rows } = await libraryRows(reader)
     assert.deepEqual(
-      rows.map((row) => [row.conversationId, row.name, row.reach, row.publisher]),
+      rows.map((row) => [row.sessionId, row.name, row.reach, row.publisher]),
       [[shared, "plan.md", "share", "agent"]],
       "the shared chat's artifact is listed as shared, the other chat's is not",
     )
@@ -85,7 +85,7 @@ export default story(
     )
 
     await owner.sharing.revokeShare(
-      { resource, subject, expectedRevision: granted.revision },
+      { resource, subject, ifRevision: granted.revision },
       { requestId: `${shared}-library-stop` },
     )
     assert.deepEqual(

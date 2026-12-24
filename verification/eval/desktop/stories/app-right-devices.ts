@@ -25,7 +25,7 @@ export default story(
     ])
     const computer = randomUUID()
     try {
-      assert.equal(await refusal(none.machines.getOverview()), "forbidden")
+      assert.equal(await refusal(none.machines.getOverview()), "not_allowed")
       const hostname = (who: PersonClient) =>
         waitFor(
           async () => (await who.machines.getOverview()).hub?.hostname,
@@ -43,25 +43,27 @@ export default story(
       assert.equal(activity.busy, false)
 
       assert.equal(
-        await refusal(reader.machines.removeRemoteGateway({ id: computer })),
-        "forbidden",
+        await refusal(reader.machines.removeRemoteGateway({ remoteGatewayId: computer })),
+        "not_allowed",
       )
       assert.equal(
         await refusal(reader.machines.deleteBox({ boxId: computer })),
-        "forbidden",
+        "not_allowed",
       )
       assert.equal(
-        await refusal(changer.machines.removeRemoteGateway({ id: computer })),
+        await refusal(
+          changer.machines.removeRemoteGateway({ remoteGatewayId: computer }),
+        ),
         "remote_not_found",
         "a plugin that may change computers is answered about the computer",
       )
       assert.equal(
         await refusal(
           changer.machines
-            .getRemoteGatewayCredential({ id: computer })
+            .getRemoteGatewayCredential({ remoteGatewayId: computer })
             .then(({ credential }) => credential),
         ),
-        "forbidden",
+        "not_allowed",
       )
     } finally {
       none.close()

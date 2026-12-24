@@ -23,7 +23,7 @@ impl Drop for OwnedChild {
 const CHANGE: Asked = Asked {
     operation: "changePassphrase",
     secret: Some(("passphrase", "disposable replacement bridge phrase")),
-    lost: "vault_change_not_confirmed",
+    lost: "vault_change_unconfirmed",
 };
 const CONFIRM: Asked = Asked {
     operation: "confirmRecoveryCode",
@@ -33,12 +33,12 @@ const CONFIRM: Asked = Asked {
 const RECOVER: Asked = Asked {
     operation: "unlockWithRecoveryCode",
     secret: CONFIRM.secret,
-    lost: "vault_unavailable",
+    lost: "unavailable",
 };
 const MAKE: Asked = Asked {
     operation: "makeRecoveryCode",
     secret: None,
-    lost: "vault_unavailable",
+    lost: "unavailable",
 };
 #[derive(Clone, Copy)]
 struct Asked {
@@ -75,12 +75,12 @@ fn run(asked: Asked, reply: &'static str) {
             .set_write_timeout(Some(Duration::from_secs(5)))
             .unwrap();
         let mut socket = accept(stream).unwrap();
-        socket.send(Message::Text(json!({"type":"event","event":"session.challenge","payload":{"minVersion":1,"maxVersion":1,"nonce":"synthetic-challenge","expiresAt":1},"seq":0,"stateVersion":0}).to_string().into())).unwrap();
+        socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","payload":{"minVersion":1,"maxVersion":1,"nonce":"synthetic-challenge","expiresAt":1},"seq":0,"stateVersion":0}).to_string().into())).unwrap();
         let auth = socket.read().unwrap();
         let auth: Value = serde_json::from_str(auth.to_text().unwrap()).unwrap();
-        assert_eq!(auth["method"], "session.authenticate");
+        assert_eq!(auth["method"], "connection.authenticate");
         assert_eq!(auth["params"]["credential"], "synthetic-bridge-credential");
-        socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{"version":1,"gatewayId":"synthetic-gateway","buildVersion":"0.2.1","principalId":"synthetic-owner","organizationId":"synthetic-org","membershipId":"synthetic-member","credentialId":"synthetic-credential","audienceId":"synthetic-audience","expiresAt":null,"grants":[],"complete":true,"methods":["vault.changePassphrase"]}}).to_string().into())).unwrap();
+        socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{"version":1,"gatewayId":"synthetic-gateway","buildVersion":"0.2.1","principalId":"synthetic-owner","organizationId":"synthetic-org","membershipId":"synthetic-member","credentialId":"synthetic-credential","audienceId":"synthetic-audience","expiresAt":null,"grants":[],"complete":true,"methods":["vault.setPassphrase"]}}).to_string().into())).unwrap();
         let request = socket.read().unwrap();
         let request: Value = serde_json::from_str(request.to_text().unwrap()).unwrap();
         observed.fetch_add(1, Ordering::SeqCst);
@@ -105,7 +105,7 @@ fn run(asked: Asked, reply: &'static str) {
             "malformed" => "{not-json}".to_owned(),
             "payload-null" => json!({"type":"res","id":request["id"],"ok":true,"payload":null}).to_string(),
             "payload-unlocked" => json!({"type":"res","id":request["id"],"ok":true,"payload":{"state":"unlocked"}}).to_string(),
-            "missing-ok" => json!({"type":"res","id":request["id"],"error":{"code":"vault_change_unchanged","message":"redacted synthetic refusal","applied":"unknown"}}).to_string(),
+            "missing-ok" => json!({"type":"res","id":request["id"],"error":{"code":"vault_unchanged","message":"redacted synthetic refusal","applied":"unknown"}}).to_string(),
             code => json!({"type":"res","id":request["id"],"ok":false,"error":{"code":code,"message":"redacted synthetic refusal","applied":"unknown"}})
                 .to_string(),
         };
@@ -158,7 +158,7 @@ fn run(asked: Asked, reply: &'static str) {
     let expected = match reply {
         "committed" => json!({"ok":true,"status":{"state":"locked"}}),
         "made" => json!({"ok":true,"made":{"code":"made code"}}),
-        "forbidden" | "unauthorized" => json!({"ok":false,"code":"vault_forbidden"}),
+        "not_allowed" | "not_signed_in" => json!({"ok":false,"code":"vault_forbidden"}),
         "lost"
         | "correlation"
         | "malformed"
@@ -188,14 +188,14 @@ fn run(asked: Asked, reply: &'static str) {
 fn retained_cli_routes_change_and_preserves_publication_audit_outcomes() {
     for reply in [
         "committed",
-        "vault_change_unchanged",
-        "vault_change_unchanged_audit_unavailable",
-        "vault_change_not_confirmed",
-        "vault_change_not_confirmed_audit_unavailable",
-        "vault_changed_audit_unavailable",
-        "vault_busy",
-        "forbidden",
-        "unauthorized",
+        "vault_unchanged",
+        "vault_unchanged_unrecorded",
+        "vault_change_unconfirmed",
+        "vault_change_unconfirmed_unrecorded",
+        "vault_changed_unrecorded",
+        "busy",
+        "not_allowed",
+        "not_signed_in",
     ] {
         run(CHANGE, reply);
     }

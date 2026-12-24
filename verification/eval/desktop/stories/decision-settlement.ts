@@ -36,8 +36,8 @@ export default story(
     )
     const seen = async () =>
       new Set(
-        (await client.sessions.get({ conversationId })).messages.map(
-          (each) => each.executionId,
+        (await client.sessions.get({ sessionId: conversationId })).messages.map(
+          (each) => each.turnId,
         ),
       )
     const asks = async (question: string) => {
@@ -59,8 +59,8 @@ export default story(
       await waitForTurn(client, conversationId, before, prompt, abort, "the ask turn")
       const found = await waitFor(
         async () =>
-          (await client.sessions.list()).conversations.find(
-            (each) => each.conversationId === conversationId,
+          (await client.sessions.list()).items.find(
+            (each) => each.sessionId === conversationId,
           )?.ask,
         (current) => current?.question === question,
         abort,
@@ -107,7 +107,7 @@ export default story(
     const outcome = async (askId: string) =>
       waitFor(
         async () =>
-          (await client.sessions.listDecisions({ conversationId })).decisions.find(
+          (await client.sessions.listDecisions({ sessionId: conversationId })).items.find(
             (each) => each.ask.askId === askId,
           )?.outcome,
         (found) => found?.state === "decided",

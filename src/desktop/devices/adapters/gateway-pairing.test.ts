@@ -224,8 +224,8 @@ it("retires an owned result when abort lands between promise resolution and the 
 it("ends what was asked with the scope, so nothing is asked again after the page is left", async () => {
   const f = fixture()
   const lost = answeringClient({
-    "pairing.cancel": () => new Promise(() => {}),
-    "pairing.status": () => new Promise(() => {}),
+    "pairings.cancel": () => new Promise(() => {}),
+    "pairings.get": () => new Promise(() => {}),
   })
   f.connected.mockResolvedValue({ ...lost.calls } as never)
   const abort = new AbortController()
@@ -237,8 +237,8 @@ it("ends what was asked with the scope, so nothing is asked again after the page
   await expect(cancelled).rejects.toMatchObject({ reason: "cancelled" })
   await expect(read).rejects.toMatchObject({ reason: "cancelled" })
   expect(lost.asked).toEqual([
-    { method: "pairing.cancel", params: { invitationId: id } },
-    { method: "pairing.status", params: { invitationId: id } },
+    { method: "pairings.cancel", params: { invitationId: id } },
+    { method: "pairings.get", params: { invitationId: id } },
   ])
 })
 

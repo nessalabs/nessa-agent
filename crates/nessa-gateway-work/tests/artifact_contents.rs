@@ -11,8 +11,8 @@ use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, Perso
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PersonName, PrincipalId};
 use nessa_contract_work::methods::{
-    ArtifactComment, ArtifactComments, ArtifactGet, ArtifactReplies, ArtifactReply,
-    ArtifactResolve, ArtifactRevise as Revise, ArtifactVersions,
+    ArtifactsAddComment, ArtifactsAddReply, ArtifactsAddVersion as Revise, ArtifactsGet,
+    ArtifactsListComments, ArtifactsListReplies, ArtifactsListVersions, ArtifactsResolveComment,
 };
 use nessa_conversation::application::{
     ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView, ArtifactRevise,
@@ -36,14 +36,18 @@ use serde_json::{json, Value};
 const ARTIFACT: &str = "0123456789abcdef0123456789abcdef";
 const THREAD: &str = "fedcba9876543210fedcba9876543210";
 const CHAT: &str = "00000000-0000-4000-8000-000000000001";
-const AWAY: &str = "temporarily_unavailable";
+const AWAY: &str = "busy";
 const READS: [&str; 4] = [
-    "artifact.get",
-    "artifact.versions",
-    "artifact.comments",
-    "artifact.replies",
+    "artifacts.get",
+    "artifacts.listVersions",
+    "artifacts.listComments",
+    "artifacts.listReplies",
 ];
-const COMMENTS: [&str; 3] = ["artifact.comment", "artifact.reply", "artifact.resolve"];
+const COMMENTS: [&str; 3] = [
+    "artifacts.addComment",
+    "artifacts.addReply",
+    "artifacts.resolveComment",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Asked {
@@ -254,43 +258,45 @@ where
 
 async fn call(area: &ContentsArea, caller: &Caller, method: &str, params: Value) -> Told {
     match method {
-        "artifact.get" => ask::<ArtifactGet>(area, caller, params).await,
-        "artifact.versions" => ask::<ArtifactVersions>(area, caller, params).await,
-        "artifact.comments" => ask::<ArtifactComments>(area, caller, params).await,
-        "artifact.replies" => ask::<ArtifactReplies>(area, caller, params).await,
-        "artifact.comment" => ask::<ArtifactComment>(area, caller, params).await,
-        "artifact.reply" => ask::<ArtifactReply>(area, caller, params).await,
-        "artifact.resolve" => ask::<ArtifactResolve>(area, caller, params).await,
-        "artifact.revise" => ask::<Revise>(area, caller, params).await,
+        "artifacts.get" => ask::<ArtifactsGet>(area, caller, params).await,
+        "artifacts.listVersions" => ask::<ArtifactsListVersions>(area, caller, params).await,
+        "artifacts.listComments" => ask::<ArtifactsListComments>(area, caller, params).await,
+        "artifacts.listReplies" => ask::<ArtifactsListReplies>(area, caller, params).await,
+        "artifacts.addComment" => ask::<ArtifactsAddComment>(area, caller, params).await,
+        "artifacts.addReply" => ask::<ArtifactsAddReply>(area, caller, params).await,
+        "artifacts.resolveComment" => ask::<ArtifactsResolveComment>(area, caller, params).await,
+        "artifacts.addVersion" => ask::<Revise>(area, caller, params).await,
         other => panic!("{other} is not asked of the area"),
     }
 }
 
 fn params(method: &str) -> Value {
     match method {
-        "artifact.get" | "artifact.versions" | "artifact.comments" => {
+        "artifacts.get" | "artifacts.listVersions" | "artifacts.listComments" => {
             json!({"artifactId": ARTIFACT})
         }
-        "artifact.replies" => json!({"artifactId": ARTIFACT, "commentId": THREAD, "before": "4"}),
-        "artifact.comment" => {
+        "artifacts.listReplies" => {
+            json!({"artifactId": ARTIFACT, "commentId": THREAD, "before": "4"})
+        }
+        "artifacts.addComment" => {
             json!({"requestId": "change", "artifactId": ARTIFACT, "version": 1, "text": "Why?"})
         }
-        "artifact.reply" => json!({
+        "artifacts.addReply" => json!({
             "requestId": "change", "artifactId": ARTIFACT, "commentId": THREAD, "text": "So."
         }),
-        "artifact.resolve" => json!({
+        "artifacts.resolveComment" => json!({
             "requestId": "change", "artifactId": ARTIFACT, "commentId": THREAD, "resolved": true
         }),
         _ => json!({
-            "conversationId": CHAT, "requestId": "change", "artifactId": ARTIFACT,
-            "baseVersion": 1, "replace": false,
+            "sessionId": CHAT, "requestId": "change", "artifactId": ARTIFACT,
+            "ifVersion": 1, "replace": false,
             "upload": {"digest": format!("sha256:{}", "a".repeat(64)), "size": 4}
         }),
     }
 }
 
 fn in_a_chat(method: &str) -> Value {
-    with(method, "conversationId", json!(CHAT))
+    with(method, "sessionId", json!(CHAT))
 }
 
 fn with(method: &str, field: &str, value: Value) -> Value {
@@ -312,7 +318,10 @@ fn ann(admitted_as: AdmittedAs) -> Caller {
 }
 
 fn every_method() -> impl Iterator<Item = &'static str> {
-    READS.into_iter().chain(COMMENTS).chain(["artifact.revise"])
+    READS
+        .into_iter()
+        .chain(COMMENTS)
+        .chain(["artifacts.addVersion"])
 }
 
 #[tokio::test]
@@ -348,16 +357,16 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
         let (area, caller, method) = (&area, &caller, method.to_owned());
         async move { call(area, caller, &method, params).await }
     };
-    let versions = asked("artifact.versions", json!({})).await.unwrap();
+    let versions = asked("artifacts.listVersions", json!({})).await.unwrap();
     assert_eq!(versions["versions"].as_array().unwrap().len(), 1);
     assert_eq!(versions["more"], false);
-    let later = asked("artifact.versions", json!({"after": 1}));
+    let later = asked("artifacts.listVersions", json!({"after": 1}));
     assert_eq!(later.await.unwrap()["versions"], json!([]));
-    let newest = asked("artifact.get", json!({})).await.unwrap();
+    let newest = asked("artifacts.get", json!({})).await.unwrap();
     assert_eq!(newest["artifact"], versions["versions"][0]);
     assert_eq!(newest["artifact"]["name"], "Plan.md");
     let started = asked(
-        "artifact.comment",
+        "artifacts.addComment",
         json!({"requestId": "start", "version": 1, "text": "Why?"}),
     )
     .await
@@ -365,25 +374,25 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
     assert_eq!(started["requestId"], "start");
     let thread = started["comment"]["commentId"].clone();
     asked(
-        "artifact.reply",
+        "artifacts.addReply",
         json!({"requestId": "answer", "commentId": thread, "text": "So."}),
     )
     .await
     .unwrap();
     let resolved = asked(
-        "artifact.resolve",
+        "artifacts.resolveComment",
         json!({"requestId": "done", "commentId": thread, "resolved": true}),
     )
     .await
     .unwrap();
     assert_eq!(resolved["comment"]["resolved"], true);
-    let listed = asked("artifact.comments", json!({})).await.unwrap();
+    let listed = asked("artifacts.listComments", json!({})).await.unwrap();
     assert_eq!(listed["comments"][0]["text"], "Why?");
     assert_eq!(listed["comments"][0]["author"]["person"], "ann");
     assert_eq!(listed["comments"][0]["author"]["personName"], "Ann of org");
     assert_eq!(listed["change"], resolved["change"]);
     let earlier = asked(
-        "artifact.replies",
+        "artifacts.listReplies",
         json!({"commentId": thread, "before": "9"}),
     )
     .await
@@ -391,7 +400,7 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
     assert_eq!(earlier["replies"][0]["text"], "So.");
     assert_eq!(
         asked(
-            "artifact.reply",
+            "artifacts.addReply",
             json!({"requestId": "lost", "commentId": THREAD, "text": "Who?"})
         )
         .await,
@@ -408,7 +417,7 @@ async fn spec_workarea_024_a_chat_is_asked_for_before_what_it_holds() {
         let area = area(&door, Some(contents.clone()));
         let _ = call(&area, &ann(AdmittedAs::Owner), method, in_a_chat(method)).await;
         let (asked, reader, opened_by, action) = match method {
-            "artifact.revise" => (
+            "artifacts.addVersion" => (
                 vec![Asked::ToChange],
                 CommentReader::Checked,
                 "ann",
@@ -420,7 +429,7 @@ async fn spec_workarea_024_a_chat_is_asked_for_before_what_it_holds() {
                 "the owner",
                 "change",
             ),
-            "artifact.get" | "artifact.versions" => (
+            "artifacts.get" | "artifacts.listVersions" => (
                 vec![Asked::ToRead, Asked::Opens],
                 CommentReader::AdmittedByGrant,
                 "ann",
@@ -501,21 +510,21 @@ async fn spec_workarea_025_each_method_names_what_it_was_refused_for() {
     use ContentRule as Rule;
     let codes = BTreeMap::from([
         ("artifact_not_found", Rule::ArtifactNotFound),
-        ("conversation_not_found", Rule::ChatNotFound),
+        ("session_not_found", Rule::ChatNotFound),
         ("capabilities_refused", Rule::OthersChat),
         ("comment_target_gone", Rule::CommentGone),
         ("quota", Rule::Full),
         ("rate_limited", Rule::TooOften),
-        ("idempotency_conflict", Rule::RequestReused),
-        ("stale_version", Rule::Stale),
+        ("request_reused", Rule::RequestReused),
+        ("revision_moved", Rule::Stale),
         ("replace_required", Rule::ReplaceRequired),
         ("not_a_document", Rule::NotADocument),
-        ("version_cap", Rule::VersionCap),
+        ("version_limit_reached", Rule::VersionCap),
         ("attachment_not_found", Rule::UploadNotHeld),
     ]);
     let listed = |method: &str| -> Vec<&'static str> {
-        let mut told = vec!["artifact_not_found", "conversation_not_found"];
-        if method == "artifact.replies" {
+        let mut told = vec!["artifact_not_found", "session_not_found"];
+        if method == "artifacts.listReplies" {
             told.push("comment_target_gone");
         }
         if COMMENTS.contains(&method) {
@@ -523,21 +532,21 @@ async fn spec_workarea_025_each_method_names_what_it_was_refused_for() {
                 "capabilities_refused",
                 "comment_target_gone",
                 "rate_limited",
-                "idempotency_conflict",
+                "request_reused",
             ]);
         }
-        if ["artifact.comment", "artifact.reply"].contains(&method) {
+        if ["artifacts.addComment", "artifacts.addReply"].contains(&method) {
             told.push("quota");
         }
-        if method == "artifact.revise" {
+        if method == "artifacts.addVersion" {
             told.extend([
                 "capabilities_refused",
                 "quota",
-                "idempotency_conflict",
-                "stale_version",
+                "request_reused",
+                "revision_moved",
                 "replace_required",
                 "not_a_document",
-                "version_cap",
+                "version_limit_reached",
                 "attachment_not_found",
             ]);
         }
@@ -560,7 +569,7 @@ async fn spec_workarea_025_each_method_names_what_it_was_refused_for() {
             refusal(Rule::Malformed).await,
             Err(("invalid_request", "no"))
         );
-        assert_eq!(refusal(Rule::NoneKept).await, Err(("unknown_method", "no")));
+        assert_eq!(refusal(Rule::NoneKept).await, Err(("not_supported", "no")));
     }
 }
 
@@ -586,20 +595,20 @@ async fn spec_workarea_025_a_bad_request_reaches_nothing() {
     let no_text = || json!(" ");
     let anchor = json!({"quote": "", "prefix": "", "suffix": ""});
     let mut bad = vec![
-        ("artifact.comments", "cursor", short()),
-        ("artifact.replies", "commentId", short()),
-        ("artifact.replies", "before", short()),
-        ("artifact.comment", "text", no_text()),
-        ("artifact.comment", "anchor", anchor),
-        ("artifact.comment", "version", json!(u64::MAX)),
-        ("artifact.reply", "text", no_text()),
-        ("artifact.reply", "commentId", short()),
-        ("artifact.resolve", "commentId", short()),
-        ("artifact.revise", "baseVersion", json!(u64::MAX)),
+        ("artifacts.listComments", "cursor", short()),
+        ("artifacts.listReplies", "commentId", short()),
+        ("artifacts.listReplies", "before", short()),
+        ("artifacts.addComment", "text", no_text()),
+        ("artifacts.addComment", "anchor", anchor),
+        ("artifacts.addComment", "version", json!(u64::MAX)),
+        ("artifacts.addReply", "text", no_text()),
+        ("artifacts.addReply", "commentId", short()),
+        ("artifacts.resolveComment", "commentId", short()),
+        ("artifacts.addVersion", "ifVersion", json!(u64::MAX)),
     ];
     for method in every_method() {
         bad.push((method, "artifactId", short()));
-        bad.push((method, "conversationId", short()));
+        bad.push((method, "sessionId", short()));
     }
     for (method, field, value) in bad {
         let door = Door::new(None);
@@ -631,10 +640,10 @@ async fn spec_workarea_026_a_closed_door_lets_nothing_be_asked() {
             AWAY
         };
         for (closed, code) in [
-            (Closed::Shared(SharedRefusal::NotAllowed), "forbidden"),
-            (Closed::Shared(SharedRefusal::NotSignedIn), "unauthorized"),
+            (Closed::Shared(SharedRefusal::NotAllowed), "not_allowed"),
+            (Closed::Shared(SharedRefusal::NotSignedIn), "not_signed_in"),
             (Closed::Shared(SharedRefusal::Unavailable), AWAY),
-            (Closed::NoChat, "conversation_not_found"),
+            (Closed::NoChat, "session_not_found"),
             (Closed::OthersChat, others),
         ] {
             let contents = StandIn::new(Failed::Lost);
@@ -646,7 +655,7 @@ async fn spec_workarea_026_a_closed_door_lets_nothing_be_asked() {
             );
             assert!(contents.seen().is_empty(), "{method} {closed:?}");
         }
-        if method == "artifact.revise" {
+        if method == "artifacts.addVersion" {
             continue;
         }
         for (at, asked) in [
@@ -658,7 +667,7 @@ async fn spec_workarea_026_a_closed_door_lets_nothing_be_asked() {
             let area = area(&Door::new(Some((at, shut))), Some(contents.clone()));
             assert_eq!(
                 call(&area, &ann(AdmittedAs::Owner), method, asked).await,
-                Err(("forbidden", "no")),
+                Err(("not_allowed", "no")),
                 "{method} {at:?}"
             );
             assert!(contents.seen().is_empty(), "{method} {at:?}");
@@ -672,7 +681,7 @@ async fn spec_workarea_026_a_gateway_without_chats_has_none_of_these() {
         let area = area(&Door::new(None), None);
         assert_eq!(
             call(&area, &ann(AdmittedAs::Owner), method, in_a_chat(method)).await,
-            Err(("unknown_method", "no")),
+            Err(("not_supported", "no")),
             "{method}"
         );
     }
@@ -681,19 +690,16 @@ async fn spec_workarea_026_a_gateway_without_chats_has_none_of_these() {
 #[test]
 fn spec_workarea_026_a_door_is_told_by_the_code_it_was_closed_with() {
     for (code, closed) in [
-        ("conversation_not_found", Closed::NoChat),
-        ("conversation_deleted", Closed::NoChat),
+        ("session_not_found", Closed::NoChat),
+        ("session_deleted", Closed::NoChat),
         ("capabilities_refused", Closed::OthersChat),
-        (
-            "conversations_not_configured",
-            Closed::Shared(SharedRefusal::NotSupported),
-        ),
+        ("not_supported", Closed::Shared(SharedRefusal::NotSupported)),
         (
             "invalid_request",
             Closed::Shared(SharedRefusal::InvalidRequest),
         ),
-        ("forbidden", Closed::Shared(SharedRefusal::NotAllowed)),
-        ("unauthorized", Closed::Shared(SharedRefusal::NotSignedIn)),
+        ("not_allowed", Closed::Shared(SharedRefusal::NotAllowed)),
+        ("not_signed_in", Closed::Shared(SharedRefusal::NotSignedIn)),
         (AWAY, Closed::Shared(SharedRefusal::Unavailable)),
         ("another", Closed::Shared(SharedRefusal::Unavailable)),
     ] {

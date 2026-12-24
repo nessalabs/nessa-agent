@@ -60,7 +60,7 @@ export type AdminAnswer = { readonly invite?: SentInvite }
 export type JoinCode =
   | "invite_token_invalid"
   | "enterprise_refused"
-  | "enterprise_unavailable"
+  | "unavailable"
   | "invite_expired"
   | "identity_source_mismatch"
   | "org_already_in_enterprise"

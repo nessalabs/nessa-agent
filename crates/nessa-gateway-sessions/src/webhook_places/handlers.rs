@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use nessa_auth::domain::CredentialId;
-use nessa_contract_sessions::methods::{ConversationWebhookCursor, ConversationWebhookReset};
+use nessa_contract_sessions::methods::{SessionsGetWebhookCursor, SessionsResetWebhookCursor};
 use nessa_contract_sessions::shapes::{
-    ConversationWebhookCursorParams, ConversationWebhookResetParams,
+    SessionsGetWebhookCursorParams, SessionsResetWebhookCursorParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{Method, SharedRefusal};
@@ -32,13 +32,13 @@ fn asked<E>(request_id: &str) -> Result<Uuid, Refused<E>> {
 }
 
 #[async_trait]
-impl Handle<ConversationWebhookCursor> for WebhookPlacesArea {
+impl Handle<SessionsGetWebhookCursor> for WebhookPlacesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationWebhookCursorParams,
-    ) -> Answer<ConversationWebhookCursor> {
-        let of = followed(&params.conversation_id, params.credential_id)?;
+        params: SessionsGetWebhookCursorParams,
+    ) -> Answer<SessionsGetWebhookCursor> {
+        let of = followed(&params.session_id, params.credential_id)?;
         let with_newest = params.include_source_head.unwrap_or(false);
         let place = self.places.place(caller, of, with_newest).await;
         place.map_err(NotPlaced::told)
@@ -46,14 +46,14 @@ impl Handle<ConversationWebhookCursor> for WebhookPlacesArea {
 }
 
 #[async_trait]
-impl Handle<ConversationWebhookReset> for WebhookPlacesArea {
+impl Handle<SessionsResetWebhookCursor> for WebhookPlacesArea {
     async fn handle(
         &self,
         caller: &Caller,
-        params: ConversationWebhookResetParams,
-    ) -> Answer<ConversationWebhookReset> {
+        params: SessionsResetWebhookCursorParams,
+    ) -> Answer<SessionsResetWebhookCursor> {
         let request = asked(&params.request_id)?;
-        let of = followed(&params.conversation_id, params.credential_id)?;
+        let of = followed(&params.session_id, params.credential_id)?;
         let started_over = self.places.start_over(caller, of, request).await;
         started_over.map_err(NotPlaced::told)
     }

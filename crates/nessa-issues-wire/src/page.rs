@@ -30,8 +30,8 @@ pub fn read_page(
     issue: &Issue,
     entries: &[Entry],
     more: bool,
-) -> nessa_contract_work::shapes::IssueReadResult {
-    let mut page = nessa_contract_work::shapes::IssueReadResult {
+) -> nessa_contract_work::shapes::IssuesGetResult {
+    let mut page = nessa_contract_work::shapes::IssuesGetResult {
         issue: wire_issue(issue),
         entries: Vec::new(),
         more_entries: more,

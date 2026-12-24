@@ -18,14 +18,13 @@ export type VoiceCalls = Pick<ClientGroups, "voice">
 const refusalOf = refusalAmong(VoiceRefusalCode)
 
 const refusals: Record<VoiceRefusal, string> = {
-  [VoiceRefusalCode.VoiceNotConfigured]: "Voice isn’t available on this gateway.",
+  [VoiceRefusalCode.NotSupported]: "Voice isn’t available on this gateway.",
   [VoiceRefusalCode.VoiceKeyMissing]: "Voice calls need an OpenAI API key.",
   [VoiceRefusalCode.VoiceKeyRejected]: "OpenAI refused the saved key.",
   [VoiceRefusalCode.VoiceUnreachable]:
     "Couldn’t reach OpenAI. Check the connection and try again.",
-  [VoiceRefusalCode.VoiceStorageUnavailable]:
-    "Couldn’t read or change the saved key. Try again.",
-  [VoiceRefusalCode.VoiceAuditUnavailable]:
+  [VoiceRefusalCode.Unavailable]: "Couldn’t read or change the saved key. Try again.",
+  [VoiceRefusalCode.AuditUnavailable]:
     "Couldn’t keep a record of this, so nothing changed. Try again.",
   [VoiceRefusalCode.VaultLocked]: "Nessa is locked.",
   [VoiceRefusalCode.Forbidden]: "This window isn’t allowed to use voice.",
@@ -64,7 +63,7 @@ export function voiceGateway(connected: () => Promise<VoiceCalls>): VoiceGateway
   return {
     async startCall(conversationId: string): Promise<VoiceCall> {
       try {
-        return await (await connected()).voice.startCall({ conversationId })
+        return await (await connected()).voice.startCall({ sessionId: conversationId })
       } catch (error) {
         throw new VoiceStartRefused(voiceRefusalSentence(error), fixFor(error))
       }
@@ -94,7 +93,7 @@ export function voiceGateway(connected: () => Promise<VoiceCalls>): VoiceGateway
     },
     async renewCall(grantId): Promise<number> {
       const answer = await (await connected()).voice.renewCall({ grantId })
-      return answer.expiresAt
+      return answer.expiresAtMs
     },
     async endCall(grantId): Promise<void> {
       await (await connected()).voice.endCall({ grantId })

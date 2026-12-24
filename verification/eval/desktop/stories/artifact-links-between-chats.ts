@@ -32,7 +32,7 @@ export default story(
     const other = await openChat(owner)
     await runTurn(owner, agent, other, "hello", [], "hello", abort)
 
-    const link = { requestId: randomUUID(), artifactId, conversationId: other }
+    const link = { requestId: randomUUID(), artifactId, sessionId: other }
     assert.equal((await owner.artifacts.linkSession(...sameAsk(link))).applied, true)
     assert.equal(
       (await owner.artifacts.linkSession(...sameAsk(link))).applied,
@@ -46,8 +46,8 @@ export default story(
       "it was linked already",
     )
     assert.deepEqual(
-      (await owner.artifacts.listSessions({ artifactId })).chats.map((each) => [
-        each.conversationId,
+      (await owner.artifacts.listSessions({ artifactId })).items.map((each) => [
+        each.sessionId,
         each.made,
       ]),
       [
@@ -66,7 +66,7 @@ export default story(
     )
     assert.equal(read, "read version 1", "the linked chat's agent reads it")
 
-    const unlink = { requestId: randomUUID(), artifactId, conversationId: other }
+    const unlink = { requestId: randomUUID(), artifactId, sessionId: other }
     assert.equal((await owner.artifacts.unlinkSession(...sameAsk(unlink))).applied, true)
     assert.equal(
       (await owner.artifacts.linkSession({ ...link }, { requestId: randomUUID() }))
@@ -83,11 +83,11 @@ export default story(
     assert.equal(
       await refusal(
         owner.artifacts.linkSession(
-          { artifactId, conversationId: randomUUID() },
+          { artifactId, sessionId: randomUUID() },
           { requestId: randomUUID() },
         ),
       ),
-      "conversation_not_found",
+      "session_not_found",
     )
   },
 )

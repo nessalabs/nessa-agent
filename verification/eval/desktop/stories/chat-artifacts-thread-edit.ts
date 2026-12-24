@@ -12,8 +12,8 @@ export default story(
     needs: [
       "world.local",
       "agent.mock",
-      "artifact.versions",
-      "artifact.comments",
+      "artifacts.listVersions",
+      "artifacts.listComments",
       "artifact.agent",
     ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
@@ -35,7 +35,7 @@ export default story(
     assert.ok(plan)
     const written = await owner.artifacts.addComment(
       {
-        conversationId: chat,
+        sessionId: chat,
         artifactId: plan.artifactId,
         version: 1,
         text: "Say more.",
@@ -71,7 +71,7 @@ export default story(
     assert.equal(versions.length, 1, "the chat lists one artifact")
     assert.equal(versions[0]?.version, 2, "the refused edit recorded nothing")
     const { versions: every } = await everyVersion(owner, {
-      conversationId: chat,
+      sessionId: chat,
       artifactId: plan.artifactId,
     })
     assert.equal(every.find((each) => each.version === 2)?.commentId, thread)

@@ -201,14 +201,14 @@ pub(crate) fn asks_status(error: GatewayError) -> bool {
         error,
         GatewayError::ProductRefused
             | GatewayError::Record(
-                RecordReadErrorCode::Unauthorized
-                    | RecordReadErrorCode::Forbidden
+                RecordReadErrorCode::NotSignedIn
+                    | RecordReadErrorCode::NotAllowed
                     | RecordReadErrorCode::WrongReceiver
                     | RecordReadErrorCode::StaleEpoch
             )
             | GatewayError::Catalogue(
-                CatalogueReadErrorCode::Unauthorized
-                    | CatalogueReadErrorCode::Forbidden
+                CatalogueReadErrorCode::NotSignedIn
+                    | CatalogueReadErrorCode::NotAllowed
                     | CatalogueReadErrorCode::WrongReceiver
                     | CatalogueReadErrorCode::StaleEpoch
             )

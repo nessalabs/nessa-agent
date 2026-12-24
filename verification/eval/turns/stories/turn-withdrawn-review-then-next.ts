@@ -15,7 +15,7 @@ export default story(
     const client = await people.owner.app()
     const { permissionTargets } = await import("@nessa/client/internal")
     const created = await newChat(client, { agent: "codex" })
-    const conversationId = created.conversationId
+    const conversationId = created.sessionId
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["before withdrawal"] }, { do: "end" }],
@@ -50,24 +50,27 @@ export default story(
     const seenBeforeAsk = await sendFromDock(client, conversationId, dock, askPrompt)
 
     const asking = await waitFor(
-      () => client.sessions.get({ conversationId }),
+      () => client.sessions.get({ sessionId: conversationId }),
       (view) => (view.permissions?.length ?? 0) > 0,
       abort,
       "the agent to ask for a review",
     )
     const entry = asking.permissions?.[0]
     assert.ok(entry, "an open review entry must be present")
-    const detail = await client.chat.readReview({ conversationId, review: entry.review })
+    const detail = await client.chat.readReview({
+      sessionId: conversationId,
+      reviewId: entry.reviewId,
+    })
     const [target] = permissionTargets({ conversationId, permissions: [detail] })
     assert.ok(target, "an open review target must be present")
 
     await client.chat.cancelReview(target, "withdrawn by eval")
     await waitFor(
-      () => client.sessions.get({ conversationId }),
+      () => client.sessions.get({ sessionId: conversationId }),
       (view) =>
         view.messages.some(
           (turn) =>
-            !seenBeforeAsk.has(turn.executionId) &&
+            !seenBeforeAsk.has(turn.turnId) &&
             turn.userText === askPrompt &&
             isEnded(turn.status),
         ),

@@ -77,7 +77,7 @@ Known(rid) == {x \in receipt : x.rid = rid}
 Decide(q) ==
   IF Known(q.rid) # {} THEN [kind |-> "ok", ver |-> (CHOOSE x \in Known(q.rid) : TRUE).ver]
   ELSE IF q.base # Newest THEN [kind |-> "stale", ver |-> 0]
-  ELSE IF Newest >= VerCap THEN [kind |-> "version_cap", ver |-> 0]
+  ELSE IF Newest >= VerCap THEN [kind |-> "version_limit_reached", ver |-> 0]
   ELSE [kind |-> "ok", ver |-> Newest + 1]
 
 Commit ==
@@ -113,7 +113,7 @@ Answer ==
             Save(Merged) /\ dst' = "editing"
        [] ans.kind = "lost" ->
             dst' = "failed" /\ UNCHANGED <<mem, disk, unsaved>>
-       [] ans.kind = "version_cap" ->
+       [] ans.kind = "version_limit_reached" ->
             dst' = "cap" /\ UNCHANGED <<mem, disk, unsaved>>
   /\ UNCHANGED <<vers, sent, nextRid, receipt, typed, ntyped, agent>>
 

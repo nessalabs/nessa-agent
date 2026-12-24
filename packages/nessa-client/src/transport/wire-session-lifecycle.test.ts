@@ -34,7 +34,7 @@ it("a throwing event subscriber does not suppress another subscriber's update", 
     session.dispatchFrame({
       type: "event",
       event: "follows.changed",
-      payload: { conversationId: "chat" },
+      payload: { sessionId: "chat" },
       seq: 1,
       stateVersion: 0,
     }),
@@ -213,9 +213,9 @@ it.each(["client", "transport"] as const)(
     const other = fixture()
     const otherClosed = vi.fn()
     other.session.onClose(otherClosed)
-    const otherPending = other.session.request("server.health", {})
+    const otherPending = other.session.request("gateway.getHealth", {})
     const result = Promise.allSettled(
-      Array.from({ length: 1000 }, () => session.request("server.health", {})),
+      Array.from({ length: 1000 }, () => session.request("gateway.getHealth", {})),
     )
     expect(vi.getTimerCount()).toBe(1001)
     const notified = vi.fn()
@@ -235,12 +235,12 @@ it.each(["client", "transport"] as const)(
     expect(other.close).not.toHaveBeenCalled()
     other.session.dispatchFrame({ type: "res", id: "1", ok: true, payload: { ok: true } })
     await expect(otherPending).resolves.toEqual({ ok: true })
-    const next = other.session.request("server.health", {})
+    const next = other.session.request("gateway.getHealth", {})
     other.session.dispatchFrame({ type: "res", id: "2", ok: true, payload: { ok: true } })
     await expect(next).resolves.toEqual({ ok: true })
     expect(vi.getTimerCount()).toBe(0)
     other.session.close()
-    await expect(session.request("server.health", {})).rejects.toMatchObject({
+    await expect(session.request("gateway.getHealth", {})).rejects.toMatchObject({
       code: closeCode,
     })
   },
@@ -248,8 +248,8 @@ it.each(["client", "transport"] as const)(
 
 it("ignores late and duplicate replies after a request has settled or the session has closed", async () => {
   const { session } = fixture()
-  const first = session.request("server.health", {})
-  const second = session.request("server.health", {})
+  const first = session.request("gateway.getHealth", {})
+  const second = session.request("gateway.getHealth", {})
   session.dispatchFrame({ type: "res", id: "2", ok: true, payload: { value: 2 } })
   session.dispatchFrame({ type: "res", id: "1", ok: true, payload: { value: 1 } })
   session.dispatchFrame({
@@ -276,7 +276,7 @@ it("ignores late and duplicate replies after a request has settled or the sessio
 
 it("a throwing or reentrant close observer cannot prevent pending-request or socket cleanup", async () => {
   const { session, close } = fixture()
-  const pending = session.request("server.health", {}).catch((error) => error)
+  const pending = session.request("gateway.getHealth", {}).catch((error) => error)
   const secondObserver = vi.fn(() => session.close())
   session.onClose(() => {
     throw new Error("consumer callback failed")
@@ -293,7 +293,7 @@ it("a late browser-agent subscriber is handed the tint the socket already receiv
   const { session } = fixture()
   const tint = (tabs: string[]) => ({
     type: "event" as const,
-    event: "browser.agent",
+    event: "window.agentTabsChanged",
     payload: { tab: "", active: false, reset: true, tabs },
     seq: 1,
     stateVersion: 0,
@@ -301,7 +301,7 @@ it("a late browser-agent subscriber is handed the tint the socket already receiv
   session.dispatchFrame(tint(["web:1"]))
   session.dispatchFrame(tint([]))
   const late = vi.fn()
-  session.onEvent("browser.agent", late)
+  session.onEvent("window.agentTabsChanged", late)
   expect(late).not.toHaveBeenCalled()
   await Promise.resolve()
   expect(late.mock.calls).toEqual([[{ tab: "", active: false, reset: true, tabs: [] }]])
@@ -312,7 +312,7 @@ it("a late waiting-phones subscriber is handed the set the socket already receiv
   const { session } = fixture()
   const waiting = (items: unknown[]) => ({
     type: "event" as const,
-    event: "pairing.waiting",
+    event: "pairings.waitingChanged",
     payload: { items },
     seq: 1,
     stateVersion: 0,
@@ -320,7 +320,7 @@ it("a late waiting-phones subscriber is handed the set the socket already receiv
   session.dispatchFrame(waiting([{ phone: "first" }]))
   session.dispatchFrame(waiting([]))
   const late = vi.fn()
-  session.onEvent("pairing.waiting", late)
+  session.onEvent("pairings.waitingChanged", late)
   await Promise.resolve()
   expect(late.mock.calls).toEqual([[{ items: [] }]])
   session.close()
@@ -330,7 +330,7 @@ it("a late waiting-review subscriber is handed the set the socket already receiv
   const { session } = fixture()
   const waiting = (permissionId: string) => ({
     type: "event" as const,
-    event: "permission.reviewWaiting",
+    event: "reviews.waitingChanged",
     payload: { reviews: [{ permissionId }] },
     seq: 1,
     stateVersion: 0,
@@ -340,7 +340,7 @@ it("a late waiting-review subscriber is handed the set the socket already receiv
   session.dispatchFrame(waiting("first"))
   session.dispatchFrame(waiting("second"))
   const late = vi.fn()
-  session.onEvent("permission.reviewWaiting", late)
+  session.onEvent("reviews.waitingChanged", late)
   expect(late).not.toHaveBeenCalled()
   await Promise.resolve()
   expect(late.mock.calls).toEqual([[{ reviews: [{ permissionId: "second" }] }]])
@@ -348,7 +348,7 @@ it("a late waiting-review subscriber is handed the set the socket already receiv
   // A subscriber removed before the hand-over gets nothing; another event
   // is not kept.
   const removed = vi.fn()
-  session.onEvent("permission.reviewWaiting", removed)()
+  session.onEvent("reviews.waitingChanged", removed)()
   session.dispatchFrame({ ...waiting("x"), event: "follows.changed" })
   const listed = vi.fn()
   session.onEvent("follows.changed", listed)

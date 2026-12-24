@@ -64,7 +64,7 @@ describe("the page's server", () => {
     expect(other.kind).toBe("refused")
   })
 
-  it("sends a comment as issue.slotCall from its own page instance", async () => {
+  it("sends a comment as issues.callSlot from its own page instance", async () => {
     const { server, sent } = recording(async () => ({
       outcome: "applied",
       comment: "c9",
@@ -111,7 +111,7 @@ describe("the page's server", () => {
     for (const code of [
       "issue_slot_closed",
       "issue_not_found",
-      "issue_not_permitted",
+      "not_allowed",
       "invalid_request",
     ]) {
       const { server } = recording(() => Promise.reject(new NessaRpcError(code, code)))

@@ -49,7 +49,7 @@ use nessa_session_view::view::{
     AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskKind, SettleKind,
 };
 use nessa_types::agents::AgentId;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::PluginRight;
 use std::collections::HashMap;
 
 /// Who is asking.
@@ -569,8 +569,8 @@ pub struct RequestShape<'a> {
     pub explain: Option<ExplainFact<'a>>,
     pub follow_up: Option<&'a Initiator>,
     pub rule_change: Option<RuleChangeFact>,
-    pub app_holds: Option<&'a [AppRight]>,
-    pub app_needs: Option<AppRight>,
+    pub app_holds: Option<&'a [PluginRight]>,
+    pub app_needs: Option<PluginRight>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
