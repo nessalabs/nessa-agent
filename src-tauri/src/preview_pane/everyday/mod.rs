@@ -4,6 +4,7 @@ mod menu;
 mod message;
 mod session;
 mod store;
+mod view_trail;
 
 pub use command::{EverydayAnswer, EverydayQuery};
 pub(in crate::preview_pane) use menu::Armed;

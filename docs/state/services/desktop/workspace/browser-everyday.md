@@ -18,6 +18,8 @@ sources:
   - src-tauri/src/preview_pane.rs
   - src-tauri/src/preview_pane/everyday/store.rs
   - src-tauri/src/preview_pane/everyday/journal.rs
+  - src-tauri/src/preview_pane/everyday/view_trail.rs
+  - crates/nessa-browser-contracts/src/everyday/trail.rs
   - src/desktop/issues/ui/project-history.tsx
 diagramLinks: {}
 model:
@@ -72,6 +74,14 @@ stateDiagram-v2
 
 **HistoryRestored.** A restored window shows each tab's own saved length and
 cursor.
+
+A swipe can ask for a tab's trail: the pages one way, nearest first
+([Swipe to go back and forward](../../../../../design/features/desktop/browser-swipe.md)).
+It joins two lists without repeating a page. The native view's own list comes
+first, because it keeps the page's state, and the saved stack continues where
+that list ends, which is where a restored tab began. Going to a row of the
+trail moves the cursor by that many visits and drops none. The request names
+the URL it expects there, so a tab that has moved since refuses it.
 
 A tab's stack is not the profile's history. The history is one journal in
 the preview pane (`everyday/journal.rs`): each page the profile opened, with

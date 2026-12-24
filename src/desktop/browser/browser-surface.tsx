@@ -23,6 +23,7 @@ import { browserAddress } from "./browser-address"
 import {
   answerPermission,
   clearDownload,
+  leapHistory,
   listenDownloads,
   listenOpenTab,
   listenPageInput,
@@ -47,6 +48,8 @@ import { openSettings } from "../settings"
 import { AddressBar, type AddressControls } from "./address-bar"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
 import { registerBrowserSurface } from "./browser-session"
+import { usePageSwipe } from "./page-swipe"
+import type { SwipeGo } from "./model/page-swipe"
 import {
   claimPage,
   closePage,
@@ -499,6 +502,22 @@ export function BrowserSurface({
       }
     }
   }, [followZoom, onAttach, onDetach, peek, report, tabId, takes])
+  const swipe = usePageSwipe({
+    key: () =>
+      native.current && visible.current && !opening.current ? owner.current : null,
+    can: () => ({
+      back: !!(page?.canGoBack || page?.storeBack),
+      forward: !!(page?.canGoForward || page?.storeForward),
+    }),
+    go: (to) => {
+      if (to.page) void load(leap(to))
+      else command(to.direction)
+    },
+    takeKeyboard: (key) => {
+      void previewPane(key, { kind: "yield" }).catch(() => undefined)
+    },
+  })
+  const closeSwipe = swipe.close
   const visitRef = useRef<(text: string) => Promise<void>>(async () => {})
   const session = useRef({
     close: async () => {
@@ -680,6 +699,7 @@ export function BrowserSurface({
       }
       if (moved) {
         navigation.current++
+        closeSwipe()
         coverStep({ kind: "moved", generation: navigation.current })
         if (originOf(current.current) !== originOf(observed.url)) setPermission(null)
         const key = owner.current
@@ -691,13 +711,14 @@ export function BrowserSurface({
       setDraft(observed.url)
       return moved
     },
-    [coverStep, followZoom, report],
+    [closeSwipe, coverStep, followZoom, report],
   )
   useLayoutEffect(() => {
     visible.current = active
     const key = owner.current
     if (!key) return
     if (!active) {
+      closeSwipe()
       resetCover()
       if (native.current)
         void previewPane(key, { kind: "place", bounds: null }).catch((cause) => {
@@ -811,6 +832,7 @@ export function BrowserSurface({
     }
   }, [
     active,
+    closeSwipe,
     coverStep,
     fail,
     ready,
@@ -839,9 +861,16 @@ export function BrowserSurface({
     })
   }
   async function travel(direction: "back" | "forward") {
+    await load((key) => travelHistory(key, direction))
+  }
+  function leap({ direction, steps, page }: SwipeGo) {
+    return (key: string) =>
+      page ? leapHistory(key, direction, steps, page.url) : Promise.resolve(null)
+  }
+  async function load(find: (key: string) => Promise<string | null>) {
     const key = owner.current
     if (!key) return
-    const url = await travelHistory(key, direction)
+    const url = await find(key)
     if (!url || owner.current !== key) return
     await previewPane(key, { kind: "navigate", url })
   }
@@ -1099,6 +1128,7 @@ export function BrowserSurface({
           onPainted={(ask) => coverStep({ kind: "painted", ask })}
           onFailed={(ask) => coverStep({ kind: "failed", ask })}
         />
+        {swipe.layer}
       </div>
     </section>
   )

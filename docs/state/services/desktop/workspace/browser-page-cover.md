@@ -18,6 +18,7 @@ sources:
   - src/desktop/browser/browser-surface.tsx
   - src/desktop/browser/browser-viewport.ts
   - src/desktop/browser/browser-menu.tsx
+  - src/desktop/browser/page-swipe.tsx
   - src/desktop/issues/ui/project-page.tsx
   - src-tauri/src/preview_pane.rs
   - src-tauri/src/preview_pane/snapshot.rs
@@ -74,8 +75,9 @@ page shown is pictured and the card and the drop outline stay visible over it.
 | Whether those overlays may be seen yet | `holdOverlays` (`overlay-hold.ts`) | a surface names the overlays `browserPlace` found while its cover holds; each carries `data-browser-held` (opacity 0) until no surface names it |
 | The page's picture | the native page | a full-size `snapshot`: PNG on Linux, JPEG on macOS and Windows |
 
-So a card, the More menu, the Downloads sheet and the Clear browsing data
-dialog are all held the same way, by the same list that decides the page must
+So a card, the More menu, the Downloads sheet, the Clear browsing data
+dialog and the drop of a [swipe between pages](../../../../../design/features/desktop/browser-swipe.md)
+are all held the same way, by the same list that decides the page must
 be swapped. Each of them tells the surfaces it opened or closed
 (`useBrowserOverlay`), so the swap starts on the same frame instead of on the
 next 100ms check.

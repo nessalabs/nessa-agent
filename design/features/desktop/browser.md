@@ -10,7 +10,8 @@ approved. An org can set the allowlist, the proxy and the extra certificates,
 and the person sees that policy as read-only.
 
 The current browser tab is
-[Browser tab in the right panel](browser-tab.md). This feature is the kept
+[Browser tab in the right panel](browser-tab.md), and the trackpad gesture over
+a page is [Swipe to go back and forward](browser-swipe.md). This feature is the kept
 profile, the everyday browser, the enterprise policy and the agent bridge on
 that surface.
 

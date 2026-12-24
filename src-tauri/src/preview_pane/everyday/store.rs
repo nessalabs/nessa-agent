@@ -3,8 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nessa_browser_contracts::everyday::{
-    DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, History, HistoryStore,
+    trail, DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, History, HistoryStore,
     PermissionAnswer, Recorded, SavedDownload, SiteOrigin, SitePermissionStore, SitePrompt,
+    TrailPage,
 };
 use nessa_browser_contracts::identity::TabId;
 use nessa_browser_contracts::page::PageUrl;
@@ -41,6 +42,13 @@ struct PendingAsk {
     private: bool,
 }
 
+struct Heading {
+    tab: TabId,
+    private: bool,
+    travel: Travel,
+    url: String,
+}
+
 enum StackMove {
     Same,
     Moved,
@@ -61,6 +69,7 @@ pub(in crate::preview_pane) struct EverydayStores {
     pending: BTreeMap<String, PendingAsk>,
     armed: BTreeMap<String, Armed>,
     menu_nonce: u64,
+    heading: Option<Heading>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -107,6 +116,7 @@ impl EverydayStores {
             pending: BTreeMap::new(),
             armed: BTreeMap::new(),
             menu_nonce: 1,
+            heading: None,
         }
     }
 
@@ -455,6 +465,45 @@ impl EverydayStores {
         Some(page.as_str().to_owned())
     }
 
+    pub(in crate::preview_pane) fn trail(
+        &self,
+        tab: Option<TabId>,
+        private: bool,
+        travel: Travel,
+        view: Vec<(usize, PageUrl, String)>,
+    ) -> Vec<TrailPage> {
+        let kept = tab
+            .and_then(|tab| self.tab_ref(tab, private))
+            .map(|history| ahead(history, travel))
+            .unwrap_or_default();
+        let mut pages = trail(view, &kept);
+        for page in &mut pages {
+            if page.title.is_empty() {
+                page.title = self
+                    .journal_ref(private)
+                    .title(page.url.as_str())
+                    .unwrap_or_default()
+                    .to_owned();
+            }
+        }
+        pages
+    }
+
+    pub(in crate::preview_pane) fn head_for(
+        &mut self,
+        tab: Option<TabId>,
+        private: bool,
+        travel: Travel,
+        url: &PageUrl,
+    ) {
+        self.heading = tab.map(|tab| Heading {
+            tab,
+            private,
+            travel,
+            url: url.as_str().to_owned(),
+        });
+    }
+
     pub(in crate::preview_pane) fn arm(
         &mut self,
         key: &str,
@@ -485,13 +534,31 @@ impl EverydayStores {
     }
 
     fn sync_tab(&mut self, tab: TabId, page: PageUrl, private: bool) -> StackMove {
+        let heading = self
+            .heading
+            .take_if(|heading| heading.tab == tab && heading.private == private);
         let history = self.tab_mut(tab, private);
         let stack = history.stack();
         if let Some(index) = stack.index() {
             let entries = stack.entries();
             let at = index as usize;
             if entries.get(at).map(PageUrl::as_str) == Some(page.as_str()) {
+                self.heading = heading.or(self.heading.take());
                 return StackMove::Same;
+            }
+            if let Some(heading) = heading.filter(|heading| heading.url == page.as_str()) {
+                if let Some(steps) = ahead(history, heading.travel)
+                    .iter()
+                    .position(|kept| *kept == page)
+                {
+                    for _ in 0..=steps {
+                        match heading.travel {
+                            Travel::Back => history.back(),
+                            Travel::Forward => history.forward(),
+                        };
+                    }
+                    return StackMove::Moved;
+                }
             }
             if at > 0 && entries[at - 1].as_str() == page.as_str() {
                 history.back();
@@ -873,6 +940,17 @@ fn parse_tab(value: &Value) -> Option<(TabId, History)> {
             value.get("omitted").and_then(Value::as_u64).unwrap_or(0),
         ),
     ))
+}
+
+fn ahead(history: &History, travel: Travel) -> Vec<PageUrl> {
+    let stack = history.stack();
+    let Some(at) = stack.index().map(|index| index as usize) else {
+        return Vec::new();
+    };
+    match travel {
+        Travel::Back => stack.entries()[..at].iter().rev().cloned().collect(),
+        Travel::Forward => stack.entries()[at + 1..].to_vec(),
+    }
 }
 
 fn present_pages(tabs: &BTreeMap<TabId, History>) -> BTreeMap<TabId, History> {

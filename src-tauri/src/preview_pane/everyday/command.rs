@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::journal::{VisitRowWire, VisitWire};
 use super::store::{DownloadWire, PermissionWire};
+use crate::platform::TrackpadTap;
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -43,6 +44,24 @@ pub enum EverydayQuery {
         key: String,
         direction: String,
     },
+    Trail {
+        key: String,
+        direction: String,
+    },
+    Leap {
+        key: String,
+        direction: String,
+        steps: usize,
+        url: String,
+    },
+    HoldSwipes {
+        key: String,
+        held: bool,
+    },
+    Tap {
+        key: String,
+        tap: TrackpadTap,
+    },
     ShowMenu {
         key: String,
     },
@@ -56,6 +75,12 @@ pub enum EverydayQuery {
         id: String,
     },
     ClearHistory,
+}
+
+#[derive(Serialize)]
+pub struct TrailRowWire {
+    pub url: String,
+    pub title: String,
 }
 
 #[derive(Serialize)]
@@ -73,6 +98,9 @@ pub enum EverydayAnswer {
     },
     Travel {
         url: Option<String>,
+    },
+    Trail {
+        rows: Vec<TrailRowWire>,
     },
     Visits {
         rows: Vec<VisitRowWire>,
@@ -96,6 +124,10 @@ impl EverydayQuery {
             | Self::Reset { key, .. }
             | Self::Search { key, .. }
             | Self::Travel { key, .. }
+            | Self::Trail { key, .. }
+            | Self::Leap { key, .. }
+            | Self::HoldSwipes { key, .. }
+            | Self::Tap { key, .. }
             | Self::ShowMenu { key } => key,
             Self::HistoryList { .. } | Self::ForgetVisit { .. } | Self::ClearHistory => {
                 return None

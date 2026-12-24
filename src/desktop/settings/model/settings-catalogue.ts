@@ -663,6 +663,13 @@ export const settingsEntries = [
     keywords: "google bing duckduckgo search engine",
   },
   {
+    id: "swipe-rest",
+    tab: "browser",
+    label: "Open a page you rest on",
+    detail: "In the list of pages a two-finger swipe opens.",
+    keywords: "swipe back forward gesture trackpad history list seconds click",
+  },
+  {
     id: "browser-sign-out",
     tab: "browser",
     label: "Sign out of all",

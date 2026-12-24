@@ -1,9 +1,11 @@
 import type { ChordEvent } from "../model/keyboard"
+import type { SwipeDirection, SwipeTap, TrailPage } from "./model/page-swipe"
 
 const downloadsEvent = "nessa://browser-downloads"
 const permissionEvent = "nessa://browser-permission"
 const openTabEvent = "nessa://browser-open-tab"
 const inputEvent = "nessa://browser-input"
+const swipeEvent = "nessa://browser-swipe"
 const historyEvent = "nessa://browser-history"
 
 const states = ["saving", "saved", "failed", "canceled"] as const
@@ -179,10 +181,43 @@ export async function travelHistory(
   direction: "back" | "forward",
 ): Promise<string | null> {
   const value = await ask({ kind: "travel", key, direction })
+  return travelUrl(value)
+}
+
+function travelUrl(value: unknown): string | null {
   if (!value || typeof value !== "object") return null
   const row = value as Record<string, unknown>
   if (row.kind !== "travel") return null
   return typeof row.url === "string" ? row.url : null
+}
+
+export async function loadTrail(
+  key: string,
+  direction: SwipeDirection,
+): Promise<readonly TrailPage[] | null> {
+  const value = await ask({ kind: "trail", key, direction })
+  if (!value || typeof value !== "object") return null
+  const answer = value as Record<string, unknown>
+  if (answer.kind !== "trail" || !Array.isArray(answer.rows)) return null
+  const pages = answer.rows.map(visitRow)
+  return pages.every((page) => page !== null) ? pages : null
+}
+
+export async function leapHistory(
+  key: string,
+  direction: SwipeDirection,
+  steps: number,
+  url: string,
+): Promise<string | null> {
+  return travelUrl(await ask({ kind: "leap", key, direction, steps, url }))
+}
+
+export async function holdSwipes(key: string, held: boolean): Promise<void> {
+  await ask({ kind: "holdSwipes", key, held })
+}
+
+export async function tapTrackpad(key: string, tap: SwipeTap): Promise<void> {
+  await ask({ kind: "tap", key, tap })
 }
 
 export function historyRow(value: unknown): VisitRow | null {
@@ -325,5 +360,34 @@ export function listenPageInput(
   return listen(inputEvent, (payload) => {
     const input = pageInputFrom(payload)
     if (input) handler(input)
+  })
+}
+
+const fingers = ["began", "moved", "lifted", "cancelled"] as const
+
+export interface SwipeStroke {
+  readonly key: string
+  readonly fingers: (typeof fingers)[number]
+  readonly dx: number
+  readonly dy: number
+}
+
+export function swipeStrokeFrom(payload: unknown): SwipeStroke | null {
+  if (!payload || typeof payload !== "object") return null
+  const row = payload as Record<string, unknown>
+  const key = text(row.key)
+  const phase = fingers.find((each) => each === row.fingers)
+  if (!key || !phase) return null
+  if (typeof row.dx !== "number" || typeof row.dy !== "number") return null
+  if (!Number.isFinite(row.dx) || !Number.isFinite(row.dy)) return null
+  return { key, fingers: phase, dx: row.dx, dy: row.dy }
+}
+
+export function listenSwipes(
+  handler: (stroke: SwipeStroke) => void,
+): Promise<() => void> {
+  return listen(swipeEvent, (payload) => {
+    const stroke = swipeStrokeFrom(payload)
+    if (stroke) handler(stroke)
   })
 }

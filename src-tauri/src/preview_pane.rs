@@ -22,6 +22,7 @@ mod page_color;
 mod popup;
 mod profile;
 mod snapshot;
+mod swipe;
 use content_process::ContentProcess;
 use tauri::{Url, WebviewWindow};
 use wry::{
@@ -85,6 +86,11 @@ enum Request {
     #[cfg_attr(not(unix), allow(dead_code))]
     AgentAck {
         line: String,
+    },
+    SwipeAsk(nessa_browser_contracts::everyday::Ask),
+    SwipeAnswer {
+        gesture: u64,
+        raw: String,
     },
     HelperDone {
         run: nessa_browser_policy::RunId,
@@ -297,6 +303,10 @@ impl BrowserLoop {
                 Request::Described { run, raw, reply } => {
                     let _ = reply.send(self.agent.described(&run, &raw));
                 }
+                Request::SwipeAsk(ask) => self.ask_page(&ask),
+                Request::SwipeAnswer { gesture, raw } => {
+                    self.children.backend().swipes.answered(gesture, &raw);
+                }
                 Request::AgentAck { line } => self.agent.ack(&line),
                 Request::HelperDone { run, output } => self.helper_done(run, output),
                 Request::AgentCancel { line } => self.agent.abandon(&line),
@@ -317,6 +327,27 @@ impl BrowserLoop {
                     self.deliver(ticket, line);
                 }
             }
+        }
+    }
+
+    fn ask_page(&self, ask: &nessa_browser_contracts::everyday::Ask) {
+        let commands = self.commands.clone();
+        let gesture = ask.gesture;
+        let started = self.children.with_view(&ask.key, |child| {
+            let app = tauri::Manager::app_handle(&child.window).clone();
+            child.view.evaluate_script_in_world_with_callback(
+                agent::read_world(),
+                &swipe::ask_script(ask),
+                move |raw| {
+                    let commands = commands.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        commands.enqueue(Request::SwipeAnswer { gesture, raw });
+                    });
+                },
+            )
+        });
+        if started.and_then(Result::ok).is_none() {
+            self.children.backend().swipes.answered(gesture, "");
         }
     }
 
@@ -1183,7 +1214,7 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
         },
     )
     .with_initialization_script(script)
-    .with_initialization_script_in_world("void 0", agent::read_world())
+    .with_initialization_script_in_world(swipe::page_script(), agent::read_world())
     .with_download_started_handler(move |url, destination| {
         if !enforce::download_allowed(&gate, &url, &download_notice) {
             return false;
@@ -1330,12 +1361,14 @@ struct WryBrowser {
     commands: BrowserCommands,
     gate: Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
     enterprise: enterprise::EnterpriseSession,
+    swipes: swipe::Swipes,
 }
 
 impl WryBrowser {
     fn new(host: &'static dyn Host, commands: BrowserCommands) -> Self {
         Self {
             host,
+            swipes: swipe::Swipes::new(commands.clone()),
             everyday: Rc::new(std::cell::RefCell::new(everyday::EverydayStores::new())),
             commands,
             gate: enforce::gate(),
@@ -1418,11 +1451,13 @@ struct BrowserChild {
     host: &'static dyn Host,
     channel: String,
     blocked: std::cell::Cell<Option<&'static str>>,
+    swipes: swipe::Swipes,
 }
 
 impl Drop for BrowserChild {
     fn drop(&mut self) {
         self.popups.release();
+        self.swipes.closed(&self.key);
         if self.private {
             if let Ok(mut stores) = self.everyday.try_borrow_mut() {
                 stores.private_closed();
@@ -1610,7 +1645,9 @@ impl NativeBrowser for WryBrowser {
             profile.known_empty = false;
         }
         drop(profile);
+        self.swipes.opened(key, window, &view);
         Ok(BrowserChild {
+            swipes: self.swipes.clone(),
             key: key.to_owned(),
             popups,
             view,

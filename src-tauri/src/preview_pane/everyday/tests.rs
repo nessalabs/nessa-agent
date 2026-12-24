@@ -668,3 +668,61 @@ fn signing_out_forgets_history_and_the_open_pages_do_not_come_back() {
     assert!(!stores.note(Some(tab), "https://example.com/b", "B", false, 3));
     assert!(stores.history("", None).rows.is_empty());
 }
+
+fn visited(names: &[&str]) -> (EverydayStores, Option<TabId>) {
+    let mut stores = EverydayStores::new();
+    let tab = Some(TabId::from_number(1));
+    for name in names {
+        stores.note(tab, &format!("https://{name}.test/"), name, false, 0);
+    }
+    (stores, tab)
+}
+
+fn names(stores: &EverydayStores, tab: Option<TabId>, travel: Travel) -> Vec<String> {
+    stores
+        .trail(tab, false, travel, Vec::new())
+        .into_iter()
+        .map(|page| page.title)
+        .collect()
+}
+
+#[test]
+fn spec_pageswipe_007_the_kept_trail_is_nearest_first_and_titled() {
+    let (mut stores, tab) = visited(&["a", "b", "c"]);
+    assert_eq!(names(&stores, tab, Travel::Back), ["b", "a"]);
+    assert!(names(&stores, tab, Travel::Forward).is_empty());
+    assert!(stores.travel(tab, false, Travel::Back).is_some());
+    assert_eq!(names(&stores, tab, Travel::Forward), ["c"]);
+    assert!(names(&stores, None, Travel::Back).is_empty());
+}
+
+#[test]
+fn spec_pageswipe_007_landing_on_a_farther_page_keeps_every_page_between() {
+    let (mut stores, tab) = visited(&["a", "b", "c", "d"]);
+    stores.head_for(tab, false, Travel::Back, &page("https://a.test/"));
+    assert!(!stores.note(tab, "https://d.test/", "d", false, 0));
+    stores.note(tab, "https://a.test/", "a", false, 0);
+    assert_eq!(names(&stores, tab, Travel::Forward), ["b", "c", "d"]);
+    stores.head_for(tab, false, Travel::Forward, &page("https://d.test/"));
+    stores.note(tab, "https://d.test/", "d", false, 0);
+    assert_eq!(names(&stores, tab, Travel::Back), ["c", "b", "a"]);
+}
+
+#[test]
+fn spec_pageswipe_007_a_tab_that_went_elsewhere_forgets_where_it_was_heading() {
+    let (mut stores, tab) = visited(&["a", "b", "c"]);
+    stores.head_for(tab, false, Travel::Back, &page("https://a.test/"));
+    stores.note(tab, "https://new.test/", "new", false, 0);
+    stores.note(tab, "https://a.test/", "a", false, 0);
+    assert_eq!(names(&stores, tab, Travel::Back), ["new", "c", "b", "a"]);
+}
+
+#[test]
+fn spec_pageswipe_007_another_tabs_page_does_not_settle_the_heading() {
+    let (mut stores, tab) = visited(&["a", "b", "c"]);
+    let other = Some(TabId::from_number(2));
+    stores.head_for(tab, false, Travel::Back, &page("https://a.test/"));
+    stores.note(other, "https://a.test/", "a", false, 0);
+    stores.note(tab, "https://a.test/", "a", false, 0);
+    assert_eq!(names(&stores, tab, Travel::Forward), ["b", "c"]);
+}

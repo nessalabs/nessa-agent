@@ -13,6 +13,7 @@
 //! | Live resize | AppKit notifications | size-allocate + button mask | none |
 //! | Lifecycle | accessory app, stays open when focus moves away | taskbar window, shown on launch | default window |
 //! | Provider login | Terminal CLI login | unavailable | unavailable |
+//! | Trackpad tap | `NSHapticFeedbackManager` | none | none |
 //! | Clicked link | `/usr/bin/open` | `xdg-open` | Windows registered handler, otherwise refused |
 
 use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
@@ -37,6 +38,15 @@ pub(crate) use macos::{
 };
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub use other::OtherProviderLogin as PlatformProviderLogin;
+
+#[derive(Clone, Copy, Debug, serde::Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum TrackpadTap {
+    Full,
+    List,
+    Row,
+    End,
+}
 
 /// The OS-shaped half of the host. Shared code calls these methods; each
 /// platform crate folder fills them in.
@@ -149,6 +159,8 @@ pub trait Host: Send + Sync {
     fn flush_compositor(&self, _window: &WebviewWindow) -> Result<(), String> {
         Ok(())
     }
+
+    fn tap_trackpad(&self, _tap: TrackpadTap) {}
 
     /// OS-specific window events. Shared close-to-hide lives in `main`.
     fn on_window_event(&self, _window: &Window, _event: &WindowEvent) {}
