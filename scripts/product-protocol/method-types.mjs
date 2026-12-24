@@ -235,9 +235,10 @@ export function rustValues(errors, lanes, fields, { ordinaryMs, travelMs }) {
     ([name, names]) =>
       `Self::${variant(name)} { ${names.join(",")} } => Some(json!({ ${names.map((field) => `"${field}": ${field}`).join(",")} }))`,
   )
-  const meant = new Map(
-    errors.filter(({ name }) => !fields[name]).map(({ name, code }) => [code, name]),
-  )
+  const alone = errors
+    .filter(({ name }) => !fields[name])
+    .map(({ name }) => name)
+    .reverse()
   return `//! Generated from protocol/product/manifest.json, method-facts.json and v1.json. Do not edit.
 use std::time::Duration;
 
@@ -280,7 +281,7 @@ impl SharedRefusal {
 
     /// The refusal a code spells, when the code alone says all of it.
     pub fn from_code(code: &str) -> Option<Self> {
-        match code { ${[...meant].map(([code, name]) => `${JSON.stringify(code)} => Some(Self::${variant(name)})`).join(",")}, _ => None }
+        [${alone.map((name) => `Self::${variant(name)}`).join(",")}].into_iter().find(|refusal| refusal.code() == code)
     }
 }
 
