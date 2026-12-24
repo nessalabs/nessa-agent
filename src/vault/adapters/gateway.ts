@@ -15,8 +15,8 @@ type Account = ClientGroups["account"]
 
 const declared = refusalAmong(VaultErrorCode)
 
-const vaultRefusal = (cause: unknown): VaultErrorCode | undefined =>
-  refusalCode(cause) === "forbidden" ? VaultErrorCode.VaultForbidden : declared(cause)
+const vaultRefusal = (cause: unknown): VaultFailure | undefined =>
+  refusalCode(cause) === "forbidden" ? "vault_forbidden" : declared(cause)
 
 export function gatewayVault(
   connected: () => Promise<Pick<ClientGroups, "account">>,

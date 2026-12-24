@@ -37,13 +37,11 @@ use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::relay::{RelayAddress, DEFAULT_NATIVE_RELAY};
 use nessa_protocol::tunnel::TunnelAddress;
 use nessa_server::{
-    agents::application::{AgentProbe, AgentProbeEvidence},
     app::dependencies::RuntimeDependencies,
     product::{ProductDependencies, ProductRouteState},
     server::entrypoint::http,
 };
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
-use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::{
     net::{SocketAddr, TcpStream},
@@ -52,13 +50,6 @@ use std::{
         Arc,
     },
 };
-
-struct NoAgents;
-impl AgentProbe for NoAgents {
-    fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-        None
-    }
-}
 
 /// What `pairing.setLinking` and `pairing.setTunnel` asked, answering
 /// `answer` to each.
@@ -161,7 +152,9 @@ async fn serve_relaying(
             clock: Arc::new(Time),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: RuntimeDependencies::default().clock,
-            agent_probe: Arc::new(NoAgents),
+            agents: Arc::new(
+                nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
+            ),
         },
     );
     if pairing {
@@ -170,10 +163,15 @@ async fn serve_relaying(
             Arc::new(|| Box::new(OsEntropy) as Box<dyn InvitationEntropy>),
         )));
     }
-    if let Some(linking) = linking {
-        state = state.with_native_linking(linking);
-    }
-    state = state.with_served_relay(relay);
+    let pairing = state.linking.commands.clone();
+    let area = nessa_gateway_machines::DeviceLinkingArea {
+        gateway: state.gateway.clone(),
+        pairing: pairing.map(|commands| commands as Arc<dyn nessa_gateway_machines::OwnersPairing>),
+        linking: linking.map(|linking| linking as Arc<dyn NativeLinking>),
+        tunnel: None,
+        relay,
+    };
+    state = state.with_areas(area.routes());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, http::router(state)).await });

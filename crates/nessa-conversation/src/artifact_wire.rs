@@ -5,7 +5,9 @@ use nessa_artifacts::application::{Artifact, ArtifactVersion};
 use nessa_artifacts::domain::{CommentAuthor, CommentAuthorKind, CommentReply, CommentThread};
 use nessa_auth::domain::{PersonName, PrincipalId};
 use nessa_product_values::shapes::{ArtifactActor, ArtifactActorKind, ConversationArtifact};
-use nessa_product_values::shapes::{ArtifactAnchor, ArtifactComment, ArtifactCommentReply};
+use nessa_product_values::shapes::{
+    ArtifactAnchor, ArtifactComment, ArtifactCommentReply, ArtifactCommentsResult,
+};
 
 use crate::application::{artifact_view, ShownThread};
 
@@ -34,6 +36,22 @@ fn actor(author: &CommentAuthor, names: &BTreeMap<PrincipalId, PersonName>) -> A
             .map(|name| name.as_str().to_owned()),
         execution_id: author.execution.clone(),
         app: author.app().map(|app| app.as_str().to_owned()),
+    }
+}
+
+pub fn comments_told(
+    artifact: &ArtifactId,
+    change: u64,
+    threads: Vec<ShownThread>,
+    next: Option<String>,
+    names: &BTreeMap<PrincipalId, PersonName>,
+) -> ArtifactCommentsResult {
+    let told = |shown| thread_told(shown, artifact, names);
+    ArtifactCommentsResult {
+        artifact_id: artifact.to_string(),
+        comments: threads.into_iter().map(told).collect(),
+        next,
+        change,
     }
 }
 

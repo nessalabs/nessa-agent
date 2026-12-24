@@ -280,6 +280,12 @@ pub struct BoxMachine {
     pub proven: Proven,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MadeFor {
+    Person,
+    Thread,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloudBoxRecord {
     pub box_id: CloudBoxId,
@@ -287,6 +293,7 @@ pub struct CloudBoxRecord {
     pub cloud: Cloud,
     pub account: AccountName,
     pub made_from: MadeFrom,
+    pub made_for: MadeFor,
     pub life: Life<BoxMachine>,
     pub url: Option<CloudBoxUrl>,
     pub power: Power,
@@ -403,6 +410,7 @@ pub struct CloudBoxSummary {
     pub box_id: CloudBoxId,
     pub name: CloudBoxName,
     pub cloud: Cloud,
+    pub made_for: MadeFor,
     pub machine: Option<String>,
     pub url: Option<CloudBoxUrl>,
     pub state: CloudBoxState,

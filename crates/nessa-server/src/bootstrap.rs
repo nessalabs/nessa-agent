@@ -5,7 +5,7 @@ use crate::core::process_memory::{before, NativeProcessMemory};
 use crate::core::{ending, logging, Launch, RunError};
 #[cfg(unix)]
 use crate::{core::log_file, env::Environment};
-use nessa_gateway::nessa_cloud::shared_docs::{move_app_content, MOVING_COMMAND};
+use nessa_gateway_cloud::nessa_cloud::shared_docs::{move_app_content, MOVING_COMMAND};
 
 /// Bootstrap logging, runtime, and the HTTP/WebSocket server.
 pub fn run() -> std::process::ExitCode {

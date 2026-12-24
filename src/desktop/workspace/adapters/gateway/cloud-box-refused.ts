@@ -3,10 +3,16 @@ import {
   NessaRpcError,
   Refusal,
   refusalAmong,
+  refusalCode,
 } from "@nessa/client/internal"
 import type { CloudBoxesLifecyclePort } from "./gateway-registry-adapter"
 
-const refusalIn = refusalAmong(CloudBoxErrorCode)
+const listed = refusalAmong(CloudBoxErrorCode)
+
+const refusalIn = (error: unknown): CloudBoxErrorCode | undefined =>
+  refusalCode(error) === "unknown_method"
+    ? CloudBoxErrorCode.CloudNotConfigured
+    : listed(error)
 
 export class CloudBoxRefused extends Error {
   readonly changedNothing: boolean

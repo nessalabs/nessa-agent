@@ -16,11 +16,11 @@ use nessa_conversation::application::{
 use nessa_device_pairing::tunnel::application::{DeviceTunnelSecrets, SecretRevocation};
 use nessa_gateway::browser_session::entrypoint::new_login_code;
 use nessa_gateway::guest_bridge::application::{DialRefusal, GuestBridges};
-use nessa_gateway::live_docs::DocHub;
 use nessa_gateway::product::visitor::VisitorRuntime;
 use nessa_gateway::product::{bridge_path, wire_summary, ProductRouteState, ServiceLinks};
 use nessa_gateway::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
 use nessa_gateway::webhooks::infrastructure::WebhookRuntime;
+use nessa_gateway_cloud::live_docs::DocHub;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
     AttestArea, BrowserLoginCodes, ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke,
@@ -34,9 +34,14 @@ use nessa_gateway_people::{
 };
 use nessa_types::agents::AgentId;
 
+pub(super) struct GroupWork {
+    pub owned: OwnerWorkStores,
+    pub documents: Option<DocHub>,
+}
+
 pub(super) fn people(
     product: &ProductRouteState,
-    owned_work: OwnerWorkStores,
+    group_work: GroupWork,
     roster: Option<Roster>,
     registry: Arc<dyn OrganizationRegistry>,
     attest: Option<OrgAttest>,
@@ -50,10 +55,10 @@ pub(super) fn people(
     };
     let groups = GroupsArea {
         groups,
-        owned_work,
+        owned_work: group_work.owned,
         people: people.clone(),
         clock: product.clock.clone(),
-        reaches: Arc::new(LiveDocuments(product.live_docs.clone())),
+        reaches: Arc::new(LiveDocuments(group_work.documents)),
     };
     let people = PeopleArea {
         names: people,
@@ -179,7 +184,7 @@ struct ListedModels(ProductRouteState);
 
 impl OfferedModels for ListedModels {
     fn offers(&self, agent: AgentId, model: &str) -> Option<bool> {
-        let listed = self.0.agents_listing()?;
+        let listed = self.0.agents.listed().ok()?;
         let mut offered = listed.agents.iter();
         Some(offered.any(|option| {
             let mut models = option.models.iter();
@@ -434,3 +439,7 @@ impl TunnelSecrets for PairedSecrets {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/composition/areas.rs"]
+mod tests;

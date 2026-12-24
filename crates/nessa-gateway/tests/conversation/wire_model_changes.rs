@@ -19,7 +19,6 @@ use nessa_auth::application::ports::{
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, ResourceId};
 use nessa_contract_machines::shapes::AgentsListResult;
-use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_projection::{
     bound_view, question_entry, review_entry, Projection, MAX_LISTED_REVIEWS, MAX_VIEW_BYTES,
 };
@@ -71,7 +70,7 @@ async fn an_unopened_view_carries_the_conversations_model() {
             clock: unused.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: unused,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
@@ -83,7 +82,9 @@ async fn an_unopened_view_carries_the_conversations_model() {
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.listing = Some(Arc::new(catalog));
+    state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
+        catalog,
+    ));
     let mut projection = Projection::new(
         "11111111-1111-4111-8111-111111111111".into(),
         ConversationCapabilities::read_only(),
@@ -120,7 +121,7 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
             clock: unused.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: unused,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
@@ -132,7 +133,9 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.listing = Some(Arc::new(catalog));
+    state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
+        catalog,
+    ));
     let mut projection = Projection::new(
         "11111111-1111-4111-8111-111111111111".into(),
         ConversationCapabilities::read_only(),
@@ -181,9 +184,11 @@ async fn wire_control_budget(
         "\u{1}".repeat(ActionContext::MAX_IDENTITY_BYTES),
     )
     .unwrap();
-    let mut listed = state.agents_listing().unwrap();
+    let mut listed = state.agents.listed().unwrap();
     listed.agents[0].models[0].model_id = model.as_str().to_owned();
-    state.agents.listing = Some(Arc::new(listed));
+    state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
+        listed,
+    ));
     projection.model_selection(
         model.as_str().to_owned(),
         ConversationApprovalMode::Ask,
@@ -549,7 +554,7 @@ async fn a_selection_whose_approval_mode_is_not_listed_is_a_passive_view() {
 #[tokio::test]
 async fn no_listing_is_unavailable_for_a_local_read_and_passive_for_a_replica() {
     let mut state = reading_state();
-    state.agents.listing = None;
+    state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default());
     assert!(matches!(
         wire_view(
             &state,
@@ -583,7 +588,7 @@ fn reading_state() -> ProductRouteState {
             clock: unused.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             uptime_clock: unused,
-            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     );
     let catalog: AgentsListResult = serde_json::from_value(json!({
@@ -595,7 +600,9 @@ fn reading_state() -> ProductRouteState {
         "defaultAgent":"claude","nativeHooks":{"claude":"off","codex":"off"}, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef","launchSources":[],"runtimes":[]
     }))
     .unwrap();
-    state.agents.listing = Some(Arc::new(catalog));
+    state.agents = Arc::new(crate::product::shown_agents::stand_in::ListedAgents::of(
+        catalog,
+    ));
     state
 }
 

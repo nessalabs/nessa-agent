@@ -12,7 +12,6 @@ pub use nessa_conversation as conversation;
 pub mod core;
 pub use nessa_conversation::desktop_runtime;
 pub mod env;
-pub mod external_events;
 pub(crate) mod github;
 pub mod github_relay;
 pub mod guest_bridge;
@@ -20,14 +19,11 @@ pub mod health;
 pub mod host_install;
 pub mod leader_relay;
 pub mod limits;
-pub mod live_docs;
 pub mod local_team;
 pub mod mcp_servers;
-pub mod nessa_cloud;
 pub mod product;
 pub mod providers;
 pub mod relay;
-pub mod remote_gateways;
 pub mod sandbox_runner;
 pub mod server;
 pub use nessa_conversation::timer;
@@ -38,12 +34,7 @@ pub mod webhooks;
 pub use nessa_conversation_stores::conversation_test_support;
 
 #[cfg(test)]
-pub(crate) mod told_facts;
-
-#[cfg(test)]
 pub(crate) use nessa_conversation_stores::app_call_test_support;
 
 #[cfg(test)]
 pub(crate) use nessa_conversation_stores::catalogue_receiver_store;
-
-pub mod vault;

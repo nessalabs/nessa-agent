@@ -63,9 +63,16 @@ export function constantName(name) {
 }
 
 const READ_BACK = new Set([
+  "AccountKeyErrorCode",
   "ChangesErrorCode",
   "ChannelErrorCode",
+  "CloudUsageErrorCode",
   "ConversationErrorCode",
+  "CopiesErrorCode",
+  "DocErrorCode",
+  "NessaCloudErrorCode",
+  "NessaCloudHooksErrorCode",
+  "PageErrorCode",
 ])
 
 const variantName = (code) => methodTypeName(code.replaceAll("_", "."))

@@ -34,87 +34,19 @@ fn arranging() -> Vec<(&'static str, Value)> {
     ]
 }
 
-fn library_and_docs() -> Vec<(&'static str, Value)> {
-    vec![
-        (
-            "doc.join",
-            json!({"artifactId": "00000000000000000000000000000001"}),
-        ),
-        (
-            "doc.part",
-            json!({"liveId": "00000000000000000000000000000001", "part": 0}),
-        ),
-        (
-            "doc.change",
-            json!({"liveId": "00000000000000000000000000000001", "data": "AAAA", "piece": 0}),
-        ),
-        (
-            "doc.presence",
-            json!({"liveId": "00000000000000000000000000000001", "data": "AAAA"}),
-        ),
-        (
-            "doc.done",
-            json!({"liveId": "00000000000000000000000000000001"}),
-        ),
-        (
-            "doc.leave",
-            json!({"liveId": "00000000000000000000000000000001"}),
-        ),
-    ]
+fn docs() -> Vec<&'static str> {
+    methods_of(&["doc"])
 }
 
-fn nessa_cloud() -> Vec<(&'static str, Value)> {
-    vec![
-        (
-            "page.standing",
-            json!({"pageId": "page_00000000000000000000000000000001"}),
-        ),
-        (
-            "page.saves",
-            json!({"pageId": "page_00000000000000000000000000000001"}),
-        ),
-        (
-            "page.restoreSave",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "saveId": "save_00000000000000000000000000000001", "expectedLiveChange": 1}),
-        ),
-        (
-            "page.setServerUnlock",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "on": true, "confirmed": true}),
-        ),
-        (
-            "page.invite",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "email": "ada@example.com", "role": "build"}),
-        ),
-        (
-            "page.setRole",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "personId": "member_00000000000000000000000000000001", "expectedPersonChange": 1, "role": "build"}),
-        ),
-        (
-            "page.removePerson",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "personId": "member_00000000000000000000000000000001", "expectedPersonChange": 1}),
-        ),
-        (
-            "page.publishDraft",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "artifactId": "00000000000000000000000000000001", "version": 1}),
-        ),
-        (
-            "page.closeDraft",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "release": "release_00000000000000000000000000000001"}),
-        ),
-        (
-            "page.people",
-            json!({"pageId": "page_00000000000000000000000000000001"}),
-        ),
-        (
-            "page.copy",
-            json!({"requestId": "request-1", "url": "https://notes-ada.nessa.page", "place": {}}),
-        ),
-        (
-            "page.checkOut",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "access": "public"}),
-        ),
-        ("accountKey.unlocks", json!({})),
-    ]
+fn nessa_cloud() -> Vec<&'static str> {
+    methods_of(&["nessaCloud", "nessaCloudHooks", "page", "copies", "accountKey"])
+}
+
+fn methods_of(areas: &[&str]) -> Vec<&'static str> {
+    let names = ProductMethod::ALL.iter().map(|method| method.as_str());
+    names
+        .filter(|name| name.split_once('.').is_some_and(|(area, _)| areas.contains(&area)))
+        .collect()
 }
 
 fn asked(method: &str, params: Value) -> RequestFrame {
@@ -147,74 +79,41 @@ fn conversations() -> Vec<&'static str> {
 }
 
 #[tokio::test]
-async fn every_unbuilt_method_answers_not_available_yet() {
-    let (state, session) = signed_in(MembershipRole::Member, &conversations()).await;
-    for (method, params) in library_and_docs() {
-        assert_eq!(
-            answers(&state, &session, method, params).await,
-            "not_available_yet",
-            "{method}"
-        );
+async fn a_cloud_or_library_method_is_refused_without_its_grant_before_its_params_are_read() {
+    assert_eq!((nessa_cloud().len(), docs().len()), (59, 8));
+    let owner = nessa_types::permissions::owner();
+    let (member, member_session) = signed_in(MembershipRole::Member, &owner).await;
+    let little = ["machines.read", "agents.read"];
+    let (ungranted, ungranted_session) = signed_in(MembershipRole::Admin, &little).await;
+    for method in nessa_cloud() {
+        let answer = answers(&member, &member_session, method, json!("params")).await;
+        assert_eq!(answer, "forbidden", "{method}");
     }
-    let (state, session) = signed_in(MembershipRole::Admin, &nessa_types::permissions::MANAGE).await;
-    for (method, params) in nessa_cloud() {
-        assert_eq!(
-            answers(&state, &session, method, params).await,
-            "not_available_yet",
-            "{method}"
-        );
+    let arranging = arranging().into_iter().map(|(method, _)| method);
+    for method in nessa_cloud().into_iter().chain(docs()).chain(arranging) {
+        let answer = answers(&ungranted, &ungranted_session, method, json!("params")).await;
+        assert_eq!(answer, "forbidden", "{method}");
     }
 }
 
 #[tokio::test]
-async fn an_unbuilt_method_refuses_params_it_does_not_declare() {
-    let (state, session) = signed_in(
-        MembershipRole::Admin,
-        &nessa_types::permissions::owner(),
-    )
-    .await;
-    for (method, params) in library_and_docs().into_iter().chain(nessa_cloud()) {
-        let mut params = params;
-        params["undeclared"] = json!(true);
-        assert_eq!(
-            answers(&state, &session, method, params).await,
-            "invalid_request",
-            "{method}"
-        );
+async fn a_page_that_becomes_an_artifact_also_needs_the_right_to_change_artifacts() {
+    let manages = nessa_types::permissions::MANAGE;
+    let (state, session) = signed_in(MembershipRole::Admin, &manages).await;
+    for method in ["page.copy", "page.checkOut"] {
+        let answer = answers(&state, &session, method, json!({})).await;
+        assert_eq!(answer, "forbidden", "{method}");
+    }
+    assert_ne!(answers(&state, &session, "page.people", json!({})).await, "forbidden");
+    let (state, session) =
+        signed_in(MembershipRole::Admin, &nessa_types::permissions::owner()).await;
+    for method in ["page.copy", "page.checkOut"] {
+        assert_ne!(answers(&state, &session, method, json!({})).await, "forbidden", "{method}");
     }
 }
 
 #[tokio::test]
-async fn an_unbuilt_method_is_refused_without_its_grant_before_its_params_are_read() {
-    let (member, member_session) = signed_in(
-        MembershipRole::Member,
-        &nessa_types::permissions::owner(),
-    )
-    .await;
-    let (ungranted, ungranted_session) = signed_in(MembershipRole::Admin, &["machines.read", "agents.read"]).await;
-    for (method, _) in nessa_cloud() {
-        assert_eq!(
-            answers(&member, &member_session, method, json!("params")).await,
-            "forbidden",
-            "{method}"
-        );
-        assert_eq!(
-            answers(&ungranted, &ungranted_session, method, json!("params")).await,
-            "forbidden",
-            "{method}"
-        );
-    }
-    for (method, _) in library_and_docs().into_iter().chain(arranging()) {
-        assert_eq!(
-            answers(&ungranted, &ungranted_session, method, json!("params")).await,
-            "forbidden",
-            "{method}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn a_paired_device_cannot_reach_the_library_or_live_docs() {
+async fn a_paired_device_cannot_arrange_the_library() {
     let (state, session) = signed_in(MembershipRole::Member, &conversations()).await;
     let state = state.with_passive_read(
         Arc::new(RecordBinding),
@@ -223,7 +122,7 @@ async fn a_paired_device_cannot_reach_the_library_or_live_docs() {
         conversation_support::access_policy(),
     );
     let state = crate::product::library_door::tests::with_library_areas(state);
-    for (method, params) in library_and_docs().into_iter().chain(arranging()) {
+    for (method, params) in arranging() {
         assert_eq!(
             answers(&state, &session, method, params).await,
             "forbidden",

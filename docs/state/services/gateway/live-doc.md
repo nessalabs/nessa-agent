@@ -15,8 +15,8 @@ sources:
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/application/service.rs
   - crates/nessa-docs/src/application/tending.rs
-  - crates/nessa-gateway/src/live_docs/desk.rs
-  - crates/nessa-gateway/src/live_docs/access.rs
+  - crates/nessa-gateway-cloud/src/live_docs/desk.rs
+  - crates/nessa-gateway-cloud/src/live_docs/access.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LiveDoc.tla
@@ -86,7 +86,7 @@ A caller that goes away while a write is out leaves the session in `Saving`;
 the next event finds that and ends the session with `reload`.
 
 A window reaches a session through its socket's desk
-(`crates/nessa-gateway/src/live_docs`). The desk gives each join its own live
+(`crates/nessa-gateway-cloud/src/live_docs`). The desk gives each join its own live
 id, good only on that socket, and leaves every document when the socket
 closes. Who is there is not in the
 model. Neither are sizes: a change that would make the text, or the text with

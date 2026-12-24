@@ -2,5 +2,6 @@
 
 pub mod catalogue_read;
 pub mod mcp_apps;
+pub mod owner_pairing;
 pub mod owner_phone;
 pub mod record_read;

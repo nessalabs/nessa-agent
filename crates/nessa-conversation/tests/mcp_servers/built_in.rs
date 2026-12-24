@@ -18,7 +18,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::io::{AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
 use tokio::sync::watch;
 
 /// `echo` answers its arguments; `wait` answers once stopped. Says which
@@ -160,9 +160,13 @@ impl Client {
         write_line(&mut self.to, &message).await.unwrap();
     }
     async fn next(&mut self) -> Option<Value> {
-        tokio::time::timeout(Duration::from_secs(5), read_line::<Value>(&mut self.from))
+        let mut line = Vec::new();
+        let read = self.from.read_until(b'\n', &mut line);
+        tokio::time::timeout(Duration::from_secs(5), read)
             .await
             .expect("an answer in time")
+            .unwrap();
+        (!line.is_empty()).then(|| serde_json::from_slice(&line).unwrap())
     }
     async fn ask(&mut self, message: Value) -> Value {
         self.send(message).await;

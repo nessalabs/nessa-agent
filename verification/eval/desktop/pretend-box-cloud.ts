@@ -48,9 +48,16 @@ createServer((_, answer) => {
 }).listen(Number(port), host)
 `
 
+const nessaInABox = (config: string, control: string, nessa: string) => `#!/bin/sh
+if [ "$1" = server ] && [ -f '${config}' ] && [ ! -f "$NESSA_DATA_DIR/config.json" ]; then
+  cp '${config}' "$NESSA_DATA_DIR/config.json"
+fi
+NESSA_EVAL_CONTROL='${control}' exec '${nessa}' "$@"
+`
+
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
-export function pretendBoxCloud(): PretendBoxCloud {
+export function pretendBoxCloud(agentsOf?: string): PretendBoxCloud {
   const root = mkdtempSync(join(tmpdir(), "nessa-eval-box-cloud-"))
   const path = (name: string) => join(root, name)
   const at = (name: string) => pathToFileURL(path(name)).href
@@ -64,11 +71,11 @@ export function pretendBoxCloud(): PretendBoxCloud {
   put("bin/zstd", UNPACK, 0o755)
   put("env", `PATH=${[path("bin"), process.env.PATH].join(delimiter)}\n`)
   const nessa = gatewayExecutable(undefined, process.env, repoRoot, "eval")
-  put(
-    "bundle/nessa",
-    `#!/bin/sh\nNESSA_EVAL_CONTROL='${path("control")}' exec '${nessa}' "$@"\n`,
-    0o755,
-  )
+  if (agentsOf !== undefined) {
+    const { agents } = JSON.parse(readFileSync(join(agentsOf, "config.json"), "utf8"))
+    put("config.json", JSON.stringify({ agents }))
+  }
+  put("bundle/nessa", nessaInABox(path("config.json"), path("control"), nessa), 0o755)
   const packed = systemProcesses().run(
     "tar",
     ["-cf", path("bundle.tar"), "-C", path("bundle"), "nessa"],

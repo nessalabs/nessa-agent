@@ -7,10 +7,10 @@ parent: gateway
 summary: A webhook starts at most one turn, in the chat that was saved for it
   first, and a stop never makes it hold back the webhooks after it.
 sources:
-  - crates/nessa-gateway/src/nessa_cloud/webhooks/application/service.rs
-  - crates/nessa-gateway/src/nessa_cloud/webhooks/application/round.rs
-  - crates/nessa-gateway/src/nessa_cloud/webhooks/domain/state.rs
-  - crates/nessa-gateway/src/nessa_cloud/webhooks/infrastructure/admitter.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/webhooks/application/service.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/webhooks/application/round.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/webhooks/domain/state.rs
+  - crates/nessa-gateway-cloud/src/nessa_cloud/webhooks/infrastructure/admitter.rs
   - crates/nessa-sdk/src/application/agent_execution/commands/mutation.rs
 diagramLinks: {}
 model:

@@ -9,8 +9,13 @@ use std::{
     io::{self, Write},
     net::TcpListener,
     path::{Path, PathBuf},
+    process::{ExitStatus, Stdio},
     sync::Arc,
     time::Duration,
+};
+use tokio::{
+    io::AsyncWriteExt,
+    process::{Child, Command},
 };
 use workspace_sdk::{
     domain::machines::{
@@ -18,8 +23,8 @@ use workspace_sdk::{
         Made, Proven, RefusalCause, Refused, StopReason, KEY_LABEL,
     },
     ports::{
-        ConnectionStream, FileChannel, IConnection, IMachineCloud, IMachines, IRetiredKeys,
-        ProcessEnd, RunOutput, Seen, SocketForward, Submitted,
+        ConnectionStream, FileChannel, IConnection, IConnectionProcess, IMachineCloud, IMachines,
+        IRetiredKeys, ProcessEnd, ProcessExit, RunOutput, Seen, SocketForward, Submitted,
     },
     providers::CloudMachines,
 };
@@ -177,10 +182,26 @@ fn read_env(path: &Path) -> BTreeMap<String, String> {
 impl IConnection for LocalConnection {
     async fn stream(
         self: Arc<Self>,
-        _command: &str,
-        _first_line: Option<&[u8]>,
+        command: &str,
+        first_line: Option<&[u8]>,
     ) -> workspace_sdk::Result<ConnectionStream> {
-        Err(not_here())
+        let mut child = self
+            .shell(command)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err(not_here());
+        };
+        if let Some(line) = first_line {
+            input.write_all(line).await?;
+        }
+        Ok(ConnectionStream {
+            input: Box::new(input),
+            output: Box::new(output),
+            process: Box::new(LocalProcess(child)),
+        })
     }
 
     async fn run(
@@ -189,29 +210,13 @@ impl IConnection for LocalConnection {
         input: Option<std::fs::File>,
         timeout: Duration,
     ) -> workspace_sdk::Result<RunOutput> {
-        let mut process = tokio::process::Command::new("sh");
-        process
-            .arg("-c")
-            .arg(command)
-            .current_dir(&self.home)
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env("HOME", &self.home)
-            .envs(read_env(&self.root.join("env")))
-            .envs(read_env(&self.home.join("box.env")))
-            .stdin(match input {
-                Some(file) => std::process::Stdio::from(file),
-                None => std::process::Stdio::null(),
-            })
-            .kill_on_drop(true);
+        let mut process = self.shell(command);
+        process.stdin(input.map_or_else(Stdio::null, Stdio::from));
         let output = nessa_timer::clock::timeout(timeout, process.output())
             .await
             .map_err(|_| workspace_sdk::Error::Timeout("the command".into()))??;
         Ok(RunOutput {
-            end: output
-                .status
-                .code()
-                .map_or(ProcessEnd::Lost, ProcessEnd::Exited),
+            end: end_of(output.status),
             output: String::from_utf8_lossy(&output.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })
@@ -233,6 +238,39 @@ fn not_here() -> workspace_sdk::Error {
 struct LocalConnection {
     root: PathBuf,
     home: PathBuf,
+}
+
+impl LocalConnection {
+    fn shell(&self, command: &str) -> Command {
+        let mut process = Command::new("sh");
+        process
+            .arg("-c")
+            .arg(command)
+            .current_dir(&self.home)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", &self.home)
+            .envs(read_env(&self.root.join("env")))
+            .envs(read_env(&self.home.join("box.env")))
+            .kill_on_drop(true);
+        process
+    }
+}
+
+struct LocalProcess(Child);
+
+#[async_trait]
+impl IConnectionProcess for LocalProcess {
+    async fn wait(&mut self) -> workspace_sdk::Result<ProcessExit> {
+        Ok(ProcessExit {
+            end: end_of(self.0.wait().await?),
+            stderr: String::new(),
+        })
+    }
+}
+
+fn end_of(status: ExitStatus) -> ProcessEnd {
+    status.code().map_or(ProcessEnd::Lost, ProcessEnd::Exited)
 }
 
 fn failed(_: io::Error) -> MachineError {

@@ -3,6 +3,7 @@ import test from "node:test"
 import { environmentPortViolations } from "./environment-port.mjs"
 
 const adapters = [
+  "crates/nessa-away/src/infrastructure/environment.rs",
   "crates/nessa-conversation-stores/src/infrastructure/environment.rs",
   "crates/nessa-conversation-stores/src/infrastructure/sandbox_environment.rs",
   "crates/nessa-conversation-stores/src/infrastructure/team_environment.rs",

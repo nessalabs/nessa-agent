@@ -2,11 +2,11 @@
 use crate::application::{
     derived_id, error_code, event_error_code, project_events, validate_event_cursor,
     AgentToolRequest, AgentToolSource, ConversationCaller, ConversationError,
-    ConversationEventError, ConversationService, EventProgress, PaneConversation,
+    ConversationEventError, ConversationService, EventProgress, PaneConversation, PlaceRefused,
     ReportRegistration, RequestedAgent, RequestedConversation, SourcePermits, SubmissionMode,
-    SubmissionSettled, SubmittedCommand, SubmittedMessage, ThreadEvent, ThreadReport, ThreadTurn,
-    WindowControlError, WindowControlVia, WindowReading, WindowTarget, CREATE_STEP,
-    MAX_EVENT_READERS,
+    SubmissionSettled, SubmittedCommand, SubmittedMessage, ThreadEvent, ThreadReport, ThreadStart,
+    ThreadTurn, WindowControlError, WindowControlVia, WindowReading, WindowTarget, CREATE_STEP,
+    MAX_EVENT_READERS, PLACE_REFUSED,
 };
 use crate::application::{
     format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DecisionScreenInput,
@@ -116,7 +116,7 @@ description: Orchestrate child threads, manage desktop panes and windows, and re
 # Driving Nessa agents and windows\n\n\
 Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Core workflow\n\n\
-1. Create a thread with `create_thread` and its first message, the work you hand it, in one call (pass `requestId` for an idempotent retry, and `access` to start it below or at your own access).\n\
+1. Create a thread with `create_thread` and its first message, the work you hand it, in one call (pass `requestId` for an idempotent retry, and `access` to start it below or at your own access, and `where` to run it on another machine: see `references/workflows.md`).\n\
 2. Wait for its reply with `subscribe` and the returned `executionId`, or end your turn and its report wakes you; send it more work with `send_message`.\n\
 3. Inspect completed turns with `read_turn` and stop runaway work with `stop_thread` or `close_thread`.\n\
 4. Read `references/workflows.md` for window/pane arrangement and owner approval patterns.\n",
@@ -140,6 +140,9 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 - When the person asks to publish or share an HTML page or a markdown document on the web, or to update its published page, call `publish_page` with its artifactId. They see a card and answer it; never say it is published before the tool answers, and give them the url it answers.\n\n\
 ## A folder shared with you\n\
 - In a turn started by someone a computer's owner shared one folder with, only `directory_list`, `directory_read` and `directory_write` work, and only inside that folder. Each write asks the folder's owner first.\n\n\
+## A thread on another machine\n\
+- Pass `where: \"new\"` with `access` auto or full when work is heavy, long or should not touch this computer. Its files go there and come back with every turn, to the branch and folder the answer names under `where`. Files that look like secrets, such as `.env`, stay here, and the thread says so.\n\
+- Commit or review its work in that folder, then merge the branch. Close the thread when it is done: that deletes its machine. The number of such machines is limited; past it the answer is `place_refused`.\n\n\
 ## Concurrency limits\n\
 - A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment` and `update_plan`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
@@ -162,7 +165,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         vec![
             json!({
                 "name": "create_thread",
-                "description": "Create a thread owned by the person whose turn is calling and send it its first message from you, in one call (a message the person types into the new thread first runs before it). Returns its threadId and the executionId of your message's turn; when the turn ends, its report wakes you as a new turn, as send_message's does, or wait for it with subscribe and the executionId. Uses the configured default agent/model unless you name them. It starts in Ask, or in a channel you made at your conversation's approval mode, unless you pass access (ask, auto or full): never above the access this conversation runs at (higher answers access_above_caller and makes nothing; ask the person with request_access first). In a channel you made it stays in your conversation's channel. It runs on this computer, like every thread this gateway runs. Pass requestId to retry safely within this turn: the same requestId and arguments never make a second thread or send the message twice. If the thread is made but its first message is not confirmed, the answer is first_message_not_sent with the threadId and requestId: call again in this turn with the same requestId and message. From a later turn a used requestId makes nothing and answers request_conflict naming the thread and whether its first message is on record: then send_message it or close_thread it. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, close a thread, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
+                "description": "Create a thread owned by the person whose turn is calling and send it its first message from you, in one call (a message the person types into the new thread first runs before it). Returns its threadId and the executionId of your message's turn; when the turn ends, its report wakes you as a new turn, as send_message's does, or wait for it with subscribe and the executionId. Uses the configured default agent/model unless you name them. It starts in Ask, or in a channel you made at your conversation's approval mode, unless you pass access (ask, auto or full): never above the access this conversation runs at (higher answers access_above_caller and makes nothing; ask the person with request_access first). In a channel you made it stays in your conversation's channel. It works in the project's folder on this computer unless you pass where: new gives it a machine of its own in the person's cloud, and the id of a cloud box they have uses that one. Its project files, uncommitted ones too, then go there before each turn and come back after it, into a branch and folder of its own on this computer, which the answer names under where; merge that branch's work yourself. Such a machine costs the person money while it runs: it stops when the thread is idle and is deleted when the thread is closed, so close_thread each one that is done. It needs access auto or full, since nobody can answer a review there, and a project folder that is a git repository; otherwise the answer is place_refused with the reason and nothing is made. Pass requestId to retry safely within this turn: the same requestId and arguments never make a second thread or send the message twice. If the thread is made but its first message is not confirmed, the answer is first_message_not_sent with the threadId and requestId: call again in this turn with the same requestId and message. From a later turn a used requestId makes nothing and answers request_conflict naming the thread and whether its first message is on record: then send_message it or close_thread it. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, close a thread, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -171,6 +174,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                         "agent": {"type": "string", "enum": listed},
                         "model": {"type": "string"},
                         "access": {"type": "string", "enum": ["ask", "auto", "full"], "description": "The access the thread starts at, at most this conversation's own."},
+                        "where": {"type": "string", "description": "Where its turns run: here (default), new for a cloud machine of its own, or the id of a cloud box the person has. An unknown id is refused with the ones there are."},
                     },
                     "required": ["message"],
                     "additionalProperties": false,
@@ -677,8 +681,13 @@ struct Create {
     model: Option<String>,
     #[serde(default, deserialize_with = "supplied")]
     access: Option<String>,
+    #[serde(default, rename = "where", deserialize_with = "supplied")]
+    place: Option<String>,
 }
 impl Create {
+    fn elsewhere(&self) -> bool {
+        self.place.as_deref().is_some_and(|place| place != "here")
+    }
     fn access(&self) -> Result<Option<ConversationApprovalMode>, String> {
         self.access
             .as_deref()
@@ -1191,6 +1200,10 @@ fn access_above_caller() -> String {
     )
 }
 
+fn place_refused(why: &PlaceRefused) -> String {
+    format!("{PLACE_REFUSED}: {why}; nothing was made")
+}
+
 /// What `create_thread` answers when the agent already has as many threads
 /// at work as it may (`subagents.maxLiveThreads`).
 const NOT_YOUR_THREAD: &str = "not_your_thread: close_thread with a threadId closes only a thread this thread created; ask that thread to close itself";
@@ -1257,6 +1270,7 @@ async fn run(
         "create_thread" => {
             let args: Create = parse(arguments)?;
             let access = args.access()?;
+            let elsewhere = args.elsewhere();
             let request = request(args.request_id.clone(), &call)?;
             let target = thread(&identity(&source, &request, "thread"))?;
             let action = identity(&source, &request, "create");
@@ -1275,12 +1289,13 @@ async fn run(
                         logical: request.clone(),
                         command: action,
                     },
-                    access,
+                    ThreadStart { access, elsewhere },
                     stop,
                 )
                 .await
                 .map_err(|error| match error {
                     ConversationError::AccessAboveCaller => access_above_caller(),
+                    ConversationError::PlaceRefused(why) => place_refused(&why),
                     error => code(error),
                 })?;
             let storage = service.commands().ok_or("command_unavailable")?;
@@ -1292,13 +1307,16 @@ async fn run(
                         agent: args.agent.map(RequestedAgent::Known),
                         model: args.model,
                         approval_mode: access,
-                        environment: None,
+                        environment: args.place.filter(|_| elsewhere),
                         channel: None,
                         fork: false,
                     },
                 )
                 .await
                 .map_err(|error| match error {
+                    CreationFailure::Target(ConversationError::PlaceRefused(why)) => {
+                        Ok(place_refused(&why))
+                    }
                     CreationFailure::Target(ConversationError::ThreadLimit) => {
                         Ok(THREAD_LIMIT.into())
                     }
@@ -1319,14 +1337,22 @@ async fn run(
             let first = send_first(&service, storage, &source, &target, &request, args.message)
                 .await
                 .map_err(|unsent| first_unsent(unsent, &target, &request))?;
-            Ok(json!({
+            let mut made = json!({
                 "threadId": target.to_string(),
                 "requestId": request,
                 "stage": creation_stage(receipt.stage()),
                 "executionId": first.execution,
                 "command": first.command.as_ref().map(receipt_value),
                 "reportsBack": first.reports,
-            }))
+            });
+            if let Some(placed) = service.placed_thread(&target).map_err(code)? {
+                made["where"] = json!({
+                    "machine": placed.machine,
+                    "branch": placed.branch,
+                    "folder": placed.folder,
+                });
+            }
+            Ok(made)
         }
         "send_message" => {
             let args: Send = parse(arguments)?;

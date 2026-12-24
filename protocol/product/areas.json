@@ -4,6 +4,7 @@
       "ArtifactAnchor",
       "ArtifactComment",
       "ArtifactCommentReply",
+      "ArtifactCommentsResult",
       "ConversationSubscriptionErrorCode",
       "ConversationViewCursor",
       "ProductSessionReady",
@@ -34,8 +35,7 @@
       "ConversationSelectionErrorDetails",
       "VoiceToolName"
     ],
-    "work": ["IssueEntryAck"],
-    "cloud": ["CloudLimitDetails", "PageChangedDetails", "PublishingPausedDetails"]
+    "work": ["IssueEntryAck"]
   },
   "limits": {
     "shared": [

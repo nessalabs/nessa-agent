@@ -522,8 +522,12 @@ function notKept(cause: unknown): undefined {
   console.error("What is kept of a document could not be read", cause)
 }
 
+const answersOfAnyMethod = new Set(["invalid_request", "temporarily_unavailable"])
+
 function answered(cause: unknown): boolean {
-  return docRefusal(cause) !== undefined
+  const code = refusalCode(cause)
+  const isShared = code !== undefined && answersOfAnyMethod.has(code)
+  return isShared || docRefusal(cause) !== undefined
 }
 
 function person(writer: number, by: WirePerson, at?: Uint8Array): DocPerson {
@@ -548,7 +552,6 @@ const overReasons = {
 const joinFailures: Readonly<Record<DocErrorCode, JoinFailure>> = {
   [DocErrorCode.ArtifactNotFound]: "no_access",
   [DocErrorCode.NotAvailableYet]: "failed",
-  [DocErrorCode.InvalidRequest]: "failed",
   [DocErrorCode.NotADocument]: "failed",
   [DocErrorCode.ReadOnly]: "failed",
   [DocErrorCode.InvalidChange]: "failed",
@@ -557,15 +560,12 @@ const joinFailures: Readonly<Record<DocErrorCode, JoinFailure>> = {
   [DocErrorCode.MissingChanges]: "later",
   [DocErrorCode.LiveFull]: "later",
   [DocErrorCode.LiveEnded]: "later",
-  [DocErrorCode.TemporarilyUnavailable]: "later",
-  [DocErrorCode.AuditUnavailable]: "later",
 }
 
 const saveFailures: Readonly<Record<DocErrorCode, SaveFailure>> = {
   [DocErrorCode.ReadOnly]: "read_only",
   [DocErrorCode.TooLarge]: "too_large",
   [DocErrorCode.InvalidChange]: "rejected",
-  [DocErrorCode.InvalidRequest]: "rejected",
   [DocErrorCode.MissingChanges]: "missing",
   [DocErrorCode.ArtifactNotFound]: "again",
   [DocErrorCode.NotAvailableYet]: "again",
@@ -573,11 +573,9 @@ const saveFailures: Readonly<Record<DocErrorCode, SaveFailure>> = {
   [DocErrorCode.LiveFull]: "again",
   [DocErrorCode.LiveEnded]: "again",
   [DocErrorCode.VersionCap]: "again",
-  [DocErrorCode.TemporarilyUnavailable]: "again",
-  [DocErrorCode.AuditUnavailable]: "again",
 }
 
-const refusedForGood = new Set(["forbidden", "unknown_method"])
+const refusedForGood = new Set(["forbidden", "invalid_request", "unknown_method"])
 
 function joinFailure(cause: unknown): JoinFailure {
   if (cause instanceof AnotherPerson) return "failed"
@@ -593,5 +591,6 @@ function reasonOf(reason: string): NotSaved {
 
 function saveFailure(cause: unknown): SaveFailure {
   const refusal = docRefusal(cause)
-  return refusal === undefined ? "again" : saveFailures[refusal]
+  if (refusal !== undefined) return saveFailures[refusal]
+  return refusalCode(cause) === "invalid_request" ? "rejected" : "again"
 }
