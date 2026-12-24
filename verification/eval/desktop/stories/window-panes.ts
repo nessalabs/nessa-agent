@@ -14,7 +14,7 @@ const PANE_HOME = ".workspace-pane-home"
 const PANE_EDGE = ".split-panes-pane-edge"
 const TITLEBAR = ".workspace-titlebar"
 
-const AT_REST = 2
+const AT_REST = 1
 
 function headersNow(page: Page) {
   return page.evaluate(
@@ -183,6 +183,8 @@ export default story(
       "vertical hairline edge between two side-by-side panes",
     )
 
+    await assertOneHeaderPerChat(page, "beside the session list", abort)
+
     const gutters = await waitFor(
       () =>
         page.evaluate(
@@ -209,8 +211,6 @@ export default story(
         `pane composer right gutter ${String(gutter)}px >= 16px`,
       )
     }
-
-    await assertOneHeaderPerChat(page, "beside the session list", abort)
 
     const home = page.locator(FOCUSED_PANE)
     await waitFor(
