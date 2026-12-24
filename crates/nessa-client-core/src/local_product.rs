@@ -374,7 +374,7 @@ impl LocalProduct {
         }
         let result = match self.request_once(method, params, PROBE_WAIT) {
             Ok(Reply::Payload(payload)) => decode(payload),
-            Ok(Reply::Refused(code)) => Err(refusal(&code)),
+            Ok(Reply::Refused(code)) => Err(refusal(method, &code)),
             Err(error) => Err(error),
         };
         after_dispatch(method, result, || self.retire())
@@ -396,7 +396,7 @@ impl LocalProduct {
         }
         match self.request_once(method, params, wait) {
             Ok(Reply::Payload(payload)) => Ok(payload),
-            Ok(Reply::Refused(code)) => match lost_answer(method, preserved_code(&code)) {
+            Ok(Reply::Refused(code)) => match lost_answer(method, preserved_code(method, &code)) {
                 Some(lost) => {
                     self.retire();
                     Err(ExchangeError::Session(LocalProductError::Vault(lost)))
@@ -515,16 +515,17 @@ pub enum ExchangeError {
     Session(LocalProductError),
 }
 
-fn refusal(code: &str) -> LocalProductError {
-    match code {
-        "not_signed_in" => LocalProductError::Unauthorized,
-        code if SharedRefusal::passes(code) => LocalProductError::Unavailable,
-        "not_allowed" => LocalProductError::Denied,
-        "credential_capacity" => LocalProductError::Capacity,
-        code => match serde_json::from_value::<VaultErrorCode>(Value::String(code.to_owned())) {
-            Ok(code) => LocalProductError::Vault(code),
-            Err(_) => LocalProductError::Rejected,
-        },
+fn refusal(method: &str, code: &str) -> LocalProductError {
+    let of_the_vault = serde_json::from_value::<VaultErrorCode>(Value::String(code.to_owned()))
+        .map(LocalProductError::Vault);
+    match (code, of_the_vault) {
+        ("not_signed_in", _) => LocalProductError::Unauthorized,
+        ("not_allowed", _) => LocalProductError::Denied,
+        ("credential_capacity", _) => LocalProductError::Capacity,
+        (_, Ok(refused)) if method.starts_with("vault.") => refused,
+        (code, _) if SharedRefusal::passes(code) => LocalProductError::Unavailable,
+        (_, Ok(refused)) => refused,
+        (_, Err(_)) => LocalProductError::Rejected,
     }
 }
 
@@ -538,8 +539,8 @@ fn preserved_error(error: &LocalProductError) -> bool {
     )
 }
 
-fn preserved_code(code: &str) -> bool {
-    preserved_error(&refusal(code))
+fn preserved_code(method: &str, code: &str) -> bool {
+    preserved_error(&refusal(method, code))
 }
 
 /// The settlement of a change that may not be sent twice, one decision for every

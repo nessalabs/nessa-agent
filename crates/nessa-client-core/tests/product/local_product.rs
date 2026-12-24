@@ -105,6 +105,8 @@ fn recognized_change_publication_audit_and_preseal_refusals_are_preserved() {
         "vault_locked",
         "vault_held_elsewhere",
         "vault_passphrase_policy",
+        "busy",
+        "unavailable",
     ] {
         let (mut client, worker) = peer(move |mut socket, request| {
             send(
@@ -240,7 +242,7 @@ fn a_recognized_preseal_refusal_keeps_the_existing_owner_connection() {
         "vault.setPassphrase",
         json!({"passphrase":"disposable replacement phrase"}),
     );
-    assert!(matches!(changed, Err(LocalProductError::Unavailable)));
+    assert!(matches!(changed, Err(LocalProductError::Vault(code)) if code.as_str() == "busy"));
     let state: Value = client.request("vault.getStatus", json!({})).unwrap();
     assert_eq!(state["state"], "unlocked");
     worker.join().unwrap();
