@@ -8,7 +8,7 @@ summary: "A restarted source with no ending and no live process is given the
   without successors; owed work admits a successor only if no persisted decline
   won first."
 parent: sdk
-sourceRevision: "d34144a7d1b91b2eb16d790f1b00acb0ea25e961"
+sourceRevision: "e17dc47844787e458a47c071f75db00c390a2ed0"
 sources:
   - crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs
   - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
@@ -24,9 +24,9 @@ model:
   config: tla/services/sdk/StopRecovery.cfg
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "d34144a7d1b91b2eb16d790f1b00acb0ea25e961"
+  sourceRevision: "e17dc47844787e458a47c071f75db00c390a2ed0"
   checker: tlc-1.7.4
-  date: 2026-12-24T09:13:15.172Z
+  date: 2026-12-24T09:14:08.253Z
   config: tla/services/sdk/StopRecovery.cfg
   modelDigest: aa346b2f31c5b9af7beceda338862967b15c037214ff5f15fadf561a81937d23
   states: 165
@@ -79,4 +79,4 @@ Cause classifications are fixed inputs, and an outcome of which nothing was save
 
 ## Source reconciliation
 
-Reviewed the owning source and regression assertions at `d34144a7d1b91b2eb16d790f1b00acb0ea25e961`. The engine and conversation tests ran at that commit, and TURN-018's two stories killed a real gateway between the saves. The checkpoint covers this page's narrow complete owner narrative; it does not recertify other SDK pages.
+Reviewed the owning source and regression assertions at `e17dc47844787e458a47c071f75db00c390a2ed0`. The engine and conversation tests ran at that commit, and TURN-018's two stories killed a real gateway between the saves. The checkpoint covers this page's narrow complete owner narrative; it does not recertify other SDK pages.
