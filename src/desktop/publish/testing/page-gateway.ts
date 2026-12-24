@@ -359,7 +359,10 @@ export function pageGateway(
       }
     },
     "pages.listPeople": async (params) => {
-      const { items: people, next } = await source.people(own(params.pageId), cursor(params))
+      const { items: people, next } = await source.people(
+        own(params.pageId),
+        cursor(params),
+      )
       return { items: people.map(personOf), ...(next ? { next } : {}) }
     },
     "pages.publish": publish,

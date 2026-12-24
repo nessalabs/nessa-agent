@@ -295,7 +295,10 @@ const GIVEN_IN_PART: Readonly<
     "window.change.everywhere",
   ],
   "machines.read.everywhere": ["machines.read.everywhere"],
-  "machines.change.everywhere": ["machines.read.everywhere", "machines.change.everywhere"],
+  "machines.change.everywhere": [
+    "machines.read.everywhere",
+    "machines.change.everywhere",
+  ],
   "terminals.read.everywhere": ["terminals.read.everywhere"],
   "terminals.change.everywhere": [
     "terminals.read.everywhere",

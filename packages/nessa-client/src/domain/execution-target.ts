@@ -14,7 +14,10 @@ const issued = new WeakSet<ExecutionTarget>()
 export function issueExecutionTarget(conversationId: string, executionId: string) {
   if (typeof conversationId !== "string" || typeof executionId !== "string")
     throw new TypeError("Execution targets contain primitive string identities")
-  const target = Object.freeze({ sessionId: conversationId, turnId: executionId }) as ExecutionTarget
+  const target = Object.freeze({
+    sessionId: conversationId,
+    turnId: executionId,
+  }) as ExecutionTarget
   issued.add(target)
   return target
 }

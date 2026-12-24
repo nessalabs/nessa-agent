@@ -143,7 +143,10 @@ async function stageStored(
       return storedAttachment({ digest: held, mediaType: heldAs, size: heldSize })
     for (let attempt = 0; ; attempt++) {
       try {
-        return await client().files.upload({ ticket, mediaType: mimeType, bytes }, { signal })
+        return await client().files.upload(
+          { ticket, mediaType: mimeType, bytes },
+          { signal },
+        )
       } catch (error) {
         const delay = BUSY_RETRY_DELAYS_MS[attempt]
         const busy = refusalCode(error) === "busy"

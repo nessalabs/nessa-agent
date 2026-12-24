@@ -200,7 +200,13 @@ const takeStep =
           asked,
           gatewayId: "a",
           page: {
-            rows: [wire(spot === null ? { revision: change } : { folderId: spot, revision: change })],
+            rows: [
+              wire(
+                spot === null
+                  ? { revision: change }
+                  : { folderId: spot, revision: change },
+              ),
+            ],
             whole: true,
           },
         })

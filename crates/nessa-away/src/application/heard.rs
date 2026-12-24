@@ -34,13 +34,13 @@ impl View {
     pub fn message(&self, execution: &str) -> Option<&Message> {
         self.messages
             .iter()
-            .find(|message| message.execution_id == execution)
+            .find(|message| message.turn_id == execution)
     }
 
     pub fn is_waiting(&self, execution: &str) -> bool {
         self.pending
             .iter()
-            .any(|pending| pending.execution_id == execution)
+            .any(|pending| pending.turn_id == execution)
     }
 }
 
@@ -52,23 +52,25 @@ pub(super) struct Page {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Pending {
-    execution_id: String,
+    turn_id: String,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct ReviewEntry {
-    pub review: String,
+    pub review_id: String,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct QuestionEntry {
-    pub question: String,
+    pub question_set_id: String,
 }
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Message {
-    pub execution_id: String,
+    pub turn_id: String,
     pub status: SessionMessageStatus,
     #[serde(default)]
     pub error: Option<String>,
@@ -97,7 +99,7 @@ struct Part {
 #[derive(Clone, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Tool {
-    execution_id: String,
+    turn_id: String,
     tool_id: String,
     title: String,
     kind: String,
@@ -146,10 +148,7 @@ impl Heard {
                 self.hear(from, part, message, tools, &mut updates);
             }
         }
-        for tool in tools
-            .iter()
-            .filter(|tool| tool.execution_id == message.execution_id)
-        {
+        for tool in tools.iter().filter(|tool| tool.turn_id == message.turn_id) {
             if self.tools.contains_key(&tool.tool_id) {
                 self.hear_tool(tool, &mut updates);
             }
@@ -183,9 +182,9 @@ impl Heard {
             }),
         };
         if part.kind == "tool" {
-            let tool = tools.iter().find(|tool| {
-                tool.execution_id == message.execution_id && tool.tool_id == part.tool_id
-            });
+            let tool = tools
+                .iter()
+                .find(|tool| tool.turn_id == message.turn_id && tool.tool_id == part.tool_id);
             if let Some(tool) = tool {
                 self.hear_tool(tool, updates);
             }

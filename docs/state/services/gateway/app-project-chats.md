@@ -59,7 +59,7 @@ stateDiagram-v2
 
 ## Why each step is there
 
-- **One owners.** The person owns the chat, so it is listed, moved and
+- **One owner.** The person owns the chat, so it is listed, moved and
   deleted like the rest of the project. The app's reach is a separate
   permit keyed on the project's `madeFor`, never ownership.
 - **The issue lead is one of them.** An agent lead the app starts with an
@@ -90,7 +90,7 @@ stateDiagram-v2
 - **Under the gate.** Uninstall waits for an act in flight to land, then
   removes the project and its chats, so nothing the app started is left
   behind and no act lands after.
-- **New install, new projects.** Uninstall retires the install, so setup
+- **New install, new project.** Uninstall retires the install, so setup
   can never make it live again. A reinstall cannot reach the old
   install's chats: they went with the old project.
 - **Counted as the app's work.** Every chat in the project, the app's or
@@ -98,7 +98,7 @@ stateDiagram-v2
   chats' `madeFor` under [the app's gate](app-principal-gate.md), and the
   app's stop ends its work there, across a restart too. The app's own
   delete leaves them: they are the person's, and go with the project.
-- **Only the app's projects.** Uninstall removes nothing outside the
+- **Only the app's project.** Uninstall removes nothing outside the
   project made for the install, and the app cannot act on a chat in any
   other project of the person's, even while that chat exists. The exception
   is a permission the person turns on, `sessions.read.everywhere` or

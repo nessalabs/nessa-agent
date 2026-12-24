@@ -159,7 +159,7 @@ test("reaching a chat another way is refused too", () => {
   for (const line of [
     "const { followView } = c.sessions",
     "const { follow } = (await connected()).sessions",
-    "const { read } = c.conversation",
+    "const { get } = c.sessions",
     "createConversationReadTools({ conversation })",
     'readonly sessions: Pick<ClientGroups["sessions"], "rename" | "get">',
     'import "./a.css"\nconst x = await gw.sessions.get(id)\n' + importLine,

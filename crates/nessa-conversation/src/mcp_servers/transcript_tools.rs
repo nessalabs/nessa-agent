@@ -33,11 +33,11 @@ pub(super) fn definitions() -> Vec<Value> {
             input["properties"]
                 .as_object_mut()
                 .expect("object params")
-                .remove("conversationId");
+                .remove("sessionId");
             input["required"]
                 .as_array_mut()
                 .expect("required fields")
-                .retain(|key| key != "conversationId");
+                .retain(|key| key != "sessionId");
             json!({"name":name,"description":description,"inputSchema":input,
                 "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}})
         })
@@ -57,13 +57,13 @@ pub(super) fn parse_args(
     mut arguments: Value,
 ) -> Result<TranscriptArgs, String> {
     let args = arguments.as_object_mut().ok_or("invalid_request")?;
-    if args.contains_key("conversationId") || args.values().any(Value::is_null) {
+    if args.contains_key("sessionId") || args.values().any(Value::is_null) {
         return Err("invalid_request".into());
     }
     if tool == WHOAMI && !args.is_empty() {
         return Err("invalid_request".into());
     }
-    args.insert("conversationId".into(), json!(source.to_string()));
+    args.insert("sessionId".into(), json!(source.to_string()));
     match tool {
         WHOAMI => Ok(TranscriptArgs::Whoami),
         READ => Ok(TranscriptArgs::Read(parse(arguments)?)),

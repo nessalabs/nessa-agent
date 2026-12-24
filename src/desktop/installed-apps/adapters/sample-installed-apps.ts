@@ -51,10 +51,7 @@ async function pageManifest(
   appId: string,
   html: string,
   views?: readonly DeclaredView[],
-  requestedCapabilities: readonly PluginRight[] = [
-    "artifacts.change",
-    "window.change",
-  ],
+  requestedCapabilities: readonly PluginRight[] = ["artifacts.change", "window.change"],
 ): Promise<string> {
   return JSON.stringify({
     schemaVersion: 1,

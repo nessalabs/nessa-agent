@@ -106,7 +106,8 @@ export function useRetryHeldFile(
   const urls = React.useContext(HeldFilesContext)?.urls
   const { digest, mediaType: mimeType, size } = file
   const retry = React.useCallback(() => {
-    if (urls && conversationId) urls.retry(conversationId, { digest, mediaType: mimeType, size })
+    if (urls && conversationId)
+      urls.retry(conversationId, { digest, mediaType: mimeType, size })
   }, [urls, conversationId, digest, mimeType, size])
   return urls && conversationId ? retry : undefined
 }
@@ -187,7 +188,11 @@ export function useReadHeldFile(
     async (file: HeldFile, signal: AbortSignal) => {
       if (!urls || !conversationId) throw new Error("No reader for held files")
       const { digest, mediaType: mimeType, size } = file
-      const bytes = await urls.bytes(conversationId, { digest, mediaType: mimeType, size }, signal)
+      const bytes = await urls.bytes(
+        conversationId,
+        { digest, mediaType: mimeType, size },
+        signal,
+      )
       return new Blob([bytes], { type: mimeType })
     },
     [urls, conversationId],

@@ -40,12 +40,12 @@ describe("waitingReviews", () => {
   })
 
   it("keeps the conversation's title the gateway sent, and drops a blank one", () => {
-    expect(waitingReviews({ reviews: [{ ...pushed(review("p1")), title: " Fix CI " }] })).toEqual(
-      [{ ...review("p1"), conversationTitle: "Fix CI" }],
-    )
-    expect(waitingReviews({ reviews: [{ ...pushed(review("p1")), title: "  " }] })).toEqual([
-      review("p1"),
-    ])
+    expect(
+      waitingReviews({ reviews: [{ ...pushed(review("p1")), title: " Fix CI " }] }),
+    ).toEqual([{ ...review("p1"), conversationTitle: "Fix CI" }])
+    expect(
+      waitingReviews({ reviews: [{ ...pushed(review("p1")), title: "  " }] }),
+    ).toEqual([review("p1")])
   })
 })
 

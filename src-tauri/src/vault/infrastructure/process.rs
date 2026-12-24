@@ -290,7 +290,7 @@ fn reply(pipe: &mut BufReader<ChildStdout>, operation: &str) -> Result<serde_jso
                     VAULT_PASSPHRASE_CHANGE_STATES.contains(&status.state.as_str())
                         && status.short_password.is_none()
                         && status.retry_after_seconds.is_none()
-                        && status.recovery_code_set_at.is_none()
+                        && status.recovery_code_set_at_ms.is_none()
                 } else {
                     VAULT_STATES.contains(&status.state.as_str())
                         && status.short_password.is_some()
@@ -346,7 +346,7 @@ struct ReplyStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     retry_after_seconds: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    recovery_code_set_at: Option<u64>,
+    recovery_code_set_at_ms: Option<u64>,
 }
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]

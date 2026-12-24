@@ -32,7 +32,7 @@ store owns the links, and keeps three rules:
   parent's depth, plus one, plus how many levels hang under the moved issue.
   Checking the parent's depth alone lets an issue with 6 levels under it go
   under one at depth 4, and its lowest issue lands at 11.
-- **One projects.** A parent is in the same project.
+- **One project.** A parent is in the same project.
 
 A fourth rule comes from where the project takes its issues from. In a
 project that takes them from GitHub, every top-level issue is a mirror of a

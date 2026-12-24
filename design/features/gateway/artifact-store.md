@@ -35,7 +35,7 @@ chat links to them.
 
 ## Decisions
 
-- **The store is the only owners.** The session's history keeps no artifact, no
+- **The store is the only owner.** The session's history keeps no artifact, no
   receipt and nothing owed to one. A second copy there would have to be brought
   into line after every stop, which is what the Library's owed marks and the
   comments' owed removals were for. Those go away with it.
@@ -76,7 +76,7 @@ chat links to them.
   bring it into line.
 - **Deleting and unlinking are two things.** Deleting an artifact removes it
   everywhere. Taking it out of one chat only unlinks it.
-- **Comments belong to the artifacts.** They live in the store's database and go
+- **Comments belong to the artifact.** They live in the store's database and go
   with the artifact, not with a chat. Everyone who may read the artifact sees
   them.
 - **The same bytes add no version**, whoever sends them. Before this, another

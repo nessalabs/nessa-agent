@@ -113,10 +113,7 @@ describe("rejects malformed arguments before API effects", () => {
     ["nessa_conversation_read", { sessionId: null }],
     ["nessa_conversation_read", { sessionId: { toString: () => sessionId } }],
     ["nessa_conversation_read", { sessionId: "not-a-uuid" }],
-    [
-      "nessa_conversation_read",
-      { sessionId: "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA" },
-    ],
+    ["nessa_conversation_read", { sessionId: "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA" }],
     ["nessa_conversation_read", { sessionId, archived: false }],
   ])("rejects fields for %s", async (name, args) => {
     const { adapter, list, read } = setup()

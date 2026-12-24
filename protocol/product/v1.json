@@ -11283,7 +11283,7 @@
           "description": "Lowercase hex SHA-256 of the package's exact manifest bytes. The manifest declares every asset's size and digest, so this names the whole package."
         },
         "requestedCapabilities": {
-          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "items": { "$ref": "#/$defs/PluginRight" },
           "maxItems": 38,
@@ -11758,7 +11758,7 @@
           "description": "The digest the owner was shown and approved. A package whose digest differs is refused plugin_review_stale."
         },
         "turnedOff": {
-          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "maxItems": 38,
           "uniqueItems": true,
@@ -11908,7 +11908,7 @@
       "description": "An installed app's permissions in Nessa, as they stand.",
       "properties": {
         "requested": {
-          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "maxItems": 38,
           "uniqueItems": true,
@@ -11916,7 +11916,7 @@
           "description": "What the installed package asks for, in a fixed order. Empty for an app that asks for nothing."
         },
         "turnedOff": {
-          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "maxItems": 38,
           "uniqueItems": true,
@@ -11970,7 +11970,7 @@
           "description": "Stable action identifier retained for retries of one logical command."
         },
         "turnedOff": {
-          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "maxItems": 38,
           "items": { "$ref": "#/$defs/PluginRight" },
@@ -12039,7 +12039,7 @@
           "description": "The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused plugin_review_stale."
         },
         "turnedOff": {
-          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "maxItems": 38,
           "uniqueItems": true,
@@ -12064,7 +12064,7 @@
         "review": { "$ref": "#/$defs/PluginReview" },
         "plugin": { "$ref": "#/$defs/InstalledPlugin" },
         "turnedOff": {
-          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "maxItems": 38,
           "uniqueItems": true,
@@ -12072,7 +12072,7 @@
           "description": "When the version asks again, what is off unless the person says otherwise: what they turned off that it still requests, and what it newly requests that reaches everywhere, unless a right that stays on already gives it."
         },
         "added": {
-          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "maxItems": 38,
           "uniqueItems": true,
@@ -12156,7 +12156,7 @@
           "description": "Who vouches for the version, as Cedar answers it now. A version Cedar answers blocked is not listed."
         },
         "requestedCapabilities": {
-          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "items": { "$ref": "#/$defs/PluginRight" },
           "maxItems": 38,
@@ -12465,7 +12465,7 @@
           "description": "When the credential stops working, in Unix seconds."
         },
         "capabilities": {
-          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "items": { "$ref": "#/$defs/PluginRight" },
           "minItems": 1,
@@ -17786,7 +17786,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "cursor": { "$ref": "#/$defs/SessionViewCursor" },
+        "cursor": {
+          "$ref": "#/$defs/SessionViewCursor",
+          "description": "Where this view stands. Following again from here misses nothing."
+        },
         "view": {
           "$ref": "#/$defs/SessionView",
           "description": "The same bounded replacement sessions.get returns."

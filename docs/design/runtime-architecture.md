@@ -121,7 +121,7 @@ transcript. There is nothing to configure. The lease exists so that the
 audit record says "ran here, as you, from this time to this time", in the
 same shape it would have anywhere else.
 
-**2. A phones.** In Settings › Linked devices you see an eight-character
+**2. A phone.** In Settings › Linked devices you see an eight-character
 code. You type it on the phone. Pairing (OPAQUE over TLS with the gateway's
 key pinned) issues the phone a credential bound to the phone's own key, with
 the grant to read your conversations. The phone keeps a private cache and
@@ -132,7 +132,7 @@ you can send a prompt or stop a turn from the phone; the phone keeps the
 intent until the gateway's receipt comes back, so a lost reply never runs a
 prompt twice. The phone never runs an agent.
 
-**3. A home gateway.** You want agents to keep running when the laptop is
+**3. A home server.** You want agents to keep running when the laptop is
 closed. Run `nessa server` on the Mac mini. Pair the laptop's desktop app to
 it the same way the phone paired: the laptop is now a surface over the home
 server's conversations, with full grants because it is you. The records,
@@ -1276,7 +1276,7 @@ sequenceDiagram
     E->>A: Held{digest, size}, or the typed refusal
 ```
 
-- **No bytes on the control projects.** `Published` carries only what the
+- **No bytes on the control channel.** `Published` carries only what the
   file is and where its staged copy lies. The bytes are read over the
   `sftp` subsystem of the lease's own SSH connection, multiplexed by
   OpenSSH's control socket, so nothing new is authenticated or reached; a
@@ -1563,7 +1563,7 @@ sequenceDiagram
   staging a copy for `here` is a follow-up. A paired connection has none
   either, but its files are read over the lease frames (row I9), so a
   publish there is asked as anywhere else.
-- **No bytes on the control projects.** `Publish` carries the path and,
+- **No bytes on the control channel.** `Publish` carries the path and,
   when the agent named one, the media type; `Published` carries the file's
   metadata (what it is and where its staged copy lies); `NotPublished`
   carries the refusal's reason. None of these frames carries the file's

@@ -30,7 +30,7 @@ struct Range {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Review {
-    execution_id: String,
+    turn_id: String,
     permission_id: String,
     title: String,
     options: Vec<Choice>,
@@ -47,7 +47,7 @@ struct Choice {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Question {
-    execution_id: String,
+    turn_id: String,
     question_id: String,
     message: String,
 }
@@ -373,7 +373,7 @@ impl Aways {
             let earlier = page
                 .messages
                 .into_iter()
-                .find(|message| message.execution_id == turn.execution);
+                .find(|message| message.turn_id == turn.execution);
             match earlier {
                 Some(earlier) if earlier.start() < start => {
                     start = earlier.start();
@@ -492,15 +492,15 @@ impl Aways {
         declined: &mut HashSet<String>,
     ) -> Result<(), AwayError> {
         for waiting in &view.permissions {
-            if declined.contains(&waiting.review) {
+            if declined.contains(&waiting.review_id) {
                 continue;
             }
             match self
-                .decline_review(hand, conversation, &waiting.review)
+                .decline_review(hand, conversation, &waiting.review_id)
                 .await
             {
                 Ok(title) => {
-                    declined.insert(waiting.review.clone());
+                    declined.insert(waiting.review_id.clone());
                     told.tell(said(format!(
                         "\n\nDeclined on the other machine, since nobody can answer there: {title}\n\n"
                     )));
@@ -512,15 +512,15 @@ impl Aways {
             }
         }
         for waiting in &view.questions {
-            if declined.contains(&waiting.question) {
+            if declined.contains(&waiting.question_set_id) {
                 continue;
             }
             match self
-                .decline_question(hand, conversation, &waiting.question)
+                .decline_question(hand, conversation, &waiting.question_set_id)
                 .await
             {
                 Ok(message) => {
-                    declined.insert(waiting.question.clone());
+                    declined.insert(waiting.question_set_id.clone());
                     told.tell(said(format!(
                         "\n\nLeft unanswered on the other machine, since nobody can answer there: {message}\n\n"
                     )));
@@ -557,7 +557,7 @@ impl Aways {
             json!({
                 "sessionId": conversation,
                 "requestId": format!("decline-{key}"),
-                "turnId": review.execution_id,
+                "turnId": review.turn_id,
                 "review": key,
                 "permissionId": review.permission_id,
                 "optionId": option.id,
@@ -584,7 +584,7 @@ impl Aways {
             json!({
                 "sessionId": conversation,
                 "requestId": format!("decline-{key}"),
-                "turnId": question.execution_id,
+                "turnId": question.turn_id,
                 "question": key,
                 "questionId": question.question_id,
             }),

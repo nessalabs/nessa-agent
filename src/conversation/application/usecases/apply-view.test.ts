@@ -641,9 +641,7 @@ it("keeps the observed input boundary through pending acknowledgement and an inc
   const acknowledged = applyView(sent.conversations[0]!, {
     ...view,
     messages: [],
-    pending: [
-      { turnId: "A", text: "local", attachments: [], files: [], mode: "queued" },
-    ],
+    pending: [{ turnId: "A", text: "local", attachments: [], files: [], mode: "queued" }],
   })
   expect(acknowledged.turns[0]).toMatchObject({
     turnId: "A",

@@ -38,14 +38,14 @@ test("phone wire preserves discovery, original, full consent and terminal cleanu
 })
 
 test("phone byte fields refuse shortened, extended and non-octet evidence", () => {
-  const authorization = fixtures.PhoneAuthorizeParams
-  const status = fixtures.PhoneStatusParams
+  const authorization = fixtures.PhonesAuthorizeParams
+  const status = fixtures.PhonesGetAuthorizationParams
   const paths = [
     ["PhonesAuthorizeParams", authorization, ["signature"]],
     ["PhonesAuthorizeParams", authorization, ["original", "requestId"]],
     ["PhonesAuthorizeParams", authorization, ["original", "deviceKey"]],
     ["PhonesAuthorizeParams", authorization, ["original", "discovery", "gatewayKey"]],
-    ["PhonesGetAuthorizationParams", status, ["requestId"]],
+    ["PhonesGetAuthorizationParams", status, ["ofRequestId"]],
     ["PhonesGetAuthorizationParams", status, ["originalDigest"]],
     ["PhoneAuthorizationStatus", fixtures.PhoneAuthorizationStatus, ["invitationId"]],
     ["PhoneAuthorizationStatus", fixtures.PhoneAuthorizationStatus, ["consentId"]],
@@ -101,7 +101,7 @@ test("phone envelopes require complete originals and refuse aliases or secret fi
 test("phone wire bounds grant capacity without copying Auth ordered-action policy", () => {
   const consent = fixtures.PhoneConsent
   assert.equal(validate("PhoneConsent", { ...consent, grants: [] }), false)
-  const capacity = schema.$defs.CredentialIssueParams.properties.grants.maxItems
+  const capacity = schema.$defs.CredentialsIssueParams.properties.grants.maxItems
   assert.equal(schema.$defs.PhoneConsent.properties.grants.maxItems, capacity)
   assert.equal(
     validate("PhoneConsent", {
@@ -119,7 +119,7 @@ test("phone wire bounds grant capacity without copying Auth ordered-action polic
   )
   assert.equal(
     validate("ConnectionReady", {
-      ...fixtures.ProductSessionReady,
+      ...fixtures.ConnectionReady,
       grants: Array(capacity + 1).fill(consent.grants[0]),
     }),
     true,

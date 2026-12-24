@@ -227,7 +227,7 @@ mod tests {
         let row = |id: &str, principal: &str, revoked: Option<u64>| {
             json!({
                 "id":id, "principalId":principal, "audienceId":"gateway", "organizationId":"org",
-                "issuedAtSeconds":1, "expiresAt":null, "revokedAtSeconds":revoked, "grants": []
+                "issuedAtSeconds":1, "expiresAtSeconds":null, "revokedAtSeconds":revoked, "grants": []
             })
         };
         let pages = [

@@ -38,8 +38,13 @@ export async function openIssueSlot(
     transfer,
   } = await calls.openSlot(params)
   if (pageId !== undefined && page)
-    return { issueRevision: issueVersion, sourceRevision: sourceVersion, opened: { pageId, page } }
-  if (pageId === undefined || !transfer) return { issueRevision: issueVersion, sourceRevision: sourceVersion }
+    return {
+      issueRevision: issueVersion,
+      sourceRevision: sourceVersion,
+      opened: { pageId, page },
+    }
+  if (pageId === undefined || !transfer)
+    return { issueRevision: issueVersion, sourceRevision: sourceVersion }
   try {
     const bytes = await readTransfer(calls, transfer)
     const parsed: unknown = JSON.parse(

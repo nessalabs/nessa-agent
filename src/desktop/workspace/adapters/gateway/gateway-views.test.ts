@@ -1483,7 +1483,11 @@ describe("a conversation view as a transcript", () => {
   })
 
   it("lists a review it has not read yet as loading, and offers no answer on it until it is read", () => {
-    const entry = { reviewId: reviewKey(0), origin: "harness" as const, toolName: "Write" }
+    const entry = {
+      reviewId: reviewKey(0),
+      origin: "harness" as const,
+      toolName: "Write",
+    }
     const listed = view("c", {
       messages: [turn({ status: "running" })],
       permissions: [entry],

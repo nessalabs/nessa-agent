@@ -398,7 +398,12 @@ function previewTeamsGateway(managed: boolean): TeamsGateway {
     list: async () => ({
       revision,
       teams: [
-        { groupId: "org", parentId: null, name: "Acme Corp", memberCount: orgPeople.length },
+        {
+          groupId: "org",
+          parentId: null,
+          name: "Acme Corp",
+          memberCount: orgPeople.length,
+        },
         {
           groupId: "eng",
           parentId: "org",

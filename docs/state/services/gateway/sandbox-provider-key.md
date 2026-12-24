@@ -138,7 +138,7 @@ stateDiagram-v2
   and `FileSnapshotBlobs` resolve their folders when they are built, and the
   runner is started without a working directory of its own, so `--root`, the
   archive and the `file://` addresses name the same place in every process.
-- **An archive has its own time budgets.** The exec that runs `archive` waits
+- **An archive has its own time budget.** The exec that runs `archive` waits
   `archive_timeout` plus one call timeout, not the call timeout alone.
 - **A repeated create or restore answers its instance first.** A restore
   reads the key before it asks for the snapshot's download address, so a

@@ -231,7 +231,10 @@ describe("every sequence of sheet events, to depth 7", () => {
           const restarted = event.kind === "opened" || event.kind === "closed"
           const base = restarted || after.read === null ? 0 : peak
           if (after.read)
-            assert(after.read.readAtMs >= base, "the shown read time must not go backwards")
+            assert(
+              after.read.readAtMs >= base,
+              "the shown read time must not go backwards",
+            )
           if (event.kind === "changed" && sheet.target !== null)
             assert.equal(
               after.inflight || after.again,

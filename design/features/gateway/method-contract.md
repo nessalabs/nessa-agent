@@ -17,14 +17,9 @@ of the wire, and the compiler should tell them when they disagree.
 - `protocol/product/manifest.json` is the only list of methods and
   `protocol/product/v1.json` the only owner of their shapes. Everything here is
   generated from those two, `method-facts.json` and `names.json`.
-- One field is new on the wire: `applied` on a refusal. Codes keep their
-  spelling. A shared refusal has its new name in code and is still spelled as today's answers spell it, so `busy` and `unavailable` are still one
-  code on the wire. Handlers spell some of them in other ways: a reused
-  request id is, for example, also `invalid_request`, `request_reused`,
-  `request_reused` or `request_reused`, and a moved revision also
-  `stale_change` or `mcp_config_moved`. A request too large for one
-  frame closes the socket. A handler that spells a refusal otherwise keeps
-  its own code until it goes through the shared frame.
+- One field is new on the wire: `applied` on a refusal. The refusals any method may
+  give are spelled one way everywhere. A request too large for one frame closes the
+  socket.
 - The details of a moved revision are the schema's `GroupRevisionConflictDetails`,
   which says the same as those of budgets, connectors, model accounts and
   profiles.
@@ -79,7 +74,7 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: every-method-decodes
 - **CONTRACT-003**: A method without params takes an empty object and nothing else.
   Required scenarios: only-an-empty-object
-- **CONTRACT-004**: The refusals any method may give are declared once, in the manifest. Each has a name and a meaning, and is spelled on the wire as today.
+- **CONTRACT-004**: The refusals any method may give are declared once, in the manifest. Each has a name and a meaning, and one spelling.
   Required scenarios: todays-spelling, a-bad-declaration-is-refused
 - **CONTRACT-005**: Whether a refused call happened has two answers, `no` and `unknown`.
   Required scenarios: two-spellings

@@ -33,7 +33,7 @@ fn adapter_bounds_unsolicited_notices_and_rejects_mismatched_request_ids_and_sco
         let server = thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
             let mut socket = accept(stream).unwrap();
-            socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAt":9999999999_u64}}).to_string().into())).unwrap();
+            socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAtSeconds":9999999999_u64}}).to_string().into())).unwrap();
             let auth: Value =
                 serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
             assert_eq!(auth["params"]["client"]["id"], "nessa-cli");
@@ -41,7 +41,7 @@ fn adapter_bounds_unsolicited_notices_and_rejects_mismatched_request_ids_and_sco
             assert_eq!(auth["params"]["surface"]["instance"], "nessa-cli");
             assert_eq!(auth["params"]["credential"], "private-token");
             socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{
-                "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":null,"grants":[],"complete":true,"methods":[]
+                "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAtSeconds":null,"grants":[],"complete":true,"methods":[]
             }}).to_string().into())).unwrap();
             let issue: Value =
                 serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
@@ -55,12 +55,12 @@ fn adapter_bounds_unsolicited_notices_and_rejects_mismatched_request_ids_and_sco
                     ))
                     .unwrap();
             }
-            let mut metadata = json!({"id":"issued","principalId":"browser","organizationId":"org","audienceId":"gateway","issuedAtSeconds":100,"expiresAt":200,"revokedAtSeconds":null,"grants":issue["params"]["grants"]});
+            let mut metadata = json!({"id":"issued","principalId":"browser","organizationId":"org","audienceId":"gateway","issuedAtSeconds":100,"expiresAtSeconds":200,"revokedAtSeconds":null,"grants":issue["params"]["grants"]});
             if mode == "cross-principal" {
                 metadata["principalId"] = json!("other");
             }
             if mode == "unsafe-expiry" {
-                metadata["expiresAt"] = json!(9_007_199_254_740_992_u64);
+                metadata["expiresAtSeconds"] = json!(9_007_199_254_740_992_u64);
             }
             socket.send(Message::Text(json!({"type":"res","id":if mode == "correlation" { json!("wrong-request") } else { issue["id"].clone() },"ok":true,"payload":{"credential":metadata,"secret":"never-print-this"}}).to_string().into())).unwrap();
         });
@@ -102,10 +102,10 @@ fn adapter_rejects_an_authenticated_identity_with_nonportable_expiry() {
     let server = thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
         let mut socket = accept(stream).unwrap();
-        socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAt":9999999999_u64}}).to_string().into())).unwrap();
+        socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAtSeconds":9999999999_u64}}).to_string().into())).unwrap();
         let auth: Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
         socket.send(Message::Text(json!({"type":"res","id":auth["id"],"ok":true,"payload":{
-            "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":9_007_199_254_740_992_u64,"grants":[],"complete":true,"methods":[]
+            "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAtSeconds":9_007_199_254_740_992_u64,"grants":[],"complete":true,"methods":[]
         }}).to_string().into())).unwrap();
     });
 
@@ -117,11 +117,11 @@ fn adapter_rejects_an_authenticated_identity_with_nonportable_expiry() {
 }
 
 fn handshake(socket: &mut tungstenite::WebSocket<std::net::TcpStream>) -> String {
-    socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAt":9999999999_u64}}).to_string().into())).unwrap();
+    socket.send(Message::Text(json!({"type":"event","event":"connection.challenged","seq":0,"stateVersion":0,"payload":{"minVersion":1,"maxVersion":1,"nonce":"challenge","expiresAtSeconds":9999999999_u64}}).to_string().into())).unwrap();
     let auth: Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
     let id = auth["id"].as_str().unwrap().to_owned();
     socket.send(Message::Text(json!({"type":"res","id":id,"ok":true,"payload":{
-        "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAt":null,"grants":[],"complete":true,"methods":[]
+        "version":1,"gatewayId":"gateway","buildVersion":"0.2.1","organizationId":"org","principalId":"caller","membershipId":"member","credentialId":"cli","audienceId":"gateway","expiresAtSeconds":null,"grants":[],"complete":true,"methods":[]
     }}).to_string().into())).unwrap();
     id
 }

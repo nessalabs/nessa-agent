@@ -2046,7 +2046,7 @@ physical exclusion, not an enrollment state.
   stay projections of the record: `receiver` is the original pair receipt and
   its epoch, `cleanupPending` is `PairingRecord::cleanup_pending`. The owner's
   status is enrollment history; the current epoch is not owner status.
-- **One rule says a receiver still holds its pairings.** The conversation
+- **One rule says a receiver still holds its pairing.** The conversation
   domain's `PairedReceiver` (receiver, credential, organization, owner, paired
   epoch) admits a current binding only when it is active, names the same
   receiver, credential, organization and owner at the paired epoch or later;
@@ -2062,13 +2062,13 @@ physical exclusion, not an enrollment state.
   device needs the current one to read. A receiver that no longer holds the
   pairing refuses the status rather than delivering another receiver's or an
   inactive epoch.
-- **An authenticated Terminal status ends the device's records.** When the
+- **An authenticated Terminal status ends the device's record.** When the
   pinned status for its own enrollment reads Terminal, the client removes its
   pending record or credential (`end_enrollment`) before returning the
   status, which is the trusted end signal a cache owner acts on (P29). The
   device can then enroll again. Timeouts, refusals and unclaimed attempts
   change nothing.
-- **The device keeps one enrollment records.** `FilePairingState` keeps a
+- **The device keeps one enrollment record.** `FilePairingState` keeps a
   single `client-enrollment` file holding either the pending record or the
   issued credential (key, gateway pin, correlation, credential id, receiver
   id). `save_credential` replaces the pending record in one publication; no

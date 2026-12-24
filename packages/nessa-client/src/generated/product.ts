@@ -6857,6 +6857,7 @@ export interface SessionsFollowListParams {
 }
 /** The session's current view, read after a committed or live change. Replace what was held with it. */
 export interface SessionViewFollowed {
+  /** Where this view stands. Following again from here misses nothing. */
   cursor: SessionViewCursor
   /** The same bounded replacement sessions.get returns. */
   view: SessionView

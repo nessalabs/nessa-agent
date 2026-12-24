@@ -32,7 +32,7 @@ describe("native vault transport", () => {
   it.each([
     { state: "locked" },
     { state: "locked", ...standing, retryAfterSeconds: "30" },
-    { state: "locked", ...standing, recoveryCodeSetAt: null },
+    { state: "locked", ...standing, recoveryCodeSetAtMs: null },
     { state: "locked", ...standing, code: "synthetic" },
   ])("refuses a status that is not exactly one", async (status) => {
     host.vaultCommand.mockResolvedValueOnce({ ok: true, status })

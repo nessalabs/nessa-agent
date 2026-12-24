@@ -141,7 +141,19 @@ describe("publishing what the window shows", () => {
     })
     await settle()
     expect(fake.sent).toMatchObject([
-      { window: { columns: [{ panes: [{ item: { kind: "plugin", plugin: { pluginId: "notes", view: "aside" } } }] }] } },
+      {
+        window: {
+          columns: [
+            {
+              panes: [
+                {
+                  item: { kind: "plugin", plugin: { pluginId: "notes", view: "aside" } },
+                },
+              ],
+            },
+          ],
+        },
+      },
     ])
   })
 

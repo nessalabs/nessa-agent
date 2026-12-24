@@ -343,7 +343,9 @@ it.each(["waiting", "replaced", "missing", "auto", "different", "withdrawn"] as 
                     ? {
                         state: "decided" as const,
                         settledBy:
-                          state === "auto" ? ("auto_pick" as const) : ("session" as const),
+                          state === "auto"
+                            ? ("auto_pick" as const)
+                            : ("session" as const),
                         atMs: 2,
                         text: state === "auto" ? "No one" : "Yes one",
                       }
@@ -755,7 +757,8 @@ it.each([
               askedAtMs: 1,
               outcome: {
                 state: "decided" as const,
-                settledBy: path === "auto" ? ("auto_pick" as const) : ("session" as const),
+                settledBy:
+                  path === "auto" ? ("auto_pick" as const) : ("session" as const),
                 atMs: 2,
                 text: path === "different words" ? "Yes one" : "No one",
               },

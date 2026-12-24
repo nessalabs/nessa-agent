@@ -444,9 +444,7 @@ export function failSend(
   if (!conv) return tabs
   const failedTurn = conv.turns.find(
     (turn) =>
-      turn.from === "user" &&
-      turn.turnId === executionId &&
-      turn.receipt === "sending",
+      turn.from === "user" && turn.turnId === executionId && turn.receipt === "sending",
   )
   if (!failedTurn) return tabs
   const recoveredDraft =
@@ -474,9 +472,7 @@ export function failSend(
     draftReset:
       recoveredDraft === conv.draft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     turns: conv.turns.map((turn) =>
-      turn.from === "user" &&
-      turn.turnId === executionId &&
-      turn.receipt === "sending"
+      turn.from === "user" && turn.turnId === executionId && turn.receipt === "sending"
         ? {
             ...turn,
             receipt: uncertain ? "unknown" : "failed",
@@ -501,9 +497,7 @@ export function reattemptSend(
   return replaceConversation(tabs, {
     ...conv,
     turns: conv.turns.map((turn) =>
-      turn.from === "user" &&
-      turn.turnId === executionId &&
-      turn.receipt === "unknown"
+      turn.from === "user" && turn.turnId === executionId && turn.receipt === "unknown"
         ? { ...turn, observedInput: conv.remote?.latestInputId ?? null }
         : turn,
     ),

@@ -74,7 +74,7 @@ stateDiagram-v2
 
 - **Refusing is what keeps everyone found.** Reading on after a rename can
   skip the renamed person, who moved before the cursor.
-- **The revision belongs to the search, not the pages.** If each cursor
+- **The revision belongs to the search, not the page.** If each cursor
   carried its own page's revision, a person renamed while their organization
   was Hidden would come back, after it is Listed again, with a stamp older
   than the cursor's, and be sent a second time.

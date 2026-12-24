@@ -2847,16 +2847,13 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.ImageInputUnsupported:
     case SessionErrorCode.ApprovalModeUnavailable:
     case SessionErrorCode.AgentSignInRequired: // no retry differs until someone signs it in where it runs
-    case SessionErrorCode.NotSupported:
     case SessionErrorCode.InvalidRequest:
     case SessionErrorCode.RequestReused:
     case SessionErrorCode.SessionUnreadable:
     case SessionErrorCode.SessionSetupChanged:
     case SessionErrorCode.DeviceNotPaired:
-    case SessionErrorCode.RevisionMoved:
     case SessionErrorCode.ShareCommentOnly:
     case SessionErrorCode.CapabilitiesRefused:
-    case SessionErrorCode.RequestReused:
     case SessionErrorCode.DrivePolicyUnenforceable:
     case SessionErrorCode.Revoked:
     case SessionErrorCode.ProfileRequired:
@@ -2864,7 +2861,6 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.ModelAccountMissing:
     case SessionErrorCode.OwnerRequired:
     case SessionErrorCode.SandboxResetDenied:
-    case SessionErrorCode.NotSupported:
       return uncertain ? "unavailable" : "not-supported"
     case SessionErrorCode.DeferredSourceUnavailable:
       return "source-gone"
@@ -2875,7 +2871,6 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.ApprovalModeNotApplied:
     case SessionErrorCode.ApprovalModeUncertain:
     case SessionErrorCode.ModelChangeUncertain:
-    case SessionErrorCode.RequestReused:
     case SessionErrorCode.TurnRunning:
     case SessionErrorCode.SessionLimitReached:
     case SessionErrorCode.PluginLimitReached:
@@ -2893,7 +2888,6 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.AttachmentNotFound:
     case SessionErrorCode.AttachmentUnavailable:
     case SessionErrorCode.AttachmentLimitReached:
-    case SessionErrorCode.Unavailable:
     case SessionErrorCode.AttachmentCleanupUnavailable:
     case SessionErrorCode.UploadTicketInvalid:
     case SessionErrorCode.UploadFailed:
@@ -2914,7 +2908,6 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.RateLimited:
     case SessionErrorCode.ExplainWindowExpired:
     case SessionErrorCode.RuleNotFound:
-    case SessionErrorCode.RevisionMoved:
     case SessionErrorCode.RuleBasisMoved:
     case SessionErrorCode.RuleLimitReached:
     case SessionErrorCode.RuleQuestionNotAllowed:

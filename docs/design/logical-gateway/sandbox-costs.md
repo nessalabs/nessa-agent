@@ -83,7 +83,7 @@ for the rest.
 - **The restore is the wake.** At 526 MB the restore is 5.9 s of the 6.3 s
   hello; the runner's other setup, the dial and the adoption together are
   under 10 ms.
-- **A turn in a big window.** A warm turn used to take 1.0 s longer at
+- **A turn in a big workspace.** A warm turn used to take 1.0 s longer at
   526 MB than at 14 MB, because the runner hashed every file of the
   workspace before and after each run to say whether the run changed it.
   It now compares a stamp of each entry's size, mode, times and inode, which

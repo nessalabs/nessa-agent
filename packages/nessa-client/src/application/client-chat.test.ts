@@ -187,10 +187,7 @@ describe("sending a prepared message", () => {
     const { signal } = new AbortController()
     const again = { requestId: "one", signal }
     await chat.send(message(), { signal })
-    await chat.addNote(
-      { sessionId, text: "Later", delivery: "record_only" },
-      again,
-    )
+    await chat.addNote({ sessionId, text: "Later", delivery: "record_only" }, again)
     expect(request.mock.calls.map((call) => call[2])).toEqual([
       { ...again, timeoutMs: 45_000 },
       again,
@@ -234,9 +231,7 @@ describe("sending a prepared message", () => {
     const mode = "steering"
     expect(await applied(chat.send(message({ mode })))).toBe("unknown")
     expect(
-      await applied(
-        chat.send(message({ mode, requestId: "three", turnId: "another" })),
-      ),
+      await applied(chat.send(message({ mode, requestId: "three", turnId: "another" }))),
     ).toBe("no")
     expect(await applied(chat.send(message({ mode, sessionId: other })))).toBe("no")
     expect(await applied(chat.send(message({ mode, requestId: "two" })))).toBe("unknown")
@@ -321,18 +316,16 @@ describe("reading what a review or a question shows", () => {
       "reviews.read": ranges(review),
       "questions.read": ranges(question),
     })
-    await expect(
-      chat.readReview({ sessionId, reviewId: key }),
-    ).resolves.toEqual(review)
+    await expect(chat.readReview({ sessionId, reviewId: key })).resolves.toEqual(review)
     const pieces = asked.length
     expect(pieces).toBeGreaterThan(1)
     expect(asked[0]).toEqual({
       method: "reviews.read",
       params: { sessionId, reviewId: key, offset: 0, maxBytes: 32_768 },
     })
-    await expect(
-      chat.readQuestion({ sessionId, questionSetId: key }),
-    ).resolves.toEqual(question)
+    await expect(chat.readQuestion({ sessionId, questionSetId: key })).resolves.toEqual(
+      question,
+    )
     expect(asked[pieces]).toEqual({
       method: "questions.read",
       params: { sessionId, questionSetId: key, offset: 0, maxBytes: 32_768 },
@@ -382,9 +375,9 @@ describe("reading what a review or a question shows", () => {
     const { chat, asked } = answeringClient({
       "reviews.read": (range) => ranges(range.offset === 0 ? review : changed)(range),
     })
-    expect(
-      await failure(chat.readReview({ sessionId, reviewId: key })),
-    ).toMatchObject({ reason: "unreadable" })
+    expect(await failure(chat.readReview({ sessionId, reviewId: key }))).toMatchObject({
+      reason: "unreadable",
+    })
     expect(asked).toHaveLength(2)
   })
 
@@ -414,15 +407,14 @@ describe("reading what a review or a question shows", () => {
       },
       "questions.read": ranges(question),
     })
-    expect(
-      await failure(chat.readReview({ sessionId, reviewId: key })),
-    ).toMatchObject({ name: "Refusal", code: "stale_permission" })
+    expect(await failure(chat.readReview({ sessionId, reviewId: key }))).toMatchObject({
+      name: "Refusal",
+      code: "stale_permission",
+    })
     const signal = AbortSignal.abort()
     const left = asked.length
     expect(
-      await failure(
-        chat.readQuestion({ sessionId, questionSetId: key }, { signal }),
-      ),
+      await failure(chat.readQuestion({ sessionId, questionSetId: key }, { signal })),
     ).toMatchObject({ name: "CallFailed", reason: "cancelled" })
     expect(
       await failure(chat.readReview({ sessionId, reviewId: "review" })),

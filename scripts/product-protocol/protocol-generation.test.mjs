@@ -28,10 +28,10 @@ const productOutputs = Object.values(productArtifacts).filter(
 test("event filter bounds and conditional metadata publish from their schema owner", () =>
   fixture((path) => {
     edit(path, "protocol/product/v1.json", (schema) => {
-      const kinds = schema.$defs.ConversationFollowEventsParams.properties.kinds
+      const kinds = schema.$defs.SessionsFollowParams.properties.kinds
       kinds.minItems = 2
       kinds.maxItems = 3
-      schema.$defs.ConversationEvent.allOf[0].then.required.push("name")
+      schema.$defs.SessionEvent.allOf[0].then.required.push("name")
     })
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
@@ -43,7 +43,7 @@ test("event filter bounds and conditional metadata publish from their schema own
       join(path, "crates/nessa-contract-sessions/src/limits.rs"),
       "utf8",
     )
-    assert.match(ts, /required: \["executionId", "status", "name"\]/)
+    assert.match(ts, /required: \["turnId", "status", "name"\]/)
     assert.match(rust, /MIN_FOLLOWED_EVENT_KINDS: usize = 2;/)
     assert.match(rust, /MAX_FOLLOWED_EVENT_KINDS: usize = 3;/)
   }))
@@ -68,7 +68,7 @@ test("[APPRIGHT-001|unit|right-declared-once] a right published for one method r
     assert.match(rust, /Self::IssuesChange => &\[Self::IssuesRead, Self::IssuesChange\]/)
     assert.match(
       read("crates/nessa-gateway/src/product/method_list.rs"),
-      /ProductMethod::IssueUpdate\s*=>\s*Some\(/,
+      /ProductMethod::IssuesUpdate\s*=>\s*Some\(/,
     )
   }))
 
@@ -103,8 +103,8 @@ test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while r
       methods.match(
         new RegExp(`ProductMethod::${name} => Some\\([^)]*AppRightReach::(\\w+)`),
       )?.[1]
-    assert.equal(reach("IssueCreate"), "Everywhere")
-    assert.equal(reach("IssueList"), "Own")
+    assert.equal(reach("IssuesCreate"), "Everywhere")
+    assert.equal(reach("IssuesList"), "Own")
   }))
 
 test("[APPRIGHT-001|unit|unknown-right-refused] an undeclared group, access or reach publishes nothing", () => {
@@ -247,7 +247,7 @@ test("[CONTRACT-023|test|a-method-changes-its-own-area-only] a new method leaves
     assert.equal(first.status, 0, first.stderr)
     const before = contractFiles(path)
     edit(path, "protocol/product/v1.json", (schema) => {
-      schema.$defs.FolderPeekParams = schema.$defs.FolderListParams
+      schema.$defs.FolderPeekParams = schema.$defs.FoldersListParams
     })
     edit(path, "protocol/product/manifest.json", ({ methods }) => {
       methods["folders.get"] = { ...methods["folders.list"], params: "FolderPeekParams" }
@@ -300,8 +300,8 @@ test("duplicate frame/common identity refuses before writes", () =>
 test("late product grammar refusal preserves schema and artifacts", () =>
   fixture((path) => {
     edit(path, "protocol/product/v1.json", (schema) => {
-      schema.$defs.ProductSessionReady.properties.methods.maxItems = 0
-      schema.$defs.ProductSessionReady.properties.protocol = {
+      schema.$defs.ConnectionReady.properties.methods.maxItems = 0
+      schema.$defs.ConnectionReady.properties.protocol = {
         type: "string",
         const: "only",
       }
@@ -331,7 +331,10 @@ test("[CONTRACT-025|test|a-method-without-an-answer] a method that does not name
       const result = unchanged(path, productOutputs, () =>
         generate(path, "generate-product-protocol"),
       )
-      assert.match(result.stderr, /Product method server\.health must declare its result/)
+      assert.match(
+        result.stderr,
+        /Product method gateway\.getHealth must declare its result/,
+      )
     }
   }))
 
@@ -379,7 +382,7 @@ test("a method with no declared lane is refused before any artifact is written",
     const result = unchanged(path, productOutputs, () =>
       generate(path, "generate-product-protocol"),
     )
-    assert.match(result.stderr, /conversation\.cancel has no declared lane/)
+    assert.match(result.stderr, /reviews\.cancel has no declared lane/)
   }))
 
 test("a method in a lane the gateway does not have is refused", () =>
@@ -390,7 +393,7 @@ test("a method in a lane the gateway does not have is refused", () =>
     const result = unchanged(path, productOutputs, () =>
       generate(path, "generate-product-protocol"),
     )
-    assert.match(result.stderr, /conversation\.cancel has no declared lane/)
+    assert.match(result.stderr, /reviews\.cancel has no declared lane/)
   }))
 
 test("current supported generators publish complete outputs", () =>
@@ -767,15 +770,15 @@ test("pairing owner changes derive auth constants and published shape before dri
       readFileSync(join(path, "protocol/product/v1.json"), "utf8"),
     ).$defs
     assert.equal(
-      product.PairingApproveParams.properties.invitationId.maxItems,
+      product.PairingsApproveParams.properties.invitationId.maxItems,
       values.identityBytes,
     )
     assert.equal(
-      product.PairingApproveParams.properties.deviceKey.minItems,
+      product.PairingsApproveParams.properties.deviceKey.minItems,
       values.deviceKeyBytes,
     )
     assert.equal(
-      product.PairingCreateResult.properties.code.maxLength,
+      product.PairingsCreateResult.properties.code.maxLength,
       values.manualCodeBytes + 1,
     )
     const routes = readFileSync(
@@ -813,9 +816,9 @@ test("invalid pairing publication refuses every output before writes", () =>
 test("a view cursor publishes the schema to rust and typescript", () =>
   fixture((path) => {
     edit(path, "protocol/product/v1.json", (schema) => {
-      schema.$defs.ConversationViewCursor.properties.incarnation.minLength = 2
-      schema.$defs.ConversationViewCursor.properties.incarnation.maxLength = 9
-      schema.$defs.ConversationView.properties.transcriptState.enum = ["alpha", "beta"]
+      schema.$defs.SessionViewCursor.properties.incarnation.minLength = 2
+      schema.$defs.SessionViewCursor.properties.incarnation.maxLength = 9
+      schema.$defs.SessionView.properties.transcriptState.enum = ["alpha", "beta"]
     })
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)

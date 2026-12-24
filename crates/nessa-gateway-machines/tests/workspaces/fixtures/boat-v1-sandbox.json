@@ -24,7 +24,7 @@
     "ip": "2001:db8::20",
     "sshEndpoint": "203.0.113.10:19032",
     "createdAt": "2026-10-27T08:53:46.028Z",
-    "updatedAtMs": "2026-10-27T08:53:49.140Z",
+    "updatedAt": "2026-10-27T08:53:49.140Z",
     "archiveAfter": "2026-10-27T09:53:46.009Z",
     "ttlSeconds": 3600,
     "desktopAvailable": true,

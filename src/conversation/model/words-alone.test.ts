@@ -20,8 +20,6 @@ describe("which words can be sent again as they are", () => {
     const reminder =
       "[Unshown files] Your turn wrote or named `plan.md` but did not show them."
     expect(wordsAlone({ ...typed, userText: reminder })).toBe(true)
-    expect(wordsAlone({ ...typed, turnId: "nudge-1", userText: reminder })).toBe(
-      false,
-    )
+    expect(wordsAlone({ ...typed, turnId: "nudge-1", userText: reminder })).toBe(false)
   })
 })

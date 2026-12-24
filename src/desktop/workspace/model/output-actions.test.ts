@@ -64,7 +64,9 @@ describe("the Outputs menu", () => {
             /\.html?$/i.test(name) &&
             !name.startsWith(".") &&
             mimeType.startsWith("text/html")
-          expect(installablePage({ name, mediaType: mimeType, size })).toBe(html && size > 0)
+          expect(installablePage({ name, mediaType: mimeType, size })).toBe(
+            html && size > 0,
+          )
         }
   })
 

@@ -179,7 +179,8 @@ function standing(status: Fields, unknown: VaultFailure = "unavailable"): VaultS
     !Number.isSafeInteger(retryAfterSeconds) ||
     !(
       recoveryCodeSetAtMs === undefined ||
-      (typeof recoveryCodeSetAtMs === "number" && Number.isSafeInteger(recoveryCodeSetAtMs))
+      (typeof recoveryCodeSetAtMs === "number" &&
+        Number.isSafeInteger(recoveryCodeSetAtMs))
     ) ||
     Object.keys(status).length !== (has("recoveryCodeSetAtMs") ? 4 : 3)
   )
@@ -188,8 +189,6 @@ function standing(status: Fields, unknown: VaultFailure = "unavailable"): VaultS
     state,
     shortPassword,
     retryAfterSeconds,
-    ...(recoveryCodeSetAtMs === undefined
-      ? {}
-      : { recoveryCodeSetAtMs }),
+    ...(recoveryCodeSetAtMs === undefined ? {} : { recoveryCodeSetAtMs }),
   }
 }

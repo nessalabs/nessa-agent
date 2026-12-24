@@ -140,9 +140,7 @@ describe("shares as the window reads them", () => {
     expect(reachingShare(read(project), { kind: "session", id: "c2" })?.access).toBe(
       "use",
     )
-    expect(
-      reachingShare(read(project), { kind: "session", id: "c1" }),
-    ).toBeUndefined()
+    expect(reachingShare(read(project), { kind: "session", id: "c1" })).toBeUndefined()
     expect(
       reachingShare(read({ ...project, ended: true }), {
         kind: "session",

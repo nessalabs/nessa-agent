@@ -107,7 +107,7 @@ per-ask call (`voice/ui/decision-call.tsx`) is deleted.
 
 Contracts the stubs fix for the backend:
 
-- **One call owners.** The session call adapter behind `DecisionsCallSource`
+- **One call owner.** The session call adapter behind `DecisionsCallSource`
   is built on `VoiceController`, the one owner of a live call. It maps
   `VoicePhase` onto `CallState` (or replaces `CallPhase` with it), so one call
   never has two state machines, and it shares the transcript limit and the

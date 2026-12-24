@@ -347,7 +347,10 @@ describe("what an app may ask for", () => {
   })
 
   it("keeps only the kinds it knows from an answer", () => {
-    expect(tabKindsOf({ opens: ["session", "terminal", "page"] })).toEqual(["page", "session"])
+    expect(tabKindsOf({ opens: ["session", "terminal", "page"] })).toEqual([
+      "page",
+      "session",
+    ])
     expect(tabKindsOf({ opens: [] })).toEqual([])
     for (const result of [null, undefined, {}, { opens: "page" }])
       expect(tabKindsOf(result)).toBeUndefined()

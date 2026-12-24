@@ -218,7 +218,7 @@ public final class NativeSessionWorker: @unchecked Sendable {
         capture: @escaping @Sendable (NativeRefresh) throws -> Value
     ) async throws -> Value {
         try await perform { session, stop in
-            try capture(try connection.refresh(stop: stop))
+            try capture(try session.refresh(stop: stop))
         }
     }
     #if NESSA_JOINED_RECORD_APP

@@ -3,9 +3,9 @@ EXTENDS Naturals, FiniteSets
 
 CONSTANTS MaxLaunches, MaxWorld, MaxAsks
 
-VARIABLES launch, signedIn, worldAt, run, owed, kept, askedAtMs, seenIn, routeStarts, asks, readsAt
+VARIABLES launch, signedIn, worldAt, run, owed, kept, askedAt, seenIn, routeStarts, asks, readsAt
 
-vars == <<launch, signedIn, worldAt, run, owed, kept, askedAtMs, seenIn, routeStarts, asks, readsAt>>
+vars == <<launch, signedIn, worldAt, run, owed, kept, askedAt, seenIn, routeStarts, asks, readsAt>>
 
 Answers == {"in", "out", "unknown"}
 
@@ -18,7 +18,7 @@ TypeOK ==
     /\ run \in [on : BOOLEAN, read : BOOLEAN, launch : 0..MaxLaunches, saw : BOOLEAN, at : 0..MaxWorld]
     /\ owed \in BOOLEAN
     /\ kept \in [has : BOOLEAN, launch : 0..MaxLaunches, answer : Answers, at : 0..MaxWorld]
-    /\ askedAtMs \in 0..MaxWorld
+    /\ askedAt \in 0..MaxWorld
     /\ seenIn \subseteq 0..MaxLaunches
     /\ routeStarts \in Nat
     /\ asks \in 0..MaxAsks
@@ -31,7 +31,7 @@ Init ==
     /\ run = NoRun
     /\ owed = FALSE
     /\ kept = [has |-> FALSE, launch |-> 0, answer |-> "unknown", at |-> 0]
-    /\ askedAtMs = 0
+    /\ askedAt = 0
     /\ seenIn = {}
     /\ routeStarts = 0
     /\ asks = 0
@@ -53,7 +53,7 @@ StartOrOwe ==
 Recheck ==
     /\ asks < MaxAsks
     /\ asks' = asks + 1
-    /\ askedAtMs' = worldAt
+    /\ askedAt' = worldAt
     /\ StartOrOwe
     /\ UNCHANGED <<launch, signedIn, worldAt, kept, seenIn, routeStarts, readsAt>>
 
@@ -65,7 +65,7 @@ StatusRead ==
     /\ ~AnsweredForLaunch
     /\ asks' = asks + 1
     /\ readsAt' = readsAt + 1
-    /\ askedAtMs' = worldAt
+    /\ askedAt' = worldAt
     /\ run' = Starting
     /\ UNCHANGED <<launch, signedIn, worldAt, owed, kept, seenIn, routeStarts>>
 
@@ -73,7 +73,7 @@ Observe ==
     /\ run.on /\ ~run.read
     /\ run' = [run EXCEPT !.read = TRUE, !.saw = signedIn, !.at = worldAt]
     /\ seenIn' = IF signedIn THEN seenIn \cup {run.launch} ELSE seenIn
-    /\ UNCHANGED <<launch, signedIn, worldAt, owed, kept, askedAtMs, routeStarts, asks, readsAt>>
+    /\ UNCHANGED <<launch, signedIn, worldAt, owed, kept, askedAt, routeStarts, asks, readsAt>>
 
 Restart ==
     IF owed
@@ -87,25 +87,25 @@ Land ==
     /\ kept' = [has |-> TRUE, launch |-> run.launch,
                 answer |-> IF run.saw THEN "in" ELSE "out", at |-> run.at]
     /\ Restart
-    /\ UNCHANGED <<launch, signedIn, worldAt, askedAtMs, seenIn, routeStarts, asks, readsAt>>
+    /\ UNCHANGED <<launch, signedIn, worldAt, askedAt, seenIn, routeStarts, asks, readsAt>>
 
 LandUndetermined ==
     /\ run.on
     /\ kept' = [has |-> TRUE, launch |-> run.launch, answer |-> "unknown", at |-> worldAt]
     /\ Restart
-    /\ UNCHANGED <<launch, signedIn, worldAt, askedAtMs, seenIn, routeStarts, asks, readsAt>>
+    /\ UNCHANGED <<launch, signedIn, worldAt, askedAt, seenIn, routeStarts, asks, readsAt>>
 
 LaunchChange ==
     /\ launch < MaxLaunches
     /\ launch' = launch + 1
     /\ readsAt' = 0
-    /\ UNCHANGED <<signedIn, worldAt, run, owed, kept, askedAtMs, seenIn, routeStarts, asks>>
+    /\ UNCHANGED <<signedIn, worldAt, run, owed, kept, askedAt, seenIn, routeStarts, asks>>
 
 WorldChange ==
     /\ worldAt < MaxWorld
     /\ worldAt' = worldAt + 1
     /\ signedIn' = ~signedIn
-    /\ UNCHANGED <<launch, run, owed, kept, askedAtMs, seenIn, routeStarts, asks, readsAt>>
+    /\ UNCHANGED <<launch, run, owed, kept, askedAt, seenIn, routeStarts, asks, readsAt>>
 
 RouteRead ==
     /\ UNCHANGED vars
@@ -124,7 +124,7 @@ Spec == Init /\ [][Next]_vars
 
 ReadyMeansProbedSignedIn == Ready => launch \in seenIn
 
-RecheckSettlesFresh == (Settled /\ kept.has) => kept.at >= askedAtMs
+RecheckSettlesFresh == (Settled /\ kept.has) => kept.at >= askedAt
 
 AtMostOneProbe == owed => run.on
 

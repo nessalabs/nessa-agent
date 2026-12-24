@@ -185,7 +185,8 @@ export function sheetNote(sheet: GithubSheet, now: number): SheetNote | null {
     case "stale": {
       const at = sheet.read ? ageWords(sheet.read.readAtMs, now) : ""
       const limited =
-        sheet.refusal === "issue_source_rate_limited" || sheet.read?.retryAtMs !== undefined
+        sheet.refusal === "issue_source_rate_limited" ||
+        sheet.read?.retryAtMs !== undefined
       return {
         words: limited
           ? `From GitHub ${at}. GitHub asked to wait, so this is not current.`

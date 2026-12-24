@@ -18,9 +18,7 @@ export default story(
   async ({ world, people, abort }) => {
     const owner = await people.owner.app()
     const { page } = await people.owner.window("chromium")
-    const { app: opener } = await installedApp(world, owner, "opener", [
-      "window.change",
-    ])
+    const { app: opener } = await installedApp(world, owner, "opener", ["window.change"])
     const { app: reader } = await installedApp(world, owner, "reader", [
       "window.read.everywhere",
     ])

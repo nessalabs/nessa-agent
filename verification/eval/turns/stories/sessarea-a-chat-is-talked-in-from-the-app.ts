@@ -61,7 +61,10 @@ export default story(
       sessionId: conversationId,
       reviewId: asked.reviewId,
     })
-    const [target] = permissionTargets({ sessionId: conversationId, permissions: [review] })
+    const [target] = permissionTargets({
+      sessionId: conversationId,
+      permissions: [review],
+    })
     const allow = review.options.find((option) => option.id.includes("allow"))
     assert.ok(target && allow)
     assert.equal((await chat.answerReview(target, allow.id)).applied, true)
@@ -104,11 +107,18 @@ export default story(
     const page = (await sessions.listAll({})).items.map((each) => each.sessionId)
     assert.ok(page.includes(conversationId))
 
-    const noted = { sessionId: conversationId, text: "it rained", delivery: "record_only" } as const
+    const noted = {
+      sessionId: conversationId,
+      text: "it rained",
+      delivery: "record_only",
+    } as const
     const requestId = crypto.randomUUID()
     const note = await chat.addNote(noted, { requestId })
     assert.equal(note.deliveryState, "recorded")
-    const kept = await sessions.getNote({ sessionId: conversationId, ofRequestId: requestId })
+    const kept = await sessions.getNote({
+      sessionId: conversationId,
+      ofRequestId: requestId,
+    })
     assert.equal(kept.found, true)
 
     const copy = await forkChat(client, conversationId, { title: "Another garden" })

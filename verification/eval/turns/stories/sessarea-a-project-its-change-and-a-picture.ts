@@ -120,7 +120,11 @@ export default story(
       assert.deepEqual([set.project.agent, set.project.model], ["kiro", model])
       const on = await projects.setCoordinator({ projectId: channelId, on: true })
       assert.equal(on.project.coordinatorOn, true)
-      const home = { projectId: channelId, ifRevision: channel.place.revision, home: null }
+      const home = {
+        projectId: channelId,
+        ifRevision: channel.place.revision,
+        home: null,
+      }
       assert.equal((await projects.setHome(home)).project.place.homeBox, null)
       const listed = (await projects.list({})).items
       assert.equal(listed[0]?.projectId, "default")

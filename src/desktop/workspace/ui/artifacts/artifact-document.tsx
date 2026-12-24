@@ -1117,5 +1117,14 @@ function fileOf(
   { version, name, title, digest, mediaType: mimeType, size }: ArtifactVersion,
 ): FilePart {
   const titled = title === undefined ? {} : { title }
-  return { kind: "file", artifactId, version, name, ...titled, digest, mediaType: mimeType, size }
+  return {
+    kind: "file",
+    artifactId,
+    version,
+    name,
+    ...titled,
+    digest,
+    mediaType: mimeType,
+    size,
+  }
 }

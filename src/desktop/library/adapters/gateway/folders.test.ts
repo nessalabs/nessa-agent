@@ -69,7 +69,10 @@ function scriptedGateway(count = 1) {
   }
   const folderAnswer = (params: Params, folderId: unknown) => {
     const { name, place, change } = folderOf({ folderId })
-    return { requestId: params["requestId"], folder: { folderId, name, place, revision: change } }
+    return {
+      requestId: params["requestId"],
+      folder: { folderId, name, place, revision: change },
+    }
   }
   const placement = (params: Params, artifactId: unknown) => ({
     requestId: params["requestId"],

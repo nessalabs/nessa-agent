@@ -225,7 +225,11 @@ describe("an app's context", () => {
     for (const context of [{}, { content: [] }, { content: [text(""), text("")] }])
       expect(await conversation.updateModelContext(address, context, live)).toEqual(taken)
     expect(apps.setMcpAppModelContext.mock.calls.map((call) => call[0])).toEqual(
-      Array.from({ length: 3 }, () => ({ sessionId: conversationId, mountId: app, server: "weather" })),
+      Array.from({ length: 3 }, () => ({
+        sessionId: conversationId,
+        mountId: app,
+        server: "weather",
+      })),
     )
   })
 

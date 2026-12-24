@@ -92,7 +92,7 @@ for line in sys.stdin:
         with Path("dispatch").open("a") as log:
             print(body["operation"], file=log)
         assert body == {"operation": body["operation"], "handle": item["handle"],
-                        "ifRevision": item["version"], "edit": {"kind": "workflow",
+                        "expectedVersion": item["version"], "edit": {"kind": "workflow",
                         "workflow": {**card["workflow"], "state": "done"}}}
         current = Path("upstream")
         if mode == "close-race":
@@ -100,7 +100,7 @@ for line in sys.stdin:
             card["workflow"]["labels"].append("triaged")
             Path("updated-card").write_text(json.dumps(card))
             current.write_text("v2-edited")
-        if current.read_text() != body["ifRevision"]:
+        if current.read_text() != body["expectedVersion"]:
             print(json.dumps({"v":1, "direction":"failure", "id":request["id"], "code":"conflict","classification":"shareable"}), flush=True)
             continue
         card["workflow"] = body["edit"]["workflow"]

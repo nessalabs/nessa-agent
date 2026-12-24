@@ -309,9 +309,7 @@ export const Transcript = React.memo(function Transcript({
                 <UnreadableParts
                   parts={unreadable.byWaiting.get(turn.turnId ?? "") ?? []}
                 />
-                <TranscriptNotes
-                  notes={notes.byWaiting.get(turn.turnId ?? "") ?? []}
-                />
+                <TranscriptNotes notes={notes.byWaiting.get(turn.turnId ?? "") ?? []} />
               </React.Fragment>
             ))}
             {conversation.remote?.unreadableTruncated ? <UnreadableOverflowLine /> : null}
@@ -396,9 +394,7 @@ const TurnRow = React.memo(function TurnRow({
             {turn.agent ? (
               <p data-message-agent={turn.agent.sessionId}>
                 Sent by an agent in chat{" "}
-                <bdi title={turn.agent.sessionId}>
-                  {turn.agent.sessionId.slice(0, 8)}
-                </bdi>
+                <bdi title={turn.agent.sessionId}>{turn.agent.sessionId.slice(0, 8)}</bdi>
               </p>
             ) : null}
             {turn.plugin !== undefined ? (
@@ -503,9 +499,7 @@ function notesByRow(
   if (notes.length === 0) return { byRow, before: [], byWaiting: new Map() }
   const rowOf = rowsByExecution(conversation, rows, "last")
   // Only the inputs this panel draws waiting, so no note waits on one it does not.
-  const waiting = waitingUsers.flatMap((turn) =>
-    turn.turnId ? [turn.turnId] : [],
-  )
+  const waiting = waitingUsers.flatMap((turn) => (turn.turnId ? [turn.turnId] : []))
   const placed = placeNotes(notes, rowOf.keys(), waiting)
   for (const [execution, left] of placed.byExecution) {
     const row = rowOf.get(execution)
@@ -531,9 +525,7 @@ function unreadableByRow(
   const byRow = new Map<string, { id: string; afterTurnId?: string }[]>()
   if (parts.length === 0) return { byRow, before: [], byWaiting: new Map() }
   const rowOf = rowsByExecution(conversation, rows, "last")
-  const waiting = waitingUsers.flatMap((turn) =>
-    turn.turnId ? [turn.turnId] : [],
-  )
+  const waiting = waitingUsers.flatMap((turn) => (turn.turnId ? [turn.turnId] : []))
   const placed = placeNotes(parts, rowOf.keys(), waiting)
   for (const [execution, left] of placed.byExecution) {
     const row = rowOf.get(execution)

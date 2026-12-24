@@ -90,14 +90,18 @@ export function visibleRows(
     const inside = insideOf(tree, team.groupId)
     const unfolded = inside > 0 && open.has(team.groupId)
     rows.push({ team, depth, inside, open: unfolded })
-    if (unfolded) for (const child of childrenOf(tree, team.groupId)) walk(child, depth + 1)
+    if (unfolded)
+      for (const child of childrenOf(tree, team.groupId)) walk(child, depth + 1)
   }
   walk(tree.root, 0)
   return rows
 }
 
 export function initiallyOpen(tree: TeamTree): ReadonlySet<string> {
-  return new Set([tree.root.groupId, ...childrenOf(tree, tree.root.groupId).map((team) => team.groupId)])
+  return new Set([
+    tree.root.groupId,
+    ...childrenOf(tree, tree.root.groupId).map((team) => team.groupId),
+  ])
 }
 
 export interface FoundTeam {

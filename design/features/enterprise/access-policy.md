@@ -19,9 +19,9 @@ Sources, each quoted where a rule below rests on it:
   nothing else; `hold.person` lets a person, agent or integration hold
   the permissions of administration, of reading and of a person's own work,
   never `environment.serve`".
-- [Product names](../gateway/product-names.md#permissions): "No credential can do
-  more after the rename. Each new permission stands for one decision of today's
-  policy: the same grant, the same conditions, the same exceptions."
+- [Product names](../gateway/product-names.md#permissions): "Each
+  permission stands for one decision of the policy: the same grant, the same
+  conditions, the same exceptions."
 - [Cedar primer](../../../docs/design/auth/cedar-primer.md) §6: "an issue over
   the product protocol cannot hand out an admin membership or a
   permission of administration, while the local operator's bootstrap, surface
@@ -65,7 +65,7 @@ Sources, each quoted where a rule below rests on it:
 
 ### One permission for each thing, in place of four
 
-`conversation.write`, `sessions.get` and `server.read` used to stand for a
+`conversation.write`, `conversation.read` and `server.read` used to stand for a
 person's own work and reading: about 216 methods, from sending a message to listing the
 gateway's agents. `credential.manage` stood for administration, with eleven names beside
 it that asked for the same grant. These are in their place. The list is `permissions` in

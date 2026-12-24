@@ -43,7 +43,6 @@ const real = {
   defs,
   errorEnums: errorEnumsByMethod(Object.keys(methods), defs),
   hints: json("surface-hints.json"),
-  names: json("names.json"),
   sharedErrors,
 }
 const facts = methodFacts(real)
@@ -51,31 +50,31 @@ const facts = methodFacts(real)
 const METHODS_WITHOUT_LISTED_ERRORS = 24
 const CHANGES_WITHOUT_REQUEST_ID = 170
 
-const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
-  methodFacts({
+const small = (
+  fact,
+  { hint, name = "things.rename", requestId = {}, revision = "integer" } = {},
+) => ({
+  "a.b": methodFacts({
     timeLimits,
     sharedErrors: [],
     errorEnums: {},
-    facts: { "a.b": fact },
-    methods: { "a.b": { params: "P" } },
+    facts: { [name]: fact },
+    methods: { [name]: { params: "P" } },
     defs: {
       P: {
         properties: {
-          revision: { type: "integer" },
+          ifRevision: { type: revision },
           digest: { type: "string" },
           thingId: {},
           requestId,
           note: {},
         },
-        required: ["revision", "digest", "thingId", "requestId"],
+        required: ["ifRevision", "digest", "thingId", "requestId"],
       },
     },
-    hints: hint === undefined ? {} : { "a.b": { readOnly: hint } },
-    names: {
-      methods: { "a.b": { name } },
-      fields: { P: { revision: "ifRevision", digest: "ifRevision" } },
-    },
-  })
+    hints: hint === undefined ? {} : { [name]: { readOnly: hint } },
+  })[name],
+})
 
 test("[CONTRACT-011|test|every-method-has-a-row] a method without a row, or a row without a method, is refused", () => {
   assert.deepEqual(Object.keys(facts), Object.keys(real.methods))
@@ -83,7 +82,7 @@ test("[CONTRACT-011|test|every-method-has-a-row] a method without a row, or a ro
   assert.ok(gone)
   assert.throws(
     () => methodFacts({ ...real, facts: rest }),
-    /group\.rename has no row in protocol\/product\/method-facts\.json/,
+    /groups\.rename has no row in protocol\/product\/method-facts\.json/,
   )
   assert.throws(
     () => methodFacts({ ...real, facts: { ...table, "a.b": gone } }),
@@ -103,23 +102,29 @@ test("[CONTRACT-006|test|reads-change-nothing] what is offered as read-only chan
   })
   assert.throws(() => small({ changes: false, repeat: "once" }), /safe to repeat/)
   assert.throws(
-    () => small({ changes: false, repeat: "safe", guard: "revision" }),
+    () => small({ changes: false, repeat: "safe", guard: "ifRevision" }),
     /for no other reason/,
   )
 })
 
 test("[CONTRACT-012|test|safe-for-a-reason] a change is safe only for a required guard or an ending", () => {
-  const change = (fact, name) =>
-    small({ changes: true, repeat: "safe", ...fact }, { name })
-  assert.equal(change({ guard: "revision" })["a.b"].repeat, "safe")
+  const change = (fact, name, revision) =>
+    small({ changes: true, repeat: "safe", ...fact }, { name, revision })
+  assert.equal(change({ guard: "ifRevision" })["a.b"].repeat, "safe")
   assert.equal(change({ ends: "thingId" }, "things.delete")["a.b"].repeat, "safe")
   assert.equal(change({ ends: "thingId" }, "calls.endCall")["a.b"].repeat, "safe")
   assert.throws(() => change({}), /for its guard or for what it ends/)
-  assert.throws(() => change({ guard: "revision", ends: "thingId" }), /for its guard or/)
+  assert.throws(
+    () => change({ guard: "ifRevision", ends: "thingId" }),
+    /for its guard or/,
+  )
   assert.throws(() => change({ proofs: ["crates/a.rs::b"] }), /for its guard or/)
   assert.throws(() => change({ guard: "note" }), /not a required param/)
   assert.throws(() => change({ guard: "thingId" }), /not a revision guard/)
-  assert.throws(() => change({ guard: "digest" }), /can come back/)
+  assert.throws(
+    () => change({ guard: "ifRevision" }, undefined, "string"),
+    /can come back/,
+  )
   assert.throws(() => change({ ends: "thingId" }), /does not end anything/)
   assert.throws(() => change({ ends: "thingId" }, "things.removed"), /does not end/)
 })
@@ -170,7 +175,10 @@ test("[CONTRACT-011|test|unknown-words] a row says only what the table knows", (
   )
   assert.throws(() => small({ changes: "yes", repeat: "once" }), /true or false/)
   assert.throws(() => small({ changes: true, repeat: "maybe" }), /must be one of/)
-  assert.throws(() => small({ changes: true, repeat: "once", guard: "revision" }), /once/)
+  assert.throws(
+    () => small({ changes: true, repeat: "once", guard: "ifRevision" }),
+    /once/,
+  )
 })
 
 test("[CONTRACT-014|test|the-count-only-falls] a new change takes a request id", () => {
@@ -327,7 +335,7 @@ test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exa
     const entry = map.match(new RegExp(`^  "${method}": \\{([^}]*)\\}`, "m"))[1]
     assert.deepEqual(codesIn(entry.split("errors:")[1]), facts[method].errors, method)
   }
-  assert.doesNotMatch(map.match(/^ {2}"replyStyle\.read": \{([^}]*)\}/m)[1], /errors/)
+  assert.doesNotMatch(map.match(/^ {2}"replyStyles\.get": \{([^}]*)\}/m)[1], /errors/)
 })
 
 test("[CONTRACT-018|test|no-codes-of-its-own] an empty list is a type without values", () => {

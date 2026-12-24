@@ -2660,19 +2660,12 @@ refuses a stale schema. The adjacent core-contract tests run through the existin
 product protocol check. Cargo's reported target directory owns artifact location;
 the export builds in its `wire-contract` subdirectory.
 
-`protocol/product/names.json` gives every method, event, type, field, error code
-and permission its new name for the one rename of the API
+`protocol/product/names.json` lists every method, event and permission, the client
+call of each method, and the words a name may use
 ([one set of names](../design/features/gateway/product-names.md)). A method or
 event without a row there fails the product protocol check.
 `scripts/product-protocol/names.mjs` holds the rules, and `names-input.mjs` reads
 what they compare.
-
-`scripts/rename-product.mjs` applies that table to the whole repository
-([rules](../design/features/gateway/product-rename.md)). In
-`scripts/rename-product/`, `plan.mjs`, `contract.mjs`, `align.mjs`, `text.mjs` and
-`edits.mjs` decide what changes and touch no file. `tree.mjs`, `typescript.mjs` and
-`rust.mjs` reach the files, TypeScript's language service and rust-analyzer.
-`decisions.json` says what happens to names in text.
 
 `protocol/product/manifest.json` currently generates method-name constants, the
 advertised ready-method list and grant lookup. It does not generate a closed Rust

@@ -1255,9 +1255,9 @@ describe("conversations", () => {
     expect(atWork(await source.transcript("a"))).toBe(true)
     await source.stop("a", "person")
     const withdrawn = gateway.calls.filter((call) => call.method === "withdraw")
-    expect(
-      withdrawn.map((call) => (call.args[0] as { turnId: string }).turnId),
-    ).toEqual(["turn"])
+    expect(withdrawn.map((call) => (call.args[0] as { turnId: string }).turnId)).toEqual([
+      "turn",
+    ])
     gateway.publish("a")
     await flush()
     expect(atWork(transcriptsOf(updates, "a").at(-1))).toBe(false)
@@ -3425,9 +3425,7 @@ describe("writes", () => {
     // A later message sends no create: the gateway resolves the conversation itself.
     expect(gateway.count("create")).toBe(0)
     const sends = gateway.calls.filter((call) => call.method === "send")
-    const ids = sends.map(
-      (call) => call.args[4] as { turnId: string; requestId: string },
-    )
+    const ids = sends.map((call) => call.args[4] as { turnId: string; requestId: string })
     expect(ids.map((sent) => sent.turnId)).toEqual(["m", "m"])
     // A command whose answer was lost reads as unresolved for good, and one
     // refused keeps its refusal: under the same request it could never send.

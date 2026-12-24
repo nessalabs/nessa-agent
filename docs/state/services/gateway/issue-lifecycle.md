@@ -149,7 +149,7 @@ split under a parent already 8 levels deep is refused
   edit them (`issue_mirror_field`); only the tracker does, from GitHub's text
   cleaned on that path (see [the sync](issue-source-sync.md) and
   [Save a provider's issues as mirrors](provider-mirror-sync.md)).
-- **Parent links stay a tree, at most 8 levels deep, in one projects.** The
+- **Parent links stay a tree, at most 8 levels deep, in one project.** The
   rules and why each check sits inside the store's transaction are in
   [Place an issue under another](issue-tree.md).
 

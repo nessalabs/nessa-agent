@@ -2146,14 +2146,13 @@ export function conversationList(value: unknown, archived: boolean): SessionsLis
   flag(item, "complete")
   const serverNowMs = time(item, "serverNowMs")
   const seen = new Set<string>()
-  const conversations = items(item, "items", bounds.maxListedConversations).map(
-    (row) =>
-      summaryRow(
-        row,
-        archived,
-        seen,
-        "Conversation list row contradicts the archived filter",
-      ),
+  const conversations = items(item, "items", bounds.maxListedConversations).map((row) =>
+    summaryRow(
+      row,
+      archived,
+      seen,
+      "Conversation list row contradicts the archived filter",
+    ),
   )
   if (!Object.hasOwn(item, "sharedSessionIds"))
     return { items: conversations, complete: item.complete as boolean, serverNowMs }
@@ -2223,14 +2222,13 @@ export function conversationObserve(
   const item = record(value)
   flag(item, "complete")
   const seen = new Set<string>()
-  const conversations = items(item, "items", bounds.maxCataloguePageEntries).map(
-    (row) =>
-      summaryRow(
-        row,
-        archived,
-        seen,
-        "Conversation observe row contradicts the archived filter",
-      ),
+  const conversations = items(item, "items", bounds.maxCataloguePageEntries).map((row) =>
+    summaryRow(
+      row,
+      archived,
+      seen,
+      "Conversation observe row contradicts the archived filter",
+    ),
   )
   if (!Object.hasOwn(item, "next"))
     return { items: conversations, complete: item.complete as boolean }

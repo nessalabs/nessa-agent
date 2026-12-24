@@ -9,7 +9,11 @@ import {
 type Source = "here" | "elsewhere"
 
 const read = (off: readonly ("sessions.change.everywhere" | "sessions.change")[]) =>
-  ({ kind: "read", requested: ["sessions.change", "sessions.change.everywhere"], off }) as const
+  ({
+    kind: "read",
+    requested: ["sessions.change", "sessions.change.everywhere"],
+    off,
+  }) as const
 
 const play = (...events: readonly PermissionsEvent<Source>[]) =>
   events.reduce<PermissionsReader<Source>>(permissionsAfter, unaskedPermissions)

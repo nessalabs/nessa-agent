@@ -264,8 +264,7 @@ describe("gateway conversation projection", () => {
     expect(turn).toMatchObject({ from: "user", receipt: "unknown", content })
     expect(store.getState().conversation.conversations[0]!.turns).toHaveLength(1)
     fail = false
-    if (turn.from !== "user" || !turn.turnId)
-      throw new Error("missing receipt identity")
+    if (turn.from !== "user" || !turn.turnId) throw new Error("missing receipt identity")
     await store.dispatch(
       controlConversation({
         id: "c0",
@@ -372,8 +371,7 @@ describe("gateway conversation projection", () => {
     await Promise.resolve()
     expect(stop).toHaveBeenCalledWith(
       expect.objectContaining({
-        sessionId:
-          store.getState().conversation.conversations[0]!.serverConversationId,
+        sessionId: store.getState().conversation.conversations[0]!.serverConversationId,
         turnId: turn.turnId,
       }),
     )

@@ -21,11 +21,13 @@ export default story(
     const { world, people, abort } = context
     assert.ok(world.gateway)
     const fault = join(agentControlDir(world.gateway.namespace, "claude"), "session-new")
-    const { client, sessionId: conversationId, current, target, destination } = await seedSelection(
-      context,
-      "codex",
-      "claude",
-    )
+    const {
+      client,
+      sessionId: conversationId,
+      current,
+      target,
+      destination,
+    } = await seedSelection(context, "codex", "claude")
     const window = await people.owner.window("chromium")
     const { page } = window
     try {

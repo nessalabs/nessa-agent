@@ -149,7 +149,8 @@ function heldFile(file: HeldFileParams): HeldFileParams {
     throw new TypeError("Media type must be lowercase, without parameters")
   if (!validSize(size, MAX_UPLOAD_BYTES))
     throw new TypeError(`Size must be 1-${MAX_UPLOAD_BYTES} bytes`)
-  const holder = conversationId === undefined ? { artifactId } : { sessionId: conversationId }
+  const holder =
+    conversationId === undefined ? { artifactId } : { sessionId: conversationId }
   return { ...holder, digest, mediaType: mimeType, size }
 }
 
@@ -168,7 +169,10 @@ export function chatFiles({ upload, readRange, clock }: ChatFileParts): ChatFile
     }
   }
   return Object.freeze({
-    async upload({ ticket, mediaType: mimeType, bytes }: FileUpload, { signal }: FileOptions = {}) {
+    async upload(
+      { ticket, mediaType: mimeType, bytes }: FileUpload,
+      { signal }: FileOptions = {},
+    ) {
       if (!validUploadTicket(ticket))
         throw new TypeError("Upload ticket must be 64 lowercase hexadecimal digits")
       if (!validMediaType(mimeType))

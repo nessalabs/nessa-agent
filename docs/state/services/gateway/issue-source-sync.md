@@ -164,7 +164,7 @@ as the write:
   mirror links. A person can link any GitHub issue from their issues; the
   sync never adopts such an issue, and nobody can unlink a mirror's own
   link (`issue_mirror_field`).
-- **No top-level issue of Nessa's own in a GitHub projects.** `issues.create`
+- **No top-level issue of Nessa's own in a GitHub project.** `issues.create`
   reads the source, pending included, in the insert's transaction. A
   split's child under a mirror is a Nessa issue and is allowed: its parent
   is the mirror. Issues a project had before it switched to GitHub stay.

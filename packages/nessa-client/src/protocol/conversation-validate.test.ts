@@ -1886,10 +1886,7 @@ describe("the view's lease", () => {
     expect(() => conversationView(withoutModel, CONVERSATION)).toThrow(
       refusedFor(/Invalid conversation model/),
     )
-    const properties = defs.SessionLease.properties as Record<
-      string,
-      { enum?: string[] }
-    >
+    const properties = defs.SessionLease.properties as Record<string, { enum?: string[] }>
     // Each value on a lease whose state carries that field.
     const carriers: Record<string, Record<string, unknown>> = {
       cause: ended,
@@ -2118,9 +2115,7 @@ describe("a share's policy revision", () => {
   it("starts where the schema says", () => {
     const defs = protocolFile("v1.json").$defs
     // A share answers, and a grant is listed at, a revision the journal gave, never 0.
-    expect(defs.GrantsSetResult.properties.revision.minimum).toBe(
-      minPolicyRevision,
-    )
+    expect(defs.GrantsSetResult.properties.revision.minimum).toBe(minPolicyRevision)
     expect(defs.SessionShare.properties.revision.minimum).toBe(minPolicyRevision)
   })
 })
@@ -2137,7 +2132,12 @@ it("correlates pending uploaded input across every original fact and ignores JSO
   Object.assign(value.pending[0]!, {
     text: "",
     uploads: [
-      { name: file.name, size: file.size, mediaType: file.mediaType, digest: file.digest },
+      {
+        name: file.name,
+        size: file.size,
+        mediaType: file.mediaType,
+        digest: file.digest,
+      },
     ],
   })
   expect(() => conversationView(value, CONVERSATION)).not.toThrow()

@@ -48,7 +48,10 @@ test("an exclusion without a reason fails", () => {
   input.exclusions = { ...input.exclusions, "gateway.getHealth": "   " }
   input.hints = { ...input.hints }
   delete input.hints["gateway.getHealth"]
-  assert.throws(() => buildSurfaceCatalog(input), /server\.health needs a written reason/)
+  assert.throws(
+    () => buildSurfaceCatalog(input),
+    /gateway\.getHealth needs a written reason/,
+  )
 })
 
 test("excluding a method removes it from the exposed list", () => {

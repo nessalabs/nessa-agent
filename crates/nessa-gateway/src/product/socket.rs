@@ -5097,7 +5097,7 @@ mod tests {
             panic!("challenge expected")
         };
         let challenge: Value = serde_json::from_str(&challenge).unwrap();
-        assert_eq!(challenge["payload"]["expiresAt"], 102);
+        assert_eq!(challenge["payload"]["expiresAtSeconds"], 102);
         tokio::time::advance(Duration::from_millis(500)).await;
         // The old independent seconds check rejected this while its timer still ran.
         clock.0.store(101_499, Ordering::SeqCst);
@@ -5665,7 +5665,7 @@ mod tests {
                 .starts_with("host-client:laptop-1:"),
             "{value}"
         );
-        assert!(value["payload"]["credential"]["expiresAt"].is_null());
+        assert!(value["payload"]["credential"]["expiresAtSeconds"].is_null());
         assert!(!value["payload"]["secret"].as_str().unwrap().is_empty());
         task.abort();
     }

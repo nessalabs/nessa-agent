@@ -353,7 +353,9 @@ export default story(
         "shared conversation appears in visitor shares.listReceived",
       )
 
-      const readRes = await visitorSocket.request("sessions.get", { sessionId: conversationId })
+      const readRes = await visitorSocket.request("sessions.get", {
+        sessionId: conversationId,
+      })
       assert.equal(readRes.ok, true, "visitor reads shared conversation")
 
       const sendRes = await visitorSocket.request("sessions.send", {

@@ -259,10 +259,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       dispatch(conversationReady(id))
       admissionAttempted = true
       const receipt = await extra.conversation.submit(prepared)
-      if (
-        receipt.sessionId !== prepared.sessionId ||
-        receipt.turnId !== executionId
-      )
+      if (receipt.sessionId !== prepared.sessionId || receipt.turnId !== executionId)
         throw new Error("Gateway returned a different submission identity.")
       dispatch(submissionAccepted({ id, executionId }))
       await stopAfterAdmission(operation, id, { dispatch, extra })
@@ -879,10 +876,7 @@ export const raiseAccess = createAsyncThunk<
 function capturedTurn(turns: readonly Turn[]): string | undefined {
   const running = [...turns]
     .reverse()
-    .find(
-      (turn) =>
-        turn.from === "assistant" && turn.status === "running" && turn.turnId,
-    )
+    .find((turn) => turn.from === "assistant" && turn.status === "running" && turn.turnId)
   if (running?.turnId) return running.turnId
   for (const turn of [...turns].reverse()) {
     if (turn.from !== "user" || !turn.turnId) continue

@@ -643,7 +643,7 @@ unless the feature is named `eval` (or is `active` itself), and any workflow
 or action other than `.github/actions/eval-world` that builds with
 `nessa-server/eval`.
 
-**One reader of the control folders.** `nessa-eval-control` is the only Rust
+**One reader of the control folder.** `nessa-eval-control` is the only Rust
 code that reads `$NESSA_EVAL_CONTROL`. `nessa server` and
 `nessa enterprise serve` start it before they serve; other subcommands
 (`auth init` during provisioning) do not. A thread
@@ -667,7 +667,7 @@ table, `verification/eval/src/control-wire.json`, that the world's tests write
 and `nessa-eval-control`'s tests read. A gateway without them ends the start as "could not start"
 ([Sim clock control](../state/services/tooling/sim-clock-control.md)).
 
-**One control folders.** Under `eval`, the gateway's composition adds
+**One control folder.** Under `eval`, the gateway's composition adds
 `NESSA_EVAL_CONTROL` and `MOCK_AGENTS_CONTROL`, both set to its own control
 folder, to each agent's runtime environment (`AcpConfig::runtime_environment`),
 so every agent it launches gets them, so mock-agents read the same `clock.jsonl` and `faults.json` the

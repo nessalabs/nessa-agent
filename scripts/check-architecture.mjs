@@ -384,11 +384,11 @@ for (const file of walk(src)) {
 
   if (!path.startsWith("src/session/") && !path.endsWith(".test.ts")) {
     for (const item of imports) {
-      if (!/(?:^|\/)session(?:\/|$)/.test(item) && !item.endsWith("/connection")) continue
+      if (!/(?:^|\/)session(?:\/|$)/.test(item) && !item.endsWith("/session")) continue
       // Avoid matching "session" inside unrelated paths; require session segment.
       if (!/(?:^|[./])session(?:\/|$)/.test(item)) continue
       const barrel = /(?:^|\/)session$/.test(item) || /(?:^|\/)session\/index$/.test(item)
-      const slice = /connection\/adapters\/store\/slice$/.test(item)
+      const slice = /session\/adapters\/store\/slice$/.test(item)
       if (inComposition && /\/(?:adapters\/|application\/ports$)/.test(item)) continue
       if (path === "src/store.ts" && slice) continue
       if (barrel) continue

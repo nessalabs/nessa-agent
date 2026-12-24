@@ -452,7 +452,9 @@ export function inMemoryArtifacts({
       const rows = everyKind
         .filter((row) => ask.kind === undefined || row.kind === ask.kind)
         .sort((a, b) =>
-          recent ? (b.recentAt ?? 0) - (a.recentAt ?? 0) : b.recordedAtMs - a.recordedAtMs,
+          recent
+            ? (b.recentAt ?? 0) - (a.recentAt ?? 0)
+            : b.recordedAtMs - a.recordedAtMs,
         )
       const from = ask.cursor?.seq ?? 0
       const page: LibraryPage = {

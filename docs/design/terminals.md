@@ -137,7 +137,7 @@ One session can be drawn in several places at once: a pane, another pane split
 beside it, the inline output under its Run block, and later the phone. The
 program sees one terminal with one size, so:
 
-- **One size owners.** The view the person last focused or typed into sets the
+- **One size owner.** The view the person last focused or typed into sets the
   size. If its fit differs from the terminal's size, the gateway resizes the
   terminal to that fit. Every other view scales the grid to its own box and
   never resizes. When the owner closes, the size is kept until another view

@@ -103,9 +103,7 @@ export function issueList(value: unknown, request: IssuesListParams): IssuesList
     items: list(item.items, "list issues").map(issueCard),
     head: issueCursor(item.head, "list head"),
     more: item.more,
-    ...(item.next === undefined
-      ? {}
-      : { next: issueCursor(item.next, "list next") }),
+    ...(item.next === undefined ? {} : { next: issueCursor(item.next, "list next") }),
     ...(item.restarted === true ? { restarted: true as const } : {}),
   }
 }

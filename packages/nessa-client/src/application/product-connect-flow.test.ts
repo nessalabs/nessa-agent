@@ -21,7 +21,12 @@ describe("runProductHandshake", () => {
       client: { id: "test", version: "0.1.0", platform: "node" },
       auth: { credential: "secret" },
     }
-    const challenge = { minVersion: 1, maxVersion: 1, nonce: "challenge", expiresAtSeconds: 102 }
+    const challenge = {
+      minVersion: 1,
+      maxVersion: 1,
+      nonce: "challenge",
+      expiresAtSeconds: 102,
+    }
     for (const skewed of [0, 102_000, 15 * 24 * 60 * 60 * 1000]) {
       vi.setSystemTime(skewed)
       request.mockClear()

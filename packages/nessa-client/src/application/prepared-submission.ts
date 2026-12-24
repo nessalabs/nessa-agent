@@ -130,10 +130,7 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   )
     throw new TypeError("Only an answer to an expected ask can send it back")
   const followUpOf = input.followUpOf
-  if (
-    followUpOf !== undefined &&
-    (!validOwnerAskId(followUpOf) || ifAskId !== undefined)
-  )
+  if (followUpOf !== undefined && (!validOwnerAskId(followUpOf) || ifAskId !== undefined))
     throw new TypeError("Invalid follow-up ask ID")
   const ifSelection = input.ifSelection
   const expected =

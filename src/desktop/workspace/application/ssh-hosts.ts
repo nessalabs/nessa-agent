@@ -143,7 +143,9 @@ export function createSshHosts(ports: SshHostsPorts): SshHosts {
     registered = read.map(({ gatewayId }) => gatewayId)
     const kept = handed.filter((host) =>
       read.some(
-        (each) => each.gatewayId === host.gatewayId && each.remoteGatewayId === host.registrationId,
+        (each) =>
+          each.gatewayId === host.gatewayId &&
+          each.remoteGatewayId === host.registrationId,
       ),
     )
     if (kept.length !== handed.length) hand(kept)

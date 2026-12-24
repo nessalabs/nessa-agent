@@ -104,7 +104,11 @@ const events: readonly SheetEvent[] = [
     names: ["sessions.read", "sessions.change", "notifications"],
     on: false,
   },
-  { type: "turnGroup", names: ["sessions.read", "sessions.change", "notifications"], on: true },
+  {
+    type: "turnGroup",
+    names: ["sessions.read", "sessions.change", "notifications"],
+    on: true,
+  },
   { type: "turnPlace", on: false },
   { type: "turnPlace", on: true },
   { type: "setUp" },
@@ -351,7 +355,11 @@ describe("full chat access", () => {
       seq: 1,
       appId: "notes",
       digest: "d",
-      capabilities: ["sessions.read", "sessions.read.everywhere", "sessions.change.everywhere"],
+      capabilities: [
+        "sessions.read",
+        "sessions.read.everywhere",
+        "sessions.change.everywhere",
+      ],
       desktop: [],
       place: undefined,
       trust: "local",
@@ -374,7 +382,11 @@ describe("full chat access", () => {
           seq: 1,
           appId: "notes",
           digest: "e",
-          capabilities: ["sessions.read", "sessions.change.everywhere", "sessions.change"],
+          capabilities: [
+            "sessions.read",
+            "sessions.change.everywhere",
+            "sessions.change",
+          ],
           desktop: [],
           off: offBeforeUpdate({ turnedOff }, { requested: [], granted: [] }),
           trust: "local",
@@ -433,7 +445,11 @@ describe("rights by group", () => {
     })
     const allowed = sheetReducer(opened, { type: "turn", name: "everything", on: true })
     expect(setupAnswer(allowed)?.turnedOff).toEqual([])
-    const less = sheetReducer(allowed, { type: "turn", name: "sessions.change", on: false })
+    const less = sheetReducer(allowed, {
+      type: "turn",
+      name: "sessions.change",
+      on: false,
+    })
     expect(setupAnswer(less)?.turnedOff).toEqual(["sessions.change", "everything"])
   })
 
@@ -460,7 +476,11 @@ describe("rights by group", () => {
       off: [],
       trust: "local",
     })
-    const unread = sheetReducer(opened, { type: "turn", name: "sessions.read", on: false })
+    const unread = sheetReducer(opened, {
+      type: "turn",
+      name: "sessions.read",
+      on: false,
+    })
     expect(setupAnswer(unread)?.turnedOff).toEqual([
       "sessions.read",
       "sessions.change",
@@ -502,7 +522,11 @@ describe("rights by group", () => {
     })
     const apart = ["sessions.read", "sessions.change", project, "window.change"]
     expect(rows(opened)).toEqual(apart)
-    const agreed = sheetReducer(opened, { type: "turn", name: "sessions.change", on: true })
+    const agreed = sheetReducer(opened, {
+      type: "turn",
+      name: "sessions.change",
+      on: true,
+    })
     expect(rows(agreed)).toEqual(apart)
     const off = sheetReducer(agreed, {
       type: "turnGroup",

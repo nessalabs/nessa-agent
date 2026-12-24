@@ -280,9 +280,7 @@ export function reachingShare(read: SharesRead, work: SharedWork): Share | undef
     if (!inForce(share)) continue
     const reaches =
       sameWork(share.work, work) ||
-      (work.kind === "session" &&
-        share.work.kind === "project" &&
-        share.lead === work.id)
+      (work.kind === "session" && share.work.kind === "project" && share.lead === work.id)
     if (!reaches) continue
     if (best === undefined || rank(share.access) > rank(best.access)) best = share
   }

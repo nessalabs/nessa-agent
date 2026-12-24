@@ -837,9 +837,7 @@ export function transcriptFrom(
         parts: [],
         unreadable: {
           id: part.id,
-          ...(part.afterTurnId === undefined
-            ? {}
-            : { afterTurnId: part.afterTurnId }),
+          ...(part.afterTurnId === undefined ? {} : { afterTurnId: part.afterTurnId }),
         },
       })
     }

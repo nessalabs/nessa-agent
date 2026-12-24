@@ -1062,7 +1062,7 @@ not hash the MCP servers. Its inputs are listed once, on `fingerprint` in
 [`acp/sessions/identity.rs`](../../crates/nessa-acp/src/sessions/identity.rs)
 (#391, [ADR 344](../adr/done/344-mcp-ui.md)).
 
-- **A per-open attachments.** The server list — for the gateway, its stand-ins
+- **A per-open attachment.** The server list — for the gateway, its stand-ins
   — is given to each provider open, like the session token, and selects no
   provider context. Adding, editing or removing a server, or a stand-in's
   command (the gateway's executable) moving, keeps a saved conversation's
@@ -1086,7 +1086,7 @@ not hash the MCP servers. Its inputs are listed once, on `fingerprint` in
   process's arguments to every user, and its environment only to its own
   user; the token is in the stand-in's environment instead, where the
   gateway's own user can still read it (what the token keeps apart, above).
-- **A fingerprint change opens a new native connection.** The earlier
+- **A fingerprint change opens a new native session.** The earlier
   fingerprint hashed the number of servers, even when it was zero, and each
   server's name, command and arguments; for a stand-in the command is the
   gateway's executable. Dropping them changes every identity saved before

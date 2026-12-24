@@ -63,7 +63,12 @@ export function permissionFields(target: PermissionTarget, optionId?: string) {
   if (!options) throw new TypeError("Use a permission target captured from a view")
   if (optionId !== undefined && !options.has(optionId))
     throw new TypeError("Select a choice offered by the captured review")
-  const { sessionId: conversationId, reviewId: review, turnId: executionId, permissionId } = target
+  const {
+    sessionId: conversationId,
+    reviewId: review,
+    turnId: executionId,
+    permissionId,
+  } = target
   return {
     sessionId: conversationId,
     reviewId: review,

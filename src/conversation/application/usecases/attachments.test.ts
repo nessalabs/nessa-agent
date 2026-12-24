@@ -63,7 +63,11 @@ const image = (id: string, size = 3): FileAttachment => ({
     path: null,
   }),
 })
-const reference = (size = 3) => ({ digest: DIGEST, mediaType: "image/png" as const, size })
+const reference = (size = 3) => ({
+  digest: DIGEST,
+  mediaType: "image/png" as const,
+  size,
+})
 /** A draft holding one image the gateway has taken. */
 function stored(id = "a") {
   let tabs = attachFiles(

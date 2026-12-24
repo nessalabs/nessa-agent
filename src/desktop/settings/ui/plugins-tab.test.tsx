@@ -1710,7 +1710,11 @@ const everyNormalAsk = [
 it("[PLUGIN-019|test|critical-never-folded] draws each permission on its own, critical ones on cards of their own", async () => {
   await openStudent(
     permitting(async () => ({
-      requested: [...everyNormalAsk, "issues.read.everywhere", "sessions.change.everywhere"],
+      requested: [
+        ...everyNormalAsk,
+        "issues.read.everywhere",
+        "sessions.change.everywhere",
+      ],
       turnedOff: ["sessions.change.everywhere", "sessions.change"],
     })),
   )
@@ -1736,7 +1740,10 @@ it("[PLUGIN-019|test|one-change-at-a-time] waits for the gateway's answer and se
   let answer: (off: ["sessions.change"]) => void = () => {}
   let off: readonly "sessions.change"[] = []
   const gateway = permitting(
-    async () => ({ requested: ["sessions.read", "sessions.change"], turnedOff: [...off] }),
+    async () => ({
+      requested: ["sessions.read", "sessions.change"],
+      turnedOff: [...off],
+    }),
     () => new Promise((resolve) => (answer = resolve)),
   )
   await openStudent(gateway)
@@ -1773,9 +1780,9 @@ it("[PLUGIN-019|test|failed-change-keeps-the-answer] says a change failed and sh
   )
   await press("sessions.change")
   expect(isOn("sessions.change")).toBe("true")
-  expect(permission("sessions.change")?.querySelector('[role="alert"]')?.textContent).toBe(
-    "That didn’t finish, and it may be signed out. Try again.",
-  )
+  expect(
+    permission("sessions.change")?.querySelector('[role="alert"]')?.textContent,
+  ).toBe("That didn’t finish, and it may be signed out. Try again.")
 })
 
 it("[PLUGIN-019|test|failed-change-keeps-the-answer] still says so when it cannot read them again", async () => {
@@ -1803,7 +1810,10 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
   let off: "sessions.change"[] = []
   const gateway = {
     ...permitting(
-      async () => ({ requested: ["sessions.read", "sessions.change"], turnedOff: [...off] }),
+      async () => ({
+        requested: ["sessions.read", "sessions.change"],
+        turnedOff: [...off],
+      }),
       async () => (off = ["sessions.change"]),
     ),
     read: async () =>

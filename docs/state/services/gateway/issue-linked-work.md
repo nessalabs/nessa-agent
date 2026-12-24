@@ -93,7 +93,7 @@ stateDiagram-v2
     stale --> empty: sign-in ended or vault locked
 ```
 
-- **One fetch per issues.** An ask that finds a fetch running waits for it
+- **One fetch per issue.** An ask that finds a fetch running waits for it
   and takes its answer. At most four fetches run across all issues.
 - **Fresh is the gateway's call.** `cached` takes a held read while it is
   fresh. `now` reads again unless the held read is under 10 seconds old.
@@ -119,7 +119,7 @@ stateDiagram-v2
   ask waiting on that fetch is answered not fresh too. Polls stay the
   freshness authority: a webhook that never comes only leaves the read to
   go stale on time.
-- **Every read shares one budgets.** The reads go through the token's
+- **Every read shares one budget.** The reads go through the token's
   budget and answer cache ([Share one GitHub budget and answer cache per sign-in](github-read-budget.md)),
   with the agents' reads and the issue sync: nothing is sent while GitHub's
   rate limit holds reads back, and each unchanged part comes back as a 304.

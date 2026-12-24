@@ -537,7 +537,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
   `finish_deletion`, whether its agent's stop or the delete itself drops
   them — so a repeat under another request, or the finish at a gateway
   start, drops as the first deleter.
-- **One owner of a drop's records.** A held context is the one MCP App
+- **One owner of a drop's record.** A held context is the one MCP App
   artifact that outlives its call with no call to record its end, so it has
   an owner of its own, as a resource ticket's end has. Whatever removes a
   context — `release_app`, `end`, `begin`, `delete`, or a `Taken` that went

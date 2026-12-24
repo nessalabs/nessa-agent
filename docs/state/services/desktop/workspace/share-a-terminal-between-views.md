@@ -39,7 +39,7 @@ modelCheck:
 
 A terminal session ([#1398](https://github.com/nessalabs/nessa-agent/issues/1398)) can be on screen in more than one place at once: a pane, a second pane split beside it, the inline output under a Run block, and later the phone. The program behind it sees one terminal with one size, so the views must agree on who sets that size, or the screen reflows every time a different view draws it. The rules are in [the terminal design](../../../../design/terminals.md#several-views-of-one-terminal); this page is their state machine.
 
-- **One size owners.** Focusing a view makes it the owner. If its fit (the grid that fills its box) differs from the terminal's size, the terminal is resized to that fit. When any other view's box changes, only its scaling changes. When the owner closes, the size stays as it is until another view takes focus.
+- **One size owner.** Focusing a view makes it the owner. If its fit (the grid that fills its box) differs from the terminal's size, the terminal is resized to that fit. When any other view's box changes, only its scaling changes. When the owner closes, the size stays as it is until another view takes focus.
 - **The server draws the screen.** The cursor, colours and grid come from pty-runtime's terminal model in each frame. A view paints frames in the order they were made and never paints an older one after a newer one. A view that opens gets a checkpoint of the screen as it is, then live frames.
 - **Scroll is each view's own.** Scrolling back reads history for that view alone. Another view's scrolling, typing or resizing does not move it.
 

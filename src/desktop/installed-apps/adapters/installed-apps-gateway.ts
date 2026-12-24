@@ -185,7 +185,6 @@ export function refusalWords(cause: unknown): string {
     case "not_supported":
     case "unavailable":
     case "audit_unavailable":
-    case "unavailable":
       return "Apps aren’t available on this gateway right now."
     default:
       return "That didn’t work. Try again."

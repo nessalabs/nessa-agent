@@ -70,7 +70,7 @@ Two vendor features are deliberately not used:
 Two rules carry the design. Each fact has one owner.
 
 1. **The account registry owns every process that touches an account
-   folders.** A harness, the eraser, a status check and a logout all start
+   folder.** A harness, the eraser, a status check and a logout all start
    through one admission that checks the account and takes a lease. Nothing
    else opens a folder.
 2. **One function decides a chat's account.** Every path that sets a chat's

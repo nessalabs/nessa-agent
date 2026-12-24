@@ -422,7 +422,9 @@ const cases: readonly Case[] = [
     { complete: true, revision: "1", items: [server] },
     {
       "runs nothing": { items: [without({ ...server, command: undefined })] },
-      "runs here and elsewhere": { items: [{ ...server, mcpServerId: "i", url: "https://u" }] },
+      "runs here and elsewhere": {
+        items: [{ ...server, mcpServerId: "i", url: "https://u" }],
+      },
     },
   ],
   [
@@ -914,7 +916,12 @@ const cases: readonly Case[] = [
 
 const alike: Partial<Record<keyof ProductMethods, readonly (keyof ProductMethods)[]>> = {
   "connection.get": ["connection.refresh"],
-  "boat.getStatus": ["boat.connect", "boat.signIn", "boat.cancelSignIn", "boat.disconnect"],
+  "boat.getStatus": [
+    "boat.connect",
+    "boat.signIn",
+    "boat.cancelSignIn",
+    "boat.disconnect",
+  ],
   "agent37.getStatus": ["agent37.connect", "agent37.disconnect"],
   "boxes.create": ["boxes.ensure"],
   "boxes.sleep": ["boxes.rename"],

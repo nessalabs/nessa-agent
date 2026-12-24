@@ -255,7 +255,7 @@ socket for its peer address and reports it; through the relay that is the
 relay's. Nothing grants or refuses on that address, so nothing changes but
 what the wake report names.
 
-**Direct, then relay, each in its own budgets.** The retained reader's
+**Direct, then relay, each in its own budget.** The retained reader's
 connect runs inside a 5 s handshake budget, and on a cellular network a
 direct dial to a home LAN address times out rather than being refused,
 which would spend it all. So the relay leg starts as soon as the direct

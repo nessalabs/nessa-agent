@@ -110,9 +110,7 @@ describe("reading a session's sharing", () => {
     const { source, sent } = over()
     const grants = await source.grants(chat)
     const read = await source.choices()
-    expect(sent("grants.list")).toEqual([
-      { sessionId: chat, limit: sharePage.limit },
-    ])
+    expect(sent("grants.list")).toEqual([{ sessionId: chat, limit: sharePage.limit }])
     expect(grants).toEqual([
       { credentialId: "phone", role: "read", policyRevision: 1, grantedAtMs: 5 },
       {

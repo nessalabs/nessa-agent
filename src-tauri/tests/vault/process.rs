@@ -280,7 +280,7 @@ fn answering(root: &std::path::Path, answer: &str) -> (NativeVault, std::path::P
 
 #[test]
 fn recovery_code_commands_pass_through_the_native_pipe() {
-    let open = r#"{"ok":true,"status":{"state":"unlocked","shortPassword":true,"retryAfterSeconds":0,"recoveryCodeSetAt":5}}"#;
+    let open = r#"{"ok":true,"status":{"state":"unlocked","shortPassword":true,"retryAfterSeconds":0,"recoveryCodeSetAtMs":5}}"#;
     let made = r#"{"ok":true,"made":{"code":"synthetic-code"}}"#;
     let refused = r#"{"ok":false,"code":"vault_wrong_recovery_code"}"#;
     let code = Some("synthetic-code");

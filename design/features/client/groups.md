@@ -21,10 +21,9 @@ Sources:
 ## Decisions
 
 - The groups are generated from `protocol/product/names.json` and the manifest.
-  Nobody writes 445 calls by hand, so none can be forgotten or misspelt.
-- Groups and actions have their new names now. Parameters, answers and error
-  codes keep the contract's names of today, because translating them at run time
-  would be a second contract. The rename changes those for everyone at once.
+  Nobody writes 463 calls by hand, so none can be forgotten or misspelt.
+- Parameters, answers and error codes are the contract's own, because translating them
+  at run time would be a second contract.
 - `connect(options)` answers with the groups, `chat`, `files` and the
   connection's own state, and nothing else.
 - `connectWindow` of `@nessa/client/internal` answers with the same client and what

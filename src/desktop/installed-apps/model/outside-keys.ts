@@ -91,7 +91,8 @@ export function outsideKeysOf(
   return credentials
     .filter(
       (credential) =>
-        credential.revokedAtSeconds === null && isOutsidePrincipal(credential.principalId),
+        credential.revokedAtSeconds === null &&
+        isOutsidePrincipal(credential.principalId),
     )
     .map((credential): OutsideKey => {
       const rest = credential.principalId.slice(OUTSIDE_PRINCIPAL.length)

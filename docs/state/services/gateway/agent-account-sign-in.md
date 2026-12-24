@@ -184,7 +184,7 @@ The status answer is never the version. A digest of it moves on every token
 refresh, and it does not move when the same account signs in again with no
 credentials file, so the card would never clear.
 
-**Nessa's stored credentials.** Today `CredentialedClaudeProvider` injects
+**Nessa's stored credential.** Today `CredentialedClaudeProvider` injects
 Nessa's stored key or token at every open, read by agent, and the probe counts
 it as a sign-in. Keyed by agent, the default account's credential would reach
 every Work open and outrank Work's own login, and Work would look signed in

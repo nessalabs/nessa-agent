@@ -87,7 +87,12 @@ export const UpdateAsksAgain = sheet({
   seq: 1,
   appId: "student-workspace",
   digest: "e".repeat(64),
-  capabilities: ["sessions.read", "sessions.change", "issues.change", "issues.read.everywhere"],
+  capabilities: [
+    "sessions.read",
+    "sessions.change",
+    "issues.change",
+    "issues.read.everywhere",
+  ],
   desktop: ["notifications"],
   off: ["sessions.change", "issues.read.everywhere"],
   trust: "local",

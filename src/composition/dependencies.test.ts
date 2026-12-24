@@ -110,9 +110,7 @@ describe("application dependency scope", () => {
   })
 })
 
-const answering = (
-  create: (sent: { sessionId: string }) => { sessionId: string },
-) =>
+const answering = (create: (sent: { sessionId: string }) => { sessionId: string }) =>
   answeringClient({
     "sessions.create": create,
     "agents.listDetails": () => described as AgentsListDetailsResult,

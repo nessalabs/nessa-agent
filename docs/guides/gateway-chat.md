@@ -406,7 +406,7 @@ send   -> prepareSubmission(id, text, [the returned references])
   until the gateway restarts. `unavailable` already says the panel keeps trying,
   which is true of all of them.
 - **A conversation the gateway has stopped serving outranks everything else on
-  its window.** A command somebody asked for otherwise wins the notice over a
+  its tab.** A command somebody asked for otherwise wins the notice over a
   failure of the panel's own subscription to the conversation. The exception is `configuration-changed`, because every
   other notice ends in an action — refresh, resend, retry this submission — that
   the gateway can no longer complete; a lost close acknowledgement inviting a
@@ -472,7 +472,7 @@ send   -> prepareSubmission(id, text, [the returned references])
   sent from another surface. A message still sending, of unknown delivery, or
   refused keeps its originals, because it may return to the draft. Reading image
   bytes back from the gateway is not implemented.
-- **Closing a window.** A tab whose gateway conversation this window created only to
+- **Closing a tab.** A tab whose gateway conversation this window created only to
   upload into — a view has shown it empty and idle — is closed on the gateway
   when the tab closes, which releases its staged bytes; a failure there is
   logged and the tab still closes. Such a conversation is also not saved with

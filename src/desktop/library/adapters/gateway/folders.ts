@@ -153,7 +153,15 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
           gatewayId,
           artifactId: made.artifactId,
         })
-        const { artifactId, title, version, digest, mediaType: mimeType, size, recordedAt } = first
+        const {
+          artifactId,
+          title,
+          version,
+          digest,
+          mediaType: mimeType,
+          size,
+          recordedAt,
+        } = first
         return {
           gatewayId,
           artifactId,

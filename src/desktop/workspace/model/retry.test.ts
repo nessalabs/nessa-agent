@@ -50,9 +50,11 @@ describe("retryChains", () => {
       { turnId: "r1", resumedFrom: "b", status: "failed" },
       { turnId: "r2", resumedFrom: "r1", status: "completed" },
     ] satisfies RetryAttempt[]
-    expect(
-      retryChains(turns).map((each) => each.map((turn) => turn.turnId)),
-    ).toEqual([["a"], ["b", "r1", "r2"], ["c"]])
+    expect(retryChains(turns).map((each) => each.map((turn) => turn.turnId))).toEqual([
+      ["a"],
+      ["b", "r1", "r2"],
+      ["c"],
+    ])
   })
 
   it("starts a chain at a successor whose turn the view does not list", () => {
@@ -208,10 +210,7 @@ describe("answeringTurns", () => {
 
   it("[ARTIFACT-020] says nothing when the receiving turn is not listed", () => {
     expect(
-      answering(
-        [{ turnId: "ask", status: "injected", steeringTarget: "gone" }],
-        "ask",
-      ),
+      answering([{ turnId: "ask", status: "injected", steeringTarget: "gone" }], "ask"),
     ).toBeUndefined()
   })
 

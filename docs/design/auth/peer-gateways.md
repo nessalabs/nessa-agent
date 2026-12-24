@@ -893,7 +893,7 @@ sequenceDiagram
     G->>G: record what was granted, never what was asked
 ```
 
-- **Why the machine's file and not the gateway's credentials.** The gateway's
+- **Why the machine's file and not the gateway's credential.** The gateway's
   registry answers "may this key serve me", which only the gateway can
   revoke. What a machine runs for a gateway is the machine owner's choice,
   and the gateway must not be able to widen it, so its one authority is a
@@ -1373,7 +1373,7 @@ sequenceDiagram
   write fails on, still withdraws: from then on the read asks each remaining
   conversation only whether it is still granted, so what the peer stopped
   sharing always leaves and frees what it held.
-- **Every read has a budgets.** `READ_BUDGET` (60 s) on the peer commands'
+- **Every read has a budget.** `READ_BUDGET` (60 s) on the peer commands'
   injected clock, the one their deadlines and `PREEMPT` use: no physical
   read or write waits past it, and no conversation starts after it. A read
   that reaches it having saved something ends incomplete (`syncing`), and
@@ -1696,7 +1696,7 @@ the client and gives the head an access path by receiver
   (`an_owner_place_stays_until_the_queued_record_leaves`). A full queue
   still refuses at once (row R22), which is more than that bound handed
   over before the writer drained it.
-- **An enrollment that loses its last reply can leave a pending records.** B
+- **An enrollment that loses its last reply can leave a pending record.** B
   saves its record before it confirms, as a device does, so a connection
   that fails after that save answers `peer_unreachable` or
   `unavailable` while A may have recorded the claim. The record lists

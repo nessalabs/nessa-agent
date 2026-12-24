@@ -112,7 +112,9 @@ function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {
 
   const team = teamId === undefined ? undefined : tree?.byId.get(teamId)
   const scope: LimitScope =
-    team && team.groupId !== rootId ? { kind: "team", id: team.groupId } : { kind: "organization" }
+    team && team.groupId !== rootId
+      ? { kind: "team", id: team.groupId }
+      : { kind: "organization" }
   return (
     <>
       <UsageView

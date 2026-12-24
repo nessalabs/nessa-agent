@@ -287,7 +287,6 @@ const facts = methodFacts({
   errorEnums,
   defs: schema.$defs,
   hints: surfaceHints,
-  names,
 })
 
 // The rules for a stored MCP server, owned by the SDK (StdioMcpServer::problem,

@@ -16,7 +16,11 @@ describe("a Library row's time", () => {
     )
     expect(
       whenOf(
-        { recordedAtMs: now - minute, openedAt: now - 90 * minute, recentAt: now - minute },
+        {
+          recordedAtMs: now - minute,
+          openedAt: now - 90 * minute,
+          recentAt: now - minute,
+        },
         "recent",
         now,
       ),

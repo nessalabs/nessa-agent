@@ -4,7 +4,7 @@
 \* Leader changes, paused old leaders and catch-up are DirectoryFeed.tla's.
 \*
 \* Owners (one per fact):
-\*   idp, changedAt, idpSession, revokedAtSeconds
+\*   idp, changedAt, idpSession, revokedAt
 \*              the identity provider. It decides whether the membership
 \*              exists and its role, admin or member (contract 11), and whether
 \*              the person's provider session is live. Nessa never writes these.
@@ -54,15 +54,15 @@ WriteIfUnchanged == TRUE     \* each registry write lands only if what it read s
 Recheck == TRUE              \* the socket re-checks the registry every second
 RefreshFromToken == TRUE     \* refresh takes its deadline from the new token
 
-VARIABLES scenario, now, idp, changedAt, idpSession, revokedAtSeconds, events,
+VARIABLES scenario, now, idp, changedAt, idpSession, revokedAt, events,
           reg, cursor, pcur, pfact, unapplied, jrole,
           tokens, sess, deadline, checked
 
-vars == <<scenario, now, idp, changedAt, idpSession, revokedAtSeconds, events,
+vars == <<scenario, now, idp, changedAt, idpSession, revokedAt, events,
           reg, cursor, pcur, pfact, unapplied, jrole,
           tokens, sess, deadline, checked>>
 
-idpVars == <<idp, changedAt, idpSession, revokedAtSeconds, events>>
+idpVars == <<idp, changedAt, idpSession, revokedAt, events>>
 regVars == <<reg, cursor>>
 leadVars == <<pcur, pfact, unapplied, jrole>>
 sockVars == <<sess, deadline, checked>>
@@ -92,7 +92,7 @@ Init ==
   /\ scenario \in Scenarios
   /\ now = 0
   /\ idp = "admin" /\ changedAt = 0
-  /\ idpSession = "live" /\ revokedAtSeconds = 0
+  /\ idpSession = "live" /\ revokedAt = 0
   /\ events = << >>
   /\ reg = "none" /\ cursor = 0
   /\ pcur = 0 /\ pfact = "none" /\ unapplied = "none" /\ jrole = "none"
@@ -105,13 +105,13 @@ Change(r) ==
   /\ r # idp /\ Len(events) < EventCap
   /\ idp' = r /\ changedAt' = now
   /\ events' = Append(events, r)
-  /\ UNCHANGED <<scenario, now, idpSession, revokedAtSeconds, regVars, leadVars, tokens,
+  /\ UNCHANGED <<scenario, now, idpSession, revokedAt, regVars, leadVars, tokens,
                  sockVars>>
 
 \* An admin signs the person out at the provider. No feed fact follows.
 Revoke ==
   /\ scenario = "token" /\ idpSession = "live"
-  /\ idpSession' = "revoked" /\ revokedAtSeconds' = now
+  /\ idpSession' = "revoked" /\ revokedAt' = now
   /\ UNCHANGED <<scenario, now, idp, changedAt, events, regVars, leadVars, tokens,
                  sockVars>>
 
@@ -223,7 +223,7 @@ EventPathBound ==
 \* Token path: an admin sign-out produces no fact; the socket closes by the
 \* last token's expiry, at most one lifetime after the sign-out.
 TokenPathBound ==
-  (sess = "open" /\ idpSession = "revoked") => now <= revokedAtSeconds + TTL
+  (sess = "open" /\ idpSession = "revoked") => now <= revokedAt + TTL
 
 \* After the registry applied a fact it holds exactly that fact until the next
 \* one: no token creates, revives or re-roles a membership the feed wrote.

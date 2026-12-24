@@ -176,9 +176,7 @@ it.each([false, true])(
     if (!lost) expect(f.state().archivedIds).toContain("active")
     f.frame(0, ["stale"])
     f.frame(1, [])
-    expect(f.state().rows?.map((row) => row.sessionId)).toEqual(
-      lost ? ["active"] : [],
-    )
+    expect(f.state().rows?.map((row) => row.sessionId)).toEqual(lost ? ["active"] : [])
     f.frame(2, [])
     f.frame(3, ["active"])
     expect(f.state().archivedIds).toEqual(["active"])

@@ -998,7 +998,13 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
         ["secret", "{}"],
         ["delete_all", "{}"],
       ].map(([tool, argumentsJson]) => [
-        { sessionId: conversationId, mountId: ownApp, server: "weather", tool, argumentsJson },
+        {
+          sessionId: conversationId,
+          mountId: ownApp,
+          server: "weather",
+          tool,
+          argumentsJson,
+        },
       ]),
     )
     expect(view.posted).toEqual([

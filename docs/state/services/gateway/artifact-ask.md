@@ -74,7 +74,7 @@ stateDiagram-v2
   answers the newest and names it; the agent names that version for the next
   pages, so every page is of one version even when a newer one lands while
   it reads. Only a document or page is read, at most 8 MiB.
-- **Finding an artifacts.** `list_artifacts` lists what the chat shows now,
+- **Finding an artifact.** `list_artifacts` lists what the chat shows now,
   the most recently versioned first, each with its newest version and its
   open threads, so a later turn can find a document with no artifactId in
   the person's message. Its cursor is a place in that order (the newest

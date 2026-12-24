@@ -61,7 +61,10 @@ export default story(
       sessionId: conversationId,
       reviewId: entry.reviewId,
     })
-    const [target] = permissionTargets({ sessionId: conversationId, permissions: [detail] })
+    const [target] = permissionTargets({
+      sessionId: conversationId,
+      permissions: [detail],
+    })
     assert.ok(target, "an open review target must be present")
 
     await client.chat.cancelReview(target, "withdrawn by eval")

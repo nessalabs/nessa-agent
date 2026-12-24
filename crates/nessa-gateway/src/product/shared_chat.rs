@@ -1618,10 +1618,7 @@ mod tests {
 
         let listed = ask(&state, &session, "sessions.list", json!({})).await;
         assert!(listed.ok, "{listed:?}");
-        let rows = listed.payload.unwrap()["conversations"]
-            .as_array()
-            .unwrap()
-            .clone();
+        let rows = listed.payload.unwrap()["items"].as_array().unwrap().clone();
         assert!(rows.iter().any(|row| row["sessionId"] == id));
 
         let missing = ask(
@@ -1818,10 +1815,7 @@ mod tests {
         assert_eq!(earlier.error.unwrap().code, "session_not_found");
         let listed = ask(&state, &session, "sessions.list", json!({})).await;
         assert!(listed.ok, "{listed:?}");
-        let rows = listed.payload.unwrap()["conversations"]
-            .as_array()
-            .unwrap()
-            .clone();
+        let rows = listed.payload.unwrap()["items"].as_array().unwrap().clone();
         assert!(rows.iter().all(|row| row["sessionId"] != id));
         let missing = ask(
             &state,
@@ -2172,22 +2166,22 @@ mod tests {
         assert!(first.ok, "{first:?}");
         let page = first.payload.unwrap();
         assert_eq!(page["complete"], false);
-        let rows = page["conversations"].as_array().unwrap();
+        let rows = page["items"].as_array().unwrap();
         assert_eq!(rows.len(), super::MAX_CATALOGUE_ENTRIES);
         assert!(rows.iter().all(|row| row["sessionId"] != shared_id));
-        assert!(page["cursor"].is_object(), "{page}");
+        assert!(page["next"].is_object(), "{page}");
         let next = ask(
             &state,
             &session,
             "sessions.listAll",
-            json!({ "cursor": page["cursor"] }),
+            json!({ "after": page["next"] }),
         )
         .await;
         assert!(next.ok, "{next:?}");
         let rest = next.payload.unwrap();
         assert_eq!(rest["complete"], true);
-        assert!(rest.get("cursor").is_none());
-        let shared = rest["conversations"].as_array().unwrap();
+        assert!(rest.get("next").is_none());
+        let shared = rest["items"].as_array().unwrap();
         assert_eq!(shared.len(), 1);
         assert_eq!(shared[0]["sessionId"], shared_id);
 
@@ -2198,7 +2192,7 @@ mod tests {
             &session,
             "sessions.listAll",
             json!({
-                "cursor": {
+                "after": {
                     "incarnation": "metadata",
                     "boundary": "4",
                     "creation": "9",
@@ -2210,21 +2204,21 @@ mod tests {
         assert!(later.ok, "{later:?}");
         let later = later.payload.unwrap();
         assert_eq!(later["complete"], false);
-        assert_eq!(later["cursor"]["incarnation"], "metadata");
-        assert_eq!(later["cursor"]["boundary"], "4");
-        assert_eq!(later["cursor"]["creation"], "10");
+        assert_eq!(later["next"]["incarnation"], "metadata");
+        assert_eq!(later["next"]["boundary"], "4");
+        assert_eq!(later["next"]["creation"], "10");
         let followed = ask(
             &state,
             &session,
             "sessions.listAll",
-            json!({ "cursor": later["cursor"] }),
+            json!({ "after": later["next"] }),
         )
         .await;
         assert!(followed.ok, "{followed:?}");
         let followed = followed.payload.unwrap();
         assert_eq!(followed["complete"], true);
-        assert!(followed.get("cursor").is_none());
-        assert_eq!(followed["conversations"][0]["sessionId"], shared_id);
+        assert!(followed.get("next").is_none());
+        assert_eq!(followed["items"][0]["sessionId"], shared_id);
     }
 
     #[tokio::test]

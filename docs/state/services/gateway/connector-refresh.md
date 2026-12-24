@@ -397,7 +397,7 @@ attempts; both are pure. `TeamConnectorOwner` runs them.
 - **Unreadable rows.** A row that cannot be opened (a different key, a
   different connector) loads as needing consent at its stored revision, so a
   new consent writes over it instead of failing forever.
-- **Sealed rows name their connectors.** The sealed body carries its
+- **Sealed rows name their connector.** The sealed body carries its
   organization and connector, so a row copied to another key does not open.
 - **Bounds.** At most 32 open attempts per organization and 1024 in all.
   A removal is remembered for one attempt lifetime, longer than any

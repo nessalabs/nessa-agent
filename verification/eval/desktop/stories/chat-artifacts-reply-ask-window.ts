@@ -73,9 +73,7 @@ export default story(
       message.userText?.includes("@agent check this"),
     )
     assert.equal(asked?.artifact?.commentId, thread, "the reply's ask names the thread")
-    const target = executionTargets(view).find(
-      (each) => each.turnId === asked?.turnId,
-    )
+    const target = executionTargets(view).find((each) => each.turnId === asked?.turnId)
     assert.ok(target, "the ask's turn can be stopped")
     await stopTurnOf(owner, target)
     await row.getByText("No reply").waitFor()

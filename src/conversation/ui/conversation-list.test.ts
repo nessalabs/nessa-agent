@@ -379,9 +379,7 @@ it("keeps the row of an open conversation the list has not caught up with out wh
       const listing = await effects.list(archived)
       return {
         ...listing,
-        conversations: listing.conversations.filter(
-          (row) => row.sessionId !== written,
-        ),
+        conversations: listing.conversations.filter((row) => row.sessionId !== written),
       }
     },
     archive: async (id: string, archived: boolean) => {

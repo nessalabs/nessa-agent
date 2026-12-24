@@ -49,7 +49,7 @@ private protocol that Modal may change at any time.
 
 ## Decisions
 
-- **The provider keeps the records.** Which machines a group has is read from
+- **The provider keeps the record.** Which machines a group has is read from
   tags on the machines, never from a Nessa table, so nothing Nessa forgets can
   leave a machine nobody sees. The tags are the group, the place in it, the end
   of its time and a mark of what was asked for. A machine whose tags cannot be

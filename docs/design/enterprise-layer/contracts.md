@@ -424,7 +424,7 @@ request hash covers it: a join has no separate proof.
    which the model assumes: a repeated publish, bind, offer or leave answers
    Unchanged, an admin change carries its expected revision, and a join finds
    its organization already taken (`OrganizationNotFree`).
-6. **Admin connection.** For `enterprise.admin`, the ID token verifies against the
+6. **Admin session.** For `enterprise.admin`, the ID token verifies against the
    holding record's `IdentitySource` (signature by its JWKS, `exp`, `iat` within
    10 minutes) with `nonce == base64url(intent)`, and the person is resolved by
    `Binding { issuer, client, sub }` in that record and must be an Active

@@ -2756,7 +2756,7 @@ filled in. Install would return a secret again, and a product issue
 would still mint a second bearer beside the start. The principal id
 already exists at A1. Share names that.
 
-**Let `issue.member` mint the application credentials.** It permits an
+**Let `issue.member` mint the application credential.** It permits an
 integration member on the product path. The caller with
 `organization.manage` would hold a secret the start did not inject, and
 that secret is a second socket. Cedar forbids that path. The start's
@@ -3235,13 +3235,13 @@ the token. macOS has no launchd job to look up, because a launchd label is not t
 
 **Confirm a macOS stop from the live process tree after an unwatched interval.** The leader can fork an intermediate that forks a helper and exits during that interval, and the leader itself stays alive. The helper's p_puniqueid names the dead intermediate, so a tree walk cannot link the helper. A helper that has not called setsid or setpgid keeps the stored process-group id, and the process-group listing names it. R13 runs that census. When the census completes inside the group, the phase stays and that commit stores unobserved-escape, including when the listing names the helper that stayed. A descendant that called setsid before any ancestor was stored is not named. The plan does not claim that descendant exited, and it does not stop the app. S1c does not confirm while that gap is stored. S1g discharges it when the boot time changes.
 
-**Withhold the macOS child because a descendant can leave the process groups.** macOS cannot stop setsid or setpgid. Refusing the spawn leaves the platform with no plugin app. The child is released into a new session and a new process group. The spawn uses POSIX_SPAWN_SETSID and does not set POSIX_SPAWN_SETPGROUP with it. A linked descendant that leaves is R10: the app stops, and the audit names the breach. A NOTE_FORK stores each member the read names and stores unobserved-escape, including when one direct child survives. The app keeps running. S1c does not confirm while that gap is stored, and R2 waits for S1g. An unfinished listing stores an unfinished-listing gap only when the stored gap is none and does not stop the app. It does not replace an unobserved-escape gap. R10 is the stop. An unwatched interval is R13 when the leader still reports the stored p_uniqueid and R12 when the leader is gone. That interval stores unobserved-escape, including when a member remains inside the group and including when the listing is empty. A contained R13 census does not stop the app. S1c does not confirm while that gap is stored. Linux still refuses a spawn whose descendant can leave the cgroup. Windows still refuses a spawn that cannot deny breakaway.
+**Withhold the macOS child because a descendant can leave the process group.** macOS cannot stop setsid or setpgid. Refusing the spawn leaves the platform with no plugin app. The child is released into a new session and a new process group. The spawn uses POSIX_SPAWN_SETSID and does not set POSIX_SPAWN_SETPGROUP with it. A linked descendant that leaves is R10: the app stops, and the audit names the breach. A NOTE_FORK stores each member the read names and stores unobserved-escape, including when one direct child survives. The app keeps running. S1c does not confirm while that gap is stored, and R2 waits for S1g. An unfinished listing stores an unfinished-listing gap only when the stored gap is none and does not stop the app. It does not replace an unobserved-escape gap. R10 is the stop. An unwatched interval is R13 when the leader still reports the stored p_uniqueid and R12 when the leader is gone. That interval stores unobserved-escape, including when a member remains inside the group and including when the listing is empty. A contained R13 census does not stop the app. S1c does not confirm while that gap is stored. Linux still refuses a spawn whose descendant can leave the cgroup. Windows still refuses a spawn that cannot deny breakaway.
 
 **Let the package allow-list its callers.** That is a second decider
 beside Cedar. Cedar admits the caller who asked the gateway. The process
 admits only the gateway peer.
 
-**Make the endpoint capability a registry credentials.** The registry
+**Make the endpoint capability a registry credential.** The registry
 stores a verifier and does not return a secret on a repeated request id.
 A product issue could then mint a second inbound bearer, which A14
 forbids. The capability secret lives in the gateway's memory, and E9

@@ -75,7 +75,7 @@ stateDiagram-v2
 - **A person's revise.** `artifacts.addVersion`, a person's or an app's for them, must name the newest as its base;
   `replace` is sent only when the person kept their blocks over someone
   else's in a merge, and those blocks are audited.
-- **An app's save makes a new artifacts.** `artifacts.create` from an installed
+- **An app's save makes a new artifact.** `artifacts.create` from an installed
   app's own session records version 1 of a new name in a chat it has just
   started in a project (`ArtifactSource::App`, the person as actor).
   It never writes over a version, so none of the rules above is asked of it;

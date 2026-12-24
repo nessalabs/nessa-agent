@@ -106,7 +106,10 @@ describe("devicesGateway list", () => {
         after === undefined
           ? { items: [credential("own"), credential("phone")], next: "phone" }
           : {
-              items: [credential("revoked", { revokedAtSeconds: 2 }), credential("tablet")],
+              items: [
+                credential("revoked", { revokedAtSeconds: 2 }),
+                credential("tablet"),
+              ],
               outdated: ["tablet"],
             },
     })

@@ -184,7 +184,7 @@ impl Gateway for LocalGateway {
             "requestId":request.request_id,
             "principal":{"id":request.principal_id,"kind":"integration"},
             "membership":{"id":request.membership_id,"principalId":request.principal_id,"organizationId":request.organization_id,"role":"member","state":"active"},
-            "expiresAt":request.expires_at,
+            "expiresAtSeconds":request.expires_at,
             "grants":actions.iter().map(|action| json!({"action":action,"resource":{"organizationId":request.organization_id,"id":request.gateway_id}})).collect::<Vec<_>>()
         }))?;
         let secret = result["secret"]

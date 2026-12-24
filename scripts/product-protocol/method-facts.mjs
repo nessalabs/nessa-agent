@@ -20,7 +20,6 @@ export function methodFacts({
   methods,
   defs,
   hints,
-  names,
   sharedErrors,
   errorEnums,
   errorGroups = {},

@@ -131,7 +131,9 @@ describe("what only a gateway can answer", () => {
       }),
     ).toEqual({ kind: "signed_out" })
     expect(
-      await stoppedWith({ refuse: { "pages.findByArtifact": PageErrorCode.UsernameNeeded } }),
+      await stoppedWith({
+        refuse: { "pages.findByArtifact": PageErrorCode.UsernameNeeded },
+      }),
     ).toEqual({ kind: "username_needed" })
     expect(await stoppedWith({ usage: { ...usedLittle, publishing: "paused" } })).toEqual(
       {
