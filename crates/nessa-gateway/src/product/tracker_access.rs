@@ -218,7 +218,9 @@ impl TrackerAccess {
             .await
             .map(drop)
             .map_err(|refusal| match refusal.code {
-                "audit_unavailable" => ProbeRefused::NotRecorded,
+                "audit_unavailable" => ProbeRefused::NotRecorded {
+                    asked: refusal.may_have_happened,
+                },
                 code if refusal.may_have_happened => ProbeRefused::Asked(shared(code)),
                 code => ProbeRefused::NotAsked(shared(code)),
             })

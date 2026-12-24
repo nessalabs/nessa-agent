@@ -159,10 +159,9 @@ async fn an_unconfigured_probe_is_unavailable() {
 async fn a_failed_audit_prevents_starting_the_provider() {
     let (root, mut client, _) = configured(MembershipRole::Admin, "read").await;
     fs::write(root.path().join("audit"), "occupied").unwrap();
-    assert_eq!(
-        call(&mut client).await["error"]["code"],
-        "audit_unavailable"
-    );
+    let refused = call(&mut client).await;
+    assert_eq!(refused["error"]["code"], "audit_unavailable");
+    assert_eq!(refused["error"]["applied"], "no");
     assert!(!root.path().join("started").exists());
     client.close().await;
 }
@@ -241,10 +240,9 @@ async fn failed_final_audit_suppresses_the_readable_reply() {
     fs::rename(root.path().join("audit"), root.path().join("original")).unwrap();
     fs::write(root.path().join("audit"), "occupied").unwrap();
     fs::write(root.path().join("release"), "").unwrap();
-    assert_eq!(
-        client.reply("held").await.0["error"]["code"],
-        "audit_unavailable"
-    );
+    let refused = client.reply("held").await.0;
+    assert_eq!(refused["error"]["code"], "audit_unavailable");
+    assert_eq!(refused["error"]["applied"], "unknown");
     client.close().await;
 }
 

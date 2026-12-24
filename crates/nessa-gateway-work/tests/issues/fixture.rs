@@ -177,7 +177,10 @@ impl IssueDoor for Door {
         Ok(ThreadId::new(STARTED).unwrap())
     }
 
-    async fn abandon(&self, _: &Caller, started: ThreadId) -> bool {
+    async fn abandon(&self, caller: &Caller, started: ThreadId) -> bool {
+        if matches!(caller.admitted_as(), AdmittedAs::App { .. }) {
+            return false;
+        }
         self.abandoned.lock().unwrap().push(started);
         !self.keeps_chats.load(Ordering::SeqCst)
     }

@@ -179,8 +179,11 @@ impl Handle<ProvidersProbe> for IssuesArea {
             Ok(()) => Ok(ProviderProbeResult { readable: true }),
             Err(ProbeRefused::NotAsked(shared)) => Err(Refused::Shared(shared)),
             Err(ProbeRefused::Asked(shared)) => Err(Refused::UnknownShared(shared)),
-            Err(ProbeRefused::NotRecorded) => {
+            Err(ProbeRefused::NotRecorded { asked: true }) => {
                 Err(Refused::Unknown(ProvidersProbeError::AuditUnavailable))
+            }
+            Err(ProbeRefused::NotRecorded { asked: false }) => {
+                Err(Refused::Because(ProvidersProbeError::AuditUnavailable))
             }
         }
     }

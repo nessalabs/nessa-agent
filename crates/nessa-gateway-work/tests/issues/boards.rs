@@ -115,6 +115,12 @@ async fn spec_workarea_038_a_lead_whose_task_did_not_land_is_taken_away() {
         );
         assert_eq!(abandoned(), [ThreadId::new(STARTED).unwrap()]);
     }
+    let plugins = plugin(Some("default"));
+    assert_eq!(
+        call(&fixture.area, &plugins, "issue.create", start.clone()).await,
+        Err(("issue_not_permitted", "unknown"))
+    );
+    assert!(abandoned().is_empty());
     *fixture.door.shuts.lock().unwrap() = None;
     fixture.door.asked();
     let made = fixture.call("issue.create", start.clone()).await.unwrap();

@@ -45,5 +45,5 @@ impl From<SharedRefusal> for TrackerCode {
 pub enum ProbeRefused {
     NotAsked(SharedRefusal),
     Asked(SharedRefusal),
-    NotRecorded,
+    NotRecorded { asked: bool },
 }

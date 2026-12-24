@@ -39,16 +39,31 @@ enum ResultView {
     Read(ProviderBoard, Box<Guards>),
 }
 
+struct Attempt {
+    operation: Uuid,
+    begun: AtomicBool,
+}
+
+impl Attempt {
+    fn new(operation: Uuid) -> Self {
+        Self {
+            operation,
+            begun: AtomicBool::new(false),
+        }
+    }
+}
+
 async fn execute(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     id: &str,
     params: &Value,
     method: &'static str,
-    operation: Uuid,
+    attempt: &Attempt,
     socket: Option<(&Weak<ProviderConnection>, u64)>,
-    begun: &AtomicBool,
 ) -> Result<ResultView, &'static str> {
+    let Attempt { operation, begun } = attempt;
+    let operation = *operation;
     let probe = state.probe_for(session).ok_or(UNAVAILABLE)?;
     let bound = probe
         .binding
@@ -579,21 +594,20 @@ pub(super) async fn sync(
             |phase| probe.note(operation, &session, Note::Sync(phase), state.clock.as_ref());
         let started = journal(SyncPhase::Started).await;
         started.map_err(|_| NotDone::before(UNAVAILABLE))?;
-        let begun = AtomicBool::new(false);
+        let attempt = Attempt::new(operation);
         let result = execute(
             &state,
             &session,
             &id,
             &params,
             nessa_contract_work::methods::names::ISSUE_SYNC,
-            operation,
+            &attempt,
             None,
-            &begun,
         )
         .await;
         let not_done = |code| NotDone {
             code,
-            may_have_happened: begun.load(Ordering::Acquire),
+            may_have_happened: attempt.begun.load(Ordering::Acquire),
         };
         let phase = if matches!(result, Ok(ResultView::Synced(_))) {
             SyncPhase::Committed
@@ -685,9 +699,8 @@ impl Ticket {
                 &response.id,
                 &params,
                 nessa_contract_work::methods::names::ISSUE_LIST,
-                Uuid::new_v4(),
+                &Attempt::new(Uuid::new_v4()),
                 None,
-                &AtomicBool::new(false),
             )
             .await?
             else {
@@ -740,9 +753,8 @@ pub(super) async fn close(
             &id,
             &params,
             nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE,
-            operation,
+            &Attempt::new(operation),
             Some((&connection, revision)),
-            &AtomicBool::new(false),
         )
         .await;
         let phase = match &result {

@@ -251,7 +251,14 @@ async fn spec_workarea_043_a_provider_is_tried_and_told_to_close() {
             ProbeRefused::Asked(SharedRefusal::Unavailable),
             ("temporarily_unavailable", "unknown"),
         ),
-        (ProbeRefused::NotRecorded, ("audit_unavailable", "unknown")),
+        (
+            ProbeRefused::NotRecorded { asked: true },
+            ("audit_unavailable", "unknown"),
+        ),
+        (
+            ProbeRefused::NotRecorded { asked: false },
+            ("audit_unavailable", "no"),
+        ),
     ] {
         *fixture.trackers.probe_refuses.lock().unwrap() = Some(refusal);
         assert_eq!(fixture.call("providers.probe", json!({})).await, Err(told));
