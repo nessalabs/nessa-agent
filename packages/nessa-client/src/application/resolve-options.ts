@@ -12,10 +12,13 @@ export type ResolvedProductConnectOptions = ProductConnectOptions & {
 }
 export type ResolvedConnectOptions = ResolvedProductConnectOptions
 
+const BROWSER_ROUTE = "/browser/session"
+
 function productUrl(url: string): string {
   const parsed = new URL(url)
   const path = parsed.pathname.replace(/\/$/, "")
-  parsed.pathname = path.endsWith("/connection") ? path : `${path}/connection`
+  parsed.pathname =
+    path === BROWSER_ROUTE || path.endsWith("/connection") ? path : `${path}/connection`
   return parsed.toString()
 }
 
@@ -46,8 +49,8 @@ export function resolveConnectOptions(
 
   {
     const cookie = options.auth && "browserCookie" in options.auth
-    if (cookie && new URL(url).pathname !== "/browser/session")
-      throw new StageConfigError("Browser sessions use /browser/session")
+    if (cookie && new URL(url).pathname !== BROWSER_ROUTE)
+      throw new StageConfigError(`Browser sessions use ${BROWSER_ROUTE}`)
     const credential =
       options.auth && "credential" in options.auth
         ? options.auth.credential

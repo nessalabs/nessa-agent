@@ -100,7 +100,10 @@ it("allows cookie WS on numeric loopback in every stage, WSS elsewhere, and only
           url: `${protocol}://${host}:1443/browser/session`,
         }
         if (protocol === "wss" || ["127.0.0.1", "[::1]"].includes(host))
-          expect(resolveConnectOptions(options, "").auth.credential).toBe("")
+          expect(resolveConnectOptions(options, "")).toMatchObject({
+            auth: { credential: "" },
+            url: options.url,
+          })
         else expect(() => resolveConnectOptions(options, "")).toThrow()
         expect(() =>
           resolveConnectOptions(
